@@ -337,6 +337,17 @@ export default function Home() {
     setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1));
   };
 
+  // Вычисляем дату окончания проекта (дедлайн) - конец последней задачи
+  const projectDeadline = useMemo(() => {
+    if (tasks.length === 0) return new Date();
+    
+    const maxEndDate = Math.max(
+      ...tasks.map(t => t.startDate.getTime() + t.duration * 24 * 60 * 60 * 1000)
+    );
+    
+    return new Date(maxEndDate);
+  }, [tasks]);
+
   // Функция для получения даты дня на таймлайне (День 0 = projectStartDate)
   const getTimelineDate = (dayIndex: number): string => {
     const date = new Date(projectStartDate);
@@ -506,6 +517,19 @@ export default function Home() {
                   </button>
                 </div>
               )}
+            </div>
+
+            {/* Project Deadline - Auto-calculated */}
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-red-500/10 border border-red-300 rounded-md">
+              <Calendar className="w-4 h-4 text-brand-black/60" />
+              <span className="text-xs font-medium text-brand-black/60">
+                Дедлайн:
+              </span>
+              <span className="text-sm font-semibold text-brand-black">
+                {projectDeadline.getFullYear().toString().slice(-2)}.
+                {String(projectDeadline.getMonth() + 1).padStart(2, '0')}.
+                {String(projectDeadline.getDate()).padStart(2, '0')}
+              </span>
             </div>
           </div>
         </div>
