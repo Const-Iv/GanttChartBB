@@ -102,6 +102,9 @@ export default function Home() {
     },
   ]);
 
+  // Состояние для отслеживания редактируемой задачи
+  const [editingId, setEditingId] = useState<string | null>(null);
+
   // Дата начала проекта
   const projectStartDate = useMemo(() => new Date(), []);
 
@@ -127,6 +130,18 @@ export default function Home() {
       prevTasks.map(task =>
         task.id === taskId
           ? { ...task, duration: Math.max(1, task.duration - 1) }
+          : task
+      )
+    );
+  };
+
+  // Функция для обновления длительности задачи (при ручном вводе)
+  const updateDuration = (taskId: string, newDuration: number) => {
+    const validDuration = Math.max(1, Math.floor(newDuration)); // минимум 1, целое число
+    setTasksData(prevTasks =>
+      prevTasks.map(task =>
+        task.id === taskId
+          ? { ...task, duration: validDuration }
           : task
       )
     );
@@ -328,6 +343,7 @@ export default function Home() {
               const daysFromStart = getDaysFromStart(task.startDate);
               const leftPosition = daysFromStart * DAY_WIDTH;
               const barWidth = (task.duration || 1) * DAY_WIDTH;
+              const isEditing = editingId === task.id;
 
               return (
                 <div
@@ -352,7 +368,7 @@ export default function Home() {
                           {task.name}
                         </span>
                         
-                        {/* Duration Controls: - [duration] + */}
+                        {/* Duration Controls: - [duration/input] + */}
                         <div className="flex items-center gap-1 mt-1">
                           {/* Minus Button */}
                           <button
@@ -364,10 +380,33 @@ export default function Home() {
                             <Minus className="w-3 h-3" />
                           </button>
                           
-                          {/* Duration Text */}
-                          <span className="text-xs text-brand-black/70 font-medium px-1 min-w-[2.5rem] text-center">
-                            {task.duration} {task.duration === 1 ? "день" : "дней"}
-                          </span>
+                          {/* Duration Text or Input */}
+                          {isEditing ? (
+                            <input
+                              type="number"
+                              min="1"
+                              value={task.duration}
+                              onChange={(e) => {
+                                const value = parseInt(e.target.value) || 1;
+                                updateDuration(task.id, value);
+                              }}
+                              onBlur={() => setEditingId(null)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  setEditingId(null);
+                                }
+                              }}
+                              autoFocus
+                              className="w-12 h-5 text-xs text-brand-black text-center border-2 border-brand-yellow rounded px-1 focus:outline-none focus:ring-0"
+                            />
+                          ) : (
+                            <button
+                              onClick={() => setEditingId(task.id)}
+                              className="text-xs text-brand-black/70 font-medium px-1 min-w-[2.5rem] text-center hover:text-brand-black hover:underline cursor-text"
+                            >
+                              {task.duration} {task.duration === 1 ? "день" : "дней"}
+                            </button>
+                          )}
                           
                           {/* Plus Button */}
                           <button
