@@ -201,7 +201,8 @@ export default function Home() {
     return { left, width, right: left + width };
   };
 
-  // Функция для создания L-образного пути между задачами (FS - Finish-to-Start)
+  // Функция для создания очень плавной S-образной кривой между задачами (FS - Finish-to-Start)
+  // Smooth Cubic Bezier curve with extended control points for maximum smoothness
   const createDependencyPath = (
     fromTask: Task,
     toTask: Task,
@@ -219,14 +220,22 @@ export default function Home() {
     const endX = toPos.left;
     const endY = (toIndex + 0.5) * ROW_HEIGHT;
     
-    // L-образный коннектор (Finish-to-Start logic из research/)
-    const midX = startX + (endX - startX) / 2;
+    // Расстояние между задачами
+    const distance = endX - startX;
     
+    // Контрольные точки для очень плавной S-кривой
+    // CP1: далеко вправо от старта (70% расстояния), на уровне старта
+    const controlPoint1X = startX + distance * 0.7;
+    const controlPoint1Y = startY;
+    
+    // CP2: близко к концу (30% от начала), на уровне конца
+    const controlPoint2X = startX + distance * 0.3;
+    const controlPoint2Y = endY;
+    
+    // Создаем очень плавную кривую Безье (команда C)
     const path = `
       M ${startX} ${startY}
-      L ${midX} ${startY}
-      L ${midX} ${endY}
-      L ${endX - 6} ${endY}
+      C ${controlPoint1X} ${controlPoint1Y}, ${controlPoint2X} ${controlPoint2Y}, ${endX - 8} ${endY}
     `;
     
     return path;
@@ -548,8 +557,12 @@ export default function Home() {
           >
             {/* Task Names Header */}
             <div
-              className="flex items-center px-4 border-r border-brand-gray bg-white sticky left-0 z-10"
-              style={{ width: `${TASK_NAME_WIDTH}px`, minWidth: `${TASK_NAME_WIDTH}px` }}
+              className="flex items-center px-4 border-r border-brand-gray bg-white sticky left-0"
+              style={{ 
+                width: `${TASK_NAME_WIDTH}px`, 
+                minWidth: `${TASK_NAME_WIDTH}px`,
+                zIndex: 30
+              }}
             >
               <h2 className="text-sm font-semibold text-brand-black">
                 Задачи
@@ -577,17 +590,19 @@ export default function Home() {
           <div className="relative">
             {/* SVG Overlay for Dependency Lines */}
             <svg
-              className="absolute inset-0 pointer-events-none z-[5]"
+              className="absolute pointer-events-none"
               style={{ 
                 width: `${totalProjectDays * DAY_WIDTH}px`,
                 height: `${tasks.length * ROW_HEIGHT}px`,
                 left: `${TASK_NAME_WIDTH}px`,
+                top: 0,
+                zIndex: 1,
               }}
             >
               <defs>
-                {/* Arrow marker definition */}
+                {/* Arrow marker definition - darker gray for better visibility */}
                 <marker
-                  id="arrowhead"
+                  id="arrowhead-brand"
                   markerWidth="10"
                   markerHeight="10"
                   refX="9"
@@ -597,21 +612,21 @@ export default function Home() {
                 >
                   <path
                     d="M0,0 L0,6 L9,3 z"
-                    fill="#9ca3af"
+                    fill="#9CA3AF"
                   />
                 </marker>
               </defs>
               
-              {/* Draw all dependency lines */}
+              {/* Draw all dependency lines with darker gray for visibility */}
               {dependencies.map((dep, index) => (
                 <g key={index}>
+                  {/* Main path line - Smooth S-curve with Cubic Bezier */}
                   <path
                     d={dep.path}
-                    stroke="#9ca3af"
+                    stroke="#9CA3AF"
                     strokeWidth="2"
                     fill="none"
-                    markerEnd="url(#arrowhead)"
-                    strokeDasharray="0"
+                    markerEnd="url(#arrowhead-brand)"
                   />
                 </g>
               ))}
@@ -633,10 +648,11 @@ export default function Home() {
                 >
                   {/* Task Name Part - Sticky Left */}
                   <div
-                    className="flex items-center justify-between px-4 border-r border-brand-gray bg-white sticky left-0 z-10"
+                    className="flex items-center justify-between px-4 border-r border-brand-gray bg-white sticky left-0"
                     style={{ 
                       width: `${TASK_NAME_WIDTH}px`, 
-                      minWidth: `${TASK_NAME_WIDTH}px` 
+                      minWidth: `${TASK_NAME_WIDTH}px`,
+                      zIndex: 20
                     }}
                   >
                     <div className="flex items-center gap-2 flex-1 min-w-0">
