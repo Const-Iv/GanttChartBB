@@ -102,8 +102,11 @@ export default function Home() {
     },
   ]);
 
-  // Состояние для отслеживания редактируемой задачи
+  // Состояние для отслеживания редактируемой длительности
   const [editingId, setEditingId] = useState<string | null>(null);
+  
+  // Состояние для отслеживания редактируемого названия
+  const [editingNameId, setEditingNameId] = useState<string | null>(null);
 
   // Дата начала проекта
   const projectStartDate = useMemo(() => new Date(), []);
@@ -142,6 +145,20 @@ export default function Home() {
       prevTasks.map(task =>
         task.id === taskId
           ? { ...task, duration: validDuration }
+          : task
+      )
+    );
+  };
+
+  // Функция для обновления названия задачи
+  const updateTaskName = (taskId: string, newName: string) => {
+    const validName = newName.trim();
+    if (validName.length === 0) return; // Предотвращаем пустые названия
+    
+    setTasksData(prevTasks =>
+      prevTasks.map(task =>
+        task.id === taskId
+          ? { ...task, name: validName }
           : task
       )
     );
@@ -343,7 +360,8 @@ export default function Home() {
               const daysFromStart = getDaysFromStart(task.startDate);
               const leftPosition = daysFromStart * DAY_WIDTH;
               const barWidth = (task.duration || 1) * DAY_WIDTH;
-              const isEditing = editingId === task.id;
+              const isEditingDuration = editingId === task.id;
+              const isEditingName = editingNameId === task.id;
 
               return (
                 <div
@@ -364,9 +382,40 @@ export default function Home() {
                         {getStatusText(task.status)}
                       </span>
                       <div className="flex flex-col min-w-0 flex-1">
-                        <span className="text-sm font-medium text-brand-black truncate">
-                          {task.name}
-                        </span>
+                        {/* Task Name - Editable */}
+                        {isEditingName ? (
+                          <input
+                            type="text"
+                            value={task.name}
+                            onChange={(e) => {
+                              const newName = e.target.value;
+                              setTasksData(prevTasks =>
+                                prevTasks.map(t =>
+                                  t.id === task.id ? { ...t, name: newName } : t
+                                )
+                              );
+                            }}
+                            onBlur={() => {
+                              updateTaskName(task.id, task.name);
+                              setEditingNameId(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                updateTaskName(task.id, task.name);
+                                setEditingNameId(null);
+                              }
+                            }}
+                            autoFocus
+                            className="w-full text-sm font-medium text-brand-black bg-transparent border-b-2 border-brand-yellow focus:outline-none px-0"
+                          />
+                        ) : (
+                          <button
+                            onClick={() => setEditingNameId(task.id)}
+                            className="text-sm font-medium text-brand-black truncate text-left hover:text-brand-yellow transition-colors w-full"
+                          >
+                            {task.name}
+                          </button>
+                        )}
                         
                         {/* Duration Controls: - [duration/input] + */}
                         <div className="flex items-center gap-1 mt-1">
@@ -381,7 +430,7 @@ export default function Home() {
                           </button>
                           
                           {/* Duration Text or Input */}
-                          {isEditing ? (
+                          {isEditingDuration ? (
                             <input
                               type="number"
                               min="1"
