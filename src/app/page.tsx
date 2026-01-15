@@ -1,7 +1,7 @@
 "use client";
 
-import { LayoutGrid, Plus, Minus } from "lucide-react";
-import { useState, useMemo } from "react";
+import { LayoutGrid, Plus, Minus, Calendar, ChevronLeft, ChevronRight } from "lucide-react";
+import { useState, useMemo, useRef, useEffect } from "react";
 
 // TypeScript интерфейс Task
 interface Task {
@@ -107,9 +107,13 @@ export default function Home() {
   
   // Состояние для отслеживания редактируемого названия
   const [editingNameId, setEditingNameId] = useState<string | null>(null);
+  
+  // Состояние для отображения календаря
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const datePickerRef = useRef<HTMLDivElement>(null);
 
-  // Дата начала проекта
-  const projectStartDate = useMemo(() => new Date(), []);
+  // Дата начала проекта (теперь редактируемая)
+  const [projectStartDate, setProjectStartDate] = useState<Date>(new Date());
 
   // Автоматический пересчет расписания при изменении задач (Forward Pass algorithm)
   const tasks = useMemo(() => {
@@ -264,15 +268,185 @@ export default function Home() {
     }
   };
 
+  // Закрытие календаря при клике вне его
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (datePickerRef.current && !datePickerRef.current.contains(event.target as Node)) {
+        setShowDatePicker(false);
+      }
+    };
+
+    if (showDatePicker) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showDatePicker]);
+
+  // Календарь - состояние для текущего отображаемого месяца
+  const [calendarDate, setCalendarDate] = useState(new Date());
+
+  // Функция для получения дней месяца
+  const getDaysInMonth = (date: Date) => {
+    const year = date.getFullYear();
+    const month = date.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0);
+    const daysInMonth = lastDay.getDate();
+    const startingDayOfWeek = firstDay.getDay();
+
+    const days: (number | null)[] = [];
+    
+    // Добавляем пустые ячейки для выравнивания
+    for (let i = 0; i < startingDayOfWeek; i++) {
+      days.push(null);
+    }
+    
+    // Добавляем дни месяца
+    for (let i = 1; i <= daysInMonth; i++) {
+      days.push(i);
+    }
+    
+    return days;
+  };
+
+  // Функция для выбора даты
+  const selectDate = (day: number) => {
+    const newDate = new Date(
+      calendarDate.getFullYear(),
+      calendarDate.getMonth(),
+      day
+    );
+    setProjectStartDate(newDate);
+    setShowDatePicker(false);
+  };
+
+  // Навигация по месяцам
+  const prevMonth = () => {
+    setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1));
+  };
+
+  const nextMonth = () => {
+    setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1));
+  };
+
   return (
     <div className="flex h-screen flex-col bg-white">
       {/* Top Application Header */}
       <header className="flex h-16 items-center justify-between border-b border-brand-gray bg-white px-6 shadow-sm">
-        <div className="flex items-center gap-3">
-          <LayoutGrid className="h-6 w-6 text-brand-black" />
-          <h1 className="text-2xl font-semibold text-brand-black">
-            VibeCode Gantt
-          </h1>
+        <div className="flex items-center gap-6">
+          <div className="flex items-center gap-3">
+            <LayoutGrid className="h-6 w-6 text-brand-black" />
+            <h1 className="text-2xl font-semibold text-brand-black">
+              VibeCode Gantt
+            </h1>
+          </div>
+          
+          {/* Project Start Date - Editable */}
+          <div className="relative" ref={datePickerRef}>
+            <button
+              onClick={() => setShowDatePicker(!showDatePicker)}
+              className="flex items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-gray rounded-md hover:bg-brand-yellow/20 transition-colors"
+            >
+              <Calendar className="w-4 h-4 text-brand-black/60" />
+              <span className="text-xs font-medium text-brand-black/60">
+                Старт:
+              </span>
+              <span className="text-sm font-semibold text-brand-black">
+                {projectStartDate.getFullYear().toString().slice(-2)}.
+                {String(projectStartDate.getMonth() + 1).padStart(2, '0')}.
+                {String(projectStartDate.getDate()).padStart(2, '0')}
+              </span>
+            </button>
+
+            {/* Custom Calendar Dropdown */}
+            {showDatePicker && (
+              <div className="absolute top-full mt-2 left-0 bg-white border-2 border-brand-yellow rounded-lg shadow-lg p-4 z-50 w-72">
+                {/* Calendar Header */}
+                <div className="flex items-center justify-between mb-4">
+                  <button
+                    onClick={prevMonth}
+                    className="p-1 hover:bg-brand-yellow/20 rounded transition-colors"
+                  >
+                    <ChevronLeft className="w-5 h-5 text-brand-black" />
+                  </button>
+                  <span className="text-sm font-semibold text-brand-black">
+                    {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
+                  </span>
+                  <button
+                    onClick={nextMonth}
+                    className="p-1 hover:bg-brand-yellow/20 rounded transition-colors"
+                  >
+                    <ChevronRight className="w-5 h-5 text-brand-black" />
+                  </button>
+                </div>
+
+                {/* Days of Week */}
+                <div className="grid grid-cols-7 gap-1 mb-2">
+                  {['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'].map((day) => (
+                    <div
+                      key={day}
+                      className="text-xs font-medium text-brand-black/60 text-center py-1"
+                    >
+                      {day}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Calendar Days */}
+                <div className="grid grid-cols-7 gap-1">
+                  {getDaysInMonth(calendarDate).map((day, index) => {
+                    if (day === null) {
+                      return <div key={`empty-${index}`} />;
+                    }
+
+                    const isSelected =
+                      day === projectStartDate.getDate() &&
+                      calendarDate.getMonth() === projectStartDate.getMonth() &&
+                      calendarDate.getFullYear() === projectStartDate.getFullYear();
+
+                    const isToday =
+                      day === new Date().getDate() &&
+                      calendarDate.getMonth() === new Date().getMonth() &&
+                      calendarDate.getFullYear() === new Date().getFullYear();
+
+                    return (
+                      <button
+                        key={day}
+                        onClick={() => selectDate(day)}
+                        className={`
+                          py-2 text-sm rounded transition-colors
+                          ${isSelected
+                            ? 'bg-brand-yellow text-brand-black font-bold'
+                            : isToday
+                            ? 'bg-brand-yellow/20 text-brand-black font-medium'
+                            : 'hover:bg-brand-gray text-brand-black'
+                          }
+                        `}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Today Button */}
+                <button
+                  onClick={() => {
+                    const today = new Date();
+                    setProjectStartDate(today);
+                    setCalendarDate(today);
+                    setShowDatePicker(false);
+                  }}
+                  className="w-full mt-4 py-2 text-xs font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
+                >
+                  Сегодня
+                </button>
+              </div>
+            )}
+          </div>
         </div>
         <div className="text-xs text-brand-black/60">
           CPM Auto-Scheduling • {tasks.length} задач
