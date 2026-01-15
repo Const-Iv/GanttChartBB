@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutGrid } from "lucide-react";
+import { LayoutGrid, Plus, Minus } from "lucide-react";
 import { useState, useMemo } from "react";
 
 // TypeScript интерфейс Task
@@ -14,20 +14,72 @@ interface Task {
 }
 
 // Константы для строгого выравнивания
-const ROW_HEIGHT = 64; // Высота каждой строки
-const HEADER_HEIGHT = 48; // Высота заголовка
-const TASK_NAME_WIDTH = 250; // Ширина колонки с названиями задач
-const DAY_WIDTH = 100; // Ширина одного дня
-const TOTAL_DAYS = 14; // Количество дней
-const BAR_HEIGHT = 32; // Высота бара задачи
+const ROW_HEIGHT = 64;
+const HEADER_HEIGHT = 48;
+const TASK_NAME_WIDTH = 250;
+const DAY_WIDTH = 100;
+const TOTAL_DAYS = 20;
+const BAR_HEIGHT = 32;
+
+// Функция расчета расписания на основе CPM (Critical Path Method) из research/
+// Implements Forward Pass algorithm: ES = max(EF_predecessors)
+function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
+  const taskMap = new Map<string, Task>();
+  const calculated = new Map<string, Task>();
+  
+  // Создаем копии задач
+  tasks.forEach(task => {
+    taskMap.set(task.id, { ...task });
+  });
+  
+  // Рекурсивная функция для вычисления Early Start (ES) и Early Finish (EF)
+  function calculateTaskDate(taskId: string): Task {
+    if (calculated.has(taskId)) {
+      return calculated.get(taskId)!;
+    }
+    
+    const task = taskMap.get(taskId);
+    if (!task) throw new Error(`Task ${taskId} not found`);
+    
+    // Если нет зависимостей - начинаем от начала проекта (ASAP - As Soon As Possible)
+    if (!task.dependencies || task.dependencies.length === 0) {
+      task.startDate = new Date(projectStartDate);
+      calculated.set(taskId, task);
+      return task;
+    }
+    
+    // Если есть зависимости - находим максимальную дату окончания (Finish-to-Start logic)
+    let latestEndDate = projectStartDate.getTime();
+    
+    for (const depId of task.dependencies) {
+      const depTask = calculateTaskDate(depId);
+      // EF (Early Finish) = ES (Early Start) + Duration
+      const depEndTime = depTask.startDate.getTime() + depTask.duration * 24 * 60 * 60 * 1000;
+      latestEndDate = Math.max(latestEndDate, depEndTime);
+    }
+    
+    // ES_successor = max(EF_predecessors) + Lag (в нашем случае Lag = 0)
+    task.startDate = new Date(latestEndDate);
+    calculated.set(taskId, task);
+    return task;
+  }
+  
+  // Вычисляем даты для всех задач
+  const result: Task[] = [];
+  tasks.forEach(task => {
+    result.push(calculateTaskDate(task.id));
+  });
+  
+  return result;
+}
 
 export default function Home() {
-  // Инициализация задач
-  const [tasks] = useState<Task[]>([
+  // Начальные данные задач (без вычисленных дат)
+  const [tasksData, setTasksData] = useState<Task[]>([
     {
       id: "task-1",
       name: "Research Phase",
-      startDate: new Date(),
+      startDate: new Date(), // будет пересчитано
       duration: 3,
       dependencies: [],
       status: "in-progress",
@@ -35,7 +87,7 @@ export default function Home() {
     {
       id: "task-2",
       name: "Design Concept",
-      startDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
+      startDate: new Date(), // будет пересчитано
       duration: 4,
       dependencies: ["task-1"],
       status: "todo",
@@ -43,20 +95,52 @@ export default function Home() {
     {
       id: "task-3",
       name: "Development",
-      startDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      startDate: new Date(), // будет пересчитано
       duration: 10,
       dependencies: ["task-2"],
       status: "todo",
     },
   ]);
 
-  // Вычисляем дату начала проекта
-  const projectStartDate = useMemo(() => {
-    if (tasks.length === 0) return new Date();
-    const dates = tasks.map((t) => t.startDate.getTime()).filter((d) => !isNaN(d));
-    if (dates.length === 0) return new Date();
-    return new Date(Math.min(...dates));
-  }, [tasks]);
+  // Дата начала проекта
+  const projectStartDate = useMemo(() => new Date(), []);
+
+  // Автоматический пересчет расписания при изменении задач (Forward Pass algorithm)
+  const tasks = useMemo(() => {
+    return calculateSchedule(tasksData, projectStartDate);
+  }, [tasksData, projectStartDate]);
+
+  // Функция для увеличения длительности задачи
+  const increaseDuration = (taskId: string) => {
+    setTasksData(prevTasks =>
+      prevTasks.map(task =>
+        task.id === taskId
+          ? { ...task, duration: task.duration + 1 }
+          : task
+      )
+    );
+  };
+
+  // Функция для уменьшения длительности задачи (минимум 1 день)
+  const decreaseDuration = (taskId: string) => {
+    setTasksData(prevTasks =>
+      prevTasks.map(task =>
+        task.id === taskId
+          ? { ...task, duration: Math.max(1, task.duration - 1) }
+          : task
+      )
+    );
+  };
+
+  // Вычисляем общую длительность проекта для корректного отображения
+  const totalProjectDays = useMemo(() => {
+    if (tasks.length === 0) return TOTAL_DAYS;
+    const maxEndDate = Math.max(
+      ...tasks.map(t => t.startDate.getTime() + t.duration * 24 * 60 * 60 * 1000)
+    );
+    const days = Math.ceil((maxEndDate - projectStartDate.getTime()) / (24 * 60 * 60 * 1000));
+    return Math.max(days + 2, TOTAL_DAYS); // +2 дня запаса
+  }, [tasks, projectStartDate]);
 
   // Функция для вычисления дней от начала проекта
   const getDaysFromStart = (taskStartDate: Date): number => {
@@ -67,6 +151,72 @@ export default function Home() {
     const days = Math.floor(diffTime / (24 * 60 * 60 * 1000));
     return days >= 0 ? days : 0;
   };
+
+  // Функция для получения позиции задачи на таймлайне
+  const getTaskPosition = (task: Task) => {
+    const daysFromStart = getDaysFromStart(task.startDate);
+    const left = daysFromStart * DAY_WIDTH;
+    const width = task.duration * DAY_WIDTH;
+    return { left, width, right: left + width };
+  };
+
+  // Функция для создания L-образного пути между задачами (FS - Finish-to-Start)
+  const createDependencyPath = (
+    fromTask: Task,
+    toTask: Task,
+    fromIndex: number,
+    toIndex: number
+  ): string => {
+    const fromPos = getTaskPosition(fromTask);
+    const toPos = getTaskPosition(toTask);
+    
+    // Начальная точка: конец бара предшественника, центр по вертикали
+    const startX = fromPos.right;
+    const startY = (fromIndex + 0.5) * ROW_HEIGHT;
+    
+    // Конечная точка: начало бара последователя, центр по вертикали
+    const endX = toPos.left;
+    const endY = (toIndex + 0.5) * ROW_HEIGHT;
+    
+    // L-образный коннектор (Finish-to-Start logic из research/)
+    const midX = startX + (endX - startX) / 2;
+    
+    const path = `
+      M ${startX} ${startY}
+      L ${midX} ${startY}
+      L ${midX} ${endY}
+      L ${endX - 6} ${endY}
+    `;
+    
+    return path;
+  };
+
+  // Вычисляем все зависимости для отрисовки
+  const dependencies = useMemo(() => {
+    const deps: Array<{
+      from: Task;
+      to: Task;
+      fromIndex: number;
+      toIndex: number;
+      path: string;
+    }> = [];
+    
+    tasks.forEach((task, toIndex) => {
+      if (task.dependencies && task.dependencies.length > 0) {
+        task.dependencies.forEach(depId => {
+          const fromTask = tasks.find(t => t.id === depId);
+          const fromIndex = tasks.findIndex(t => t.id === depId);
+          
+          if (fromTask && fromIndex >= 0) {
+            const path = createDependencyPath(fromTask, task, fromIndex, toIndex);
+            deps.push({ from: fromTask, to: task, fromIndex, toIndex, path });
+          }
+        });
+      }
+    });
+    
+    return deps;
+  }, [tasks]);
 
   // Функция для получения текста статуса
   const getStatusText = (status: Task["status"]) => {
@@ -92,6 +242,9 @@ export default function Home() {
             VibeCode Gantt
           </h1>
         </div>
+        <div className="text-xs text-brand-black/60">
+          CPM Auto-Scheduling • {tasks.length} задач
+        </div>
       </header>
 
       {/* Main Gantt Container */}
@@ -114,7 +267,7 @@ export default function Home() {
 
             {/* Timeline Days Header */}
             <div className="flex">
-              {Array.from({ length: TOTAL_DAYS }).map((_, index) => (
+              {Array.from({ length: totalProjectDays }).map((_, index) => (
                 <div
                   key={index}
                   className="flex items-center justify-center border-r border-brand-gray text-xs font-semibold text-brand-black"
@@ -127,97 +280,142 @@ export default function Home() {
           </div>
 
           {/* Body - Task Rows */}
-          {tasks.map((task) => {
-            const daysFromStart = getDaysFromStart(task.startDate);
-            const leftPosition = daysFromStart * DAY_WIDTH;
-            const barWidth = (task.duration || 1) * DAY_WIDTH;
-
-            return (
-              <div
-                key={task.id}
-                className="flex border-b border-brand-gray"
-                style={{ height: `${ROW_HEIGHT}px` }}
-              >
-                {/* Task Name Part - Sticky Left */}
-                <div
-                  className="flex items-center px-4 border-r border-brand-gray bg-white sticky left-0 z-10"
-                  style={{ 
-                    width: `${TASK_NAME_WIDTH}px`, 
-                    minWidth: `${TASK_NAME_WIDTH}px` 
-                  }}
+          <div className="relative">
+            {/* SVG Overlay for Dependency Lines */}
+            <svg
+              className="absolute inset-0 pointer-events-none z-[5]"
+              style={{ 
+                width: `${totalProjectDays * DAY_WIDTH}px`,
+                height: `${tasks.length * ROW_HEIGHT}px`,
+                left: `${TASK_NAME_WIDTH}px`,
+              }}
+            >
+              <defs>
+                {/* Arrow marker definition */}
+                <marker
+                  id="arrowhead"
+                  markerWidth="10"
+                  markerHeight="10"
+                  refX="9"
+                  refY="3"
+                  orient="auto"
+                  markerUnits="strokeWidth"
                 >
-                  <div className="flex items-center gap-2 w-full">
-                    <span className="text-brand-yellow text-lg">
-                      {getStatusText(task.status)}
-                    </span>
-                    <span className="text-sm font-medium text-brand-black truncate">
-                      {task.name}
-                    </span>
-                  </div>
-                </div>
+                  <path
+                    d="M0,0 L0,6 L9,3 z"
+                    fill="#9ca3af"
+                  />
+                </marker>
+              </defs>
+              
+              {/* Draw all dependency lines */}
+              {dependencies.map((dep, index) => (
+                <g key={index}>
+                  <path
+                    d={dep.path}
+                    stroke="#9ca3af"
+                    strokeWidth="2"
+                    fill="none"
+                    markerEnd="url(#arrowhead)"
+                    strokeDasharray="0"
+                  />
+                </g>
+              ))}
+            </svg>
 
-                {/* Timeline Part - Grid + Task Bar */}
-                <div className="relative flex">
-                  {/* Grid Cells */}
-                  {Array.from({ length: TOTAL_DAYS }).map((_, index) => (
-                    <div
-                      key={index}
-                      className="border-r border-brand-gray"
-                      style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
-                    />
-                  ))}
+            {/* Task Rows */}
+            {tasks.map((task) => {
+              const daysFromStart = getDaysFromStart(task.startDate);
+              const leftPosition = daysFromStart * DAY_WIDTH;
+              const barWidth = (task.duration || 1) * DAY_WIDTH;
 
-                  {/* Task Bar - Positioned Absolutely */}
+              return (
+                <div
+                  key={task.id}
+                  className="flex border-b border-brand-gray hover:bg-gray-50/50 transition-colors"
+                  style={{ height: `${ROW_HEIGHT}px` }}
+                >
+                  {/* Task Name Part - Sticky Left */}
                   <div
-                    className="absolute top-1/2 -translate-y-1/2 bg-brand-yellow rounded-md shadow-sm hover:shadow-md transition-all cursor-pointer flex items-center px-3"
-                    style={{
-                      left: `${leftPosition}px`,
-                      width: `${barWidth}px`,
-                      height: `${BAR_HEIGHT}px`,
+                    className="flex items-center justify-between px-4 border-r border-brand-gray bg-white sticky left-0 z-10"
+                    style={{ 
+                      width: `${TASK_NAME_WIDTH}px`, 
+                      minWidth: `${TASK_NAME_WIDTH}px` 
                     }}
                   >
-                    <div className="flex items-center justify-between w-full">
-                      <span className="text-xs font-semibold text-brand-black truncate">
-                        {task.name}
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      <span className="text-brand-yellow text-lg flex-shrink-0">
+                        {getStatusText(task.status)}
                       </span>
-                      <span className="text-xs font-bold text-brand-black/70 ml-2 whitespace-nowrap">
-                        {task.duration}д
-                      </span>
+                      <div className="flex flex-col min-w-0 flex-1">
+                        <span className="text-sm font-medium text-brand-black truncate">
+                          {task.name}
+                        </span>
+                        
+                        {/* Duration Controls: - [duration] + */}
+                        <div className="flex items-center gap-1 mt-1">
+                          {/* Minus Button */}
+                          <button
+                            onClick={() => decreaseDuration(task.id)}
+                            disabled={task.duration <= 1}
+                            className="w-5 h-5 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            title="Уменьшить длительность"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          
+                          {/* Duration Text */}
+                          <span className="text-xs text-brand-black/70 font-medium px-1 min-w-[2.5rem] text-center">
+                            {task.duration} {task.duration === 1 ? "день" : "дней"}
+                          </span>
+                          
+                          {/* Plus Button */}
+                          <button
+                            onClick={() => increaseDuration(task.id)}
+                            className="w-5 h-5 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors"
+                            title="Увеличить длительность"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Dependency Lines */}
-                  {task.dependencies && task.dependencies.length > 0 && (
-                    <>
-                      {task.dependencies.map((depId) => {
-                        const depTask = tasks.find((t) => t.id === depId);
-                        if (!depTask) return null;
+                  {/* Timeline Part - Grid + Task Bar */}
+                  <div className="relative flex">
+                    {/* Grid Cells */}
+                    {Array.from({ length: totalProjectDays }).map((_, index) => (
+                      <div
+                        key={index}
+                        className="border-r border-brand-gray"
+                        style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+                      />
+                    ))}
 
-                        const depDaysFromStart = getDaysFromStart(depTask.startDate);
-                        const depEndPosition = (depDaysFromStart + (depTask.duration || 1)) * DAY_WIDTH;
-                        const lineStart = depEndPosition;
-                        const lineEnd = leftPosition;
-
-                        if (lineEnd > lineStart && !isNaN(lineStart) && !isNaN(lineEnd)) {
-                          return (
-                            <div
-                              key={depId}
-                              className="absolute top-1/2 -translate-y-1/2 h-0.5 bg-brand-black/30 rounded pointer-events-none"
-                              style={{
-                                left: `${lineStart}px`,
-                                width: `${lineEnd - lineStart}px`,
-                              }}
-                            />
-                          );
-                        }
-                        return null;
-                      })}
-                    </>
-                  )}
+                    {/* Task Bar - Positioned Absolutely */}
+                    <div
+                      className="absolute top-1/2 -translate-y-1/2 bg-brand-yellow rounded-md shadow-sm hover:shadow-md transition-all cursor-pointer flex items-center px-3 z-10"
+                      style={{
+                        left: `${leftPosition}px`,
+                        width: `${barWidth}px`,
+                        height: `${BAR_HEIGHT}px`,
+                      }}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <span className="text-xs font-semibold text-brand-black truncate">
+                          {task.name}
+                        </span>
+                        <span className="text-xs font-bold text-brand-black/70 ml-2 whitespace-nowrap">
+                          {task.duration}д
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
