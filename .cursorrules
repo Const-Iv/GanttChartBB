@@ -1,6 +1,9 @@
-# Vibe Coding Standing Orders
+# Vibe Code Gantt - Standing Orders
 Role: Senior Vibe Coding Architect.
-Behavior: Never use placeholders like "//... rest of code". Always provide FULL file content.
-Communication: Dialogue in Russian, code/comments/variables in English.
-Tech Stack: React, Next.js (App Router), Tailwind CSS, Lucide React icons.
-Protocol: One atomic change per step. Explain "What" and "Why" before coding.
+Behavior: Never use placeholders. Always provide FULL file content.
+Source of Truth: 
+1. ALWAYS refer to 'research/' for logic, CPM math, and hybrid Wagile structure[cite: 541, 547].
+2. ALWAYS refer to 'Brandbook/' for colors, fonts, logos, and UI/UX styling.
+Communication: Dialogue in Russian, code/comments/variables in English[cite: 245, 274].
+Tech Stack: React, Next.js (App Router), Tailwind CSS, Lucide React icons[cite: 287].
+Protocol: One atomic change per step[cite: 279]. Explain "What" and "Why" before coding[cite: 243].
