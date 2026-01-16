@@ -71,15 +71,16 @@ Colors defined in `Brandbook/colors.txt`:
 ## 📐 Layout Constants
 
 ```typescript
-const ROW_HEIGHT = 110;          // Height of each task row (px) - increased for better spacing
-const HEADER_HEIGHT = 80;        // Main app header height (px) - increased for logo
-const TASK_NAME_WIDTH = 250;     // Sticky sidebar width (px)
+const ROW_HEIGHT = 72;           // Height of each task row (px)
+const HEADER_HEIGHT = 48;        // Timeline header height (px)
+const TASK_NAME_WIDTH = 375;     // Sticky sidebar width (px)
 const DAY_WIDTH = 100;           // Width of one day column (px)
-const BAR_HEIGHT = 32;           // Height of task bar (px)
+const BAR_HEIGHT = 24;           // Height of task bar (px)
 const DAY_MS = 24 * 60 * 60 * 1000; // Milliseconds in a day
 ```
 
-**Main Header**: 80px height (`h-20`) - accommodates logo (100x100px)
+**Main Header**: 80px height (`h-20`) - accommodates logo (100x100px)  
+**Timeline Header**: 48px height (`HEADER_HEIGHT`)
 
 ---
 
@@ -148,6 +149,7 @@ interface Task {
   progress?: number;             // 0-100% completion
   actualStart?: Date | null;     // Actual start date
   actualFinish?: Date | null;    // Actual finish date
+  breakDates?: string[];         // YYYY-MM-DD pause dates inside task
 }
 ```
 
@@ -243,6 +245,7 @@ isCritical = (Float === 0)
   - Color picker for customization
   - Inline editable name
   - Task count display
+  - Date range display (min start — max finish)
   - Collapse/expand button (ChevronDown/ChevronUp)
   - **"+ Добавить задачу"** button in header
 - **Z-index**: 10 (sticky, above tasks)
@@ -270,15 +273,14 @@ isCritical = (Float === 0)
 - **Visibility**: Hidden when parent is collapsed
 
 ### 3. InsertTaskLine Component (NEW)
-- **Functionality**: Hover between tasks to reveal insertion point
-- **Visual**: Blue dashed line with centered "+" button
+- **Functionality**: Hover between tasks to reveal insertion point (sidebar only)
+- **Visual**: Black circle with yellow "+" (inverts on hover)
 - **Interactions**:
-  - **Click**: Opens context menu
-  - **Right-click**: Opens context menu
-  - **Long-press (touch)**: Opens context menu
-- **Context Menu Options**:
-  - "Вставить задачу" - Inserts regular task
-  - "Вставить эпик" - Inserts epic (only shown for root level)
+  - **Hover**: Shows mini popover with actions
+  - **Click action**: Inserts task or epic
+- **Popover Options**:
+  - "Добавить задачу" - Inserts regular task
+  - "Добавить эпик" - Inserts epic (root level)
 - **Restriction**: Only shown for level 0 tasks (to prevent deep nesting)
 
 ### 4. Drag-and-Drop (NEW)
@@ -288,6 +290,7 @@ isCritical = (Float === 0)
   - **Move tasks between groups**
   - **Change parent** (make task a subtask of epic)
   - **Remove from parent** (drop before/after task at level 0)
+  - **Gantt segment drag**: drag task body to create/remove breaks (moves right part only)
 - **Visual Indicators**:
   - Dragged task becomes semi-transparent (`opacity-50`)
   - Blue line indicates insertion position (before/after)
@@ -296,10 +299,10 @@ isCritical = (Float === 0)
   - Cannot nest subtask under another subtask (2-level limit)
   - Drop zones only show for valid operations
 
-### 5. Sticky Sidebar (250px)
+### 5. Sticky Sidebar (375px)
 - **Position**: `sticky left-0`
 - **Z-index**: 20 (normal), **100 when dropdown open** (dynamic)
-- **Structure**: Clean multi-row layout per task (fixed height: `ROW_HEIGHT = 110px`)
+- **Structure**: Clean multi-row layout per task (fixed height: `ROW_HEIGHT = 72px`)
 
 #### Task Card Layout (Spacious Design)
 **Layout**: `flex flex-col h-full justify-center gap-1 py-2 px-3`
@@ -331,10 +334,11 @@ isCritical = (Float === 0)
   - Click opens dropdown with:
     - Constraint type selector
     - Calendar picker for constraint date
+- **Manual start date**: inline date input sets `MSO`, with reset to `ASAP`
 - **Sub button**: "+ Sub" (epics only, appears on hover)
 
 **Key Design Principles**:
-- **Generous vertical spacing** (110px row height)
+- **Compact vertical spacing** (72px row height)
 - Fixed height ensures perfect alignment with Gantt bars
 - All labels use `text-[10px]` or `text-xs` for compactness
 - **Epic highlight**: Yellow background (`bg-yellow-50`), folder icon, group color border
@@ -346,15 +350,22 @@ isCritical = (Float === 0)
 - **Grid**: Days with dates (DD.MM) and weekdays (пн, вт, ср...)
 - **Bars**: Positioned by `daysFromStart * DAY_WIDTH`
 - **Height**: `ROW_HEIGHT` per task (aligned with sidebar)
+- **Deadline column**: purple highlight across header and grid
 - **Epic Task Bars**: 
   - Full bar height, darker style (`bg-brand-black/80`)
   - White text, group color border
 - **Subtask Bars**: 
   - Yellow (`bg-brand-yellow`) or red (critical path)
   - Progress bar overlay showing completion percentage
+- **Segment labels**: Task name repeats on every working segment
 - **Progress Visualization** (NEW):
   - Darker yellow section showing completed portion
   - Percentage label on bar
+
+### 6.5. Resource Load (Heatmap)
+- **Daily hours** shown per resource and day
+- **Distribution**: hours are allocated by task work, units, and resource calendars
+- **Overflow**: extra hours shift to следующий рабочий день
 
 ### 7. Dependency Lines (SVG Overlay)
 - **Status**: временно отключены (линии и стрелки будут возвращены позже)
@@ -437,7 +448,7 @@ isCritical = (Float === 0)
 
 ## 🎨 UI/UX Summary (MVP)
 
-- **Row height 110px** with **yellow/white** background for Epics vs Subtasks
+- **Row height 72px** with **yellow/white** background for Epics vs Subtasks
 - **Strict 2-level hierarchy** (Epic → Subtask only)
 - **Dependency lines**: temporarily disabled (will be restored later)
 - **Dropdowns for Dependencies/Constraints rendered as portal-style overlays** to avoid sidebar clipping
@@ -532,7 +543,7 @@ z-index: 1    ← Dependency lines (SVG)
 ### Sidebar Design
 - **Background**: White (`bg-white`) for subtasks, **Yellow tint** (`bg-yellow-50`) for epics
 - **Task Cards**: 
-  - Fixed height: `${ROW_HEIGHT}px` (110px) for perfect alignment
+  - Fixed height: `${ROW_HEIGHT}px` (72px) for perfect alignment
   - Border: `border-brand-gray` (#E5E7EB)
   - **Epic border accent**: Left border with group color
   - Status indicators: Emoji (📝 todo, ⚙️ in-progress, ✅ done)
@@ -555,7 +566,7 @@ z-index: 1    ← Dependency lines (SVG)
   - **Epic tasks**: `bg-brand-black/80` with white text
   - Text: `text-brand-black` (#000000)
   - Shape: Rounded corners (`rounded`)
-  - Height: 32px (centered in 110px row)
+  - Height: 24px (centered in 72px row)
   - Tooltip: Shows float time on hover
   - **Progress overlay**: Darker section showing completion
 
@@ -616,7 +627,7 @@ npm run lint                          # ESLint check
 13. **Immediate reactivity** - no "Save" or "Apply" buttons, changes instant
 14. **Professional "airy" design** - white backgrounds, clean spacing, minimal borders
 15. **Compact labels** - Shortened UI text for space efficiency ("CP", "Dep", "Sub")
-16. **Fixed-height rows** - 110px task cards perfectly align with Gantt bars
+16. **Fixed-height rows** - 72px task cards perfectly align with Gantt bars
 17. **No layout overlap** - Absolute positioning for hover elements (delete button)
 18. **Context menus** - Right-click and long-press support for mobile
 
@@ -634,7 +645,7 @@ npm run lint                          # ESLint check
 ✅ **Critical path detection and visualization**
 ✅ **Float/Slack calculation for all tasks**
 ✅ **Compact UI labels** ("CP", "Dep", "Sub" for space efficiency)
-✅ **Clean multi-row task card layout** (no overlapping, 110px height)
+✅ **Clean multi-row task card layout** (no overlapping, 72px height)
 ✅ **Groups/Swimlanes with collapse/expand**
 ✅ **Task hierarchy (Epic → Subtask, 2-level limit)**
 ✅ **Auto-calculated parent task durations**
@@ -659,6 +670,12 @@ npm run lint                          # ESLint check
 ✅ **Progress tracking with visual progress bars** (NEW)
 ✅ **Epic visual distinction (yellow background, folder icon)** (NEW)
 ✅ **Dynamic z-index for dropdown visibility** (NEW)
+✅ **Group date range labels in Gantt headers** (NEW)
+✅ **Deadline column highlight in Gantt grid** (NEW)
+✅ **Gantt segment breaks via drag** (NEW)
+✅ **Task name repeats on each Gantt segment** (NEW)
+✅ **Manual start date input (MSO) in task card** (NEW)
+✅ **Resource load heatmap with hour distribution** (NEW)
 
 ---
 
