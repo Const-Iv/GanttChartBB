@@ -289,11 +289,7 @@ export default function Home() {
 
   // Видимые задачи с учетом свернутых родителей
   const visibleTasks = useMemo(() => {
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:visibleTasks:before',message:'Calculating visible tasks',data:{totalTasks:tasks.length,taskIds:tasks.map(t=>t.id)},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'C'})}).catch(()=>{});
-    // #endregion
-    
-    const result = tasks.filter(task => {
+    return tasks.filter(task => {
       // Если есть родитель и он свернут - скрываем
       if (task.parentId) {
         const parent = tasks.find(t => t.id === task.parentId);
@@ -301,12 +297,6 @@ export default function Home() {
       }
       return true;
     });
-    
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:visibleTasks:after',message:'Visible tasks calculated',data:{visibleCount:result.length,visibleIds:result.map(t=>t.id)},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'C'})}).catch(()=>{});
-    // #endregion
-    
-    return result;
   }, [tasks]);
 
   // Функция для увеличения длительности задачи
@@ -796,10 +786,6 @@ export default function Home() {
 
   // Рекурсивная функция для рендеринга задачи и её подзадач
   const renderTask = (task: Task): React.ReactNode => {
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:renderTask:entry',message:'Rendering task',data:{taskId:task.id,taskName:task.name,level:task.level,parentId:task.parentId,groupId:task.groupId,isParent:task.isParent},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'B,D'})}).catch(()=>{});
-    // #endregion
-    
     const daysFromStart = getDaysFromStart(task.startDate);
     const leftPosition = daysFromStart * DAY_WIDTH;
     const barWidth = (task.duration || 1) * DAY_WIDTH;
@@ -809,10 +795,6 @@ export default function Home() {
     // Найти подзадачи
     const children = visibleTasks.filter(t => t.parentId === task.id);
 
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:renderTask:children',message:'Found children',data:{taskId:task.id,childrenCount:children.length,childrenIds:children.map(c=>c.id)},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'B,C'})}).catch(()=>{});
-    // #endregion
-
     return (
       <React.Fragment key={task.id}>
         <div
@@ -821,18 +803,18 @@ export default function Home() {
         >
           {/* Task Name Part - Sticky Left */}
           <div
-            className="flex items-center justify-between px-4 border-r border-brand-gray bg-white sticky left-0 group"
+            className="relative flex flex-col justify-center px-3 border-r border-brand-gray bg-white sticky left-0 group"
             style={{ 
               width: `${TASK_NAME_WIDTH}px`, 
               minWidth: `${TASK_NAME_WIDTH}px`,
+              height: `${ROW_HEIGHT}px`,
               zIndex: 20,
-              paddingLeft: `${16 + task.level * 20}px` // Отступ по уровню вложенности
+              paddingLeft: `${12 + task.level * 20}px`,
+              paddingRight: '32px' // Space for delete button
             }}
           >
-            {/* #region agent log */}
-            {(() => { fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:task:padding',message:'Task padding calculated',data:{taskId:task.id,taskName:task.name,level:task.level,calculatedPadding:16+task.level*20},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'E'})}).catch(()=>{}); return null; })()}
-            {/* #endregion */}
-            <div className="flex items-center gap-2 flex-1 min-w-0">
+            {/* Top Row: Task Name with Status and Toggle */}
+            <div className="flex items-center gap-1.5 min-w-0">
               {/* Toggle для родительской задачи */}
               {task.isParent && (
                 <button 
@@ -847,192 +829,181 @@ export default function Home() {
                 </button>
               )}
               
-              <span className="text-brand-yellow text-lg flex-shrink-0">
+              <span className="text-brand-yellow text-base flex-shrink-0">
                 {getStatusText(task.status)}
               </span>
-              <div className="flex flex-col min-w-0 flex-1">
-                {/* Task Name - Editable */}
-                {isEditingName ? (
-                  <input
-                    type="text"
-                    value={task.name}
-                    onChange={(e) => {
-                      const newName = e.target.value;
-                      setTasksData(prevTasks =>
-                        prevTasks.map(t =>
-                          t.id === task.id ? { ...t, name: newName } : t
-                        )
-                      );
-                    }}
-                    onBlur={() => {
+
+              {/* Task Name - Editable */}
+              {isEditingName ? (
+                <input
+                  type="text"
+                  value={task.name}
+                  onChange={(e) => {
+                    const newName = e.target.value;
+                    setTasksData(prevTasks =>
+                      prevTasks.map(t =>
+                        t.id === task.id ? { ...t, name: newName } : t
+                      )
+                    );
+                  }}
+                  onBlur={() => {
+                    updateTaskName(task.id, task.name);
+                    setEditingNameId(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
                       updateTaskName(task.id, task.name);
                       setEditingNameId(null);
+                    }
+                  }}
+                  autoFocus
+                  className={`flex-1 min-w-0 text-sm text-brand-black bg-transparent border-b border-brand-yellow focus:outline-none ${
+                    task.isParent ? 'font-bold' : 'font-medium'
+                  }`}
+                />
+              ) : (
+                <button
+                  onClick={() => setEditingNameId(task.id)}
+                  className={`flex-1 min-w-0 text-sm text-brand-black truncate text-left hover:text-brand-yellow transition-colors ${
+                    task.isParent ? 'font-bold' : 'font-medium'
+                  }`}
+                >
+                  {task.name}
+                </button>
+              )}
+            </div>
+
+            {/* Middle Row: Duration Controls */}
+            {!task.isParent && (
+              <div className="flex items-center gap-1 mt-0.5">
+                <button
+                  onClick={() => decreaseDuration(task.id)}
+                  disabled={task.duration <= 1}
+                  className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                  title="Уменьшить длительность"
+                >
+                  <Minus className="w-2.5 h-2.5" />
+                </button>
+                
+                {isEditingDuration ? (
+                  <input
+                    type="number"
+                    min="1"
+                    value={task.duration}
+                    onChange={(e) => {
+                      const value = parseInt(e.target.value) || 1;
+                      updateDuration(task.id, value);
                     }}
+                    onBlur={() => setEditingId(null)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
-                        updateTaskName(task.id, task.name);
-                        setEditingNameId(null);
+                        setEditingId(null);
                       }
                     }}
                     autoFocus
-                    className={`w-full text-sm text-brand-black bg-transparent border-b-2 border-brand-yellow focus:outline-none px-0 ${
-                      task.isParent ? 'font-bold' : 'font-medium'
-                    }`}
+                    className="w-10 h-4 text-xs text-brand-black text-center border border-brand-yellow rounded px-0.5 focus:outline-none"
                   />
                 ) : (
                   <button
-                    onClick={() => setEditingNameId(task.id)}
-                    className={`text-sm text-brand-black truncate text-left hover:text-brand-yellow transition-colors w-full ${
-                      task.isParent ? 'font-bold' : 'font-medium'
-                    }`}
+                    onClick={() => setEditingId(task.id)}
+                    className="text-xs text-brand-black/70 font-medium px-0.5 hover:text-brand-black hover:underline cursor-text"
                   >
-                    {task.name}
+                    {task.duration} {task.duration === 1 ? "день" : "дней"}
                   </button>
                 )}
                 
-                {/* Duration Controls - только для не-родительских задач */}
-                {!task.isParent && (
-                  <div className="flex items-center gap-1 mt-1">
-                    {/* Minus Button */}
-                    <button
-                      onClick={() => decreaseDuration(task.id)}
-                      disabled={task.duration <= 1}
-                      className="w-5 h-5 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                      title="Уменьшить длительность"
-                    >
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    
-                    {/* Duration Text or Input */}
-                    {isEditingDuration ? (
-                      <input
-                        type="number"
-                        min="1"
-                        value={task.duration}
-                        onChange={(e) => {
-                          const value = parseInt(e.target.value) || 1;
-                          updateDuration(task.id, value);
-                        }}
-                        onBlur={() => setEditingId(null)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            setEditingId(null);
-                          }
-                        }}
-                        autoFocus
-                        className="w-12 h-5 text-xs text-brand-black text-center border-2 border-brand-yellow rounded px-1 focus:outline-none focus:ring-0"
-                      />
-                    ) : (
-                      <button
-                        onClick={() => setEditingId(task.id)}
-                        className="text-xs text-brand-black/70 font-medium px-1 min-w-[2.5rem] text-center hover:text-brand-black hover:underline cursor-text"
-                      >
-                        {task.duration} {task.duration === 1 ? "день" : "дней"}
-                      </button>
-                    )}
-                    
-                    {/* Plus Button */}
-                    <button
-                      onClick={() => increaseDuration(task.id)}
-                      className="w-5 h-5 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors"
-                      title="Увеличить длительность"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
-                  </div>
-                )}
-
-                {/* Длительность родительской задачи - только чтение */}
-                {task.isParent && (
-                  <div className="text-xs text-brand-black/50 mt-1">
-                    {task.duration} {task.duration === 1 ? "день" : "дней"} (авто)
-                  </div>
-                )}
-
-                {/* Float/Critical Path Indicator */}
-                {task.isCritical ? (
-                  <div className="flex items-center gap-1 mt-1">
-                    <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
-                    <span className="text-[10px] font-bold text-red-600 uppercase tracking-wide">
-                      Критический путь
-                    </span>
-                  </div>
-                ) : task.float !== undefined && task.float > 0 ? (
-                  <div className="flex items-center gap-1 mt-1">
-                    <span className="text-[10px] text-brand-black/50">
-                      Запас: {task.float} {task.float === 1 ? "день" : "дней"}
-                    </span>
-                  </div>
-                ) : null}
-
-                {/* Dependencies selector */}
-                <div className="relative mt-1">
-                  <button
-                    onClick={() => setDependencyDropdownOpen(dependencyDropdownOpen === task.id ? null : task.id)}
-                    className="flex items-center gap-1 text-[10px] text-brand-black/60 hover:text-brand-yellow transition-colors"
-                  >
-                    <span>⚡</span>
-                    <span>Зависимости ({task.dependencies.length})</span>
-                  </button>
-
-                  {dependencyDropdownOpen === task.id && (
-                    <div 
-                      ref={dependencyDropdownRef}
-                      className="absolute left-0 top-full mt-1 bg-white border-2 border-brand-yellow rounded shadow-lg z-50 min-w-[200px] max-h-[200px] overflow-y-auto"
-                    >
-                      {tasksData
-                        .filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id))
-                        .map(availableTask => {
-                          const isSelected = task.dependencies.includes(availableTask.id);
-                          return (
-                            <label
-                              key={availableTask.id}
-                              className="flex items-center gap-2 px-3 py-2 hover:bg-brand-gray cursor-pointer"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={isSelected}
-                                onChange={() => {
-                                  const newDeps = isSelected
-                                    ? task.dependencies.filter(id => id !== availableTask.id)
-                                    : [...task.dependencies, availableTask.id];
-                                  updateDependencies(task.id, newDeps);
-                                }}
-                                className="cursor-pointer"
-                              />
-                              <span className="text-xs text-brand-black truncate">
-                                {availableTask.name}
-                              </span>
-                            </label>
-                          );
-                        })}
-                      {tasksData.filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id)).length === 0 && (
-                        <div className="px-3 py-2 text-xs text-brand-black/50">
-                          Нет доступных задач
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Add Subtask Button */}
                 <button
-                  onClick={() => addSubtask(task.id)}
-                  className="opacity-0 group-hover:opacity-100 flex items-center gap-1 text-[10px] text-brand-yellow hover:text-brand-yellow/80 transition-opacity mt-1"
+                  onClick={() => increaseDuration(task.id)}
+                  className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors"
+                  title="Увеличить длительность"
                 >
-                  <Plus className="w-3 h-3" />
-                  <span>Подзадача</span>
+                  <Plus className="w-2.5 h-2.5" />
                 </button>
               </div>
+            )}
+
+            {task.isParent && (
+              <div className="text-xs text-brand-black/50 mt-0.5">
+                {task.duration} {task.duration === 1 ? "день" : "дней"} (авто)
+              </div>
+            )}
+
+            {/* Bottom Row: CP Badge and Dependencies */}
+            <div className="flex items-center gap-2 mt-0.5">
+              {task.isCritical && (
+                <div className="flex items-center gap-0.5">
+                  <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></div>
+                  <span className="text-[10px] font-bold text-red-600 uppercase tracking-wide">CP</span>
+                </div>
+              )}
+
+              <div className="relative">
+                <button
+                  onClick={() => setDependencyDropdownOpen(dependencyDropdownOpen === task.id ? null : task.id)}
+                  className="flex items-center gap-0.5 text-[10px] text-brand-black/60 hover:text-brand-yellow transition-colors"
+                >
+                  <span className="text-xs">⚡</span>
+                  <span>Dep: {task.dependencies.length > 0 ? task.dependencies.map(id => tasksData.find(t => t.id === id)?.name.slice(0, 3) || '?').join(',') : '0'}</span>
+                </button>
+
+                {dependencyDropdownOpen === task.id && (
+                  <div 
+                    ref={dependencyDropdownRef}
+                    className="absolute left-0 top-full mt-1 bg-white border-2 border-brand-yellow rounded shadow-lg z-50 min-w-[180px] max-h-[200px] overflow-y-auto"
+                  >
+                    {tasksData
+                      .filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id))
+                      .map(availableTask => {
+                        const isSelected = task.dependencies.includes(availableTask.id);
+                        return (
+                          <label
+                            key={availableTask.id}
+                            className="flex items-center gap-2 px-2 py-1.5 hover:bg-brand-gray cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => {
+                                const newDeps = isSelected
+                                  ? task.dependencies.filter(id => id !== availableTask.id)
+                                  : [...task.dependencies, availableTask.id];
+                                updateDependencies(task.id, newDeps);
+                              }}
+                              className="cursor-pointer w-3 h-3"
+                            />
+                            <span className="text-xs text-brand-black truncate">
+                              {availableTask.name}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    {tasksData.filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id)).length === 0 && (
+                      <div className="px-2 py-1.5 text-xs text-brand-black/50">
+                        Нет доступных
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {task.isParent && (
+                <button
+                  onClick={() => addSubtask(task.id)}
+                  className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] text-brand-yellow hover:text-brand-yellow/80 transition-opacity"
+                >
+                  <Plus className="w-2.5 h-2.5" />
+                  <span>Sub</span>
+                </button>
+              )}
             </div>
             
             {/* Delete button - appears on hover */}
             <button
               onClick={() => setTaskToDelete(task)}
-              className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-red-100 rounded"
+              className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 hover:bg-red-100 rounded"
               title="Удалить задачу"
             >
-              <Trash2 className="w-4 h-4 text-red-500" />
+              <Trash2 className="w-3.5 h-3.5 text-red-500" />
             </button>
           </div>
 
@@ -1061,7 +1032,7 @@ export default function Home() {
                 width: `${barWidth}px`,
                 height: `${BAR_HEIGHT}px`,
               }}
-              title={task.isCritical ? `Критическая задача (Float: 0 дней)` : `Float: ${task.float || 0} дней`}
+              title={task.isCritical ? `CP: Float = 0` : `Float: ${task.float || 0} дней`}
             >
               <div className="flex items-center justify-between w-full">
                 <span className={`text-xs font-semibold truncate ${
@@ -1335,7 +1306,7 @@ export default function Home() {
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 bg-red-500 rounded-sm"></div>
               <span className="text-xs font-medium text-brand-black">
-                Критический путь:
+                CP:
               </span>
             </div>
             <div className="flex items-center gap-3 text-xs">
@@ -1489,9 +1460,6 @@ export default function Home() {
                         className="flex items-center gap-3 px-4"
                         style={{ width: `${TASK_NAME_WIDTH}px`, minWidth: `${TASK_NAME_WIDTH}px` }}
                       >
-                        {/* #region agent log */}
-                        {(() => { fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:group:header',message:'Group header render',data:{groupId:group.id,groupName:group.name,groupTasksCount:groupTasks.length,groupTasksIds:groupTasks.map(t=>t.id)},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A'})}).catch(()=>{}); return null; })()}
-                        {/* #endregion */}
                         <button 
                           onClick={() => toggleGroupCollapse(group.id)}
                           className="hover:bg-brand-yellow/20 p-1 rounded transition-colors"
@@ -1551,13 +1519,9 @@ export default function Home() {
                     </div>
 
                     {/* Tasks in Group */}
-                    {!group.isCollapsed && (() => {
-                      const rootTasks = visibleTasks.filter(t => t.groupId === group.id && t.parentId === null);
-                      // #region agent log
-                      fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:group:rootTasks',message:'Rendering group root tasks',data:{groupId:group.id,groupName:group.name,rootTasksCount:rootTasks.length,rootTaskIds:rootTasks.map(t=>t.id),rootTaskNames:rootTasks.map(t=>t.name)},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,C'})}).catch(()=>{});
-                      // #endregion
-                      return rootTasks.map((task) => renderTask(task));
-                    })()}
+                    {!group.isCollapsed && visibleTasks.filter(t => t.groupId === group.id && t.parentId === null).map((task) => {
+                      return renderTask(task);
+                    })}
                   </React.Fragment>
                 );
               })
