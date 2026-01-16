@@ -2031,6 +2031,12 @@ export default function Home() {
     return days[date.getDay()];
   };
 
+  const isWeekendIndex = (dayIndex: number) => {
+    const date = new Date(projectStartDate);
+    date.setDate(date.getDate() + dayIndex);
+    return !isWorkingDay(date);
+  };
+
   // Компонент линии вставки задачи
   const InsertTaskLine = ({ 
     afterTaskId, 
@@ -2150,7 +2156,7 @@ export default function Home() {
           />
         )}
         <div
-          className={`flex border-b border-brand-gray hover:bg-gray-50/50 transition-colors group-task ${
+          className={`flex border-b-2 border-black/30 hover:bg-gray-50/50 transition-colors group-task ${
             isEpic ? 'bg-brand-gray/30' : ''
           } ${draggedTask?.id === task.id ? 'opacity-50' : ''} ${
             dropTarget?.taskId === task.id 
@@ -2171,7 +2177,7 @@ export default function Home() {
         >
           {/* Task Name Part - Sticky Left */}
           <div
-            className={`relative flex flex-col h-full justify-center gap-0.5 py-2 px-3 border-r border-brand-gray sticky left-0 group overflow-visible ${
+            className={`relative flex flex-col h-full justify-center gap-0 py-2 px-3 border-r border-brand-gray border-b-2 border-black/30 sticky left-0 group overflow-visible divide-y divide-brand-gray/40 ${
               isEpic ? 'bg-yellow-50' : 'bg-white'
             }`}
             style={{ 
@@ -2185,7 +2191,7 @@ export default function Home() {
             }}
           >
             {/* Top Row: Task Name with Status and Toggle */}
-            <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0 py-0.5">
               {/* Drag Handle */}
               <div 
                 className="flex-shrink-0 cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-50 hover:!opacity-100 transition-opacity"
@@ -2266,7 +2272,7 @@ export default function Home() {
             </div>
 
             {!task.isParent && (
-              <div className="flex items-center gap-1 mt-0.5">
+              <div className="flex items-center gap-1 py-0.5">
                 <select
                   value={task.taskTypeId || ""}
                   onChange={(e) => updateTaskType(task.id, e.target.value || null)}
@@ -2316,7 +2322,7 @@ export default function Home() {
 
             {/* Middle Row: Duration Controls */}
             {!task.isParent && (
-              <div className="flex items-center justify-between gap-2 mt-0.5">
+              <div className="flex items-center justify-between gap-2 py-0.5">
                 {isAutoDuration ? (
                   <div className="text-xs text-brand-black/60">
                     Авто: {task.duration} {task.duration === 1 ? "день" : "дней"}
@@ -2516,7 +2522,7 @@ export default function Home() {
 
             {/* Прогресс-бар для редактирования */}
             {!task.isParent && (
-              <div className="flex items-center gap-1.5 mt-0.5">
+              <div className="flex items-center gap-1.5 py-0.5">
                 <div 
                   className="relative w-16 h-2 bg-gray-200 rounded-full overflow-hidden cursor-pointer"
                   onClick={(e) => {
@@ -2551,7 +2557,7 @@ export default function Home() {
             )}
 
             {/* Bottom Row: CP Badge and Dependencies */}
-            <div className="flex items-center gap-2 mt-0.5">
+            <div className="flex items-center gap-2 py-0.5">
               {task.isCritical && (
                 <div className="flex items-center gap-0.5">
                   <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></div>
@@ -2760,13 +2766,16 @@ export default function Home() {
           {/* Timeline Part - Grid + Task Bar */}
           <div className="relative flex">
             {/* Grid Cells */}
-            {Array.from({ length: totalProjectDays }).map((_, index) => (
-              <div
-                key={index}
-                className="border-r border-brand-gray"
-                style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
-              />
-            ))}
+            {Array.from({ length: totalProjectDays }).map((_, index) => {
+              const isWeekend = isWeekendIndex(index);
+              return (
+                <div
+                  key={index}
+                  className={`border-r border-brand-gray ${isWeekend ? 'bg-gray-100/80' : ''}`}
+                  style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+                />
+              );
+            })}
 
             {/* Task Bars - Positioned Absolutely */}
             {taskSegments.map((segment, segmentIndex) => {
@@ -3673,18 +3682,23 @@ export default function Home() {
 
             {/* Timeline Days Header */}
             <div className="flex">
-              {Array.from({ length: totalProjectDays }).map((_, index) => (
-                <div
-                  key={index}
-                  className="flex flex-col items-center justify-center border-r border-brand-gray text-xs font-semibold text-brand-black py-2"
-                  style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
-                >
-                  <div>{getTimelineDate(index)}</div>
-                  <div className="text-[10px] font-normal text-brand-black/50 mt-0.5">
-                    {getDayOfWeek(index)}
+              {Array.from({ length: totalProjectDays }).map((_, index) => {
+                const isWeekend = isWeekendIndex(index);
+                return (
+                  <div
+                    key={index}
+                    className={`flex flex-col items-center justify-center border-r border-brand-gray text-xs font-semibold text-brand-black py-2 ${
+                      isWeekend ? 'bg-gray-100/80' : ''
+                    }`}
+                    style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+                  >
+                    <div>{getTimelineDate(index)}</div>
+                    <div className="text-[10px] font-normal text-brand-black/50 mt-0.5">
+                      {getDayOfWeek(index)}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
