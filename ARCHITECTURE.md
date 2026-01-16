@@ -4,6 +4,8 @@
 
 A professional Gantt chart project management tool with CPM (Critical Path Method) auto-scheduling, built for Business Booster branding. Features advanced dependency types, date constraints, progress tracking, and drag-and-drop task management.
 
+**MVP статус**: ✅ **COMPLETED** — завершена начальная фаза разработки.
+
 ---
 
 ## 🛠️ Tech Stack
@@ -14,6 +16,14 @@ A professional Gantt chart project management tool with CPM (Critical Path Metho
 - **Language**: TypeScript
 - **Drag & Drop**: HTML5 Drag and Drop API
 - **Deployment**: Ready for Vercel/Next.js hosting
+
+---
+
+## 🧱 Core Architecture (MVP)
+
+- **Stack**: Next.js + Tailwind
+- **Data-driven Gantt**: centralized scheduling engine `calculateSchedule(...)`
+- **Single source of truth**: in-memory `tasks` array + derived `useMemo`
 
 ---
 
@@ -188,6 +198,12 @@ isCritical = (Float === 0)
 - Task is moved via drag-and-drop
 
 ---
+
+## ✅ CPM Logic (MVP Summary)
+
+- **Full Forward/Backward pass**
+- **Dependencies**: FS, SS, FF, SF + Lag/Lead
+- **Date Constraints**: ASAP, ALAP, SNET, SNLT, FNET, FNLT, MSO, MFO
 
 ## 🎯 UI Features
 
@@ -391,6 +407,15 @@ isCritical = (Float === 0)
 
 ---
 
+## 🎨 UI/UX Summary (MVP)
+
+- **Row height 110px** with **yellow/white** background for Epics vs Subtasks
+- **Strict 2-level hierarchy** (Epic → Subtask only)
+- **Smooth S-curve dependency lines** (Bezier)
+- **Dropdowns for Dependencies/Constraints rendered as portal-style overlays** to avoid sidebar clipping
+- **Interactive progress bars** in sidebar and on Gantt bars
+- **Layout**: sticky header + sticky task sidebar, synchronized scroll
+
 ## 📁 File Structure
 
 ```
@@ -461,6 +486,11 @@ z-index: 1    ← Dependency lines (SVG)
 ```
 
 ---
+
+## 💾 Persistence
+
+- **Current storage**: in-memory state (`tasks` array)
+- **Ready for DB**: structure and recalculation flow prepared for future API integration
 
 ## 🎨 Visual Design
 
@@ -633,4 +663,4 @@ npm run lint                          # ESLint check
 
 **Last Updated**: January 16, 2026  
 **Project**: Business Booster Gantt Chart  
-**Status**: ✅ Advanced MVP with CPM, Hierarchy, Groups, Drag-and-Drop, Dependencies, Constraints & Progress Tracking
+**Status**: ✅ MVP COMPLETE

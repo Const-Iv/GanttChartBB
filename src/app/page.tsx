@@ -47,6 +47,7 @@ interface TaskType {
   id: string;
   name: string;
   preferredRoleIds: string[];
+  defaultUnits?: number;
 }
 
 interface WorkNorm {
@@ -474,63 +475,79 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
 export default function Home() {
   // Группы по умолчанию
   const [groups, setGroups] = useState<Group[]>([
-    { 
-      id: "default-group", 
-      name: "Основные задачи", 
-      color: "#FFD200", 
+    {
+      id: "group-course-1",
+      name: "Курс 1",
+      color: "#10B981",
       isCollapsed: false,
-      order: 0 
-    }
+      order: 0,
+    },
+    {
+      id: "group-course-2",
+      name: "Курс 2",
+      color: "#FFD200",
+      isCollapsed: false,
+      order: 1,
+    },
+    {
+      id: "group-course-3",
+      name: "Курс 3",
+      color: "#3B82F6",
+      isCollapsed: false,
+      order: 2,
+    },
   ]);
 
   // Справочники ролей, типов задач и нормативов
   const [roles, setRoles] = useState<Role[]>([
-    { id: "role-designer", name: "Дизайнер", color: "#FFD200", sortOrder: 0 },
-    { id: "role-video", name: "Видеомонтажер", color: "#10B981", sortOrder: 1 },
-    { id: "role-methodist", name: "Методист", color: "#3B82F6", sortOrder: 2 },
-    { id: "role-pm", name: "Проджект-менеджер", color: "#111827", sortOrder: 3 },
-    { id: "role-expert", name: "Эксперт", color: "#8B5CF6", sortOrder: 4 },
+    { id: "role-methodist", name: "Методист", color: "#10B981", sortOrder: 0 },
+    { id: "role-designer", name: "Дизайнер", color: "#FFD200", sortOrder: 1 },
+    { id: "role-video", name: "Видеомонтажер", color: "#3B82F6", sortOrder: 2 },
   ]);
 
   const [taskTypes, setTaskTypes] = useState<TaskType[]>([
-    { id: "type-presentation", name: "Презентация", preferredRoleIds: ["role-designer"] },
-    { id: "type-methodology", name: "Методология", preferredRoleIds: ["role-methodist"] },
-    { id: "type-video", name: "Монтаж видео", preferredRoleIds: ["role-video"] },
-    { id: "type-review", name: "Ревью", preferredRoleIds: ["role-expert"] },
-    { id: "type-coordination", name: "Координация", preferredRoleIds: ["role-pm"] },
+    { id: "type-theses", name: "Написать тезисы", preferredRoleIds: ["role-methodist"], defaultUnits: 1000 },
+    { id: "type-slides", name: "Создать слайды", preferredRoleIds: ["role-designer"], defaultUnits: 20 },
+    { id: "type-editing", name: "Монтаж ролика", preferredRoleIds: ["role-video"], defaultUnits: 1 },
   ]);
 
   const [workNorms, setWorkNorms] = useState<WorkNorm[]>([
-    { id: "norm-presentation", taskTypeId: "type-presentation", unitLabel: "слайд", minutesPerUnit: 30 },
-    { id: "norm-video", taskTypeId: "type-video", unitLabel: "мин. видео", minutesPerUnit: 60 },
-    { id: "norm-methodology", taskTypeId: "type-methodology", unitLabel: "модуль", minutesPerUnit: 240 },
+    { id: "norm-theses", taskTypeId: "type-theses", unitLabel: "символов", minutesPerUnit: 0.24 },
+    { id: "norm-slides", taskTypeId: "type-slides", unitLabel: "слайд", minutesPerUnit: 30 },
+    { id: "norm-editing", taskTypeId: "type-editing", unitLabel: "ролик", minutesPerUnit: 90 },
   ]);
 
   // Сотрудники и назначения
   const [resources, setResources] = useState<Resource[]>([
-    { id: "res-ivan", firstName: "Иван", lastName: "Петров", roleId: "role-designer", color: "#FFD200", maxUnits: 40 },
-    { id: "res-maria", firstName: "Мария", lastName: "Сидорова", roleId: "role-methodist", color: "#3B82F6", maxUnits: 40 },
+    { id: "res-polina", firstName: "Полина", lastName: "Ефремова", roleId: "role-methodist", color: "#10B981", maxUnits: 40 },
+    { id: "res-asya", firstName: "Ася", lastName: "Борсук", roleId: "role-designer", color: "#FFD200", maxUnits: 40 },
+    { id: "res-ilya", firstName: "Илья", lastName: "Чернышев", roleId: "role-video", color: "#3B82F6", maxUnits: 40 },
   ]);
 
-  const [assignments, setAssignments] = useState<TaskAssignment[]>([]);
+  const [assignments, setAssignments] = useState<TaskAssignment[]>([
+    { taskId: "task-1", resourceId: "res-polina", units: 100 },
+    { taskId: "task-2", resourceId: "res-asya", units: 100 },
+    { taskId: "task-3", resourceId: "res-ilya", units: 100 },
+  ]);
 
   const [resourceCalendars, setResourceCalendars] = useState<ResourceCalendar[]>([
-    { resourceId: "res-ivan", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: HOURS_PER_DAY, exceptions: [] },
-    { resourceId: "res-maria", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: HOURS_PER_DAY, exceptions: [] },
+    { resourceId: "res-polina", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: HOURS_PER_DAY, exceptions: [] },
+    { resourceId: "res-asya", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: HOURS_PER_DAY, exceptions: [] },
+    { resourceId: "res-ilya", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: HOURS_PER_DAY, exceptions: [] },
   ]);
 
   // Начальные данные задач (без вычисленных дат)
   const [tasksData, setTasksData] = useState<Task[]>([
     {
-      id: "task-1",
-      name: "Research Phase",
-      startDate: new Date(), // будет пересчитано
-      duration: 3,
+      id: "epic-1-1",
+      name: "Урок 1.1",
+      startDate: new Date(),
+      duration: 1,
       dependencies: [],
-      status: "in-progress",
-      groupId: "default-group",
+      status: "todo",
+      groupId: "group-course-1",
       parentId: null,
-      isParent: false,
+      isParent: true,
       isCollapsed: false,
       level: 0,
       order: 0,
@@ -540,20 +557,89 @@ export default function Home() {
       assignedResources: [],
       constraintType: 'ASAP',
       constraintDate: null,
-      progress: 50,
+      progress: 0,
       actualStart: null,
       actualFinish: null,
     },
     {
-      id: "task-2",
-      name: "Design Concept",
-      startDate: new Date(), // будет пересчитано
-      duration: 4,
-      dependencies: [{ predecessorId: "task-1", type: "FS", lag: 0 }],
+      id: "task-1-1-theses",
+      name: "Урок 1.1 - Написать тезисы",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [],
       status: "todo",
-      groupId: "default-group",
-      parentId: null,
+      groupId: "group-course-1",
+      parentId: "epic-1-1",
       isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 0,
+      taskTypeId: "type-theses",
+      workUnits: 1000,
+      work: undefined,
+      assignedResources: ["res-polina"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-1-1-slides",
+      name: "Урок 1.1 - Сделать слайды",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-1-1-theses", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-1",
+      parentId: "epic-1-1",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 1,
+      taskTypeId: "type-slides",
+      workUnits: 20,
+      work: undefined,
+      assignedResources: ["res-asya"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-1-1-editing",
+      name: "Урок 1.1 - Монтаж ролика",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-1-1-slides", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-1",
+      parentId: "epic-1-1",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 2,
+      taskTypeId: "type-editing",
+      workUnits: 1,
+      work: undefined,
+      assignedResources: ["res-ilya"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "epic-1-2",
+      name: "Урок 1.2",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [],
+      status: "todo",
+      groupId: "group-course-1",
+      parentId: null,
+      isParent: true,
       isCollapsed: false,
       level: 0,
       order: 1,
@@ -568,22 +654,436 @@ export default function Home() {
       actualFinish: null,
     },
     {
-      id: "task-3",
-      name: "Development",
-      startDate: new Date(), // будет пересчитано
-      duration: 10,
-      dependencies: [{ predecessorId: "task-2", type: "FS", lag: 0 }],
+      id: "task-1-2-theses",
+      name: "Урок 1.2 - Написать тезисы",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-1-1-theses", type: "FS", lag: 0 }],
       status: "todo",
-      groupId: "default-group",
-      parentId: null,
+      groupId: "group-course-1",
+      parentId: "epic-1-2",
       isParent: false,
       isCollapsed: false,
-      level: 0,
+      level: 1,
+      order: 0,
+      taskTypeId: "type-theses",
+      workUnits: 1000,
+      work: undefined,
+      assignedResources: ["res-polina"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-1-2-slides",
+      name: "Урок 1.2 - Сделать слайды",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-1-2-theses", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-1",
+      parentId: "epic-1-2",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 1,
+      taskTypeId: "type-slides",
+      workUnits: 20,
+      work: undefined,
+      assignedResources: ["res-asya"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-1-2-editing",
+      name: "Урок 1.2 - Монтаж ролика",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-1-2-slides", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-1",
+      parentId: "epic-1-2",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
       order: 2,
+      taskTypeId: "type-editing",
+      workUnits: 1,
+      work: undefined,
+      assignedResources: ["res-ilya"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "epic-2-1",
+      name: "Урок 2.1",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [],
+      status: "todo",
+      groupId: "group-course-2",
+      parentId: null,
+      isParent: true,
+      isCollapsed: false,
+      level: 0,
+      order: 0,
       taskTypeId: null,
       workUnits: undefined,
       work: undefined,
       assignedResources: [],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-2-1-theses",
+      name: "Урок 2.1 - Написать тезисы",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-1-2-theses", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-2",
+      parentId: "epic-2-1",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 0,
+      taskTypeId: "type-theses",
+      workUnits: 1000,
+      work: undefined,
+      assignedResources: ["res-polina"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-2-1-slides",
+      name: "Урок 2.1 - Сделать слайды",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-2-1-theses", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-2",
+      parentId: "epic-2-1",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 1,
+      taskTypeId: "type-slides",
+      workUnits: 20,
+      work: undefined,
+      assignedResources: ["res-asya"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-2-1-editing",
+      name: "Урок 2.1 - Монтаж ролика",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-2-1-slides", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-2",
+      parentId: "epic-2-1",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 2,
+      taskTypeId: "type-editing",
+      workUnits: 1,
+      work: undefined,
+      assignedResources: ["res-ilya"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "epic-2-2",
+      name: "Урок 2.2",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [],
+      status: "todo",
+      groupId: "group-course-2",
+      parentId: null,
+      isParent: true,
+      isCollapsed: false,
+      level: 0,
+      order: 1,
+      taskTypeId: null,
+      workUnits: undefined,
+      work: undefined,
+      assignedResources: [],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-2-2-theses",
+      name: "Урок 2.2 - Написать тезисы",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-2-1-theses", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-2",
+      parentId: "epic-2-2",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 0,
+      taskTypeId: "type-theses",
+      workUnits: 1000,
+      work: undefined,
+      assignedResources: ["res-polina"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-2-2-slides",
+      name: "Урок 2.2 - Сделать слайды",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-2-2-theses", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-2",
+      parentId: "epic-2-2",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 1,
+      taskTypeId: "type-slides",
+      workUnits: 20,
+      work: undefined,
+      assignedResources: ["res-asya"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-2-2-editing",
+      name: "Урок 2.2 - Монтаж ролика",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-2-2-slides", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-2",
+      parentId: "epic-2-2",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 2,
+      taskTypeId: "type-editing",
+      workUnits: 1,
+      work: undefined,
+      assignedResources: ["res-ilya"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "epic-3-1",
+      name: "Урок 3.1",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [],
+      status: "todo",
+      groupId: "group-course-3",
+      parentId: null,
+      isParent: true,
+      isCollapsed: false,
+      level: 0,
+      order: 0,
+      taskTypeId: null,
+      workUnits: undefined,
+      work: undefined,
+      assignedResources: [],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-3-1-theses",
+      name: "Урок 3.1 - Написать тезисы",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-2-2-theses", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-3",
+      parentId: "epic-3-1",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 0,
+      taskTypeId: "type-theses",
+      workUnits: 1000,
+      work: undefined,
+      assignedResources: ["res-polina"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-3-1-slides",
+      name: "Урок 3.1 - Сделать слайды",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-3-1-theses", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-3",
+      parentId: "epic-3-1",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 1,
+      taskTypeId: "type-slides",
+      workUnits: 20,
+      work: undefined,
+      assignedResources: ["res-asya"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-3-1-editing",
+      name: "Урок 3.1 - Монтаж ролика",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-3-1-slides", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-3",
+      parentId: "epic-3-1",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 2,
+      taskTypeId: "type-editing",
+      workUnits: 1,
+      work: undefined,
+      assignedResources: ["res-ilya"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "epic-3-2",
+      name: "Урок 3.2",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [],
+      status: "todo",
+      groupId: "group-course-3",
+      parentId: null,
+      isParent: true,
+      isCollapsed: false,
+      level: 0,
+      order: 1,
+      taskTypeId: null,
+      workUnits: undefined,
+      work: undefined,
+      assignedResources: [],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-3-2-theses",
+      name: "Урок 3.2 - Написать тезисы",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-3-1-theses", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-3",
+      parentId: "epic-3-2",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 0,
+      taskTypeId: "type-theses",
+      workUnits: 1000,
+      work: undefined,
+      assignedResources: ["res-polina"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-3-2-slides",
+      name: "Урок 3.2 - Сделать слайды",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-3-2-theses", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-3",
+      parentId: "epic-3-2",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 1,
+      taskTypeId: "type-slides",
+      workUnits: 20,
+      work: undefined,
+      assignedResources: ["res-asya"],
+      constraintType: 'ASAP',
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+    },
+    {
+      id: "task-3-2-editing",
+      name: "Урок 3.2 - Монтаж ролика",
+      startDate: new Date(),
+      duration: 1,
+      dependencies: [{ predecessorId: "task-3-2-slides", type: "FS", lag: 0 }],
+      status: "todo",
+      groupId: "group-course-3",
+      parentId: "epic-3-2",
+      isParent: false,
+      isCollapsed: false,
+      level: 1,
+      order: 2,
+      taskTypeId: "type-editing",
+      workUnits: 1,
+      work: undefined,
+      assignedResources: ["res-ilya"],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -606,7 +1106,7 @@ export default function Home() {
   const [projectStartDate, setProjectStartDate] = useState<Date>(new Date());
 
   // Название проекта (редактируемое)
-  const [projectName, setProjectName] = useState<string>("VibeCode Gantt");
+  const [projectName, setProjectName] = useState<string>("Business Booster 6.0");
   const [editingProjectName, setEditingProjectName] = useState(false);
 
   // State для popup удаления
@@ -827,10 +1327,11 @@ export default function Home() {
       prevTasks.map(task => {
         if (task.id !== taskId) return task;
         const norm = getWorkNormForTaskType(taskTypeId);
+        const taskType = getTaskTypeById(taskTypeId);
         return {
           ...task,
           taskTypeId,
-          workUnits: norm ? task.workUnits || 1 : undefined,
+          workUnits: norm ? (taskType?.defaultUnits ?? task.workUnits ?? 1) : undefined,
           work: norm ? undefined : task.work,
         };
       })
@@ -925,6 +1426,7 @@ export default function Home() {
       id: `type-${Date.now()}`,
       name: "Новый тип",
       preferredRoleIds: [],
+      defaultUnits: 1,
     };
     setTaskTypes(prev => [...prev, newTaskType]);
   };
@@ -3118,6 +3620,18 @@ export default function Home() {
                         onChange={(e) => updateTaskTypeEntry(taskType.id, { name: e.target.value })}
                         className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
                       />
+                      <input
+                        type="number"
+                        min="1"
+                        value={taskType.defaultUnits ?? ""}
+                        onChange={(e) =>
+                          updateTaskTypeEntry(taskType.id, {
+                            defaultUnits: parseInt(e.target.value) || 1,
+                          })
+                        }
+                        className="w-16 text-xs border border-brand-gray rounded px-1 py-1"
+                        title="Единицы по умолчанию"
+                      />
                       <button
                         onClick={() => deleteTaskType(taskType.id)}
                         className="text-[10px] text-red-500 hover:text-red-600"
@@ -3184,8 +3698,9 @@ export default function Home() {
                         <input
                           type="number"
                           min="0"
+                          step="0.01"
                           value={norm ? norm.minutesPerUnit : ""}
-                          onChange={(e) => upsertWorkNorm(taskType.id, { minutesPerUnit: parseInt(e.target.value) || 0 })}
+                          onChange={(e) => upsertWorkNorm(taskType.id, { minutesPerUnit: parseFloat(e.target.value) || 0 })}
                           className="w-16 text-xs border border-brand-gray rounded px-2 py-1"
                           placeholder="Мин"
                         />
@@ -3453,14 +3968,14 @@ export default function Home() {
                 onChange={(e) => setProjectName(e.target.value)}
                 onBlur={() => {
                   if (projectName.trim().length === 0) {
-                    setProjectName("VibeCode Gantt");
+                    setProjectName("Business Booster 6.0");
                   }
                   setEditingProjectName(false);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     if (projectName.trim().length === 0) {
-                      setProjectName("VibeCode Gantt");
+                      setProjectName("Business Booster 6.0");
                     }
                     setEditingProjectName(false);
                   }
@@ -3704,65 +4219,7 @@ export default function Home() {
 
           {/* Body - Task Rows */}
           <div className="relative">
-            {/* SVG Overlay for Dependency Lines */}
-            <svg
-              className="absolute pointer-events-none"
-              style={{ 
-                width: `${totalProjectDays * DAY_WIDTH}px`,
-                height: `${tasks.length * ROW_HEIGHT}px`,
-                left: `${TASK_NAME_WIDTH}px`,
-                top: 0,
-                zIndex: 1,
-              }}
-            >
-              <defs>
-                {/* Arrow marker definition - darker gray for better visibility */}
-                <marker
-                  id="arrowhead-brand"
-                  markerWidth="10"
-                  markerHeight="10"
-                  refX="9"
-                  refY="3"
-                  orient="auto"
-                  markerUnits="strokeWidth"
-                >
-                  <path
-                    d="M0,0 L0,6 L9,3 z"
-                    fill="#9CA3AF"
-                  />
-                </marker>
-                {/* Arrow marker for critical path - red */}
-                <marker
-                  id="arrowhead-critical"
-                  markerWidth="10"
-                  markerHeight="10"
-                  refX="9"
-                  refY="3"
-                  orient="auto"
-                  markerUnits="strokeWidth"
-                >
-                  <path
-                    d="M0,0 L0,6 L9,3 z"
-                    fill="#EF4444"
-                  />
-                </marker>
-              </defs>
-              
-              {/* Draw all dependency lines with darker gray for visibility */}
-              {dependencies.map((dep, index) => (
-                <g key={index}>
-                  {/* Main path line - Smooth S-curve with Cubic Bezier */}
-                  <path
-                    d={dep.path}
-                    stroke={dep.isCritical ? "#EF4444" : "#9CA3AF"}
-                    strokeWidth={dep.isCritical ? "3" : "2"}
-                    fill="none"
-                    markerEnd={dep.isCritical ? "url(#arrowhead-critical)" : "url(#arrowhead-brand)"}
-                    className={dep.isCritical ? "animate-pulse" : ""}
-                  />
-                </g>
-              ))}
-            </svg>
+            {/* SVG Overlay for Dependency Lines (temporarily disabled) */}
 
             {/* Task Rows - Grouped by Groups */}
             {groups
