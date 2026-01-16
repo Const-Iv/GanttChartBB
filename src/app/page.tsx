@@ -76,7 +76,7 @@ interface InsertMenuState {
 }
 
 // Константы для строгого выравнивания
-const ROW_HEIGHT = 64;
+const ROW_HEIGHT = 110;
 const HEADER_HEIGHT = 48;
 const TASK_NAME_WIDTH = 250;
 const DAY_WIDTH = 100;
@@ -634,7 +634,7 @@ export default function Home() {
       status: "todo",
       groupId: groupId,
       parentId: isEpic ? null : parentId, // Эпики всегда корневые
-      isParent: false,
+      isParent: isEpic, // Эпики создаются как родительские задачи сразу
       isCollapsed: false,
       level: isEpic ? 0 : level,
       order: newOrder,
@@ -756,7 +756,13 @@ export default function Home() {
     } else if (y > height * 0.75) {
       position = 'after';
     } else {
-      position = 'child';
+      // Ограничение 2-уровневой иерархии: не позволяем вложение в подзадачу
+      // Если целевая задача уже подзадача (level > 0), переводим в 'after'
+      if (targetTask.parentId !== null) {
+        position = 'after'; // Не показываем 'child' для подзадач
+      } else {
+        position = 'child';
+      }
     }
     
     setDropTarget({ taskId: targetTask.id, position });
@@ -827,6 +833,12 @@ export default function Home() {
         const targetTask = tasks[targetIndex];
         
         if (target.position === 'child') {
+          // Ограничение: не позволяем вложенность глубже 2 уровней (Epic -> Subtask)
+          // Если целевая задача уже является подзадачей (имеет parentId), отменяем операцию
+          if (targetTask.parentId !== null) {
+            return prevTasks; // Не разрешаем вложение в подзадачу
+          }
+          
           // Сделать подзадачей
           const siblings = tasks.filter(t => t.parentId === target.taskId);
           const maxOrder = siblings.length > 0 ? Math.max(...siblings.map(t => t.order)) + 1 : 0;
@@ -839,7 +851,8 @@ export default function Home() {
           // Обновляем целевую задачу как родителя
           tasks[targetIndex] = { ...targetTask, isParent: true };
           
-          // Обновляем детей перемещаемой задачи
+          // Обновляем детей перемещаемой задачи - при 2-уровневом ограничении детей быть не должно
+          // но оставляем логику на случай если перетаскиваем задачу с детьми
           const updateChildrenLevel = (parentId: string, levelDiff: number) => {
             tasks.forEach((t, i) => {
               if (t.parentId === parentId) {
@@ -1549,16 +1562,17 @@ export default function Home() {
         >
           {/* Task Name Part - Sticky Left */}
           <div
-            className="relative flex flex-col justify-center px-3 border-r border-brand-gray bg-white sticky left-0 group"
+            className={`relative flex flex-col h-full justify-center gap-1 py-2 px-3 border-r border-brand-gray sticky left-0 group overflow-visible ${
+              isEpic ? 'bg-yellow-50' : 'bg-white'
+            }`}
             style={{ 
               width: `${TASK_NAME_WIDTH}px`, 
               minWidth: `${TASK_NAME_WIDTH}px`,
               height: `${ROW_HEIGHT}px`,
-              zIndex: 20,
-              paddingLeft: `${(isEpic ? 4 : 8) + task.level * 20}px`,
-              paddingRight: '32px', // Space for delete button
+              zIndex: dependencyDropdownOpen === task.id || constraintDropdownOpen === task.id ? 100 : 20,
+              paddingLeft: `${(isEpic ? 8 : 12) + task.level * 20}px`,
+              paddingRight: '36px', // Space for delete button
               borderLeft: isEpic ? `4px solid ${groupColor}` : 'none',
-              backgroundColor: isEpic ? `${groupColor}10` : 'white',
             }}
           >
             {/* Top Row: Task Name with Status and Toggle */}
@@ -1759,7 +1773,7 @@ export default function Home() {
                 {dependencyDropdownOpen === task.id && (
                   <div 
                     ref={dependencyDropdownRef}
-                    className="absolute left-0 top-full mt-1 bg-white border-2 border-brand-yellow rounded shadow-lg z-50 min-w-[250px] max-h-[300px] overflow-y-auto"
+                    className="absolute left-0 top-full mt-1 bg-white border-2 border-brand-yellow rounded shadow-xl z-[1000] min-w-[250px] max-h-[300px] overflow-y-auto"
                   >
                     <div className="px-2 py-1 bg-brand-gray/50 text-[10px] font-semibold text-brand-black/60 border-b border-brand-gray">
                       Зависимости (Тип + Lag)
@@ -1857,7 +1871,7 @@ export default function Home() {
                 {constraintDropdownOpen === task.id && (
                   <div 
                     ref={constraintDropdownRef}
-                    className="absolute left-0 top-full mt-1 bg-white border-2 border-blue-400 rounded shadow-lg z-50 min-w-[200px]"
+                    className="absolute left-0 top-full mt-1 bg-white border-2 border-blue-400 rounded shadow-xl z-[1000] min-w-[200px]"
                   >
                     <div className="px-2 py-1 bg-blue-50 text-[10px] font-semibold text-blue-800 border-b border-blue-200">
                       Ограничение даты
@@ -1914,17 +1928,20 @@ export default function Home() {
                 )}
               </div>
 
-              {/* Кнопка добавления подзадачи - доступна для всех задач (превращает в эпик) */}
-              <button
-                onClick={() => addSubtask(task.id)}
-                className={`opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] transition-opacity ${
-                  isEpic ? 'text-brand-black/60 hover:text-brand-black' : 'text-brand-yellow hover:text-brand-yellow/80'
-                }`}
-                title={task.isParent ? 'Добавить подзадачу' : 'Превратить в эпик'}
-              >
-                <Plus className="w-2.5 h-2.5" />
-                <span>{task.isParent ? 'Sub' : 'Epic'}</span>
-              </button>
+              {/* Кнопка добавления подзадачи - ТОЛЬКО для корневых задач (уровень 0) */}
+              {/* Ограничение 2-уровневой иерархии: Epic -> Subtask */}
+              {task.level === 0 && (
+                <button
+                  onClick={() => addSubtask(task.id)}
+                  className={`opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] transition-opacity ${
+                    isEpic ? 'text-brand-black/60 hover:text-brand-black' : 'text-brand-yellow hover:text-brand-yellow/80'
+                  }`}
+                  title={task.isParent ? 'Добавить подзадачу' : 'Превратить в эпик'}
+                >
+                  <Plus className="w-2.5 h-2.5" />
+                  <span>{task.isParent ? 'Sub' : 'Epic'}</span>
+                </button>
+              )}
             </div>
             
             {/* Delete button - appears on hover */}
@@ -2040,16 +2057,19 @@ export default function Home() {
         />
 
         {/* Render children recursively with insert lines */}
+        {/* Ограничение 2-уровневой иерархии: показываем InsertTaskLine только для корневых задач (level=0) */}
         {!task.isCollapsed && children.length > 0 && (
           <>
-            {/* Линия вставки перед первым ребенком */}
-            <InsertTaskLine
-              afterTaskId={null}
-              groupId={task.groupId}
-              parentId={task.id}
-              level={task.level + 1}
-              isFirst={true}
-            />
+            {/* Линия вставки перед первым ребенком - только для эпиков (level=0) */}
+            {task.level === 0 && (
+              <InsertTaskLine
+                afterTaskId={null}
+                groupId={task.groupId}
+                parentId={task.id}
+                level={task.level + 1}
+                isFirst={true}
+              />
+            )}
             {children.map((child, index) => (
               <React.Fragment key={child.id}>
                 {renderTask(child, false)}
