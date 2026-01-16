@@ -133,9 +133,9 @@ interface InsertMenuState {
 }
 
 // Константы для строгого выравнивания
-const ROW_HEIGHT = 110;
+const ROW_HEIGHT = 90;
 const HEADER_HEIGHT = 48;
-const TASK_NAME_WIDTH = 250;
+const TASK_NAME_WIDTH = 375;
 const DAY_WIDTH = 100;
 const TOTAL_DAYS = 20;
 const BAR_HEIGHT = 32;
@@ -539,9 +539,24 @@ export default function Home() {
   ]);
 
   const [assignments, setAssignments] = useState<TaskAssignment[]>([
-    { taskId: "task-1", resourceId: "res-polina", units: 100 },
-    { taskId: "task-2", resourceId: "res-asya", units: 100 },
-    { taskId: "task-3", resourceId: "res-ilya", units: 100 },
+    { taskId: "task-1-1-theses", resourceId: "res-polina", units: 100 },
+    { taskId: "task-1-1-slides", resourceId: "res-asya", units: 100 },
+    { taskId: "task-1-1-editing", resourceId: "res-ilya", units: 100 },
+    { taskId: "task-1-2-theses", resourceId: "res-polina", units: 100 },
+    { taskId: "task-1-2-slides", resourceId: "res-asya", units: 100 },
+    { taskId: "task-1-2-editing", resourceId: "res-ilya", units: 100 },
+    { taskId: "task-2-1-theses", resourceId: "res-polina", units: 100 },
+    { taskId: "task-2-1-slides", resourceId: "res-asya", units: 100 },
+    { taskId: "task-2-1-editing", resourceId: "res-ilya", units: 100 },
+    { taskId: "task-2-2-theses", resourceId: "res-polina", units: 100 },
+    { taskId: "task-2-2-slides", resourceId: "res-asya", units: 100 },
+    { taskId: "task-2-2-editing", resourceId: "res-ilya", units: 100 },
+    { taskId: "task-3-1-theses", resourceId: "res-polina", units: 100 },
+    { taskId: "task-3-1-slides", resourceId: "res-asya", units: 100 },
+    { taskId: "task-3-1-editing", resourceId: "res-ilya", units: 100 },
+    { taskId: "task-3-2-theses", resourceId: "res-polina", units: 100 },
+    { taskId: "task-3-2-slides", resourceId: "res-asya", units: 100 },
+    { taskId: "task-3-2-editing", resourceId: "res-ilya", units: 100 },
   ]);
 
   const [resourceCalendars, setResourceCalendars] = useState<ResourceCalendar[]>([
@@ -1176,6 +1191,12 @@ export default function Home() {
   const getWorkNormForTaskType = (taskTypeId: string | null | undefined) =>
     workNorms.find(norm => norm.taskTypeId === taskTypeId) || null;
 
+  const getDefaultResourceForTaskType = (taskTypeId: string | null | undefined) => {
+    const taskType = getTaskTypeById(taskTypeId ?? null);
+    if (!taskType || taskType.preferredRoleIds.length === 0) return null;
+    return resources.find(resource => taskType.preferredRoleIds.includes(resource.roleId ?? "")) || null;
+  };
+
   const getResourceDisplayName = (resource: Resource) =>
     `${resource.firstName} ${resource.lastName.charAt(0)}.`;
 
@@ -1288,6 +1309,7 @@ export default function Home() {
       .sort((a, b) => a.order - b.order);
   }, [tasks]);
 
+
   // Функция для увеличения длительности задачи
   const increaseDuration = (taskId: string) => {
     setTasksData(prevTasks =>
@@ -1337,19 +1359,32 @@ export default function Home() {
   };
 
   const updateTaskType = (taskId: string, taskTypeId: string | null) => {
+    const defaultResource = getDefaultResourceForTaskType(taskTypeId);
     setTasksData(prevTasks =>
       prevTasks.map(task => {
         if (task.id !== taskId) return task;
         const norm = getWorkNormForTaskType(taskTypeId);
         const taskType = getTaskTypeById(taskTypeId);
+        const shouldAutoAssign =
+          !task.isParent &&
+          (!task.assignedResources || task.assignedResources.length === 0) &&
+          defaultResource;
         return {
           ...task,
           taskTypeId,
           workUnits: norm ? (taskType?.defaultUnits ?? task.workUnits ?? 1) : undefined,
           work: norm ? undefined : task.work,
+          assignedResources: shouldAutoAssign ? [defaultResource.id] : task.assignedResources,
         };
       })
     );
+    if (defaultResource) {
+      setAssignments(prev => {
+        const hasAssignment = prev.some(assignment => assignment.taskId === taskId);
+        if (hasAssignment) return prev;
+        return [...prev, { taskId, resourceId: defaultResource.id, units: 100 }];
+      });
+    }
   };
 
   const updateTaskWorkUnits = (taskId: string, value: number) => {
@@ -2503,13 +2538,13 @@ export default function Home() {
     };
   }, [tasks, projectDeadline, projectStartDate]);
 
-  const getResourceLoadPercent = (resourceId: string, date: Date) => {
+  const getResourceLoadForDate = (resourceId: string, date: Date) => {
     const resource = resources.find(item => item.id === resourceId);
-    if (!resource || resource.maxUnits <= 0) return 0;
+    if (!resource || resource.maxUnits <= 0) return { totalHours: 0, percent: 0 };
     const calendar = getResourceCalendar(resourceId);
-    if (calendar.workingHoursPerDay <= 0) return 0;
+    if (calendar.workingHoursPerDay <= 0) return { totalHours: 0, percent: 0 };
     const activeAssignments = assignments.filter(assignment => assignment.resourceId === resourceId);
-    if (activeAssignments.length === 0) return 0;
+    if (activeAssignments.length === 0) return { totalHours: 0, percent: 0 };
 
     let totalHours = 0;
     const normalizedDate = normalizeDate(date);
@@ -2524,7 +2559,19 @@ export default function Home() {
       }
     });
 
-    return (totalHours / calendar.workingHoursPerDay) * 100;
+    return {
+      totalHours,
+      percent: (totalHours / calendar.workingHoursPerDay) * 100,
+    };
+  };
+
+  const getResourceLoadPercent = (resourceId: string, date: Date) =>
+    getResourceLoadForDate(resourceId, date).percent;
+
+  const formatHoursLabel = (hours: number) => {
+    const rounded = Math.round(hours * 10) / 10;
+    const value = Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1);
+    return `${value}ч`;
   };
 
   // Функция для получения даты дня на таймлайне (День 0 = projectStartDate)
@@ -2571,28 +2618,31 @@ export default function Home() {
     const isHovered = hoveredInsertLine === lineId;
     
     return (
-      <div
-        className={`relative flex transition-all duration-150 cursor-pointer group/insert ${isHovered ? 'h-8' : 'h-2'}`}
-        onMouseEnter={() => setHoveredInsertLine(lineId)}
-        onMouseLeave={() => setHoveredInsertLine(null)}
-        onContextMenu={(e) => handleInsertLineContextMenu(e, afterTaskId, groupId, parentId, level)}
-        onMouseDown={(e) => handleInsertLineLongPress(e, afterTaskId, groupId, parentId, level)}
-        onMouseUp={handleInsertLineRelease}
-        onTouchStart={(e) => handleInsertLineLongPress(e, afterTaskId, groupId, parentId, level)}
-        onTouchEnd={handleInsertLineRelease}
-      >
+      <div className={`relative flex transition-all duration-150 ${isHovered ? 'h-8' : 'h-2'}`}>
         {/* Линия вставки в sidebar */}
         <div
-          className="flex items-center border-r border-brand-gray bg-white sticky left-0"
+          className="relative flex items-center border-r border-brand-gray bg-white sticky left-0 cursor-pointer group/insert"
           style={{ 
             width: `${TASK_NAME_WIDTH}px`, 
             minWidth: `${TASK_NAME_WIDTH}px`,
             zIndex: 20,
             paddingLeft: `${12 + level * 20}px`,
           }}
+          onMouseEnter={() => setHoveredInsertLine(lineId)}
+          onMouseLeave={() => setHoveredInsertLine(null)}
+          onContextMenu={(e) => handleInsertLineContextMenu(e, afterTaskId, groupId, parentId, level)}
+          onMouseDown={(e) => handleInsertLineLongPress(e, afterTaskId, groupId, parentId, level)}
+          onMouseUp={handleInsertLineRelease}
+          onTouchStart={(e) => handleInsertLineLongPress(e, afterTaskId, groupId, parentId, level)}
+          onTouchEnd={handleInsertLineRelease}
         >
-          {/* Маленький плюсик - всегда видим при hover на строку */}
-          <div className={`flex items-center gap-1 transition-opacity ${isHovered ? 'opacity-100' : 'opacity-0 group-hover/insert:opacity-50'}`}>
+          <div
+            className={`absolute left-0 right-0 top-1/2 -translate-y-1/2 transition-all ${
+              isHovered ? 'h-0.5 bg-brand-yellow/40' : 'h-px bg-brand-yellow/20 group-hover/insert:bg-brand-yellow/30'
+            }`}
+          />
+          {/* Маленький плюсик - видим в блоке задач */}
+          <div className={`relative z-10 flex items-center gap-1 transition-opacity ${isHovered ? 'opacity-100' : 'opacity-0 group-hover/insert:opacity-60'}`}>
             <button
               onClick={() => handleInsertLineClick(afterTaskId, groupId, parentId, level)}
               className="flex items-center gap-1.5 px-2 py-0.5 bg-brand-yellow/30 hover:bg-brand-yellow/50 rounded-full transition-colors"
@@ -2612,10 +2662,8 @@ export default function Home() {
           </div>
         </div>
         
-        {/* Линия на timeline */}
-        <div className={`flex-1 flex items-center ${isHovered ? 'bg-brand-yellow/5' : ''}`}>
-          <div className={`w-full transition-all ${isHovered ? 'h-0.5 bg-brand-yellow/40' : 'h-px bg-transparent group-hover/insert:bg-brand-yellow/20'}`} />
-        </div>
+        {/* Пустая область таймлайна без линии */}
+        <div className="flex-1 pointer-events-none" />
       </div>
     );
   };
@@ -2693,7 +2741,7 @@ export default function Home() {
         >
           {/* Task Name Part - Sticky Left */}
           <div
-            className={`relative flex flex-col h-full justify-center gap-0 py-2 px-3 border-r border-brand-gray border-b-2 border-black/30 sticky left-0 group overflow-visible divide-y divide-brand-gray/40 ${
+            className={`relative flex flex-col h-full justify-center gap-0 py-1 px-2 border-r border-brand-gray border-b-2 border-black/30 sticky left-0 group overflow-visible divide-y divide-brand-gray/40 ${
               isEpic ? 'bg-yellow-50' : 'bg-white'
             }`}
             style={{ 
@@ -2701,13 +2749,13 @@ export default function Home() {
               minWidth: `${TASK_NAME_WIDTH}px`,
               height: `${ROW_HEIGHT}px`,
               zIndex: dependencyDropdownOpen === task.id || constraintDropdownOpen === task.id || assigneeDropdownOpen === task.id ? 100 : 20,
-              paddingLeft: `${(isEpic ? 8 : 12) + task.level * 20}px`,
-              paddingRight: '36px', // Space for delete button
+              paddingLeft: `${(isEpic ? 4 : 6) + task.level * 20}px`,
+              paddingRight: '32px', // Space for delete button
               borderLeft: isEpic ? `4px solid ${groupColor}` : 'none',
             }}
           >
             {/* Top Row: Task Name with Status and Toggle */}
-            <div className="flex items-center gap-1.5 min-w-0 py-0.5">
+            <div className="flex items-center gap-1.5 min-w-0 py-0">
               {/* Drag Handle */}
               <div 
                 className="flex-shrink-0 cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-50 hover:!opacity-100 transition-opacity"
@@ -2788,7 +2836,7 @@ export default function Home() {
             </div>
 
             {!task.isParent && (
-              <div className="flex items-center gap-1 py-0.5">
+              <div className="flex items-center gap-1 py-0">
                 <select
                   value={task.taskTypeId || ""}
                   onChange={(e) => updateTaskType(task.id, e.target.value || null)}
@@ -2820,6 +2868,142 @@ export default function Home() {
                     <span className="text-[10px] text-brand-black/40">
                       {taskWorkHours > 0 ? `${taskWorkHours.toFixed(1)}ч` : "0ч"}
                     </span>
+                    <div className="relative ml-auto">
+                      <button
+                        onClick={() => setAssigneeDropdownOpen(assigneeDropdownOpen === task.id ? null : task.id)}
+                        className="flex items-center gap-1.5 text-[10px] text-brand-black/70 hover:text-brand-yellow transition-colors"
+                      >
+                        {assignedResources.length > 0 ? (
+                          <>
+                            <div
+                              className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] text-brand-black"
+                              style={{ backgroundColor: assignedResources[0].color }}
+                            >
+                              {assignedResources[0].firstName.charAt(0)}
+                            </div>
+                            <span className="truncate max-w-[110px]">
+                              {getResourceDisplayName(assignedResources[0])}
+                            </span>
+                            {assignedResources.length > 1 && (
+                              <span className="text-[9px] text-brand-black/40">
+                                +{assignedResources.length - 1}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-[10px] text-brand-black/40">Назначить</span>
+                        )}
+                      </button>
+
+                      {assigneeDropdownOpen === task.id && (
+                        <div
+                          ref={assigneeDropdownRef}
+                          className="absolute right-0 top-full mt-1 bg-white border-2 border-brand-yellow rounded shadow-xl z-[1000] min-w-[260px] max-h-[260px] overflow-y-auto"
+                        >
+                          {preferredResources.length > 0 && (
+                            <>
+                              <div className="px-2 py-1 bg-brand-gray/50 text-[10px] font-semibold text-brand-black/60 border-b border-brand-gray">
+                                Рекомендуемые
+                              </div>
+                              {preferredResources.map(resource => {
+                                const assignment = taskAssignments.find(
+                                  item => item.resourceId === resource.id
+                                );
+                                const isSelected = Boolean(assignment);
+                                return (
+                                  <div
+                                    key={resource.id}
+                                    className={`flex items-center gap-2 px-2 py-1.5 hover:bg-brand-gray ${isSelected ? 'bg-brand-yellow/10' : ''}`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isSelected}
+                                      onChange={() => toggleAssignment(task.id, resource.id)}
+                                      className="cursor-pointer w-3 h-3"
+                                    />
+                                    <div
+                                      className="w-3 h-3 rounded-full"
+                                      style={{ backgroundColor: resource.color }}
+                                    />
+                                    <span className="text-xs text-brand-black truncate flex-1">
+                                      {getResourceDisplayName(resource)}
+                                    </span>
+                                    <span className="text-[9px] text-brand-black/40">
+                                      {getRoleName(resource.roleId)}
+                                    </span>
+                                    {isSelected && (
+                                      <input
+                                        type="number"
+                                        min="10"
+                                        max="200"
+                                        value={assignment?.units || 100}
+                                        onChange={(e) => updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)}
+                                        className="w-10 h-4 text-[9px] text-brand-black text-center border border-brand-gray rounded px-0.5"
+                                        title="Загрузка (%)"
+                                      />
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </>
+                          )}
+
+                          {otherResources.length > 0 && (
+                            <>
+                              <div className="px-2 py-1 bg-brand-gray/50 text-[10px] font-semibold text-brand-black/60 border-b border-brand-gray">
+                                Остальные
+                              </div>
+                              {otherResources.map(resource => {
+                                const assignment = taskAssignments.find(
+                                  item => item.resourceId === resource.id
+                                );
+                                const isSelected = Boolean(assignment);
+                                return (
+                                  <div
+                                    key={resource.id}
+                                    className={`flex items-center gap-2 px-2 py-1.5 hover:bg-brand-gray ${isSelected ? 'bg-brand-yellow/10' : ''}`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isSelected}
+                                      onChange={() => toggleAssignment(task.id, resource.id)}
+                                      className="cursor-pointer w-3 h-3"
+                                    />
+                                    <div
+                                      className="w-3 h-3 rounded-full"
+                                      style={{ backgroundColor: resource.color }}
+                                    />
+                                    <span className="text-xs text-brand-black truncate flex-1">
+                                      {getResourceDisplayName(resource)}
+                                    </span>
+                                    <span className="text-[9px] text-brand-black/40">
+                                      {getRoleName(resource.roleId)}
+                                    </span>
+                                    {isSelected && (
+                                      <input
+                                        type="number"
+                                        min="10"
+                                        max="200"
+                                        value={assignment?.units || 100}
+                                        onChange={(e) => updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)}
+                                        className="w-10 h-4 text-[9px] text-brand-black text-center border border-brand-gray rounded px-0.5"
+                                        title="Загрузка (%)"
+                                      />
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </>
+                          )}
+
+                          {resources.length === 0 && (
+                            <div className="px-2 py-2 text-[10px] text-brand-black/50">
+                              Сначала добавьте сотрудников в «Команда»
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <div className="flex items-center gap-1">
@@ -2838,7 +3022,7 @@ export default function Home() {
 
             {/* Middle Row: Duration Controls */}
             {!task.isParent && (
-              <div className="flex items-center justify-between gap-2 py-0.5">
+              <div className="flex items-center justify-between gap-2 py-0">
                 {isAutoDuration ? (
                   <div className="text-xs text-brand-black/60">
                     Авто: {task.duration} {task.duration === 1 ? "день" : "дней"}
@@ -2891,142 +3075,6 @@ export default function Home() {
                   </div>
                 )}
 
-                <div className="relative">
-                  <button
-                    onClick={() => setAssigneeDropdownOpen(assigneeDropdownOpen === task.id ? null : task.id)}
-                    className="flex items-center gap-1.5 text-[10px] text-brand-black/70 hover:text-brand-yellow transition-colors"
-                  >
-                    {assignedResources.length > 0 ? (
-                      <>
-                        <div
-                          className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] text-brand-black"
-                          style={{ backgroundColor: assignedResources[0].color }}
-                        >
-                          {assignedResources[0].firstName.charAt(0)}
-                        </div>
-                        <span className="truncate max-w-[80px]">
-                          {getResourceDisplayName(assignedResources[0])}
-                        </span>
-                        {assignedResources.length > 1 && (
-                          <span className="text-[9px] text-brand-black/40">
-                            +{assignedResources.length - 1}
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <span className="text-[10px] text-brand-black/40">Назначить</span>
-                    )}
-                  </button>
-
-                  {assigneeDropdownOpen === task.id && (
-                    <div
-                      ref={assigneeDropdownRef}
-                      className="absolute left-0 top-full mt-1 bg-white border-2 border-brand-yellow rounded shadow-xl z-[1000] min-w-[260px] max-h-[260px] overflow-y-auto"
-                    >
-                      {preferredResources.length > 0 && (
-                        <>
-                          <div className="px-2 py-1 bg-brand-gray/50 text-[10px] font-semibold text-brand-black/60 border-b border-brand-gray">
-                            Рекомендуемые
-                          </div>
-                          {preferredResources.map(resource => {
-                            const assignment = taskAssignments.find(
-                              item => item.resourceId === resource.id
-                            );
-                            const isSelected = Boolean(assignment);
-                            return (
-                              <div
-                                key={resource.id}
-                                className={`flex items-center gap-2 px-2 py-1.5 hover:bg-brand-gray ${isSelected ? 'bg-brand-yellow/10' : ''}`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  onChange={() => toggleAssignment(task.id, resource.id)}
-                                  className="cursor-pointer w-3 h-3"
-                                />
-                                <div
-                                  className="w-3 h-3 rounded-full"
-                                  style={{ backgroundColor: resource.color }}
-                                />
-                                <span className="text-xs text-brand-black truncate flex-1">
-                                  {getResourceDisplayName(resource)}
-                                </span>
-                                <span className="text-[9px] text-brand-black/40">
-                                  {getRoleName(resource.roleId)}
-                                </span>
-                                {isSelected && (
-                                  <input
-                                    type="number"
-                                    min="10"
-                                    max="200"
-                                    value={assignment?.units || 100}
-                                    onChange={(e) => updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)}
-                                    className="w-10 h-4 text-[9px] text-brand-black text-center border border-brand-gray rounded px-0.5"
-                                    title="Загрузка (%)"
-                                  />
-                                )}
-                              </div>
-                            );
-                          })}
-                        </>
-                      )}
-
-                      {otherResources.length > 0 && (
-                        <>
-                          <div className="px-2 py-1 bg-brand-gray/50 text-[10px] font-semibold text-brand-black/60 border-b border-brand-gray">
-                            Остальные
-                          </div>
-                          {otherResources.map(resource => {
-                            const assignment = taskAssignments.find(
-                              item => item.resourceId === resource.id
-                            );
-                            const isSelected = Boolean(assignment);
-                            return (
-                              <div
-                                key={resource.id}
-                                className={`flex items-center gap-2 px-2 py-1.5 hover:bg-brand-gray ${isSelected ? 'bg-brand-yellow/10' : ''}`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  onChange={() => toggleAssignment(task.id, resource.id)}
-                                  className="cursor-pointer w-3 h-3"
-                                />
-                                <div
-                                  className="w-3 h-3 rounded-full"
-                                  style={{ backgroundColor: resource.color }}
-                                />
-                                <span className="text-xs text-brand-black truncate flex-1">
-                                  {getResourceDisplayName(resource)}
-                                </span>
-                                <span className="text-[9px] text-brand-black/40">
-                                  {getRoleName(resource.roleId)}
-                                </span>
-                                {isSelected && (
-                                  <input
-                                    type="number"
-                                    min="10"
-                                    max="200"
-                                    value={assignment?.units || 100}
-                                    onChange={(e) => updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)}
-                                    className="w-10 h-4 text-[9px] text-brand-black text-center border border-brand-gray rounded px-0.5"
-                                    title="Загрузка (%)"
-                                  />
-                                )}
-                              </div>
-                            );
-                          })}
-                        </>
-                      )}
-
-                      {resources.length === 0 && (
-                        <div className="px-2 py-2 text-[10px] text-brand-black/50">
-                          Сначала добавьте сотрудников в «Команда»
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
               </div>
             )}
 
@@ -3038,224 +3086,221 @@ export default function Home() {
 
             {/* Прогресс-бар для редактирования */}
             {!task.isParent && (
-              <div className="flex items-center gap-1.5 py-0.5">
-                <div 
-                  className="relative w-16 h-2 bg-gray-200 rounded-full overflow-hidden cursor-pointer"
-                  onClick={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const x = e.clientX - rect.left;
-                    const percentage = Math.round((x / rect.width) * 100);
-                    updateProgress(task.id, percentage);
-                  }}
-                  title={`Прогресс: ${task.progress || 0}% (кликните чтобы изменить)`}
-                >
+              <div className="flex items-center justify-between gap-2 py-0">
+                <div className="flex items-center gap-1.5">
+                  {task.isCritical && (
+                    <div className="flex items-center gap-0.5">
+                      <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></div>
+                      <span className="text-[10px] font-bold text-red-600 uppercase tracking-wide">CP</span>
+                    </div>
+                  )}
                   <div 
-                    className={`absolute top-0 left-0 h-full transition-all ${
-                      task.progress === 100 
-                        ? 'bg-green-500' 
-                        : task.progress > 0 
-                        ? 'bg-brand-yellow' 
-                        : 'bg-gray-300'
-                    }`}
-                    style={{ width: `${task.progress || 0}%` }}
-                  />
+                    className="relative w-16 h-2 bg-gray-200 rounded-full overflow-hidden cursor-pointer"
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const x = e.clientX - rect.left;
+                      const percentage = Math.round((x / rect.width) * 100);
+                      updateProgress(task.id, percentage);
+                    }}
+                    title={`Прогресс: ${task.progress || 0}% (кликните чтобы изменить)`}
+                  >
+                    <div 
+                      className={`absolute top-0 left-0 h-full transition-all ${
+                        task.progress === 100 
+                          ? 'bg-green-500' 
+                          : task.progress > 0 
+                          ? 'bg-brand-yellow' 
+                          : 'bg-gray-300'
+                      }`}
+                      style={{ width: `${task.progress || 0}%` }}
+                    />
+                  </div>
+                  <span className={`text-[10px] font-medium min-w-[28px] ${
+                    task.progress === 100 
+                      ? 'text-green-600' 
+                      : task.progress > 0 
+                      ? 'text-brand-black/70' 
+                      : 'text-brand-black/40'
+                  }`}>
+                    {task.progress || 0}%
+                  </span>
                 </div>
-                <span className={`text-[10px] font-medium min-w-[28px] ${
-                  task.progress === 100 
-                    ? 'text-green-600' 
-                    : task.progress > 0 
-                    ? 'text-brand-black/70' 
-                    : 'text-brand-black/40'
-                }`}>
-                  {task.progress || 0}%
-                </span>
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <button
+                      onClick={() => setDependencyDropdownOpen(dependencyDropdownOpen === task.id ? null : task.id)}
+                      className="flex items-center gap-0.5 text-[10px] text-brand-black/60 hover:text-brand-yellow transition-colors"
+                    >
+                      <span className="text-xs">⚡</span>
+                      <span>Dep: {task.dependencies.length > 0 
+                        ? task.dependencies.map(dep => {
+                            const predTask = tasksData.find(t => t.id === dep.predecessorId);
+                            return `${predTask?.name.slice(0, 3) || '?'}(${dep.type})`;
+                          }).join(',') 
+                        : '0'}</span>
+                    </button>
+
+                    {dependencyDropdownOpen === task.id && (
+                      <div 
+                        ref={dependencyDropdownRef}
+                        className="absolute right-0 top-full mt-1 bg-white border-2 border-brand-yellow rounded shadow-xl z-[1000] min-w-[250px] max-h-[300px] overflow-y-auto"
+                      >
+                        <div className="px-2 py-1 bg-brand-gray/50 text-[10px] font-semibold text-brand-black/60 border-b border-brand-gray">
+                          Зависимости (Тип + Lag)
+                        </div>
+                        {tasksData
+                          .filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id))
+                          .map(availableTask => {
+                            const existingDep = task.dependencies.find(d => d.predecessorId === availableTask.id);
+                            const isSelected = !!existingDep;
+                            return (
+                              <div
+                                key={availableTask.id}
+                                className={`flex items-center gap-2 px-2 py-1.5 hover:bg-brand-gray ${isSelected ? 'bg-brand-yellow/10' : ''}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={() => {
+                                    const newDeps = isSelected
+                                      ? task.dependencies.filter(d => d.predecessorId !== availableTask.id)
+                                      : [...task.dependencies, { predecessorId: availableTask.id, type: 'FS' as DependencyType, lag: 0 }];
+                                    updateDependencies(task.id, newDeps);
+                                  }}
+                                  className="cursor-pointer w-3 h-3"
+                                />
+                                <span className="text-xs text-brand-black truncate flex-1">
+                                  {availableTask.name}
+                                </span>
+                                {isSelected && (
+                                  <>
+                                    <select
+                                      value={existingDep?.type || 'FS'}
+                                      onChange={(e) => {
+                                        const newDeps = task.dependencies.map(d => 
+                                          d.predecessorId === availableTask.id 
+                                            ? { ...d, type: e.target.value as DependencyType }
+                                            : d
+                                        );
+                                        updateDependencies(task.id, newDeps);
+                                      }}
+                                      className="text-[10px] px-1 py-0.5 border border-brand-gray rounded bg-white"
+                                      title="Тип связи"
+                                    >
+                                      <option value="FS">FS</option>
+                                      <option value="SS">SS</option>
+                                      <option value="FF">FF</option>
+                                      <option value="SF">SF</option>
+                                    </select>
+                                    <input
+                                      type="number"
+                                      value={existingDep?.lag || 0}
+                                      onChange={(e) => {
+                                        const newDeps = task.dependencies.map(d => 
+                                          d.predecessorId === availableTask.id 
+                                            ? { ...d, lag: parseInt(e.target.value) || 0 }
+                                            : d
+                                        );
+                                        updateDependencies(task.id, newDeps);
+                                      }}
+                                      className="w-10 text-[10px] px-1 py-0.5 border border-brand-gray rounded text-center"
+                                      title="Lag (+ задержка, - опережение)"
+                                    />
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })}
+                        {tasksData.filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id)).length === 0 && (
+                          <div className="px-2 py-1.5 text-xs text-brand-black/50">
+                            Нет доступных
+                          </div>
+                        )}
+                        <div className="px-2 py-1 bg-brand-gray/30 text-[9px] text-brand-black/50 border-t border-brand-gray">
+                          FS=Finish→Start, SS=Start→Start, FF=Finish→Finish, SF=Start→Finish
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="relative">
+                    <button
+                      onClick={() => setConstraintDropdownOpen(constraintDropdownOpen === task.id ? null : task.id)}
+                      className={`flex items-center gap-0.5 text-[10px] transition-colors ${
+                        task.constraintType && task.constraintType !== 'ASAP'
+                          ? 'text-blue-600 hover:text-blue-800'
+                          : 'text-brand-black/40 hover:text-brand-black/60'
+                      }`}
+                      title="Ограничение даты"
+                    >
+                      <span className="text-xs">📅</span>
+                      <span>{task.constraintType || 'ASAP'}</span>
+                    </button>
+
+                    {constraintDropdownOpen === task.id && (
+                      <div 
+                        ref={constraintDropdownRef}
+                        className="absolute right-0 top-full mt-1 bg-white border-2 border-blue-400 rounded shadow-xl z-[1000] min-w-[200px]"
+                      >
+                        <div className="px-2 py-1 bg-blue-50 text-[10px] font-semibold text-blue-800 border-b border-blue-200">
+                          Ограничение даты
+                        </div>
+                        
+                        <div className="p-2 space-y-1">
+                          {(['ASAP', 'ALAP', 'SNET', 'SNLT', 'FNET', 'FNLT', 'MSO', 'MFO'] as ConstraintType[]).map(type => (
+                            <button
+                              key={type}
+                              onClick={() => {
+                                if (!constraintRequiresDate(type)) {
+                                  updateConstraint(task.id, type, null);
+                                } else {
+                                  updateConstraint(task.id, type, task.constraintDate || task.startDate);
+                                }
+                              }}
+                              className={`w-full text-left px-2 py-1 text-xs rounded transition-colors ${
+                                (task.constraintType || 'ASAP') === type
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : 'hover:bg-gray-100 text-brand-black'
+                              }`}
+                            >
+                              <span className="font-mono mr-2">{type}</span>
+                              <span className="text-brand-black/60">{getConstraintName(type)}</span>
+                            </button>
+                          ))}
+                        </div>
+
+                        {constraintRequiresDate(task.constraintType || 'ASAP') && (
+                          <div className="px-2 pb-2 border-t border-gray-200 pt-2">
+                            <label className="text-[10px] text-brand-black/60 mb-1 block">Дата ограничения:</label>
+                            <input
+                              type="date"
+                              value={task.constraintDate 
+                                ? new Date(task.constraintDate).toISOString().split('T')[0]
+                                : new Date().toISOString().split('T')[0]
+                              }
+                              onChange={(e) => {
+                                const date = e.target.value ? new Date(e.target.value) : null;
+                                updateConstraint(task.id, task.constraintType || 'SNET', date);
+                              }}
+                              className="w-full text-xs px-2 py-1 border border-gray-300 rounded focus:outline-none focus:border-blue-400"
+                            />
+                          </div>
+                        )}
+
+                        <div className="px-2 py-1 bg-gray-50 text-[9px] text-brand-black/50 border-t border-gray-200">
+                          ASAP/ALAP: авто • Остальные требуют дату
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
-
-            {/* Bottom Row: CP Badge and Dependencies */}
-            <div className="flex items-center gap-2 py-0.5">
-              {task.isCritical && (
-                <div className="flex items-center gap-0.5">
-                  <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></div>
-                  <span className="text-[10px] font-bold text-red-600 uppercase tracking-wide">CP</span>
-                </div>
-              )}
-
-              <div className="relative">
-                <button
-                  onClick={() => setDependencyDropdownOpen(dependencyDropdownOpen === task.id ? null : task.id)}
-                  className="flex items-center gap-0.5 text-[10px] text-brand-black/60 hover:text-brand-yellow transition-colors"
-                >
-                  <span className="text-xs">⚡</span>
-                  <span>Dep: {task.dependencies.length > 0 
-                    ? task.dependencies.map(dep => {
-                        const predTask = tasksData.find(t => t.id === dep.predecessorId);
-                        return `${predTask?.name.slice(0, 3) || '?'}(${dep.type})`;
-                      }).join(',') 
-                    : '0'}</span>
-                </button>
-
-                {dependencyDropdownOpen === task.id && (
-                  <div 
-                    ref={dependencyDropdownRef}
-                    className="absolute left-0 top-full mt-1 bg-white border-2 border-brand-yellow rounded shadow-xl z-[1000] min-w-[250px] max-h-[300px] overflow-y-auto"
-                  >
-                    <div className="px-2 py-1 bg-brand-gray/50 text-[10px] font-semibold text-brand-black/60 border-b border-brand-gray">
-                      Зависимости (Тип + Lag)
-                    </div>
-                    {tasksData
-                      .filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id))
-                      .map(availableTask => {
-                        const existingDep = task.dependencies.find(d => d.predecessorId === availableTask.id);
-                        const isSelected = !!existingDep;
-                        return (
-                          <div
-                            key={availableTask.id}
-                            className={`flex items-center gap-2 px-2 py-1.5 hover:bg-brand-gray ${isSelected ? 'bg-brand-yellow/10' : ''}`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => {
-                                const newDeps = isSelected
-                                  ? task.dependencies.filter(d => d.predecessorId !== availableTask.id)
-                                  : [...task.dependencies, { predecessorId: availableTask.id, type: 'FS' as DependencyType, lag: 0 }];
-                                updateDependencies(task.id, newDeps);
-                              }}
-                              className="cursor-pointer w-3 h-3"
-                            />
-                            <span className="text-xs text-brand-black truncate flex-1">
-                              {availableTask.name}
-                            </span>
-                            {isSelected && (
-                              <>
-                                <select
-                                  value={existingDep?.type || 'FS'}
-                                  onChange={(e) => {
-                                    const newDeps = task.dependencies.map(d => 
-                                      d.predecessorId === availableTask.id 
-                                        ? { ...d, type: e.target.value as DependencyType }
-                                        : d
-                                    );
-                                    updateDependencies(task.id, newDeps);
-                                  }}
-                                  className="text-[10px] px-1 py-0.5 border border-brand-gray rounded bg-white"
-                                  title="Тип связи"
-                                >
-                                  <option value="FS">FS</option>
-                                  <option value="SS">SS</option>
-                                  <option value="FF">FF</option>
-                                  <option value="SF">SF</option>
-                                </select>
-                                <input
-                                  type="number"
-                                  value={existingDep?.lag || 0}
-                                  onChange={(e) => {
-                                    const newDeps = task.dependencies.map(d => 
-                                      d.predecessorId === availableTask.id 
-                                        ? { ...d, lag: parseInt(e.target.value) || 0 }
-                                        : d
-                                    );
-                                    updateDependencies(task.id, newDeps);
-                                  }}
-                                  className="w-10 text-[10px] px-1 py-0.5 border border-brand-gray rounded text-center"
-                                  title="Lag (+ задержка, - опережение)"
-                                />
-                              </>
-                            )}
-                          </div>
-                        );
-                      })}
-                    {tasksData.filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id)).length === 0 && (
-                      <div className="px-2 py-1.5 text-xs text-brand-black/50">
-                        Нет доступных
-                      </div>
-                    )}
-                    <div className="px-2 py-1 bg-brand-gray/30 text-[9px] text-brand-black/50 border-t border-brand-gray">
-                      FS=Finish→Start, SS=Start→Start, FF=Finish→Finish, SF=Start→Finish
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Ограничения дат (Constraints) */}
-              <div className="relative">
-                <button
-                  onClick={() => setConstraintDropdownOpen(constraintDropdownOpen === task.id ? null : task.id)}
-                  className={`flex items-center gap-0.5 text-[10px] transition-colors ${
-                    task.constraintType && task.constraintType !== 'ASAP'
-                      ? 'text-blue-600 hover:text-blue-800'
-                      : 'text-brand-black/40 hover:text-brand-black/60'
-                  }`}
-                  title="Ограничение даты"
-                >
-                  <span className="text-xs">📅</span>
-                  <span>{task.constraintType || 'ASAP'}</span>
-                </button>
-
-                {constraintDropdownOpen === task.id && (
-                  <div 
-                    ref={constraintDropdownRef}
-                    className="absolute left-0 top-full mt-1 bg-white border-2 border-blue-400 rounded shadow-xl z-[1000] min-w-[200px]"
-                  >
-                    <div className="px-2 py-1 bg-blue-50 text-[10px] font-semibold text-blue-800 border-b border-blue-200">
-                      Ограничение даты
-                    </div>
-                    
-                    {/* Выбор типа ограничения */}
-                    <div className="p-2 space-y-1">
-                      {(['ASAP', 'ALAP', 'SNET', 'SNLT', 'FNET', 'FNLT', 'MSO', 'MFO'] as ConstraintType[]).map(type => (
-                        <button
-                          key={type}
-                          onClick={() => {
-                            if (!constraintRequiresDate(type)) {
-                              updateConstraint(task.id, type, null);
-                            } else {
-                              // Если требуется дата, устанавливаем текущую дату старта как начальную
-                              updateConstraint(task.id, type, task.constraintDate || task.startDate);
-                            }
-                          }}
-                          className={`w-full text-left px-2 py-1 text-xs rounded transition-colors ${
-                            (task.constraintType || 'ASAP') === type
-                              ? 'bg-blue-100 text-blue-800'
-                              : 'hover:bg-gray-100 text-brand-black'
-                          }`}
-                        >
-                          <span className="font-mono mr-2">{type}</span>
-                          <span className="text-brand-black/60">{getConstraintName(type)}</span>
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Поле для даты (если нужно) */}
-                    {constraintRequiresDate(task.constraintType || 'ASAP') && (
-                      <div className="px-2 pb-2 border-t border-gray-200 pt-2">
-                        <label className="text-[10px] text-brand-black/60 mb-1 block">Дата ограничения:</label>
-                        <input
-                          type="date"
-                          value={task.constraintDate 
-                            ? new Date(task.constraintDate).toISOString().split('T')[0]
-                            : new Date().toISOString().split('T')[0]
-                          }
-                          onChange={(e) => {
-                            const date = e.target.value ? new Date(e.target.value) : null;
-                            updateConstraint(task.id, task.constraintType || 'SNET', date);
-                          }}
-                          className="w-full text-xs px-2 py-1 border border-gray-300 rounded focus:outline-none focus:border-blue-400"
-                        />
-                      </div>
-                    )}
-
-                    <div className="px-2 py-1 bg-gray-50 text-[9px] text-brand-black/50 border-t border-gray-200">
-                      ASAP/ALAP: авто • Остальные требуют дату
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Кнопка добавления подзадачи - ТОЛЬКО для корневых задач (уровень 0) */}
-              {/* Ограничение 2-уровневой иерархии: Epic -> Subtask */}
-              {task.level === 0 && (
+            
+            {/* Кнопка добавления подзадачи - ТОЛЬКО для корневых задач (уровень 0) */}
+            {/* Ограничение 2-уровневой иерархии: Epic -> Subtask */}
+            {task.level === 0 && (
+              <div className="flex items-center justify-end py-0">
                 <button
                   onClick={() => addSubtask(task.id)}
                   className={`opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] transition-opacity ${
@@ -3266,8 +3311,8 @@ export default function Home() {
                   <Plus className="w-2.5 h-2.5" />
                   <span>{task.isParent ? 'Sub' : 'Epic'}</span>
                 </button>
-              )}
-            </div>
+              </div>
+            )}
             
             {/* Delete button - appears on hover */}
             <button
@@ -4383,28 +4428,33 @@ export default function Home() {
                           const date = new Date(projectStartDate);
                           date.setDate(date.getDate() + index);
                           const available = isResourceAvailableOnDate(resource.id, date);
-                          const loadPercent = available ? getResourceLoadPercent(resource.id, date) : 0;
-                          const roundedLoad = Math.round(loadPercent);
+                          const loadData = available ? getResourceLoadForDate(resource.id, date) : { totalHours: 0, percent: 0 };
+                          const roundedLoad = Math.round(loadData.percent);
                           const cellClass = !available
                             ? "bg-gray-200"
-                            : loadPercent > 100
+                            : loadData.percent > 100
                             ? "bg-red-200"
-                            : loadPercent >= 80
+                            : loadData.percent >= 80
+                            ? "bg-gray-300"
+                            : loadData.percent >= 50
                             ? "bg-brand-yellow/40"
-                            : loadPercent > 0
-                            ? "bg-green-100"
-                            : "bg-white";
+                            : "bg-green-100";
+                          const hoursLabel = available ? formatHoursLabel(loadData.totalHours) : "—";
                           return (
                             <div
                               key={`${resource.id}-${index}`}
-                              className={`border-r border-brand-gray ${cellClass}`}
+                              className={`border-r border-brand-gray ${cellClass} flex items-center justify-center text-[10px] font-semibold ${
+                                available ? "text-brand-black/70" : "text-brand-black/40"
+                              }`}
                               style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px`, height: "24px" }}
                               title={
                                 available
-                                  ? `Загрузка: ${roundedLoad}%`
+                                  ? `Загрузка: ${formatHoursLabel(loadData.totalHours)} (${roundedLoad}%)`
                                   : "Нерабочий день"
                               }
-                            />
+                            >
+                              {hoursLabel}
+                            </div>
                           );
                         })}
                       </div>

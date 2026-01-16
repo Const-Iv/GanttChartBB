@@ -1,10 +1,11 @@
-# Project Architecture: VibeCode Gantt (Business Booster)
+# Project Architecture: Business Booster 6.0 (Gantt)
 
 ## 📋 Project Overview
 
 A professional Gantt chart project management tool with CPM (Critical Path Method) auto-scheduling, built for Business Booster branding. Features advanced dependency types, date constraints, progress tracking, and drag-and-drop task management.
 
-**MVP статус**: ✅ **COMPLETED** — завершена начальная фаза разработки.
+**MVP статус**: ✅ **COMPLETED** — завершена начальная фаза разработки.  
+**Планирование**: по рабочим дням (пн–пт), выходные разрывают задачи.
 
 ---
 
@@ -26,6 +27,31 @@ A professional Gantt chart project management tool with CPM (Critical Path Metho
 - **Single source of truth**: in-memory `tasks` array + derived `useMemo`
 
 ---
+
+## 🧩 Default Seed Data (MVP)
+
+- **Project name**: `Business Booster 6.0`
+- **Groups**:
+  - `Курс 1` — #10B981
+  - `Курс 2` — #FFD200
+  - `Курс 3` — #3B82F6
+- **Team**:
+  - Полина Ефремова — методист (40 ч/нед)
+  - Ася Борсук — дизайнер (40 ч/нед)
+  - Илья Чернышев — видеомонтажер (40 ч/нед)
+- **Task Types**:
+  - "Написать тезисы" → методист → 1000 символов
+  - "Создать слайды" → дизайнер → 20 слайдов
+  - "Монтаж ролика" → видеомонтажер → 1 ролик
+- **Work Norms**:
+  - 1000 символов → 4 часа
+  - 1 слайд → 30 минут
+  - 1 ролик → 90 минут
+- **Default Tasks**:
+  - Курсы 1–3, уроки 1.1/1.2 и 2.1/2.2 и 3.1/3.2
+  - Внутри урока: тезисы → слайды → монтаж (FS)
+  - Методист: тезисы в цепочке по урокам
+  - Все задачи сразу назначены исполнителям
 
 ## 🎨 Branding (Business Booster)
 
@@ -204,6 +230,7 @@ isCritical = (Float === 0)
 - **Full Forward/Backward pass**
 - **Dependencies**: FS, SS, FF, SF + Lag/Lead
 - **Date Constraints**: ASAP, ALAP, SNET, SNLT, FNET, FNLT, MSO, MFO
+- **Working days**: расчеты по рабочим дням (пн–пт)
 
 ## 🎯 UI Features
 
@@ -330,6 +357,7 @@ isCritical = (Float === 0)
   - Percentage label on bar
 
 ### 7. Dependency Lines (SVG Overlay)
+- **Status**: временно отключены (линии и стрелки будут возвращены позже)
 - **Type**: Smooth Cubic Bezier S-curves
 - **Path**: `M start C cp1 cp2 end`
 - **Control Points (70/30 Logic)**:
@@ -411,7 +439,7 @@ isCritical = (Float === 0)
 
 - **Row height 110px** with **yellow/white** background for Epics vs Subtasks
 - **Strict 2-level hierarchy** (Epic → Subtask only)
-- **Smooth S-curve dependency lines** (Bezier)
+- **Dependency lines**: temporarily disabled (will be restored later)
 - **Dropdowns for Dependencies/Constraints rendered as portal-style overlays** to avoid sidebar clipping
 - **Interactive progress bars** in sidebar and on Gantt bars
 - **Layout**: sticky header + sticky task sidebar, synchronized scroll
@@ -535,7 +563,7 @@ z-index: 1    ← Dependency lines (SVG)
 - **Task Bars**: Red background (`bg-red-500`) with red ring shadow (`ring-2 ring-red-600/30`)
 - **"CP" Badge**: Small white text badge inside red task bar (right side)
 - **Task Card Badge**: Red pulsing dot (1.5x1.5px, `animate-pulse`) + "CP" label (text-[10px])
-- **Dependency Lines**: Red (`#EF4444`), thicker (3px), animated pulse
+- **Dependency Lines**: временно отключены
 - **Tooltips**: "CP: Float = 0" on hover over critical task bars
 - **Float Display**: Shows slack time in days for non-critical tasks
 - **Header Stats Panel**: 
@@ -546,6 +574,7 @@ z-index: 1    ← Dependency lines (SVG)
   - Red accent theme (`bg-red-50`, `border-red-200`)
 
 ### Dependency Lines
+- **Status**: временно отключены
 - **Regular**: #9CA3AF (darker gray), 2px width
 - **Critical**: #EF4444 (red), 3px width, animated pulse
 - **Style**: Smooth Bezier S-curves with 70/30 control point logic
@@ -595,7 +624,7 @@ npm run lint                          # ESLint check
 - **Yellow (#FFD200)**: Buttons, accents, task bars, start date background, epic sidebar tint
 - **Black (#000000)**: ALL text (high contrast for readability)
 - **Gray (#E5E7EB)**: Borders, grid lines, subtle separators
-- **Darker Gray (#9CA3AF)**: Dependency lines (for visibility)
+- **Darker Gray (#9CA3AF)**: Dependency lines (when enabled)
 - **Red (#EF4444 via `bg-red-500`)**: Critical path, deadline block
 - **Blue (#3B82F6)**: Constraint dropdowns, drag-and-drop indicators
 
@@ -614,8 +643,8 @@ npm run lint                          # ESLint check
 ✅ **Cascade delete or promote children**
 ✅ Inline name editing (tasks + project name + groups)
 ✅ Inline duration editing (+/- buttons + click-to-input)
-✅ Smooth S-curve dependency lines with arrows
-✅ **Critical path highlighting (red bars, lines, badges)**
+⚠️ Dependency lines temporarily disabled (will return)
+✅ **Critical path highlighting (red bars, badges)**
 ✅ Calendar picker for project start date
 ✅ Automatic deadline calculation
 ✅ Responsive Gantt grid with real dates
@@ -662,5 +691,5 @@ npm run lint                          # ESLint check
 ---
 
 **Last Updated**: January 16, 2026  
-**Project**: Business Booster Gantt Chart  
+**Project**: Business Booster 6.0 Gantt Chart  
 **Status**: ✅ MVP COMPLETE
