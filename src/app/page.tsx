@@ -163,6 +163,18 @@ const shiftWorkingDays = (date: Date, days: number) => {
   }
   return result;
 };
+const countWorkingDaysBetween = (start: Date, end: Date) => {
+  const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const endDate = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+  let count = 0;
+  while (cursor < endDate) {
+    if (isWorkingDay(cursor)) {
+      count += 1;
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return count;
+};
 
 // Функция расчета расписания на основе CPM (Critical Path Method) из research/
 // Implements Forward Pass + Backward Pass + Critical Path Detection
@@ -441,9 +453,9 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
   // === CRITICAL PATH: Вычисление Float и определение критических задач ===
   result.forEach(task => {
     if (task.earlyStart && task.lateStart) {
-      // Float = LS - ES (в днях)
-      const floatMs = task.lateStart.getTime() - task.earlyStart.getTime();
-      task.float = Math.round(floatMs / (24 * 60 * 60 * 1000));
+      // Float = LS - ES (в рабочих днях)
+      const floatDays = countWorkingDaysBetween(task.earlyStart, task.lateStart);
+      task.float = floatDays;
       
       // Критическая задача = Float = 0
       task.isCritical = task.float === 0;
@@ -463,8 +475,10 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
         task.earlyStart = new Date(minStart);
         task.earlyFinish = new Date(maxEnd);
         
-        // Duration в днях
-        task.duration = Math.ceil((maxEnd - minStart) / (24 * 60 * 60 * 1000));
+        const durationWorkingDays = Math.max(1, countWorkingDaysBetween(task.earlyStart, task.earlyFinish));
+        const durationCalendarDays = Math.ceil((maxEnd - minStart) / (24 * 60 * 60 * 1000));
+        task.duration = durationWorkingDays;
+
       }
     }
   });
