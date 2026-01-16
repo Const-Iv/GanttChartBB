@@ -2,13 +2,27 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #171717;
-  
+  --foreground: #000000;
+
   /* Business Booster Brand Colors */
   --brand-yellow: #FFD200;
   --brand-black: #000000;
   --brand-gray: #E5E7EB;
   --brand-white: #FFFFFF;
+
+  /* Semantic tokens */
+  --surface: #FFFFFF;
+  --surface-muted: #F8F9FB;
+  --surface-soft: #FFF9DB;
+  --border: #E5E7EB;
+  --text-muted: #6B7280;
+  --accent: #FFD200;
+  --accent-strong: #E6BD00;
+  --accent-soft: #FFF4B3;
+  --danger: #DC2626;
+  --danger-soft: #FEE2E2;
+  --success: #16A34A;
+  --success-soft: #DCFCE7;
 }
 
 @theme inline {
@@ -22,6 +36,20 @@
   --color-brand-black: var(--brand-black);
   --color-brand-gray: var(--brand-gray);
   --color-brand-white: var(--brand-white);
+
+  /* Semantic colors для Tailwind */
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-soft: var(--surface-soft);
+  --color-border: var(--border);
+  --color-text-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -33,7 +61,7 @@
 }
 
 body {
-  background: var(--brand-white);
+  background: var(--surface);
   color: var(--brand-black);
   font-family: Inter, system-ui, -apple-system, sans-serif;
 }

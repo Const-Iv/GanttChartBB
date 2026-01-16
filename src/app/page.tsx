@@ -4,6 +4,7 @@ import { Plus, Minus, Calendar, ChevronLeft, ChevronRight, Trash2, ChevronDown, 
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import Image from "next/image";
 import React from "react";
+import { createPortal } from "react-dom";
 
 // TypeScript интерфейс Group
 interface Group {
@@ -1168,7 +1169,11 @@ export default function Home() {
   
   // Состояние для отображения календаря
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [taskDatePickerOpenId, setTaskDatePickerOpenId] = useState<string | null>(null);
   const datePickerRef = useRef<HTMLDivElement>(null);
+  const datePickerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const taskDatePickerRef = useRef<HTMLDivElement>(null);
+  const taskDateTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   // Дата начала проекта (теперь редактируемая)
   const [projectStartDate, setProjectStartDate] = useState<Date>(new Date());
@@ -1183,12 +1188,11 @@ export default function Home() {
   // State для dropdown зависимостей
   const [dependencyDropdownOpen, setDependencyDropdownOpen] = useState<string | null>(null);
   const dependencyDropdownRef = useRef<HTMLDivElement>(null);
+  const dependencyTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   // State для редактирования групп
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
 
-  // State для hover линии вставки
-  const [hoveredInsertLine, setHoveredInsertLine] = useState<string | null>(null);
 
   // State для drag-and-drop
   const [draggedTask, setDraggedTask] = useState<Task | null>(null);
@@ -1207,10 +1211,12 @@ export default function Home() {
   // State для редактирования ограничений дат
   const [constraintDropdownOpen, setConstraintDropdownOpen] = useState<string | null>(null);
   const constraintDropdownRef = useRef<HTMLDivElement>(null);
+  const constraintTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   // State для назначения сотрудников
   const [assigneeDropdownOpen, setAssigneeDropdownOpen] = useState<string | null>(null);
   const assigneeDropdownRef = useRef<HTMLDivElement>(null);
+  const assigneeTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   // Панели управления
   const [isTeamPanelOpen, setIsTeamPanelOpen] = useState(false);
@@ -1287,6 +1293,19 @@ export default function Home() {
     const day = String(date.getDate()).padStart(2, "0");
     const month = String(date.getMonth() + 1).padStart(2, "0");
     return `${day}.${month}`;
+  };
+
+  const getPopupPosition = (trigger: HTMLElement | null, offsetY = 6, offsetX = 0) => {
+    if (!trigger) return null;
+    const rect = trigger.getBoundingClientRect();
+    return {
+      top: rect.bottom + offsetY + window.scrollY,
+      left: rect.left + offsetX + window.scrollX,
+    };
+  };
+
+  const stopMouseDown = (event: React.MouseEvent) => {
+    event.stopPropagation();
   };
 
   const getTaskAssignments = (taskId: string) =>
@@ -2409,9 +2428,11 @@ export default function Home() {
   // Закрытие календаря при клике вне его
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (datePickerRef.current && !datePickerRef.current.contains(event.target as Node)) {
-        setShowDatePicker(false);
-      }
+      const target = event.target as Node;
+      const trigger = datePickerTriggerRef.current;
+      if (trigger && trigger.contains(target)) return;
+      if (datePickerRef.current && datePickerRef.current.contains(target)) return;
+      setShowDatePicker(false);
     };
 
     if (showDatePicker) {
@@ -2423,10 +2444,45 @@ export default function Home() {
     };
   }, [showDatePicker]);
 
+  // Закрытие календаря задачи при клике вне его
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      const trigger = taskDatePickerOpenId
+        ? taskDateTriggerRefs.current.get(taskDatePickerOpenId)
+        : null;
+      if (trigger && trigger.contains(target)) return;
+      if (taskDatePickerRef.current && taskDatePickerRef.current.contains(target)) return;
+      if (taskDatePickerOpenId) {
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:task_date_outside',message:'task_date_close_outside',data:{openId:taskDatePickerOpenId,targetTag:(event.target as HTMLElement)?.tagName||null},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'B'})}).catch(()=>{});
+        // #endregion
+        setTaskDatePickerOpenId(null);
+      }
+    };
+
+    if (taskDatePickerOpenId) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [taskDatePickerOpenId]);
+
   // Закрытие dropdown зависимостей при клике вне его
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (dependencyDropdownRef.current && !dependencyDropdownRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const trigger = dependencyDropdownOpen
+        ? dependencyTriggerRefs.current.get(dependencyDropdownOpen)
+        : null;
+      if (trigger && trigger.contains(target)) return;
+      if (dependencyDropdownRef.current && dependencyDropdownRef.current.contains(target)) return;
+      if (dependencyDropdownOpen) {
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:dep_outside',message:'dep_close_outside',data:{openId:dependencyDropdownOpen,targetTag:(event.target as HTMLElement)?.tagName||null},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'B'})}).catch(()=>{});
+        // #endregion
         setDependencyDropdownOpen(null);
       }
     };
@@ -2443,7 +2499,16 @@ export default function Home() {
   // Закрытие dropdown ограничений при клике вне его
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (constraintDropdownRef.current && !constraintDropdownRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const trigger = constraintDropdownOpen
+        ? constraintTriggerRefs.current.get(constraintDropdownOpen)
+        : null;
+      if (trigger && trigger.contains(target)) return;
+      if (constraintDropdownRef.current && constraintDropdownRef.current.contains(target)) return;
+      if (constraintDropdownOpen) {
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:constraint_outside',message:'constraint_close_outside',data:{openId:constraintDropdownOpen,targetTag:(event.target as HTMLElement)?.tagName||null},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'B'})}).catch(()=>{});
+        // #endregion
         setConstraintDropdownOpen(null);
       }
     };
@@ -2467,7 +2532,16 @@ export default function Home() {
   // Закрытие dropdown назначений при клике вне его
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (assigneeDropdownRef.current && !assigneeDropdownRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const trigger = assigneeDropdownOpen
+        ? assigneeTriggerRefs.current.get(assigneeDropdownOpen)
+        : null;
+      if (trigger && trigger.contains(target)) return;
+      if (assigneeDropdownRef.current && assigneeDropdownRef.current.contains(target)) return;
+      if (assigneeDropdownOpen) {
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:assignee_outside',message:'assignee_close_outside',data:{openId:assigneeDropdownOpen,targetTag:(event.target as HTMLElement)?.tagName||null},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'B'})}).catch(()=>{});
+        // #endregion
         setAssigneeDropdownOpen(null);
       }
     };
@@ -2546,6 +2620,25 @@ export default function Home() {
     );
     setProjectStartDate(newDate);
     setShowDatePicker(false);
+  };
+
+  const openTaskDatePicker = (task: Task) => {
+    const baseDate =
+      task.constraintType === "MSO" && task.constraintDate
+        ? new Date(task.constraintDate)
+        : task.startDate || new Date();
+    setCalendarDate(new Date(baseDate));
+    setTaskDatePickerOpenId(task.id);
+  };
+
+  const selectTaskDate = (taskId: string, day: number) => {
+    const newDate = new Date(
+      calendarDate.getFullYear(),
+      calendarDate.getMonth(),
+      day
+    );
+    updateConstraint(taskId, "MSO", newDate);
+    setTaskDatePickerOpenId(null);
   };
 
   // Навигация по месяцам
@@ -2749,63 +2842,34 @@ export default function Home() {
     source?: string;
   }) => {
     const lineId = `insert-${afterTaskId || 'start'}-${groupId}-${parentId || 'root'}`;
-    const isHovered = hoveredInsertLine === lineId;
     
     return (
       <div
-        className="relative flex h-4"
-        style={{ zIndex: isHovered ? 2000 : 1 }}
+        className="absolute left-0 right-0 -top-2 h-4 z-40 pointer-events-none"
+        style={{ paddingLeft: `${0}px` }}
+        data-source={source}
       >
         <div
-          className="relative flex items-center border-r border-brand-gray bg-white sticky left-0 group/insert"
-          style={{ 
-            width: `${TASK_NAME_WIDTH}px`, 
-            minWidth: `${TASK_NAME_WIDTH}px`,
-            zIndex: isHovered ? 2001 : 20,
-            paddingLeft: `${12 + level * 20}px`,
-          }}
-          onMouseEnter={() => setHoveredInsertLine(lineId)}
-          onMouseLeave={() => setHoveredInsertLine(null)}
+          className="absolute inset-0 pointer-events-auto group/insert"
+          data-line-id={lineId}
         >
+          <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-px bg-brand-yellow opacity-0 group-hover/insert:opacity-100 transition-opacity" />
+
           <button
             type="button"
-            className={`w-4 h-4 rounded-full flex items-center justify-center transition-colors ${
-              isHovered ? 'bg-brand-yellow text-brand-black' : 'bg-brand-black text-brand-yellow'
-            }`}
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center bg-brand-yellow text-brand-black opacity-0 group-hover/insert:opacity-100 transition-all hover:bg-brand-black hover:text-brand-yellow"
             title={isFirst ? 'Добавить задачу' : 'Вставить'}
-          >
-            <Plus className="w-2.5 h-2.5" />
-          </button>
-
-          <div
-            className={`absolute left-0 top-full mt-1 bg-white border border-brand-gray rounded-md shadow-lg z-[2000] min-w-[140px] transition-opacity ${
-              isHovered ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-            }`}
-          >
-            <button
               onClick={() => insertTaskAt(afterTaskId, groupId, parentId, level, false)}
-              className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-brand-black hover:bg-brand-yellow/20 transition-colors"
-            >
-              <Plus className="w-3 h-3 text-brand-yellow" />
-              <span>Добавить задачу</span>
-            </button>
-            <button
-              onClick={() => insertTaskAt(afterTaskId, groupId, null, 0, true)}
-              className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-brand-black hover:bg-brand-yellow/20 transition-colors"
-            >
-              <FolderOpen className="w-3 h-3 text-brand-black/70" />
-              <span>Добавить эпик</span>
+          >
+            <Plus className="w-3 h-3" />
             </button>
           </div>
-        </div>
-        
-        <div className="flex-1 pointer-events-none" />
       </div>
     );
   };
 
   // Рекурсивная функция для рендеринга задачи и её подзадач
-  const renderTask = (task: Task, showInsertBefore: boolean = false): React.ReactNode => {
+  const renderTask = (task: Task, insertAfterTaskId: string | null): React.ReactNode => {
     const isEditingDuration = editingId === task.id;
     const isEditingName = editingNameId === task.id;
 
@@ -2843,6 +2907,22 @@ export default function Home() {
       task.constraintType === 'MSO' && task.constraintDate
         ? formatDateInput(new Date(task.constraintDate))
         : "";
+    const manualStartDate =
+      task.constraintType === "MSO" && task.constraintDate
+        ? new Date(task.constraintDate)
+        : null;
+    const depMenuPosition = dependencyDropdownOpen === task.id
+      ? getPopupPosition(dependencyTriggerRefs.current.get(task.id), 6)
+      : null;
+    const constraintMenuPosition = constraintDropdownOpen === task.id
+      ? getPopupPosition(constraintTriggerRefs.current.get(task.id), 6)
+      : null;
+    const assigneeMenuPosition = assigneeDropdownOpen === task.id
+      ? getPopupPosition(assigneeTriggerRefs.current.get(task.id), 6)
+      : null;
+    const taskDateMenuPosition = taskDatePickerOpenId === task.id
+      ? getPopupPosition(taskDateTriggerRefs.current.get(task.id), 8)
+      : null;
 
     const taskWorkingDates = getTaskWorkingDates(task);
     const taskSegments = getTaskWorkingSegments(task);
@@ -2851,27 +2931,16 @@ export default function Home() {
 
     return (
       <React.Fragment key={task.id}>
-        {/* Линия вставки перед задачей */}
-        {showInsertBefore && (
-          <InsertTaskLine
-            afterTaskId={null}
-            groupId={task.groupId}
-            parentId={task.parentId}
-            level={task.level}
-            isFirst={true}
-            source="before-task"
-          />
-        )}
         <div
-          className={`flex border-b-2 border-black/30 hover:bg-gray-50/50 transition-colors group-task ${
-            isEpic ? 'bg-brand-gray/30' : ''
+          className={`relative flex border-b border-brand-gray/70 hover:bg-surface-muted transition-colors group-task ${
+            isEpic ? 'bg-surface-soft' : ''
           } ${draggedTask?.id === task.id ? 'opacity-50' : ''} ${
             dropTarget?.taskId === task.id 
               ? dropTarget.position === 'before' 
-                ? 'border-t-2 border-t-blue-500' 
+                ? 'border-t-2 border-t-brand-yellow' 
                 : dropTarget.position === 'after'
-                ? 'border-b-2 border-b-blue-500'
-                : 'ring-2 ring-blue-400 ring-inset'
+                ? 'border-b-2 border-b-brand-yellow'
+                : 'ring-2 ring-brand-yellow/60 ring-inset'
               : ''
           }`}
           style={{ height: `${ROW_HEIGHT}px` }}
@@ -2879,10 +2948,18 @@ export default function Home() {
           onDrop={(e) => handleDrop(e, task)}
           onDragLeave={() => setDropTarget(null)}
         >
+          <InsertTaskLine
+            afterTaskId={insertAfterTaskId}
+            groupId={task.groupId}
+            parentId={task.parentId}
+            level={task.level}
+            isFirst={insertAfterTaskId === null}
+            source="task-top"
+          />
           {/* Task Name Part - Sticky Left */}
           <div
-            className={`relative flex flex-col h-full justify-center gap-0 py-0.5 px-2 border-r border-brand-gray border-b-2 border-black/30 sticky left-0 group overflow-visible divide-y divide-brand-gray/40 ${
-              isEpic ? 'bg-yellow-50' : 'bg-white'
+            className={`relative flex flex-col h-full justify-center gap-1 px-2 py-1 border-r border-brand-gray border-b border-brand-gray/70 sticky left-0 group overflow-visible ${
+              isEpic ? 'bg-surface-soft' : 'bg-white'
             }`}
             style={{ 
               width: `${TASK_NAME_WIDTH}px`, 
@@ -2979,17 +3056,18 @@ export default function Home() {
             </div>
 
             {!task.isParent && (
-              <div className="flex items-center gap-1 py-0">
+              <div className="flex flex-col gap-1 text-[9px] text-brand-black/70">
+                <div className="flex items-center gap-1.5 flex-nowrap min-w-0 overflow-hidden">
                 <select
                   value={task.taskTypeId || ""}
                   onChange={(e) => updateTaskType(task.id, e.target.value || null)}
-                  className="text-[10px] px-1 py-0.5 border border-brand-gray rounded bg-white text-brand-black/70"
+                    className="h-5 max-w-[120px] text-[9px] px-1.5 border border-brand-gray rounded-md bg-white text-brand-black/70 focus:outline-none focus:border-brand-yellow"
                 >
                   <option value="">Тип</option>
                   {taskTypes
                     .slice()
-                    .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
-                    .map(type => (
+                      .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                      .map((type) => (
                       <option key={type.id} value={type.id}>
                         {type.name}
                       </option>
@@ -2997,182 +3075,38 @@ export default function Home() {
                 </select>
 
                 {taskNorm ? (
-                  <>
+                    <div className="flex items-center gap-1">
                     <input
                       type="number"
                       min="1"
                       value={task.workUnits || 1}
                       onChange={(e) => updateTaskWorkUnits(task.id, parseInt(e.target.value) || 1)}
-                      className="w-12 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5 focus:outline-none"
+                        className="h-5 w-10 text-[9px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
                     />
-                    <span className="text-[10px] text-brand-black/50">
-                      {taskNorm.unitLabel}
-                    </span>
-                  </>
+                      <span className="text-[8px] text-brand-black/50">{taskNorm.unitLabel}</span>
+                    </div>
                 ) : (
-                  <>
+                    <div className="flex items-center gap-1">
                     <input
                       type="number"
                       min="0"
                       value={task.work ?? ""}
                       onChange={(e) => updateTaskWorkHours(task.id, parseFloat(e.target.value) || 0)}
-                      className="w-12 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5 focus:outline-none"
+                        className="h-5 w-10 text-[9px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
                     />
-                    <span className="text-[10px] text-brand-black/50">ч</span>
-                  </>
+                      <span className="text-[8px] text-brand-black/50">ч</span>
+                    </div>
                 )}
 
-                <span className="text-[10px] text-brand-black/40">
+                  <span className="inline-flex items-center h-5 px-1.5 rounded-md bg-surface-muted text-[8px] text-brand-black/60">
                   {taskWorkHours > 0 ? `${taskWorkHours.toFixed(1)}ч` : "0ч"}
                 </span>
 
-                <div className="relative ml-auto">
-                  <button
-                    onClick={() => setAssigneeDropdownOpen(assigneeDropdownOpen === task.id ? null : task.id)}
-                    className="flex items-center gap-1.5 text-[10px] text-brand-black/70 hover:text-brand-yellow transition-colors"
-                  >
-                    {assignedResources.length > 0 ? (
-                      <>
-                        <div
-                          className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] text-brand-black"
-                          style={{ backgroundColor: assignedResources[0].color }}
-                        >
-                          {assignedResources[0].firstName.charAt(0)}
-                        </div>
-                        <span className="truncate max-w-[110px]">
-                          {getResourceDisplayName(assignedResources[0])}
+                  <div className="flex items-center gap-1 h-5 px-1 rounded-md border border-brand-gray bg-white">
+                    {isAutoDuration ? (
+                      <span className="text-[8px] text-brand-black/60 px-1">
+                        Авто: {task.duration}д
                         </span>
-                        {assignedResources.length > 1 && (
-                          <span className="text-[9px] text-brand-black/40">
-                            +{assignedResources.length - 1}
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <span className="text-[10px] text-brand-black/40">Назначить</span>
-                    )}
-                  </button>
-
-                  {assigneeDropdownOpen === task.id && (
-                    <div
-                      ref={assigneeDropdownRef}
-                      className="absolute right-0 top-full mt-1 bg-white border-2 border-brand-yellow rounded shadow-xl z-[1000] min-w-[260px] max-h-[260px] overflow-y-auto"
-                    >
-                      {preferredResources.length > 0 && (
-                        <>
-                          <div className="px-2 py-1 bg-brand-gray/50 text-[10px] font-semibold text-brand-black/60 border-b border-brand-gray">
-                            Рекомендуемые
-                          </div>
-                          {preferredResources.map(resource => {
-                            const assignment = taskAssignments.find(
-                              item => item.resourceId === resource.id
-                            );
-                            const isSelected = Boolean(assignment);
-                            return (
-                              <div
-                                key={resource.id}
-                                className={`flex items-center gap-2 px-2 py-1.5 hover:bg-brand-gray ${isSelected ? 'bg-brand-yellow/10' : ''}`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  onChange={() => toggleAssignment(task.id, resource.id)}
-                                  className="cursor-pointer w-3 h-3"
-                                />
-                                <div
-                                  className="w-3 h-3 rounded-full"
-                                  style={{ backgroundColor: resource.color }}
-                                />
-                                <span className="text-xs text-brand-black truncate flex-1">
-                                  {getResourceDisplayName(resource)}
-                                </span>
-                                <span className="text-[9px] text-brand-black/40">
-                                  {getRoleName(resource.roleId)}
-                                </span>
-                                {isSelected && (
-                                  <input
-                                    type="number"
-                                    min="10"
-                                    max="200"
-                                    value={assignment?.units || 100}
-                                    onChange={(e) => updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)}
-                                    className="w-10 h-4 text-[9px] text-brand-black text-center border border-brand-gray rounded px-0.5"
-                                    title="Загрузка (%)"
-                                  />
-                                )}
-                              </div>
-                            );
-                          })}
-                        </>
-                      )}
-
-                      {otherResources.length > 0 && (
-                        <>
-                          <div className="px-2 py-1 bg-brand-gray/50 text-[10px] font-semibold text-brand-black/60 border-b border-brand-gray">
-                            Остальные
-                          </div>
-                          {otherResources.map(resource => {
-                            const assignment = taskAssignments.find(
-                              item => item.resourceId === resource.id
-                            );
-                            const isSelected = Boolean(assignment);
-                            return (
-                              <div
-                                key={resource.id}
-                                className={`flex items-center gap-2 px-2 py-1.5 hover:bg-brand-gray ${isSelected ? 'bg-brand-yellow/10' : ''}`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  onChange={() => toggleAssignment(task.id, resource.id)}
-                                  className="cursor-pointer w-3 h-3"
-                                />
-                                <div
-                                  className="w-3 h-3 rounded-full"
-                                  style={{ backgroundColor: resource.color }}
-                                />
-                                <span className="text-xs text-brand-black truncate flex-1">
-                                  {getResourceDisplayName(resource)}
-                                </span>
-                                <span className="text-[9px] text-brand-black/40">
-                                  {getRoleName(resource.roleId)}
-                                </span>
-                                {isSelected && (
-                                  <input
-                                    type="number"
-                                    min="10"
-                                    max="200"
-                                    value={assignment?.units || 100}
-                                    onChange={(e) => updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)}
-                                    className="w-10 h-4 text-[9px] text-brand-black text-center border border-brand-gray rounded px-0.5"
-                                    title="Загрузка (%)"
-                                  />
-                                )}
-                              </div>
-                            );
-                          })}
-                        </>
-                      )}
-
-                      {resources.length === 0 && (
-                        <div className="px-2 py-2 text-[10px] text-brand-black/50">
-                          Сначала добавьте сотрудников в «Команда»
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Middle Row: Duration Controls */}
-            {!task.isParent && (
-              <div className="flex items-center justify-between gap-2 py-0">
-                <div className="flex items-center gap-1">
-                  {isAutoDuration ? (
-                    <div className="text-[10px] text-brand-black/60">
-                      Авто: {task.duration} {task.duration === 1 ? "день" : "дней"}
-                    </div>
                   ) : (
                     <>
                       <button
@@ -3181,7 +3115,7 @@ export default function Home() {
                         className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                         title="Уменьшить длительность"
                       >
-                        <Minus className="w-2.5 h-2.5" />
+                          <Minus className="w-2 h-2" />
                       </button>
 
                       {isEditingDuration ? (
@@ -3195,19 +3129,19 @@ export default function Home() {
                           }}
                           onBlur={() => setEditingId(null)}
                           onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
+                              if (e.key === "Enter") {
                               setEditingId(null);
                             }
                           }}
                           autoFocus
-                          className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-yellow rounded px-0.5 focus:outline-none"
+                          className="h-4 w-8 text-[9px] text-brand-black text-center border border-brand-yellow rounded px-1 focus:outline-none"
                         />
                       ) : (
                         <button
                           onClick={() => setEditingId(task.id)}
-                          className="text-[10px] text-brand-black/70 font-medium px-0.5 hover:text-brand-black hover:underline cursor-text"
+                          className="text-[9px] text-brand-black/70 font-medium px-1 hover:text-brand-black hover:underline cursor-text"
                         >
-                          {task.duration} {task.duration === 1 ? "день" : "дней"}
+                            {task.duration}д
                         </button>
                       )}
 
@@ -3216,22 +3150,22 @@ export default function Home() {
                         className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors"
                         title="Увеличить длительность"
                       >
-                        <Plus className="w-2.5 h-2.5" />
+                        <Plus className="w-2 h-2" />
                       </button>
                     </>
                   )}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-nowrap min-w-0 overflow-hidden">
+                  <div className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white">
                     {task.isCritical && (
-                      <div className="flex items-center gap-0.5">
-                        <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></div>
-                        <span className="text-[10px] font-bold text-red-600 uppercase tracking-wide">CP</span>
-                      </div>
+                      <span className="inline-flex items-center h-4 px-1 rounded-full bg-brand-black text-brand-yellow text-[8px] font-semibold">
+                        CP
+                      </span>
                     )}
                     <div 
-                      className="relative w-14 h-2 bg-gray-200 rounded-full overflow-hidden cursor-pointer"
+                      className="relative w-10 h-1.5 bg-brand-gray/70 rounded-full overflow-hidden cursor-pointer"
                       onClick={(e) => {
                         const rect = e.currentTarget.getBoundingClientRect();
                         const x = e.clientX - rect.left;
@@ -3243,83 +3177,98 @@ export default function Home() {
                       <div 
                         className={`absolute top-0 left-0 h-full transition-all ${
                           task.progress === 100 
-                            ? 'bg-green-500' 
+                            ? "bg-success"
                             : task.progress > 0 
-                            ? 'bg-brand-yellow' 
-                            : 'bg-gray-300'
+                            ? "bg-brand-yellow"
+                            : "bg-brand-gray"
                         }`}
                         style={{ width: `${task.progress || 0}%` }}
                       />
                     </div>
-                    <span className={`text-[10px] font-medium min-w-[24px] ${
+                    <span
+                      className={`text-[8px] font-medium min-w-[20px] ${
                       task.progress === 100 
-                        ? 'text-green-600' 
+                          ? "text-success"
                         : task.progress > 0 
-                        ? 'text-brand-black/70' 
-                        : 'text-brand-black/40'
-                    }`}>
+                          ? "text-brand-black/70"
+                          : "text-brand-black/40"
+                      }`}
+                    >
                       {task.progress || 0}%
                     </span>
                   </div>
 
                   <div className="relative">
                     <button
-                      onClick={() => setDependencyDropdownOpen(dependencyDropdownOpen === task.id ? null : task.id)}
-                      className="flex items-center gap-0.5 text-[10px] text-brand-black/60 hover:text-brand-yellow transition-colors"
+                      ref={(el) => dependencyTriggerRefs.current.set(task.id, el)}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onDragStart={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // #region agent log
+                        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:dep_click',message:'dep_button_click',data:{taskId:task.id,openId:dependencyDropdownOpen},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'A'})}).catch(()=>{});
+                        // #endregion
+                        setDependencyDropdownOpen(dependencyDropdownOpen === task.id ? null : task.id);
+                      }}
+                      className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white text-[9px] text-brand-black/60 hover:bg-surface-muted transition-colors"
+                      title="Зависимости"
                     >
                       <span className="text-xs">⚡</span>
-                      <span>Dep: {task.dependencies.length > 0 
-                        ? task.dependencies.map(dep => {
-                            const predTask = tasksData.find(t => t.id === dep.predecessorId);
-                            return `${predTask?.name.slice(0, 3) || '?'}(${dep.type})`;
-                          }).join(',') 
-                        : '0'}</span>
+                      <span className="max-w-[90px] truncate">
+                        Dep: {task.dependencies.length}
+                      </span>
                     </button>
 
-                    {dependencyDropdownOpen === task.id && (
+                    {dependencyDropdownOpen === task.id && depMenuPosition && createPortal(
                       <div 
                         ref={dependencyDropdownRef}
-                            className="absolute right-0 top-full mt-1 bg-white border-2 border-brand-yellow rounded shadow-xl z-[1000] min-w-[250px] max-h-[300px] overflow-y-auto"
+                        onMouseDown={stopMouseDown}
+                        className="absolute z-[1000] pointer-events-auto min-w-[220px] max-h-[240px] overflow-y-auto bg-white border border-brand-gray rounded-md shadow-md text-[10px]"
+                        style={{ top: depMenuPosition.top, left: depMenuPosition.left }}
                       >
-                        <div className="px-2 py-1 bg-brand-gray/50 text-[10px] font-semibold text-brand-black/60 border-b border-brand-gray">
+                        <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
                           Зависимости (Тип + Lag)
                         </div>
                         {tasksData
-                          .filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id))
-                          .map(availableTask => {
-                            const existingDep = task.dependencies.find(d => d.predecessorId === availableTask.id);
+                          .filter((t) => t.id !== task.id && !wouldCreateCycle(task.id, t.id))
+                          .map((availableTask) => {
+                            const existingDep = task.dependencies.find((d) => d.predecessorId === availableTask.id);
                             const isSelected = !!existingDep;
                             return (
                               <div
                                 key={availableTask.id}
-                                className={`flex items-center gap-2 px-2 py-1.5 hover:bg-brand-gray ${isSelected ? 'bg-brand-yellow/10' : ''}`}
+                                className={`grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
+                                  isSelected ? "bg-brand-yellow/10" : ""
+                                }`}
                               >
                                 <input
                                   type="checkbox"
                                   checked={isSelected}
                                   onChange={() => {
                                     const newDeps = isSelected
-                                      ? task.dependencies.filter(d => d.predecessorId !== availableTask.id)
-                                      : [...task.dependencies, { predecessorId: availableTask.id, type: 'FS' as DependencyType, lag: 0 }];
+                                      ? task.dependencies.filter((d) => d.predecessorId !== availableTask.id)
+                                      : [...task.dependencies, { predecessorId: availableTask.id, type: "FS" as DependencyType, lag: 0 }];
                                     updateDependencies(task.id, newDeps);
                                   }}
+                                  onMouseDown={stopMouseDown}
                                   className="cursor-pointer w-3 h-3"
                                 />
-                                <span className="text-xs text-brand-black truncate flex-1">
+                                <span className="text-[10px] text-brand-black truncate min-w-0">
                                   {availableTask.name}
                                 </span>
                                 {isSelected && (
                                   <>
                                     <select
-                                      value={existingDep?.type || 'FS'}
+                                      value={existingDep?.type || "FS"}
                                       onChange={(e) => {
-                                        const newDeps = task.dependencies.map(d => 
+                                        const newDeps = task.dependencies.map((d) =>
                                           d.predecessorId === availableTask.id 
                                             ? { ...d, type: e.target.value as DependencyType }
                                             : d
                                         );
                                         updateDependencies(task.id, newDeps);
                                       }}
+                                      onMouseDown={stopMouseDown}
                                       className="text-[10px] px-1 py-0.5 border border-brand-gray rounded bg-white"
                                       title="Тип связи"
                                     >
@@ -3332,13 +3281,14 @@ export default function Home() {
                                       type="number"
                                       value={existingDep?.lag || 0}
                                       onChange={(e) => {
-                                        const newDeps = task.dependencies.map(d => 
+                                        const newDeps = task.dependencies.map((d) =>
                                           d.predecessorId === availableTask.id 
                                             ? { ...d, lag: parseInt(e.target.value) || 0 }
                                             : d
                                         );
                                         updateDependencies(task.id, newDeps);
                                       }}
+                                      onMouseDown={stopMouseDown}
                                       className="w-10 text-[10px] px-1 py-0.5 border border-brand-gray rounded text-center"
                                       title="Lag (+ задержка, - опережение)"
                                     />
@@ -3347,43 +3297,54 @@ export default function Home() {
                               </div>
                             );
                           })}
-                        {tasksData.filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id)).length === 0 && (
-                          <div className="px-2 py-1.5 text-xs text-brand-black/50">
-                            Нет доступных
-                          </div>
+                        {tasksData.filter((t) => t.id !== task.id && !wouldCreateCycle(task.id, t.id)).length === 0 && (
+                          <div className="px-2 py-1 text-[10px] text-brand-black/50">Нет доступных</div>
                         )}
-                        <div className="px-2 py-1 bg-brand-gray/30 text-[9px] text-brand-black/50 border-t border-brand-gray">
+                        <div className="px-2 py-1 bg-brand-gray text-[10px] text-brand-black border-t border-brand-gray">
                           FS=Finish→Start, SS=Start→Start, FF=Finish→Finish, SF=Start→Finish
                         </div>
-                      </div>
+                      </div>,
+                      document.body
                     )}
                   </div>
 
                   <div className="relative">
                     <button
-                      onClick={() => setConstraintDropdownOpen(constraintDropdownOpen === task.id ? null : task.id)}
-                      className={`flex items-center gap-0.5 text-[10px] transition-colors ${
-                        task.constraintType && task.constraintType !== 'ASAP'
-                          ? 'text-blue-600 hover:text-blue-800'
-                          : 'text-brand-black/40 hover:text-brand-black/60'
+                      ref={(el) => constraintTriggerRefs.current.set(task.id, el)}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onDragStart={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // #region agent log
+                        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:constraint_click',message:'constraint_button_click',data:{taskId:task.id,openId:constraintDropdownOpen},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'A'})}).catch(()=>{});
+                        // #endregion
+                        setConstraintDropdownOpen(constraintDropdownOpen === task.id ? null : task.id);
+                      }}
+                      className={`flex items-center gap-1 h-5 px-1.5 rounded-md border transition-colors ${
+                        task.constraintType && task.constraintType !== "ASAP"
+                          ? "border-brand-yellow bg-brand-yellow/10 text-brand-black"
+                          : "border-brand-gray bg-white text-brand-black/50 hover:text-brand-black"
                       }`}
                       title="Ограничение даты"
                     >
                       <span className="text-xs">📅</span>
-                      <span>{task.constraintType || 'ASAP'}</span>
+                      <span>{task.constraintType || "ASAP"}</span>
                     </button>
 
-                    {constraintDropdownOpen === task.id && (
+                    {constraintDropdownOpen === task.id && constraintMenuPosition && createPortal(
                       <div 
                         ref={constraintDropdownRef}
-                            className="absolute right-0 top-full mt-1 bg-white border-2 border-blue-400 rounded shadow-xl z-[1000] min-w-[200px]"
+                        onMouseDown={stopMouseDown}
+                        className="absolute z-[1000] pointer-events-auto min-w-[190px] bg-white border border-brand-gray rounded-md shadow-md text-[10px]"
+                        style={{ top: constraintMenuPosition.top, left: constraintMenuPosition.left }}
                       >
-                        <div className="px-2 py-1 bg-blue-50 text-[10px] font-semibold text-blue-800 border-b border-blue-200">
+                        <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
                           Ограничение даты
                         </div>
                         
                         <div className="p-2 space-y-1">
-                          {(['ASAP', 'ALAP', 'SNET', 'SNLT', 'FNET', 'FNLT', 'MSO', 'MFO'] as ConstraintType[]).map(type => (
+                          {(["ASAP", "ALAP", "SNET", "SNLT", "FNET", "FNLT", "MSO", "MFO"] as ConstraintType[]).map(
+                            (type) => (
                             <button
                               key={type}
                               onClick={() => {
@@ -3393,66 +3354,319 @@ export default function Home() {
                                   updateConstraint(task.id, type, task.constraintDate || task.startDate);
                                 }
                               }}
-                              className={`w-full text-left px-2 py-1 text-xs rounded transition-colors ${
-                                (task.constraintType || 'ASAP') === type
-                                  ? 'bg-blue-100 text-blue-800'
-                                  : 'hover:bg-gray-100 text-brand-black'
+                              onMouseDown={stopMouseDown}
+                              className={`w-full text-left px-2 py-1 text-[10px] rounded transition-colors ${
+                                  (task.constraintType || "ASAP") === type
+                                    ? "bg-brand-yellow/20 text-brand-black"
+                                    : "hover:bg-brand-gray text-brand-black"
                               }`}
                             >
                               <span className="font-mono mr-2">{type}</span>
                               <span className="text-brand-black/60">{getConstraintName(type)}</span>
                             </button>
-                          ))}
+                            )
+                          )}
                         </div>
 
-                        {constraintRequiresDate(task.constraintType || 'ASAP') && (
-                          <div className="px-2 pb-2 border-t border-gray-200 pt-2">
+                        {constraintRequiresDate(task.constraintType || "ASAP") && (
+                          <div className="px-2 pb-2 border-t border-brand-gray pt-2">
                             <label className="text-[10px] text-brand-black/60 mb-1 block">Дата ограничения:</label>
                             <input
                               type="date"
-                              value={task.constraintDate 
-                                ? new Date(task.constraintDate).toISOString().split('T')[0]
-                                : new Date().toISOString().split('T')[0]
+                              value={
+                                task.constraintDate
+                                  ? new Date(task.constraintDate).toISOString().split("T")[0]
+                                  : new Date().toISOString().split("T")[0]
                               }
                               onChange={(e) => {
                                 const date = e.target.value ? new Date(e.target.value) : null;
-                                updateConstraint(task.id, task.constraintType || 'SNET', date);
+                                updateConstraint(task.id, task.constraintType || "SNET", date);
                               }}
-                              className="w-full text-xs px-2 py-1 border border-gray-300 rounded focus:outline-none focus:border-blue-400"
+                              onMouseDown={stopMouseDown}
+                              className="w-full text-[10px] px-2 py-1 border border-brand-gray rounded focus:outline-none focus:border-brand-yellow"
                             />
                           </div>
                         )}
 
-                        <div className="px-2 py-1 bg-gray-50 text-[9px] text-brand-black/50 border-t border-gray-200">
+                        <div className="px-2 py-1 bg-brand-gray text-[10px] text-brand-black border-t border-brand-gray">
                           ASAP/ALAP: авто • Остальные требуют дату
                         </div>
-                      </div>
+                      </div>,
+                      document.body
                     )}
                   </div>
 
                   <div className="flex items-center gap-1">
-                    <span className="text-[9px] text-brand-black/40">Старт</span>
-                    <input
-                      type="date"
-                      value={manualStartValue}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        if (!value) {
-                          updateConstraint(task.id, 'ASAP', null);
-                        } else {
-                          updateConstraint(task.id, 'MSO', parseDateInput(value));
-                        }
-                      }}
-                      className="w-[90px] h-4 text-[9px] text-brand-black/70 border border-brand-gray rounded px-1 focus:outline-none"
-                    />
+                    <div className="relative">
+                      <button
+                        type="button"
+                        ref={(el) => taskDateTriggerRefs.current.set(task.id, el)}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onDragStart={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          // #region agent log
+                          fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:task_date_click',message:'task_date_button_click',data:{taskId:task.id,openId:taskDatePickerOpenId},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'A'})}).catch(()=>{});
+                          // #endregion
+                          taskDatePickerOpenId === task.id
+                            ? setTaskDatePickerOpenId(null)
+                            : openTaskDatePicker(task);
+                        }}
+                        className="flex items-center justify-center h-5 w-6 rounded-md border border-brand-gray bg-white text-brand-black/60 hover:bg-surface-muted transition-colors"
+                        title={manualStartValue || "Выбрать дату"}
+                        aria-label="Дата старта"
+                      >
+                        <Calendar className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {taskDatePickerOpenId === task.id && taskDateMenuPosition && createPortal(
+                      <div
+                        ref={taskDatePickerRef}
+                        onMouseDown={stopMouseDown}
+                        className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
+                        style={{ top: taskDateMenuPosition.top, left: taskDateMenuPosition.left }}
+                      >
+                        <div className="flex items-center justify-between mb-3">
+                          <button
+                            onClick={prevMonth}
+                            onMouseDown={stopMouseDown}
+                            className="p-1 hover:bg-brand-gray rounded transition-colors"
+                          >
+                            <ChevronLeft className="w-4 h-4 text-brand-black" />
+                          </button>
+                          <span className="text-xs font-semibold text-brand-black">
+                            {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
+                          </span>
+                          <button
+                            onClick={nextMonth}
+                            onMouseDown={stopMouseDown}
+                            className="p-1 hover:bg-brand-gray rounded transition-colors"
+                          >
+                            <ChevronRight className="w-4 h-4 text-brand-black" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-7 gap-1 mb-2">
+                          {['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'].map((day) => (
+                            <div
+                              key={day}
+                              className="text-[10px] font-medium text-brand-black/60 text-center py-1"
+                            >
+                              {day}
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="grid grid-cols-7 gap-1">
+                          {getDaysInMonth(calendarDate).map((day, index) => {
+                            if (day === null) {
+                              return <div key={`empty-${index}`} />;
+                            }
+
+                            const isSelected =
+                              Boolean(manualStartDate) &&
+                              day === manualStartDate!.getDate() &&
+                              calendarDate.getMonth() === manualStartDate!.getMonth() &&
+                              calendarDate.getFullYear() === manualStartDate!.getFullYear();
+
+                            const today = new Date();
+                            const isToday =
+                              day === today.getDate() &&
+                              calendarDate.getMonth() === today.getMonth() &&
+                              calendarDate.getFullYear() === today.getFullYear();
+
+                            return (
+                              <button
+                                key={day}
+                                onClick={() => selectTaskDate(task.id, day)}
+                                onMouseDown={stopMouseDown}
+                                className={`
+                                  py-1 text-[10px] rounded transition-colors
+                                  ${isSelected
+                                    ? 'bg-brand-yellow text-brand-black font-semibold'
+                                    : isToday
+                                    ? 'bg-brand-yellow/20 text-brand-black font-medium'
+                                    : 'hover:bg-brand-gray text-brand-black'
+                                  }
+                                `}
+                              >
+                                {day}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <button
+                          onClick={() => {
+                            const today = new Date();
+                            updateConstraint(task.id, "MSO", today);
+                            setCalendarDate(today);
+                            setTaskDatePickerOpenId(null);
+                          }}
+                          onMouseDown={stopMouseDown}
+                          className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
+                        >
+                          Сегодня
+                        </button>
+                      </div>,
+                      document.body
+                    )}
                     {manualStartValue && (
                       <button
-                        onClick={() => updateConstraint(task.id, 'ASAP', null)}
-                        className="text-[10px] text-brand-black/40 hover:text-brand-black"
+                        onClick={() => updateConstraint(task.id, "ASAP", null)}
+                        onMouseDown={stopMouseDown}
+                        className="text-[9px] text-brand-black/40 hover:text-brand-black"
                         title="Сбросить старт"
                       >
                         ✕
                       </button>
+                    )}
+                  </div>
+
+                  <div className="relative ml-auto">
+                    <button
+                      ref={(el) => assigneeTriggerRefs.current.set(task.id, el)}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onDragStart={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // #region agent log
+                        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:assignee_click',message:'assignee_button_click',data:{taskId:task.id,openId:assigneeDropdownOpen},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'A'})}).catch(()=>{});
+                        // #endregion
+                        setAssigneeDropdownOpen(assigneeDropdownOpen === task.id ? null : task.id);
+                      }}
+                      className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white text-[9px] text-brand-black/70 hover:bg-surface-muted transition-colors"
+                    >
+                      {assignedResources.length > 0 ? (
+                        <>
+                          <div
+                            className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] text-brand-black"
+                            style={{ backgroundColor: assignedResources[0].color }}
+                          >
+                            {assignedResources[0].firstName.charAt(0)}
+                </div>
+                          <span className="truncate max-w-[80px]">
+                            {getResourceDisplayName(assignedResources[0])}
+                          </span>
+                          {assignedResources.length > 1 && (
+                            <span className="text-[8px] text-brand-black/40">
+                              +{assignedResources.length - 1}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-[9px] text-brand-black/40">Назначить</span>
+                      )}
+                    </button>
+
+                    {assigneeDropdownOpen === task.id && assigneeMenuPosition && createPortal(
+                      <div
+                        ref={assigneeDropdownRef}
+                        onMouseDown={stopMouseDown}
+                        className="absolute z-[1000] min-w-[220px] max-h-[240px] overflow-y-auto bg-white border border-brand-gray rounded-md shadow-md text-[10px]"
+                        style={{ top: assigneeMenuPosition.top, left: assigneeMenuPosition.left }}
+                      >
+                        {preferredResources.length > 0 && (
+                          <>
+                            <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
+                              Рекомендуемые
+                            </div>
+                            {preferredResources.map((resource) => {
+                              const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
+                              const isSelected = Boolean(assignment);
+                              return (
+                                <div
+                                  key={resource.id}
+                                  className={`flex items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
+                                    isSelected ? "bg-brand-yellow/10" : ""
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={() => toggleAssignment(task.id, resource.id)}
+                                    onMouseDown={stopMouseDown}
+                                    className="cursor-pointer w-3 h-3"
+                                  />
+                                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
+                                  <span className="text-[10px] text-brand-black truncate flex-1">
+                                    {getResourceDisplayName(resource)}
+                                  </span>
+                                  <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
+                                  {isSelected && (
+                                    <input
+                                      type="number"
+                                      min="10"
+                                      max="200"
+                                      value={assignment?.units || 100}
+                                      onChange={(e) =>
+                                        updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
+                                      }
+                                      onMouseDown={stopMouseDown}
+                                      className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
+                                      title="Загрузка (%)"
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </>
+                        )}
+
+                        {otherResources.length > 0 && (
+                          <>
+                            <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
+                              Остальные
+                            </div>
+                            {otherResources.map((resource) => {
+                              const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
+                              const isSelected = Boolean(assignment);
+                              return (
+                                <div
+                                  key={resource.id}
+                                  className={`flex items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
+                                    isSelected ? "bg-brand-yellow/10" : ""
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={() => toggleAssignment(task.id, resource.id)}
+                                    onMouseDown={stopMouseDown}
+                                    className="cursor-pointer w-3 h-3"
+                                  />
+                                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
+                                  <span className="text-[10px] text-brand-black truncate flex-1">
+                                    {getResourceDisplayName(resource)}
+                                  </span>
+                                  <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
+                                  {isSelected && (
+                                    <input
+                                      type="number"
+                                      min="10"
+                                      max="200"
+                                      value={assignment?.units || 100}
+                                      onChange={(e) =>
+                                        updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
+                                      }
+                                      onMouseDown={stopMouseDown}
+                                      className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
+                                      title="Загрузка (%)"
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </>
+                        )}
+
+                        {resources.length === 0 && (
+                          <div className="px-2 py-2 text-[10px] text-brand-black/50">
+                            Сначала добавьте сотрудников в «Команда»
+                          </div>
+                        )}
+                      </div>,
+                      document.body
                     )}
                   </div>
                 </div>
@@ -3460,29 +3674,126 @@ export default function Home() {
             )}
 
             {task.isParent && (
-              <div className="flex items-center justify-between text-[10px] text-brand-black/50">
-                <span>
+              <div className="flex items-center justify-between text-[9px] text-brand-black/60">
+                <span className="inline-flex items-center h-5 px-2 rounded-md bg-surface-muted">
                   {task.duration} {task.duration === 1 ? "день" : "дней"} (авто)
                 </span>
                 <div className="flex items-center gap-1">
-                  <span className="text-[9px] text-brand-black/40">Старт</span>
-                  <input
-                    type="date"
-                    value={manualStartValue}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      if (!value) {
-                        updateConstraint(task.id, 'ASAP', null);
-                      } else {
-                        updateConstraint(task.id, 'MSO', parseDateInput(value));
-                      }
-                    }}
-                    className="w-[90px] h-4 text-[9px] text-brand-black/70 border border-brand-gray rounded px-1 focus:outline-none"
-                  />
+                  <div className="relative">
+                    <button
+                      type="button"
+                      ref={(el) => taskDateTriggerRefs.current.set(task.id, el)}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        taskDatePickerOpenId === task.id
+                          ? setTaskDatePickerOpenId(null)
+                          : openTaskDatePicker(task);
+                      }}
+                      className="flex items-center justify-center h-5 w-6 rounded-md border border-brand-gray bg-white text-brand-black/60 hover:bg-surface-muted transition-colors"
+                      title={manualStartValue || "Выбрать дату"}
+                      aria-label="Дата старта"
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  {taskDatePickerOpenId === task.id && taskDateMenuPosition && createPortal(
+                    <div
+                      ref={taskDatePickerRef}
+                      onMouseDown={stopMouseDown}
+                      className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
+                      style={{ top: taskDateMenuPosition.top, left: taskDateMenuPosition.left }}
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <button
+                          onClick={prevMonth}
+                          onMouseDown={stopMouseDown}
+                          className="p-1 hover:bg-brand-gray rounded transition-colors"
+                        >
+                          <ChevronLeft className="w-4 h-4 text-brand-black" />
+                        </button>
+                        <span className="text-xs font-semibold text-brand-black">
+                          {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
+                        </span>
+                        <button
+                          onClick={nextMonth}
+                          onMouseDown={stopMouseDown}
+                          className="p-1 hover:bg-brand-gray rounded transition-colors"
+                        >
+                          <ChevronRight className="w-4 h-4 text-brand-black" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-7 gap-1 mb-2">
+                        {['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'].map((day) => (
+                          <div
+                            key={day}
+                            className="text-[10px] font-medium text-brand-black/60 text-center py-1"
+                          >
+                            {day}
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-7 gap-1">
+                        {getDaysInMonth(calendarDate).map((day, index) => {
+                          if (day === null) {
+                            return <div key={`empty-${index}`} />;
+                          }
+
+                          const isSelected =
+                            Boolean(manualStartDate) &&
+                            day === manualStartDate!.getDate() &&
+                            calendarDate.getMonth() === manualStartDate!.getMonth() &&
+                            calendarDate.getFullYear() === manualStartDate!.getFullYear();
+
+                          const today = new Date();
+                          const isToday =
+                            day === today.getDate() &&
+                            calendarDate.getMonth() === today.getMonth() &&
+                            calendarDate.getFullYear() === today.getFullYear();
+
+                          return (
+                            <button
+                              key={day}
+                              onClick={() => selectTaskDate(task.id, day)}
+                              onMouseDown={stopMouseDown}
+                              className={`
+                                py-1 text-[10px] rounded transition-colors
+                                ${isSelected
+                                  ? 'bg-brand-yellow text-brand-black font-semibold'
+                                  : isToday
+                                  ? 'bg-brand-yellow/20 text-brand-black font-medium'
+                                  : 'hover:bg-brand-gray text-brand-black'
+                                }
+                              `}
+                            >
+                              {day}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <button
+                        onClick={() => {
+                          const today = new Date();
+                          updateConstraint(task.id, "MSO", today);
+                          setCalendarDate(today);
+                          setTaskDatePickerOpenId(null);
+                        }}
+                        onMouseDown={stopMouseDown}
+                        className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
+                      >
+                        Сегодня
+                      </button>
+                    </div>,
+                    document.body
+                  )}
                   {manualStartValue && (
                     <button
-                      onClick={() => updateConstraint(task.id, 'ASAP', null)}
-                      className="text-[10px] text-brand-black/40 hover:text-brand-black"
+                      onClick={() => updateConstraint(task.id, "ASAP", null)}
+                      onMouseDown={stopMouseDown}
+                      className="text-[9px] text-brand-black/40 hover:text-brand-black"
                       title="Сбросить старт"
                     >
                       ✕
@@ -3529,7 +3840,7 @@ export default function Home() {
               <div
                 key={index}
                   className={`border-r border-brand-gray ${
-                    isDeadline ? 'bg-purple-200/40' : isWeekend ? 'bg-gray-100/80' : ''
+                    isDeadline ? 'bg-brand-yellow/15' : isWeekend ? 'bg-gray-100/80' : ''
                   }`}
                 style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
               />
@@ -3549,7 +3860,7 @@ export default function Home() {
                 task.isParent ? 'cursor-default' : 'cursor-ew-resize'
               } ${
                 task.isCritical 
-                  ? 'ring-2 ring-red-600/30 rounded-md' 
+                  ? 'ring-2 ring-brand-yellow/60 rounded-md' 
                   : isEpic
                   ? 'rounded-sm'
                   : isSubtask
@@ -3585,7 +3896,7 @@ export default function Home() {
               {/* Background layer */}
               <div className={`absolute inset-0 ${
                 task.isCritical 
-                  ? 'bg-red-300' 
+                  ? 'bg-brand-black/70' 
                   : isEpic
                   ? 'bg-brand-black/60'
                   : isSubtask
@@ -3597,7 +3908,7 @@ export default function Home() {
               <div 
                 className={`absolute top-0 left-0 h-full transition-all duration-300 ${
                   task.isCritical 
-                    ? 'bg-red-500' 
+                    ? 'bg-brand-black' 
                     : isEpic
                     ? 'bg-brand-black/90'
                     : isSubtask
@@ -3626,9 +3937,9 @@ export default function Home() {
                     {!isEpic && task.progress > 0 && (
                       <span className={`text-[10px] font-bold whitespace-nowrap ${
                         task.progress === 100 
-                          ? 'text-green-700' 
+                          ? 'text-success' 
                           : task.isCritical 
-                          ? 'text-white' 
+                          ? 'text-brand-yellow' 
                           : 'text-brand-black/60'
                       }`}>
                         {task.progress}%
@@ -3640,7 +3951,7 @@ export default function Home() {
                       {task.duration}д
                     </span>
                     {task.isCritical && (
-                      <span className="text-xs font-bold text-white bg-red-700 px-1 rounded" title="Критический путь">
+                      <span className="text-[10px] font-semibold text-brand-yellow bg-brand-black px-1 rounded" title="Критический путь">
                         CP
                       </span>
                     )}
@@ -3653,56 +3964,39 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Линия вставки после задачи (если нет видимых детей) */}
-        {!hasVisibleChildren && (
-          <InsertTaskLine
-            afterTaskId={task.id}
-            groupId={task.groupId}
-            parentId={task.parentId}
-            level={task.level}
-            source="after-task"
-          />
-        )}
-
         {/* Render children recursively with insert lines */}
         {/* Ограничение 2-уровневой иерархии: показываем InsertTaskLine только для корневых задач (level=0) */}
         {hasVisibleChildren && (
           <>
-            {/* Линия вставки перед первым ребенком - только для эпиков (level=0) */}
-            {task.level === 0 && (
-              <InsertTaskLine
-                afterTaskId={null}
-                groupId={task.groupId}
-                parentId={task.id}
-                level={task.level + 1}
-                isFirst={true}
-                source="before-children"
-              />
-            )}
-            {children.map((child) => (
+            {children.map((child, index) => (
               <React.Fragment key={child.id}>
-                {renderTask(child, false)}
+                {renderTask(child, index === 0 ? null : children[index - 1].id)}
               </React.Fragment>
             ))}
-            {/* Линия вставки после блока детей */}
+            <div className="relative h-0">
             <InsertTaskLine
-              afterTaskId={task.id}
+                afterTaskId={children[children.length - 1].id}
               groupId={task.groupId}
-              parentId={task.parentId}
-              level={task.level}
-              source="after-task"
+                parentId={task.id}
+                level={task.level + 1}
+                source="after-children"
             />
+            </div>
           </>
         )}
       </React.Fragment>
     );
   };
 
+  const projectDateMenuPosition = showDatePicker
+    ? getPopupPosition(datePickerTriggerRef.current, 6)
+    : null;
+
   return (
     <div className="flex h-screen flex-col bg-white">
       {/* Popup подтверждения удаления */}
       {taskToDelete && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center">
           <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
             <h3 className="text-lg font-semibold text-brand-black mb-2">
               Удалить задачу?
@@ -3713,7 +4007,7 @@ export default function Home() {
             
             {/* Информация о подзадачах */}
             {taskToDelete.isParent && getChildrenCount(taskToDelete.id) > 0 && (
-              <div className="bg-yellow-50 border border-yellow-200 rounded p-3 mb-4">
+              <div className="bg-brand-yellow/10 border border-brand-yellow/30 rounded p-3 mb-4">
                 <p className="text-sm text-brand-black font-medium mb-2">
                   ⚠️ Эта задача имеет {getChildrenCount(taskToDelete.id)} подзадач(и)
                 </p>
@@ -3729,13 +4023,13 @@ export default function Home() {
                   </button>
                   <button
                     onClick={() => deleteTask(taskToDelete.id, false)}
-                    className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors text-sm"
+                    className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm"
                   >
                     Сделать подзадачи корневыми
                   </button>
                   <button
                     onClick={() => setTaskToDelete(null)}
-                    className="px-4 py-2 bg-brand-gray text-brand-black rounded hover:bg-brand-gray/80 transition-colors text-sm"
+                    className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
                   >
                     Отменить
                   </button>
@@ -3756,7 +4050,7 @@ export default function Home() {
               <div className="flex gap-3 justify-end mt-4">
                 <button 
                   onClick={() => setTaskToDelete(null)} 
-                  className="px-4 py-2 bg-brand-gray text-brand-black rounded hover:bg-brand-gray/80 transition-colors"
+                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors"
                 >
                   Отменить
                 </button>
@@ -3775,10 +4069,10 @@ export default function Home() {
       {isDictPanelOpen && (
         <div className="fixed inset-0 z-[1200]">
           <div
-            className="absolute inset-0 bg-black/20"
+            className="absolute inset-0 bg-black/10"
             onClick={() => setIsDictPanelOpen(false)}
           />
-          <div className="absolute right-0 top-0 h-full w-[380px] bg-white border-l border-brand-gray shadow-xl p-4 overflow-y-auto">
+          <div className="absolute right-0 top-0 h-full w-[380px] bg-surface border-l border-brand-gray shadow-xl p-4 overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-semibold text-brand-black">Справочники</h3>
               <button
@@ -3798,10 +4092,10 @@ export default function Home() {
                 <button
                   key={tab.id}
                   onClick={() => setDictTab(tab.id as "roles" | "taskTypes" | "norms")}
-                  className={`px-2 py-1 text-xs rounded border ${
+                  className={`px-2 py-1 text-xs rounded-md border transition-colors ${
                     dictTab === tab.id
-                      ? "bg-brand-yellow/30 border-brand-yellow text-brand-black"
-                      : "border-brand-gray text-brand-black/60 hover:text-brand-black"
+                      ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
+                      : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
                   }`}
                 >
                   {tab.label}
@@ -3992,10 +4286,10 @@ export default function Home() {
       {isTeamPanelOpen && (
         <div className="fixed inset-0 z-[1200]">
           <div
-            className="absolute inset-0 bg-black/20"
+            className="absolute inset-0 bg-black/10"
             onClick={() => setIsTeamPanelOpen(false)}
           />
-          <div className="absolute right-0 top-0 h-full w-[420px] bg-white border-l border-brand-gray shadow-xl p-4 overflow-y-auto">
+          <div className="absolute right-0 top-0 h-full w-[420px] bg-surface border-l border-brand-gray shadow-xl p-4 overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-semibold text-brand-black">Команда</h3>
               <button
@@ -4254,10 +4548,15 @@ export default function Home() {
             )}
             
             {/* Project Start Date - Editable */}
-            <div className="relative" ref={datePickerRef}>
+            <div className="relative">
               <button
-                onClick={() => setShowDatePicker(!showDatePicker)}
-                className="flex items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-gray rounded-md hover:bg-brand-yellow/20 transition-colors"
+                ref={datePickerTriggerRef}
+                onMouseDown={stopMouseDown}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowDatePicker(!showDatePicker);
+                }}
+                className="flex items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-yellow/40 rounded-md hover:bg-brand-yellow/15 transition-colors"
               >
                 <Calendar className="w-4 h-4 text-brand-black/60" />
                 <span className="text-xs font-medium text-brand-black/60">
@@ -4271,24 +4570,31 @@ export default function Home() {
               </button>
 
               {/* Custom Calendar Dropdown */}
-              {showDatePicker && (
-                <div className="absolute top-full mt-2 left-0 bg-white border-2 border-brand-yellow rounded-lg shadow-lg p-4 z-50 w-72">
+              {showDatePicker && projectDateMenuPosition && createPortal(
+                <div
+                  ref={datePickerRef}
+                  onMouseDown={stopMouseDown}
+                  className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
+                  style={{ top: projectDateMenuPosition.top, left: projectDateMenuPosition.left }}
+                >
                   {/* Calendar Header */}
-                  <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center justify-between mb-3">
                     <button
                       onClick={prevMonth}
-                      className="p-1 hover:bg-brand-yellow/20 rounded transition-colors"
+                      onMouseDown={stopMouseDown}
+                      className="p-1 hover:bg-brand-gray rounded transition-colors"
                     >
-                      <ChevronLeft className="w-5 h-5 text-brand-black" />
+                      <ChevronLeft className="w-4 h-4 text-brand-black" />
                     </button>
-                    <span className="text-sm font-semibold text-brand-black">
+                    <span className="text-xs font-semibold text-brand-black">
                       {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
                     </span>
                     <button
                       onClick={nextMonth}
-                      className="p-1 hover:bg-brand-yellow/20 rounded transition-colors"
+                      onMouseDown={stopMouseDown}
+                      className="p-1 hover:bg-brand-gray rounded transition-colors"
                     >
-                      <ChevronRight className="w-5 h-5 text-brand-black" />
+                      <ChevronRight className="w-4 h-4 text-brand-black" />
                     </button>
                   </div>
 
@@ -4297,7 +4603,7 @@ export default function Home() {
                     {['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'].map((day) => (
                       <div
                         key={day}
-                        className="text-xs font-medium text-brand-black/60 text-center py-1"
+                        className="text-[10px] font-medium text-brand-black/60 text-center py-1"
                       >
                         {day}
                       </div>
@@ -4325,10 +4631,11 @@ export default function Home() {
                         <button
                           key={day}
                           onClick={() => selectDate(day)}
+                          onMouseDown={stopMouseDown}
                           className={`
-                            py-2 text-sm rounded transition-colors
+                            py-1 text-[10px] rounded transition-colors
                             ${isSelected
-                              ? 'bg-brand-yellow text-brand-black font-bold'
+                              ? 'bg-brand-yellow text-brand-black font-semibold'
                               : isToday
                               ? 'bg-brand-yellow/20 text-brand-black font-medium'
                               : 'hover:bg-brand-gray text-brand-black'
@@ -4349,16 +4656,18 @@ export default function Home() {
                       setCalendarDate(today);
                       setShowDatePicker(false);
                     }}
-                    className="w-full mt-4 py-2 text-xs font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
+                    onMouseDown={stopMouseDown}
+                    className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
                   >
                     Сегодня
                   </button>
-                </div>
+                </div>,
+                document.body
               )}
             </div>
 
             {/* Project Deadline - Auto-calculated */}
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-red-500/10 border border-red-300 rounded-md">
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-yellow/40 rounded-md">
               <Calendar className="w-4 h-4 text-brand-black/60" />
               <span className="text-xs font-medium text-brand-black/60">
                 Дедлайн:
@@ -4375,13 +4684,13 @@ export default function Home() {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setIsTeamPanelOpen(true)}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black hover:bg-brand-yellow/20 border border-brand-gray rounded transition-colors"
+              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
             >
               <span>Команда</span>
             </button>
             <button
               onClick={() => setIsDictPanelOpen(true)}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black hover:bg-brand-yellow/20 border border-brand-gray rounded transition-colors"
+              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
             >
               <span>Справочники</span>
             </button>
@@ -4397,9 +4706,9 @@ export default function Home() {
           </div>
 
           {/* Critical Path Statistics */}
-          <div className="flex items-center gap-3 px-4 py-2 bg-red-50 border border-red-200 rounded-md">
+          <div className="flex items-center gap-3 px-4 py-2 bg-brand-yellow/10 border border-brand-yellow/30 rounded-md">
             <div className="flex items-center gap-2">
-              <div className="w-3 h-3 bg-red-500 rounded-sm"></div>
+              <div className="w-3 h-3 bg-brand-black rounded-sm"></div>
               <span className="text-xs font-medium text-brand-black">
                 CP:
               </span>
@@ -4413,7 +4722,7 @@ export default function Home() {
                 {criticalPathStats.projectLengthDays} дней
               </span>
               <span className="text-brand-black/60">•</span>
-              <span className="font-semibold text-red-600">
+              <span className="font-semibold text-brand-black">
                 {criticalPathStats.criticalPercentage}% критичных
               </span>
             </div>
@@ -4422,7 +4731,7 @@ export default function Home() {
           {/* Add Group Button */}
           <button
             onClick={addGroup}
-            className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black hover:bg-brand-yellow/20 border border-brand-gray rounded transition-colors"
+            className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
           >
             <Plus className="w-4 h-4" />
             <span>Добавить группу</span>
@@ -4465,7 +4774,7 @@ export default function Home() {
                 <div
                   key={index}
                     className={`flex flex-col items-center justify-center border-r border-brand-gray text-xs font-semibold text-brand-black py-2 ${
-                      isDeadline ? 'bg-purple-200/70' : isWeekend ? 'bg-gray-100/80' : ''
+                      isDeadline ? 'bg-brand-yellow/20' : isWeekend ? 'bg-gray-100/80' : ''
                     }`}
                   style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
                 >
@@ -4510,7 +4819,7 @@ export default function Home() {
                     <div 
                       className={`flex border-b-2 border-brand-gray sticky left-0 z-10 ${
                         dropTarget?.position === 'group' && dropTarget?.groupId === group.id 
-                          ? 'ring-2 ring-blue-400 ring-inset' 
+                          ? 'ring-2 ring-brand-yellow/60 ring-inset' 
                           : ''
                       }`}
                       style={{ 
@@ -4588,7 +4897,7 @@ export default function Home() {
                             <div
                               key={`${group.id}-header-${index}`}
                               className={`border-r border-brand-gray ${
-                                isDeadline ? 'bg-purple-200/40' : isWeekend ? 'bg-gray-100/80' : ''
+                                isDeadline ? 'bg-brand-yellow/15' : isWeekend ? 'bg-gray-100/80' : ''
                               }`}
                               style={{
                                 width: `${DAY_WIDTH}px`,
@@ -4609,27 +4918,31 @@ export default function Home() {
                       
                       return (
                         <>
-                          {/* Линия вставки перед первой задачей группы */}
                           {rootTasks.length === 0 ? (
+                            <div className="relative h-0">
                             <InsertTaskLine
                               afterTaskId={null}
                               groupId={group.id}
                               parentId={null}
                               level={0}
                               isFirst={true}
-                              source="group-start"
+                                source="group-empty"
                             />
+                            </div>
                           ) : (
                             <>
+                              {rootTasks.map((task, index) =>
+                                renderTask(task, index === 0 ? null : rootTasks[index - 1].id)
+                              )}
+                              <div className="relative h-0">
                               <InsertTaskLine
-                                afterTaskId={null}
+                                  afterTaskId={rootTasks[rootTasks.length - 1].id}
                                 groupId={group.id}
                                 parentId={null}
                                 level={0}
-                                isFirst={true}
-                                source="group-start"
+                                  source="group-end"
                               />
-                              {rootTasks.map((task) => renderTask(task, false))}
+                              </div>
                             </>
                           )}
                         </>
@@ -4670,15 +4983,15 @@ export default function Home() {
                           const roundedLoad = Math.round(loadData.percent);
                           const isDeadline = index === deadlineDayIndex;
                           const cellClass = !available
-                            ? "bg-gray-200"
+                            ? "bg-surface-muted"
                             : loadData.percent > 100
-                            ? "bg-red-200"
+                            ? "bg-danger-soft"
                             : loadData.percent >= 80
-                            ? "bg-gray-300"
+                            ? "bg-brand-gray/60"
                             : loadData.percent >= 50
-                            ? "bg-brand-yellow/40"
-                            : "bg-green-100";
-                          const finalCellClass = isDeadline ? "bg-purple-200/60" : cellClass;
+                            ? "bg-accent-soft"
+                            : "bg-success-soft";
+                          const finalCellClass = isDeadline ? "bg-brand-yellow/20" : cellClass;
                           const hoursLabel = available ? formatHoursLabel(loadData.totalHours) : "—";
                           return (
                             <div
