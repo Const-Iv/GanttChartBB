@@ -122,16 +122,6 @@ interface Task {
   actualFinish?: Date | null;
 }
 
-// Интерфейс для контекстного меню вставки
-interface InsertMenuState {
-  x: number;
-  y: number;
-  afterTaskId: string | null; // null = в начало группы
-  groupId: string;
-  parentId: string | null;
-  level: number;
-}
-
 // Константы для строгого выравнивания
 const ROW_HEIGHT = 90;
 const HEADER_HEIGHT = 48;
@@ -489,7 +479,7 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
 export default function Home() {
   // Группы по умолчанию
   const [groups, setGroups] = useState<Group[]>([
-    {
+    { 
       id: "group-course-1",
       name: "Курс 1",
       color: "#10B981",
@@ -499,7 +489,7 @@ export default function Home() {
     {
       id: "group-course-2",
       name: "Курс 2",
-      color: "#FFD200",
+      color: "#FFD200", 
       isCollapsed: false,
       order: 1,
     },
@@ -1148,15 +1138,8 @@ export default function Home() {
   // State для редактирования групп
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
 
-  // State для контекстного меню вставки задачи
-  const [insertMenu, setInsertMenu] = useState<InsertMenuState | null>(null);
-  const insertMenuRef = useRef<HTMLDivElement>(null);
-
   // State для hover линии вставки
   const [hoveredInsertLine, setHoveredInsertLine] = useState<string | null>(null);
-
-  // State для долгого нажатия (для мобильных)
-  const longPressTimer = useRef<NodeJS.Timeout | null>(null);
 
   // State для drag-and-drop
   const [draggedTask, setDraggedTask] = useState<Task | null>(null);
@@ -1308,6 +1291,7 @@ export default function Home() {
       })
       .sort((a, b) => a.order - b.order);
   }, [tasks]);
+
 
 
   // Функция для увеличения длительности задачи
@@ -1711,70 +1695,11 @@ export default function Home() {
     };
     
     setTasksData(prev => [...prev, newTask]);
-    setInsertMenu(null);
     
     // Автоматически начинаем редактирование названия
     setTimeout(() => setEditingNameId(newTask.id), 0);
   }, [tasksData, projectStartDate]);
 
-  // Обработчик контекстного меню (правый клик)
-  const handleInsertLineContextMenu = useCallback((
-    e: React.MouseEvent,
-    afterTaskId: string | null,
-    groupId: string,
-    parentId: string | null,
-    level: number
-  ) => {
-    e.preventDefault();
-    setInsertMenu({
-      x: e.clientX,
-      y: e.clientY,
-      afterTaskId,
-      groupId,
-      parentId,
-      level
-    });
-  }, []);
-
-  // Обработчик обычного клика (добавляет задачу на том же уровне)
-  const handleInsertLineClick = useCallback((
-    afterTaskId: string | null,
-    groupId: string,
-    parentId: string | null,
-    level: number
-  ) => {
-    insertTaskAt(afterTaskId, groupId, parentId, level, false);
-  }, [insertTaskAt]);
-
-  // Обработчик долгого нажатия (для мобильных)
-  const handleInsertLineLongPress = useCallback((
-    e: React.MouseEvent | React.TouchEvent,
-    afterTaskId: string | null,
-    groupId: string,
-    parentId: string | null,
-    level: number
-  ) => {
-    const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
-    const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
-    
-    longPressTimer.current = setTimeout(() => {
-      setInsertMenu({
-        x: clientX,
-        y: clientY,
-        afterTaskId,
-        groupId,
-        parentId,
-        level
-      });
-    }, 500);
-  }, []);
-
-  const handleInsertLineRelease = useCallback(() => {
-    if (longPressTimer.current) {
-      clearTimeout(longPressTimer.current);
-      longPressTimer.current = null;
-    }
-  }, []);
 
   // === Drag-and-Drop обработчики ===
   
@@ -2403,23 +2328,6 @@ export default function Home() {
     };
   }, [dependencyDropdownOpen]);
 
-  // Закрытие контекстного меню вставки при клике вне его
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (insertMenuRef.current && !insertMenuRef.current.contains(event.target as Node)) {
-        setInsertMenu(null);
-      }
-    };
-
-    if (insertMenu) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [insertMenu]);
-
   // Закрытие dropdown ограничений при клике вне его
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -2606,63 +2514,67 @@ export default function Home() {
     groupId, 
     parentId, 
     level,
-    isFirst = false 
+    isFirst = false,
+    source = 'unknown',
   }: { 
     afterTaskId: string | null; 
     groupId: string; 
     parentId: string | null;
     level: number;
     isFirst?: boolean;
+    source?: string;
   }) => {
     const lineId = `insert-${afterTaskId || 'start'}-${groupId}-${parentId || 'root'}`;
     const isHovered = hoveredInsertLine === lineId;
     
     return (
-      <div className={`relative flex transition-all duration-150 ${isHovered ? 'h-8' : 'h-2'}`}>
-        {/* Линия вставки в sidebar */}
+      <div
+        className="relative flex h-6"
+        style={{ zIndex: isHovered ? 2000 : 1 }}
+      >
         <div
-          className="relative flex items-center border-r border-brand-gray bg-white sticky left-0 cursor-pointer group/insert"
+          className="relative flex items-center border-r border-brand-gray bg-white sticky left-0 group/insert"
           style={{ 
             width: `${TASK_NAME_WIDTH}px`, 
             minWidth: `${TASK_NAME_WIDTH}px`,
-            zIndex: 20,
+            zIndex: isHovered ? 2001 : 20,
             paddingLeft: `${12 + level * 20}px`,
           }}
           onMouseEnter={() => setHoveredInsertLine(lineId)}
           onMouseLeave={() => setHoveredInsertLine(null)}
-          onContextMenu={(e) => handleInsertLineContextMenu(e, afterTaskId, groupId, parentId, level)}
-          onMouseDown={(e) => handleInsertLineLongPress(e, afterTaskId, groupId, parentId, level)}
-          onMouseUp={handleInsertLineRelease}
-          onTouchStart={(e) => handleInsertLineLongPress(e, afterTaskId, groupId, parentId, level)}
-          onTouchEnd={handleInsertLineRelease}
         >
-          <div
-            className={`absolute left-0 right-0 top-1/2 -translate-y-1/2 transition-all ${
-              isHovered ? 'h-0.5 bg-brand-yellow/40' : 'h-px bg-brand-yellow/20 group-hover/insert:bg-brand-yellow/30'
+          <button
+            type="button"
+            className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+              isHovered ? 'bg-brand-yellow text-brand-black' : 'bg-brand-black text-brand-yellow'
             }`}
-          />
-          {/* Маленький плюсик - видим в блоке задач */}
-          <div className={`relative z-10 flex items-center gap-1 transition-opacity ${isHovered ? 'opacity-100' : 'opacity-0 group-hover/insert:opacity-60'}`}>
+            title={isFirst ? 'Добавить задачу' : 'Вставить'}
+          >
+            <Plus className="w-3 h-3" />
+          </button>
+
+          <div
+            className={`absolute left-0 top-full mt-1 bg-white border border-brand-gray rounded-md shadow-lg z-[2000] min-w-[140px] transition-opacity ${
+              isHovered ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+            }`}
+          >
             <button
-              onClick={() => handleInsertLineClick(afterTaskId, groupId, parentId, level)}
-              className="flex items-center gap-1.5 px-2 py-0.5 bg-brand-yellow/30 hover:bg-brand-yellow/50 rounded-full transition-colors"
+              onClick={() => insertTaskAt(afterTaskId, groupId, parentId, level, false)}
+              className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-brand-black hover:bg-brand-yellow/20 transition-colors"
             >
-              <Plus className="w-3 h-3 text-brand-black/70" />
-              {isHovered && (
-                <span className="text-[10px] font-medium text-brand-black/70 whitespace-nowrap">
-                  {isFirst ? 'Добавить задачу' : 'Вставить'}
-                </span>
-              )}
+              <Plus className="w-3 h-3 text-brand-yellow" />
+              <span>Добавить задачу</span>
             </button>
-            {isHovered && (
-              <span className="text-[9px] text-brand-black/40 whitespace-nowrap">
-                ПКМ = меню
-              </span>
-            )}
+            <button
+              onClick={() => insertTaskAt(afterTaskId, groupId, null, 0, true)}
+              className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-brand-black hover:bg-brand-yellow/20 transition-colors"
+            >
+              <FolderOpen className="w-3 h-3 text-brand-black/70" />
+              <span>Добавить эпик</span>
+            </button>
           </div>
         </div>
         
-        {/* Пустая область таймлайна без линии */}
         <div className="flex-1 pointer-events-none" />
       </div>
     );
@@ -2675,6 +2587,7 @@ export default function Home() {
 
     // Найти подзадачи, отсортированные по order
     const children = visibleTasks.filter(t => t.parentId === task.id).sort((a, b) => a.order - b.order);
+    const hasVisibleChildren = !task.isCollapsed && children.length > 0;
 
     // Определяем тип задачи для визуальных стилей
     const isEpic = task.isParent && task.level === 0;
@@ -2717,6 +2630,7 @@ export default function Home() {
             parentId={task.parentId}
             level={task.level}
             isFirst={true}
+            source="before-task"
           />
         )}
         <div
@@ -3029,49 +2943,49 @@ export default function Home() {
                   </div>
                 ) : (
                   <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => decreaseDuration(task.id)}
-                      disabled={task.duration <= 1}
-                      className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                      title="Уменьшить длительность"
-                    >
-                      <Minus className="w-2.5 h-2.5" />
-                    </button>
-                    
-                    {isEditingDuration ? (
-                      <input
-                        type="number"
-                        min="1"
-                        value={task.duration}
-                        onChange={(e) => {
-                          const value = parseInt(e.target.value) || 1;
-                          updateDuration(task.id, value);
-                        }}
-                        onBlur={() => setEditingId(null)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            setEditingId(null);
-                          }
-                        }}
-                        autoFocus
-                        className="w-10 h-4 text-xs text-brand-black text-center border border-brand-yellow rounded px-0.5 focus:outline-none"
-                      />
-                    ) : (
-                      <button
-                        onClick={() => setEditingId(task.id)}
-                        className="text-xs text-brand-black/70 font-medium px-0.5 hover:text-brand-black hover:underline cursor-text"
-                      >
-                        {task.duration} {task.duration === 1 ? "день" : "дней"}
-                      </button>
-                    )}
-                    
-                    <button
-                      onClick={() => increaseDuration(task.id)}
-                      className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors"
-                      title="Увеличить длительность"
-                    >
-                      <Plus className="w-2.5 h-2.5" />
-                    </button>
+                <button
+                  onClick={() => decreaseDuration(task.id)}
+                  disabled={task.duration <= 1}
+                  className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                  title="Уменьшить длительность"
+                >
+                  <Minus className="w-2.5 h-2.5" />
+                </button>
+                
+                {isEditingDuration ? (
+                  <input
+                    type="number"
+                    min="1"
+                    value={task.duration}
+                    onChange={(e) => {
+                      const value = parseInt(e.target.value) || 1;
+                      updateDuration(task.id, value);
+                    }}
+                    onBlur={() => setEditingId(null)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        setEditingId(null);
+                      }
+                    }}
+                    autoFocus
+                    className="w-10 h-4 text-xs text-brand-black text-center border border-brand-yellow rounded px-0.5 focus:outline-none"
+                  />
+                ) : (
+                  <button
+                    onClick={() => setEditingId(task.id)}
+                    className="text-xs text-brand-black/70 font-medium px-0.5 hover:text-brand-black hover:underline cursor-text"
+                  >
+                    {task.duration} {task.duration === 1 ? "день" : "дней"}
+                  </button>
+                )}
+                
+                <button
+                  onClick={() => increaseDuration(task.id)}
+                  className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors"
+                  title="Увеличить длительность"
+                >
+                  <Plus className="w-2.5 h-2.5" />
+                </button>
                   </div>
                 )}
 
@@ -3094,212 +3008,212 @@ export default function Home() {
                       <span className="text-[10px] font-bold text-red-600 uppercase tracking-wide">CP</span>
                     </div>
                   )}
+                <div 
+                  className="relative w-16 h-2 bg-gray-200 rounded-full overflow-hidden cursor-pointer"
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const percentage = Math.round((x / rect.width) * 100);
+                    updateProgress(task.id, percentage);
+                  }}
+                  title={`Прогресс: ${task.progress || 0}% (кликните чтобы изменить)`}
+                >
                   <div 
-                    className="relative w-16 h-2 bg-gray-200 rounded-full overflow-hidden cursor-pointer"
-                    onClick={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const x = e.clientX - rect.left;
-                      const percentage = Math.round((x / rect.width) * 100);
-                      updateProgress(task.id, percentage);
-                    }}
-                    title={`Прогресс: ${task.progress || 0}% (кликните чтобы изменить)`}
-                  >
-                    <div 
-                      className={`absolute top-0 left-0 h-full transition-all ${
-                        task.progress === 100 
-                          ? 'bg-green-500' 
-                          : task.progress > 0 
-                          ? 'bg-brand-yellow' 
-                          : 'bg-gray-300'
-                      }`}
-                      style={{ width: `${task.progress || 0}%` }}
-                    />
-                  </div>
-                  <span className={`text-[10px] font-medium min-w-[28px] ${
-                    task.progress === 100 
-                      ? 'text-green-600' 
-                      : task.progress > 0 
-                      ? 'text-brand-black/70' 
-                      : 'text-brand-black/40'
-                  }`}>
-                    {task.progress || 0}%
-                  </span>
+                    className={`absolute top-0 left-0 h-full transition-all ${
+                      task.progress === 100 
+                        ? 'bg-green-500' 
+                        : task.progress > 0 
+                        ? 'bg-brand-yellow' 
+                        : 'bg-gray-300'
+                    }`}
+                    style={{ width: `${task.progress || 0}%` }}
+                  />
                 </div>
+                <span className={`text-[10px] font-medium min-w-[28px] ${
+                  task.progress === 100 
+                    ? 'text-green-600' 
+                    : task.progress > 0 
+                    ? 'text-brand-black/70' 
+                    : 'text-brand-black/40'
+                }`}>
+                  {task.progress || 0}%
+                </span>
+              </div>
                 <div className="flex items-center gap-2">
-                  <div className="relative">
-                    <button
-                      onClick={() => setDependencyDropdownOpen(dependencyDropdownOpen === task.id ? null : task.id)}
-                      className="flex items-center gap-0.5 text-[10px] text-brand-black/60 hover:text-brand-yellow transition-colors"
-                    >
-                      <span className="text-xs">⚡</span>
-                      <span>Dep: {task.dependencies.length > 0 
-                        ? task.dependencies.map(dep => {
-                            const predTask = tasksData.find(t => t.id === dep.predecessorId);
-                            return `${predTask?.name.slice(0, 3) || '?'}(${dep.type})`;
-                          }).join(',') 
-                        : '0'}</span>
-                    </button>
+              <div className="relative">
+                <button
+                  onClick={() => setDependencyDropdownOpen(dependencyDropdownOpen === task.id ? null : task.id)}
+                  className="flex items-center gap-0.5 text-[10px] text-brand-black/60 hover:text-brand-yellow transition-colors"
+                >
+                  <span className="text-xs">⚡</span>
+                  <span>Dep: {task.dependencies.length > 0 
+                    ? task.dependencies.map(dep => {
+                        const predTask = tasksData.find(t => t.id === dep.predecessorId);
+                        return `${predTask?.name.slice(0, 3) || '?'}(${dep.type})`;
+                      }).join(',') 
+                    : '0'}</span>
+                </button>
 
-                    {dependencyDropdownOpen === task.id && (
-                      <div 
-                        ref={dependencyDropdownRef}
+                {dependencyDropdownOpen === task.id && (
+                  <div 
+                    ref={dependencyDropdownRef}
                         className="absolute right-0 top-full mt-1 bg-white border-2 border-brand-yellow rounded shadow-xl z-[1000] min-w-[250px] max-h-[300px] overflow-y-auto"
-                      >
-                        <div className="px-2 py-1 bg-brand-gray/50 text-[10px] font-semibold text-brand-black/60 border-b border-brand-gray">
-                          Зависимости (Тип + Lag)
-                        </div>
-                        {tasksData
-                          .filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id))
-                          .map(availableTask => {
-                            const existingDep = task.dependencies.find(d => d.predecessorId === availableTask.id);
-                            const isSelected = !!existingDep;
-                            return (
-                              <div
-                                key={availableTask.id}
-                                className={`flex items-center gap-2 px-2 py-1.5 hover:bg-brand-gray ${isSelected ? 'bg-brand-yellow/10' : ''}`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  onChange={() => {
-                                    const newDeps = isSelected
-                                      ? task.dependencies.filter(d => d.predecessorId !== availableTask.id)
-                                      : [...task.dependencies, { predecessorId: availableTask.id, type: 'FS' as DependencyType, lag: 0 }];
+                  >
+                    <div className="px-2 py-1 bg-brand-gray/50 text-[10px] font-semibold text-brand-black/60 border-b border-brand-gray">
+                      Зависимости (Тип + Lag)
+                    </div>
+                    {tasksData
+                      .filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id))
+                      .map(availableTask => {
+                        const existingDep = task.dependencies.find(d => d.predecessorId === availableTask.id);
+                        const isSelected = !!existingDep;
+                        return (
+                          <div
+                            key={availableTask.id}
+                            className={`flex items-center gap-2 px-2 py-1.5 hover:bg-brand-gray ${isSelected ? 'bg-brand-yellow/10' : ''}`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => {
+                                const newDeps = isSelected
+                                  ? task.dependencies.filter(d => d.predecessorId !== availableTask.id)
+                                  : [...task.dependencies, { predecessorId: availableTask.id, type: 'FS' as DependencyType, lag: 0 }];
+                                updateDependencies(task.id, newDeps);
+                              }}
+                              className="cursor-pointer w-3 h-3"
+                            />
+                            <span className="text-xs text-brand-black truncate flex-1">
+                              {availableTask.name}
+                            </span>
+                            {isSelected && (
+                              <>
+                                <select
+                                  value={existingDep?.type || 'FS'}
+                                  onChange={(e) => {
+                                    const newDeps = task.dependencies.map(d => 
+                                      d.predecessorId === availableTask.id 
+                                        ? { ...d, type: e.target.value as DependencyType }
+                                        : d
+                                    );
                                     updateDependencies(task.id, newDeps);
                                   }}
-                                  className="cursor-pointer w-3 h-3"
+                                  className="text-[10px] px-1 py-0.5 border border-brand-gray rounded bg-white"
+                                  title="Тип связи"
+                                >
+                                  <option value="FS">FS</option>
+                                  <option value="SS">SS</option>
+                                  <option value="FF">FF</option>
+                                  <option value="SF">SF</option>
+                                </select>
+                                <input
+                                  type="number"
+                                  value={existingDep?.lag || 0}
+                                  onChange={(e) => {
+                                    const newDeps = task.dependencies.map(d => 
+                                      d.predecessorId === availableTask.id 
+                                        ? { ...d, lag: parseInt(e.target.value) || 0 }
+                                        : d
+                                    );
+                                    updateDependencies(task.id, newDeps);
+                                  }}
+                                  className="w-10 text-[10px] px-1 py-0.5 border border-brand-gray rounded text-center"
+                                  title="Lag (+ задержка, - опережение)"
                                 />
-                                <span className="text-xs text-brand-black truncate flex-1">
-                                  {availableTask.name}
-                                </span>
-                                {isSelected && (
-                                  <>
-                                    <select
-                                      value={existingDep?.type || 'FS'}
-                                      onChange={(e) => {
-                                        const newDeps = task.dependencies.map(d => 
-                                          d.predecessorId === availableTask.id 
-                                            ? { ...d, type: e.target.value as DependencyType }
-                                            : d
-                                        );
-                                        updateDependencies(task.id, newDeps);
-                                      }}
-                                      className="text-[10px] px-1 py-0.5 border border-brand-gray rounded bg-white"
-                                      title="Тип связи"
-                                    >
-                                      <option value="FS">FS</option>
-                                      <option value="SS">SS</option>
-                                      <option value="FF">FF</option>
-                                      <option value="SF">SF</option>
-                                    </select>
-                                    <input
-                                      type="number"
-                                      value={existingDep?.lag || 0}
-                                      onChange={(e) => {
-                                        const newDeps = task.dependencies.map(d => 
-                                          d.predecessorId === availableTask.id 
-                                            ? { ...d, lag: parseInt(e.target.value) || 0 }
-                                            : d
-                                        );
-                                        updateDependencies(task.id, newDeps);
-                                      }}
-                                      className="w-10 text-[10px] px-1 py-0.5 border border-brand-gray rounded text-center"
-                                      title="Lag (+ задержка, - опережение)"
-                                    />
-                                  </>
-                                )}
-                              </div>
-                            );
-                          })}
-                        {tasksData.filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id)).length === 0 && (
-                          <div className="px-2 py-1.5 text-xs text-brand-black/50">
-                            Нет доступных
+                              </>
+                            )}
                           </div>
-                        )}
-                        <div className="px-2 py-1 bg-brand-gray/30 text-[9px] text-brand-black/50 border-t border-brand-gray">
-                          FS=Finish→Start, SS=Start→Start, FF=Finish→Finish, SF=Start→Finish
-                        </div>
+                        );
+                      })}
+                    {tasksData.filter(t => t.id !== task.id && !wouldCreateCycle(task.id, t.id)).length === 0 && (
+                      <div className="px-2 py-1.5 text-xs text-brand-black/50">
+                        Нет доступных
                       </div>
                     )}
+                    <div className="px-2 py-1 bg-brand-gray/30 text-[9px] text-brand-black/50 border-t border-brand-gray">
+                      FS=Finish→Start, SS=Start→Start, FF=Finish→Finish, SF=Start→Finish
+                    </div>
                   </div>
+                )}
+              </div>
 
-                  <div className="relative">
-                    <button
-                      onClick={() => setConstraintDropdownOpen(constraintDropdownOpen === task.id ? null : task.id)}
-                      className={`flex items-center gap-0.5 text-[10px] transition-colors ${
-                        task.constraintType && task.constraintType !== 'ASAP'
-                          ? 'text-blue-600 hover:text-blue-800'
-                          : 'text-brand-black/40 hover:text-brand-black/60'
-                      }`}
-                      title="Ограничение даты"
-                    >
-                      <span className="text-xs">📅</span>
-                      <span>{task.constraintType || 'ASAP'}</span>
-                    </button>
+              <div className="relative">
+                <button
+                  onClick={() => setConstraintDropdownOpen(constraintDropdownOpen === task.id ? null : task.id)}
+                  className={`flex items-center gap-0.5 text-[10px] transition-colors ${
+                    task.constraintType && task.constraintType !== 'ASAP'
+                      ? 'text-blue-600 hover:text-blue-800'
+                      : 'text-brand-black/40 hover:text-brand-black/60'
+                  }`}
+                  title="Ограничение даты"
+                >
+                  <span className="text-xs">📅</span>
+                  <span>{task.constraintType || 'ASAP'}</span>
+                </button>
 
-                    {constraintDropdownOpen === task.id && (
-                      <div 
-                        ref={constraintDropdownRef}
+                {constraintDropdownOpen === task.id && (
+                  <div 
+                    ref={constraintDropdownRef}
                         className="absolute right-0 top-full mt-1 bg-white border-2 border-blue-400 rounded shadow-xl z-[1000] min-w-[200px]"
-                      >
-                        <div className="px-2 py-1 bg-blue-50 text-[10px] font-semibold text-blue-800 border-b border-blue-200">
-                          Ограничение даты
-                        </div>
-                        
-                        <div className="p-2 space-y-1">
-                          {(['ASAP', 'ALAP', 'SNET', 'SNLT', 'FNET', 'FNLT', 'MSO', 'MFO'] as ConstraintType[]).map(type => (
-                            <button
-                              key={type}
-                              onClick={() => {
-                                if (!constraintRequiresDate(type)) {
-                                  updateConstraint(task.id, type, null);
-                                } else {
-                                  updateConstraint(task.id, type, task.constraintDate || task.startDate);
-                                }
-                              }}
-                              className={`w-full text-left px-2 py-1 text-xs rounded transition-colors ${
-                                (task.constraintType || 'ASAP') === type
-                                  ? 'bg-blue-100 text-blue-800'
-                                  : 'hover:bg-gray-100 text-brand-black'
-                              }`}
-                            >
-                              <span className="font-mono mr-2">{type}</span>
-                              <span className="text-brand-black/60">{getConstraintName(type)}</span>
-                            </button>
-                          ))}
-                        </div>
+                  >
+                    <div className="px-2 py-1 bg-blue-50 text-[10px] font-semibold text-blue-800 border-b border-blue-200">
+                      Ограничение даты
+                    </div>
+                    
+                    <div className="p-2 space-y-1">
+                      {(['ASAP', 'ALAP', 'SNET', 'SNLT', 'FNET', 'FNLT', 'MSO', 'MFO'] as ConstraintType[]).map(type => (
+                        <button
+                          key={type}
+                          onClick={() => {
+                            if (!constraintRequiresDate(type)) {
+                              updateConstraint(task.id, type, null);
+                            } else {
+                              updateConstraint(task.id, type, task.constraintDate || task.startDate);
+                            }
+                          }}
+                          className={`w-full text-left px-2 py-1 text-xs rounded transition-colors ${
+                            (task.constraintType || 'ASAP') === type
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'hover:bg-gray-100 text-brand-black'
+                          }`}
+                        >
+                          <span className="font-mono mr-2">{type}</span>
+                          <span className="text-brand-black/60">{getConstraintName(type)}</span>
+                        </button>
+                      ))}
+                    </div>
 
-                        {constraintRequiresDate(task.constraintType || 'ASAP') && (
-                          <div className="px-2 pb-2 border-t border-gray-200 pt-2">
-                            <label className="text-[10px] text-brand-black/60 mb-1 block">Дата ограничения:</label>
-                            <input
-                              type="date"
-                              value={task.constraintDate 
-                                ? new Date(task.constraintDate).toISOString().split('T')[0]
-                                : new Date().toISOString().split('T')[0]
-                              }
-                              onChange={(e) => {
-                                const date = e.target.value ? new Date(e.target.value) : null;
-                                updateConstraint(task.id, task.constraintType || 'SNET', date);
-                              }}
-                              className="w-full text-xs px-2 py-1 border border-gray-300 rounded focus:outline-none focus:border-blue-400"
-                            />
-                          </div>
-                        )}
-
-                        <div className="px-2 py-1 bg-gray-50 text-[9px] text-brand-black/50 border-t border-gray-200">
-                          ASAP/ALAP: авто • Остальные требуют дату
-                        </div>
+                    {constraintRequiresDate(task.constraintType || 'ASAP') && (
+                      <div className="px-2 pb-2 border-t border-gray-200 pt-2">
+                        <label className="text-[10px] text-brand-black/60 mb-1 block">Дата ограничения:</label>
+                        <input
+                          type="date"
+                          value={task.constraintDate 
+                            ? new Date(task.constraintDate).toISOString().split('T')[0]
+                            : new Date().toISOString().split('T')[0]
+                          }
+                          onChange={(e) => {
+                            const date = e.target.value ? new Date(e.target.value) : null;
+                            updateConstraint(task.id, task.constraintType || 'SNET', date);
+                          }}
+                          className="w-full text-xs px-2 py-1 border border-gray-300 rounded focus:outline-none focus:border-blue-400"
+                        />
                       </div>
                     )}
+
+                    <div className="px-2 py-1 bg-gray-50 text-[9px] text-brand-black/50 border-t border-gray-200">
+                      ASAP/ALAP: авто • Остальные требуют дату
+                    </div>
                   </div>
+                )}
+              </div>
                 </div>
               </div>
             )}
-            
-            {/* Кнопка добавления подзадачи - ТОЛЬКО для корневых задач (уровень 0) */}
-            {/* Ограничение 2-уровневой иерархии: Epic -> Subtask */}
-            {task.level === 0 && (
+
+              {/* Кнопка добавления подзадачи - ТОЛЬКО для корневых задач (уровень 0) */}
+              {/* Ограничение 2-уровневой иерархии: Epic -> Subtask */}
+              {task.level === 0 && (
               <div className="flex items-center justify-end py-0">
                 <button
                   onClick={() => addSubtask(task.id)}
@@ -3311,7 +3225,7 @@ export default function Home() {
                   <Plus className="w-2.5 h-2.5" />
                   <span>{task.isParent ? 'Sub' : 'Epic'}</span>
                 </button>
-              </div>
+            </div>
             )}
             
             {/* Delete button - appears on hover */}
@@ -3330,11 +3244,11 @@ export default function Home() {
             {Array.from({ length: totalProjectDays }).map((_, index) => {
               const isWeekend = isWeekendIndex(index);
               return (
-                <div
-                  key={index}
+              <div
+                key={index}
                   className={`border-r border-brand-gray ${isWeekend ? 'bg-gray-100/80' : ''}`}
-                  style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
-                />
+                style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+              />
               );
             })}
 
@@ -3347,102 +3261,105 @@ export default function Home() {
               return (
                 <div
                   key={`${task.id}-segment-${segmentIndex}`}
-                  className={`absolute top-1/2 -translate-y-1/2 shadow-sm hover:shadow-md transition-all cursor-pointer z-10 overflow-hidden ${
-                    task.isCritical 
-                      ? 'ring-2 ring-red-600/30 rounded-md' 
-                      : isEpic
-                      ? 'rounded-sm'
-                      : isSubtask
-                      ? 'rounded-sm'
-                      : 'rounded-md'
-                  }`}
-                  style={{
+              className={`absolute top-1/2 -translate-y-1/2 shadow-sm hover:shadow-md transition-all cursor-pointer z-10 overflow-hidden ${
+                task.isCritical 
+                  ? 'ring-2 ring-red-600/30 rounded-md' 
+                  : isEpic
+                  ? 'rounded-sm'
+                  : isSubtask
+                  ? 'rounded-sm'
+                  : 'rounded-md'
+              }`}
+              style={{
                     left: `${segment.left}px`,
                     width: `${segment.width}px`,
-                    height: `${taskBarHeight}px`,
-                  }}
-                  title={`${task.progress || 0}% выполнено${task.isCritical ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
-                >
-                  {/* Background layer */}
-                  <div className={`absolute inset-0 ${
-                    task.isCritical 
-                      ? 'bg-red-300' 
-                      : isEpic
-                      ? 'bg-brand-black/60'
-                      : isSubtask
-                      ? 'bg-brand-yellow/50'
-                      : 'bg-brand-yellow/60'
-                  }`} />
-                  
-                  {/* Progress fill layer */}
-                  <div 
-                    className={`absolute top-0 left-0 h-full transition-all duration-300 ${
-                      task.isCritical 
-                        ? 'bg-red-500' 
-                        : isEpic
-                        ? 'bg-brand-black/90'
-                        : isSubtask
-                        ? 'bg-brand-yellow/80'
-                        : 'bg-brand-yellow'
-                    }`}
+                height: `${taskBarHeight}px`,
+              }}
+              title={`${task.progress || 0}% выполнено${task.isCritical ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
+            >
+              {/* Background layer */}
+              <div className={`absolute inset-0 ${
+                task.isCritical 
+                  ? 'bg-red-300' 
+                  : isEpic
+                  ? 'bg-brand-black/60'
+                  : isSubtask
+                  ? 'bg-brand-yellow/50'
+                  : 'bg-brand-yellow/60'
+              }`} />
+              
+              {/* Progress fill layer */}
+              <div 
+                className={`absolute top-0 left-0 h-full transition-all duration-300 ${
+                  task.isCritical 
+                    ? 'bg-red-500' 
+                    : isEpic
+                    ? 'bg-brand-black/90'
+                    : isSubtask
+                    ? 'bg-brand-yellow/80'
+                    : 'bg-brand-yellow'
+                }`}
                     style={{ width: `${fillWidth}px` }}
-                  />
-                  
-                  {/* Content layer */}
+              />
+              
+              {/* Content layer */}
                   {segmentIndex === 0 && (
-                    <div className="relative flex items-center justify-between w-full h-full px-3">
-                      {/* Иконка папки для эпиков на баре */}
-                      {isEpic && (
-                        <FolderOpen className="w-4 h-4 text-white/70 flex-shrink-0 mr-1" />
-                      )}
-                      <span className={`font-semibold truncate ${
-                        isEpic ? 'text-sm text-white' : isSubtask ? 'text-[11px] text-brand-black/80' : 'text-xs text-brand-black'
-                      }`}>
-                        {task.name}
-                      </span>
-                      <div className="flex items-center gap-1.5 ml-2">
-                        {/* Progress percentage */}
-                        {!isEpic && task.progress > 0 && (
-                          <span className={`text-[10px] font-bold whitespace-nowrap ${
-                            task.progress === 100 
-                              ? 'text-green-700' 
-                              : task.isCritical 
-                              ? 'text-white' 
-                              : 'text-brand-black/60'
-                          }`}>
-                            {task.progress}%
-                          </span>
-                        )}
-                        <span className={`font-bold whitespace-nowrap ${
-                          isEpic ? 'text-sm text-white/90' : isSubtask ? 'text-[10px] text-brand-black/60' : 'text-xs text-brand-black/70'
-                        }`}>
-                          {task.duration}д
-                        </span>
-                        {task.isCritical && (
-                          <span className="text-xs font-bold text-white bg-red-700 px-1 rounded" title="Критический путь">
-                            CP
-                          </span>
-                        )}
-                      </div>
-                    </div>
+              <div className="relative flex items-center justify-between w-full h-full px-3">
+                {/* Иконка папки для эпиков на баре */}
+                {isEpic && (
+                  <FolderOpen className="w-4 h-4 text-white/70 flex-shrink-0 mr-1" />
+                )}
+                <span className={`font-semibold truncate ${
+                  isEpic ? 'text-sm text-white' : isSubtask ? 'text-[11px] text-brand-black/80' : 'text-xs text-brand-black'
+                }`}>
+                  {task.name}
+                </span>
+                <div className="flex items-center gap-1.5 ml-2">
+                  {/* Progress percentage */}
+                  {!isEpic && task.progress > 0 && (
+                    <span className={`text-[10px] font-bold whitespace-nowrap ${
+                      task.progress === 100 
+                        ? 'text-green-700' 
+                        : task.isCritical 
+                        ? 'text-white' 
+                        : 'text-brand-black/60'
+                    }`}>
+                      {task.progress}%
+                    </span>
+                  )}
+                  <span className={`font-bold whitespace-nowrap ${
+                    isEpic ? 'text-sm text-white/90' : isSubtask ? 'text-[10px] text-brand-black/60' : 'text-xs text-brand-black/70'
+                  }`}>
+                    {task.duration}д
+                  </span>
+                  {task.isCritical && (
+                    <span className="text-xs font-bold text-white bg-red-700 px-1 rounded" title="Критический путь">
+                      CP
+                    </span>
                   )}
                 </div>
+              </div>
+                  )}
+            </div>
               );
             })}
           </div>
         </div>
 
-        {/* Линия вставки после задачи */}
-        <InsertTaskLine
-          afterTaskId={task.id}
-          groupId={task.groupId}
-          parentId={task.parentId}
-          level={task.level}
-        />
+        {/* Линия вставки после задачи (если нет видимых детей) */}
+        {!hasVisibleChildren && (
+          <InsertTaskLine
+            afterTaskId={task.id}
+            groupId={task.groupId}
+            parentId={task.parentId}
+            level={task.level}
+            source="after-task"
+          />
+        )}
 
         {/* Render children recursively with insert lines */}
         {/* Ограничение 2-уровневой иерархии: показываем InsertTaskLine только для корневых задач (level=0) */}
-        {!task.isCollapsed && children.length > 0 && (
+        {hasVisibleChildren && (
           <>
             {/* Линия вставки перед первым ребенком - только для эпиков (level=0) */}
             {task.level === 0 && (
@@ -3452,13 +3369,22 @@ export default function Home() {
                 parentId={task.id}
                 level={task.level + 1}
                 isFirst={true}
+                source="before-children"
               />
             )}
-            {children.map((child, index) => (
+            {children.map((child) => (
               <React.Fragment key={child.id}>
                 {renderTask(child, false)}
               </React.Fragment>
             ))}
+            {/* Линия вставки после блока детей */}
+            <InsertTaskLine
+              afterTaskId={task.id}
+              groupId={task.groupId}
+              parentId={task.parentId}
+              level={task.level}
+              source="after-task"
+            />
           </>
         )}
       </React.Fragment>
@@ -3467,37 +3393,6 @@ export default function Home() {
 
   return (
     <div className="flex h-screen flex-col bg-white">
-      {/* Контекстное меню вставки задачи */}
-      {insertMenu && (
-        <div
-          ref={insertMenuRef}
-          className="fixed bg-white border-2 border-brand-yellow rounded-lg shadow-xl z-[60] py-1 min-w-[180px]"
-          style={{ left: insertMenu.x, top: insertMenu.y }}
-        >
-          <button
-            onClick={() => insertTaskAt(insertMenu.afterTaskId, insertMenu.groupId, insertMenu.parentId, insertMenu.level, false)}
-            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-brand-black hover:bg-brand-yellow/20 transition-colors"
-          >
-            <Plus className="w-4 h-4 text-brand-yellow" />
-            <span>Добавить задачу</span>
-          </button>
-          <button
-            onClick={() => insertTaskAt(insertMenu.afterTaskId, insertMenu.groupId, null, 0, true)}
-            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-brand-black hover:bg-brand-yellow/20 transition-colors"
-          >
-            <FolderOpen className="w-4 h-4 text-brand-black/60" />
-            <span>Добавить эпик</span>
-          </button>
-          <div className="border-t border-brand-gray my-1" />
-          <button
-            onClick={() => setInsertMenu(null)}
-            className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-brand-black/60 hover:bg-gray-100 transition-colors"
-          >
-            Отмена
-          </button>
-        </div>
-      )}
-
       {/* Popup подтверждения удаления */}
       {taskToDelete && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
@@ -4259,18 +4154,18 @@ export default function Home() {
               {Array.from({ length: totalProjectDays }).map((_, index) => {
                 const isWeekend = isWeekendIndex(index);
                 return (
-                  <div
-                    key={index}
+                <div
+                  key={index}
                     className={`flex flex-col items-center justify-center border-r border-brand-gray text-xs font-semibold text-brand-black py-2 ${
                       isWeekend ? 'bg-gray-100/80' : ''
                     }`}
-                    style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
-                  >
-                    <div>{getTimelineDate(index)}</div>
-                    <div className="text-[10px] font-normal text-brand-black/50 mt-0.5">
-                      {getDayOfWeek(index)}
-                    </div>
+                  style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+                >
+                  <div>{getTimelineDate(index)}</div>
+                  <div className="text-[10px] font-normal text-brand-black/50 mt-0.5">
+                    {getDayOfWeek(index)}
                   </div>
+                </div>
                 );
               })}
             </div>
@@ -4381,6 +4276,7 @@ export default function Home() {
                               parentId={null}
                               level={0}
                               isFirst={true}
+                              source="group-start"
                             />
                           ) : (
                             <>
@@ -4390,6 +4286,7 @@ export default function Home() {
                                 parentId={null}
                                 level={0}
                                 isFirst={true}
+                                source="group-start"
                               />
                               {rootTasks.map((task) => renderTask(task, false))}
                             </>
