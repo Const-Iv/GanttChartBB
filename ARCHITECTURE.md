@@ -2,7 +2,7 @@
 
 ## 📋 Project Overview
 
-A professional Gantt chart project management tool with CPM (Critical Path Method) auto-scheduling, built for Business Booster branding.
+A professional Gantt chart project management tool with CPM (Critical Path Method) auto-scheduling, built for Business Booster branding. Features advanced dependency types, date constraints, progress tracking, and drag-and-drop task management.
 
 ---
 
@@ -12,6 +12,7 @@ A professional Gantt chart project management tool with CPM (Critical Path Metho
 - **Styling**: Tailwind CSS v4 (CSS-based configuration)
 - **Icons**: Lucide React
 - **Language**: TypeScript
+- **Drag & Drop**: HTML5 Drag and Drop API
 - **Deployment**: Ready for Vercel/Next.js hosting
 
 ---
@@ -34,11 +35,12 @@ Colors defined in `Brandbook/colors.txt`:
 ## 📐 Layout Constants
 
 ```typescript
-const ROW_HEIGHT = 64;           // Height of each task row (px)
+const ROW_HEIGHT = 110;          // Height of each task row (px) - increased for better spacing
 const HEADER_HEIGHT = 80;        // Main app header height (px) - increased for logo
 const TASK_NAME_WIDTH = 250;     // Sticky sidebar width (px)
 const DAY_WIDTH = 100;           // Width of one day column (px)
 const BAR_HEIGHT = 32;           // Height of task bar (px)
+const DAY_MS = 24 * 60 * 60 * 1000; // Milliseconds in a day
 ```
 
 **Main Header**: 80px height (`h-20`) - accommodates logo (100x100px)
@@ -59,6 +61,22 @@ interface Group {
 }
 ```
 
+### Dependency Interface (NEW)
+
+```typescript
+interface Dependency {
+  predecessorId: string;         // ID of predecessor task
+  type: 'FS' | 'SS' | 'FF' | 'SF'; // Dependency type
+  lag: number;                   // Lag/Lead days (positive = lag, negative = lead)
+}
+```
+
+**Dependency Types**:
+- **FS (Finish-Start)**: Successor starts after predecessor finishes (default)
+- **SS (Start-Start)**: Both tasks start together
+- **FF (Finish-Finish)**: Both tasks finish together
+- **SF (Start-Finish)**: Successor finishes when predecessor starts
+
 ### Task Interface
 
 ```typescript
@@ -67,15 +85,16 @@ interface Task {
   name: string;                  // Task name (editable)
   startDate: Date;               // Calculated by CPM
   duration: number;              // Days (editable for leaf tasks, auto for parents)
-  dependencies: string[];        // Array of predecessor task IDs
+  dependencies: Dependency[];    // Array of dependency objects (NEW format)
   status: 'todo' | 'in-progress' | 'done';
   
   // Hierarchy fields
   groupId: string;               // ID of the group this task belongs to
-  parentId: string | null;       // ID of parent task (null = root task)
-  isParent: boolean;             // Has child tasks
+  parentId: string | null;       // ID of parent task (null = root task/epic)
+  isParent: boolean;             // Has child tasks (true = Epic)
   isCollapsed: boolean;          // Collapse state (for parent tasks)
-  level: number;                 // Nesting level (0, 1, 2...)
+  level: number;                 // Nesting level (0 = Epic, 1 = Subtask, MAX = 1)
+  order: number;                 // Display order within group (NEW)
   
   // Critical Path Method fields
   earlyStart?: Date;             // ES - earliest possible start
@@ -84,8 +103,27 @@ interface Task {
   lateFinish?: Date;             // LF - latest allowed finish
   float?: number;                // Slack/Float time in days
   isCritical?: boolean;          // true if float = 0
+  
+  // Date Constraints (NEW)
+  constraintType?: 'ASAP' | 'ALAP' | 'SNET' | 'SNLT' | 'FNET' | 'FNLT' | 'MSO' | 'MFO';
+  constraintDate?: Date | null;
+  
+  // Progress Tracking (NEW)
+  progress?: number;             // 0-100% completion
+  actualStart?: Date | null;     // Actual start date
+  actualFinish?: Date | null;    // Actual finish date
 }
 ```
+
+**Constraint Types**:
+- **ASAP** (As Soon As Possible) - Default, follows dependencies
+- **ALAP** (As Late As Possible) - Starts at latest possible time
+- **SNET** (Start No Earlier Than) - Must start on or after constraint date
+- **SNLT** (Start No Later Than) - Must start on or before constraint date
+- **FNET** (Finish No Earlier Than) - Must finish on or after constraint date
+- **FNLT** (Finish No Later Than) - Must finish on or before constraint date
+- **MSO** (Must Start On) - Must start exactly on constraint date
+- **MFO** (Must Finish On) - Must finish exactly on constraint date
 
 ---
 
@@ -99,25 +137,34 @@ interface Task {
 
 #### 1. Forward Pass (Early Start/Early Finish)
 **Logic**:
-1. **No dependencies**: Task starts at `projectStartDate` (ASAP)
-2. **With dependencies**: `ES = max(EF_predecessors)` (Finish-to-Start)
-3. **Recursive calculation** with memoization for performance
+1. **No dependencies**: Task starts at `projectStartDate` (ASAP by default)
+2. **With dependencies**: Calculation depends on dependency type:
+   - **FS**: `ES = EF_predecessor + lag`
+   - **SS**: `ES = ES_predecessor + lag`
+   - **FF**: `ES = EF_predecessor + lag - duration`
+   - **SF**: `ES = ES_predecessor + lag - duration`
+3. **Date constraints** are applied after dependency calculation
+4. **Recursive calculation** with memoization for performance
 
 **Formula**:
 ```
-ES_successor = max(EF_predecessor1, EF_predecessor2, ...) + Lag
+ES = max(calculated_from_dependencies, constraint_date) // for SNET, MSO
 EF = ES + Duration
 ```
 
 #### 2. Backward Pass (Late Start/Late Finish)
 **Logic**:
-1. **No successors**: Task's `LF = EF` (project end)
-2. **With successors**: `LF = min(LS_successors)`
+1. **No successors**: Task's `LF = projectEnd`
+2. **With successors**: Calculation depends on dependency type:
+   - **FS**: `LF = LS_successor - lag`
+   - **SS**: `LF = LS_successor - lag + duration`
+   - **FF**: `LF = LF_successor - lag`
+   - **SF**: `LF = LF_successor - lag + duration`
 3. **Recursive calculation** from project end backwards
 
 **Formula**:
 ```
-LF = min(LS_successor1, LS_successor2, ...)
+LF = min(calculated_from_successors, constraint_date) // for FNLT, MFO
 LS = LF - Duration
 ```
 
@@ -136,7 +183,9 @@ isCritical = (Float === 0)
 **Auto-updates** when:
 - Task duration changes (+/- buttons, manual input)
 - Project start date changes (calendar picker)
-- Dependencies change
+- Dependencies change (type or lag)
+- Constraint type/date changes
+- Task is moved via drag-and-drop
 
 ---
 
@@ -152,68 +201,119 @@ isCritical = (Float === 0)
   - Inline editable name
   - Task count display
   - Collapse/expand button (ChevronDown/ChevronUp)
+  - **"+ Добавить задачу"** button in header
 - **Z-index**: 10 (sticky, above tasks)
 - **Behavior**: 
   - All tasks must belong to a group
   - Groups can be created, renamed, recolored
   - Collapsing hides all tasks in group
 
-### 2. Task Hierarchy (Parent-Child)
-- **Structure**: Unlimited nesting levels
-- **Parent Tasks**:
+### 2. Task Hierarchy (Epic → Subtask)
+- **Structure**: **Strict 2-level limit** (Epic at level 0, Subtasks at level 1)
+- **Epic Tasks** (level 0, isParent: true):
   - Duration auto-calculated (from earliest child start to latest child end)
   - Cannot manually edit duration
-  - Display: Bold text, darker bars (`bg-brand-black/80`)
+  - Display: Bold text, **yellow background** (`bg-yellow-50`), **folder icon**
+  - Border accent with group color
   - Collapse/expand button to show/hide children
-- **Child Tasks (Subtasks)**:
-  - Created via "+ Подзадача" button (appears on hover)
+  - **"+ Подзадача" button** only available for epics
+- **Subtasks** (level 1):
+  - Created via "+ Подзадача" button on epic
   - Inherit groupId from parent
   - Manual duration control (+ / - buttons, inline edit)
-  - Visual indent: `paddingLeft: ${16 + task.level * 20}px`
+  - Visual indent: `paddingLeft: ${12 + task.level * 20}px`
+  - White background
+  - **Cannot have children** (2-level limit enforced)
 - **Visibility**: Hidden when parent is collapsed
 
-### 3. Sticky Sidebar (250px)
+### 3. InsertTaskLine Component (NEW)
+- **Functionality**: Hover between tasks to reveal insertion point
+- **Visual**: Blue dashed line with centered "+" button
+- **Interactions**:
+  - **Click**: Opens context menu
+  - **Right-click**: Opens context menu
+  - **Long-press (touch)**: Opens context menu
+- **Context Menu Options**:
+  - "Вставить задачу" - Inserts regular task
+  - "Вставить эпик" - Inserts epic (only shown for root level)
+- **Restriction**: Only shown for level 0 tasks (to prevent deep nesting)
+
+### 4. Drag-and-Drop (NEW)
+- **Implementation**: HTML5 Drag and Drop API
+- **Capabilities**:
+  - **Reorder tasks** within same group
+  - **Move tasks between groups**
+  - **Change parent** (make task a subtask of epic)
+  - **Remove from parent** (drop before/after task at level 0)
+- **Visual Indicators**:
+  - Dragged task becomes semi-transparent (`opacity-50`)
+  - Blue line indicates insertion position (before/after)
+  - Blue ring indicates dropping as child
+- **Restrictions**:
+  - Cannot nest subtask under another subtask (2-level limit)
+  - Drop zones only show for valid operations
+
+### 5. Sticky Sidebar (250px)
 - **Position**: `sticky left-0`
-- **Z-index**: 20 (above SVG lines)
-- **Structure**: Clean 3-row layout per task (fixed height: `ROW_HEIGHT = 64px`)
+- **Z-index**: 20 (normal), **100 when dropdown open** (dynamic)
+- **Structure**: Clean multi-row layout per task (fixed height: `ROW_HEIGHT = 110px`)
 
-#### Task Card Layout (Compact Design)
-**Top Row**:
-- Toggle button (parent tasks only) + Status emoji + Task name (bold, truncate)
+#### Task Card Layout (Spacious Design)
+**Layout**: `flex flex-col h-full justify-center gap-1 py-2 px-3`
 
-**Middle Row**:
-- Duration controls: `[-] X дней [+]` inline
-- Compact buttons (4x4px) for +/-
+**Row 1 - Task Name**:
+- Drag handle (GripVertical icon) - appears on hover
+- Toggle button (epics only) + Status emoji + Task name (bold, truncate)
+- Delete button (absolute positioned, appears on hover)
+
+**Row 2 - Duration**:
+- Duration controls: `[-] X дней [+]` inline (or "X дней (авто)" for epics)
+- Compact buttons for +/-
 - Read-only display for parent tasks (auto-calculated duration)
 
-**Bottom Row**:
-- **CP badge**: Red pulsing dot + "CP" label (for critical tasks only)
-- **Dep button**: "⚡ Dep: X" - shows first 3 chars of dependent task names
-  - Click opens dropdown with checkboxes for managing dependencies
-  - Cycle detection prevents invalid links
-- **Sub button**: "+ Sub" (parent tasks only, appears on hover)
+**Row 3 - Progress** (NEW):
+- Visual progress bar with yellow fill
+- Percentage display
+- Inline editable (click to change)
 
-**Delete Button**: 
-- Absolute positioned (right-1, top center)
-- Appears on hover
-- Triggers confirmation popup
+**Row 4 - Controls**:
+- **CP badge**: Red pulsing dot + "CP" label (for critical tasks only)
+- **Dep button**: "⚡ Dep: X (TYPE)" - shows dependency with type
+  - Click opens dropdown with:
+    - Checkbox list of available predecessors
+    - Dependency type selector (FS, SS, FF, SF)
+    - Lag input field (days)
+    - Cycle detection prevents invalid links
+- **Constraint button**: "📅 TYPE" - shows constraint type
+  - Click opens dropdown with:
+    - Constraint type selector
+    - Calendar picker for constraint date
+- **Sub button**: "+ Sub" (epics only, appears on hover)
 
 **Key Design Principles**:
-- No nested flex-in-flex layout issues
+- **Generous vertical spacing** (110px row height)
 - Fixed height ensures perfect alignment with Gantt bars
 - All labels use `text-[10px]` or `text-xs` for compactness
-- Minimal gaps (`gap-0.5`, `mt-0.5`) for tight spacing
-- Parent tasks: Bold name, darker bar color (`bg-brand-black/80`)
-- Hierarchy indent: `paddingLeft: ${12 + task.level * 20}px`
+- **Epic highlight**: Yellow background (`bg-yellow-50`), folder icon, group color border
+- **Subtask indent**: `paddingLeft: ${12 + task.level * 20}px`
+- **Overflow visible** for dropdowns to escape container
+- **Dynamic z-index** for dropdowns (`z-[1000]`)
 
-### 2. Gantt Timeline
+### 6. Gantt Timeline
 - **Grid**: Days with dates (DD.MM) and weekdays (пн, вт, ср...)
 - **Bars**: Positioned by `daysFromStart * DAY_WIDTH`
 - **Height**: `ROW_HEIGHT` per task (aligned with sidebar)
-- **Parent Task Bars**: Dark style (`bg-brand-black/80`) with white text
-- **Leaf Task Bars**: Yellow (`bg-brand-yellow`) or red (critical path)
+- **Epic Task Bars**: 
+  - Full bar height, darker style (`bg-brand-black/80`)
+  - White text, group color border
+- **Subtask Bars**: 
+  - Yellow (`bg-brand-yellow`) or red (critical path)
+  - Progress bar overlay showing completion percentage
+- **Progress Visualization** (NEW):
+  - Darker yellow section showing completed portion
+  - Percentage label on bar
 
-### 3. Dependency Lines (SVG Overlay)
+### 7. Dependency Lines (SVG Overlay)
 - **Type**: Smooth Cubic Bezier S-curves
 - **Path**: `M start C cp1 cp2 end`
 - **Control Points (70/30 Logic)**:
@@ -228,7 +328,7 @@ isCritical = (Float === 0)
 - **Dynamic**: Automatically redraws when tasks move or durations change
 - **Critical Path Highlight**: Red color for dependencies between critical tasks
 
-### 4. Inline Editing (UX-focused)
+### 8. Inline Editing (UX-focused)
 - **Task Name**: 
   - Click → Input with `border-b-2 border-brand-yellow`
   - Auto-focus, press Enter or click away to save
@@ -240,27 +340,36 @@ isCritical = (Float === 0)
   3. **`-` button**: Small square (w-6 h-6), `bg-brand-yellow`, decreases by 1 day (min: 1)
   - All methods trigger immediate CPM recalculation
   - Parent tasks: Duration display only (read-only, auto-calculated)
+- **Progress** (NEW): Click percentage to edit inline
 - **Project Name**: Click header title to edit (same inline pattern)
 - **Group Name**: Click to edit with inline input
 - **Group Color**: Click color square to open color picker
 
-### 5. CRUD Operations
-- **Add Task**: "+ Добавить задачу" button at bottom of list
-- **Add Subtask**: "+ Sub" button on parent task hover (compact label)
+### 9. CRUD Operations
+- **Add Task**: 
+  - "+ Добавить задачу" button in group header
+  - **InsertTaskLine** - hover between tasks to insert at specific position
+  - Context menu for choosing task type (task/epic)
+- **Add Subtask**: "+ Sub" button on epic hover
 - **Add Group**: "+ Добавить группу" button in header
 - **Delete Task**: Trash icon on hover (absolute positioned, doesn't affect layout)
   - Popup confirmation required
   - For parent tasks: Choose cascade delete or make children root tasks
   - Automatic cleanup of dependencies
-- **Dependencies**: 
-  - "⚡ Dep: N" button (shortened from "Зависимости")
-  - Shows abbreviated names of dependent tasks (first 3 chars, comma-separated)
-  - Click opens dropdown with checkbox list
+- **Dependencies** (ENHANCED): 
+  - "⚡ Dep: N (TYPE)" button
+  - Shows dependency type (FS, SS, FF, SF)
+  - Click opens dropdown with:
+    - Checkbox list of available predecessors
+    - Type selector per dependency
+    - Lag/Lead input field
   - Cycle detection prevents invalid dependencies
   - Immediate CPM recalculation on change
-  - Compact dropdown design (180px min-width, smaller padding)
+- **Constraints** (NEW):
+  - "📅 TYPE" button shows current constraint
+  - Click opens dropdown with type selector and calendar
 
-### 6. Date System & Calendar Pickers
+### 10. Date System & Calendar Pickers
 - **Project Start Date**: 
   - Custom calendar dropdown with `bg-brand-yellow` theme
   - Format: YY.MM.DD (e.g., 26.01.15)
@@ -272,6 +381,9 @@ isCritical = (Float === 0)
   - **Visual**: Red background (`bg-red-500`), same format as start date
   - **Dynamic**: Updates automatically when tasks shift
   - Text color: `text-brand-black` (#000000)
+- **Constraint Date Calendar** (NEW):
+  - Blue-themed calendar for date constraints
+  - Only shown when constraint type requires a date
 - **Gantt Header Dates**:
   - Format: DD.MM (e.g., 15.01) + weekday (пн, вт, ср, чт, пт, сб, вс)
   - Starts from project start date
@@ -284,7 +396,7 @@ isCritical = (Float === 0)
 ```
 gantt-bb/
 ├── src/app/
-│   ├── page.tsx          # Main Gantt component (all logic)
+│   ├── page.tsx          # Main Gantt component (all logic ~2600 lines)
 │   ├── layout.tsx        # Root layout
 │   └── globals.css       # Tailwind + brand CSS variables
 ├── public/
@@ -293,6 +405,10 @@ gantt-bb/
 │   ├── colors.txt        # Brand color definitions
 │   ├── brandBB.txt       # Brand guidelines
 │   └── Logo BB on white bg.png
+├── research/
+│   ├── Диаграмма Ганта_ Практическое Руководство.txt
+│   ├── Исследование инструментов управления проектами..txt
+│   └── Исследование ПО для управления проектами.txt
 ├── tailwind.config.ts    # Tailwind theme with brand colors
 └── package.json
 ```
@@ -308,6 +424,8 @@ gantt-bb/
 - **Visible Tasks**: `useMemo()` - filters out children of collapsed parents
 - **Project Start**: `useState<Date>` - editable via calendar
 - **Project Deadline**: `useMemo()` - auto-calculated from tasks
+- **Drag State** (NEW): `draggedTask`, `dropTarget` for drag-and-drop
+- **Dropdown States**: `dependencyDropdownOpen`, `constraintDropdownOpen` for popup management
 
 ### Reactivity
 All changes trigger automatic recalculation:
@@ -315,9 +433,14 @@ All changes trigger automatic recalculation:
 - Start date change → All tasks reposition → Dependencies redraw
 - Add/remove task → Hierarchy updates → Parent tasks recalculate
 - Collapse/expand → Visibility filters update
+- Dependency type/lag change → CPM recalculates affected tasks
+- Constraint change → CPM applies constraint to task scheduling
+- Drag-and-drop → Order, parent, group updates + CPM recalculation
+- Progress change → Visual update on Gantt bars
 - Real-time updates with no manual "Apply" button
 
 ### Hierarchy Logic
+- **2-Level Maximum**: Enforced in `moveTask` and UI (subtask button only on epics)
 - **Parent Duration**: Auto-calculated from children's earliest start to latest finish
 - **Visibility**: Recursive filtering - collapsed parents hide all descendants
 - **Delete with Children**: 
@@ -327,12 +450,14 @@ All changes trigger automatic recalculation:
 
 ### Z-Index Hierarchy
 ```
-z-index: 50  ← Calendar dropdown
-z-index: 30  ← Sticky header "Задачи"
-z-index: 20  ← Sticky task cards
-z-index: 10  ← Group headers (sticky)
-z-index: 10  ← Task bars (Gantt)
-z-index: 1   ← Dependency lines (SVG)
+z-index: 1000 ← Dependency/Constraint dropdowns (when open)
+z-index: 100  ← Sidebar with open dropdown
+z-index: 50   ← Calendar dropdown
+z-index: 30   ← Sticky header "Задачи"
+z-index: 20   ← Sticky task cards (normal state)
+z-index: 10   ← Group headers (sticky)
+z-index: 10   ← Task bars (Gantt)
+z-index: 1    ← Dependency lines (SVG)
 ```
 
 ---
@@ -347,18 +472,20 @@ z-index: 1   ← Dependency lines (SVG)
 - **All header text**: `text-brand-black` (#000000) for maximum contrast
 
 ### Sidebar Design
-- **Background**: White (`bg-white`)
+- **Background**: White (`bg-white`) for subtasks, **Yellow tint** (`bg-yellow-50`) for epics
 - **Task Cards**: 
-  - Fixed height: `${ROW_HEIGHT}px` (64px) for perfect alignment
+  - Fixed height: `${ROW_HEIGHT}px` (110px) for perfect alignment
   - Border: `border-brand-gray` (#E5E7EB)
+  - **Epic border accent**: Left border with group color
   - Status indicators: Emoji (📝 todo, ⚙️ in-progress, ✅ done)
-  - Duration controls: Compact yellow buttons (4x4px, `bg-brand-yellow`) with mini icons
+  - Duration controls: Compact yellow buttons (w-6 h-6, `bg-brand-yellow`)
   - **Compact Labels** (space-saving):
     - "CP" instead of "Критический путь"
-    - "Dep: X" instead of "Зависимости (X)"
+    - "Dep: X (FS)" with dependency type
     - "+ Sub" instead of "+ Подзадача"
   - Typography: `text-[10px]` for labels, `text-xs` for controls, `text-sm` for task names
-  - Layout: Clean 3-row structure (name → duration → status/deps)
+  - Layout: Clean multi-row structure (name → duration → progress → status/deps)
+  - **Drag handle**: GripVertical icon on hover
   - No overlapping elements (delete button absolute positioned)
 
 ### Timeline/Gantt Grid
@@ -367,10 +494,12 @@ z-index: 1   ← Dependency lines (SVG)
 - **Task Bars**: 
   - **Regular tasks**: `bg-brand-yellow` (#FFD200)
   - **Critical tasks**: `bg-red-500` (#EF4444) with red ring and "CP" badge
+  - **Epic tasks**: `bg-brand-black/80` with white text
   - Text: `text-brand-black` (#000000)
   - Shape: Rounded corners (`rounded`)
-  - Height: 32px (centered in 64px row)
+  - Height: 32px (centered in 110px row)
   - Tooltip: Shows float time on hover
+  - **Progress overlay**: Darker section showing completion
 
 ### Critical Path Visualization
 - **Task Bars**: Red background (`bg-red-500`) with red ring shadow (`ring-2 ring-red-600/30`)
@@ -378,14 +507,13 @@ z-index: 1   ← Dependency lines (SVG)
 - **Task Card Badge**: Red pulsing dot (1.5x1.5px, `animate-pulse`) + "CP" label (text-[10px])
 - **Dependency Lines**: Red (`#EF4444`), thicker (3px), animated pulse
 - **Tooltips**: "CP: Float = 0" on hover over critical task bars
-- **Float Display**: Shows slack time in days for non-critical tasks (bottom row of card)
+- **Float Display**: Shows slack time in days for non-critical tasks
 - **Header Stats Panel**: 
   - Label: "CP:" (shortened from "Критический путь:")
   - Critical tasks count (N из M задач)
   - Project length in days
   - Percentage of critical tasks
   - Red accent theme (`bg-red-50`, `border-red-200`)
-  - Compact text sizing (`text-xs`)
 
 ### Dependency Lines
 - **Regular**: #9CA3AF (darker gray), 2px width
@@ -416,26 +544,30 @@ npm run lint                          # ESLint check
 4. **Brand colors** - ALWAYS reference `Brandbook/colors.txt` as source of truth
 
 ### Technical Constraints
-5. **CPM is non-negotiable** - any scheduling logic MUST maintain Forward Pass algorithm
+5. **CPM is non-negotiable** - any scheduling logic MUST maintain Forward/Backward Pass algorithm
 6. **Sticky positioning** - essential for UX, be very careful with z-index changes
 7. **70/30 Bezier logic** - do not change control points without visual testing
 8. **Text color in header blocks** - MUST be `text-brand-black` (#000000), not white
+9. **2-level hierarchy limit** - NEVER allow nesting deeper than Epic → Subtask
+10. **Dynamic z-index** - dropdowns must have z-[1000] and parent z-index:100 when open
 
 ### UX Principles
-9. **All text in Russian** - UI labels, months, weekdays (пн, вт, etc.)
-10. **Inline editing everywhere** - no modal dialogs, edit in place
-11. **Immediate reactivity** - no "Save" or "Apply" buttons, changes instant
-12. **Professional "airy" design** - white backgrounds, clean spacing, minimal borders
-13. **Compact labels** - Shortened UI text for space efficiency ("CP", "Dep", "Sub")
-14. **Fixed-height rows** - 64px task cards perfectly align with Gantt bars
-15. **No layout overlap** - Absolute positioning for hover elements (delete button)
+11. **All text in Russian** - UI labels, months, weekdays (пн, вт, etc.)
+12. **Inline editing everywhere** - no modal dialogs, edit in place
+13. **Immediate reactivity** - no "Save" or "Apply" buttons, changes instant
+14. **Professional "airy" design** - white backgrounds, clean spacing, minimal borders
+15. **Compact labels** - Shortened UI text for space efficiency ("CP", "Dep", "Sub")
+16. **Fixed-height rows** - 110px task cards perfectly align with Gantt bars
+17. **No layout overlap** - Absolute positioning for hover elements (delete button)
+18. **Context menus** - Right-click and long-press support for mobile
 
 ### Color Usage Summary
-- **Yellow (#FFD200)**: Buttons, accents, task bars, start date background
+- **Yellow (#FFD200)**: Buttons, accents, task bars, start date background, epic sidebar tint
 - **Black (#000000)**: ALL text (high contrast for readability)
 - **Gray (#E5E7EB)**: Borders, grid lines, subtle separators
 - **Darker Gray (#9CA3AF)**: Dependency lines (for visibility)
-- **Red (#EF4444 via `bg-red-500`)**: Deadline block only
+- **Red (#EF4444 via `bg-red-500`)**: Critical path, deadline block
+- **Blue (#3B82F6)**: Constraint dropdowns, drag-and-drop indicators
 
 ### Known Working Features
 ✅ CPM auto-scheduling with topological sort
@@ -443,9 +575,9 @@ npm run lint                          # ESLint check
 ✅ **Critical path detection and visualization**
 ✅ **Float/Slack calculation for all tasks**
 ✅ **Compact UI labels** ("CP", "Dep", "Sub" for space efficiency)
-✅ **Clean 3-row task card layout** (no overlapping, fixed height)
+✅ **Clean multi-row task card layout** (no overlapping, 110px height)
 ✅ **Groups/Swimlanes with collapse/expand**
-✅ **Task hierarchy (parent-child, unlimited levels)**
+✅ **Task hierarchy (Epic → Subtask, 2-level limit)**
 ✅ **Auto-calculated parent task durations**
 ✅ **CRUD operations (add, delete, edit)**
 ✅ **Dependency management with cycle detection**
@@ -458,7 +590,16 @@ npm run lint                          # ESLint check
 ✅ Automatic deadline calculation
 ✅ Responsive Gantt grid with real dates
 ✅ Sticky sidebar with proper z-index layering
-✅ **Critical path statistics panel in header** (with "CP:" label)
+✅ **Critical path statistics panel in header**
+✅ **Drag-and-drop task reordering** (NEW)
+✅ **Drag-and-drop parent/group change** (NEW)
+✅ **InsertTaskLine for precise task insertion** (NEW)
+✅ **Multiple dependency types (FS, SS, FF, SF)** (NEW)
+✅ **Lag/Lead time in dependencies** (NEW)
+✅ **Date constraints (ASAP, ALAP, SNET, SNLT, FNET, FNLT, MSO, MFO)** (NEW)
+✅ **Progress tracking with visual progress bars** (NEW)
+✅ **Epic visual distinction (yellow background, folder icon)** (NEW)
+✅ **Dynamic z-index for dropdown visibility** (NEW)
 
 ---
 
@@ -469,22 +610,27 @@ npm run lint                          # ESLint check
 - [x] ~~Backward Pass algorithm~~ ✅ **IMPLEMENTED**
 - [x] ~~Add new task button~~ ✅ **IMPLEMENTED**
 - [x] ~~Delete task functionality~~ ✅ **IMPLEMENTED**
-- [x] ~~Task hierarchy (parent-child)~~ ✅ **IMPLEMENTED**
+- [x] ~~Task hierarchy (parent-child)~~ ✅ **IMPLEMENTED** (2-level limit)
 - [x] ~~Groups/Swimlanes~~ ✅ **IMPLEMENTED**
 - [x] ~~Dependency selector~~ ✅ **IMPLEMENTED**
-- [ ] Drag-and-drop task bars to change dates
-- [ ] Drag-and-drop to reorder tasks
-- [ ] Drag-and-drop to change task parent/group
+- [x] ~~Drag-and-drop to reorder tasks~~ ✅ **IMPLEMENTED**
+- [x] ~~Drag-and-drop to change task parent/group~~ ✅ **IMPLEMENTED**
+- [x] ~~Lag/Lead in dependencies~~ ✅ **IMPLEMENTED**
+- [x] ~~Different dependency types (SS, FF, SF)~~ ✅ **IMPLEMENTED**
+- [x] ~~Date constraints~~ ✅ **IMPLEMENTED**
+- [x] ~~Progress tracking~~ ✅ **IMPLEMENTED**
+- [ ] Drag-and-drop task bars to change dates directly on timeline
 - [ ] Export to PDF/Excel
 - [ ] Backend API integration (save/load projects)
 - [ ] Multi-user collaboration
 - [ ] Resource allocation
 - [ ] Baseline comparison (planned vs actual)
-- [ ] Lag/Lead in dependencies
-- [ ] Different dependency types (SS, FF, SF)
+- [ ] Gantt bar resize handles for duration change
+- [ ] Undo/Redo functionality
+- [ ] Keyboard shortcuts
 
 ---
 
 **Last Updated**: January 16, 2026  
 **Project**: Business Booster Gantt Chart  
-**Status**: ✅ Full-Featured MVP with CPM, Hierarchy, Groups & Compact UI
+**Status**: ✅ Advanced MVP with CPM, Hierarchy, Groups, Drag-and-Drop, Dependencies, Constraints & Progress Tracking
