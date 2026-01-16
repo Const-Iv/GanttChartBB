@@ -175,7 +175,36 @@ isCritical = (Float === 0)
 ### 3. Sticky Sidebar (250px)
 - **Position**: `sticky left-0`
 - **Z-index**: 20 (above SVG lines)
-- **Content**: Task cards with inline editing and hierarchy controls
+- **Structure**: Clean 3-row layout per task (fixed height: `ROW_HEIGHT = 64px`)
+
+#### Task Card Layout (Compact Design)
+**Top Row**:
+- Toggle button (parent tasks only) + Status emoji + Task name (bold, truncate)
+
+**Middle Row**:
+- Duration controls: `[-] X дней [+]` inline
+- Compact buttons (4x4px) for +/-
+- Read-only display for parent tasks (auto-calculated duration)
+
+**Bottom Row**:
+- **CP badge**: Red pulsing dot + "CP" label (for critical tasks only)
+- **Dep button**: "⚡ Dep: X" - shows first 3 chars of dependent task names
+  - Click opens dropdown with checkboxes for managing dependencies
+  - Cycle detection prevents invalid links
+- **Sub button**: "+ Sub" (parent tasks only, appears on hover)
+
+**Delete Button**: 
+- Absolute positioned (right-1, top center)
+- Appears on hover
+- Triggers confirmation popup
+
+**Key Design Principles**:
+- No nested flex-in-flex layout issues
+- Fixed height ensures perfect alignment with Gantt bars
+- All labels use `text-[10px]` or `text-xs` for compactness
+- Minimal gaps (`gap-0.5`, `mt-0.5`) for tight spacing
+- Parent tasks: Bold name, darker bar color (`bg-brand-black/80`)
+- Hierarchy indent: `paddingLeft: ${12 + task.level * 20}px`
 
 ### 2. Gantt Timeline
 - **Grid**: Days with dates (DD.MM) and weekdays (пн, вт, ср...)
@@ -217,17 +246,19 @@ isCritical = (Float === 0)
 
 ### 5. CRUD Operations
 - **Add Task**: "+ Добавить задачу" button at bottom of list
-- **Add Subtask**: "+ Подзадача" button on task hover
+- **Add Subtask**: "+ Sub" button on parent task hover (compact label)
 - **Add Group**: "+ Добавить группу" button in header
-- **Delete Task**: Trash icon on hover
+- **Delete Task**: Trash icon on hover (absolute positioned, doesn't affect layout)
   - Popup confirmation required
   - For parent tasks: Choose cascade delete or make children root tasks
   - Automatic cleanup of dependencies
 - **Dependencies**: 
-  - "⚡ Зависимости (N)" button opens dropdown
-  - Checkbox list of available tasks
+  - "⚡ Dep: N" button (shortened from "Зависимости")
+  - Shows abbreviated names of dependent tasks (first 3 chars, comma-separated)
+  - Click opens dropdown with checkbox list
   - Cycle detection prevents invalid dependencies
   - Immediate CPM recalculation on change
+  - Compact dropdown design (180px min-width, smaller padding)
 
 ### 6. Date System & Calendar Pickers
 - **Project Start Date**: 
@@ -318,9 +349,17 @@ z-index: 1   ← Dependency lines (SVG)
 ### Sidebar Design
 - **Background**: White (`bg-white`)
 - **Task Cards**: 
+  - Fixed height: `${ROW_HEIGHT}px` (64px) for perfect alignment
   - Border: `border-brand-gray` (#E5E7EB)
-  - Status indicators: ● (todo), ○ (in-progress), ✓ (done)
-  - Duration controls: Small yellow buttons (`bg-brand-yellow`) with black text
+  - Status indicators: Emoji (📝 todo, ⚙️ in-progress, ✅ done)
+  - Duration controls: Compact yellow buttons (4x4px, `bg-brand-yellow`) with mini icons
+  - **Compact Labels** (space-saving):
+    - "CP" instead of "Критический путь"
+    - "Dep: X" instead of "Зависимости (X)"
+    - "+ Sub" instead of "+ Подзадача"
+  - Typography: `text-[10px]` for labels, `text-xs` for controls, `text-sm` for task names
+  - Layout: Clean 3-row structure (name → duration → status/deps)
+  - No overlapping elements (delete button absolute positioned)
 
 ### Timeline/Gantt Grid
 - **Dates**: DD.MM format with 2-letter weekdays (пн, вт, ср, чт, пт, сб, вс)
@@ -334,16 +373,19 @@ z-index: 1   ← Dependency lines (SVG)
   - Tooltip: Shows float time on hover
 
 ### Critical Path Visualization
-- **Task Bars**: Red background (`bg-red-500`) with red ring shadow
-- **"CP" Badge**: White text on dark red background in task bar
+- **Task Bars**: Red background (`bg-red-500`) with red ring shadow (`ring-2 ring-red-600/30`)
+- **"CP" Badge**: Small white text badge inside red task bar (right side)
+- **Task Card Badge**: Red pulsing dot (1.5x1.5px, `animate-pulse`) + "CP" label (text-[10px])
 - **Dependency Lines**: Red (`#EF4444`), thicker (3px), animated pulse
-- **Task Cards**: Red pulsing dot + "КРИТИЧЕСКИЙ ПУТЬ" label
-- **Float Display**: Shows slack time for non-critical tasks
+- **Tooltips**: "CP: Float = 0" on hover over critical task bars
+- **Float Display**: Shows slack time in days for non-critical tasks (bottom row of card)
 - **Header Stats Panel**: 
-  - Critical tasks count
+  - Label: "CP:" (shortened from "Критический путь:")
+  - Critical tasks count (N из M задач)
   - Project length in days
   - Percentage of critical tasks
-  - Red accent color theme
+  - Red accent theme (`bg-red-50`, `border-red-200`)
+  - Compact text sizing (`text-xs`)
 
 ### Dependency Lines
 - **Regular**: #9CA3AF (darker gray), 2px width
@@ -384,6 +426,9 @@ npm run lint                          # ESLint check
 10. **Inline editing everywhere** - no modal dialogs, edit in place
 11. **Immediate reactivity** - no "Save" or "Apply" buttons, changes instant
 12. **Professional "airy" design** - white backgrounds, clean spacing, minimal borders
+13. **Compact labels** - Shortened UI text for space efficiency ("CP", "Dep", "Sub")
+14. **Fixed-height rows** - 64px task cards perfectly align with Gantt bars
+15. **No layout overlap** - Absolute positioning for hover elements (delete button)
 
 ### Color Usage Summary
 - **Yellow (#FFD200)**: Buttons, accents, task bars, start date background
@@ -397,6 +442,8 @@ npm run lint                          # ESLint check
 ✅ **Full Critical Path Method (Forward + Backward Pass)**
 ✅ **Critical path detection and visualization**
 ✅ **Float/Slack calculation for all tasks**
+✅ **Compact UI labels** ("CP", "Dep", "Sub" for space efficiency)
+✅ **Clean 3-row task card layout** (no overlapping, fixed height)
 ✅ **Groups/Swimlanes with collapse/expand**
 ✅ **Task hierarchy (parent-child, unlimited levels)**
 ✅ **Auto-calculated parent task durations**
@@ -411,7 +458,7 @@ npm run lint                          # ESLint check
 ✅ Automatic deadline calculation
 ✅ Responsive Gantt grid with real dates
 ✅ Sticky sidebar with proper z-index layering
-✅ **Critical path statistics panel in header**
+✅ **Critical path statistics panel in header** (with "CP:" label)
 
 ---
 
@@ -438,6 +485,6 @@ npm run lint                          # ESLint check
 
 ---
 
-**Last Updated**: January 2026  
+**Last Updated**: January 16, 2026  
 **Project**: Business Booster Gantt Chart  
-**Status**: ✅ Full-Featured MVP with Hierarchy & Groups
+**Status**: ✅ Full-Featured MVP with CPM, Hierarchy, Groups & Compact UI
