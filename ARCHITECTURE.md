@@ -426,7 +426,7 @@ isCritical = (Float === 0)
 
 ### 10. Date System & Calendar Pickers
 - **Project Start Date**: 
-  - Custom calendar dropdown with `bg-brand-yellow` theme
+  - Custom calendar dropdown (portal), `bg-brand-yellow` theme, позиционирование по `getBoundingClientRect + scrollX/Y`
   - Format: YY.MM.DD (e.g., 26.01.15)
   - Click to open calendar, select date triggers full CPM recalculation
   - Text color: `text-brand-black` (#000000)
@@ -437,7 +437,7 @@ isCritical = (Float === 0)
   - **Dynamic**: Updates automatically when tasks shift
   - Text color: `text-brand-black` (#000000)
 - **Constraint Date Calendar** (NEW):
-  - Blue-themed calendar for date constraints
+  - Calendar popup (portal) с Brandbook-цветами, позиционирование по `getBoundingClientRect + scrollX/Y`
   - Only shown when constraint type requires a date
 - **Gantt Header Dates**:
   - Format: DD.MM (e.g., 15.01) + weekday (пн, вт, ср, чт, пт, сб, вс)
@@ -451,7 +451,8 @@ isCritical = (Float === 0)
 - **Row height 72px** with **yellow/white** background for Epics vs Subtasks
 - **Strict 2-level hierarchy** (Epic → Subtask only)
 - **Dependency lines**: temporarily disabled (will be restored later)
-- **Dropdowns for Dependencies/Constraints rendered as portal-style overlays** to avoid sidebar clipping
+- **Все попапы (Dep/ASAP/Календарь/Сотрудник) рендерятся через portal в `document.body`**  
+  Позиционирование идёт от `trigger.getBoundingClientRect()` с учетом `window.scrollX/Y`.
 - **Interactive progress bars** in sidebar and on Gantt bars
 - **Layout**: sticky header + sticky task sidebar, synchronized scroll
 
@@ -514,9 +515,8 @@ All changes trigger automatic recalculation:
 
 ### Z-Index Hierarchy
 ```
-z-index: 1000 ← Dependency/Constraint dropdowns (when open)
+z-index: 1000 ← Все портальные окна (Dep/ASAP/календари/сотрудник)
 z-index: 100  ← Sidebar with open dropdown
-z-index: 50   ← Calendar dropdown
 z-index: 30   ← Sticky header "Задачи"
 z-index: 20   ← Sticky task cards (normal state)
 z-index: 10   ← Group headers (sticky)
@@ -619,17 +619,18 @@ npm run lint                          # ESLint check
 7. **70/30 Bezier logic** - do not change control points without visual testing
 8. **Text color in header blocks** - MUST be `text-brand-black` (#000000), not white
 9. **2-level hierarchy limit** - NEVER allow nesting deeper than Epic → Subtask
-10. **Dynamic z-index** - dropdowns must have z-[1000] and parent z-index:100 when open
+10. **Dynamic z-index** - popups must have z-[1000] and parent z-index:100 when open
+11. **DnD safety** - все интерактивные элементы в попапах должны останавливать `onMouseDown`
 
 ### UX Principles
-11. **All text in Russian** - UI labels, months, weekdays (пн, вт, etc.)
-12. **Inline editing everywhere** - no modal dialogs, edit in place
-13. **Immediate reactivity** - no "Save" or "Apply" buttons, changes instant
-14. **Professional "airy" design** - white backgrounds, clean spacing, minimal borders
-15. **Compact labels** - Shortened UI text for space efficiency ("CP", "Dep", "Sub")
-16. **Fixed-height rows** - 72px task cards perfectly align with Gantt bars
-17. **No layout overlap** - Absolute positioning for hover elements (delete button)
-18. **Context menus** - Right-click and long-press support for mobile
+12. **All text in Russian** - UI labels, months, weekdays (пн, вт, etc.)
+13. **Inline editing everywhere** - no modal dialogs, edit in place
+14. **Immediate reactivity** - no "Save" or "Apply" buttons, changes instant
+15. **Professional "airy" design** - white backgrounds, clean spacing, minimal borders
+16. **Compact labels** - Shortened UI text for space efficiency ("CP", "Dep", "Sub")
+17. **Fixed-height rows** - 72px task cards perfectly align with Gantt bars
+18. **No layout overlap** - Absolute positioning for hover elements (delete button)
+19. **Context menus** - Right-click and long-press support for mobile
 
 ### Color Usage Summary
 - **Yellow (#FFD200)**: Buttons, accents, task bars, start date background, epic sidebar tint
