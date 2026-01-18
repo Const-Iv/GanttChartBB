@@ -84,6 +84,7 @@ const initDb = () => {
       role_id TEXT,
       color TEXT NOT NULL,
       max_units REAL NOT NULL,
+      hourly_rate REAL NOT NULL DEFAULT 0,
       is_active INTEGER NOT NULL DEFAULT 1,
       PRIMARY KEY (project_id, id)
     );
@@ -93,7 +94,27 @@ const initDb = () => {
       task_id TEXT NOT NULL,
       resource_id TEXT NOT NULL,
       units REAL NOT NULL,
+      actual_hours REAL NOT NULL DEFAULT 0,
       PRIMARY KEY (project_id, task_id, resource_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS resource_rates (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      resource_id TEXT NOT NULL,
+      effective_date TEXT,
+      hourly_rate REAL NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+
+    CREATE TABLE IF NOT EXISTS resource_payments (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      resource_id TEXT NOT NULL,
+      payment_date TEXT,
+      amount REAL NOT NULL,
+      note TEXT,
+      PRIMARY KEY (project_id, id)
     );
 
     CREATE TABLE IF NOT EXISTS resource_calendars (
@@ -152,6 +173,16 @@ const initDb = () => {
   if (!hasIsActive) {
     db.prepare("ALTER TABLE resources ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1").run();
   }
+  const hasHourlyRate = resourceColumns.some((column) => column.name === "hourly_rate");
+  if (!hasHourlyRate) {
+    db.prepare("ALTER TABLE resources ADD COLUMN hourly_rate REAL NOT NULL DEFAULT 0").run();
+  }
+
+  const assignmentColumns = db.prepare("PRAGMA table_info(assignments)").all();
+  const hasActualHours = assignmentColumns.some((column) => column.name === "actual_hours");
+  if (!hasActualHours) {
+    db.prepare("ALTER TABLE assignments ADD COLUMN actual_hours REAL NOT NULL DEFAULT 0").run();
+  }
 };
 
 const clearProjectData = (projectId) => {
@@ -161,6 +192,8 @@ const clearProjectData = (projectId) => {
     "task_types",
     "work_norms",
     "resources",
+    "resource_rates",
+    "resource_payments",
     "assignments",
     "resource_calendars",
     "tasks",
@@ -186,6 +219,8 @@ const saveProjectState = (state) => {
   const taskTypes = Array.isArray(state.taskTypes) ? state.taskTypes : [];
   const workNorms = Array.isArray(state.workNorms) ? state.workNorms : [];
   const resources = Array.isArray(state.resources) ? state.resources : [];
+  const resourceRates = Array.isArray(state.resourceRates) ? state.resourceRates : [];
+  const resourcePayments = Array.isArray(state.resourcePayments) ? state.resourcePayments : [];
   const assignments = Array.isArray(state.assignments) ? state.assignments : [];
   const calendars = Array.isArray(state.resourceCalendars) ? state.resourceCalendars : [];
 
@@ -276,9 +311,10 @@ const saveProjectState = (state) => {
         role_id,
         color,
         max_units,
+        hourly_rate,
         is_active
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     resources.forEach((resource) => {
       insertResource.run(
@@ -289,20 +325,64 @@ const saveProjectState = (state) => {
         resource.roleId ?? null,
         resource.color,
         resource.maxUnits,
+        resource.hourlyRate ?? 0,
         resource.isActive === false ? 0 : 1
       );
     });
 
+    const insertResourceRate = db.prepare(`
+      INSERT INTO resource_rates (
+        project_id,
+        id,
+        resource_id,
+        effective_date,
+        hourly_rate
+      )
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    resourceRates.forEach((entry) => {
+      insertResourceRate.run(
+        projectId,
+        entry.id,
+        entry.resourceId,
+        normalizeDateString(entry.effectiveDate),
+        entry.hourlyRate ?? 0
+      );
+    });
+
+    const insertResourcePayment = db.prepare(`
+      INSERT INTO resource_payments (
+        project_id,
+        id,
+        resource_id,
+        payment_date,
+        amount,
+        note
+      )
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+    resourcePayments.forEach((payment) => {
+      insertResourcePayment.run(
+        projectId,
+        payment.id,
+        payment.resourceId,
+        normalizeDateString(payment.date),
+        payment.amount ?? 0,
+        payment.note ?? null
+      );
+    });
+
     const insertAssignment = db.prepare(`
-      INSERT INTO assignments (project_id, task_id, resource_id, units)
-      VALUES (?, ?, ?, ?)
+      INSERT INTO assignments (project_id, task_id, resource_id, units, actual_hours)
+      VALUES (?, ?, ?, ?, ?)
     `);
     assignments.forEach((assignment) => {
       insertAssignment.run(
         projectId,
         assignment.taskId,
         assignment.resourceId,
-        assignment.units
+        assignment.units,
+        assignment.actualHours ?? 0
       );
     });
 
@@ -462,7 +542,29 @@ const loadProjectState = () => {
       roleId: row.role_id ?? null,
       color: row.color,
       maxUnits: row.max_units,
+      hourlyRate: row.hourly_rate ?? 0,
       isActive: row.is_active === 1,
+    }));
+
+  const resourceRates = db
+    .prepare("SELECT * FROM resource_rates WHERE project_id = ?")
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      id: row.id,
+      resourceId: row.resource_id,
+      effectiveDate: row.effective_date,
+      hourlyRate: row.hourly_rate ?? 0,
+    }));
+
+  const resourcePayments = db
+    .prepare("SELECT * FROM resource_payments WHERE project_id = ?")
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      id: row.id,
+      resourceId: row.resource_id,
+      date: row.payment_date,
+      amount: row.amount ?? 0,
+      note: row.note ?? undefined,
     }));
 
   const assignments = db
@@ -472,6 +574,7 @@ const loadProjectState = () => {
       taskId: row.task_id,
       resourceId: row.resource_id,
       units: row.units,
+      actualHours: row.actual_hours ?? 0,
     }));
 
   const resourceCalendars = db
@@ -525,6 +628,8 @@ const loadProjectState = () => {
     taskTypes,
     workNorms,
     resources,
+    resourceRates,
+    resourcePayments,
     assignments,
     resourceCalendars,
     projectStartDate: project.start_date,

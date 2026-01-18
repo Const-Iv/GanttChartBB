@@ -1,0 +1,19 @@
+0 verbose cli /usr/local/bin/node /usr/local/bin/npm
+1 info using npm@11.6.2
+2 info using node@v24.12.0
+3 silly config load:file:/usr/local/lib/node_modules/npm/npmrc
+4 silly config load:file:/Users/constantine.ivshin/Yandex.Disk.localized/5. Cursor/1. Project manager Business Booster /gantt-bb/.npmrc
+5 silly config load:file:/Users/constantine.ivshin/.npmrc
+6 silly config load:file:/usr/local/etc/npmrc
+7 verbose title npm run test
+8 verbose argv "run" "test"
+9 verbose logfile logs-max:10 dir:/Users/constantine.ivshin/Yandex.Disk.localized/5. Cursor/1. Project manager Business Booster /gantt-bb/.npm-cache/_logs/2026-01-18T11_27_57_659Z-
+10 verbose logfile /Users/constantine.ivshin/Yandex.Disk.localized/5. Cursor/1. Project manager Business Booster /gantt-bb/.npm-cache/_logs/2026-01-18T11_27_57_659Z-debug-0.log
+11 silly logfile done cleaning log files
+12 verbose cwd /Users/constantine.ivshin/Yandex.Disk.localized/5. Cursor/1. Project manager Business Booster /gantt-bb
+13 verbose os Darwin 25.2.0
+14 verbose node v24.12.0
+15 verbose npm  v11.6.2
+16 verbose exit 1
+17 verbose code 1
+18 error A complete log of this run can be found in: /Users/constantine.ivshin/Yandex.Disk.localized/5. Cursor/1. Project manager Business Booster /gantt-bb/.npm-cache/_logs/2026-01-18T11_27_57_659Z-debug-0.log

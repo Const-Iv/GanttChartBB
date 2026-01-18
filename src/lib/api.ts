@@ -1,4 +1,10 @@
-import type { ProjectSnapshot, ResourceCalendar, Task } from "@/lib/types";
+import type {
+  ProjectSnapshot,
+  ResourceCalendar,
+  ResourcePayment,
+  ResourceRateEntry,
+  Task,
+} from "@/lib/types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
@@ -25,10 +31,23 @@ type ResourceCalendarDto = Omit<ResourceCalendar, "exceptions"> & {
   exceptions: CalendarExceptionDto[];
 };
 
-type ProjectSnapshotDto = Omit<ProjectSnapshot, "tasksData" | "resourceCalendars" | "projectStartDate"> & {
+type ResourceRateEntryDto = Omit<ResourceRateEntry, "effectiveDate"> & {
+  effectiveDate: string | null;
+};
+
+type ResourcePaymentDto = Omit<ResourcePayment, "date"> & {
+  date: string | null;
+};
+
+type ProjectSnapshotDto = Omit<
+  ProjectSnapshot,
+  "tasksData" | "resourceCalendars" | "projectStartDate" | "resourceRates" | "resourcePayments"
+> & {
   tasksData: TaskDto[];
   resourceCalendars: ResourceCalendarDto[];
   projectStartDate: string | null;
+  resourceRates: ResourceRateEntryDto[];
+  resourcePayments: ResourcePaymentDto[];
 };
 
 const toIso = (value?: Date | null) => (value ? value.toISOString() : null);
@@ -52,6 +71,14 @@ const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto => ({
   taskTypes: snapshot.taskTypes,
   workNorms: snapshot.workNorms,
   resources: snapshot.resources,
+  resourceRates: snapshot.resourceRates.map(entry => ({
+    ...entry,
+    effectiveDate: toIso(entry.effectiveDate),
+  })),
+  resourcePayments: snapshot.resourcePayments.map(payment => ({
+    ...payment,
+    date: toIso(payment.date),
+  })),
   assignments: snapshot.assignments,
   resourceCalendars: snapshot.resourceCalendars.map(calendar => ({
     ...calendar,
@@ -82,6 +109,14 @@ const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapshot => (
   taskTypes: snapshot.taskTypes,
   workNorms: snapshot.workNorms,
   resources: snapshot.resources,
+  resourceRates: (snapshot.resourceRates || []).map(entry => ({
+    ...entry,
+    effectiveDate: fromIsoRequired(entry.effectiveDate),
+  })),
+  resourcePayments: (snapshot.resourcePayments || []).map(payment => ({
+    ...payment,
+    date: fromIsoRequired(payment.date),
+  })),
   assignments: snapshot.assignments,
   resourceCalendars: snapshot.resourceCalendars.map(calendar => ({
     ...calendar,

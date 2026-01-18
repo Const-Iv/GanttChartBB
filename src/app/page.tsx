@@ -14,6 +14,8 @@ import type {
   ProjectSnapshot,
   Resource,
   ResourceCalendar,
+  ResourcePayment,
+  ResourceRateEntry,
   Role,
   Task,
   TaskAssignment,
@@ -25,9 +27,9 @@ import { createInitialSnapshot } from "@/lib/initialState";
 import { loadProjectState, saveProjectState } from "@/lib/api";
 
 // Константы для строгого выравнивания
-const ROW_HEIGHT = 72;
+const ROW_HEIGHT = 92;
 const HEADER_HEIGHT = 48;
-const TASK_NAME_WIDTH = 375;
+const TASK_NAME_WIDTH = 380;
 const DAY_WIDTH = 100;
 const TOTAL_DAYS = 20;
 const BAR_HEIGHT = 24;
@@ -480,6 +482,9 @@ export default function Home() {
   // Сотрудники и назначения
   const [resources, setResources] = useState<Resource[]>(initialSnapshot.resources);
 
+  const [resourceRates, setResourceRates] = useState<ResourceRateEntry[]>(initialSnapshot.resourceRates);
+  const [resourcePayments, setResourcePayments] = useState<ResourcePayment[]>(initialSnapshot.resourcePayments);
+
   const [assignments, setAssignments] = useState<TaskAssignment[]>(initialSnapshot.assignments);
 
   const [resourceCalendars, setResourceCalendars] = useState<ResourceCalendar[]>(initialSnapshot.resourceCalendars);
@@ -517,6 +522,15 @@ export default function Home() {
   const datePickerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const taskDatePickerRef = useRef<HTMLDivElement>(null);
   const taskDateTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
+
+  const [teamIntervalStart, setTeamIntervalStart] = useState<Date | null>(initialSnapshot.projectStartDate);
+  const [teamIntervalEnd, setTeamIntervalEnd] = useState<Date | null>(new Date());
+  const [teamDatePickerOpen, setTeamDatePickerOpen] = useState<"start" | "end" | null>(null);
+  const teamDatePickerRef = useRef<HTMLDivElement>(null);
+  const teamDateTriggerRefs = useRef(new Map<"start" | "end", HTMLButtonElement | null>());
+
+  const [rateDrafts, setRateDrafts] = useState<Record<string, { rate: string; date: string }>>({});
+  const [paymentDrafts, setPaymentDrafts] = useState<Record<string, { amount: string; date: string }>>({});
 
   // State для popup удаления
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
@@ -641,13 +655,27 @@ export default function Home() {
       })),
     }));
 
-  const createSnapshot = useCallback<ProjectSnapshot>(() => ({
+  const cloneResourceRates = (entries: ResourceRateEntry[]) =>
+    entries.map(entry => ({
+      ...entry,
+      effectiveDate: new Date(entry.effectiveDate),
+    }));
+
+  const cloneResourcePayments = (payments: ResourcePayment[]) =>
+    payments.map(payment => ({
+      ...payment,
+      date: new Date(payment.date),
+    }));
+
+  const createSnapshot = useCallback((): ProjectSnapshot => ({
     tasksData: tasksData.map(cloneTask),
     groups: groups.map(group => ({ ...group })),
     roles: roles.map(role => ({ ...role })),
     taskTypes: taskTypes.map(taskType => ({ ...taskType, preferredRoleIds: [...taskType.preferredRoleIds] })),
     workNorms: workNorms.map(norm => ({ ...norm })),
     resources: resources.map(resource => ({ ...resource })),
+    resourceRates: cloneResourceRates(resourceRates),
+    resourcePayments: cloneResourcePayments(resourcePayments),
     assignments: assignments.map(assignment => ({ ...assignment })),
     resourceCalendars: cloneResourceCalendars(resourceCalendars),
     projectStartDate: new Date(projectStartDate),
@@ -659,6 +687,8 @@ export default function Home() {
     taskTypes,
     workNorms,
     resources,
+    resourceRates,
+    resourcePayments,
     assignments,
     resourceCalendars,
     projectStartDate,
@@ -685,6 +715,16 @@ export default function Home() {
         isActive: resource.isActive ?? true,
       }))
     );
+    const fallbackRateEntries: ResourceRateEntry[] = snapshot.resources.map(resource => ({
+      id: `rate-${resource.id}-fallback`,
+      resourceId: resource.id,
+      effectiveDate: new Date(snapshot.projectStartDate),
+      hourlyRate: resource.hourlyRate ?? 0,
+    }));
+    setResourceRates(
+      cloneResourceRates(snapshot.resourceRates?.length ? snapshot.resourceRates : fallbackRateEntries)
+    );
+    setResourcePayments(cloneResourcePayments(snapshot.resourcePayments || []));
     const normalizedAssignments = normalizeSingleAssignments(
       snapshot.assignments.map(assignment => ({ ...assignment, actualHours: assignment.actualHours ?? 0 }))
     );
@@ -794,6 +834,14 @@ export default function Home() {
     return !calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
   };
 
+  const isResourceWorkingOnDate = (resourceId: string, date: Date) => {
+    const calendar = getResourceCalendar(resourceId);
+    const dayOfWeek = date.getDay();
+    const isWorkingDay = calendar.workingDays.includes(dayOfWeek);
+    if (!isWorkingDay) return false;
+    return !calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
+  };
+
   const formatDateInput = (date: Date) => {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -811,6 +859,13 @@ export default function Home() {
     const day = String(date.getDate()).padStart(2, "0");
     const month = String(date.getMonth() + 1).padStart(2, "0");
     return `${day}.${month}`;
+  };
+
+  const formatLongDate = (date: Date) => {
+    const day = String(date.getDate()).padStart(2, "0");
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const year = date.getFullYear().toString().slice(-2);
+    return `${day}.${month}.${year}`;
   };
 
   const getPopupPosition = (trigger: HTMLElement | null, offsetY = 6, offsetX = 0) => {
@@ -1005,6 +1060,20 @@ export default function Home() {
     () => new Map(resources.map(resource => [resource.id, resource])),
     [resources]
   );
+
+  const resourceRatesByResource = useMemo(() => {
+    const map = new Map<string, ResourceRateEntry[]>();
+    resourceRates.forEach(entry => {
+      if (!map.has(entry.resourceId)) {
+        map.set(entry.resourceId, []);
+      }
+      map.get(entry.resourceId)!.push(entry);
+    });
+    map.forEach(entries => {
+      entries.sort((a, b) => normalizeDate(a.effectiveDate).getTime() - normalizeDate(b.effectiveDate).getTime());
+    });
+    return map;
+  }, [resourceRates]);
 
   const groupResourcesMap = useMemo(() => {
     const resourceIdsByGroup = new Map<string, Set<string>>();
@@ -1857,6 +1926,15 @@ export default function Home() {
       isActive: true,
     };
     setResources(prev => [...prev, newResource]);
+    setResourceRates(prev => [
+      ...prev,
+      {
+        id: `rate-${Date.now()}`,
+        resourceId: newResource.id,
+        effectiveDate: new Date(),
+        hourlyRate: newResource.hourlyRate ?? 0,
+      },
+    ]);
     setResourceCalendars(prev => [
       ...prev,
       {
@@ -1874,8 +1952,80 @@ export default function Home() {
     );
   };
 
+  const upsertResourceRate = (resourceId: string, hourlyRate: number, effectiveDate: Date) => {
+    const normalizedDate = normalizeDate(effectiveDate);
+    setResourceRates(prev => {
+      const next = prev.filter(
+        entry =>
+          entry.resourceId !== resourceId ||
+          normalizeDate(entry.effectiveDate).getTime() !== normalizedDate.getTime()
+      );
+      return [
+        ...next,
+        {
+          id: `rate-${Date.now()}`,
+          resourceId,
+          effectiveDate: normalizedDate,
+          hourlyRate,
+        },
+      ];
+    });
+  };
+
+  const addResourcePayment = (resourceId: string, amount: number, date: Date, note?: string) => {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const normalizedDate = normalizeDate(date);
+    setResourcePayments(prev => [
+      ...prev,
+      {
+        id: `payment-${Date.now()}`,
+        resourceId,
+        date: normalizedDate,
+        amount,
+        note,
+      },
+    ]);
+  };
+
+  const updateRateDraft = (resourceId: string, updates: Partial<{ rate: string; date: string }>) => {
+    setRateDrafts(prev => {
+      const base = prev[resourceId] || { rate: "", date: formatDateInput(new Date()) };
+      return { ...prev, [resourceId]: { ...base, ...updates } };
+    });
+  };
+
+  const updatePaymentDraft = (resourceId: string, updates: Partial<{ amount: string; date: string }>) => {
+    setPaymentDrafts(prev => {
+      const base = prev[resourceId] || { amount: "", date: formatDateInput(new Date()) };
+      return { ...prev, [resourceId]: { ...base, ...updates } };
+    });
+  };
+
+  const applyRateDraft = (resourceId: string) => {
+    const draft = rateDrafts[resourceId];
+    if (!draft) return;
+    const rate = parseFloat(draft.rate);
+    if (!Number.isFinite(rate)) return;
+    const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
+    upsertResourceRate(resourceId, rate, effectiveDate);
+    updateResource(resourceId, { hourlyRate: rate });
+    updateRateDraft(resourceId, { rate: "" });
+  };
+
+  const applyPaymentDraft = (resourceId: string) => {
+    const draft = paymentDrafts[resourceId];
+    if (!draft) return;
+    const amount = parseFloat(draft.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const paymentDate = draft.date ? parseDateInput(draft.date) : new Date();
+    addResourcePayment(resourceId, amount, paymentDate);
+    updatePaymentDraft(resourceId, { amount: "" });
+  };
+
   const deleteResource = (resourceId: string) => {
     setResources(prev => prev.filter(resource => resource.id !== resourceId));
+    setResourceRates(prev => prev.filter(entry => entry.resourceId !== resourceId));
+    setResourcePayments(prev => prev.filter(payment => payment.resourceId !== resourceId));
     setAssignments(prev => prev.filter(assignment => assignment.resourceId !== resourceId));
     setResourceCalendars(prev => prev.filter(calendar => calendar.resourceId !== resourceId));
     setTasksData(prevTasks =>
@@ -2740,6 +2890,25 @@ export default function Home() {
     };
   }, [showDatePicker]);
 
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      const trigger =
+        teamDatePickerOpen ? teamDateTriggerRefs.current.get(teamDatePickerOpen) : null;
+      if (trigger && trigger.contains(target)) return;
+      if (teamDatePickerRef.current && teamDatePickerRef.current.contains(target)) return;
+      setTeamDatePickerOpen(null);
+    };
+
+    if (teamDatePickerOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [teamDatePickerOpen]);
+
   // Закрытие календаря задачи при клике вне его
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -3122,6 +3291,27 @@ export default function Home() {
     setShowDatePicker(false);
   };
 
+  const openTeamDatePicker = (target: "start" | "end") => {
+    const currentValue = target === "start" ? teamIntervalStart : teamIntervalEnd;
+    setCalendarDate(new Date(currentValue || new Date()));
+    setTeamDatePickerOpen(target);
+  };
+
+  const selectTeamIntervalDate = (day: number) => {
+    if (!teamDatePickerOpen) return;
+    const newDate = new Date(
+      calendarDate.getFullYear(),
+      calendarDate.getMonth(),
+      day
+    );
+    if (teamDatePickerOpen === "start") {
+      setTeamIntervalStart(newDate);
+    } else {
+      setTeamIntervalEnd(newDate);
+    }
+    setTeamDatePickerOpen(null);
+  };
+
   const openTaskDatePicker = (task: Task) => {
     const baseDate =
       task.constraintType === "MSO" && task.constraintDate
@@ -3298,6 +3488,47 @@ export default function Home() {
     return load;
   }, [activeResources, assignments, groups, resourceCalendars, resources, tasks]);
 
+  const resourceActualDailyMap = useMemo(() => {
+    const load = new Map<string, Record<string, number>>();
+    resources.forEach(resource => load.set(resource.id, {}));
+
+    assignments.forEach(assignment => {
+      const actualHours = assignment.actualHours || 0;
+      if (actualHours <= 0) return;
+      const resource = resourceById.get(assignment.resourceId);
+      if (!resource) return;
+      const task = tasksById.get(assignment.taskId);
+      if (!task || task.isParent) return;
+
+      const calendar = getResourceCalendar(resource.id);
+      const dailyCapacity = (assignment.units / 100) * calendar.workingHoursPerDay;
+      if (dailyCapacity <= 0) return;
+
+      const breakSet = getTaskBreakDateSet(task);
+      let currentDate = alignToWorkingDayForward(task.actualStart ?? task.startDate);
+      let remainingHours = actualHours;
+      let safety = 0;
+      const maxIterations = 10000;
+
+      while (remainingHours > 0 && safety < maxIterations) {
+        safety += 1;
+        const dateKey = formatDateKey(currentDate);
+        const isTaskDay = isWorkingDay(currentDate) && !breakSet.has(dateKey);
+        const isAvailable = isResourceWorkingOnDate(resource.id, currentDate);
+        if (isTaskDay && isAvailable) {
+          const resourceLoad = load.get(resource.id) ?? {};
+          const allocation = Math.min(remainingHours, dailyCapacity);
+          resourceLoad[dateKey] = (resourceLoad[dateKey] || 0) + allocation;
+          load.set(resource.id, resourceLoad);
+          remainingHours -= allocation;
+        }
+        currentDate.setDate(currentDate.getDate() + 1);
+      }
+    });
+
+    return load;
+  }, [assignments, resourceById, resourceCalendars, resources, tasksById]);
+
   const getResourceLoadForDate = (resourceId: string, date: Date) => {
     const calendar = getResourceCalendar(resourceId);
     if (calendar.workingHoursPerDay <= 0) return { totalHours: 0, percent: 0 };
@@ -3329,6 +3560,80 @@ export default function Home() {
       currency: "USD",
       maximumFractionDigits: 0,
     }).format(Math.round(value || 0));
+
+  const getResourceRateForDate = (resourceId: string, date: Date) => {
+    const entries = resourceRatesByResource.get(resourceId) || [];
+    const targetTime = normalizeDate(date).getTime();
+    let matchedRate = resourceById.get(resourceId)?.hourlyRate ?? 0;
+    entries.forEach((entry: { effectiveDate: Date; hourlyRate?: number }) => {
+      if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
+        matchedRate = entry.hourlyRate ?? matchedRate;
+      }
+    });
+    return matchedRate;
+  };
+
+  const teamIntervalRange = useMemo(() => {
+    const startValue = teamIntervalStart ?? projectStartDate;
+    const endValue = teamIntervalEnd ?? new Date();
+    const normalizedStart = normalizeDate(startValue);
+    const normalizedEnd = normalizeDate(endValue);
+    return normalizedStart.getTime() <= normalizedEnd.getTime()
+      ? { start: normalizedStart, end: normalizedEnd }
+      : { start: normalizedEnd, end: normalizedStart };
+  }, [projectStartDate, teamIntervalEnd, teamIntervalStart]);
+
+  const resourceActualMetrics = useMemo(() => {
+    const metrics = new Map<
+      string,
+      {
+        totalHours: number;
+        totalCost: number;
+        intervalHours: number;
+        intervalCost: number;
+        intervalPaid: number;
+        intervalDelta: number;
+      }
+    >();
+    const { start, end } = teamIntervalRange;
+
+    resources.forEach(resource => {
+      const daily = resourceActualDailyMap.get(resource.id) || {};
+      let totalHours = 0;
+      let totalCost = 0;
+      let intervalHours = 0;
+      let intervalCost = 0;
+
+      Object.entries(daily).forEach(([dateKey, hours]) => {
+        const date = parseDateKey(dateKey);
+        const rate = getResourceRateForDate(resource.id, date);
+        totalHours += hours;
+        totalCost += hours * rate;
+        if (isDateInRange(date, start, end)) {
+          intervalHours += hours;
+          intervalCost += hours * rate;
+        }
+      });
+
+      const intervalPaid = resourcePayments
+        .filter(payment => payment.resourceId === resource.id)
+        .filter(payment => isDateInRange(payment.date, start, end))
+        .reduce((sum, payment) => sum + (payment.amount || 0), 0);
+
+      const intervalDelta = intervalCost - intervalPaid;
+
+      metrics.set(resource.id, {
+        totalHours,
+        totalCost,
+        intervalHours,
+        intervalCost,
+        intervalPaid,
+        intervalDelta,
+      });
+    });
+
+    return metrics;
+  }, [resourceActualDailyMap, resourcePayments, resourceRatesByResource, resources, teamIntervalRange]);
 
   // Функция для получения даты дня на таймлайне (День 0 = projectStartDate)
   const getTimelineDate = (dayIndex: number): string => {
@@ -3612,19 +3917,19 @@ export default function Home() {
     const taskViolations = violationsByTaskId.get(task.id) || [];
     const hasViolations = taskViolations.length > 0;
     const depMenuPosition = dependencyDropdownOpen === task.id
-      ? getPopupPosition(dependencyTriggerRefs.current.get(task.id), 6)
+      ? getPopupPosition(dependencyTriggerRefs.current.get(task.id) ?? null, 6)
       : null;
     const constraintMenuPosition = constraintDropdownOpen === task.id
-      ? getPopupPosition(constraintTriggerRefs.current.get(task.id), 6)
+      ? getPopupPosition(constraintTriggerRefs.current.get(task.id) ?? null, 6)
       : null;
     const assigneeMenuPosition = assigneeDropdownOpen === task.id
-      ? getPopupPosition(assigneeTriggerRefs.current.get(task.id), 6)
+      ? getPopupPosition(assigneeTriggerRefs.current.get(task.id) ?? null, 6)
       : null;
     const violationsMenuPosition = violationsPopupOpenId === task.id
-      ? getPopupPosition(violationsTriggerRefs.current.get(task.id), 6)
+      ? getPopupPosition(violationsTriggerRefs.current.get(task.id) ?? null, 6)
       : null;
     const taskDateMenuPosition = taskDatePickerOpenId === task.id
-      ? getPopupPosition(taskDateTriggerRefs.current.get(task.id), 8)
+      ? getPopupPosition(taskDateTriggerRefs.current.get(task.id) ?? null, 8)
       : null;
 
     const taskWorkingDates = getTaskWorkingDates(task);
@@ -3672,7 +3977,7 @@ export default function Home() {
           />
           {/* Task Name Part - Sticky Left */}
           <div
-            className={`relative flex flex-col h-full justify-center gap-1 px-2 py-1 border-r border-brand-gray border-b border-brand-gray/70 sticky left-0 group overflow-visible ${
+            className={`relative flex flex-col h-full gap-1.5 px-1.5 py-1.5 border-r border-brand-gray border-b border-brand-gray/70 sticky left-0 group overflow-visible ${
               isEpic ? 'bg-surface-soft' : 'bg-white'
             }`}
             style={{ 
@@ -3686,7 +3991,7 @@ export default function Home() {
             }}
           >
             {/* Top Row: Task Name with Status and Toggle */}
-            <div className="flex items-center gap-1.5 min-w-0 py-0">
+            <div className="flex items-center gap-1.5 min-w-0 w-full">
               {/* Drag Handle */}
               <div 
                 className="flex-shrink-0 cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-50 hover:!opacity-100 transition-opacity"
@@ -3731,7 +4036,9 @@ export default function Home() {
 
               {hasViolations && (
                 <button
-                  ref={(el) => violationsTriggerRefs.current.set(task.id, el)}
+                  ref={(el) => {
+                    violationsTriggerRefs.current.set(task.id, el);
+                  }}
                   onMouseDown={stopMouseDown}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -3810,12 +4117,12 @@ export default function Home() {
             </div>
 
             {!task.isParent && (
-              <div className="flex flex-col gap-1 text-[9px] text-brand-black/70">
-                <div className="flex items-center gap-1.5 w-full">
+              <div className="flex flex-col gap-1.5 text-[9px] text-brand-black/70 w-full">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-1.5 w-full">
                 <select
                   value={task.taskTypeId || ""}
                   onChange={(e) => updateTaskType(task.id, e.target.value || null)}
-                    className="h-5 flex-1 min-w-[120px] text-[9px] px-1.5 border border-brand-gray rounded-md bg-white text-brand-black/70 focus:outline-none focus:border-brand-yellow"
+                    className="h-5 w-full min-w-[120px] text-[9px] px-1.5 border border-brand-gray rounded-md bg-white text-brand-black/70 focus:outline-none focus:border-brand-yellow"
                 >
                   <option value="">Тип</option>
                   {taskTypes
@@ -3858,7 +4165,9 @@ export default function Home() {
 
                   <div className="relative">
                     <button
-                      ref={(el) => assigneeTriggerRefs.current.set(task.id, el)}
+                      ref={(el) => {
+                        assigneeTriggerRefs.current.set(task.id, el);
+                      }}
                       onMouseDown={(e) => e.stopPropagation()}
                       onDragStart={(e) => e.stopPropagation()}
                       onClick={(e) => {
@@ -4051,7 +4360,7 @@ export default function Home() {
 
                 </div>
 
-                <div className="flex items-center gap-1.5 w-full">
+                <div className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-1.5 w-full">
                   <div className="flex items-center gap-1 h-5 px-1 rounded-md border border-brand-gray bg-white">
                     <button
                       onClick={() => adjustTaskDurationByDelta(task, -1, isAutoDuration)}
@@ -4065,7 +4374,9 @@ export default function Home() {
                     {isAutoDuration ? (
                       <button
                         type="button"
-                        ref={(el) => taskDateTriggerRefs.current.set(task.id, el)}
+                        ref={(el) => {
+                          taskDateTriggerRefs.current.set(task.id, el);
+                        }}
                         onMouseDown={stopMouseDown}
                         onClick={(e) => toggleTaskDatePicker(task, e)}
                         className="text-[8px] text-brand-black/60 px-1 hover:text-brand-black"
@@ -4095,7 +4406,9 @@ export default function Home() {
                     ) : (
                       <button
                         type="button"
-                        ref={(el) => taskDateTriggerRefs.current.set(task.id, el)}
+                        ref={(el) => {
+                          taskDateTriggerRefs.current.set(task.id, el);
+                        }}
                         onMouseDown={stopMouseDown}
                         onClick={(e) => toggleTaskDatePicker(task, e)}
                         onDoubleClick={(e) => {
@@ -4295,7 +4608,9 @@ export default function Home() {
 
                   <div className="relative">
                     <button
-                      ref={(el) => dependencyTriggerRefs.current.set(task.id, el)}
+                      ref={(el) => {
+                        dependencyTriggerRefs.current.set(task.id, el);
+                      }}
                       onMouseDown={(e) => e.stopPropagation()}
                       onDragStart={(e) => e.stopPropagation()}
                       onClick={(e) => {
@@ -4405,7 +4720,9 @@ export default function Home() {
 
                   <div className="relative">
                     <button
-                      ref={(el) => constraintTriggerRefs.current.set(task.id, el)}
+                      ref={(el) => {
+                        constraintTriggerRefs.current.set(task.id, el);
+                      }}
                       onMouseDown={(e) => e.stopPropagation()}
                       onDragStart={(e) => e.stopPropagation()}
                       onClick={(e) => {
@@ -4499,7 +4816,9 @@ export default function Home() {
               <div className="flex items-center justify-between text-[9px] text-brand-black/60">
                 <button
                   type="button"
-                  ref={(el) => taskDateTriggerRefs.current.set(task.id, el)}
+                  ref={(el) => {
+                    taskDateTriggerRefs.current.set(task.id, el);
+                  }}
                   onMouseDown={stopMouseDown}
                   onClick={(e) => toggleTaskDatePicker(task, e)}
                   className="inline-flex items-center h-5 px-2 rounded-md bg-surface-muted hover:bg-surface-muted/70 transition-colors"
@@ -4893,6 +5212,10 @@ export default function Home() {
     ? getPopupPosition(datePickerTriggerRef.current, 6)
     : null;
 
+  const teamDateMenuPosition = teamDatePickerOpen
+    ? getPopupPosition(teamDateTriggerRefs.current.get(teamDatePickerOpen) || null, 6)
+    : null;
+
   const moveBlockedTask =
     moveBlockedInfo
       ? tasksById.get(moveBlockedInfo.taskId) || tasksData.find(task => task.id === moveBlockedInfo.taskId) || null
@@ -5274,221 +5597,480 @@ export default function Home() {
               </div>
             </div>
 
-            {resources.map(resource => {
-              const calendar = getResourceCalendar(resource.id);
-              const isExpanded = expandedResourceId === resource.id;
-              return (
-                <div
-                  key={resource.id}
-                  className={`border border-brand-gray rounded p-3 mb-3 ${
-                    resource.isActive === false ? "opacity-60" : ""
-                  }`}
+            <div className="flex flex-wrap items-center gap-3 mb-4 rounded-md border border-brand-gray bg-white px-3 py-2">
+              <span className="text-[10px] text-brand-black/60">Интервал сверки</span>
+              <div className="flex items-center gap-2">
+                <button
+                  ref={(el) => {
+                    teamDateTriggerRefs.current.set("start", el);
+                  }}
+                  onMouseDown={stopMouseDown}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openTeamDatePicker("start");
+                  }}
+                  className="flex items-center gap-2 px-2 py-1 border border-brand-gray rounded-md text-[10px] text-brand-black hover:border-brand-yellow/70"
                 >
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={resource.color}
-                      onChange={(e) => updateResource(resource.id, { color: e.target.value })}
-                      className="w-6 h-6 rounded cursor-pointer border border-brand-gray"
-                      title="Цвет"
-                    />
-                    <input
-                      type="checkbox"
-                      checked={resource.isActive !== false}
-                      onChange={(e) => updateResource(resource.id, { isActive: e.target.checked })}
-                      className="w-3 h-3 cursor-pointer"
-                      title="Активность сотрудника"
-                    />
-                    <input
-                      type="text"
-                      value={resource.firstName}
-                      onChange={(e) => updateResource(resource.id, { firstName: e.target.value })}
-                      className="w-20 text-xs border border-brand-gray rounded px-2 py-1"
-                    />
-                    <input
-                      type="text"
-                      value={resource.lastName}
-                      onChange={(e) => updateResource(resource.id, { lastName: e.target.value })}
-                      className="w-24 text-xs border border-brand-gray rounded px-2 py-1"
-                    />
-                    <select
-                      value={resource.roleId || ""}
-                      onChange={(e) => updateResource(resource.id, { roleId: e.target.value || null })}
-                      className="text-xs border border-brand-gray rounded px-2 py-1"
+                  <Calendar className="w-3 h-3 text-brand-black/60" />
+                  <span>С {teamIntervalStart ? formatLongDate(teamIntervalStart) : "—"}</span>
+                </button>
+                <span className="text-[10px] text-brand-black/40">—</span>
+                <button
+                  ref={(el) => {
+                    teamDateTriggerRefs.current.set("end", el);
+                  }}
+                  onMouseDown={stopMouseDown}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openTeamDatePicker("end");
+                  }}
+                  className="flex items-center gap-2 px-2 py-1 border border-brand-gray rounded-md text-[10px] text-brand-black hover:border-brand-yellow/70"
+                >
+                  <Calendar className="w-3 h-3 text-brand-black/60" />
+                  <span>По {teamIntervalEnd ? formatLongDate(teamIntervalEnd) : "—"}</span>
+                </button>
+              </div>
+              <button
+                onClick={() => setTeamIntervalStart(new Date(projectStartDate))}
+                className="px-2 py-1 text-[10px] border border-brand-yellow/50 rounded-md text-brand-black hover:bg-brand-yellow/10"
+              >
+                С начала проекта
+              </button>
+            </div>
+
+            {teamDatePickerOpen && teamDateMenuPosition && createPortal(
+              <div
+                ref={teamDatePickerRef}
+                onMouseDown={stopMouseDown}
+                className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
+                style={{ top: teamDateMenuPosition.top, left: teamDateMenuPosition.left }}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <button
+                    onClick={prevMonth}
+                    onMouseDown={stopMouseDown}
+                    className="p-1 hover:bg-brand-gray rounded transition-colors"
+                  >
+                    <ChevronLeft className="w-4 h-4 text-brand-black" />
+                  </button>
+                  <span className="text-xs font-semibold text-brand-black">
+                    {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
+                  </span>
+                  <button
+                    onClick={nextMonth}
+                    onMouseDown={stopMouseDown}
+                    className="p-1 hover:bg-brand-gray rounded transition-colors"
+                  >
+                    <ChevronRight className="w-4 h-4 text-brand-black" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1 mb-2">
+                  {['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'].map((day) => (
+                    <div
+                      key={day}
+                      className="text-[10px] font-medium text-brand-black/60 text-center py-1"
                     >
-                      <option value="">Без роли</option>
-                      {roles
-                        .slice()
-                        .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                        .map(role => (
-                          <option key={role.id} value={role.id}>
-                            {role.name}
-                          </option>
-                        ))}
-                    </select>
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="number"
-                        min="1"
-                        max="168"
-                        value={resource.maxUnits}
-                        onChange={(e) => updateResource(resource.id, { maxUnits: parseInt(e.target.value) || 40 })}
-                        className="w-16 text-xs border border-brand-gray rounded px-1 py-1"
-                        title="Часы в неделю"
-                      />
-                      <span className="text-[10px] text-brand-black/60">ч/нед</span>
+                      {day}
                     </div>
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="number"
-                        min="0"
-                        step="50"
-                        value={resource.hourlyRate}
-                        onChange={(e) => updateResource(resource.id, { hourlyRate: parseInt(e.target.value) || 0 })}
-                        className="w-20 text-xs border border-brand-gray rounded px-1 py-1"
-                        title="Ставка в час"
-                      />
-                      <span className="text-[10px] text-brand-black/60">$/ч</span>
-                    </div>
-                    <button
-                      onClick={() => deleteResource(resource.id)}
-                      className="text-[10px] text-red-500 hover:text-red-600"
-                    >
-                      Удалить
-                    </button>
-                  </div>
+                  ))}
+                </div>
 
-                  <div className="flex items-center justify-between mt-2">
-                    <span className="text-[10px] text-brand-black/60">
-                      {getRoleName(resource.roleId)}
-                    </span>
-                    <button
-                      onClick={() => setExpandedResourceId(isExpanded ? null : resource.id)}
-                      className="text-[10px] text-brand-black/60 hover:text-brand-black"
-                    >
-                      {isExpanded ? "Скрыть календарь" : "Календарь"}
-                    </button>
-                  </div>
+                <div className="grid grid-cols-7 gap-1">
+                  {getDaysInMonth(calendarDate).map((day, index) => {
+                    if (day === null) {
+                      return <div key={`empty-${index}`} />;
+                    }
+                    const selectedDate =
+                      teamDatePickerOpen === "start" ? teamIntervalStart : teamIntervalEnd;
+                    const isSelected =
+                      Boolean(selectedDate) &&
+                      day === selectedDate!.getDate() &&
+                      calendarDate.getMonth() === selectedDate!.getMonth() &&
+                      calendarDate.getFullYear() === selectedDate!.getFullYear();
+                    const today = new Date();
+                    const isToday =
+                      day === today.getDate() &&
+                      calendarDate.getMonth() === today.getMonth() &&
+                      calendarDate.getFullYear() === today.getFullYear();
+                    return (
+                      <button
+                        key={day}
+                        onClick={() => selectTeamIntervalDate(day)}
+                        onMouseDown={stopMouseDown}
+                        className={`
+                          py-1 text-[10px] rounded transition-colors
+                          ${isSelected
+                            ? 'bg-brand-yellow text-brand-black font-semibold'
+                            : isToday
+                            ? 'bg-brand-yellow/20 text-brand-black font-medium'
+                            : 'hover:bg-brand-gray text-brand-black'
+                          }
+                        `}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
 
-                  {isExpanded && (
-                    <div className="mt-3 border-t border-brand-gray/40 pt-3">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] text-brand-black/60">Часы/день</span>
-                        <span className="text-[10px] font-semibold text-brand-black">
-                          {calendar.workingHoursPerDay.toFixed(1)}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-2 mt-2">
-                        {[
-                          { id: 1, label: "Пн" },
-                          { id: 2, label: "Вт" },
-                          { id: 3, label: "Ср" },
-                          { id: 4, label: "Чт" },
-                          { id: 5, label: "Пт" },
-                          { id: 6, label: "Сб" },
-                          { id: 0, label: "Вс" },
-                        ].map(day => {
-                          const isChecked = calendar.workingDays.includes(day.id);
-                          return (
-                            <label key={day.id} className="flex items-center gap-1 text-[10px] text-brand-black/70">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => {
-                                  const nextDays = isChecked
-                                    ? calendar.workingDays.filter(d => d !== day.id)
-                                    : [...calendar.workingDays, day.id];
-                                  updateResourceCalendar(resource.id, { workingDays: nextDays });
-                                }}
-                                className="w-3 h-3 cursor-pointer"
-                              />
-                              {day.label}
-                            </label>
-                          );
-                        })}
-                      </div>
+                {teamDatePickerOpen === "start" && (
+                  <button
+                    onClick={() => {
+                      const start = new Date(projectStartDate);
+                      setTeamIntervalStart(start);
+                      setCalendarDate(start);
+                      setTeamDatePickerOpen(null);
+                    }}
+                    onMouseDown={stopMouseDown}
+                    className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
+                  >
+                    С начала проекта
+                  </button>
+                )}
 
-                      <div className="mt-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] text-brand-black/60">Отсутствия</span>
-                          <button
-                            onClick={() => addCalendarException(resource.id)}
-                            className="text-[10px] text-brand-black/60 hover:text-brand-black"
-                          >
-                            + Добавить
-                          </button>
-                        </div>
-                        {calendar.exceptions.map(exception => (
-                          <div key={exception.id} className="flex flex-wrap items-center gap-2 mt-2">
+                <button
+                  onClick={() => {
+                    const today = new Date();
+                    if (teamDatePickerOpen === "start") {
+                      setTeamIntervalStart(today);
+                    } else {
+                      setTeamIntervalEnd(today);
+                    }
+                    setCalendarDate(today);
+                    setTeamDatePickerOpen(null);
+                  }}
+                  onMouseDown={stopMouseDown}
+                  className="w-full mt-2 py-1 text-[10px] font-medium border border-brand-gray text-brand-black rounded hover:bg-brand-gray/20 transition-colors"
+                >
+                  Сегодня
+                </button>
+              </div>,
+              document.body
+            )}
+
+            <div className="overflow-auto border border-brand-gray rounded-md">
+              <table className="min-w-[1400px] w-full text-xs">
+                <thead className="bg-surface-muted">
+                  <tr className="text-[10px] text-brand-black/60">
+                    <th className="px-2 py-2 text-left">Цвет</th>
+                    <th className="px-2 py-2 text-left">Активен</th>
+                    <th className="px-2 py-2 text-left">Имя</th>
+                    <th className="px-2 py-2 text-left">Фамилия</th>
+                    <th className="px-2 py-2 text-left">Роль</th>
+                    <th className="px-2 py-2 text-left">Недельная загрузка</th>
+                    <th className="px-2 py-2 text-left">Ставка</th>
+                    <th className="px-2 py-2 text-right">Часы всего</th>
+                    <th className="px-2 py-2 text-right">Начислено всего</th>
+                    <th className="px-2 py-2 text-right">Часы интервал</th>
+                    <th className="px-2 py-2 text-right">Начислено интервал</th>
+                    <th className="px-2 py-2 text-right">Выплачено интервал</th>
+                    <th className="px-2 py-2 text-right">Разница</th>
+                    <th className="px-2 py-2 text-left">Выплата (ввод)</th>
+                    <th className="px-2 py-2 text-left">Действия</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resources.map(resource => {
+                    const calendar = getResourceCalendar(resource.id);
+                    const isExpanded = expandedResourceId === resource.id;
+                    const metrics = resourceActualMetrics.get(resource.id) || {
+                      totalHours: 0,
+                      totalCost: 0,
+                      intervalHours: 0,
+                      intervalCost: 0,
+                      intervalPaid: 0,
+                      intervalDelta: 0,
+                    };
+                    const currentRate = getResourceRateForDate(resource.id, new Date());
+                    const rateDraft = rateDrafts[resource.id];
+                    const paymentDraft = paymentDrafts[resource.id];
+                    const deltaLabel =
+                      metrics.intervalDelta > 0
+                        ? "Долг"
+                        : metrics.intervalDelta < 0
+                        ? "Переплата"
+                        : "Баланс";
+                    const deltaClass =
+                      metrics.intervalDelta > 0
+                        ? "text-red-600"
+                        : metrics.intervalDelta < 0
+                        ? "text-green-600"
+                        : "text-brand-black/70";
+                    return (
+                      <React.Fragment key={resource.id}>
+                        <tr className={resource.isActive === false ? "opacity-60" : ""}>
+                          <td className="px-2 py-2">
                             <input
-                              type="date"
-                              value={formatDateInput(exception.startDate)}
-                              onChange={(e) =>
-                                updateCalendarException(resource.id, exception.id, {
-                                  startDate: parseDateInput(e.target.value),
-                                })
-                              }
-                              className="text-xs border border-brand-gray rounded px-1 py-1"
+                              type="color"
+                              value={resource.color}
+                              onChange={(e) => updateResource(resource.id, { color: e.target.value })}
+                              className="w-6 h-6 rounded cursor-pointer border border-brand-gray"
+                              title="Цвет"
                             />
+                          </td>
+                          <td className="px-2 py-2">
                             <input
-                              type="date"
-                              value={formatDateInput(exception.endDate)}
-                              onChange={(e) =>
-                                updateCalendarException(resource.id, exception.id, {
-                                  endDate: parseDateInput(e.target.value),
-                                })
-                              }
-                              className="text-xs border border-brand-gray rounded px-1 py-1"
+                              type="checkbox"
+                              checked={resource.isActive !== false}
+                              onChange={(e) => updateResource(resource.id, { isActive: e.target.checked })}
+                              className="w-3 h-3 cursor-pointer"
+                              title="Активность сотрудника"
                             />
-                            <select
-                              value={exception.type}
-                              onChange={(e) =>
-                                updateCalendarException(resource.id, exception.id, {
-                                  type: e.target.value as CalendarException["type"],
-                                })
-                              }
-                              className="text-xs border border-brand-gray rounded px-1 py-1"
-                            >
-                              <option value="vacation">Отпуск</option>
-                              <option value="sick">Больничный</option>
-                              <option value="dayoff">Отгул</option>
-                            </select>
+                          </td>
+                          <td className="px-2 py-2">
                             <input
                               type="text"
-                              value={exception.description || ""}
-                              onChange={(e) =>
-                                updateCalendarException(resource.id, exception.id, {
-                                  description: e.target.value,
-                                })
-                              }
-                              className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
-                              placeholder="Комментарий"
+                              value={resource.firstName}
+                              onChange={(e) => updateResource(resource.id, { firstName: e.target.value })}
+                              className="w-24 text-xs border border-brand-gray rounded px-2 py-1"
                             />
-                            <button
-                              onClick={() => deleteCalendarException(resource.id, exception.id)}
-                              className="text-[10px] text-red-500 hover:text-red-600"
+                          </td>
+                          <td className="px-2 py-2">
+                            <input
+                              type="text"
+                              value={resource.lastName}
+                              onChange={(e) => updateResource(resource.id, { lastName: e.target.value })}
+                              className="w-28 text-xs border border-brand-gray rounded px-2 py-1"
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <select
+                              value={resource.roleId || ""}
+                              onChange={(e) => updateResource(resource.id, { roleId: e.target.value || null })}
+                              className="text-xs border border-brand-gray rounded px-2 py-1"
                             >
-                              Удалить
-                            </button>
-                          </div>
-                        ))}
-                        {calendar.exceptions.length === 0 && (
-                          <div className="text-[10px] text-brand-black/40 mt-2">
-                            Нет записей
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                              <option value="">Без роли</option>
+                              {roles
+                                .slice()
+                                .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                                .map(role => (
+                                  <option key={role.id} value={role.id}>
+                                    {role.name}
+                                  </option>
+                                ))}
+                            </select>
+                          </td>
+                          <td className="px-2 py-2">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                min="1"
+                                max="168"
+                                value={resource.maxUnits}
+                                onChange={(e) => updateResource(resource.id, { maxUnits: parseInt(e.target.value) || 40 })}
+                                className="w-16 text-xs border border-brand-gray rounded px-1 py-1"
+                                title="Часы в неделю"
+                              />
+                              <span className="text-[10px] text-brand-black/60">ч/нед</span>
+                            </div>
+                          </td>
+                          <td className="px-2 py-2">
+                            <div className="flex flex-col gap-1">
+                              <span className="text-[10px] text-brand-black/60">
+                                Текущая: {formatMoney(currentRate)}/ч
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="50"
+                                  value={rateDraft?.rate || ""}
+                                  onChange={(e) => updateRateDraft(resource.id, { rate: e.target.value })}
+                                  className="w-20 text-xs border border-brand-gray rounded px-1 py-1"
+                                  placeholder="Новая"
+                                />
+                                <input
+                                  type="date"
+                                  value={rateDraft?.date || formatDateInput(new Date())}
+                                  onChange={(e) => updateRateDraft(resource.id, { date: e.target.value })}
+                                  className="text-xs border border-brand-gray rounded px-1 py-1"
+                                />
+                                <button
+                                  onClick={() => applyRateDraft(resource.id)}
+                                  className="px-2 py-1 text-[10px] border border-brand-yellow/60 rounded hover:bg-brand-yellow/10"
+                                >
+                                  Обновить
+                                </button>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-2 py-2 text-right">{formatHoursValue(metrics.totalHours)}</td>
+                          <td className="px-2 py-2 text-right">{formatMoney(metrics.totalCost)}</td>
+                          <td className="px-2 py-2 text-right">{formatHoursValue(metrics.intervalHours)}</td>
+                          <td className="px-2 py-2 text-right">{formatMoney(metrics.intervalCost)}</td>
+                          <td className="px-2 py-2 text-right">{formatMoney(metrics.intervalPaid)}</td>
+                          <td className={`px-2 py-2 text-right ${deltaClass}`}>
+                            {formatMoney(metrics.intervalDelta)}
+                            <span className="ml-1 text-[9px] text-brand-black/50">{deltaLabel}</span>
+                          </td>
+                          <td className="px-2 py-2">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                min="0"
+                                step="50"
+                                value={paymentDraft?.amount || ""}
+                                onChange={(e) => updatePaymentDraft(resource.id, { amount: e.target.value })}
+                                className="w-20 text-xs border border-brand-gray rounded px-1 py-1"
+                                placeholder="Сумма"
+                              />
+                              <input
+                                type="date"
+                                value={paymentDraft?.date || formatDateInput(new Date())}
+                                onChange={(e) => updatePaymentDraft(resource.id, { date: e.target.value })}
+                                className="text-xs border border-brand-gray rounded px-1 py-1"
+                              />
+                              <button
+                                onClick={() => applyPaymentDraft(resource.id)}
+                                className="px-2 py-1 text-[10px] border border-brand-gray rounded hover:bg-brand-gray/20"
+                              >
+                                + Выплата
+                              </button>
+                            </div>
+                          </td>
+                          <td className="px-2 py-2">
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => setExpandedResourceId(isExpanded ? null : resource.id)}
+                                className="text-[10px] text-brand-black/60 hover:text-brand-black"
+                              >
+                                {isExpanded ? "Скрыть" : "Календарь"}
+                              </button>
+                              <button
+                                onClick={() => deleteResource(resource.id)}
+                                className="text-[10px] text-red-500 hover:text-red-600"
+                              >
+                                Удалить
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        {isExpanded && (
+                          <tr>
+                            <td colSpan={15} className="px-2 py-3 border-t border-brand-gray/40">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] text-brand-black/60">Часы/день</span>
+                                <span className="text-[10px] font-semibold text-brand-black">
+                                  {calendar.workingHoursPerDay.toFixed(1)}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap gap-2 mt-2">
+                                {[
+                                  { id: 1, label: "Пн" },
+                                  { id: 2, label: "Вт" },
+                                  { id: 3, label: "Ср" },
+                                  { id: 4, label: "Чт" },
+                                  { id: 5, label: "Пт" },
+                                  { id: 6, label: "Сб" },
+                                  { id: 0, label: "Вс" },
+                                ].map(day => {
+                                  const isChecked = calendar.workingDays.includes(day.id);
+                                  return (
+                                    <label key={day.id} className="flex items-center gap-1 text-[10px] text-brand-black/70">
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={() => {
+                                          const nextDays = isChecked
+                                            ? calendar.workingDays.filter(d => d !== day.id)
+                                            : [...calendar.workingDays, day.id];
+                                          updateResourceCalendar(resource.id, { workingDays: nextDays });
+                                        }}
+                                        className="w-3 h-3 cursor-pointer"
+                                      />
+                                      {day.label}
+                                    </label>
+                                  );
+                                })}
+                              </div>
 
-            {resources.length === 0 && (
-              <div className="text-[10px] text-brand-black/40">
-                Добавьте сотрудников для назначения
-              </div>
-            )}
+                              <div className="mt-3">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[10px] text-brand-black/60">Отсутствия</span>
+                                  <button
+                                    onClick={() => addCalendarException(resource.id)}
+                                    className="text-[10px] text-brand-black/60 hover:text-brand-black"
+                                  >
+                                    + Добавить
+                                  </button>
+                                </div>
+                                {calendar.exceptions.map(exception => (
+                                  <div key={exception.id} className="flex flex-wrap items-center gap-2 mt-2">
+                                    <input
+                                      type="date"
+                                      value={formatDateInput(exception.startDate)}
+                                      onChange={(e) =>
+                                        updateCalendarException(resource.id, exception.id, {
+                                          startDate: parseDateInput(e.target.value),
+                                        })
+                                      }
+                                      className="text-xs border border-brand-gray rounded px-1 py-1"
+                                    />
+                                    <input
+                                      type="date"
+                                      value={formatDateInput(exception.endDate)}
+                                      onChange={(e) =>
+                                        updateCalendarException(resource.id, exception.id, {
+                                          endDate: parseDateInput(e.target.value),
+                                        })
+                                      }
+                                      className="text-xs border border-brand-gray rounded px-1 py-1"
+                                    />
+                                    <select
+                                      value={exception.type}
+                                      onChange={(e) =>
+                                        updateCalendarException(resource.id, exception.id, {
+                                          type: e.target.value as CalendarException["type"],
+                                        })
+                                      }
+                                      className="text-xs border border-brand-gray rounded px-1 py-1"
+                                    >
+                                      <option value="vacation">Отпуск</option>
+                                      <option value="sick">Больничный</option>
+                                      <option value="dayoff">Отгул</option>
+                                    </select>
+                                    <input
+                                      type="text"
+                                      value={exception.description || ""}
+                                      onChange={(e) =>
+                                        updateCalendarException(resource.id, exception.id, {
+                                          description: e.target.value,
+                                        })
+                                      }
+                                      className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
+                                      placeholder="Комментарий"
+                                    />
+                                    <button
+                                      onClick={() => deleteCalendarException(resource.id, exception.id)}
+                                      className="text-[10px] text-red-500 hover:text-red-600"
+                                    >
+                                      Удалить
+                                    </button>
+                                  </div>
+                                ))}
+                                {calendar.exceptions.length === 0 && (
+                                  <div className="text-[10px] text-brand-black/40 mt-2">
+                                    Нет записей
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                  {resources.length === 0 && (
+                    <tr>
+                      <td colSpan={15} className="px-3 py-4 text-center text-brand-black/40">
+                        Добавьте сотрудников для назначения
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}

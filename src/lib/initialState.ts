@@ -3,6 +3,8 @@ import type {
   ProjectSnapshot,
   Resource,
   ResourceCalendar,
+  ResourcePayment,
+  ResourceRateEntry,
   Role,
   Task,
   TaskAssignment,
@@ -677,6 +679,15 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
   // Дата начала проекта (теперь редактируемая)
   const projectStartDate = new Date();
 
+  const resourceRates: ResourceRateEntry[] = resources.map(resource => ({
+    id: `rate-${resource.id}-start`,
+    resourceId: resource.id,
+    effectiveDate: new Date(projectStartDate),
+    hourlyRate: resource.hourlyRate ?? 0,
+  }));
+
+  const resourcePayments: ResourcePayment[] = [];
+
   // Название проекта (редактируемое)
   const projectName = "Business Booster 6.0";
 
@@ -687,6 +698,8 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
     taskTypes,
     workNorms,
     resources,
+    resourceRates,
+    resourcePayments,
     assignments,
     resourceCalendars,
     projectStartDate,

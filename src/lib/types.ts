@@ -55,6 +55,21 @@ export interface Resource {
   isActive: boolean;
 }
 
+export interface ResourceRateEntry {
+  id: string;
+  resourceId: string;
+  effectiveDate: Date;
+  hourlyRate: number;
+}
+
+export interface ResourcePayment {
+  id: string;
+  resourceId: string;
+  date: Date;
+  amount: number;
+  note?: string;
+}
+
 export interface TaskAssignment {
   taskId: string;
   resourceId: string;
@@ -132,6 +147,8 @@ export type ProjectSnapshot = {
   taskTypes: TaskType[];
   workNorms: WorkNorm[];
   resources: Resource[];
+  resourceRates: ResourceRateEntry[];
+  resourcePayments: ResourcePayment[];
   assignments: TaskAssignment[];
   resourceCalendars: ResourceCalendar[];
   projectStartDate: Date;
