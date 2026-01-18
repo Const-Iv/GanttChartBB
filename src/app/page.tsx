@@ -3985,8 +3985,7 @@ export default function Home() {
               minWidth: `${TASK_NAME_WIDTH}px`,
               height: `${ROW_HEIGHT}px`,
               zIndex: dependencyDropdownOpen === task.id || constraintDropdownOpen === task.id || assigneeDropdownOpen === task.id ? 100 : 20,
-              paddingLeft: `${(isEpic ? 4 : 6) + task.level * 20}px`,
-              paddingRight: '28px', // Space for delete button
+              paddingLeft: "6px",
               borderLeft: isEpic ? `4px solid ${groupColor}` : 'none',
             }}
           >
@@ -4109,11 +4108,16 @@ export default function Home() {
                   {task.name}
                 </button>
               )}
-              {isEpic && epicResources.length > 0 && (
-                <div className="ml-auto flex items-center gap-1">
-                  {renderResourceBadges(epicResources)}
-                </div>
-              )}
+              <div className="ml-auto flex items-center gap-1">
+                {isEpic && epicResources.length > 0 && renderResourceBadges(epicResources)}
+                <button
+                  onClick={() => setTaskToDelete(task)}
+                  className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 hover:bg-red-100 rounded"
+                  title="Удалить задачу"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                </button>
+              </div>
             </div>
 
             {!task.isParent && (
@@ -4950,14 +4954,6 @@ export default function Home() {
             </div>
             )}
             
-            {/* Delete button - appears on hover */}
-            <button
-              onClick={() => setTaskToDelete(task)}
-              className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 hover:bg-red-100 rounded"
-              title="Удалить задачу"
-            >
-              <Trash2 className="w-3.5 h-3.5 text-red-500" />
-            </button>
           </div>
 
           {/* Timeline Part - Grid + Task Bar */}
