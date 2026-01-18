@@ -43,6 +43,8 @@ const DAY_WIDTH = 100;
 const TOTAL_DAYS = 20;
 const BAR_HEIGHT = 24;
 const HOURS_PER_DAY = 8;
+const CALENDAR_WEEK_DAYS = ["Ср", "Чт", "Пт", "Сб", "Вс", "Пн", "Вт"];
+const CALENDAR_WEEK_START = 3;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const normalizeSingleAssignments = (nextAssignments: TaskAssignment[]) => {
@@ -652,6 +654,11 @@ export default function Home() {
   const [showHeatmap, setShowHeatmap] = useState(false);
   const [analyticsRoleId, setAnalyticsRoleId] = useState<string | null>(null);
   const [analyticsResourceId, setAnalyticsResourceId] = useState<string | null>(null);
+  const [analyticsIntervalStart, setAnalyticsIntervalStart] = useState<Date | null>(null);
+  const [analyticsIntervalEnd, setAnalyticsIntervalEnd] = useState<Date | null>(null);
+  const [analyticsDatePickerOpen, setAnalyticsDatePickerOpen] = useState<"start" | "end" | null>(null);
+  const [analyticsDatePickerAnchor, setAnalyticsDatePickerAnchor] = useState<HTMLElement | null>(null);
+  const analyticsDatePickerRef = useRef<HTMLDivElement>(null);
 
   const mainTabs = [
     { id: "gantt", label: "Gantt" },
@@ -941,6 +948,40 @@ export default function Home() {
     return savedStates.filter(item => item.createdAt.startsWith(savedStateDateFilter));
   }, [savedStateDateFilter, savedStates]);
 
+  const renderAnalyticsIntervalControls = () => (
+    <div className="flex flex-wrap items-center gap-2 text-[10px] text-brand-black/60">
+      <span>Период</span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onMouseDown={stopMouseDown}
+          onClick={(e) => openAnalyticsDatePicker("start", e)}
+          className="flex items-center gap-2 px-2 py-1 border border-brand-gray rounded-md text-[10px] text-brand-black hover:border-brand-yellow/70"
+        >
+          <Calendar className="w-3 h-3 text-brand-black/60" />
+          <span>С {analyticsIntervalStart ? formatShortDateWithYear(analyticsIntervalStart) : "—"}</span>
+        </button>
+        <span className="text-[10px] text-brand-black/40">—</span>
+        <button
+          type="button"
+          onMouseDown={stopMouseDown}
+          onClick={(e) => openAnalyticsDatePicker("end", e)}
+          className="flex items-center gap-2 px-2 py-1 border border-brand-gray rounded-md text-[10px] text-brand-black hover:border-brand-yellow/70"
+        >
+          <Calendar className="w-3 h-3 text-brand-black/60" />
+          <span>По {analyticsIntervalEnd ? formatShortDateWithYear(analyticsIntervalEnd) : "—"}</span>
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={resetAnalyticsInterval}
+        className="px-2 py-1 text-[10px] border border-brand-yellow/50 rounded-md text-brand-black hover:bg-brand-yellow/10"
+      >
+        Весь проект
+      </button>
+    </div>
+  );
+
   const getResourceCalendar = (resourceId: string, date: Date = new Date()): ResourceCalendar => {
     const existing = resourceCalendars.find(calendar => calendar.resourceId === resourceId);
     const resource = resources.find(item => item.id === resourceId);
@@ -1019,6 +1060,13 @@ export default function Home() {
     return `${year}-${month}-${day}`;
   };
 
+  const formatShortDateWithYear = (date: Date) => {
+    const day = String(date.getDate()).padStart(2, "0");
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const year = String(date.getFullYear()).slice(-2);
+    return `${day}.${month}.${year}`;
+  };
+
   const formatDateTimeStamp = (date: Date) => {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -1030,6 +1078,12 @@ export default function Home() {
   };
 
   const parseDateInput = (value: string) => {
+    if (value.includes(".")) {
+      const [day, month, rawYear] = value.split(".").map((part) => Number(part));
+      if (!day || !month || !rawYear) return new Date();
+      const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+      return new Date(year, month - 1, day);
+    }
     const [year, month, day] = value.split("-").map(Number);
     if (!year || !month || !day) return new Date();
     return new Date(year, month - 1, day);
@@ -2272,21 +2326,21 @@ export default function Home() {
 
   const updateRateDraft = (resourceId: string, updates: Partial<{ rate: string; date: string }>) => {
     setRateDrafts(prev => {
-      const base = prev[resourceId] || { rate: "", date: formatDateInput(new Date()) };
+      const base = prev[resourceId] || { rate: "", date: formatShortDateWithYear(new Date()) };
       return { ...prev, [resourceId]: { ...base, ...updates } };
     });
   };
 
   const updateLoadDraft = (resourceId: string, updates: Partial<{ load: string; date: string }>) => {
     setLoadDrafts(prev => {
-      const base = prev[resourceId] || { load: "", date: formatDateInput(new Date()) };
+      const base = prev[resourceId] || { load: "", date: formatShortDateWithYear(new Date()) };
       return { ...prev, [resourceId]: { ...base, ...updates } };
     });
   };
 
   const updatePaymentDraft = (resourceId: string, updates: Partial<{ amount: string; date: string }>) => {
     setPaymentDrafts(prev => {
-      const base = prev[resourceId] || { amount: "", date: formatDateInput(new Date()) };
+      const base = prev[resourceId] || { amount: "", date: formatShortDateWithYear(new Date()) };
       return { ...prev, [resourceId]: { ...base, ...updates } };
     });
   };
@@ -3596,7 +3650,7 @@ export default function Home() {
     const firstDay = new Date(year, month, 1);
     const lastDay = new Date(year, month + 1, 0);
     const daysInMonth = lastDay.getDate();
-    const startingDayOfWeek = firstDay.getDay();
+    const startingDayOfWeek = (firstDay.getDay() - CALENDAR_WEEK_START + 7) % 7;
 
     const days: (number | null)[] = [];
     
@@ -3643,6 +3697,38 @@ export default function Home() {
       setTeamIntervalEnd(newDate);
     }
     setTeamDatePickerOpen(null);
+  };
+
+  const openAnalyticsDatePicker = (target: "start" | "end", event: React.MouseEvent) => {
+    event.stopPropagation();
+    setAnalyticsDatePickerAnchor(event.currentTarget as HTMLElement);
+    const currentValue = target === "start" ? analyticsIntervalStart : analyticsIntervalEnd;
+    setCalendarDate(new Date(currentValue || new Date()));
+    setAnalyticsDatePickerOpen(target);
+  };
+
+  const selectAnalyticsIntervalDate = (day: number) => {
+    if (!analyticsDatePickerOpen) return;
+    const newDate = new Date(
+      calendarDate.getFullYear(),
+      calendarDate.getMonth(),
+      day
+    );
+    if (analyticsDatePickerOpen === "start") {
+      setAnalyticsIntervalStart(newDate);
+    } else {
+      setAnalyticsIntervalEnd(newDate);
+    }
+    setCalendarDate(newDate);
+    setAnalyticsDatePickerOpen(null);
+    setAnalyticsDatePickerAnchor(null);
+  };
+
+  const resetAnalyticsInterval = () => {
+    setAnalyticsIntervalStart(null);
+    setAnalyticsIntervalEnd(null);
+    setAnalyticsDatePickerOpen(null);
+    setAnalyticsDatePickerAnchor(null);
   };
 
   const openTaskDatePicker = (task: Task) => {
@@ -3957,6 +4043,52 @@ export default function Home() {
     [reportingPeriods]
   );
 
+  const cycleOrderById = useMemo(() => {
+    const map = new Map<string, number>();
+    reportingPeriods
+      .filter(period => period.kind === "cycle")
+      .forEach(period => map.set(period.id, period.order));
+    return map;
+  }, [reportingPeriods]);
+
+  const getWeekCycleLabelByDate = (date: Date) => {
+    const normalized = normalizeDate(date).getTime();
+    const matchedWeek = reportingWeekPeriods.find((period) => {
+      if (period.kind !== "week") return false;
+      const start = normalizeDate(new Date(period.startDate)).getTime();
+      const end = normalizeDate(new Date(period.endDate)).getTime();
+      return normalized >= start && normalized <= end;
+    });
+    if (!matchedWeek) return "";
+    const cycleOrder = cycleOrderById.get(matchedWeek.parentId ?? "");
+    if (!cycleOrder) return "";
+    const weekIndex = ((matchedWeek.order - 1) % 4) + 1;
+    return `${weekIndex}/${String(cycleOrder).padStart(2, "0")}`;
+  };
+
+  const calendarRows = useMemo(() => {
+    const year = calendarDate.getFullYear();
+    const month = calendarDate.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const offset = (firstDay.getDay() - CALENDAR_WEEK_START + 7) % 7;
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const totalCells = offset + daysInMonth;
+    const rowCount = Math.ceil(totalCells / 7);
+    return Array.from({ length: rowCount }, (_, rowIndex) => {
+      const rowStartDayNumber = rowIndex * 7 - offset + 1;
+      const rowStartDate = new Date(year, month, rowStartDayNumber);
+      const cells = Array.from({ length: 7 }, (_, cellIndex) => {
+        const dayNumber = rowStartDayNumber + cellIndex;
+        if (dayNumber < 1 || dayNumber > daysInMonth) return null;
+        return dayNumber;
+      });
+      return {
+        label: getWeekCycleLabelByDate(rowStartDate),
+        cells,
+      };
+    });
+  }, [calendarDate, reportingWeekPeriods, cycleOrderById]);
+
   const resourceActualEntries = useMemo(() => {
     const map = new Map<string, Array<{ date: Date; hours: number; cost: number }>>();
     resources.forEach(resource => map.set(resource.id, []));
@@ -3972,8 +4104,18 @@ export default function Home() {
     return map;
   }, [resourceActualDailyMap, resources, resourceById, resourceRatesByResource]);
 
+  const isPeriodInAnalyticsRange = (period: ReportingPeriod) => {
+    const start = analyticsIntervalStart ? normalizeDate(analyticsIntervalStart) : null;
+    const end = analyticsIntervalEnd ? normalizeDate(analyticsIntervalEnd) : null;
+    const periodStart = normalizeDate(new Date(period.startDate));
+    const periodEnd = normalizeDate(new Date(period.endDate));
+    if (start && periodEnd < start) return false;
+    if (end && periodStart > end) return false;
+    return true;
+  };
+
   const buildPeriodMetrics = (periods: ReportingPeriod[], resourceIds: string[]) =>
-    periods.map(period => {
+    periods.filter(isPeriodInAnalyticsRange).map(period => {
       let hours = 0;
       let cost = 0;
       resourceIds.forEach(resourceId => {
@@ -3985,11 +4127,16 @@ export default function Home() {
           }
         });
       });
+      const cycleOrder =
+        period.kind === "week" ? cycleOrderById.get(period.parentId ?? "") ?? null : null;
+      const weekIndex = period.kind === "week" ? ((period.order - 1) % 4) + 1 : null;
       return {
         period,
         hours,
         cost,
         averageRate: hours > 0 ? cost / hours : 0,
+        cycleWeekLabel:
+          cycleOrder && weekIndex ? `${weekIndex}/${String(cycleOrder).padStart(2, "0")}` : "",
       };
     });
 
@@ -4934,8 +5081,11 @@ export default function Home() {
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-7 gap-1 mb-2">
-                        {['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'].map((day) => (
+                      <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1 mb-2">
+                        <div className="text-[9px] font-medium text-brand-black/50 text-center py-1">
+                          Н/ЦЦ
+                        </div>
+                        {CALENDAR_WEEK_DAYS.map((day) => (
                           <div
                             key={day}
                             className="text-[10px] font-medium text-brand-black/60 text-center py-1"
@@ -4945,43 +5095,50 @@ export default function Home() {
                         ))}
                       </div>
 
-                      <div className="grid grid-cols-7 gap-1">
-                        {getDaysInMonth(calendarDate).map((day, index) => {
-                          if (day === null) {
-                            return <div key={`empty-${index}`} />;
-                          }
+                      <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
+                        {calendarRows.map((row, rowIndex) => (
+                          <React.Fragment key={`row-${rowIndex}`}>
+                            <div className="text-[9px] text-brand-black/50 text-center py-1">
+                              {row.label || "—"}
+                            </div>
+                            {row.cells.map((day, index) => {
+                              if (day === null) {
+                                return <div key={`empty-${rowIndex}-${index}`} />;
+                              }
 
-                          const isSelected =
-                            Boolean(manualStartDate) &&
-                            day === manualStartDate!.getDate() &&
-                            calendarDate.getMonth() === manualStartDate!.getMonth() &&
-                            calendarDate.getFullYear() === manualStartDate!.getFullYear();
+                              const isSelected =
+                                Boolean(manualStartDate) &&
+                                day === manualStartDate!.getDate() &&
+                                calendarDate.getMonth() === manualStartDate!.getMonth() &&
+                                calendarDate.getFullYear() === manualStartDate!.getFullYear();
 
-                          const today = new Date();
-                          const isToday =
-                            day === today.getDate() &&
-                            calendarDate.getMonth() === today.getMonth() &&
-                            calendarDate.getFullYear() === today.getFullYear();
+                              const today = new Date();
+                              const isToday =
+                                day === today.getDate() &&
+                                calendarDate.getMonth() === today.getMonth() &&
+                                calendarDate.getFullYear() === today.getFullYear();
 
-                          return (
-                            <button
-                              key={day}
-                              onClick={() => selectTaskDate(task.id, day)}
-                              onMouseDown={stopMouseDown}
-                              className={`
-                                py-1 text-[10px] rounded transition-colors
-                                ${isSelected
-                                  ? 'bg-brand-yellow text-brand-black font-semibold'
-                                  : isToday
-                                  ? 'bg-brand-yellow/20 text-brand-black font-medium'
-                                  : 'hover:bg-brand-gray text-brand-black'
-                                }
-                              `}
-                            >
-                              {day}
-                            </button>
-                          );
-                        })}
+                              return (
+                                <button
+                                  key={`day-${rowIndex}-${index}`}
+                                  onClick={() => selectTaskDate(task.id, day)}
+                                  onMouseDown={stopMouseDown}
+                                  className={`
+                                    py-1 text-[10px] rounded transition-colors
+                                    ${isSelected
+                                      ? 'bg-brand-yellow text-brand-black font-semibold'
+                                      : isToday
+                                      ? 'bg-brand-yellow/20 text-brand-black font-medium'
+                                      : 'hover:bg-brand-gray text-brand-black'
+                                    }
+                                  `}
+                                >
+                                  {day}
+                                </button>
+                              );
+                            })}
+                          </React.Fragment>
+                        ))}
                       </div>
 
                       <button
@@ -5361,8 +5518,11 @@ export default function Home() {
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-7 gap-1 mb-2">
-                        {['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'].map((day) => (
+                      <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1 mb-2">
+                        <div className="text-[9px] font-medium text-brand-black/50 text-center py-1">
+                          Н/ЦЦ
+                        </div>
+                        {CALENDAR_WEEK_DAYS.map((day) => (
                           <div
                             key={day}
                             className="text-[10px] font-medium text-brand-black/60 text-center py-1"
@@ -5372,43 +5532,50 @@ export default function Home() {
                         ))}
                       </div>
 
-                      <div className="grid grid-cols-7 gap-1">
-                        {getDaysInMonth(calendarDate).map((day, index) => {
-                          if (day === null) {
-                            return <div key={`empty-${index}`} />;
-                          }
+                      <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
+                        {calendarRows.map((row, rowIndex) => (
+                          <React.Fragment key={`row-parent-${rowIndex}`}>
+                            <div className="text-[9px] text-brand-black/50 text-center py-1">
+                              {row.label || "—"}
+                            </div>
+                            {row.cells.map((day, index) => {
+                              if (day === null) {
+                                return <div key={`empty-parent-${rowIndex}-${index}`} />;
+                              }
 
-                          const isSelected =
-                            Boolean(manualStartDate) &&
-                            day === manualStartDate!.getDate() &&
-                            calendarDate.getMonth() === manualStartDate!.getMonth() &&
-                            calendarDate.getFullYear() === manualStartDate!.getFullYear();
+                              const isSelected =
+                                Boolean(manualStartDate) &&
+                                day === manualStartDate!.getDate() &&
+                                calendarDate.getMonth() === manualStartDate!.getMonth() &&
+                                calendarDate.getFullYear() === manualStartDate!.getFullYear();
 
-                          const today = new Date();
-                          const isToday =
-                            day === today.getDate() &&
-                            calendarDate.getMonth() === today.getMonth() &&
-                            calendarDate.getFullYear() === today.getFullYear();
+                              const today = new Date();
+                              const isToday =
+                                day === today.getDate() &&
+                                calendarDate.getMonth() === today.getMonth() &&
+                                calendarDate.getFullYear() === today.getFullYear();
 
-                          return (
-                            <button
-                              key={day}
-                              onClick={() => selectTaskDate(task.id, day)}
-                              onMouseDown={stopMouseDown}
-                              className={`
-                                py-1 text-[10px] rounded transition-colors
-                                ${isSelected
-                                  ? 'bg-brand-yellow text-brand-black font-semibold'
-                                  : isToday
-                                  ? 'bg-brand-yellow/20 text-brand-black font-medium'
-                                  : 'hover:bg-brand-gray text-brand-black'
-                                }
-                              `}
-                            >
-                              {day}
-                            </button>
-                          );
-                        })}
+                              return (
+                                <button
+                                  key={`day-parent-${rowIndex}-${index}`}
+                                  onClick={() => selectTaskDate(task.id, day)}
+                                  onMouseDown={stopMouseDown}
+                                  className={`
+                                    py-1 text-[10px] rounded transition-colors
+                                    ${isSelected
+                                      ? 'bg-brand-yellow text-brand-black font-semibold'
+                                      : isToday
+                                      ? 'bg-brand-yellow/20 text-brand-black font-medium'
+                                      : 'hover:bg-brand-gray text-brand-black'
+                                    }
+                                  `}
+                                >
+                                  {day}
+                                </button>
+                              );
+                            })}
+                          </React.Fragment>
+                        ))}
                       </div>
 
                       <button
@@ -5703,6 +5870,10 @@ export default function Home() {
 
   const teamDateMenuPosition = teamDatePickerOpen
     ? getPopupPosition(teamDateTriggerRefs.current.get(teamDatePickerOpen) || null, 6)
+    : null;
+
+  const analyticsDateMenuPosition = analyticsDatePickerOpen
+    ? getPopupPosition(analyticsDatePickerAnchor, 6)
     : null;
 
   const moveBlockedTask =
@@ -6106,7 +6277,7 @@ export default function Home() {
                   className="flex items-center gap-2 px-2 py-1 border border-brand-gray rounded-md text-[10px] text-brand-black hover:border-brand-yellow/70"
                 >
                   <Calendar className="w-3 h-3 text-brand-black/60" />
-                  <span>С {teamIntervalStart ? formatLongDate(teamIntervalStart) : "—"}</span>
+                  <span>С {teamIntervalStart ? formatShortDateWithYear(teamIntervalStart) : "—"}</span>
                 </button>
                 <span className="text-[10px] text-brand-black/40">—</span>
                 <button
@@ -6121,7 +6292,7 @@ export default function Home() {
                   className="flex items-center gap-2 px-2 py-1 border border-brand-gray rounded-md text-[10px] text-brand-black hover:border-brand-yellow/70"
                 >
                   <Calendar className="w-3 h-3 text-brand-black/60" />
-                  <span>По {teamIntervalEnd ? formatLongDate(teamIntervalEnd) : "—"}</span>
+                  <span>По {teamIntervalEnd ? formatShortDateWithYear(teamIntervalEnd) : "—"}</span>
                 </button>
               </div>
               <button
@@ -6159,8 +6330,11 @@ export default function Home() {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-7 gap-1 mb-2">
-                  {['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'].map((day) => (
+                <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1 mb-2">
+                  <div className="text-[9px] font-medium text-brand-black/50 text-center py-1">
+                    Н/ЦЦ
+                  </div>
+                  {CALENDAR_WEEK_DAYS.map((day) => (
                     <div
                       key={day}
                       className="text-[10px] font-medium text-brand-black/60 text-center py-1"
@@ -6170,42 +6344,49 @@ export default function Home() {
                   ))}
                 </div>
 
-                <div className="grid grid-cols-7 gap-1">
-                  {getDaysInMonth(calendarDate).map((day, index) => {
-                    if (day === null) {
-                      return <div key={`empty-${index}`} />;
-                    }
-                    const selectedDate =
-                      teamDatePickerOpen === "start" ? teamIntervalStart : teamIntervalEnd;
-                    const isSelected =
-                      Boolean(selectedDate) &&
-                      day === selectedDate!.getDate() &&
-                      calendarDate.getMonth() === selectedDate!.getMonth() &&
-                      calendarDate.getFullYear() === selectedDate!.getFullYear();
-                    const today = new Date();
-                    const isToday =
-                      day === today.getDate() &&
-                      calendarDate.getMonth() === today.getMonth() &&
-                      calendarDate.getFullYear() === today.getFullYear();
-                    return (
-                      <button
-                        key={day}
-                        onClick={() => selectTeamIntervalDate(day)}
-                        onMouseDown={stopMouseDown}
-                        className={`
-                          py-1 text-[10px] rounded transition-colors
-                          ${isSelected
-                            ? 'bg-brand-yellow text-brand-black font-semibold'
-                            : isToday
-                            ? 'bg-brand-yellow/20 text-brand-black font-medium'
-                            : 'hover:bg-brand-gray text-brand-black'
-                          }
-                        `}
-                      >
-                        {day}
-                      </button>
-                    );
-                  })}
+                <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
+                  {calendarRows.map((row, rowIndex) => (
+                    <React.Fragment key={`row-team-${rowIndex}`}>
+                      <div className="text-[9px] text-brand-black/50 text-center py-1">
+                        {row.label || "—"}
+                      </div>
+                      {row.cells.map((day, index) => {
+                        if (day === null) {
+                          return <div key={`empty-team-${rowIndex}-${index}`} />;
+                        }
+                        const selectedDate =
+                          teamDatePickerOpen === "start" ? teamIntervalStart : teamIntervalEnd;
+                        const isSelected =
+                          Boolean(selectedDate) &&
+                          day === selectedDate!.getDate() &&
+                          calendarDate.getMonth() === selectedDate!.getMonth() &&
+                          calendarDate.getFullYear() === selectedDate!.getFullYear();
+                        const today = new Date();
+                        const isToday =
+                          day === today.getDate() &&
+                          calendarDate.getMonth() === today.getMonth() &&
+                          calendarDate.getFullYear() === today.getFullYear();
+                        return (
+                          <button
+                            key={`day-team-${rowIndex}-${index}`}
+                            onClick={() => selectTeamIntervalDate(day)}
+                            onMouseDown={stopMouseDown}
+                            className={`
+                              py-1 text-[10px] rounded transition-colors
+                              ${isSelected
+                                ? 'bg-brand-yellow text-brand-black font-semibold'
+                                : isToday
+                                ? 'bg-brand-yellow/20 text-brand-black font-medium'
+                                : 'hover:bg-brand-gray text-brand-black'
+                              }
+                            `}
+                          >
+                            {day}
+                          </button>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
                 </div>
 
                 {teamDatePickerOpen === "start" && (
@@ -6244,24 +6425,24 @@ export default function Home() {
             )}
 
             <div className="overflow-auto border border-brand-gray rounded-md">
-              <table className="min-w-[1400px] w-full text-xs">
+              <table className="min-w-[1400px] w-full text-xs leading-tight">
                 <thead className="bg-surface-muted">
                   <tr className="text-[10px] text-brand-black/60">
-                    <th className="px-2 py-2 text-left">Цвет</th>
-                    <th className="px-2 py-2 text-left">Активен</th>
-                    <th className="px-2 py-2 text-left">Имя</th>
-                    <th className="px-2 py-2 text-left">Фамилия</th>
-                    <th className="px-2 py-2 text-left">Роль</th>
-                    <th className="px-2 py-2 text-left">Недельная загрузка</th>
-                    <th className="px-2 py-2 text-left">Ставка</th>
-                    <th className="px-2 py-2 text-right">Часы всего</th>
-                    <th className="px-2 py-2 text-right">Начислено всего</th>
-                    <th className="px-2 py-2 text-right">Часы интервал</th>
-                    <th className="px-2 py-2 text-right">Начислено интервал</th>
-                    <th className="px-2 py-2 text-right">Выплачено интервал</th>
-                    <th className="px-2 py-2 text-right">Разница</th>
-                    <th className="px-2 py-2 text-left">Выплата (ввод)</th>
-                    <th className="px-2 py-2 text-left">Действия</th>
+                    <th className="px-2 py-1.5 text-left">Цвет</th>
+                    <th className="px-2 py-1.5 text-left">Активен</th>
+                    <th className="px-2 py-1.5 text-left">Имя</th>
+                    <th className="px-2 py-1.5 text-left">Фамилия</th>
+                    <th className="px-2 py-1.5 text-left">Роль</th>
+                    <th className="px-2 py-1.5 text-left">Недельная загрузка</th>
+                    <th className="px-2 py-1.5 text-left">Ставка</th>
+                    <th className="px-2 py-1.5 text-right">Часы всего</th>
+                    <th className="px-2 py-1.5 text-right">Начислено всего</th>
+                    <th className="px-2 py-1.5 text-right">Часы интервал</th>
+                    <th className="px-2 py-1.5 text-right">Начислено интервал</th>
+                    <th className="px-2 py-1.5 text-right">Выплачено интервал</th>
+                    <th className="px-2 py-1.5 text-right">Разница</th>
+                    <th className="px-2 py-1.5 text-left">Выплата (ввод)</th>
+                    <th className="px-2 py-1.5 text-left">Действия</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -6298,7 +6479,7 @@ export default function Home() {
                     return (
                       <React.Fragment key={resource.id}>
                         <tr className={resource.isActive === false ? "opacity-60" : ""}>
-                          <td className="px-2 py-2">
+                          <td className="px-2 py-1">
                             <input
                               type="color"
                               value={resource.color}
@@ -6307,7 +6488,7 @@ export default function Home() {
                               title="Цвет"
                             />
                           </td>
-                          <td className="px-2 py-2">
+                          <td className="px-2 py-1">
                             <input
                               type="checkbox"
                               checked={resource.isActive !== false}
@@ -6316,7 +6497,7 @@ export default function Home() {
                               title="Активность сотрудника"
                             />
                           </td>
-                          <td className="px-2 py-2">
+                          <td className="px-2 py-1">
                             <input
                               type="text"
                               value={resource.firstName}
@@ -6324,7 +6505,7 @@ export default function Home() {
                               className="w-24 text-xs border border-brand-gray rounded px-2 py-1"
                             />
                           </td>
-                          <td className="px-2 py-2">
+                          <td className="px-2 py-1">
                             <input
                               type="text"
                               value={resource.lastName}
@@ -6332,7 +6513,7 @@ export default function Home() {
                               className="w-28 text-xs border border-brand-gray rounded px-2 py-1"
                             />
                           </td>
-                          <td className="px-2 py-2">
+                          <td className="px-2 py-1">
                             <select
                               value={resource.roleId || ""}
                               onChange={(e) => updateResource(resource.id, { roleId: e.target.value || null })}
@@ -6349,8 +6530,8 @@ export default function Home() {
                                 ))}
                             </select>
                           </td>
-                          <td className="px-2 py-2">
-                            <div className="flex flex-col gap-1">
+                          <td className="px-2 py-1">
+                            <div className="flex flex-col gap-0.5">
                               <span className="text-[10px] text-brand-black/60">
                                 Текущая: {formatLoadValue(currentLoad)} ч/нед
                               </span>
@@ -6360,26 +6541,28 @@ export default function Home() {
                                   inputMode="decimal"
                                   value={loadDraft?.load || ""}
                                   onChange={(e) => updateLoadDraft(resource.id, { load: e.target.value })}
-                                  className="w-20 text-xs border border-brand-gray rounded px-1 py-1"
+                                  className="w-20 text-xs border border-brand-gray rounded px-1 py-0.5"
                                   placeholder="Новая"
                                 />
                                 <input
-                                  type="date"
-                                  value={loadDraft?.date || formatDateInput(new Date())}
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={loadDraft?.date || formatShortDateWithYear(new Date())}
                                   onChange={(e) => updateLoadDraft(resource.id, { date: e.target.value })}
-                                  className="text-xs border border-brand-gray rounded px-1 py-1"
+                                  className="w-[88px] text-xs border border-brand-gray rounded px-1 py-0.5"
+                                  placeholder="дд.мм.гг"
                                 />
                                 <button
                                   onClick={() => applyLoadDraft(resource.id)}
-                                  className="px-2 py-1 text-[10px] border border-brand-yellow/60 rounded hover:bg-brand-yellow/10"
+                                  className="px-2 py-0.5 text-[10px] border border-brand-yellow/60 rounded hover:bg-brand-yellow/10"
                                 >
                                   Обновить
                                 </button>
                               </div>
                             </div>
                           </td>
-                          <td className="px-2 py-2">
-                            <div className="flex flex-col gap-1">
+                          <td className="px-2 py-1">
+                            <div className="flex flex-col gap-0.5">
                               <span className="text-[10px] text-brand-black/60">
                                 Текущая: {formatMoney(currentRate)}/ч
                               </span>
@@ -6390,34 +6573,36 @@ export default function Home() {
                                   step="50"
                                   value={rateDraft?.rate || ""}
                                   onChange={(e) => updateRateDraft(resource.id, { rate: e.target.value })}
-                                  className="w-20 text-xs border border-brand-gray rounded px-1 py-1"
+                                  className="w-20 text-xs border border-brand-gray rounded px-1 py-0.5"
                                   placeholder="Новая"
                                 />
                                 <input
-                                  type="date"
-                                  value={rateDraft?.date || formatDateInput(new Date())}
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={rateDraft?.date || formatShortDateWithYear(new Date())}
                                   onChange={(e) => updateRateDraft(resource.id, { date: e.target.value })}
-                                  className="text-xs border border-brand-gray rounded px-1 py-1"
+                                  className="w-[88px] text-xs border border-brand-gray rounded px-1 py-0.5"
+                                  placeholder="дд.мм.гг"
                                 />
                                 <button
                                   onClick={() => applyRateDraft(resource.id)}
-                                  className="px-2 py-1 text-[10px] border border-brand-yellow/60 rounded hover:bg-brand-yellow/10"
+                                  className="px-2 py-0.5 text-[10px] border border-brand-yellow/60 rounded hover:bg-brand-yellow/10"
                                 >
                                   Обновить
                                 </button>
                               </div>
                             </div>
                           </td>
-                          <td className="px-2 py-2 text-right">{formatHoursValue(metrics.totalHours)}</td>
-                          <td className="px-2 py-2 text-right">{formatMoney(metrics.totalCost)}</td>
-                          <td className="px-2 py-2 text-right">{formatHoursValue(metrics.intervalHours)}</td>
-                          <td className="px-2 py-2 text-right">{formatMoney(metrics.intervalCost)}</td>
-                          <td className="px-2 py-2 text-right">{formatMoney(metrics.intervalPaid)}</td>
-                          <td className={`px-2 py-2 text-right ${deltaClass}`}>
+                          <td className="px-2 py-1 text-right">{formatHoursValue(metrics.totalHours)}</td>
+                          <td className="px-2 py-1 text-right">{formatMoney(metrics.totalCost)}</td>
+                          <td className="px-2 py-1 text-right">{formatHoursValue(metrics.intervalHours)}</td>
+                          <td className="px-2 py-1 text-right">{formatMoney(metrics.intervalCost)}</td>
+                          <td className="px-2 py-1 text-right">{formatMoney(metrics.intervalPaid)}</td>
+                          <td className={`px-2 py-1 text-right ${deltaClass}`}>
                             {formatMoney(metrics.intervalDelta)}
                             <span className="ml-1 text-[9px] text-brand-black/50">{deltaLabel}</span>
                           </td>
-                          <td className="px-2 py-2">
+                          <td className="px-2 py-1">
                             <div className="flex items-center gap-1">
                               <input
                                 type="number"
@@ -6425,24 +6610,26 @@ export default function Home() {
                                 step="50"
                                 value={paymentDraft?.amount || ""}
                                 onChange={(e) => updatePaymentDraft(resource.id, { amount: e.target.value })}
-                                className="w-20 text-xs border border-brand-gray rounded px-1 py-1"
+                                className="w-20 text-xs border border-brand-gray rounded px-1 py-0.5"
                                 placeholder="Сумма"
                               />
                               <input
-                                type="date"
-                                value={paymentDraft?.date || formatDateInput(new Date())}
+                                type="text"
+                                inputMode="numeric"
+                                value={paymentDraft?.date || formatShortDateWithYear(new Date())}
                                 onChange={(e) => updatePaymentDraft(resource.id, { date: e.target.value })}
-                                className="text-xs border border-brand-gray rounded px-1 py-1"
+                                className="w-[88px] text-xs border border-brand-gray rounded px-1 py-0.5"
+                                placeholder="дд.мм.гг"
                               />
                               <button
                                 onClick={() => applyPaymentDraft(resource.id)}
-                                className="px-2 py-1 text-[10px] border border-brand-gray rounded hover:bg-brand-gray/20"
+                                className="px-2 py-0.5 text-[10px] border border-brand-gray rounded hover:bg-brand-gray/20"
                               >
                                 + Выплата
                               </button>
                             </div>
                           </td>
-                          <td className="px-2 py-2">
+                          <td className="px-2 py-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <button
                                 onClick={() => setExpandedResourceId(isExpanded ? null : resource.id)}
@@ -7069,9 +7256,99 @@ export default function Home() {
               </span>
             </div>
 
+            {analyticsDatePickerOpen && analyticsDateMenuPosition && createPortal(
+              <div
+                ref={analyticsDatePickerRef}
+                onMouseDown={stopMouseDown}
+                className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
+                style={{ top: analyticsDateMenuPosition.top, left: analyticsDateMenuPosition.left }}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <button
+                    onClick={prevMonth}
+                    onMouseDown={stopMouseDown}
+                    className="p-1 hover:bg-brand-gray rounded transition-colors"
+                  >
+                    <ChevronLeft className="w-4 h-4 text-brand-black" />
+                  </button>
+                  <span className="text-xs font-semibold text-brand-black">
+                    {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
+                  </span>
+                  <button
+                    onClick={nextMonth}
+                    onMouseDown={stopMouseDown}
+                    className="p-1 hover:bg-brand-gray rounded transition-colors"
+                  >
+                    <ChevronRight className="w-4 h-4 text-brand-black" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1 mb-2">
+                  <div className="text-[9px] font-medium text-brand-black/50 text-center py-1">
+                    Н/ЦЦ
+                  </div>
+                  {CALENDAR_WEEK_DAYS.map((day) => (
+                    <div
+                      key={day}
+                      className="text-[10px] font-medium text-brand-black/60 text-center py-1"
+                    >
+                      {day}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
+                  {calendarRows.map((row, rowIndex) => (
+                    <React.Fragment key={`row-analytics-${rowIndex}`}>
+                      <div className="text-[9px] text-brand-black/50 text-center py-1">
+                        {row.label || "—"}
+                      </div>
+                      {row.cells.map((day, index) => {
+                        if (day === null) {
+                          return <div key={`empty-analytics-${rowIndex}-${index}`} />;
+                        }
+                        const selectedDate =
+                          analyticsDatePickerOpen === "start" ? analyticsIntervalStart : analyticsIntervalEnd;
+                        const isSelected =
+                          Boolean(selectedDate) &&
+                          day === selectedDate!.getDate() &&
+                          calendarDate.getMonth() === selectedDate!.getMonth() &&
+                          calendarDate.getFullYear() === selectedDate!.getFullYear();
+                        const today = new Date();
+                        const isToday =
+                          day === today.getDate() &&
+                          calendarDate.getMonth() === today.getMonth() &&
+                          calendarDate.getFullYear() === today.getFullYear();
+                        return (
+                          <button
+                            key={`day-analytics-${rowIndex}-${index}`}
+                            onClick={() => selectAnalyticsIntervalDate(day)}
+                            onMouseDown={stopMouseDown}
+                            className={`
+                              py-1 text-[10px] rounded transition-colors
+                              ${isSelected
+                                ? 'bg-brand-yellow text-brand-black font-semibold'
+                                : isToday
+                                ? 'bg-brand-yellow/20 text-brand-black font-medium'
+                                : 'hover:bg-brand-gray text-brand-black'
+                              }
+                            `}
+                          >
+                            {day}
+                          </button>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>,
+              document.body
+            )}
+
             <div className="border border-brand-gray rounded-md overflow-hidden">
-              <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                Свод по отчетным циклам
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                <span>Свод по отчетным циклам</span>
+                {renderAnalyticsIntervalControls()}
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
@@ -7089,7 +7366,7 @@ export default function Home() {
                       <tr key={item.period.id} className="border-b border-brand-gray/60">
                         <td className="px-3 py-2 text-brand-black">{item.period.label}</td>
                         <td className="px-3 py-2 text-brand-black/70">
-                          {formatLongDate(new Date(item.period.endDate))}
+                          {formatShortDateWithYear(new Date(item.period.endDate))}
                         </td>
                         <td className="px-3 py-2 text-right text-brand-black/70">
                           {formatHoursValue(item.hours)}
@@ -7115,13 +7392,15 @@ export default function Home() {
             </div>
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
-              <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                Свод по отчетным неделям
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                <span>Свод по отчетным неделям</span>
+                {renderAnalyticsIntervalControls()}
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead className="text-[10px] text-brand-black/60 bg-white">
                     <tr className="border-b border-brand-gray">
+                      <th className="px-3 py-2 text-left">Н/ЦЦ</th>
                       <th className="px-3 py-2 text-left">Неделя</th>
                       <th className="px-3 py-2 text-left">Дата конца</th>
                       <th className="px-3 py-2 text-right">Часы</th>
@@ -7132,9 +7411,12 @@ export default function Home() {
                   <tbody>
                     {analyticsWeekTotals.map(item => (
                       <tr key={item.period.id} className="border-b border-brand-gray/60">
+                        <td className="px-3 py-2 text-brand-black/70">
+                          {item.cycleWeekLabel || "—"}
+                        </td>
                         <td className="px-3 py-2 text-brand-black">{item.period.label}</td>
                         <td className="px-3 py-2 text-brand-black/70">
-                          {formatLongDate(new Date(item.period.endDate))}
+                          {formatShortDateWithYear(new Date(item.period.endDate))}
                         </td>
                         <td className="px-3 py-2 text-right text-brand-black/70">
                           {formatHoursValue(item.hours)}
@@ -7149,7 +7431,7 @@ export default function Home() {
                     ))}
                     {analyticsWeekTotals.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
+                        <td colSpan={6} className="px-3 py-4 text-center text-brand-black/40">
                           Нет данных для отчетных недель
                         </td>
                       </tr>
@@ -7160,8 +7442,9 @@ export default function Home() {
             </div>
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Разрез по ролям</span>
+                {renderAnalyticsIntervalControls()}
                 <select
                   value={analyticsRoleId ?? ""}
                   onChange={(e) => setAnalyticsRoleId(e.target.value || null)}
@@ -7220,6 +7503,7 @@ export default function Home() {
                   <table className="w-full text-xs">
                     <thead className="text-[10px] text-brand-black/60 bg-white">
                       <tr className="border-b border-brand-gray">
+                        <th className="px-2 py-1 text-left">Н/ЦЦ</th>
                         <th className="px-2 py-1 text-left">Неделя</th>
                         <th className="px-2 py-1 text-right">Часы</th>
                         <th className="px-2 py-1 text-right">Сумма</th>
@@ -7229,6 +7513,9 @@ export default function Home() {
                     <tbody>
                       {analyticsRoleWeekTotals.map(item => (
                         <tr key={item.period.id} className="border-b border-brand-gray/60">
+                          <td className="px-2 py-1 text-brand-black/70">
+                            {item.cycleWeekLabel || "—"}
+                          </td>
                           <td className="px-2 py-1 text-brand-black">{item.period.label}</td>
                           <td className="px-2 py-1 text-right text-brand-black/70">
                             {formatHoursValue(item.hours)}
@@ -7243,7 +7530,7 @@ export default function Home() {
                       ))}
                       {analyticsRoleWeekTotals.length === 0 && (
                         <tr>
-                          <td colSpan={4} className="px-2 py-3 text-center text-brand-black/40">
+                          <td colSpan={5} className="px-2 py-3 text-center text-brand-black/40">
                             Нет данных по роли
                           </td>
                         </tr>
@@ -7255,8 +7542,9 @@ export default function Home() {
             </div>
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Разрез по сотрудникам</span>
+                {renderAnalyticsIntervalControls()}
                 <select
                   value={analyticsResourceId ?? ""}
                   onChange={(e) => setAnalyticsResourceId(e.target.value || null)}
@@ -7315,6 +7603,7 @@ export default function Home() {
                   <table className="w-full text-xs">
                     <thead className="text-[10px] text-brand-black/60 bg-white">
                       <tr className="border-b border-brand-gray">
+                        <th className="px-2 py-1 text-left">Н/ЦЦ</th>
                         <th className="px-2 py-1 text-left">Неделя</th>
                         <th className="px-2 py-1 text-right">Часы</th>
                         <th className="px-2 py-1 text-right">Сумма</th>
@@ -7324,6 +7613,9 @@ export default function Home() {
                     <tbody>
                       {analyticsResourceWeekTotals.map(item => (
                         <tr key={item.period.id} className="border-b border-brand-gray/60">
+                          <td className="px-2 py-1 text-brand-black/70">
+                            {item.cycleWeekLabel || "—"}
+                          </td>
                           <td className="px-2 py-1 text-brand-black">{item.period.label}</td>
                           <td className="px-2 py-1 text-right text-brand-black/70">
                             {formatHoursValue(item.hours)}
@@ -7338,7 +7630,7 @@ export default function Home() {
                       ))}
                       {analyticsResourceWeekTotals.length === 0 && (
                         <tr>
-                          <td colSpan={4} className="px-2 py-3 text-center text-brand-black/40">
+                          <td colSpan={5} className="px-2 py-3 text-center text-brand-black/40">
                             Нет данных по сотруднику
                           </td>
                         </tr>
@@ -7368,6 +7660,7 @@ export default function Home() {
             <input
               value={saveNameDraft}
               onChange={(e) => setSaveNameDraft(e.target.value)}
+              autoFocus
               className="mt-2 w-full rounded border border-brand-gray px-3 py-2 text-xs"
               placeholder="Например: Итоги спринта"
             />
@@ -7468,6 +7761,7 @@ export default function Home() {
             <input
               value={newProjectNameDraft}
               onChange={(e) => setNewProjectNameDraft(e.target.value)}
+              autoFocus
               className="mt-2 w-full rounded border border-brand-gray px-3 py-2 text-xs"
               placeholder="Введите название"
             />
@@ -7491,7 +7785,7 @@ export default function Home() {
       )}
 
       {/* Top Application Header */}
-      <header className="order-10 flex h-20 items-center justify-between border-b border-brand-gray bg-white px-6 shadow-sm">
+      <header className="order-10 relative z-30 flex h-20 items-center justify-between border-b border-brand-gray bg-white px-6 shadow-sm">
         <div className="flex items-center gap-8">
           {/* Company Logo - Larger */}
           <Image
@@ -7537,18 +7831,24 @@ export default function Home() {
 
             <div className="flex items-center gap-2">
               <button
+                type="button"
+                onMouseDown={stopMouseDown}
                 onClick={openSaveDialog}
                 className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
               >
                 Save
               </button>
               <button
+                type="button"
+                onMouseDown={stopMouseDown}
                 onClick={openLoadDialog}
                 className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
               >
                 Load
               </button>
               <button
+                type="button"
+                onMouseDown={stopMouseDown}
                 onClick={openNewDialog}
                 className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
               >
@@ -7606,8 +7906,11 @@ export default function Home() {
                   </div>
 
                   {/* Days of Week */}
-                  <div className="grid grid-cols-7 gap-1 mb-2">
-                    {['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'].map((day) => (
+                  <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1 mb-2">
+                    <div className="text-[9px] font-medium text-brand-black/50 text-center py-1">
+                      Н/ЦЦ
+                    </div>
+                    {CALENDAR_WEEK_DAYS.map((day) => (
                       <div
                         key={day}
                         className="text-[10px] font-medium text-brand-black/60 text-center py-1"
@@ -7618,41 +7921,48 @@ export default function Home() {
                   </div>
 
                   {/* Calendar Days */}
-                  <div className="grid grid-cols-7 gap-1">
-                    {getDaysInMonth(calendarDate).map((day, index) => {
-                      if (day === null) {
-                        return <div key={`empty-${index}`} />;
-                      }
+                  <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
+                    {calendarRows.map((row, rowIndex) => (
+                      <React.Fragment key={`row-project-${rowIndex}`}>
+                        <div className="text-[9px] text-brand-black/50 text-center py-1">
+                          {row.label || "—"}
+                        </div>
+                        {row.cells.map((day, index) => {
+                          if (day === null) {
+                            return <div key={`empty-project-${rowIndex}-${index}`} />;
+                          }
 
-                      const isSelected =
-                        day === projectStartDate.getDate() &&
-                        calendarDate.getMonth() === projectStartDate.getMonth() &&
-                        calendarDate.getFullYear() === projectStartDate.getFullYear();
+                          const isSelected =
+                            day === projectStartDate.getDate() &&
+                            calendarDate.getMonth() === projectStartDate.getMonth() &&
+                            calendarDate.getFullYear() === projectStartDate.getFullYear();
 
-                      const isToday =
-                        day === new Date().getDate() &&
-                        calendarDate.getMonth() === new Date().getMonth() &&
-                        calendarDate.getFullYear() === new Date().getFullYear();
+                          const isToday =
+                            day === new Date().getDate() &&
+                            calendarDate.getMonth() === new Date().getMonth() &&
+                            calendarDate.getFullYear() === new Date().getFullYear();
 
-                      return (
-                        <button
-                          key={day}
-                          onClick={() => selectDate(day)}
-                          onMouseDown={stopMouseDown}
-                          className={`
-                            py-1 text-[10px] rounded transition-colors
-                            ${isSelected
-                              ? 'bg-brand-yellow text-brand-black font-semibold'
-                              : isToday
-                              ? 'bg-brand-yellow/20 text-brand-black font-medium'
-                              : 'hover:bg-brand-gray text-brand-black'
-                            }
-                          `}
-                        >
-                          {day}
-                        </button>
-                      );
-                    })}
+                          return (
+                            <button
+                              key={`day-project-${rowIndex}-${index}`}
+                              onClick={() => selectDate(day)}
+                              onMouseDown={stopMouseDown}
+                              className={`
+                                py-1 text-[10px] rounded transition-colors
+                                ${isSelected
+                                  ? 'bg-brand-yellow text-brand-black font-semibold'
+                                  : isToday
+                                  ? 'bg-brand-yellow/20 text-brand-black font-medium'
+                                  : 'hover:bg-brand-gray text-brand-black'
+                                }
+                              `}
+                            >
+                              {day}
+                            </button>
+                          );
+                        })}
+                      </React.Fragment>
+                    ))}
                   </div>
 
                   {/* Today Button */}
