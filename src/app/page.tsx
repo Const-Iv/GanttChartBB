@@ -4287,7 +4287,7 @@ export default function Home() {
                 data-gantt-cell="true"
                 className={`border-r border-brand-gray ${
                   day.isDeadline
-                    ? 'bg-purple-100/60'
+                    ? 'bg-red-100/60'
                     : day.isToday
                     ? 'bg-blue-100/70'
                     : day.isWeekend
@@ -5254,12 +5254,12 @@ export default function Home() {
             </div>
 
             {/* Project Deadline - Auto-calculated */}
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-yellow/40 rounded-md">
-              <Calendar className="w-4 h-4 text-brand-black/60" />
-              <span className="text-xs font-medium text-brand-black/60">
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md">
+              <Calendar className="w-4 h-4 text-red-600" />
+              <span className="text-xs font-medium text-red-600">
                 Дедлайн:
               </span>
-              <span className="text-sm font-semibold text-brand-black">
+              <span className="text-sm font-semibold text-red-700">
                 {projectDeadline.getFullYear().toString().slice(-2)}.
                 {String(projectDeadline.getMonth() + 1).padStart(2, '0')}.
                 {String(projectDeadline.getDate()).padStart(2, '0')}
@@ -5336,15 +5336,6 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Add Group Button */}
-          <button
-            onClick={addGroup}
-            className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Добавить группу</span>
-          </button>
-          
           <div className="text-xs text-brand-black/60">
             CPM Auto-Scheduling • {tasks.length} задач
           </div>
@@ -5361,7 +5352,7 @@ export default function Home() {
           >
             {/* Task Names Header */}
             <div
-              className="flex items-center px-4 border-r border-brand-gray bg-white sticky left-0"
+              className="flex items-center gap-3 px-4 border-r border-brand-gray bg-white sticky left-0"
               style={{ 
                 width: `${TASK_NAME_WIDTH}px`, 
                 minWidth: `${TASK_NAME_WIDTH}px`,
@@ -5371,6 +5362,13 @@ export default function Home() {
               <h2 className="text-sm font-semibold text-brand-black">
                 Задачи
               </h2>
+              <button
+                onClick={addGroup}
+                className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Добавить группу</span>
+              </button>
             </div>
 
             {/* Timeline Days Header */}
@@ -5386,7 +5384,7 @@ export default function Home() {
                   key={day.index}
                   className={`flex flex-col items-center justify-center border-r border-brand-gray text-xs font-semibold text-brand-black py-2 ${
                     day.isDeadline
-                      ? 'bg-purple-100/80'
+                      ? 'bg-red-100/80'
                       : day.isToday
                       ? 'bg-blue-100/80'
                       : day.isWeekend
@@ -5523,7 +5521,7 @@ export default function Home() {
                             key={`${group.id}-header-${day.index}`}
                             className={`border-r border-brand-gray ${
                               day.isDeadline
-                                ? 'bg-purple-100/60'
+                                ? 'bg-red-100/60'
                                 : day.isToday
                                 ? 'bg-blue-100/70'
                                 : day.isWeekend
@@ -5633,7 +5631,7 @@ export default function Home() {
                             : loadData.percent >= 50
                             ? "bg-accent-soft"
                             : "bg-success-soft";
-                          const finalCellClass = day.isDeadline ? "bg-purple-100/70" : cellClass;
+                          const finalCellClass = day.isDeadline ? "bg-red-100/70" : cellClass;
                           const hoursLabel = available ? formatHoursLabel(loadData.totalHours) : "—";
                           return (
                             <div
