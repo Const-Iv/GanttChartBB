@@ -40,9 +40,9 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
 
   // Справочники ролей, типов задач и нормативов
   const roles: Role[] = [
-    { id: "role-methodist", name: "Методист", color: "#10B981", sortOrder: 0 },
-    { id: "role-designer", name: "Дизайнер", color: "#FFD200", sortOrder: 1 },
-    { id: "role-video", name: "Видеомонтажер", color: "#3B82F6", sortOrder: 2 },
+    { id: "role-methodist", name: "Методист", color: "#10B981" },
+    { id: "role-designer", name: "Дизайнер", color: "#FFD200" },
+    { id: "role-video", name: "Видеомонтажер", color: "#3B82F6" },
   ];
 
   const taskTypes: TaskType[] = [
@@ -67,6 +67,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       color: "#10B981",
       maxUnits: 40,
       hourlyRate: 1200,
+      isActive: true,
     },
     {
       id: "res-asya",
@@ -76,6 +77,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       color: "#FFD200",
       maxUnits: 40,
       hourlyRate: 1100,
+      isActive: true,
     },
     {
       id: "res-ilya",
@@ -85,6 +87,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       color: "#3B82F6",
       maxUnits: 40,
       hourlyRate: 1300,
+      isActive: true,
     },
   ];
 

@@ -84,6 +84,7 @@ const initDb = () => {
       role_id TEXT,
       color TEXT NOT NULL,
       max_units REAL NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
       PRIMARY KEY (project_id, id)
     );
 
@@ -145,6 +146,12 @@ const initDb = () => {
       payload TEXT NOT NULL
     );
   `);
+
+  const resourceColumns = db.prepare("PRAGMA table_info(resources)").all();
+  const hasIsActive = resourceColumns.some((column) => column.name === "is_active");
+  if (!hasIsActive) {
+    db.prepare("ALTER TABLE resources ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1").run();
+  }
 };
 
 const clearProjectData = (projectId) => {
@@ -222,13 +229,13 @@ const saveProjectState = (state) => {
       INSERT INTO roles (project_id, id, name, color, sort_order)
       VALUES (?, ?, ?, ?, ?)
     `);
-    roles.forEach((role) => {
+    roles.forEach((role, index) => {
       insertRole.run(
         projectId,
         role.id,
         role.name,
         role.color,
-        role.sortOrder
+        index
       );
     });
 
@@ -261,8 +268,17 @@ const saveProjectState = (state) => {
     });
 
     const insertResource = db.prepare(`
-      INSERT INTO resources (project_id, id, first_name, last_name, role_id, color, max_units)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO resources (
+        project_id,
+        id,
+        first_name,
+        last_name,
+        role_id,
+        color,
+        max_units,
+        is_active
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     resources.forEach((resource) => {
       insertResource.run(
@@ -272,7 +288,8 @@ const saveProjectState = (state) => {
         resource.lastName,
         resource.roleId ?? null,
         resource.color,
-        resource.maxUnits
+        resource.maxUnits,
+        resource.isActive === false ? 0 : 1
       );
     });
 
@@ -407,13 +424,12 @@ const loadProjectState = () => {
     }));
 
   const roles = db
-    .prepare("SELECT * FROM roles WHERE project_id = ? ORDER BY sort_order")
+    .prepare("SELECT * FROM roles WHERE project_id = ? ORDER BY name")
     .all(DEFAULT_PROJECT_ID)
     .map((row) => ({
       id: row.id,
       name: row.name,
       color: row.color,
-      sortOrder: row.sort_order,
     }));
 
   const taskTypes = db
@@ -446,6 +462,7 @@ const loadProjectState = () => {
       roleId: row.role_id ?? null,
       color: row.color,
       maxUnits: row.max_units,
+      isActive: row.is_active === 1,
     }));
 
   const assignments = db

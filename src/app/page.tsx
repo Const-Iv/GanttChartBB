@@ -34,6 +34,15 @@ const BAR_HEIGHT = 24;
 const HOURS_PER_DAY = 8;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const normalizeSingleAssignments = (nextAssignments: TaskAssignment[]) => {
+  const lastIndexByTask = new Map<string, number>();
+  nextAssignments.forEach((assignment, index) => {
+    lastIndexByTask.set(assignment.taskId, index);
+  });
+  return nextAssignments.filter(
+    (assignment, index) => lastIndexByTask.get(assignment.taskId) === index
+  );
+};
 const formatDateKey = (date: Date) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -475,6 +484,11 @@ export default function Home() {
 
   const [resourceCalendars, setResourceCalendars] = useState<ResourceCalendar[]>(initialSnapshot.resourceCalendars);
 
+  const activeResources = useMemo(
+    () => resources.filter(resource => resource.isActive !== false),
+    [resources]
+  );
+
   // Начальные данные задач (без вычисленных дат)
   const [tasksData, setTasksData] = useState<Task[]>(initialSnapshot.tasksData);
 
@@ -492,6 +506,9 @@ export default function Home() {
   
   // Состояние для отслеживания редактируемого названия
   const [editingNameId, setEditingNameId] = useState<string | null>(null);
+
+  const [editingProgressId, setEditingProgressId] = useState<string | null>(null);
+  const [progressInputValue, setProgressInputValue] = useState<string>("");
   
   // Состояние для отображения календаря
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -661,8 +678,17 @@ export default function Home() {
     setRoles(snapshot.roles.map(role => ({ ...role })));
     setTaskTypes(snapshot.taskTypes.map(taskType => ({ ...taskType, preferredRoleIds: [...taskType.preferredRoleIds] })));
     setWorkNorms(snapshot.workNorms.map(norm => ({ ...norm })));
-    setResources(snapshot.resources.map(resource => ({ ...resource, hourlyRate: resource.hourlyRate ?? 0 })));
-    setAssignments(snapshot.assignments.map(assignment => ({ ...assignment, actualHours: assignment.actualHours ?? 0 })));
+    setResources(
+      snapshot.resources.map(resource => ({
+        ...resource,
+        hourlyRate: resource.hourlyRate ?? 0,
+        isActive: resource.isActive ?? true,
+      }))
+    );
+    const normalizedAssignments = normalizeSingleAssignments(
+      snapshot.assignments.map(assignment => ({ ...assignment, actualHours: assignment.actualHours ?? 0 }))
+    );
+    setAssignments(normalizedAssignments);
     setResourceCalendars(cloneResourceCalendars(snapshot.resourceCalendars));
     setProjectStartDate(new Date(snapshot.projectStartDate));
     setProjectName(snapshot.projectName);
@@ -714,7 +740,7 @@ export default function Home() {
   const getDefaultResourceForTaskType = (taskTypeId: string | null | undefined) => {
     const taskType = getTaskTypeById(taskTypeId ?? null);
     if (!taskType || taskType.preferredRoleIds.length === 0) return null;
-    return resources.find(resource => taskType.preferredRoleIds.includes(resource.roleId ?? "")) || null;
+    return activeResources.find(resource => taskType.preferredRoleIds.includes(resource.roleId ?? "")) || null;
   };
 
   const getResourceDisplayName = (resource: Resource) =>
@@ -759,6 +785,8 @@ export default function Home() {
   };
 
   const isResourceAvailableOnDate = (resourceId: string, date: Date) => {
+    const resource = resources.find(item => item.id === resourceId);
+    if (!resource || resource.isActive === false) return false;
     const calendar = getResourceCalendar(resourceId);
     const dayOfWeek = date.getDay();
     const isWorkingDay = calendar.workingDays.includes(dayOfWeek);
@@ -861,7 +889,7 @@ export default function Home() {
     if (taskAssignments.length === 0) return 0;
     return taskAssignments.reduce((sum, assignment) => {
       const resource = resources.find(item => item.id === assignment.resourceId);
-      if (!resource) return sum;
+      if (!resource || resource.isActive === false) return sum;
       const calendar = getResourceCalendar(resource.id);
       return sum + (assignment.units / 100) * calendar.workingHoursPerDay;
     }, 0);
@@ -969,6 +997,88 @@ export default function Home() {
   const tasksById = useMemo(() => {
     return new Map(tasks.map(task => [task.id, task]));
   }, [tasks]);
+
+  const getResourceInitial = (resource: Resource) =>
+    resource.firstName?.charAt(0) || resource.lastName?.charAt(0) || "?";
+
+  const resourceById = useMemo(
+    () => new Map(resources.map(resource => [resource.id, resource])),
+    [resources]
+  );
+
+  const groupResourcesMap = useMemo(() => {
+    const resourceIdsByGroup = new Map<string, Set<string>>();
+    assignments.forEach(assignment => {
+      const task = tasksById.get(assignment.taskId);
+      if (!task || task.isParent) return;
+      if (!resourceIdsByGroup.has(task.groupId)) {
+        resourceIdsByGroup.set(task.groupId, new Set());
+      }
+      resourceIdsByGroup.get(task.groupId)!.add(assignment.resourceId);
+    });
+    const map = new Map<string, Resource[]>();
+    resourceIdsByGroup.forEach((resourceIds, groupId) => {
+      const items = Array.from(resourceIds)
+        .map(resourceId => resourceById.get(resourceId))
+        .filter((resource): resource is Resource => Boolean(resource))
+        .sort((a, b) => a.firstName.localeCompare(b.firstName, "ru"));
+      map.set(groupId, items);
+    });
+    return map;
+  }, [assignments, resourceById, tasksById]);
+
+  const epicResourcesMap = useMemo(() => {
+    const resourceIdsByEpic = new Map<string, Set<string>>();
+    assignments.forEach(assignment => {
+      const task = tasksById.get(assignment.taskId);
+      if (!task || task.isParent) return;
+      let parentId = task.parentId;
+      while (parentId) {
+        const parent = tasksById.get(parentId);
+        if (!parent) break;
+        if (parent.isParent && parent.level === 0) {
+          if (!resourceIdsByEpic.has(parent.id)) {
+            resourceIdsByEpic.set(parent.id, new Set());
+          }
+          resourceIdsByEpic.get(parent.id)!.add(assignment.resourceId);
+          break;
+        }
+        parentId = parent.parentId;
+      }
+    });
+    const map = new Map<string, Resource[]>();
+    resourceIdsByEpic.forEach((resourceIds, epicId) => {
+      const items = Array.from(resourceIds)
+        .map(resourceId => resourceById.get(resourceId))
+        .filter((resource): resource is Resource => Boolean(resource))
+        .sort((a, b) => a.firstName.localeCompare(b.firstName, "ru"));
+      map.set(epicId, items);
+    });
+    return map;
+  }, [assignments, resourceById, tasksById]);
+
+  const renderResourceBadges = (resourceList: Resource[], maxVisible = 4) => {
+    if (!resourceList || resourceList.length === 0) return null;
+    const visible = resourceList.slice(0, maxVisible);
+    const extraCount = resourceList.length - visible.length;
+    return (
+      <div className="flex items-center gap-1">
+        {visible.map(resource => (
+          <div
+            key={resource.id}
+            className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] text-brand-black"
+            style={{ backgroundColor: resource.color }}
+            title={getResourceDisplayName(resource)}
+          >
+            {getResourceInitial(resource)}
+          </div>
+        ))}
+        {extraCount > 0 && (
+          <span className="text-[8px] text-brand-black/50">+{extraCount}</span>
+        )}
+      </div>
+    );
+  };
 
   const successorMap = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -1605,8 +1715,9 @@ export default function Home() {
   };
 
   const setTaskAssignments = (taskId: string, nextAssignments: TaskAssignment[]) => {
-    setAssignments(nextAssignments);
-    const assignedIds = nextAssignments
+    const normalizedAssignments = normalizeSingleAssignments(nextAssignments);
+    setAssignments(normalizedAssignments);
+    const assignedIds = normalizedAssignments
       .filter(assignment => assignment.taskId === taskId)
       .map(assignment => assignment.resourceId);
     setTasksData(prevTasks =>
@@ -1619,12 +1730,19 @@ export default function Home() {
   };
 
   const toggleAssignment = (taskId: string, resourceId: string) => {
+    const resource = resources.find(item => item.id === resourceId);
     const existing = assignments.find(
       assignment => assignment.taskId === taskId && assignment.resourceId === resourceId
     );
+    if (!resource || resource.isActive === false) {
+      return;
+    }
     const nextAssignments = existing
       ? assignments.filter(assignment => !(assignment.taskId === taskId && assignment.resourceId === resourceId))
-      : [...assignments, { taskId, resourceId, units: 100, actualHours: 0 }];
+      : [
+          ...assignments.filter(assignment => assignment.taskId !== taskId),
+          { taskId, resourceId, units: 100, actualHours: 0 },
+        ];
     setTaskAssignments(taskId, nextAssignments);
   };
 
@@ -1654,7 +1772,6 @@ export default function Home() {
       id: `role-${Date.now()}`,
       name: "Новая роль",
       color: "#E5E7EB",
-      sortOrder: roles.length,
     };
     setRoles(prev => [...prev, newRole]);
   };
@@ -1737,6 +1854,7 @@ export default function Home() {
       color: "#E5E7EB",
       maxUnits: 40,
       hourlyRate: 1000,
+      isActive: true,
     };
     setResources(prev => [...prev, newResource]);
     setResourceCalendars(prev => [
@@ -2289,9 +2407,29 @@ export default function Home() {
     return type !== 'ASAP' && type !== 'ALAP';
   };
 
+  const normalizeProgressValue = (progress: number) =>
+    Math.max(0, Math.min(100, Math.round(progress)));
+
+  const roundProgressUpToStep = (progress: number, step: number) => {
+    if (!Number.isFinite(progress)) return 0;
+    const rounded = Math.ceil(progress / step) * step;
+    return Math.max(0, Math.min(100, rounded));
+  };
+
+  const commitProgressInput = (taskId: string) => {
+    const rawValue = parseFloat(progressInputValue.replace(",", "."));
+    if (Number.isNaN(rawValue)) {
+      setEditingProgressId(null);
+      return;
+    }
+    const normalized = roundProgressUpToStep(rawValue, 5);
+    updateProgress(taskId, normalized);
+    setEditingProgressId(null);
+  };
+
   // Обновление прогресса задачи (0-100%)
   const updateProgress = (taskId: string, progress: number) => {
-    const validProgress = Math.max(0, Math.min(100, Math.round(progress)));
+    const validProgress = normalizeProgressValue(progress);
     setTasksData(prevTasks =>
       prevTasks.map(task => {
         if (task.id !== taskId) return task;
@@ -3068,7 +3206,7 @@ export default function Home() {
 
   const resourceLoadMap = useMemo(() => {
     const load = new Map<string, Record<string, number>>();
-    resources.forEach(resource => load.set(resource.id, {}));
+    activeResources.forEach(resource => load.set(resource.id, {}));
 
     const groupOrder = new Map(groups.map(group => [group.id, group.order]));
     const taskOrderIndex = new Map(
@@ -3084,7 +3222,7 @@ export default function Home() {
 
     const tasksById = new Map(tasks.map(task => [task.id, task]));
 
-    resources.forEach(resource => {
+    activeResources.forEach(resource => {
       const calendar = getResourceCalendar(resource.id);
       const resourceDailyCapacity = calendar.workingHoursPerDay;
       if (resourceDailyCapacity <= 0) return;
@@ -3113,7 +3251,7 @@ export default function Home() {
         const taskWorkHours = getTaskWorkHours(task);
         const taskDailyCapacities = taskAssignments.map(item => {
           const taskResource = resources.find(res => res.id === item.resourceId);
-          if (!taskResource) return 0;
+          if (!taskResource || taskResource.isActive === false) return 0;
           const taskCalendar = getResourceCalendar(taskResource.id);
           return (item.units / 100) * taskCalendar.workingHoursPerDay;
         });
@@ -3158,7 +3296,7 @@ export default function Home() {
     });
 
     return load;
-  }, [assignments, groups, resources, resourceCalendars, tasks]);
+  }, [activeResources, assignments, groups, resourceCalendars, resources, tasks]);
 
   const getResourceLoadForDate = (resourceId: string, date: Date) => {
     const calendar = getResourceCalendar(resourceId);
@@ -3246,7 +3384,7 @@ export default function Home() {
 
   const resourceOverview = useMemo(() => {
     const overview = {
-      totalResources: resources.length,
+      totalResources: activeResources.length,
       overloadedResources: 0,
       overloadedDays: 0,
       averageLoadPercent: 0,
@@ -3257,12 +3395,12 @@ export default function Home() {
         averagePercent: number;
       }>,
     };
-    if (resources.length === 0 || timelineDays.length === 0) return overview;
+    if (activeResources.length === 0 || timelineDays.length === 0) return overview;
 
     let totalPercent = 0;
     let totalWorkDays = 0;
 
-    resources.forEach(resource => {
+    activeResources.forEach(resource => {
       let overloadDays = 0;
       let workDays = 0;
       let percentSum = 0;
@@ -3289,7 +3427,7 @@ export default function Home() {
 
     overview.averageLoadPercent = totalWorkDays > 0 ? totalPercent / totalWorkDays : 0;
     return overview;
-  }, [resources, timelineDays, resourceCalendars, resourceLoadMap]);
+  }, [activeResources, timelineDays, resourceCalendars, resourceLoadMap]);
 
   const budgetRows = useMemo(() => {
     const assignmentsByTask = new Map<string, TaskAssignment[]>();
@@ -3444,6 +3582,7 @@ export default function Home() {
     
     // Получаем цвет группы для эпиков
     const groupColor = groups.find(g => g.id === task.groupId)?.color || '#FFD200';
+    const epicResources = isEpic ? epicResourcesMap.get(task.id) || [] : [];
 
     const taskType = getTaskTypeById(task.taskTypeId ?? null);
     const taskNorm = getWorkNormForTaskType(task.taskTypeId ?? null);
@@ -3452,11 +3591,12 @@ export default function Home() {
     const assignedResources = taskAssignments
       .map(assignment => resources.find(resource => resource.id === assignment.resourceId))
       .filter((resource): resource is Resource => Boolean(resource));
+    const inactiveAssignedResources = assignedResources.filter(resource => resource.isActive === false);
     const preferredRoleIds = new Set(taskType?.preferredRoleIds || []);
-    const preferredResources = resources
+    const preferredResources = activeResources
       .filter(resource => resource.roleId && preferredRoleIds.has(resource.roleId))
       .sort((a, b) => a.firstName.localeCompare(b.firstName, 'ru'));
-    const otherResources = resources
+    const otherResources = activeResources
       .filter(resource => !resource.roleId || !preferredRoleIds.has(resource.roleId))
       .sort((a, b) => a.firstName.localeCompare(b.firstName, 'ru'));
     const hasAssignments = taskAssignments.length > 0;
@@ -3662,15 +3802,20 @@ export default function Home() {
                   {task.name}
                 </button>
               )}
+              {isEpic && epicResources.length > 0 && (
+                <div className="ml-auto flex items-center gap-1">
+                  {renderResourceBadges(epicResources)}
+                </div>
+              )}
             </div>
 
             {!task.isParent && (
               <div className="flex flex-col gap-1 text-[9px] text-brand-black/70">
-                <div className="flex items-center gap-1.5 flex-nowrap min-w-0 overflow-hidden">
+                <div className="flex items-center gap-1.5 w-full">
                 <select
                   value={task.taskTypeId || ""}
                   onChange={(e) => updateTaskType(task.id, e.target.value || null)}
-                    className="h-5 max-w-[120px] text-[9px] px-1.5 border border-brand-gray rounded-md bg-white text-brand-black/70 focus:outline-none focus:border-brand-yellow"
+                    className="h-5 flex-1 min-w-[120px] text-[9px] px-1.5 border border-brand-gray rounded-md bg-white text-brand-black/70 focus:outline-none focus:border-brand-yellow"
                 >
                   <option value="">Тип</option>
                   {taskTypes
@@ -3711,6 +3856,202 @@ export default function Home() {
                   {taskWorkHours > 0 ? `${taskWorkHours.toFixed(1)}ч` : "0ч"}
                 </span>
 
+                  <div className="relative">
+                    <button
+                      ref={(el) => assigneeTriggerRefs.current.set(task.id, el)}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onDragStart={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // #region agent log
+                        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:assignee_click',message:'assignee_button_click',data:{taskId:task.id,openId:assigneeDropdownOpen},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'A'})}).catch(()=>{});
+                        // #endregion
+                        setAssigneeDropdownOpen(assigneeDropdownOpen === task.id ? null : task.id);
+                      }}
+                      className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white text-[9px] text-brand-black/70 hover:bg-surface-muted transition-colors"
+                    >
+                      {assignedResources.length > 0 ? (
+                        <>
+                          <div
+                            className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] text-brand-black"
+                            style={{ backgroundColor: assignedResources[0].color }}
+                          >
+                            {assignedResources[0].firstName.charAt(0)}
+                          </div>
+                          <span className="truncate max-w-[80px]">
+                            {getResourceDisplayName(assignedResources[0])}
+                          </span>
+                          {assignedResources.length > 1 && (
+                            <span className="text-[8px] text-brand-black/40">
+                              +{assignedResources.length - 1}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-[9px] text-brand-black/40">Назначить</span>
+                      )}
+                    </button>
+
+                    {assigneeDropdownOpen === task.id && assigneeMenuPosition && createPortal(
+                      <div
+                        ref={assigneeDropdownRef}
+                        onMouseDown={stopMouseDown}
+                        className="absolute z-[1000] min-w-[220px] max-h-[240px] overflow-y-auto bg-white border border-brand-gray rounded-md shadow-md text-[10px]"
+                        style={{ top: assigneeMenuPosition.top, left: assigneeMenuPosition.left }}
+                      >
+                        {preferredResources.length > 0 && (
+                          <>
+                            <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
+                              Рекомендуемые
+                            </div>
+                            {preferredResources.map((resource) => {
+                              const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
+                              const isSelected = Boolean(assignment);
+                              return (
+                                <div
+                                  key={resource.id}
+                                  className={`flex items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
+                                    isSelected ? "bg-brand-yellow/10" : ""
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={() => toggleAssignment(task.id, resource.id)}
+                                    onMouseDown={stopMouseDown}
+                                    className="cursor-pointer w-3 h-3"
+                                  />
+                                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
+                                  <span className="text-[10px] text-brand-black truncate flex-1">
+                                    {getResourceDisplayName(resource)}
+                                  </span>
+                                  <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
+                                  {isSelected && (
+                                    <input
+                                      type="number"
+                                      min="10"
+                                      max="200"
+                                      value={assignment?.units || 100}
+                                      onChange={(e) =>
+                                        updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
+                                      }
+                                      onMouseDown={stopMouseDown}
+                                      className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
+                                      title="Загрузка (%)"
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </>
+                        )}
+
+                        {otherResources.length > 0 && (
+                          <>
+                            <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
+                              Остальные
+                            </div>
+                            {otherResources.map((resource) => {
+                              const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
+                              const isSelected = Boolean(assignment);
+                              return (
+                                <div
+                                  key={resource.id}
+                                  className={`flex items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
+                                    isSelected ? "bg-brand-yellow/10" : ""
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={() => toggleAssignment(task.id, resource.id)}
+                                    onMouseDown={stopMouseDown}
+                                    className="cursor-pointer w-3 h-3"
+                                  />
+                                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
+                                  <span className="text-[10px] text-brand-black truncate flex-1">
+                                    {getResourceDisplayName(resource)}
+                                  </span>
+                                  <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
+                                  {isSelected && (
+                                    <input
+                                      type="number"
+                                      min="10"
+                                      max="200"
+                                      value={assignment?.units || 100}
+                                      onChange={(e) =>
+                                        updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
+                                      }
+                                      onMouseDown={stopMouseDown}
+                                      className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
+                                      title="Загрузка (%)"
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </>
+                        )}
+
+                        {inactiveAssignedResources.length > 0 && (
+                          <>
+                            <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
+                              Неактивные (назначены)
+                            </div>
+                            {inactiveAssignedResources.map((resource) => {
+                              const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
+                              return (
+                                <div
+                                  key={resource.id}
+                                  className="flex items-center gap-2 px-2 py-1 bg-surface-muted/60"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked
+                                    disabled
+                                    onMouseDown={stopMouseDown}
+                                    className="cursor-not-allowed w-3 h-3"
+                                    title="Нельзя снять назначение у неактивного сотрудника"
+                                  />
+                                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
+                                  <span className="text-[10px] text-brand-black truncate flex-1">
+                                    {getResourceDisplayName(resource)}
+                                  </span>
+                                  <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
+                                  <span className="text-[9px] text-brand-black/40">неактивен</span>
+                                  {assignment && (
+                                    <input
+                                      type="number"
+                                      min="10"
+                                      max="200"
+                                      value={assignment.units || 100}
+                                      onChange={(e) =>
+                                        updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
+                                      }
+                                      onMouseDown={stopMouseDown}
+                                      className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
+                                      title="Загрузка (%)"
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </>
+                        )}
+
+                        {activeResources.length === 0 && inactiveAssignedResources.length === 0 && (
+                          <div className="px-2 py-2 text-[10px] text-brand-black/50">
+                            Сначала добавьте сотрудников в «Команда»
+                          </div>
+                        )}
+                      </div>,
+                      document.body
+                    )}
+                  </div>
+
+                </div>
+
+                <div className="flex items-center gap-1.5 w-full">
                   <div className="flex items-center gap-1 h-5 px-1 rounded-md border border-brand-gray bg-white">
                     <button
                       onClick={() => adjustTaskDurationByDelta(task, -1, isAutoDuration)}
@@ -3886,47 +4227,70 @@ export default function Home() {
                     </div>,
                     document.body
                   )}
-                </div>
-
-                <div className="flex items-center gap-1.5 flex-nowrap min-w-0 overflow-hidden">
                   <div className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white">
                     {task.isCritical && (
                       <span className="inline-flex items-center h-4 px-1 rounded-full bg-brand-black text-brand-yellow text-[8px] font-semibold">
                         CP
                       </span>
                     )}
-                    <div 
-                      className="relative w-10 h-1.5 bg-brand-gray/70 rounded-full overflow-hidden cursor-pointer"
-                      onClick={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const x = e.clientX - rect.left;
-                        const percentage = Math.round((x / rect.width) * 100);
-                        updateProgress(task.id, percentage);
-                      }}
-                      title={`Прогресс: ${task.progress || 0}% (кликните чтобы изменить)`}
+                    <button
+                      onClick={() => updateProgress(task.id, (task.progress || 0) - 10)}
+                      onMouseDown={stopMouseDown}
+                      disabled={(task.progress || 0) <= 0}
+                      className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                      title="Уменьшить прогресс на 10%"
                     >
-                      <div 
-                        className={`absolute top-0 left-0 h-full transition-all ${
-                          task.progress === 100 
-                            ? "bg-success"
-                            : task.progress > 0 
-                            ? "bg-brand-yellow"
-                            : "bg-brand-gray"
-                        }`}
-                        style={{ width: `${task.progress || 0}%` }}
+                      <Minus className="w-2 h-2" />
+                    </button>
+                    {editingProgressId === task.id ? (
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="5"
+                        value={progressInputValue}
+                        onChange={(e) => setProgressInputValue(e.target.value)}
+                        onBlur={() => commitProgressInput(task.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            commitProgressInput(task.id);
+                          }
+                          if (e.key === "Escape") {
+                            setEditingProgressId(null);
+                          }
+                        }}
+                        onMouseDown={stopMouseDown}
+                        autoFocus
+                        className="h-4 w-9 text-[9px] text-brand-black text-center border border-brand-yellow rounded px-1 focus:outline-none"
                       />
-                    </div>
-                    <span
-                      className={`text-[8px] font-medium min-w-[20px] ${
-                      task.progress === 100 
-                          ? "text-success"
-                        : task.progress > 0 
-                          ? "text-brand-black/70"
-                          : "text-brand-black/40"
-                      }`}
+                    ) : (
+                      <button
+                        onClick={() => {
+                          setEditingProgressId(task.id);
+                          setProgressInputValue(String(task.progress || 0));
+                        }}
+                        onMouseDown={stopMouseDown}
+                        className={`text-[8px] font-medium min-w-[24px] ${
+                        task.progress === 100 
+                            ? "text-success"
+                          : task.progress > 0 
+                            ? "text-brand-black/70"
+                            : "text-brand-black/40"
+                        }`}
+                        title="Клик — изменить прогресс"
+                      >
+                        {task.progress || 0}%
+                      </button>
+                    )}
+                    <button
+                      onClick={() => updateProgress(task.id, (task.progress || 0) + 10)}
+                      onMouseDown={stopMouseDown}
+                      disabled={(task.progress || 0) >= 100}
+                      className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                      title="Увеличить прогресс на 10%"
                     >
-                      {task.progress || 0}%
-                    </span>
+                      <Plus className="w-2 h-2" />
+                    </button>
                   </div>
 
                   <div className="relative">
@@ -4127,152 +4491,6 @@ export default function Home() {
                     )}
                   </div>
 
-                  <div className="relative ml-auto">
-                    <button
-                      ref={(el) => assigneeTriggerRefs.current.set(task.id, el)}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onDragStart={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        // #region agent log
-                        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:assignee_click',message:'assignee_button_click',data:{taskId:task.id,openId:assigneeDropdownOpen},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'A'})}).catch(()=>{});
-                        // #endregion
-                        setAssigneeDropdownOpen(assigneeDropdownOpen === task.id ? null : task.id);
-                      }}
-                      className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white text-[9px] text-brand-black/70 hover:bg-surface-muted transition-colors"
-                    >
-                      {assignedResources.length > 0 ? (
-                        <>
-                          <div
-                            className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] text-brand-black"
-                            style={{ backgroundColor: assignedResources[0].color }}
-                          >
-                            {assignedResources[0].firstName.charAt(0)}
-                </div>
-                          <span className="truncate max-w-[80px]">
-                            {getResourceDisplayName(assignedResources[0])}
-                          </span>
-                          {assignedResources.length > 1 && (
-                            <span className="text-[8px] text-brand-black/40">
-                              +{assignedResources.length - 1}
-                            </span>
-                          )}
-                        </>
-                      ) : (
-                        <span className="text-[9px] text-brand-black/40">Назначить</span>
-                      )}
-                    </button>
-
-                    {assigneeDropdownOpen === task.id && assigneeMenuPosition && createPortal(
-                      <div
-                        ref={assigneeDropdownRef}
-                        onMouseDown={stopMouseDown}
-                        className="absolute z-[1000] min-w-[220px] max-h-[240px] overflow-y-auto bg-white border border-brand-gray rounded-md shadow-md text-[10px]"
-                        style={{ top: assigneeMenuPosition.top, left: assigneeMenuPosition.left }}
-                      >
-                        {preferredResources.length > 0 && (
-                          <>
-                            <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
-                              Рекомендуемые
-                            </div>
-                            {preferredResources.map((resource) => {
-                              const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
-                              const isSelected = Boolean(assignment);
-                              return (
-                                <div
-                                  key={resource.id}
-                                  className={`flex items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
-                                    isSelected ? "bg-brand-yellow/10" : ""
-                                  }`}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    onChange={() => toggleAssignment(task.id, resource.id)}
-                                    onMouseDown={stopMouseDown}
-                                    className="cursor-pointer w-3 h-3"
-                                  />
-                                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
-                                  <span className="text-[10px] text-brand-black truncate flex-1">
-                                    {getResourceDisplayName(resource)}
-                                  </span>
-                                  <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
-                                  {isSelected && (
-                                    <input
-                                      type="number"
-                                      min="10"
-                                      max="200"
-                                      value={assignment?.units || 100}
-                                      onChange={(e) =>
-                                        updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
-                                      }
-                                      onMouseDown={stopMouseDown}
-                                      className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
-                                      title="Загрузка (%)"
-                                    />
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </>
-                        )}
-
-                        {otherResources.length > 0 && (
-                          <>
-                            <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
-                              Остальные
-                            </div>
-                            {otherResources.map((resource) => {
-                              const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
-                              const isSelected = Boolean(assignment);
-                              return (
-                                <div
-                                  key={resource.id}
-                                  className={`flex items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
-                                    isSelected ? "bg-brand-yellow/10" : ""
-                                  }`}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    onChange={() => toggleAssignment(task.id, resource.id)}
-                                    onMouseDown={stopMouseDown}
-                                    className="cursor-pointer w-3 h-3"
-                                  />
-                                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
-                                  <span className="text-[10px] text-brand-black truncate flex-1">
-                                    {getResourceDisplayName(resource)}
-                                  </span>
-                                  <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
-                                  {isSelected && (
-                                    <input
-                                      type="number"
-                                      min="10"
-                                      max="200"
-                                      value={assignment?.units || 100}
-                                      onChange={(e) =>
-                                        updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
-                                      }
-                                      onMouseDown={stopMouseDown}
-                                      className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
-                                      title="Загрузка (%)"
-                                    />
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </>
-                        )}
-
-                        {resources.length === 0 && (
-                          <div className="px-2 py-2 text-[10px] text-brand-black/50">
-                            Сначала добавьте сотрудников в «Команда»
-                          </div>
-                        )}
-                      </div>,
-                      document.body
-                    )}
-                  </div>
                 </div>
               </div>
             )}
@@ -4862,7 +5080,7 @@ export default function Home() {
                 </div>
                 {roles
                   .slice()
-                  .sort((a, b) => a.sortOrder - b.sortOrder)
+                  .sort((a, b) => a.name.localeCompare(b.name, "ru"))
                   .map(role => (
                     <div key={role.id} className="flex items-center gap-2 mb-2">
                       <input
@@ -4877,13 +5095,6 @@ export default function Home() {
                         value={role.name}
                         onChange={(e) => updateRole(role.id, { name: e.target.value })}
                         className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
-                      />
-                      <input
-                        type="number"
-                        value={role.sortOrder}
-                        onChange={(e) => updateRole(role.id, { sortOrder: parseInt(e.target.value) || 0 })}
-                        className="w-14 text-xs border border-brand-gray rounded px-1 py-1"
-                        title="Приоритет"
                       />
                       <button
                         onClick={() => deleteRole(role.id)}
@@ -5067,7 +5278,12 @@ export default function Home() {
               const calendar = getResourceCalendar(resource.id);
               const isExpanded = expandedResourceId === resource.id;
               return (
-                <div key={resource.id} className="border border-brand-gray rounded p-3 mb-3">
+                <div
+                  key={resource.id}
+                  className={`border border-brand-gray rounded p-3 mb-3 ${
+                    resource.isActive === false ? "opacity-60" : ""
+                  }`}
+                >
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
@@ -5075,6 +5291,13 @@ export default function Home() {
                       onChange={(e) => updateResource(resource.id, { color: e.target.value })}
                       className="w-6 h-6 rounded cursor-pointer border border-brand-gray"
                       title="Цвет"
+                    />
+                    <input
+                      type="checkbox"
+                      checked={resource.isActive !== false}
+                      onChange={(e) => updateResource(resource.id, { isActive: e.target.checked })}
+                      className="w-3 h-3 cursor-pointer"
+                      title="Активность сотрудника"
                     />
                     <input
                       type="text"
@@ -5096,7 +5319,7 @@ export default function Home() {
                       <option value="">Без роли</option>
                       {roles
                         .slice()
-                        .sort((a, b) => a.sortOrder - b.sortOrder)
+                        .sort((a, b) => a.name.localeCompare(b.name, "ru"))
                         .map(role => (
                           <option key={role.id} value={role.id}>
                             {role.name}
@@ -5787,6 +6010,7 @@ export default function Home() {
                   groupRange.start && groupRange.end
                     ? `${formatShortDate(groupRange.start)}–${formatShortDate(groupRange.end)}`
                     : "—";
+                const groupResources = groupResourcesMap.get(group.id) || [];
                 
                 return (
                   <React.Fragment key={group.id}>
@@ -5863,6 +6087,11 @@ export default function Home() {
                         <span className="text-xs text-brand-black/60">
                           ({groupTasks.length} {groupTasks.length === 1 ? 'задача' : 'задач'}) • {groupRangeLabel}
                         </span>
+                        {groupResources.length > 0 && (
+                          <div className="ml-auto">
+                            {renderResourceBadges(groupResources)}
+                          </div>
+                        )}
                       </div>
                       <div className="flex">
                         {leftSpacerWidth > 0 && (

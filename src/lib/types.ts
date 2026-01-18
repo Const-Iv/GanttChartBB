@@ -28,7 +28,6 @@ export interface Role {
   id: string;
   name: string;
   color: string;
-  sortOrder: number;
 }
 
 export interface TaskType {
@@ -53,6 +52,7 @@ export interface Resource {
   color: string;
   maxUnits: number;
   hourlyRate: number;
+  isActive: boolean;
 }
 
 export interface TaskAssignment {
