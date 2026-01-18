@@ -1,0 +1,522 @@
+const fs = require("fs");
+const path = require("path");
+const Database = require("better-sqlite3");
+
+const DATA_DIR = path.join(__dirname, "..", "data");
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+const DB_PATH = process.env.DB_PATH || path.join(DATA_DIR, "gantt-bb.sqlite");
+const db = new Database(DB_PATH);
+
+const DEFAULT_PROJECT_ID = "default";
+
+const normalizeDateString = (value) => {
+  if (!value) return null;
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "string") return value;
+  return null;
+};
+
+const toJson = (value, fallback = null) =>
+  JSON.stringify(value ?? fallback);
+
+const fromJson = (value, fallback) => {
+  if (!value) return fallback;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+};
+
+const initDb = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS projects (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      start_date TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS groups (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      color TEXT NOT NULL,
+      is_collapsed INTEGER NOT NULL,
+      order_index INTEGER NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+
+    CREATE TABLE IF NOT EXISTS roles (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      color TEXT NOT NULL,
+      sort_order INTEGER NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+
+    CREATE TABLE IF NOT EXISTS task_types (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      preferred_role_ids TEXT,
+      default_units REAL,
+      PRIMARY KEY (project_id, id)
+    );
+
+    CREATE TABLE IF NOT EXISTS work_norms (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      task_type_id TEXT NOT NULL,
+      unit_label TEXT NOT NULL,
+      minutes_per_unit REAL NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+
+    CREATE TABLE IF NOT EXISTS resources (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
+      role_id TEXT,
+      color TEXT NOT NULL,
+      max_units REAL NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+
+    CREATE TABLE IF NOT EXISTS assignments (
+      project_id TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      resource_id TEXT NOT NULL,
+      units REAL NOT NULL,
+      PRIMARY KEY (project_id, task_id, resource_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS resource_calendars (
+      project_id TEXT NOT NULL,
+      resource_id TEXT NOT NULL,
+      working_days TEXT NOT NULL,
+      working_hours_per_day REAL NOT NULL,
+      exceptions TEXT NOT NULL,
+      PRIMARY KEY (project_id, resource_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS tasks (
+      project_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      start_date TEXT,
+      duration INTEGER NOT NULL,
+      dependencies TEXT NOT NULL,
+      status TEXT NOT NULL,
+      group_id TEXT NOT NULL,
+      parent_id TEXT,
+      is_parent INTEGER NOT NULL,
+      is_collapsed INTEGER NOT NULL,
+      level INTEGER NOT NULL,
+      order_index INTEGER NOT NULL,
+      task_type_id TEXT,
+      work_units REAL,
+      work REAL,
+      assigned_resources TEXT NOT NULL,
+      constraint_type TEXT,
+      constraint_date TEXT,
+      progress REAL NOT NULL,
+      actual_start TEXT,
+      actual_finish TEXT,
+      break_dates TEXT NOT NULL,
+      early_start TEXT,
+      early_finish TEXT,
+      late_start TEXT,
+      late_finish TEXT,
+      float REAL,
+      is_critical INTEGER NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+
+    CREATE TABLE IF NOT EXISTS changes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      payload TEXT NOT NULL
+    );
+  `);
+};
+
+const clearProjectData = (projectId) => {
+  const tables = [
+    "groups",
+    "roles",
+    "task_types",
+    "work_norms",
+    "resources",
+    "assignments",
+    "resource_calendars",
+    "tasks",
+  ];
+  tables.forEach((table) => {
+    db.prepare(`DELETE FROM ${table} WHERE project_id = ?`).run(projectId);
+  });
+};
+
+const saveProjectState = (state) => {
+  if (!state || typeof state !== "object") {
+    throw new Error("Invalid state payload.");
+  }
+
+  const projectId = DEFAULT_PROJECT_ID;
+  const now = new Date().toISOString();
+  const projectName = String(state.projectName || "Untitled project");
+  const projectStartDate = normalizeDateString(state.projectStartDate);
+
+  const tasks = Array.isArray(state.tasksData) ? state.tasksData : [];
+  const groups = Array.isArray(state.groups) ? state.groups : [];
+  const roles = Array.isArray(state.roles) ? state.roles : [];
+  const taskTypes = Array.isArray(state.taskTypes) ? state.taskTypes : [];
+  const workNorms = Array.isArray(state.workNorms) ? state.workNorms : [];
+  const resources = Array.isArray(state.resources) ? state.resources : [];
+  const assignments = Array.isArray(state.assignments) ? state.assignments : [];
+  const calendars = Array.isArray(state.resourceCalendars) ? state.resourceCalendars : [];
+
+  const summary = {
+    tasks: tasks.length,
+    groups: groups.length,
+    roles: roles.length,
+    taskTypes: taskTypes.length,
+    resources: resources.length,
+    assignments: assignments.length,
+    calendars: calendars.length,
+  };
+
+  const transaction = db.transaction(() => {
+    db.prepare(`
+      INSERT INTO projects (id, name, start_date)
+      VALUES (?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        start_date = excluded.start_date
+    `).run(projectId, projectName, projectStartDate);
+
+    clearProjectData(projectId);
+
+    const insertGroup = db.prepare(`
+      INSERT INTO groups (project_id, id, name, color, is_collapsed, order_index)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+    groups.forEach((group) => {
+      insertGroup.run(
+        projectId,
+        group.id,
+        group.name,
+        group.color,
+        group.isCollapsed ? 1 : 0,
+        group.order
+      );
+    });
+
+    const insertRole = db.prepare(`
+      INSERT INTO roles (project_id, id, name, color, sort_order)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    roles.forEach((role) => {
+      insertRole.run(
+        projectId,
+        role.id,
+        role.name,
+        role.color,
+        role.sortOrder
+      );
+    });
+
+    const insertTaskType = db.prepare(`
+      INSERT INTO task_types (project_id, id, name, preferred_role_ids, default_units)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    taskTypes.forEach((type) => {
+      insertTaskType.run(
+        projectId,
+        type.id,
+        type.name,
+        toJson(type.preferredRoleIds, []),
+        type.defaultUnits ?? null
+      );
+    });
+
+    const insertWorkNorm = db.prepare(`
+      INSERT INTO work_norms (project_id, id, task_type_id, unit_label, minutes_per_unit)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    workNorms.forEach((norm) => {
+      insertWorkNorm.run(
+        projectId,
+        norm.id,
+        norm.taskTypeId,
+        norm.unitLabel,
+        norm.minutesPerUnit
+      );
+    });
+
+    const insertResource = db.prepare(`
+      INSERT INTO resources (project_id, id, first_name, last_name, role_id, color, max_units)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    resources.forEach((resource) => {
+      insertResource.run(
+        projectId,
+        resource.id,
+        resource.firstName,
+        resource.lastName,
+        resource.roleId ?? null,
+        resource.color,
+        resource.maxUnits
+      );
+    });
+
+    const insertAssignment = db.prepare(`
+      INSERT INTO assignments (project_id, task_id, resource_id, units)
+      VALUES (?, ?, ?, ?)
+    `);
+    assignments.forEach((assignment) => {
+      insertAssignment.run(
+        projectId,
+        assignment.taskId,
+        assignment.resourceId,
+        assignment.units
+      );
+    });
+
+    const insertCalendar = db.prepare(`
+      INSERT INTO resource_calendars (
+        project_id,
+        resource_id,
+        working_days,
+        working_hours_per_day,
+        exceptions
+      )
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    calendars.forEach((calendar) => {
+      insertCalendar.run(
+        projectId,
+        calendar.resourceId,
+        toJson(calendar.workingDays, []),
+        calendar.workingHoursPerDay,
+        toJson(calendar.exceptions, [])
+      );
+    });
+
+    const insertTask = db.prepare(`
+      INSERT INTO tasks (
+        project_id,
+        id,
+        name,
+        start_date,
+        duration,
+        dependencies,
+        status,
+        group_id,
+        parent_id,
+        is_parent,
+        is_collapsed,
+        level,
+        order_index,
+        task_type_id,
+        work_units,
+        work,
+        assigned_resources,
+        constraint_type,
+        constraint_date,
+        progress,
+        actual_start,
+        actual_finish,
+        break_dates,
+        early_start,
+        early_finish,
+        late_start,
+        late_finish,
+        float,
+        is_critical
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    tasks.forEach((task) => {
+      insertTask.run(
+        projectId,
+        task.id,
+        task.name,
+        normalizeDateString(task.startDate),
+        task.duration,
+        toJson(task.dependencies, []),
+        task.status,
+        task.groupId,
+        task.parentId ?? null,
+        task.isParent ? 1 : 0,
+        task.isCollapsed ? 1 : 0,
+        task.level,
+        task.order,
+        task.taskTypeId ?? null,
+        task.workUnits ?? null,
+        task.work ?? null,
+        toJson(task.assignedResources ?? [], []),
+        task.constraintType ?? null,
+        normalizeDateString(task.constraintDate),
+        task.progress ?? 0,
+        normalizeDateString(task.actualStart),
+        normalizeDateString(task.actualFinish),
+        toJson(task.breakDates ?? [], []),
+        normalizeDateString(task.earlyStart),
+        normalizeDateString(task.earlyFinish),
+        normalizeDateString(task.lateStart),
+        normalizeDateString(task.lateFinish),
+        task.float ?? null,
+        task.isCritical ? 1 : 0
+      );
+    });
+
+    db.prepare(`
+      INSERT INTO changes (project_id, created_at, summary, payload)
+      VALUES (?, ?, ?, ?)
+    `).run(projectId, now, toJson(summary), toJson(state, {}));
+  });
+
+  transaction();
+};
+
+const loadProjectState = () => {
+  const project = db
+    .prepare("SELECT id, name, start_date FROM projects WHERE id = ?")
+    .get(DEFAULT_PROJECT_ID);
+
+  if (!project) {
+    return null;
+  }
+
+  const groups = db
+    .prepare("SELECT * FROM groups WHERE project_id = ? ORDER BY order_index")
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      color: row.color,
+      isCollapsed: row.is_collapsed === 1,
+      order: row.order_index,
+    }));
+
+  const roles = db
+    .prepare("SELECT * FROM roles WHERE project_id = ? ORDER BY sort_order")
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      color: row.color,
+      sortOrder: row.sort_order,
+    }));
+
+  const taskTypes = db
+    .prepare("SELECT * FROM task_types WHERE project_id = ?")
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      preferredRoleIds: fromJson(row.preferred_role_ids, []),
+      defaultUnits: row.default_units ?? undefined,
+    }));
+
+  const workNorms = db
+    .prepare("SELECT * FROM work_norms WHERE project_id = ?")
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      id: row.id,
+      taskTypeId: row.task_type_id,
+      unitLabel: row.unit_label,
+      minutesPerUnit: row.minutes_per_unit,
+    }));
+
+  const resources = db
+    .prepare("SELECT * FROM resources WHERE project_id = ?")
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      id: row.id,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      roleId: row.role_id ?? null,
+      color: row.color,
+      maxUnits: row.max_units,
+    }));
+
+  const assignments = db
+    .prepare("SELECT * FROM assignments WHERE project_id = ?")
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      taskId: row.task_id,
+      resourceId: row.resource_id,
+      units: row.units,
+    }));
+
+  const resourceCalendars = db
+    .prepare("SELECT * FROM resource_calendars WHERE project_id = ?")
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      resourceId: row.resource_id,
+      workingDays: fromJson(row.working_days, []),
+      workingHoursPerDay: row.working_hours_per_day,
+      exceptions: fromJson(row.exceptions, []),
+    }));
+
+  const tasksData = db
+    .prepare("SELECT * FROM tasks WHERE project_id = ? ORDER BY order_index")
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      startDate: row.start_date,
+      duration: row.duration,
+      dependencies: fromJson(row.dependencies, []),
+      status: row.status,
+      groupId: row.group_id,
+      parentId: row.parent_id ?? null,
+      isParent: row.is_parent === 1,
+      isCollapsed: row.is_collapsed === 1,
+      level: row.level,
+      order: row.order_index,
+      taskTypeId: row.task_type_id ?? null,
+      workUnits: row.work_units ?? undefined,
+      work: row.work ?? undefined,
+      assignedResources: fromJson(row.assigned_resources, []),
+      constraintType: row.constraint_type ?? undefined,
+      constraintDate: row.constraint_date ?? null,
+      progress: row.progress ?? 0,
+      actualStart: row.actual_start ?? null,
+      actualFinish: row.actual_finish ?? null,
+      breakDates: fromJson(row.break_dates, []),
+      earlyStart: row.early_start ?? undefined,
+      earlyFinish: row.early_finish ?? undefined,
+      lateStart: row.late_start ?? undefined,
+      lateFinish: row.late_finish ?? undefined,
+      float: row.float ?? undefined,
+      isCritical: row.is_critical === 1,
+    }));
+
+  return {
+    tasksData,
+    groups,
+    roles,
+    taskTypes,
+    workNorms,
+    resources,
+    assignments,
+    resourceCalendars,
+    projectStartDate: project.start_date,
+    projectName: project.name,
+  };
+};
+
+module.exports = {
+  initDb,
+  loadProjectState,
+  saveProjectState,
+};

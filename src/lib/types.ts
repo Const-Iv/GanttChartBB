@@ -1,0 +1,137 @@
+export interface Group {
+  id: string;
+  name: string;
+  color: string;
+  isCollapsed: boolean;
+  order: number;
+}
+
+export type DependencyType = "FS" | "SS" | "FF" | "SF";
+
+export interface Dependency {
+  predecessorId: string;
+  type: DependencyType;
+  lag: number;
+}
+
+export type ConstraintType =
+  | "ASAP"
+  | "ALAP"
+  | "SNET"
+  | "SNLT"
+  | "FNET"
+  | "FNLT"
+  | "MSO"
+  | "MFO";
+
+export interface Role {
+  id: string;
+  name: string;
+  color: string;
+  sortOrder: number;
+}
+
+export interface TaskType {
+  id: string;
+  name: string;
+  preferredRoleIds: string[];
+  defaultUnits?: number;
+}
+
+export interface WorkNorm {
+  id: string;
+  taskTypeId: string;
+  unitLabel: string;
+  minutesPerUnit: number;
+}
+
+export interface Resource {
+  id: string;
+  firstName: string;
+  lastName: string;
+  roleId: string | null;
+  color: string;
+  maxUnits: number;
+}
+
+export interface TaskAssignment {
+  taskId: string;
+  resourceId: string;
+  units: number;
+}
+
+export interface CalendarException {
+  id: string;
+  startDate: Date;
+  endDate: Date;
+  type: "vacation" | "sick" | "dayoff";
+  description?: string;
+}
+
+export interface ResourceCalendar {
+  resourceId: string;
+  workingDays: number[];
+  workingHoursPerDay: number;
+  exceptions: CalendarException[];
+}
+
+export interface Task {
+  id: string;
+  name: string;
+  startDate: Date;
+  duration: number;
+  dependencies: Dependency[];
+  status: "todo" | "in-progress" | "done";
+  groupId: string;
+  parentId: string | null;
+  isParent: boolean;
+  isCollapsed: boolean;
+  level: number;
+  order: number;
+  taskTypeId?: string | null;
+  workUnits?: number;
+  work?: number;
+  assignedResources?: string[];
+  earlyStart?: Date;
+  earlyFinish?: Date;
+  lateStart?: Date;
+  lateFinish?: Date;
+  float?: number;
+  isCritical?: boolean;
+  constraintType?: ConstraintType;
+  constraintDate?: Date | null;
+  progress: number;
+  actualStart?: Date | null;
+  actualFinish?: Date | null;
+  breakDates?: string[];
+}
+
+export type TaskViolation =
+  | {
+      kind: "dependency";
+      predecessorId: string;
+      dependencyType: DependencyType;
+      lag: number;
+      requiredStart: Date;
+      actualStart: Date;
+    }
+  | {
+      kind: "constraint";
+      constraintType: ConstraintType;
+      constraintDate: Date;
+      actualStart: Date;
+      actualFinish: Date;
+    };
+
+export type ProjectSnapshot = {
+  tasksData: Task[];
+  groups: Group[];
+  roles: Role[];
+  taskTypes: TaskType[];
+  workNorms: WorkNorm[];
+  resources: Resource[];
+  assignments: TaskAssignment[];
+  resourceCalendars: ResourceCalendar[];
+  projectStartDate: Date;
+  projectName: string;
+};

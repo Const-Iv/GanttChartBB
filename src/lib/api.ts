@@ -1,0 +1,125 @@
+import type { ProjectSnapshot, ResourceCalendar, Task } from "@/lib/types";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+
+type TaskDto = Omit<Task, "startDate" | "constraintDate" | "actualStart" | "actualFinish" | "earlyStart" | "earlyFinish" | "lateStart" | "lateFinish"> & {
+  startDate: string | null;
+  constraintDate?: string | null;
+  actualStart?: string | null;
+  actualFinish?: string | null;
+  earlyStart?: string | null;
+  earlyFinish?: string | null;
+  lateStart?: string | null;
+  lateFinish?: string | null;
+};
+
+type CalendarExceptionDto = {
+  id: string;
+  startDate: string | null;
+  endDate: string | null;
+  type: "vacation" | "sick" | "dayoff";
+  description?: string;
+};
+
+type ResourceCalendarDto = Omit<ResourceCalendar, "exceptions"> & {
+  exceptions: CalendarExceptionDto[];
+};
+
+type ProjectSnapshotDto = Omit<ProjectSnapshot, "tasksData" | "resourceCalendars" | "projectStartDate"> & {
+  tasksData: TaskDto[];
+  resourceCalendars: ResourceCalendarDto[];
+  projectStartDate: string | null;
+};
+
+const toIso = (value?: Date | null) => (value ? value.toISOString() : null);
+const fromIso = (value?: string | null) => (value ? new Date(value) : null);
+const fromIsoRequired = (value?: string | null) => (value ? new Date(value) : new Date());
+
+const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto => ({
+  tasksData: snapshot.tasksData.map(task => ({
+    ...task,
+    startDate: toIso(task.startDate),
+    constraintDate: toIso(task.constraintDate ?? null),
+    actualStart: toIso(task.actualStart ?? null),
+    actualFinish: toIso(task.actualFinish ?? null),
+    earlyStart: toIso(task.earlyStart ?? null),
+    earlyFinish: toIso(task.earlyFinish ?? null),
+    lateStart: toIso(task.lateStart ?? null),
+    lateFinish: toIso(task.lateFinish ?? null),
+  })),
+  groups: snapshot.groups,
+  roles: snapshot.roles,
+  taskTypes: snapshot.taskTypes,
+  workNorms: snapshot.workNorms,
+  resources: snapshot.resources,
+  assignments: snapshot.assignments,
+  resourceCalendars: snapshot.resourceCalendars.map(calendar => ({
+    ...calendar,
+    exceptions: calendar.exceptions.map(exception => ({
+      ...exception,
+      startDate: toIso(exception.startDate),
+      endDate: toIso(exception.endDate),
+    })),
+  })),
+  projectStartDate: toIso(snapshot.projectStartDate),
+  projectName: snapshot.projectName,
+});
+
+const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapshot => ({
+  tasksData: snapshot.tasksData.map(task => ({
+    ...task,
+    startDate: fromIsoRequired(task.startDate),
+    constraintDate: fromIso(task.constraintDate ?? null),
+    actualStart: fromIso(task.actualStart ?? null),
+    actualFinish: fromIso(task.actualFinish ?? null),
+    earlyStart: fromIso(task.earlyStart ?? null) ?? undefined,
+    earlyFinish: fromIso(task.earlyFinish ?? null) ?? undefined,
+    lateStart: fromIso(task.lateStart ?? null) ?? undefined,
+    lateFinish: fromIso(task.lateFinish ?? null) ?? undefined,
+  })),
+  groups: snapshot.groups,
+  roles: snapshot.roles,
+  taskTypes: snapshot.taskTypes,
+  workNorms: snapshot.workNorms,
+  resources: snapshot.resources,
+  assignments: snapshot.assignments,
+  resourceCalendars: snapshot.resourceCalendars.map(calendar => ({
+    ...calendar,
+    exceptions: calendar.exceptions.map(exception => ({
+      ...exception,
+      startDate: fromIsoRequired(exception.startDate),
+      endDate: fromIsoRequired(exception.endDate),
+    })),
+  })),
+  projectStartDate: fromIsoRequired(snapshot.projectStartDate),
+  projectName: snapshot.projectName,
+});
+
+export const loadProjectState = async (): Promise<ProjectSnapshot | null> => {
+  try {
+    const response = await fetch(`${API_URL}/api/state`);
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (!payload?.state) return null;
+    return deserializeSnapshot(payload.state as ProjectSnapshotDto);
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось загрузить состояние проекта.", error);
+    return null;
+  }
+};
+
+export const saveProjectState = async (snapshot: ProjectSnapshot): Promise<void> => {
+  try {
+    await fetch(`${API_URL}/api/state`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(serializeSnapshot(snapshot)),
+    });
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось сохранить состояние проекта.", error);
+  }
+};
