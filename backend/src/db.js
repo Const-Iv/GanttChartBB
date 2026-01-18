@@ -107,6 +107,15 @@ const initDb = () => {
       PRIMARY KEY (project_id, id)
     );
 
+    CREATE TABLE IF NOT EXISTS resource_loads (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      resource_id TEXT NOT NULL,
+      effective_date TEXT,
+      max_units REAL NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+
     CREATE TABLE IF NOT EXISTS resource_payments (
       id TEXT NOT NULL,
       project_id TEXT NOT NULL,
@@ -193,6 +202,7 @@ const clearProjectData = (projectId) => {
     "work_norms",
     "resources",
     "resource_rates",
+    "resource_loads",
     "resource_payments",
     "assignments",
     "resource_calendars",
@@ -220,6 +230,7 @@ const saveProjectState = (state) => {
   const workNorms = Array.isArray(state.workNorms) ? state.workNorms : [];
   const resources = Array.isArray(state.resources) ? state.resources : [];
   const resourceRates = Array.isArray(state.resourceRates) ? state.resourceRates : [];
+  const resourceLoads = Array.isArray(state.resourceLoads) ? state.resourceLoads : [];
   const resourcePayments = Array.isArray(state.resourcePayments) ? state.resourcePayments : [];
   const assignments = Array.isArray(state.assignments) ? state.assignments : [];
   const calendars = Array.isArray(state.resourceCalendars) ? state.resourceCalendars : [];
@@ -347,6 +358,26 @@ const saveProjectState = (state) => {
         entry.resourceId,
         normalizeDateString(entry.effectiveDate),
         entry.hourlyRate ?? 0
+      );
+    });
+
+    const insertResourceLoad = db.prepare(`
+      INSERT INTO resource_loads (
+        project_id,
+        id,
+        resource_id,
+        effective_date,
+        max_units
+      )
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    resourceLoads.forEach((entry) => {
+      insertResourceLoad.run(
+        projectId,
+        entry.id,
+        entry.resourceId,
+        normalizeDateString(entry.effectiveDate),
+        entry.maxUnits ?? 0
       );
     });
 
@@ -556,6 +587,16 @@ const loadProjectState = () => {
       hourlyRate: row.hourly_rate ?? 0,
     }));
 
+  const resourceLoads = db
+    .prepare("SELECT * FROM resource_loads WHERE project_id = ?")
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      id: row.id,
+      resourceId: row.resource_id,
+      effectiveDate: row.effective_date,
+      maxUnits: row.max_units ?? 0,
+    }));
+
   const resourcePayments = db
     .prepare("SELECT * FROM resource_payments WHERE project_id = ?")
     .all(DEFAULT_PROJECT_ID)
@@ -629,6 +670,7 @@ const loadProjectState = () => {
     workNorms,
     resources,
     resourceRates,
+    resourceLoads,
     resourcePayments,
     assignments,
     resourceCalendars,

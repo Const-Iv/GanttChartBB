@@ -14,6 +14,7 @@ import type {
   ProjectSnapshot,
   Resource,
   ResourceCalendar,
+  ResourceLoadEntry,
   ResourcePayment,
   ResourceRateEntry,
   Role,
@@ -483,6 +484,9 @@ export default function Home() {
   const [resources, setResources] = useState<Resource[]>(initialSnapshot.resources);
 
   const [resourceRates, setResourceRates] = useState<ResourceRateEntry[]>(initialSnapshot.resourceRates);
+  const [resourceLoads, setResourceLoads] = useState<ResourceLoadEntry[]>(
+    initialSnapshot.resourceLoads || []
+  );
   const [resourcePayments, setResourcePayments] = useState<ResourcePayment[]>(initialSnapshot.resourcePayments);
 
   const [assignments, setAssignments] = useState<TaskAssignment[]>(initialSnapshot.assignments);
@@ -530,6 +534,7 @@ export default function Home() {
   const teamDateTriggerRefs = useRef(new Map<"start" | "end", HTMLButtonElement | null>());
 
   const [rateDrafts, setRateDrafts] = useState<Record<string, { rate: string; date: string }>>({});
+  const [loadDrafts, setLoadDrafts] = useState<Record<string, { load: string; date: string }>>({});
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, { amount: string; date: string }>>({});
 
   // State для popup удаления
@@ -557,6 +562,7 @@ export default function Home() {
 
   // State для dropdown зависимостей
   const [dependencyDropdownOpen, setDependencyDropdownOpen] = useState<string | null>(null);
+  const [dependencySearchValue, setDependencySearchValue] = useState("");
   const dependencyDropdownRef = useRef<HTMLDivElement>(null);
   const dependencyTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
@@ -619,13 +625,17 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<"gantt" | "team" | "dict" | "budget">("gantt");
   const [dictTab, setDictTab] = useState<"roles" | "taskTypes" | "norms">("roles");
   const [expandedResourceId, setExpandedResourceId] = useState<string | null>(null);
+  const [resourceHistoryOpen, setResourceHistoryOpen] = useState<{
+    resourceId: string;
+    type: "load" | "rate" | "payment";
+  } | null>(null);
   const [showHeatmap, setShowHeatmap] = useState(false);
 
   const mainTabs = [
     { id: "gantt", label: "Gantt" },
-    { id: "team", label: "Команда" },
-    { id: "dict", label: "Справочники" },
-    { id: "budget", label: "Бюджет" },
+    { id: "team", label: "Crew" },
+    { id: "dict", label: "Catalog" },
+    { id: "budget", label: "Budget" },
   ] as const;
 
   const cloneDate = (value?: Date | null) => (value ? new Date(value) : value ?? null);
@@ -661,6 +671,12 @@ export default function Home() {
       effectiveDate: new Date(entry.effectiveDate),
     }));
 
+  const cloneResourceLoads = (entries: ResourceLoadEntry[]) =>
+    entries.map(entry => ({
+      ...entry,
+      effectiveDate: new Date(entry.effectiveDate),
+    }));
+
   const cloneResourcePayments = (payments: ResourcePayment[]) =>
     payments.map(payment => ({
       ...payment,
@@ -675,6 +691,7 @@ export default function Home() {
     workNorms: workNorms.map(norm => ({ ...norm })),
     resources: resources.map(resource => ({ ...resource })),
     resourceRates: cloneResourceRates(resourceRates),
+    resourceLoads: cloneResourceLoads(resourceLoads),
     resourcePayments: cloneResourcePayments(resourcePayments),
     assignments: assignments.map(assignment => ({ ...assignment })),
     resourceCalendars: cloneResourceCalendars(resourceCalendars),
@@ -688,6 +705,7 @@ export default function Home() {
     workNorms,
     resources,
     resourceRates,
+    resourceLoads,
     resourcePayments,
     assignments,
     resourceCalendars,
@@ -721,8 +739,17 @@ export default function Home() {
       effectiveDate: new Date(snapshot.projectStartDate),
       hourlyRate: resource.hourlyRate ?? 0,
     }));
+    const fallbackLoadEntries: ResourceLoadEntry[] = snapshot.resources.map(resource => ({
+      id: `load-${resource.id}-fallback`,
+      resourceId: resource.id,
+      effectiveDate: new Date(snapshot.projectStartDate),
+      maxUnits: resource.maxUnits ?? HOURS_PER_DAY * 5,
+    }));
     setResourceRates(
       cloneResourceRates(snapshot.resourceRates?.length ? snapshot.resourceRates : fallbackRateEntries)
+    );
+    setResourceLoads(
+      cloneResourceLoads(snapshot.resourceLoads?.length ? snapshot.resourceLoads : fallbackLoadEntries)
     );
     setResourcePayments(cloneResourcePayments(snapshot.resourcePayments || []));
     const normalizedAssignments = normalizeSingleAssignments(
@@ -786,11 +813,26 @@ export default function Home() {
   const getResourceDisplayName = (resource: Resource) =>
     `${resource.firstName} ${resource.lastName.charAt(0)}.`;
 
-  const getResourceCalendar = (resourceId: string): ResourceCalendar => {
+  const getResourceCalendar = (resourceId: string, date: Date = new Date()): ResourceCalendar => {
     const existing = resourceCalendars.find(calendar => calendar.resourceId === resourceId);
     const resource = resources.find(item => item.id === resourceId);
     const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
-    const weeklyHours = resource?.maxUnits ?? HOURS_PER_DAY * workingDays.length;
+    const targetTime = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    let weeklyHours = resource?.maxUnits ?? HOURS_PER_DAY * workingDays.length;
+    let matchedTime = -Infinity;
+    resourceLoads.forEach(entry => {
+      if (entry.resourceId !== resourceId) return;
+      const entryDate = new Date(entry.effectiveDate);
+      const entryTime = new Date(
+        entryDate.getFullYear(),
+        entryDate.getMonth(),
+        entryDate.getDate()
+      ).getTime();
+      if (entryTime <= targetTime && entryTime >= matchedTime) {
+        matchedTime = entryTime;
+        weeklyHours = entry.maxUnits ?? weeklyHours;
+      }
+    });
     const workingHoursPerDay = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
     return {
       resourceId,
@@ -827,7 +869,7 @@ export default function Home() {
   const isResourceAvailableOnDate = (resourceId: string, date: Date) => {
     const resource = resources.find(item => item.id === resourceId);
     if (!resource || resource.isActive === false) return false;
-    const calendar = getResourceCalendar(resourceId);
+    const calendar = getResourceCalendar(resourceId, date);
     const dayOfWeek = date.getDay();
     const isWorkingDay = calendar.workingDays.includes(dayOfWeek);
     if (!isWorkingDay) return false;
@@ -835,7 +877,7 @@ export default function Home() {
   };
 
   const isResourceWorkingOnDate = (resourceId: string, date: Date) => {
-    const calendar = getResourceCalendar(resourceId);
+    const calendar = getResourceCalendar(resourceId, date);
     const dayOfWeek = date.getDay();
     const isWorkingDay = calendar.workingDays.includes(dayOfWeek);
     if (!isWorkingDay) return false;
@@ -864,8 +906,33 @@ export default function Home() {
   const formatLongDate = (date: Date) => {
     const day = String(date.getDate()).padStart(2, "0");
     const month = String(date.getMonth() + 1).padStart(2, "0");
-    const year = date.getFullYear().toString().slice(-2);
+    const year = String(date.getFullYear()).padStart(4, "0");
     return `${day}.${month}.${year}`;
+  };
+
+  const parseLocaleNumber = (value: string) => {
+    const normalized = value.replace(/\s/g, "").replace(",", ".");
+    if (!normalized) return null;
+    const parsed = Number(normalized);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
+  const roundUpTo = (value: number, decimals: number) => {
+    const factor = 10 ** decimals;
+    return Math.ceil(value * factor - 1e-9) / factor;
+  };
+
+  const roundTo = (value: number, decimals: number) => {
+    const factor = 10 ** decimals;
+    return Math.round(value * factor) / factor;
+  };
+
+  const formatDecimalInput = (value: number | null | undefined, decimals: number) => {
+    if (value === null || value === undefined || Number.isNaN(value)) return "";
+    const rounded = roundTo(value, decimals);
+    const fixed = rounded.toFixed(decimals);
+    const trimmed = fixed.replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1");
+    return trimmed.replace(".", ",");
   };
 
   const getPopupPosition = (trigger: HTMLElement | null, offsetY = 6, offsetX = 0) => {
@@ -939,13 +1006,15 @@ export default function Home() {
     return 0;
   };
 
-  const getTaskDailyCapacityHours = (taskId: string) => {
+  const getTaskDailyCapacityHours = (taskId: string, date?: Date) => {
     const taskAssignments = getTaskAssignments(taskId);
     if (taskAssignments.length === 0) return 0;
+    const task = tasksData.find(item => item.id === taskId);
+    const targetDate = date ?? task?.startDate ?? new Date();
     return taskAssignments.reduce((sum, assignment) => {
       const resource = resources.find(item => item.id === assignment.resourceId);
       if (!resource || resource.isActive === false) return sum;
-      const calendar = getResourceCalendar(resource.id);
+      const calendar = getResourceCalendar(resource.id, targetDate);
       return sum + (assignment.units / 100) * calendar.workingHoursPerDay;
     }, 0);
   };
@@ -955,7 +1024,7 @@ export default function Home() {
       if (task.isParent) return task;
       const workHours = getTaskWorkHours(task);
       if (workHours <= 0) return task;
-      const dailyCapacity = getTaskDailyCapacityHours(task.id);
+      const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
       if (dailyCapacity <= 0) {
         return { ...task, work: workHours };
       }
@@ -965,7 +1034,7 @@ export default function Home() {
 
   const tasksForSchedule = useMemo(() => {
     return applyAutoDurations(tasksData);
-  }, [tasksData, assignments, taskTypes, workNorms, resources, resourceCalendars]);
+  }, [tasksData, assignments, taskTypes, workNorms, resources, resourceCalendars, resourceLoads]);
 
   // Автоматический пересчет расписания при изменении задач (Forward Pass algorithm)
   const tasks = useMemo(() => {
@@ -1074,6 +1143,52 @@ export default function Home() {
     });
     return map;
   }, [resourceRates]);
+
+  const resourceLoadsByResource = useMemo(() => {
+    const map = new Map<string, ResourceLoadEntry[]>();
+    resourceLoads.forEach(entry => {
+      if (!map.has(entry.resourceId)) {
+        map.set(entry.resourceId, []);
+      }
+      map.get(entry.resourceId)!.push(entry);
+    });
+    map.forEach(entries => {
+      entries.sort((a, b) => normalizeDate(a.effectiveDate).getTime() - normalizeDate(b.effectiveDate).getTime());
+    });
+    return map;
+  }, [resourceLoads]);
+
+  useEffect(() => {
+    const today = new Date();
+    const targetTime = normalizeDate(today).getTime();
+    setResources(prev => {
+      let changed = false;
+      const next = prev.map(resource => {
+        let nextRate = resource.hourlyRate ?? 0;
+        const rateEntries = resourceRatesByResource.get(resource.id) || [];
+        rateEntries.forEach(entry => {
+          if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
+            nextRate = entry.hourlyRate ?? nextRate;
+          }
+        });
+
+        let nextLoad = resource.maxUnits ?? HOURS_PER_DAY * 5;
+        const loadEntries = resourceLoadsByResource.get(resource.id) || [];
+        loadEntries.forEach(entry => {
+          if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
+            nextLoad = entry.maxUnits ?? nextLoad;
+          }
+        });
+
+        if (resource.hourlyRate === nextRate && resource.maxUnits === nextLoad) {
+          return resource;
+        }
+        changed = true;
+        return { ...resource, hourlyRate: nextRate, maxUnits: nextLoad };
+      });
+      return changed ? next : prev;
+    });
+  }, [resourceLoadsByResource, resourceRatesByResource]);
 
   const groupResourcesMap = useMemo(() => {
     const resourceIdsByGroup = new Map<string, Set<string>>();
@@ -1691,7 +1806,7 @@ export default function Home() {
   };
 
   const updateTaskWorkUnits = (taskId: string, value: number) => {
-    const units = Math.max(1, Math.floor(value));
+    const units = Math.max(0.1, roundTo(value, 1));
     setTasksData(prevTasks =>
       prevTasks.map(task =>
         task.id === taskId
@@ -1702,7 +1817,7 @@ export default function Home() {
   };
 
   const updateTaskWorkHours = (taskId: string, value: number) => {
-    const hours = Math.max(0, value);
+    const hours = Math.max(0, roundTo(value, 1));
     setTasksData(prevTasks =>
       prevTasks.map(task =>
         task.id === taskId
@@ -1722,7 +1837,7 @@ export default function Home() {
     setTasksData(prevTasks =>
       prevTasks.map(task => {
         if (task.id !== taskId) return task;
-        const dailyCapacity = getTaskDailyCapacityHours(taskId);
+        const dailyCapacity = getTaskDailyCapacityHours(taskId, task.startDate);
         if (dailyCapacity <= 0) {
           return { ...task, duration: targetDuration };
         }
@@ -1753,7 +1868,7 @@ export default function Home() {
       applyTaskTimingChange(task.id, { duration: nextDuration }, "manual-duration");
       return;
     }
-    const dailyCapacity = getTaskDailyCapacityHours(task.id);
+    const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
     if (dailyCapacity <= 0) {
       applyTaskTimingChange(task.id, { duration: nextDuration }, "manual-duration");
       return;
@@ -1935,6 +2050,15 @@ export default function Home() {
         hourlyRate: newResource.hourlyRate ?? 0,
       },
     ]);
+    setResourceLoads(prev => [
+      ...prev,
+      {
+        id: `load-${Date.now()}`,
+        resourceId: newResource.id,
+        effectiveDate: new Date(),
+        maxUnits: newResource.maxUnits ?? HOURS_PER_DAY * 5,
+      },
+    ]);
     setResourceCalendars(prev => [
       ...prev,
       {
@@ -1972,6 +2096,27 @@ export default function Home() {
     });
   };
 
+  const upsertResourceLoad = (resourceId: string, maxUnits: number, effectiveDate: Date) => {
+    if (!Number.isFinite(maxUnits) || maxUnits < 0) return;
+    const normalizedDate = normalizeDate(effectiveDate);
+    setResourceLoads(prev => {
+      const next = prev.filter(
+        entry =>
+          entry.resourceId !== resourceId ||
+          normalizeDate(entry.effectiveDate).getTime() !== normalizedDate.getTime()
+      );
+      return [
+        ...next,
+        {
+          id: `load-${Date.now()}`,
+          resourceId,
+          effectiveDate: normalizedDate,
+          maxUnits,
+        },
+      ];
+    });
+  };
+
   const addResourcePayment = (resourceId: string, amount: number, date: Date, note?: string) => {
     if (!Number.isFinite(amount) || amount <= 0) return;
     const normalizedDate = normalizeDate(date);
@@ -1994,6 +2139,13 @@ export default function Home() {
     });
   };
 
+  const updateLoadDraft = (resourceId: string, updates: Partial<{ load: string; date: string }>) => {
+    setLoadDrafts(prev => {
+      const base = prev[resourceId] || { load: "", date: formatDateInput(new Date()) };
+      return { ...prev, [resourceId]: { ...base, ...updates } };
+    });
+  };
+
   const updatePaymentDraft = (resourceId: string, updates: Partial<{ amount: string; date: string }>) => {
     setPaymentDrafts(prev => {
       const base = prev[resourceId] || { amount: "", date: formatDateInput(new Date()) };
@@ -2012,6 +2164,18 @@ export default function Home() {
     updateRateDraft(resourceId, { rate: "" });
   };
 
+  const applyLoadDraft = (resourceId: string) => {
+    const draft = loadDrafts[resourceId];
+    if (!draft) return;
+    const parsed = parseLocaleNumber(draft.load);
+    if (parsed === null) return;
+    const maxUnits = roundUpTo(parsed, 2);
+    const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
+    upsertResourceLoad(resourceId, maxUnits, effectiveDate);
+    updateResource(resourceId, { maxUnits });
+    updateLoadDraft(resourceId, { load: "" });
+  };
+
   const applyPaymentDraft = (resourceId: string) => {
     const draft = paymentDrafts[resourceId];
     if (!draft) return;
@@ -2022,9 +2186,40 @@ export default function Home() {
     updatePaymentDraft(resourceId, { amount: "" });
   };
 
+  const updateResourceRateEntry = (entryId: string, updates: Partial<ResourceRateEntry>) => {
+    setResourceRates(prev =>
+      prev.map(entry => {
+        if (entry.id !== entryId) return entry;
+        const nextDate = updates.effectiveDate ? normalizeDate(updates.effectiveDate) : entry.effectiveDate;
+        return { ...entry, ...updates, effectiveDate: nextDate };
+      })
+    );
+  };
+
+  const updateResourceLoadEntry = (entryId: string, updates: Partial<ResourceLoadEntry>) => {
+    setResourceLoads(prev =>
+      prev.map(entry => {
+        if (entry.id !== entryId) return entry;
+        const nextDate = updates.effectiveDate ? normalizeDate(updates.effectiveDate) : entry.effectiveDate;
+        return { ...entry, ...updates, effectiveDate: nextDate };
+      })
+    );
+  };
+
+  const updateResourcePaymentEntry = (entryId: string, updates: Partial<ResourcePayment>) => {
+    setResourcePayments(prev =>
+      prev.map(entry => {
+        if (entry.id !== entryId) return entry;
+        const nextDate = updates.date ? normalizeDate(updates.date) : entry.date;
+        return { ...entry, ...updates, date: nextDate };
+      })
+    );
+  };
+
   const deleteResource = (resourceId: string) => {
     setResources(prev => prev.filter(resource => resource.id !== resourceId));
     setResourceRates(prev => prev.filter(entry => entry.resourceId !== resourceId));
+    setResourceLoads(prev => prev.filter(entry => entry.resourceId !== resourceId));
     setResourcePayments(prev => prev.filter(payment => payment.resourceId !== resourceId));
     setAssignments(prev => prev.filter(assignment => assignment.resourceId !== resourceId));
     setResourceCalendars(prev => prev.filter(calendar => calendar.resourceId !== resourceId));
@@ -2066,7 +2261,7 @@ export default function Home() {
       type: "vacation",
       description: "",
     };
-    const calendar = getResourceCalendar(resourceId);
+    const calendar = getResourceCalendar(resourceId, new Date());
     updateResourceCalendar(resourceId, {
       exceptions: [...calendar.exceptions, newException],
     });
@@ -2077,7 +2272,7 @@ export default function Home() {
     exceptionId: string,
     updates: Partial<CalendarException>
   ) => {
-    const calendar = getResourceCalendar(resourceId);
+    const calendar = getResourceCalendar(resourceId, new Date());
     const nextExceptions = calendar.exceptions.map(exception =>
       exception.id === exceptionId ? { ...exception, ...updates } : exception
     );
@@ -2085,7 +2280,7 @@ export default function Home() {
   };
 
   const deleteCalendarException = (resourceId: string, exceptionId: string) => {
-    const calendar = getResourceCalendar(resourceId);
+    const calendar = getResourceCalendar(resourceId, new Date());
     updateResourceCalendar(resourceId, {
       exceptions: calendar.exceptions.filter(exception => exception.id !== exceptionId),
     });
@@ -3413,10 +3608,6 @@ export default function Home() {
     const tasksById = new Map(tasks.map(task => [task.id, task]));
 
     activeResources.forEach(resource => {
-      const calendar = getResourceCalendar(resource.id);
-      const resourceDailyCapacity = calendar.workingHoursPerDay;
-      if (resourceDailyCapacity <= 0) return;
-
       const resourceAssignments = assignments
         .filter(assignment => assignment.resourceId === resource.id)
         .map(assignment => ({
@@ -3442,11 +3633,13 @@ export default function Home() {
         const taskDailyCapacities = taskAssignments.map(item => {
           const taskResource = resources.find(res => res.id === item.resourceId);
           if (!taskResource || taskResource.isActive === false) return 0;
-          const taskCalendar = getResourceCalendar(taskResource.id);
+          const taskCalendar = getResourceCalendar(taskResource.id, task.startDate);
           return (item.units / 100) * taskCalendar.workingHoursPerDay;
         });
         const totalDailyCapacity = taskDailyCapacities.reduce((sum, value) => sum + value, 0);
-        const taskDailyCapacity = (assignment.units / 100) * resourceDailyCapacity;
+        const baseResourceCalendar = getResourceCalendar(resource.id, task.startDate);
+        const baseResourceDailyCapacity = baseResourceCalendar.workingHoursPerDay;
+        const taskDailyCapacity = (assignment.units / 100) * baseResourceDailyCapacity;
         if (taskDailyCapacity <= 0) return;
 
         let totalHours = 0;
@@ -3470,8 +3663,14 @@ export default function Home() {
           const isAvailable = isResourceAvailableOnDate(resource.id, currentDate);
           if (isTaskDay && isAvailable) {
             const usedHours = resourceLoad[dateKey] || 0;
+            const resourceDailyCapacity = getResourceCalendar(resource.id, currentDate).workingHoursPerDay;
+            if (resourceDailyCapacity <= 0) {
+              currentDate.setDate(currentDate.getDate() + 1);
+              continue;
+            }
+            const taskDailyCapacityForDate = (assignment.units / 100) * resourceDailyCapacity;
             const remainingCapacity = Math.max(0, resourceDailyCapacity - usedHours);
-            const availableForTask = Math.min(remainingCapacity, taskDailyCapacity);
+            const availableForTask = Math.min(remainingCapacity, taskDailyCapacityForDate);
             if (availableForTask > 0) {
               const allocation = Math.min(remainingHours, availableForTask);
               resourceLoad[dateKey] = usedHours + allocation;
@@ -3486,7 +3685,7 @@ export default function Home() {
     });
 
     return load;
-  }, [activeResources, assignments, groups, resourceCalendars, resources, tasks]);
+  }, [activeResources, assignments, groups, resourceCalendars, resourceLoads, resources, tasks]);
 
   const resourceActualDailyMap = useMemo(() => {
     const load = new Map<string, Record<string, number>>();
@@ -3500,10 +3699,6 @@ export default function Home() {
       const task = tasksById.get(assignment.taskId);
       if (!task || task.isParent) return;
 
-      const calendar = getResourceCalendar(resource.id);
-      const dailyCapacity = (assignment.units / 100) * calendar.workingHoursPerDay;
-      if (dailyCapacity <= 0) return;
-
       const breakSet = getTaskBreakDateSet(task);
       let currentDate = alignToWorkingDayForward(task.actualStart ?? task.startDate);
       let remainingHours = actualHours;
@@ -3516,6 +3711,12 @@ export default function Home() {
         const isTaskDay = isWorkingDay(currentDate) && !breakSet.has(dateKey);
         const isAvailable = isResourceWorkingOnDate(resource.id, currentDate);
         if (isTaskDay && isAvailable) {
+          const calendar = getResourceCalendar(resource.id, currentDate);
+          const dailyCapacity = (assignment.units / 100) * calendar.workingHoursPerDay;
+          if (dailyCapacity <= 0) {
+            currentDate.setDate(currentDate.getDate() + 1);
+            continue;
+          }
           const resourceLoad = load.get(resource.id) ?? {};
           const allocation = Math.min(remainingHours, dailyCapacity);
           resourceLoad[dateKey] = (resourceLoad[dateKey] || 0) + allocation;
@@ -3527,10 +3728,10 @@ export default function Home() {
     });
 
     return load;
-  }, [assignments, resourceById, resourceCalendars, resources, tasksById]);
+  }, [assignments, resourceById, resourceCalendars, resourceLoads, resources, tasksById]);
 
   const getResourceLoadForDate = (resourceId: string, date: Date) => {
-    const calendar = getResourceCalendar(resourceId);
+    const calendar = getResourceCalendar(resourceId, date);
     if (calendar.workingHoursPerDay <= 0) return { totalHours: 0, percent: 0 };
     const load = resourceLoadMap.get(resourceId) || {};
     const totalHours = load[formatDateKey(date)] || 0;
@@ -3554,12 +3755,29 @@ export default function Home() {
     return Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1);
   };
 
+  const formatLoadValue = (hours: number) => {
+    const rounded = Math.round(hours * 100) / 100;
+    return Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(2);
+  };
+
   const formatMoney = (value: number) =>
     new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
       maximumFractionDigits: 0,
     }).format(Math.round(value || 0));
+
+  const getResourceMaxUnitsForDate = (resourceId: string, date: Date) => {
+    const entries = resourceLoadsByResource.get(resourceId) || [];
+    const targetTime = normalizeDate(date).getTime();
+    let matchedUnits = resourceById.get(resourceId)?.maxUnits ?? HOURS_PER_DAY * 5;
+    entries.forEach(entry => {
+      if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
+        matchedUnits = entry.maxUnits ?? matchedUnits;
+      }
+    });
+    return matchedUnits;
+  };
 
   const getResourceRateForDate = (resourceId: string, date: Date) => {
     const entries = resourceRatesByResource.get(resourceId) || [];
@@ -4142,10 +4360,14 @@ export default function Home() {
                 {taskNorm ? (
                     <div className="flex items-center gap-1">
                     <input
-                      type="number"
-                      min="1"
-                      value={task.workUnits || 1}
-                      onChange={(e) => updateTaskWorkUnits(task.id, parseInt(e.target.value) || 1)}
+                      type="text"
+                      inputMode="decimal"
+                      value={formatDecimalInput(task.workUnits ?? null, 1)}
+                      onChange={(e) => {
+                        const parsed = parseLocaleNumber(e.target.value);
+                        if (parsed === null) return;
+                        updateTaskWorkUnits(task.id, parsed);
+                      }}
                         className="h-5 w-10 text-[9px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
                     />
                       <span className="text-[8px] text-brand-black/50">{taskNorm.unitLabel}</span>
@@ -4153,10 +4375,14 @@ export default function Home() {
                 ) : (
                     <div className="flex items-center gap-1">
                     <input
-                      type="number"
-                      min="0"
-                      value={task.work ?? ""}
-                      onChange={(e) => updateTaskWorkHours(task.id, parseFloat(e.target.value) || 0)}
+                      type="text"
+                      inputMode="decimal"
+                      value={formatDecimalInput(task.work ?? null, 1)}
+                      onChange={(e) => {
+                        const parsed = parseLocaleNumber(e.target.value);
+                        if (parsed === null) return;
+                        updateTaskWorkHours(task.id, parsed);
+                      }}
                         className="h-5 w-10 text-[9px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
                     />
                       <span className="text-[8px] text-brand-black/50">ч</span>
@@ -4354,7 +4580,7 @@ export default function Home() {
 
                         {activeResources.length === 0 && inactiveAssignedResources.length === 0 && (
                           <div className="px-2 py-2 text-[10px] text-brand-black/50">
-                            Сначала добавьте сотрудников в «Команда»
+                            Сначала добавьте сотрудников в «Crew»
                           </div>
                         )}
                       </div>,
@@ -4622,7 +4848,9 @@ export default function Home() {
                         // #region agent log
                         fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:dep_click',message:'dep_button_click',data:{taskId:task.id,openId:dependencyDropdownOpen},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'A'})}).catch(()=>{});
                         // #endregion
-                        setDependencyDropdownOpen(dependencyDropdownOpen === task.id ? null : task.id);
+                        const nextOpen = dependencyDropdownOpen === task.id ? null : task.id;
+                        setDependencyDropdownOpen(nextOpen);
+                        setDependencySearchValue("");
                       }}
                       className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white text-[9px] text-brand-black/60 hover:bg-surface-muted transition-colors"
                       title="Зависимости"
@@ -4643,9 +4871,39 @@ export default function Home() {
                         <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
                           Зависимости (Тип + Lag)
                         </div>
-                        {tasksData
-                          .filter((t) => t.id !== task.id && !wouldCreateCycle(task.id, t.id))
-                          .map((availableTask) => {
+                        <div className="px-2 py-1 border-b border-brand-gray bg-white">
+                          <input
+                            type="text"
+                            value={dependencySearchValue}
+                            onChange={(e) => setDependencySearchValue(e.target.value)}
+                            onMouseDown={stopMouseDown}
+                            className="w-full text-[10px] px-2 py-1 border border-brand-gray rounded"
+                            placeholder="Поиск задачи"
+                          />
+                        </div>
+                        {(() => {
+                          const searchValue = dependencySearchValue.trim().toLowerCase();
+                          const epicId = task.parentId || (task.isParent ? task.id : null);
+                          const candidates = tasksData.filter(
+                            (t) => t.id !== task.id && !wouldCreateCycle(task.id, t.id)
+                          );
+                          const isInEpic = (item: Task) =>
+                            Boolean(epicId) && (item.parentId === epicId || item.id === epicId);
+                          const matchesSearch = (item: Task) =>
+                            !searchValue || item.name.toLowerCase().includes(searchValue);
+                          const inEpicTasks = candidates.filter(item => isInEpic(item) && matchesSearch(item));
+                          const otherTasks = candidates.filter(item => !isInEpic(item) && matchesSearch(item));
+                          const orderedTasks = [...inEpicTasks, ...otherTasks];
+
+                          if (orderedTasks.length === 0) {
+                            return (
+                              <div className="px-2 py-2 text-[10px] text-brand-black/50">
+                                Нет доступных
+                              </div>
+                            );
+                          }
+
+                          return orderedTasks.map((availableTask) => {
                             const existingDep = task.dependencies.find((d) => d.predecessorId === availableTask.id);
                             const isSelected = !!existingDep;
                             return (
@@ -4710,10 +4968,8 @@ export default function Home() {
                                 )}
                               </div>
                             );
-                          })}
-                        {tasksData.filter((t) => t.id !== task.id && !wouldCreateCycle(task.id, t.id)).length === 0 && (
-                          <div className="px-2 py-1 text-[10px] text-brand-black/50">Нет доступных</div>
-                        )}
+                          });
+                        })()}
                         <div className="px-2 py-1 bg-brand-gray text-[10px] text-brand-black border-t border-brand-gray">
                           FS=Finish→Start, SS=Start→Start, FF=Finish→Finish, SF=Start→Finish
                         </div>
@@ -5363,7 +5619,7 @@ export default function Home() {
         <div className="order-30 flex-1 overflow-auto bg-white">
           <div className="p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-brand-black">Справочники</h3>
+              <h3 className="text-sm font-semibold text-brand-black">Catalog</h3>
             </div>
 
             <div className="flex items-center gap-2 mb-4">
@@ -5452,14 +5708,16 @@ export default function Home() {
                         className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
                       />
                       <input
-                        type="number"
-                        min="1"
-                        value={taskType.defaultUnits ?? ""}
-                        onChange={(e) =>
+                        type="text"
+                        inputMode="decimal"
+                        value={formatDecimalInput(taskType.defaultUnits ?? null, 1)}
+                        onChange={(e) => {
+                          const parsed = parseLocaleNumber(e.target.value);
+                          if (parsed === null) return;
                           updateTaskTypeEntry(taskType.id, {
-                            defaultUnits: parseInt(e.target.value) || 1,
-                          })
-                        }
+                            defaultUnits: Math.max(0.1, roundTo(parsed, 1)),
+                          });
+                        }}
                         className="w-16 text-xs border border-brand-gray rounded px-1 py-1"
                         title="Единицы по умолчанию"
                       />
@@ -5527,11 +5785,14 @@ export default function Home() {
                           placeholder="Ед. измерения"
                         />
                         <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={norm ? norm.minutesPerUnit : ""}
-                          onChange={(e) => upsertWorkNorm(taskType.id, { minutesPerUnit: parseFloat(e.target.value) || 0 })}
+                        type="text"
+                        inputMode="decimal"
+                        value={formatDecimalInput(norm ? norm.minutesPerUnit : null, 1)}
+                        onChange={(e) => {
+                          const parsed = parseLocaleNumber(e.target.value);
+                          if (parsed === null) return;
+                          upsertWorkNorm(taskType.id, { minutesPerUnit: Math.max(0, roundTo(parsed, 1)) });
+                        }}
                           className="w-16 text-xs border border-brand-gray rounded px-2 py-1"
                           placeholder="Мин"
                         />
@@ -5563,7 +5824,7 @@ export default function Home() {
         <div className="order-30 flex-1 overflow-auto bg-white">
           <div className="p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-brand-black">Команда</h3>
+              <h3 className="text-sm font-semibold text-brand-black">Crew</h3>
               <button
                 onClick={addResource}
                 className="text-xs text-brand-black hover:text-brand-yellow"
@@ -5768,7 +6029,7 @@ export default function Home() {
                 </thead>
                 <tbody>
                   {resources.map(resource => {
-                    const calendar = getResourceCalendar(resource.id);
+                    const calendar = getResourceCalendar(resource.id, new Date());
                     const isExpanded = expandedResourceId === resource.id;
                     const metrics = resourceActualMetrics.get(resource.id) || {
                       totalHours: 0,
@@ -5778,9 +6039,13 @@ export default function Home() {
                       intervalPaid: 0,
                       intervalDelta: 0,
                     };
+                    const currentLoad = getResourceMaxUnitsForDate(resource.id, new Date());
                     const currentRate = getResourceRateForDate(resource.id, new Date());
+                    const loadDraft = loadDrafts[resource.id];
                     const rateDraft = rateDrafts[resource.id];
                     const paymentDraft = paymentDrafts[resource.id];
+                    const openHistoryType =
+                      resourceHistoryOpen?.resourceId === resource.id ? resourceHistoryOpen.type : null;
                     const deltaLabel =
                       metrics.intervalDelta > 0
                         ? "Долг"
@@ -5848,17 +6113,32 @@ export default function Home() {
                             </select>
                           </td>
                           <td className="px-2 py-2">
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="number"
-                                min="1"
-                                max="168"
-                                value={resource.maxUnits}
-                                onChange={(e) => updateResource(resource.id, { maxUnits: parseInt(e.target.value) || 40 })}
-                                className="w-16 text-xs border border-brand-gray rounded px-1 py-1"
-                                title="Часы в неделю"
-                              />
-                              <span className="text-[10px] text-brand-black/60">ч/нед</span>
+                            <div className="flex flex-col gap-1">
+                              <span className="text-[10px] text-brand-black/60">
+                                Текущая: {formatLoadValue(currentLoad)} ч/нед
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={loadDraft?.load || ""}
+                                  onChange={(e) => updateLoadDraft(resource.id, { load: e.target.value })}
+                                  className="w-20 text-xs border border-brand-gray rounded px-1 py-1"
+                                  placeholder="Новая"
+                                />
+                                <input
+                                  type="date"
+                                  value={loadDraft?.date || formatDateInput(new Date())}
+                                  onChange={(e) => updateLoadDraft(resource.id, { date: e.target.value })}
+                                  className="text-xs border border-brand-gray rounded px-1 py-1"
+                                />
+                                <button
+                                  onClick={() => applyLoadDraft(resource.id)}
+                                  className="px-2 py-1 text-[10px] border border-brand-yellow/60 rounded hover:bg-brand-yellow/10"
+                                >
+                                  Обновить
+                                </button>
+                              </div>
                             </div>
                           </td>
                           <td className="px-2 py-2">
@@ -5926,12 +6206,60 @@ export default function Home() {
                             </div>
                           </td>
                           <td className="px-2 py-2">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <button
                                 onClick={() => setExpandedResourceId(isExpanded ? null : resource.id)}
                                 className="text-[10px] text-brand-black/60 hover:text-brand-black"
                               >
                                 {isExpanded ? "Скрыть" : "Календарь"}
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setResourceHistoryOpen(
+                                    openHistoryType === "load"
+                                      ? null
+                                      : { resourceId: resource.id, type: "load" }
+                                  );
+                                }}
+                                className={`text-[10px] ${
+                                  openHistoryType === "load"
+                                    ? "text-brand-black"
+                                    : "text-brand-black/60 hover:text-brand-black"
+                                }`}
+                              >
+                                История загрузки
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setResourceHistoryOpen(
+                                    openHistoryType === "rate"
+                                      ? null
+                                      : { resourceId: resource.id, type: "rate" }
+                                  );
+                                }}
+                                className={`text-[10px] ${
+                                  openHistoryType === "rate"
+                                    ? "text-brand-black"
+                                    : "text-brand-black/60 hover:text-brand-black"
+                                }`}
+                              >
+                                История ставок
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setResourceHistoryOpen(
+                                    openHistoryType === "payment"
+                                      ? null
+                                      : { resourceId: resource.id, type: "payment" }
+                                  );
+                                }}
+                                className={`text-[10px] ${
+                                  openHistoryType === "payment"
+                                    ? "text-brand-black"
+                                    : "text-brand-black/60 hover:text-brand-black"
+                                }`}
+                              >
+                                История выплат
                               </button>
                               <button
                                 onClick={() => deleteResource(resource.id)}
@@ -6054,6 +6382,262 @@ export default function Home() {
                             </td>
                           </tr>
                         )}
+                        {openHistoryType && (
+                          <tr>
+                            <td colSpan={15} className="px-2 py-3 border-t border-brand-gray/40">
+                              {(() => {
+                                const today = normalizeDate(new Date()).getTime();
+                                if (openHistoryType === "load") {
+                                  const entries = resourceLoadsByResource.get(resource.id) || [];
+                                  const hasBackdated = entries.some(
+                                    entry => normalizeDate(entry.effectiveDate).getTime() < today
+                                  );
+                                  return (
+                                    <div className="flex flex-col gap-2">
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-[10px] font-semibold text-brand-black">
+                                          История загрузки
+                                        </span>
+                                        {hasBackdated && (
+                                          <span className="text-[10px] text-red-600">
+                                            Изменения задним числом пересчитывают данные
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="overflow-auto border border-brand-gray/40 rounded">
+                                        <table className="min-w-[520px] w-full text-[10px]">
+                                          <thead className="bg-surface-muted">
+                                            <tr className="text-brand-black/60">
+                                              <th className="px-2 py-1 text-left">Дата</th>
+                                              <th className="px-2 py-1 text-left">Загрузка (ч/нед)</th>
+                                              <th className="px-2 py-1 text-left">Статус</th>
+                                            </tr>
+                                          </thead>
+                                          <tbody>
+                                            {entries.map(entry => {
+                                              const isBackdated =
+                                                normalizeDate(entry.effectiveDate).getTime() < today;
+                                              return (
+                                                <tr key={entry.id}>
+                                                  <td className="px-2 py-1">
+                                                    <input
+                                                      type="date"
+                                                      value={formatDateInput(entry.effectiveDate)}
+                                                      onChange={(e) =>
+                                                        updateResourceLoadEntry(entry.id, {
+                                                          effectiveDate: parseDateInput(e.target.value),
+                                                        })
+                                                      }
+                                                      className="text-[10px] border border-brand-gray rounded px-1 py-0.5"
+                                                    />
+                                                  </td>
+                                                  <td className="px-2 py-1">
+                                                    <input
+                                                      type="text"
+                                                      inputMode="decimal"
+                                                      value={formatDecimalInput(entry.maxUnits ?? null, 2)}
+                                                      onChange={(e) => {
+                                                        const parsed = parseLocaleNumber(e.target.value);
+                                                        if (parsed === null) return;
+                                                        updateResourceLoadEntry(entry.id, {
+                                                          maxUnits: roundUpTo(parsed, 2),
+                                                        });
+                                                      }}
+                                                      className="w-24 text-[10px] border border-brand-gray rounded px-1 py-0.5"
+                                                    />
+                                                  </td>
+                                                  <td className="px-2 py-1">
+                                                    {isBackdated && (
+                                                      <span className="text-[9px] text-red-600">
+                                                        задним числом
+                                                      </span>
+                                                    )}
+                                                  </td>
+                                                </tr>
+                                              );
+                                            })}
+                                            {entries.length === 0 && (
+                                              <tr>
+                                                <td colSpan={3} className="px-2 py-2 text-brand-black/40">
+                                                  Нет изменений
+                                                </td>
+                                              </tr>
+                                            )}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    </div>
+                                  );
+                                }
+
+                                if (openHistoryType === "rate") {
+                                  const entries = resourceRatesByResource.get(resource.id) || [];
+                                  const hasBackdated = entries.some(
+                                    entry => normalizeDate(entry.effectiveDate).getTime() < today
+                                  );
+                                  return (
+                                    <div className="flex flex-col gap-2">
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-[10px] font-semibold text-brand-black">
+                                          История ставок
+                                        </span>
+                                        {hasBackdated && (
+                                          <span className="text-[10px] text-red-600">
+                                            Изменения задним числом пересчитывают данные
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="overflow-auto border border-brand-gray/40 rounded">
+                                        <table className="min-w-[520px] w-full text-[10px]">
+                                          <thead className="bg-surface-muted">
+                                            <tr className="text-brand-black/60">
+                                              <th className="px-2 py-1 text-left">Дата</th>
+                                              <th className="px-2 py-1 text-left">Ставка (за час)</th>
+                                              <th className="px-2 py-1 text-left">Статус</th>
+                                            </tr>
+                                          </thead>
+                                          <tbody>
+                                            {entries.map(entry => {
+                                              const isBackdated =
+                                                normalizeDate(entry.effectiveDate).getTime() < today;
+                                              return (
+                                                <tr key={entry.id}>
+                                                  <td className="px-2 py-1">
+                                                    <input
+                                                      type="date"
+                                                      value={formatDateInput(entry.effectiveDate)}
+                                                      onChange={(e) =>
+                                                        updateResourceRateEntry(entry.id, {
+                                                          effectiveDate: parseDateInput(e.target.value),
+                                                        })
+                                                      }
+                                                      className="text-[10px] border border-brand-gray rounded px-1 py-0.5"
+                                                    />
+                                                  </td>
+                                                  <td className="px-2 py-1">
+                                                    <input
+                                                      type="text"
+                                                      inputMode="decimal"
+                                                      value={formatDecimalInput(entry.hourlyRate ?? null, 2)}
+                                                      onChange={(e) => {
+                                                        const parsed = parseLocaleNumber(e.target.value);
+                                                        if (parsed === null) return;
+                                                        updateResourceRateEntry(entry.id, {
+                                                          hourlyRate: roundUpTo(parsed, 2),
+                                                        });
+                                                      }}
+                                                      className="w-24 text-[10px] border border-brand-gray rounded px-1 py-0.5"
+                                                    />
+                                                  </td>
+                                                  <td className="px-2 py-1">
+                                                    {isBackdated && (
+                                                      <span className="text-[9px] text-red-600">
+                                                        задним числом
+                                                      </span>
+                                                    )}
+                                                  </td>
+                                                </tr>
+                                              );
+                                            })}
+                                            {entries.length === 0 && (
+                                              <tr>
+                                                <td colSpan={3} className="px-2 py-2 text-brand-black/40">
+                                                  Нет изменений
+                                                </td>
+                                              </tr>
+                                            )}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    </div>
+                                  );
+                                }
+
+                                const entries = resourcePayments
+                                  .filter(entry => entry.resourceId === resource.id)
+                                  .sort((a, b) => normalizeDate(a.date).getTime() - normalizeDate(b.date).getTime());
+                                const hasBackdated = entries.some(
+                                  entry => normalizeDate(entry.date).getTime() < today
+                                );
+                                return (
+                                  <div className="flex flex-col gap-2">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[10px] font-semibold text-brand-black">
+                                        История выплат
+                                      </span>
+                                      {hasBackdated && (
+                                        <span className="text-[10px] text-red-600">
+                                          Изменения задним числом пересчитывают данные
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="overflow-auto border border-brand-gray/40 rounded">
+                                      <table className="min-w-[520px] w-full text-[10px]">
+                                        <thead className="bg-surface-muted">
+                                          <tr className="text-brand-black/60">
+                                            <th className="px-2 py-1 text-left">Дата</th>
+                                            <th className="px-2 py-1 text-left">Сумма</th>
+                                            <th className="px-2 py-1 text-left">Статус</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>
+                                          {entries.map(entry => {
+                                            const isBackdated = normalizeDate(entry.date).getTime() < today;
+                                            return (
+                                              <tr key={entry.id}>
+                                                <td className="px-2 py-1">
+                                                  <input
+                                                    type="date"
+                                                    value={formatDateInput(entry.date)}
+                                                    onChange={(e) =>
+                                                      updateResourcePaymentEntry(entry.id, {
+                                                        date: parseDateInput(e.target.value),
+                                                      })
+                                                    }
+                                                    className="text-[10px] border border-brand-gray rounded px-1 py-0.5"
+                                                  />
+                                                </td>
+                                                <td className="px-2 py-1">
+                                                  <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    value={formatDecimalInput(entry.amount ?? null, 2)}
+                                                    onChange={(e) => {
+                                                      const parsed = parseLocaleNumber(e.target.value);
+                                                      if (parsed === null) return;
+                                                      updateResourcePaymentEntry(entry.id, {
+                                                        amount: roundUpTo(parsed, 2),
+                                                      });
+                                                    }}
+                                                    className="w-24 text-[10px] border border-brand-gray rounded px-1 py-0.5"
+                                                  />
+                                                </td>
+                                                <td className="px-2 py-1">
+                                                  {isBackdated && (
+                                                    <span className="text-[9px] text-red-600">
+                                                      задним числом
+                                                    </span>
+                                                  )}
+                                                </td>
+                                              </tr>
+                                            );
+                                          })}
+                                          {entries.length === 0 && (
+                                            <tr>
+                                              <td colSpan={3} className="px-2 py-2 text-brand-black/40">
+                                                Нет выплат
+                                              </td>
+                                            </tr>
+                                          )}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  </div>
+                                );
+                              })()}
+                            </td>
+                          </tr>
+                        )}
                       </React.Fragment>
                     );
                   })}
@@ -6075,7 +6659,7 @@ export default function Home() {
         <div className="order-30 flex-1 overflow-auto bg-white">
           <div className="p-6 space-y-6">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-brand-black">Бюджет</h3>
+              <h3 className="text-sm font-semibold text-brand-black">Budget</h3>
               <span className="text-[10px] text-brand-black/60">
                 Факт считается по ручному вводу часов
               </span>
@@ -6299,9 +6883,7 @@ export default function Home() {
                   Старт:
                 </span>
                 <span className="text-sm font-semibold text-brand-black">
-                  {projectStartDate.getFullYear().toString().slice(-2)}.
-                  {String(projectStartDate.getMonth() + 1).padStart(2, '0')}.
-                  {String(projectStartDate.getDate()).padStart(2, '0')}
+                  {formatLongDate(projectStartDate)}
                 </span>
               </button>
 
@@ -6409,9 +6991,7 @@ export default function Home() {
                 Дедлайн:
               </span>
               <span className="text-sm font-semibold text-red-700">
-                {projectDeadline.getFullYear().toString().slice(-2)}.
-                {String(projectDeadline.getMonth() + 1).padStart(2, '0')}.
-                {String(projectDeadline.getDate()).padStart(2, '0')}
+                {formatLongDate(projectDeadline)}
               </span>
             </div>
           </div>

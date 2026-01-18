@@ -1,6 +1,7 @@
 import type {
   ProjectSnapshot,
   ResourceCalendar,
+  ResourceLoadEntry,
   ResourcePayment,
   ResourceRateEntry,
   Task,
@@ -39,14 +40,19 @@ type ResourcePaymentDto = Omit<ResourcePayment, "date"> & {
   date: string | null;
 };
 
+type ResourceLoadEntryDto = Omit<ResourceLoadEntry, "effectiveDate"> & {
+  effectiveDate: string | null;
+};
+
 type ProjectSnapshotDto = Omit<
   ProjectSnapshot,
-  "tasksData" | "resourceCalendars" | "projectStartDate" | "resourceRates" | "resourcePayments"
+  "tasksData" | "resourceCalendars" | "projectStartDate" | "resourceRates" | "resourceLoads" | "resourcePayments"
 > & {
   tasksData: TaskDto[];
   resourceCalendars: ResourceCalendarDto[];
   projectStartDate: string | null;
   resourceRates: ResourceRateEntryDto[];
+  resourceLoads: ResourceLoadEntryDto[];
   resourcePayments: ResourcePaymentDto[];
 };
 
@@ -72,6 +78,10 @@ const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto => ({
   workNorms: snapshot.workNorms,
   resources: snapshot.resources,
   resourceRates: snapshot.resourceRates.map(entry => ({
+    ...entry,
+    effectiveDate: toIso(entry.effectiveDate),
+  })),
+  resourceLoads: (snapshot.resourceLoads || []).map(entry => ({
     ...entry,
     effectiveDate: toIso(entry.effectiveDate),
   })),
@@ -110,6 +120,10 @@ const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapshot => (
   workNorms: snapshot.workNorms,
   resources: snapshot.resources,
   resourceRates: (snapshot.resourceRates || []).map(entry => ({
+    ...entry,
+    effectiveDate: fromIsoRequired(entry.effectiveDate),
+  })),
+  resourceLoads: (snapshot.resourceLoads || []).map(entry => ({
     ...entry,
     effectiveDate: fromIsoRequired(entry.effectiveDate),
   })),

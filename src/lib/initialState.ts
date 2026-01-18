@@ -3,6 +3,7 @@ import type {
   ProjectSnapshot,
   Resource,
   ResourceCalendar,
+  ResourceLoadEntry,
   ResourcePayment,
   ResourceRateEntry,
   Role,
@@ -686,6 +687,13 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
     hourlyRate: resource.hourlyRate ?? 0,
   }));
 
+  const resourceLoads: ResourceLoadEntry[] = resources.map(resource => ({
+    id: `load-${resource.id}-start`,
+    resourceId: resource.id,
+    effectiveDate: new Date(projectStartDate),
+    maxUnits: resource.maxUnits ?? HOURS_PER_DAY * 5,
+  }));
+
   const resourcePayments: ResourcePayment[] = [];
 
   // Название проекта (редактируемое)
@@ -699,6 +707,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
     workNorms,
     resources,
     resourceRates,
+    resourceLoads,
     resourcePayments,
     assignments,
     resourceCalendars,
