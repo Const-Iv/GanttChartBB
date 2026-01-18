@@ -585,11 +585,17 @@ export default function Home() {
   const assigneeTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   // Панели управления
-  const [isTeamPanelOpen, setIsTeamPanelOpen] = useState(false);
-  const [isDictPanelOpen, setIsDictPanelOpen] = useState(false);
-  const [dictTab, setDictTab] = useState<'roles' | 'taskTypes' | 'norms'>('roles');
+  const [activeTab, setActiveTab] = useState<"gantt" | "team" | "dict" | "budget">("gantt");
+  const [dictTab, setDictTab] = useState<"roles" | "taskTypes" | "norms">("roles");
   const [expandedResourceId, setExpandedResourceId] = useState<string | null>(null);
   const [showHeatmap, setShowHeatmap] = useState(false);
+
+  const mainTabs = [
+    { id: "gantt", label: "Gantt" },
+    { id: "team", label: "Команда" },
+    { id: "dict", label: "Справочники" },
+    { id: "budget", label: "Бюджет" },
+  ] as const;
 
   const cloneDate = (value?: Date | null) => (value ? new Date(value) : value ?? null);
 
@@ -655,8 +661,8 @@ export default function Home() {
     setRoles(snapshot.roles.map(role => ({ ...role })));
     setTaskTypes(snapshot.taskTypes.map(taskType => ({ ...taskType, preferredRoleIds: [...taskType.preferredRoleIds] })));
     setWorkNorms(snapshot.workNorms.map(norm => ({ ...norm })));
-    setResources(snapshot.resources.map(resource => ({ ...resource })));
-    setAssignments(snapshot.assignments.map(assignment => ({ ...assignment })));
+    setResources(snapshot.resources.map(resource => ({ ...resource, hourlyRate: resource.hourlyRate ?? 0 })));
+    setAssignments(snapshot.assignments.map(assignment => ({ ...assignment, actualHours: assignment.actualHours ?? 0 })));
     setResourceCalendars(cloneResourceCalendars(snapshot.resourceCalendars));
     setProjectStartDate(new Date(snapshot.projectStartDate));
     setProjectName(snapshot.projectName);
@@ -1500,7 +1506,7 @@ export default function Home() {
       setAssignments(prev => {
         const hasAssignment = prev.some(assignment => assignment.taskId === taskId);
         if (hasAssignment) return prev;
-        return [...prev, { taskId, resourceId: defaultResource.id, units: 100 }];
+        return [...prev, { taskId, resourceId: defaultResource.id, units: 100, actualHours: 0 }];
       });
     }
   };
@@ -1618,7 +1624,7 @@ export default function Home() {
     );
     const nextAssignments = existing
       ? assignments.filter(assignment => !(assignment.taskId === taskId && assignment.resourceId === resourceId))
-      : [...assignments, { taskId, resourceId, units: 100 }];
+      : [...assignments, { taskId, resourceId, units: 100, actualHours: 0 }];
     setTaskAssignments(taskId, nextAssignments);
   };
 
@@ -1630,6 +1636,17 @@ export default function Home() {
         : assignment
     );
     setTaskAssignments(taskId, nextAssignments);
+  };
+
+  const updateAssignmentActualHours = (taskId: string, resourceId: string, value: number) => {
+    const actualHours = Math.max(0, Math.round(value * 10) / 10);
+    setAssignments(prev =>
+      prev.map(assignment =>
+        assignment.taskId === taskId && assignment.resourceId === resourceId
+          ? { ...assignment, actualHours }
+          : assignment
+      )
+    );
   };
 
   const addRole = () => {
@@ -1719,6 +1736,7 @@ export default function Home() {
       roleId: null,
       color: "#E5E7EB",
       maxUnits: 40,
+      hourlyRate: 1000,
     };
     setResources(prev => [...prev, newResource]);
     setResourceCalendars(prev => [
@@ -3162,6 +3180,18 @@ export default function Home() {
     return `${value}ч`;
   };
 
+  const formatHoursValue = (hours: number) => {
+    const rounded = Math.round(hours * 10) / 10;
+    return Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1);
+  };
+
+  const formatMoney = (value: number) =>
+    new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      maximumFractionDigits: 0,
+    }).format(Math.round(value || 0));
+
   // Функция для получения даты дня на таймлайне (День 0 = projectStartDate)
   const getTimelineDate = (dayIndex: number): string => {
     const date = new Date(projectStartDate);
@@ -3213,6 +3243,145 @@ export default function Home() {
   const leftSpacerWidth = Math.max(0, visibleDayRange.start) * DAY_WIDTH;
   const rightSpacerWidth =
     Math.max(0, totalProjectDays - visibleDayRange.end - 1) * DAY_WIDTH;
+
+  const resourceOverview = useMemo(() => {
+    const overview = {
+      totalResources: resources.length,
+      overloadedResources: 0,
+      overloadedDays: 0,
+      averageLoadPercent: 0,
+      perResource: [] as Array<{
+        resource: Resource;
+        overloadDays: number;
+        workDays: number;
+        averagePercent: number;
+      }>,
+    };
+    if (resources.length === 0 || timelineDays.length === 0) return overview;
+
+    let totalPercent = 0;
+    let totalWorkDays = 0;
+
+    resources.forEach(resource => {
+      let overloadDays = 0;
+      let workDays = 0;
+      let percentSum = 0;
+
+      timelineDays.forEach(day => {
+        if (!isResourceAvailableOnDate(resource.id, day.date)) return;
+        workDays += 1;
+        const percent = getResourceLoadPercent(resource.id, day.date);
+        percentSum += percent;
+        if (percent > 100) overloadDays += 1;
+      });
+
+      if (overloadDays > 0) overview.overloadedResources += 1;
+      overview.overloadedDays += overloadDays;
+      totalPercent += percentSum;
+      totalWorkDays += workDays;
+      overview.perResource.push({
+        resource,
+        overloadDays,
+        workDays,
+        averagePercent: workDays > 0 ? percentSum / workDays : 0,
+      });
+    });
+
+    overview.averageLoadPercent = totalWorkDays > 0 ? totalPercent / totalWorkDays : 0;
+    return overview;
+  }, [resources, timelineDays, resourceCalendars, resourceLoadMap]);
+
+  const budgetRows = useMemo(() => {
+    const assignmentsByTask = new Map<string, TaskAssignment[]>();
+    assignments.forEach(assignment => {
+      if (!assignmentsByTask.has(assignment.taskId)) {
+        assignmentsByTask.set(assignment.taskId, []);
+      }
+      assignmentsByTask.get(assignment.taskId)!.push(assignment);
+    });
+
+    const groupOrder = new Map(groups.map(group => [group.id, group.order]));
+    const rows = assignments
+      .map(assignment => {
+        const task = tasksById.get(assignment.taskId);
+        const resource = resources.find(item => item.id === assignment.resourceId);
+        if (!task || !resource || task.isParent) return null;
+        const taskAssignments = assignmentsByTask.get(task.id) || [];
+        const totalUnits = taskAssignments.reduce((sum, item) => sum + item.units, 0);
+        const taskWorkHours = getTaskWorkHours(task);
+        const plannedHours = totalUnits > 0 ? (taskWorkHours * assignment.units) / totalUnits : 0;
+        const hourlyRate = resource.hourlyRate || 0;
+        const actualHours = assignment.actualHours || 0;
+        const plannedCost = plannedHours * hourlyRate;
+        const actualCost = actualHours * hourlyRate;
+        return {
+          assignment,
+          task,
+          resource,
+          plannedHours,
+          actualHours,
+          plannedCost,
+          actualCost,
+          variance: actualCost - plannedCost,
+          groupOrder: groupOrder.get(task.groupId) ?? 0,
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => Boolean(row));
+
+    return rows.sort((a, b) => {
+      if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
+      if (a.task.order !== b.task.order) return a.task.order - b.task.order;
+      return a.resource.firstName.localeCompare(b.resource.firstName, "ru");
+    });
+  }, [assignments, resources, tasksById, groups, taskTypes, workNorms]);
+
+  const budgetSummary = useMemo(() => {
+    const totalsByGroup = new Map<string, { plan: number; actual: number; planHours: number; actualHours: number }>();
+    let totalPlan = 0;
+    let totalActual = 0;
+    let totalPlanHours = 0;
+    let totalActualHours = 0;
+
+    budgetRows.forEach(row => {
+      totalPlan += row.plannedCost;
+      totalActual += row.actualCost;
+      totalPlanHours += row.plannedHours;
+      totalActualHours += row.actualHours;
+      if (!totalsByGroup.has(row.task.groupId)) {
+        totalsByGroup.set(row.task.groupId, { plan: 0, actual: 0, planHours: 0, actualHours: 0 });
+      }
+      const groupTotal = totalsByGroup.get(row.task.groupId)!;
+      groupTotal.plan += row.plannedCost;
+      groupTotal.actual += row.actualCost;
+      groupTotal.planHours += row.plannedHours;
+      groupTotal.actualHours += row.actualHours;
+    });
+
+    const groupRows = groups
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .map(group => {
+        const totals = totalsByGroup.get(group.id) || { plan: 0, actual: 0, planHours: 0, actualHours: 0 };
+        return {
+          group,
+          plan: totals.plan,
+          actual: totals.actual,
+          planHours: totals.planHours,
+          actualHours: totals.actualHours,
+          variance: totals.actual - totals.plan,
+        };
+      })
+      .filter(row => row.plan > 0 || row.actual > 0);
+
+    return {
+      totalPlan,
+      totalActual,
+      totalPlanHours,
+      totalActualHours,
+      totalVariance: totalActual - totalPlan,
+      groupRows,
+    };
+  }, [budgetRows, groups]);
 
   // Компонент линии вставки задачи
   const InsertTaskLine = ({ 
@@ -4653,21 +4822,11 @@ export default function Home() {
         </div>
       )}
 
-      {isDictPanelOpen && (
-        <div className="fixed inset-0 z-[1200]">
-          <div
-            className="absolute inset-0 bg-black/10"
-            onClick={() => setIsDictPanelOpen(false)}
-          />
-          <div className="absolute right-0 top-0 h-full w-[380px] bg-surface border-l border-brand-gray shadow-xl p-4 overflow-y-auto">
+      {activeTab === "dict" && (
+        <div className="order-30 flex-1 overflow-auto bg-white">
+          <div className="p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-semibold text-brand-black">Справочники</h3>
-              <button
-                onClick={() => setIsDictPanelOpen(false)}
-                className="text-xs text-brand-black/60 hover:text-brand-black"
-              >
-                Закрыть
-              </button>
             </div>
 
             <div className="flex items-center gap-2 mb-4">
@@ -4870,29 +5029,39 @@ export default function Home() {
         </div>
       )}
 
-      {isTeamPanelOpen && (
-        <div className="fixed inset-0 z-[1200]">
-          <div
-            className="absolute inset-0 bg-black/10"
-            onClick={() => setIsTeamPanelOpen(false)}
-          />
-          <div className="absolute right-0 top-0 h-full w-[420px] bg-surface border-l border-brand-gray shadow-xl p-4 overflow-y-auto">
+      {activeTab === "team" && (
+        <div className="order-30 flex-1 overflow-auto bg-white">
+          <div className="p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-semibold text-brand-black">Команда</h3>
               <button
-                onClick={() => setIsTeamPanelOpen(false)}
-                className="text-xs text-brand-black/60 hover:text-brand-black"
+                onClick={addResource}
+                className="text-xs text-brand-black hover:text-brand-yellow"
               >
-                Закрыть
+                + Добавить сотрудника
               </button>
             </div>
 
-            <button
-              onClick={addResource}
-              className="mb-4 text-xs text-brand-black hover:text-brand-yellow"
-            >
-              + Добавить сотрудника
-            </button>
+            <div className="grid grid-cols-3 gap-3 mb-4">
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">Сотрудники</div>
+                <div className="text-lg font-semibold text-brand-black">
+                  {resourceOverview.totalResources}
+                </div>
+              </div>
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">Перегружены</div>
+                <div className="text-lg font-semibold text-brand-black">
+                  {resourceOverview.overloadedResources}
+                </div>
+              </div>
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">Средняя загрузка</div>
+                <div className="text-lg font-semibold text-brand-black">
+                  {Math.round(resourceOverview.averageLoadPercent)}%
+                </div>
+              </div>
+            </div>
 
             {resources.map(resource => {
               const calendar = getResourceCalendar(resource.id);
@@ -4945,6 +5114,18 @@ export default function Home() {
                         title="Часы в неделю"
                       />
                       <span className="text-[10px] text-brand-black/60">ч/нед</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        min="0"
+                        step="50"
+                        value={resource.hourlyRate}
+                        onChange={(e) => updateResource(resource.id, { hourlyRate: parseInt(e.target.value) || 0 })}
+                        className="w-20 text-xs border border-brand-gray rounded px-1 py-1"
+                        title="Ставка в час"
+                      />
+                      <span className="text-[10px] text-brand-black/60">$/ч</span>
                     </div>
                     <button
                       onClick={() => deleteResource(resource.id)}
@@ -5089,8 +5270,175 @@ export default function Home() {
         </div>
       )}
 
+      {activeTab === "budget" && (
+        <div className="order-30 flex-1 overflow-auto bg-white">
+          <div className="p-6 space-y-6">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-brand-black">Бюджет</h3>
+              <span className="text-[10px] text-brand-black/60">
+                Факт считается по ручному вводу часов
+              </span>
+            </div>
+
+            <div className="grid grid-cols-5 gap-3">
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">План, ч</div>
+                <div className="text-lg font-semibold text-brand-black">
+                  {formatHoursValue(budgetSummary.totalPlanHours)}
+                </div>
+              </div>
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">Факт, ч</div>
+                <div className="text-lg font-semibold text-brand-black">
+                  {formatHoursValue(budgetSummary.totalActualHours)}
+                </div>
+              </div>
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">План, $</div>
+                <div className="text-lg font-semibold text-brand-black">
+                  {formatMoney(budgetSummary.totalPlan)}
+                </div>
+              </div>
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">Факт, $</div>
+                <div className="text-lg font-semibold text-brand-black">
+                  {formatMoney(budgetSummary.totalActual)}
+                </div>
+              </div>
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">Отклонение</div>
+                <div
+                  className={`text-lg font-semibold ${
+                    budgetSummary.totalVariance > 0
+                      ? "text-red-600"
+                      : budgetSummary.totalVariance < 0
+                      ? "text-green-600"
+                      : "text-brand-black"
+                  }`}
+                >
+                  {formatMoney(budgetSummary.totalVariance)}
+                </div>
+              </div>
+            </div>
+
+            {budgetSummary.groupRows.length > 0 && (
+              <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                  Свод по группам
+                </div>
+                <div className="divide-y divide-brand-gray/60">
+                  {budgetSummary.groupRows.map(row => (
+                    <div key={row.group.id} className="flex items-center justify-between px-4 py-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: row.group.color }} />
+                        <span className="text-brand-black">{row.group.name}</span>
+                      </div>
+                      <div className="flex items-center gap-4 text-brand-black/70">
+                        <span>План: {formatMoney(row.plan)}</span>
+                        <span>Факт: {formatMoney(row.actual)}</span>
+                        <span
+                          className={
+                            row.variance > 0
+                              ? "text-red-600"
+                              : row.variance < 0
+                              ? "text-green-600"
+                              : "text-brand-black/70"
+                          }
+                        >
+                          Δ {formatMoney(row.variance)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                Детализация по назначениям
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="text-[10px] text-brand-black/60 bg-white">
+                    <tr className="border-b border-brand-gray">
+                      <th className="px-3 py-2 text-left">Задача</th>
+                      <th className="px-3 py-2 text-left">Сотрудник</th>
+                      <th className="px-3 py-2 text-center">%</th>
+                      <th className="px-3 py-2 text-right">План, ч</th>
+                      <th className="px-3 py-2 text-right">Факт, ч</th>
+                      <th className="px-3 py-2 text-right">План, $</th>
+                      <th className="px-3 py-2 text-right">Факт, $</th>
+                      <th className="px-3 py-2 text-right">Δ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {budgetRows.map(row => (
+                      <tr key={`${row.task.id}-${row.resource.id}`} className="border-b border-brand-gray/60">
+                        <td className="px-3 py-2 text-brand-black">
+                          {row.task.name}
+                        </td>
+                        <td className="px-3 py-2 text-brand-black/70">
+                          {getResourceDisplayName(row.resource)}
+                        </td>
+                        <td className="px-3 py-2 text-center text-brand-black/70">
+                          {row.assignment.units}%
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatHoursValue(row.plannedHours)}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.5"
+                            value={row.actualHours}
+                            onChange={(e) =>
+                              updateAssignmentActualHours(
+                                row.assignment.taskId,
+                                row.assignment.resourceId,
+                                parseFloat(e.target.value) || 0
+                              )
+                            }
+                            className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatMoney(row.plannedCost)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatMoney(row.actualCost)}
+                        </td>
+                        <td
+                          className={`px-3 py-2 text-right ${
+                            row.variance > 0
+                              ? "text-red-600"
+                              : row.variance < 0
+                              ? "text-green-600"
+                              : "text-brand-black/70"
+                          }`}
+                        >
+                          {formatMoney(row.variance)}
+                        </td>
+                      </tr>
+                    ))}
+                    {budgetRows.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="px-3 py-4 text-center text-brand-black/40">
+                          Нет назначений для расчета бюджета
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top Application Header */}
-      <header className="flex h-20 items-center justify-between border-b border-brand-gray bg-white px-6 shadow-sm">
+      <header className="order-10 flex h-20 items-center justify-between border-b border-brand-gray bg-white px-6 shadow-sm">
         <div className="flex items-center gap-8">
           {/* Company Logo - Larger */}
           <Image
@@ -5267,20 +5615,26 @@ export default function Home() {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2">
+          {mainTabs.map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
+                activeTab === tab.id
+                  ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
+                  : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {activeTab === "gantt" && (
+        <div className="order-20 flex items-center justify-between border-b border-brand-gray bg-white px-6 py-3">
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIsTeamPanelOpen(true)}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-            >
-              <span>Команда</span>
-            </button>
-            <button
-              onClick={() => setIsDictPanelOpen(true)}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-            >
-              <span>Справочники</span>
-            </button>
             <button
               onClick={() => scrollToDayIndex(0)}
               className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
@@ -5313,37 +5667,38 @@ export default function Home() {
             </label>
           </div>
 
-          {/* Critical Path Statistics */}
-          <div className="flex items-center gap-3 px-4 py-2 bg-brand-yellow/10 border border-brand-yellow/30 rounded-md">
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 bg-brand-black rounded-sm"></div>
-              <span className="text-xs font-medium text-brand-black">
-                CP:
-              </span>
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3 px-4 py-2 bg-brand-yellow/10 border border-brand-yellow/30 rounded-md">
+              <div className="flex items-center gap-2">
+                <div className="w-3 h-3 bg-brand-black rounded-sm"></div>
+                <span className="text-xs font-medium text-brand-black">CP:</span>
+              </div>
+              <div className="flex items-center gap-3 text-xs">
+                <span className="font-semibold text-brand-black">
+                  {criticalPathStats.criticalCount} из {criticalPathStats.totalTasks} задач
+                </span>
+                <span className="text-brand-black/60">•</span>
+                <span className="font-semibold text-brand-black">
+                  {criticalPathStats.projectLengthDays} дней
+                </span>
+                <span className="text-brand-black/60">•</span>
+                <span className="font-semibold text-brand-black">
+                  {criticalPathStats.criticalPercentage}% критичных
+                </span>
+              </div>
             </div>
-            <div className="flex items-center gap-3 text-xs">
-              <span className="font-semibold text-brand-black">
-                {criticalPathStats.criticalCount} из {criticalPathStats.totalTasks} задач
-              </span>
-              <span className="text-brand-black/60">•</span>
-              <span className="font-semibold text-brand-black">
-                {criticalPathStats.projectLengthDays} дней
-              </span>
-              <span className="text-brand-black/60">•</span>
-              <span className="font-semibold text-brand-black">
-                {criticalPathStats.criticalPercentage}% критичных
-              </span>
+            <div className="text-xs text-brand-black/60">
+              CPM Auto-Scheduling • {tasks.length} задач
             </div>
-          </div>
-
-          <div className="text-xs text-brand-black/60">
-            CPM Auto-Scheduling • {tasks.length} задач
           </div>
         </div>
-      </header>
+      )}
 
       {/* Main Gantt Container */}
-      <div className="flex-1 overflow-auto" ref={ganttScrollRef}>
+      <div
+        className={activeTab === "gantt" ? "order-30 flex-1 overflow-auto" : "order-30 hidden"}
+        ref={ganttScrollRef}
+      >
         <div className="min-w-max">
           {/* Header Row - Tasks + Timeline Days */}
           <div

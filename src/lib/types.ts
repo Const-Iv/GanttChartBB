@@ -52,12 +52,14 @@ export interface Resource {
   roleId: string | null;
   color: string;
   maxUnits: number;
+  hourlyRate: number;
 }
 
 export interface TaskAssignment {
   taskId: string;
   resourceId: string;
   units: number;
+  actualHours: number;
 }
 
 export interface CalendarException {
