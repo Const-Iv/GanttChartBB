@@ -124,6 +124,23 @@ interface Task {
   breakDates?: string[]; // YYYY-MM-DD, дни паузы внутри задачи
 }
 
+type TaskViolation =
+  | {
+      kind: "dependency";
+      predecessorId: string;
+      dependencyType: DependencyType;
+      lag: number;
+      requiredStart: Date;
+      actualStart: Date;
+    }
+  | {
+      kind: "constraint";
+      constraintType: ConstraintType;
+      constraintDate: Date;
+      actualStart: Date;
+      actualFinish: Date;
+    };
+
 // Константы для строгого выравнивания
 const ROW_HEIGHT = 72;
 const HEADER_HEIGHT = 48;
@@ -150,6 +167,18 @@ const alignToWorkingDayForward = (date: Date) => {
   while (!isWorkingDay(result)) {
     result.setDate(result.getDate() + 1);
   }
+  return result;
+};
+const alignToWorkingDayBackward = (date: Date) => {
+  const result = new Date(date);
+  while (!isWorkingDay(result)) {
+    result.setDate(result.getDate() - 1);
+  }
+  return result;
+};
+const addCalendarDays = (date: Date, days: number) => {
+  const result = new Date(date);
+  result.setDate(result.getDate() + days);
   return result;
 };
 const shiftWorkingDays = (date: Date, days: number) => {
@@ -208,6 +237,11 @@ const getTaskWorkingDates = (task: Task): Date[] => {
   return dates;
 };
 
+const getTaskFinishDateByDuration = (task: Task) => {
+  const breakSet = getTaskBreakDateSet(task);
+  return shiftWorkingDaysWithBreaks(task.startDate, task.duration, breakSet);
+};
+
 // Функция расчета расписания на основе CPM (Critical Path Method) из research/
 // Implements Forward Pass + Backward Pass + Critical Path Detection
 // Поддерживает все типы зависимостей: FS, SS, FF, SF с Lag/Lead
@@ -217,9 +251,17 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
   const calculated = new Map<string, Task>();
   const projectStart = alignToWorkingDayForward(projectStartDate);
   
-  // Создаем копии задач
+  // Создаем копии задач и сбрасываем расчетные поля CPM
   tasks.forEach(task => {
-    taskMap.set(task.id, { ...task });
+    taskMap.set(task.id, {
+      ...task,
+      earlyStart: undefined,
+      earlyFinish: undefined,
+      lateStart: undefined,
+      lateFinish: undefined,
+      float: undefined,
+      isCritical: false,
+    });
   });
   
   // === FORWARD PASS: Вычисление Early Start (ES) и Early Finish (EF) ===
@@ -1185,6 +1227,26 @@ export default function Home() {
   // State для popup удаления
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
 
+  // State для блокировки переноса по зависимостям
+  const [moveBlockedInfo, setMoveBlockedInfo] = useState<{
+    taskId: string;
+    proposedStart: Date;
+    reasons: TaskViolation[];
+  } | null>(null);
+
+  // State для подтверждения переноса цепочки
+  const [chainMovePrompt, setChainMovePrompt] = useState<{
+    taskId: string;
+    changes: Partial<Pick<Task, "startDate" | "duration" | "constraintType" | "constraintDate" | "breakDates">>;
+    mode: "move" | "resize-start" | "resize-end" | "manual-start" | "manual-duration";
+    deltaDays: number;
+  } | null>(null);
+
+  // State для popup нарушений зависимостей
+  const [violationsPopupOpenId, setViolationsPopupOpenId] = useState<string | null>(null);
+  const violationsPopupRef = useRef<HTMLDivElement>(null);
+  const violationsTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
+
   // State для dropdown зависимостей
   const [dependencyDropdownOpen, setDependencyDropdownOpen] = useState<string | null>(null);
   const dependencyDropdownRef = useRef<HTMLDivElement>(null);
@@ -1207,6 +1269,33 @@ export default function Home() {
     startX: number;
     originalBreakDates: string[];
   } | null>(null);
+  const [ganttInteraction, setGanttInteraction] = useState<{
+    taskId: string;
+    mode: 'move' | 'resize-start' | 'resize-end';
+    startX: number;
+    originStartDate: Date;
+    originDuration: number;
+    originBreakDates: string[];
+  } | null>(null);
+  const [ganttPreview, setGanttPreview] = useState<{
+    taskId: string;
+    startDate: Date;
+    duration: number;
+    breakDates: string[];
+  } | null>(null);
+  const ganttScrollRef = useRef<HTMLDivElement>(null);
+  const panStateRef = useRef<{
+    startX: number;
+    startScrollLeft: number;
+    lastDelta: number;
+    rafId: number | null;
+  } | null>(null);
+  const visibleRangeRafRef = useRef<number | null>(null);
+  const [isPanning, setIsPanning] = useState(false);
+  const [isSpacePressed, setIsSpacePressed] = useState(false);
+  const [isAltPressed, setIsAltPressed] = useState(false);
+  const [hoveredDayIndex, setHoveredDayIndex] = useState<number | null>(null);
+  const [hoveredRowId, setHoveredRowId] = useState<string | null>(null);
 
   // State для редактирования ограничений дат
   const [constraintDropdownOpen, setConstraintDropdownOpen] = useState<string | null>(null);
@@ -1224,6 +1313,91 @@ export default function Home() {
   const [dictTab, setDictTab] = useState<'roles' | 'taskTypes' | 'norms'>('roles');
   const [expandedResourceId, setExpandedResourceId] = useState<string | null>(null);
   const [showHeatmap, setShowHeatmap] = useState(false);
+
+  type ProjectSnapshot = {
+    tasksData: Task[];
+    groups: Group[];
+    roles: Role[];
+    taskTypes: TaskType[];
+    workNorms: WorkNorm[];
+    resources: Resource[];
+    assignments: TaskAssignment[];
+    resourceCalendars: ResourceCalendar[];
+    projectStartDate: Date;
+    projectName: string;
+  };
+
+  const cloneDate = (value?: Date | null) => (value ? new Date(value) : value ?? null);
+
+  const cloneTask = (task: Task): Task => ({
+    ...task,
+    startDate: new Date(task.startDate),
+    dependencies: task.dependencies.map(dep => ({ ...dep })),
+    assignedResources: task.assignedResources ? [...task.assignedResources] : undefined,
+    earlyStart: cloneDate(task.earlyStart) ?? undefined,
+    earlyFinish: cloneDate(task.earlyFinish) ?? undefined,
+    lateStart: cloneDate(task.lateStart) ?? undefined,
+    lateFinish: cloneDate(task.lateFinish) ?? undefined,
+    constraintDate: cloneDate(task.constraintDate),
+    actualStart: cloneDate(task.actualStart),
+    actualFinish: cloneDate(task.actualFinish),
+    breakDates: task.breakDates ? [...task.breakDates] : undefined,
+  });
+
+  const cloneResourceCalendars = (calendars: ResourceCalendar[]) =>
+    calendars.map(calendar => ({
+      ...calendar,
+      exceptions: calendar.exceptions.map(exception => ({
+        ...exception,
+        startDate: new Date(exception.startDate),
+        endDate: new Date(exception.endDate),
+      })),
+    }));
+
+  const createSnapshot = useCallback<ProjectSnapshot>(() => ({
+    tasksData: tasksData.map(cloneTask),
+    groups: groups.map(group => ({ ...group })),
+    roles: roles.map(role => ({ ...role })),
+    taskTypes: taskTypes.map(taskType => ({ ...taskType, preferredRoleIds: [...taskType.preferredRoleIds] })),
+    workNorms: workNorms.map(norm => ({ ...norm })),
+    resources: resources.map(resource => ({ ...resource })),
+    assignments: assignments.map(assignment => ({ ...assignment })),
+    resourceCalendars: cloneResourceCalendars(resourceCalendars),
+    projectStartDate: new Date(projectStartDate),
+    projectName,
+  }), [
+    tasksData,
+    groups,
+    roles,
+    taskTypes,
+    workNorms,
+    resources,
+    assignments,
+    resourceCalendars,
+    projectStartDate,
+    projectName,
+  ]);
+
+  const historyRef = useRef<{ past: ProjectSnapshot[]; future: ProjectSnapshot[] }>({
+    past: [],
+    future: [],
+  });
+  const historySnapshotRef = useRef<ProjectSnapshot | null>(null);
+  const isApplyingHistoryRef = useRef(false);
+
+  const applySnapshot = useCallback((snapshot: ProjectSnapshot) => {
+    setTasksData(snapshot.tasksData.map(cloneTask));
+    setGroups(snapshot.groups.map(group => ({ ...group })));
+    setRoles(snapshot.roles.map(role => ({ ...role })));
+    setTaskTypes(snapshot.taskTypes.map(taskType => ({ ...taskType, preferredRoleIds: [...taskType.preferredRoleIds] })));
+    setWorkNorms(snapshot.workNorms.map(norm => ({ ...norm })));
+    setResources(snapshot.resources.map(resource => ({ ...resource })));
+    setAssignments(snapshot.assignments.map(assignment => ({ ...assignment })));
+    setResourceCalendars(cloneResourceCalendars(snapshot.resourceCalendars));
+    setProjectStartDate(new Date(snapshot.projectStartDate));
+    setProjectName(snapshot.projectName);
+  }, []);
+
 
   const getRoleById = (roleId: string | null) => roles.find(role => role.id === roleId) || null;
   const getRoleName = (roleId: string | null) => getRoleById(roleId)?.name || "Без роли";
@@ -1260,6 +1434,20 @@ export default function Home() {
 
   const normalizeDate = (date: Date) =>
     new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+  const getDayIndexFromDate = (date: Date) => {
+    const diff =
+      normalizeDate(date).getTime() -
+      normalizeDate(projectStartDate).getTime();
+    return Math.max(0, Math.floor(diff / DAY_MS));
+  };
+
+  const scrollToDayIndex = (dayIndex: number, behavior: ScrollBehavior = 'smooth') => {
+    const container = ganttScrollRef.current;
+    if (!container) return;
+    const left = Math.max(0, dayIndex * DAY_WIDTH);
+    container.scrollTo({ left, behavior });
+  };
 
   const isDateInRange = (date: Date, start: Date, end: Date) => {
     const normalizedDate = normalizeDate(date).getTime();
@@ -1306,6 +1494,47 @@ export default function Home() {
 
   const stopMouseDown = (event: React.MouseEvent) => {
     event.stopPropagation();
+  };
+
+  const startTaskInteraction = (
+    task: Task,
+    mode: 'move' | 'resize-start' | 'resize-end',
+    event: React.MouseEvent
+  ) => {
+    if (task.isParent) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setGanttDragState(null);
+    setGanttInteraction({
+      taskId: task.id,
+      mode,
+      startX: event.clientX,
+      originStartDate: new Date(task.startDate),
+      originDuration: task.duration,
+      originBreakDates: [...(task.breakDates || [])],
+    });
+  };
+
+  const startTimelinePan = (event: React.MouseEvent) => {
+    if (event.button !== 0) return;
+    if (ganttInteraction || ganttDragState) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('[data-gantt-bar="true"]')) return;
+    const allowPan =
+      isSpacePressed ||
+      Boolean(target.closest('[data-gantt-cell="true"]')) ||
+      target === event.currentTarget;
+    if (!allowPan) return;
+    const container = ganttScrollRef.current;
+    if (!container) return;
+    event.preventDefault();
+    setIsPanning(true);
+    panStateRef.current = {
+      startX: event.clientX,
+      startScrollLeft: container.scrollLeft,
+      lastDelta: 0,
+      rafId: null,
+    };
   };
 
   const getTaskAssignments = (taskId: string) =>
@@ -1372,40 +1601,333 @@ export default function Home() {
       .sort((a, b) => a.order - b.order);
   }, [tasks]);
 
+  useEffect(() => {
+    const currentSnapshot = createSnapshot();
+    if (isApplyingHistoryRef.current) {
+      historySnapshotRef.current = currentSnapshot;
+      isApplyingHistoryRef.current = false;
+      return;
+    }
+    if (historySnapshotRef.current) {
+      historyRef.current.past.push(historySnapshotRef.current);
+      historyRef.current.future = [];
+    }
+    historySnapshotRef.current = currentSnapshot;
+  }, [createSnapshot]);
+
+  const undoHistory = useCallback(() => {
+    const past = historyRef.current.past;
+    if (past.length === 0) return;
+    const currentSnapshot = createSnapshot();
+    const previousSnapshot = past.pop();
+    if (!previousSnapshot) return;
+    historyRef.current.future.push(currentSnapshot);
+    isApplyingHistoryRef.current = true;
+    historySnapshotRef.current = previousSnapshot;
+    applySnapshot(previousSnapshot);
+  }, [applySnapshot, createSnapshot]);
+
+  const redoHistory = useCallback(() => {
+    const future = historyRef.current.future;
+    if (future.length === 0) return;
+    const currentSnapshot = createSnapshot();
+    const nextSnapshot = future.pop();
+    if (!nextSnapshot) return;
+    historyRef.current.past.push(currentSnapshot);
+    isApplyingHistoryRef.current = true;
+    historySnapshotRef.current = nextSnapshot;
+    applySnapshot(nextSnapshot);
+  }, [applySnapshot, createSnapshot]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isEditable =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      if (isEditable) return;
+      if (!event.ctrlKey && !event.metaKey) return;
+      if (event.key.toLowerCase() !== "z") return;
+      event.preventDefault();
+      if (event.shiftKey) {
+        redoHistory();
+      } else {
+        undoHistory();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [redoHistory, undoHistory]);
+
+  const tasksById = useMemo(() => {
+    return new Map(tasks.map(task => [task.id, task]));
+  }, [tasks]);
+
+  const successorMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    tasksData.forEach(task => {
+      task.dependencies.forEach(dep => {
+        if (!map.has(dep.predecessorId)) {
+          map.set(dep.predecessorId, []);
+        }
+        map.get(dep.predecessorId)!.push(task.id);
+      });
+    });
+    return map;
+  }, [tasksData]);
+
+  const getCalendarDayDiff = (dateA: Date, dateB: Date) => {
+    const diff =
+      normalizeDate(dateA).getTime() -
+      normalizeDate(dateB).getTime();
+    return Math.round(diff / DAY_MS);
+  };
+
+  const getDependencyRequiredStart = (task: Task, dep: Dependency, predecessor: Task) => {
+    const depES = predecessor.earlyStart ? new Date(predecessor.earlyStart) : new Date(predecessor.startDate);
+    const depEF = predecessor.earlyFinish ? new Date(predecessor.earlyFinish) : getTaskFinishDateByDuration(predecessor);
+    const lagDays = dep.lag || 0;
+    const breakSet = getTaskBreakDateSet(task);
+
+    switch (dep.type) {
+      case "FS":
+        return shiftWorkingDays(depEF, lagDays);
+      case "SS":
+        return shiftWorkingDays(depES, lagDays);
+      case "FF": {
+        const finishConstraint = shiftWorkingDays(depEF, lagDays);
+        return shiftWorkingDaysWithBreaks(finishConstraint, -task.duration, breakSet);
+      }
+      case "SF": {
+        const finishConstraint = shiftWorkingDays(depES, lagDays);
+        return shiftWorkingDaysWithBreaks(finishConstraint, -task.duration, breakSet);
+      }
+      default:
+        return shiftWorkingDays(depEF, lagDays);
+    }
+  };
+
+  const getMoveViolationsForStart = (
+    task: Task,
+    proposedStart: Date,
+    overrides?: Partial<Pick<Task, "constraintType" | "constraintDate">>
+  ) => {
+    const violations: TaskViolation[] = [];
+    const actualStart = new Date(proposedStart);
+    const proposedFinish = getTaskFinishDateByDuration({ ...task, startDate: proposedStart });
+
+    if (task.dependencies.length > 0) {
+      task.dependencies.forEach(dep => {
+        const predecessor = tasksById.get(dep.predecessorId);
+        if (!predecessor) return;
+        const requiredStart = getDependencyRequiredStart(task, dep, predecessor);
+        if (actualStart.getTime() < requiredStart.getTime()) {
+          violations.push({
+            kind: "dependency",
+            predecessorId: predecessor.id,
+            dependencyType: dep.type,
+            lag: dep.lag || 0,
+            requiredStart,
+            actualStart,
+          });
+        }
+      });
+    }
+
+    const constraintType = overrides?.constraintType ?? task.constraintType;
+    const constraintDateValue = overrides?.constraintDate ?? task.constraintDate;
+    if (constraintType && constraintDateValue) {
+      const constraintDate = new Date(constraintDateValue);
+      switch (constraintType) {
+        case "SNET":
+          if (actualStart.getTime() < constraintDate.getTime()) {
+            violations.push({
+              kind: "constraint",
+              constraintType,
+              constraintDate,
+              actualStart,
+              actualFinish: proposedFinish,
+            });
+          }
+          break;
+        case "MSO":
+          if (actualStart.getTime() !== constraintDate.getTime()) {
+            violations.push({
+              kind: "constraint",
+              constraintType,
+              constraintDate,
+              actualStart,
+              actualFinish: proposedFinish,
+            });
+          }
+          break;
+        case "FNET":
+          if (proposedFinish.getTime() < constraintDate.getTime()) {
+            violations.push({
+              kind: "constraint",
+              constraintType,
+              constraintDate,
+              actualStart,
+              actualFinish: proposedFinish,
+            });
+          }
+          break;
+        case "MFO":
+          if (proposedFinish.getTime() !== constraintDate.getTime()) {
+            violations.push({
+              kind: "constraint",
+              constraintType,
+              constraintDate,
+              actualStart,
+              actualFinish: proposedFinish,
+            });
+          }
+          break;
+        default:
+          break;
+      }
+    }
+
+    return violations;
+  };
+
+  const getTaskViolations = (task: Task) => {
+    const violations: TaskViolation[] = [];
+    const actualStart = task.earlyStart ? new Date(task.earlyStart) : new Date(task.startDate);
+    const actualFinish = getTaskFinishDate(task);
+
+    if (task.dependencies.length > 0) {
+      task.dependencies.forEach(dep => {
+        const predecessor = tasksById.get(dep.predecessorId);
+        if (!predecessor) return;
+        const requiredStart = getDependencyRequiredStart(task, dep, predecessor);
+        if (actualStart.getTime() < requiredStart.getTime()) {
+          violations.push({
+            kind: "dependency",
+            predecessorId: predecessor.id,
+            dependencyType: dep.type,
+            lag: dep.lag || 0,
+            requiredStart,
+            actualStart,
+          });
+        }
+      });
+    }
+
+    if (task.constraintType && task.constraintDate) {
+      const constraintDate = new Date(task.constraintDate);
+      switch (task.constraintType) {
+        case "SNET":
+          if (actualStart.getTime() < constraintDate.getTime()) {
+            violations.push({
+              kind: "constraint",
+              constraintType: task.constraintType,
+              constraintDate,
+              actualStart,
+              actualFinish,
+            });
+          }
+          break;
+        case "SNLT":
+          if (actualStart.getTime() > constraintDate.getTime()) {
+            violations.push({
+              kind: "constraint",
+              constraintType: task.constraintType,
+              constraintDate,
+              actualStart,
+              actualFinish,
+            });
+          }
+          break;
+        case "MSO":
+          if (actualStart.getTime() !== constraintDate.getTime()) {
+            violations.push({
+              kind: "constraint",
+              constraintType: task.constraintType,
+              constraintDate,
+              actualStart,
+              actualFinish,
+            });
+          }
+          break;
+        case "FNET":
+          if (actualFinish.getTime() < constraintDate.getTime()) {
+            violations.push({
+              kind: "constraint",
+              constraintType: task.constraintType,
+              constraintDate,
+              actualStart,
+              actualFinish,
+            });
+          }
+          break;
+        case "FNLT":
+          if (actualFinish.getTime() > constraintDate.getTime()) {
+            violations.push({
+              kind: "constraint",
+              constraintType: task.constraintType,
+              constraintDate,
+              actualStart,
+              actualFinish,
+            });
+          }
+          break;
+        case "MFO":
+          if (actualFinish.getTime() !== constraintDate.getTime()) {
+            violations.push({
+              kind: "constraint",
+              constraintType: task.constraintType,
+              constraintDate,
+              actualStart,
+              actualFinish,
+            });
+          }
+          break;
+        default:
+          break;
+      }
+    }
+
+    return violations;
+  };
+
+  const violationsByTaskId = useMemo(() => {
+    const map = new Map<string, TaskViolation[]>();
+    tasks.forEach(task => {
+      const list = getTaskViolations(task);
+      if (list.length > 0) {
+        map.set(task.id, list);
+      }
+    });
+    return map;
+  }, [tasks, tasksById]);
+
 
 
   // Функция для увеличения длительности задачи
   const increaseDuration = (taskId: string) => {
-    setTasksData(prevTasks =>
-      prevTasks.map(task =>
-        task.id === taskId
-          ? { ...task, duration: task.duration + 1 }
-          : task
-      )
-    );
+    const task = tasks.find(item => item.id === taskId);
+    if (!task) return;
+    applyTaskTimingChange(taskId, { duration: task.duration + 1 }, "manual-duration");
   };
 
   // Функция для уменьшения длительности задачи (минимум 1 день)
   const decreaseDuration = (taskId: string) => {
-    setTasksData(prevTasks =>
-      prevTasks.map(task =>
-        task.id === taskId
-          ? { ...task, duration: Math.max(1, task.duration - 1) }
-          : task
-      )
-    );
+    const task = tasks.find(item => item.id === taskId);
+    if (!task) return;
+    const nextDuration = Math.max(1, task.duration - 1);
+    applyTaskTimingChange(taskId, { duration: nextDuration }, "manual-duration");
   };
 
   // Функция для обновления длительности задачи (при ручном вводе)
   const updateDuration = (taskId: string, newDuration: number) => {
     const validDuration = Math.max(1, Math.floor(newDuration)); // минимум 1, целое число
-    setTasksData(prevTasks =>
-      prevTasks.map(task =>
-        task.id === taskId
-          ? { ...task, duration: validDuration }
-          : task
-      )
-    );
+    applyTaskTimingChange(taskId, { duration: validDuration }, "manual-duration");
   };
 
   // Функция для обновления названия задачи
@@ -1425,12 +1947,33 @@ export default function Home() {
   const normalizeBreakDates = (breakDates: string[]) =>
     Array.from(new Set(breakDates)).sort();
 
+  const shiftBreakDatesByDays = (breakDates: string[], shiftDays: number) =>
+    normalizeBreakDates(
+      breakDates.map(key => formatDateKey(addCalendarDays(parseDateKey(key), shiftDays)))
+    );
+
   const updateTaskBreakDates = (taskId: string, breakDates: string[]) => {
     const normalized = normalizeBreakDates(breakDates);
     setTasksData(prevTasks =>
       prevTasks.map(task =>
         task.id === taskId ? { ...task, breakDates: normalized } : task
       )
+    );
+  };
+
+  const updateTaskTiming = (
+    taskId: string,
+    changes: Partial<Pick<Task, 'startDate' | 'duration' | 'constraintType' | 'constraintDate' | 'breakDates'>>
+  ) => {
+    setTasksData(prevTasks =>
+      prevTasks.map(task => {
+        if (task.id !== taskId) return task;
+        const next = { ...task, ...changes };
+        if (changes.breakDates) {
+          next.breakDates = normalizeBreakDates(changes.breakDates);
+        }
+        return next;
+      })
     );
   };
 
@@ -1471,6 +2014,171 @@ export default function Home() {
     },
     [tasks, updateTaskBreakDates]
   );
+
+  function getTaskFinishDate(task: Task) {
+    if (task.earlyFinish) return new Date(task.earlyFinish);
+    return getTaskFinishDateByDuration(task);
+  }
+
+  const normalizeDragStartDate = (date: Date, offsetDays: number) =>
+    offsetDays >= 0 ? alignToWorkingDayForward(date) : alignToWorkingDayBackward(date);
+
+  const getDragPreview = (
+    task: Task,
+    interaction: NonNullable<typeof ganttInteraction>,
+    offsetDays: number
+  ) => {
+    if (interaction.mode === 'move') {
+      const rawStart = addCalendarDays(interaction.originStartDate, offsetDays);
+      const alignedStart = normalizeDragStartDate(rawStart, offsetDays);
+      const alignDeltaDays = Math.round((alignedStart.getTime() - rawStart.getTime()) / DAY_MS);
+      const totalShiftDays = offsetDays + alignDeltaDays;
+      const shiftedBreaks = shiftBreakDatesByDays(interaction.originBreakDates, totalShiftDays);
+      return {
+        startDate: alignedStart,
+        duration: interaction.originDuration,
+        breakDates: shiftedBreaks,
+      };
+    }
+
+    if (interaction.mode === 'resize-start') {
+      const rawStart = addCalendarDays(interaction.originStartDate, offsetDays);
+      const alignedStart = normalizeDragStartDate(rawStart, offsetDays);
+      const finishDate = getTaskFinishDate(task);
+      const duration = Math.max(1, countWorkingDaysBetween(alignedStart, finishDate));
+      return {
+        startDate: alignedStart,
+        duration,
+        breakDates: interaction.originBreakDates,
+      };
+    }
+
+    const finishDate = getTaskFinishDate(task);
+    const newFinishDate = addCalendarDays(finishDate, offsetDays);
+    const duration = Math.max(1, countWorkingDaysBetween(interaction.originStartDate, newFinishDate));
+    return {
+      startDate: interaction.originStartDate,
+      duration,
+      breakDates: interaction.originBreakDates,
+    };
+  };
+
+  const getSuccessorIds = useCallback((taskId: string) => {
+    const visited = new Set<string>();
+    const stack = [taskId];
+    while (stack.length > 0) {
+      const current = stack.pop();
+      if (!current) continue;
+      const successors = successorMap.get(current) || [];
+      successors.forEach(successorId => {
+        if (visited.has(successorId)) return;
+        visited.add(successorId);
+        stack.push(successorId);
+      });
+    }
+    visited.delete(taskId);
+    return Array.from(visited);
+  }, [successorMap]);
+
+  const shiftTasksByDelta = useCallback((taskIds: Set<string>, deltaDays: number) => {
+    if (deltaDays === 0 || taskIds.size === 0) return;
+    setTasksData(prevTasks =>
+      prevTasks.map(task => {
+        if (!taskIds.has(task.id) || task.isParent) return task;
+        const nextStartDate = addCalendarDays(task.startDate, deltaDays);
+        const nextBreakDates =
+          task.breakDates && task.breakDates.length > 0
+            ? shiftBreakDatesByDays(task.breakDates, deltaDays)
+            : task.breakDates;
+        const nextConstraintDate = task.constraintDate
+          ? addCalendarDays(new Date(task.constraintDate), deltaDays)
+          : task.constraintDate;
+        return {
+          ...task,
+          startDate: nextStartDate,
+          breakDates: nextBreakDates,
+          constraintDate: nextConstraintDate,
+        };
+      })
+    );
+  }, [setTasksData, shiftBreakDatesByDays]);
+
+  const applyTaskTimingChange = useCallback((
+    taskId: string,
+    changes: Partial<Pick<Task, "startDate" | "duration" | "constraintType" | "constraintDate" | "breakDates">>,
+    mode: "move" | "resize-start" | "resize-end" | "manual-start" | "manual-duration"
+  ) => {
+    const task = tasks.find(item => item.id === taskId);
+    if (!task) return false;
+    const nextStart = changes.startDate ?? task.startDate;
+    const nextDuration = changes.duration ?? task.duration;
+    const nextBreakDates = changes.breakDates ?? task.breakDates;
+    const startDeltaDays = getCalendarDayDiff(nextStart, task.startDate);
+    const oldFinish = getTaskFinishDateByDuration({ ...task, breakDates: task.breakDates });
+    const newFinish = getTaskFinishDateByDuration({
+      ...task,
+      startDate: nextStart,
+      duration: nextDuration,
+      breakDates: nextBreakDates,
+    });
+    const finishDeltaDays = getCalendarDayDiff(newFinish, oldFinish);
+
+    if (startDeltaDays < 0 && (mode === "move" || mode === "resize-start" || mode === "manual-start")) {
+      const violations = getMoveViolationsForStart(task, nextStart, changes);
+      if (violations.length > 0) {
+        setMoveBlockedInfo({ taskId, proposedStart: nextStart, reasons: violations });
+        return false;
+      }
+
+      const successors = getSuccessorIds(taskId);
+      if (successors.length > 0) {
+        setChainMovePrompt({
+          taskId,
+          changes,
+          mode,
+          deltaDays: startDeltaDays,
+        });
+        return false;
+      }
+    }
+
+    updateTaskTiming(taskId, changes);
+
+    const successors = getSuccessorIds(taskId);
+    if (successors.length > 0) {
+      if (mode === "move" || mode === "manual-start") {
+        if (startDeltaDays > 0) {
+          shiftTasksByDelta(new Set(successors), startDeltaDays);
+        }
+      } else if (mode === "resize-end" || mode === "manual-duration") {
+        if (finishDeltaDays > 0) {
+          shiftTasksByDelta(new Set(successors), finishDeltaDays);
+        }
+      }
+    }
+
+    return true;
+  }, [
+    getCalendarDayDiff,
+    getMoveViolationsForStart,
+    getSuccessorIds,
+    shiftTasksByDelta,
+    tasks,
+    updateTaskTiming,
+  ]);
+
+  const confirmChainMove = useCallback((applyChain: boolean) => {
+    if (!chainMovePrompt) return;
+    const { taskId, changes, deltaDays } = chainMovePrompt;
+    updateTaskTiming(taskId, changes);
+    if (applyChain) {
+      const successors = getSuccessorIds(taskId);
+      if (successors.length > 0) {
+        shiftTasksByDelta(new Set(successors), deltaDays);
+      }
+    }
+    setChainMovePrompt(null);
+  }, [chainMovePrompt, getSuccessorIds, shiftTasksByDelta, updateTaskTiming]);
 
   const updateTaskType = (taskId: string, taskTypeId: string | null) => {
     const defaultResource = getDefaultResourceForTaskType(taskTypeId);
@@ -1521,6 +2229,77 @@ export default function Home() {
           : task
       )
     );
+  };
+
+  const isAutoDurationTask = (task: Task) => {
+    const workHours = getTaskWorkHours(task);
+    const hasAssignments = getTaskAssignments(task.id).length > 0;
+    return !task.isParent && workHours > 0 && hasAssignments;
+  };
+
+  const updateTaskAutoDuration = (taskId: string, targetDuration: number) => {
+    setTasksData(prevTasks =>
+      prevTasks.map(task => {
+        if (task.id !== taskId) return task;
+        const dailyCapacity = getTaskDailyCapacityHours(taskId);
+        if (dailyCapacity <= 0) {
+          return { ...task, duration: targetDuration };
+        }
+        const norm = getWorkNormForTaskType(task.taskTypeId ?? null);
+        if (norm) {
+          const unitsPerDay = (dailyCapacity * 60) / norm.minutesPerUnit;
+          const minUnits = Math.max(1, Math.floor((targetDuration - 1) * unitsPerDay) + 1);
+          const maxUnits = Math.max(1, Math.floor(targetDuration * unitsPerDay));
+          const currentUnits = Math.max(1, task.workUnits ?? 1);
+          const units =
+            maxUnits >= minUnits
+              ? Math.min(Math.max(currentUnits, minUnits), maxUnits)
+              : maxUnits;
+          return { ...task, workUnits: units, duration: targetDuration };
+        }
+        const epsilon = 0.01;
+        const targetHours = Math.max(0.1, targetDuration * dailyCapacity - epsilon);
+        const hours = Math.round(targetHours * 10) / 10;
+        return { ...task, work: hours, duration: targetDuration };
+      })
+    );
+  };
+
+  const adjustTaskDurationByDelta = (task: Task, delta: number, isAutoDuration: boolean) => {
+    if (delta === 0) return;
+    const nextDuration = Math.max(1, task.duration + delta);
+    if (!isAutoDuration) {
+      applyTaskTimingChange(task.id, { duration: nextDuration }, "manual-duration");
+      return;
+    }
+    const dailyCapacity = getTaskDailyCapacityHours(task.id);
+    if (dailyCapacity <= 0) {
+      applyTaskTimingChange(task.id, { duration: nextDuration }, "manual-duration");
+      return;
+    }
+    const norm = getWorkNormForTaskType(task.taskTypeId ?? null);
+    if (norm) {
+      const unitsPerHour = 60 / norm.minutesPerUnit;
+      const minUnits = Math.max(1, Math.floor((nextDuration - 1) * dailyCapacity * unitsPerHour) + 1);
+      const maxUnits = Math.max(1, Math.floor(nextDuration * dailyCapacity * unitsPerHour));
+      const currentUnits = Math.max(1, task.workUnits ?? 1);
+      let units: number;
+      if (maxUnits >= minUnits) {
+        units = Math.min(Math.max(currentUnits + delta, minUnits), maxUnits);
+      } else {
+        units = delta > 0 ? minUnits : maxUnits;
+      }
+      updateTaskWorkUnits(task.id, units);
+    } else {
+      const epsilon = 0.01;
+      const targetHours =
+        delta < 0
+          ? Math.max(0.1, nextDuration * dailyCapacity - epsilon)
+          : nextDuration * dailyCapacity;
+      const hours = Math.round(targetHours * 10) / 10;
+      updateTaskWorkHours(task.id, hours);
+    }
+    applyTaskTimingChange(task.id, { duration: nextDuration }, "manual-duration");
   };
 
   const setTaskAssignments = (taskId: string, nextAssignments: TaskAssignment[]) => {
@@ -2168,6 +2947,29 @@ export default function Home() {
     return names[type] || type;
   };
 
+  const formatViolationText = (violation: TaskViolation) => {
+    if (violation.kind === "dependency") {
+      const predecessor = tasksById.get(violation.predecessorId);
+      const predecessorName = predecessor?.name || violation.predecessorId;
+      const lagText = violation.lag !== 0 ? `, lag ${violation.lag}` : "";
+      return `Зависимость ${violation.dependencyType}${lagText} от «${predecessorName}» требует старт не раньше ${formatShortDate(violation.requiredStart)}.`;
+    }
+
+    const constraintName = getConstraintName(violation.constraintType);
+    switch (violation.constraintType) {
+      case "SNET":
+      case "SNLT":
+      case "MSO":
+        return `Ограничение «${constraintName}» требует старт ${formatShortDate(violation.constraintDate)}.`;
+      case "FNET":
+      case "FNLT":
+      case "MFO":
+        return `Ограничение «${constraintName}» требует финиш ${formatShortDate(violation.constraintDate)}.`;
+      default:
+        return `Ограничение «${constraintName}» нарушено.`;
+    }
+  };
+
   // Проверяет, требует ли тип ограничения указания даты
   const constraintRequiresDate = (type: ConstraintType): boolean => {
     return type !== 'ASAP' && type !== 'ALAP';
@@ -2294,6 +3096,48 @@ export default function Home() {
     const days = Math.ceil((maxEndDate - projectStartDate.getTime()) / DAY_MS);
     return Math.max(days + 2, TOTAL_DAYS); // +2 дня запаса
   }, [tasks, projectStartDate]);
+
+  const [visibleDayRange, setVisibleDayRange] = useState(() => {
+    const initialEnd = Math.min(totalProjectDays - 1, 30);
+    return { start: 0, end: Math.max(0, initialEnd) };
+  });
+
+  const updateVisibleDayRange = useCallback(() => {
+    const container = ganttScrollRef.current;
+    if (!container) return;
+    const viewportWidth = Math.max(0, container.clientWidth - TASK_NAME_WIDTH);
+    const start = Math.max(0, Math.floor(container.scrollLeft / DAY_WIDTH) - 6);
+    const end = Math.min(
+      totalProjectDays - 1,
+      Math.ceil((container.scrollLeft + viewportWidth) / DAY_WIDTH) + 6
+    );
+    setVisibleDayRange(prev =>
+      prev.start === start && prev.end === end ? prev : { start, end }
+    );
+  }, [totalProjectDays]);
+
+  useEffect(() => {
+    updateVisibleDayRange();
+    const container = ganttScrollRef.current;
+    if (!container) return;
+    const handleUpdate = () => {
+      if (visibleRangeRafRef.current) return;
+      visibleRangeRafRef.current = window.requestAnimationFrame(() => {
+        visibleRangeRafRef.current = null;
+        updateVisibleDayRange();
+      });
+    };
+    container.addEventListener('scroll', handleUpdate);
+    window.addEventListener('resize', handleUpdate);
+    return () => {
+      container.removeEventListener('scroll', handleUpdate);
+      window.removeEventListener('resize', handleUpdate);
+      if (visibleRangeRafRef.current) {
+        cancelAnimationFrame(visibleRangeRafRef.current);
+      }
+      visibleRangeRafRef.current = null;
+    };
+  }, [updateVisibleDayRange]);
 
   // Функция для вычисления дней от начала проекта
   const getDaysFromStart = (taskStartDate: Date): number => {
@@ -2555,6 +3399,29 @@ export default function Home() {
     };
   }, [assigneeDropdownOpen]);
 
+  // Закрытие popup нарушений при клике вне его
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      const trigger = violationsPopupOpenId
+        ? violationsTriggerRefs.current.get(violationsPopupOpenId)
+        : null;
+      if (trigger && trigger.contains(target)) return;
+      if (violationsPopupRef.current && violationsPopupRef.current.contains(target)) return;
+      if (violationsPopupOpenId) {
+        setViolationsPopupOpenId(null);
+      }
+    };
+
+    if (violationsPopupOpenId) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [violationsPopupOpenId]);
+
   useEffect(() => {
     if (!ganttDragState) return;
 
@@ -2583,6 +3450,187 @@ export default function Home() {
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [applyTaskBreakShift, ganttDragState]);
+
+  useEffect(() => {
+    if (!ganttInteraction) return;
+
+    const handleMouseMove = (event: MouseEvent) => {
+      const task = tasks.find(item => item.id === ganttInteraction.taskId);
+      if (!task) return;
+      const offsetDays = Math.round((event.clientX - ganttInteraction.startX) / DAY_WIDTH);
+      const preview = getDragPreview(task, ganttInteraction, offsetDays);
+      setGanttPreview({
+        taskId: task.id,
+        startDate: preview.startDate,
+        duration: preview.duration,
+        breakDates: preview.breakDates,
+      });
+    };
+
+    const handleMouseUp = (event: MouseEvent) => {
+      const task = tasks.find(item => item.id === ganttInteraction.taskId);
+      if (!task) {
+        setGanttInteraction(null);
+        setGanttPreview(null);
+        return;
+      }
+      const offsetDays = Math.round((event.clientX - ganttInteraction.startX) / DAY_WIDTH);
+      const preview = getDragPreview(task, ganttInteraction, offsetDays);
+      const baseTask = tasksData.find(item => item.id === task.id) ?? task;
+      const autoDuration = isAutoDurationTask(baseTask);
+      const breaksChanged =
+        normalizeBreakDates(preview.breakDates).join("|") !==
+        normalizeBreakDates(task.breakDates || []).join("|");
+      const startChanged = preview.startDate.getTime() !== task.startDate.getTime();
+      const durationChanged = preview.duration !== task.duration;
+      if (!startChanged && !durationChanged && !breaksChanged) {
+        setGanttInteraction(null);
+        setGanttPreview(null);
+        return;
+      }
+
+      if (ganttInteraction.mode === "move") {
+        applyTaskTimingChange(
+          task.id,
+          {
+            startDate: preview.startDate,
+            constraintType: "MSO",
+            constraintDate: preview.startDate,
+            breakDates: preview.breakDates,
+          },
+          "move"
+        );
+      } else if (ganttInteraction.mode === "resize-start") {
+        if (autoDuration) {
+          updateTaskAutoDuration(task.id, preview.duration);
+        }
+        applyTaskTimingChange(
+          task.id,
+          {
+            startDate: preview.startDate,
+            duration: preview.duration,
+            constraintType: "MSO",
+            constraintDate: preview.startDate,
+          },
+          "resize-start"
+        );
+      } else {
+        if (autoDuration) {
+          updateTaskAutoDuration(task.id, preview.duration);
+        }
+        applyTaskTimingChange(
+          task.id,
+          {
+            duration: preview.duration,
+          },
+          "resize-end"
+        );
+      }
+      setGanttInteraction(null);
+      setGanttPreview(null);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setGanttInteraction(null);
+        setGanttPreview(null);
+      }
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [applyTaskTimingChange, ganttInteraction, getDragPreview, isAutoDurationTask, tasks, tasksData, updateTaskAutoDuration]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== 'Space') return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) {
+        return;
+      }
+      setIsSpacePressed(true);
+    };
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.code === 'Space') {
+        setIsSpacePressed(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Alt') {
+        setIsAltPressed(true);
+      }
+    };
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.key === 'Alt') {
+        setIsAltPressed(false);
+      }
+    };
+    const handleBlur = () => setIsAltPressed(false);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isPanning) return;
+    const container = ganttScrollRef.current;
+    if (!container) return;
+
+    const handleMouseMove = (event: MouseEvent) => {
+      if (!panStateRef.current) return;
+      panStateRef.current.lastDelta = event.clientX - panStateRef.current.startX;
+      if (panStateRef.current.rafId) return;
+      panStateRef.current.rafId = window.requestAnimationFrame(() => {
+        if (!panStateRef.current || !ganttScrollRef.current) return;
+        ganttScrollRef.current.scrollLeft =
+          panStateRef.current.startScrollLeft - panStateRef.current.lastDelta;
+        if (panStateRef.current) {
+          panStateRef.current.rafId = null;
+        }
+      });
+    };
+
+    const handleMouseUp = () => {
+      if (panStateRef.current?.rafId) {
+        cancelAnimationFrame(panStateRef.current.rafId);
+      }
+      panStateRef.current = null;
+      setIsPanning(false);
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      if (panStateRef.current?.rafId) {
+        cancelAnimationFrame(panStateRef.current.rafId);
+      }
+      panStateRef.current = null;
+    };
+  }, [isPanning]);
 
   // Календарь - состояние для текущего отображаемого месяца
   const [calendarDate, setCalendarDate] = useState(new Date());
@@ -2631,13 +3679,28 @@ export default function Home() {
     setTaskDatePickerOpenId(task.id);
   };
 
+  const toggleTaskDatePicker = (task: Task, event?: React.MouseEvent) => {
+    event?.stopPropagation();
+    taskDatePickerOpenId === task.id
+      ? setTaskDatePickerOpenId(null)
+      : openTaskDatePicker(task);
+  };
+
   const selectTaskDate = (taskId: string, day: number) => {
     const newDate = new Date(
       calendarDate.getFullYear(),
       calendarDate.getMonth(),
       day
     );
-    updateConstraint(taskId, "MSO", newDate);
+    applyTaskTimingChange(
+      taskId,
+      {
+        startDate: newDate,
+        constraintType: "MSO",
+        constraintDate: newDate,
+      },
+      "manual-start"
+    );
     setTaskDatePickerOpenId(null);
   };
 
@@ -2665,6 +3728,10 @@ export default function Home() {
     const diff = normalizeDate(projectDeadline).getTime() - normalizeDate(projectStartDate).getTime();
     return Math.max(0, Math.floor(diff / DAY_MS));
   }, [projectDeadline, projectStartDate]);
+
+  const todayDayIndex = useMemo(() => {
+    return getDayIndexFromDate(new Date());
+  }, [projectStartDate]);
 
   // Вычисляем статистику критического пути
   const criticalPathStats = useMemo(() => {
@@ -2825,6 +3892,32 @@ export default function Home() {
     return !isWorkingDay(date);
   };
 
+  const timelineDays = useMemo(() => {
+    return Array.from({ length: totalProjectDays }, (_, index) => {
+      const date = new Date(projectStartDate);
+      date.setDate(date.getDate() + index);
+      return {
+        index,
+        date,
+        dateLabel: getTimelineDate(index),
+        dayOfWeek: getDayOfWeek(index),
+        isWeekend: !isWorkingDay(date),
+        isDeadline: index === deadlineDayIndex,
+        isToday: index === todayDayIndex,
+      };
+    });
+  }, [projectStartDate, totalProjectDays, deadlineDayIndex, todayDayIndex]);
+
+  const visibleDays = useMemo(() => {
+    const start = Math.max(0, visibleDayRange.start);
+    const end = Math.min(totalProjectDays - 1, visibleDayRange.end);
+    return timelineDays.slice(start, end + 1);
+  }, [timelineDays, totalProjectDays, visibleDayRange]);
+
+  const leftSpacerWidth = Math.max(0, visibleDayRange.start) * DAY_WIDTH;
+  const rightSpacerWidth =
+    Math.max(0, totalProjectDays - visibleDayRange.end - 1) * DAY_WIDTH;
+
   // Компонент линии вставки задачи
   const InsertTaskLine = ({ 
     afterTaskId, 
@@ -2911,6 +4004,8 @@ export default function Home() {
       task.constraintType === "MSO" && task.constraintDate
         ? new Date(task.constraintDate)
         : null;
+    const taskViolations = violationsByTaskId.get(task.id) || [];
+    const hasViolations = taskViolations.length > 0;
     const depMenuPosition = dependencyDropdownOpen === task.id
       ? getPopupPosition(dependencyTriggerRefs.current.get(task.id), 6)
       : null;
@@ -2920,12 +4015,24 @@ export default function Home() {
     const assigneeMenuPosition = assigneeDropdownOpen === task.id
       ? getPopupPosition(assigneeTriggerRefs.current.get(task.id), 6)
       : null;
+    const violationsMenuPosition = violationsPopupOpenId === task.id
+      ? getPopupPosition(violationsTriggerRefs.current.get(task.id), 6)
+      : null;
     const taskDateMenuPosition = taskDatePickerOpenId === task.id
       ? getPopupPosition(taskDateTriggerRefs.current.get(task.id), 8)
       : null;
 
     const taskWorkingDates = getTaskWorkingDates(task);
     const taskSegments = getTaskWorkingSegments(task);
+    const taskRangeLabel =
+      taskWorkingDates.length > 0
+        ? `${formatShortDate(taskWorkingDates[0])}–${formatShortDate(taskWorkingDates[taskWorkingDates.length - 1])}`
+        : "—";
+    const previewForTask = ganttPreview?.taskId === task.id ? ganttPreview : null;
+    const previewTask = previewForTask
+      ? { ...task, startDate: previewForTask.startDate, duration: previewForTask.duration, breakDates: previewForTask.breakDates }
+      : null;
+    const previewPosition = previewTask ? getTaskPosition(previewTask) : null;
     const totalSegmentDays = taskSegments.reduce((sum, segment) => sum + segment.days, 0);
     let remainingFillDays = Math.round(totalSegmentDays * ((task.progress || 0) / 100));
 
@@ -2934,7 +4041,9 @@ export default function Home() {
         <div
           className={`relative flex border-b border-brand-gray/70 hover:bg-surface-muted transition-colors group-task ${
             isEpic ? 'bg-surface-soft' : ''
-          } ${draggedTask?.id === task.id ? 'opacity-50' : ''} ${
+          } ${hasViolations ? 'bg-red-50 ring-2 ring-red-500/70 ring-inset' : ''} ${
+            draggedTask?.id === task.id ? 'opacity-50' : ''
+          } ${
             dropTarget?.taskId === task.id 
               ? dropTarget.position === 'before' 
                 ? 'border-t-2 border-t-brand-yellow' 
@@ -3014,6 +4123,41 @@ export default function Home() {
               <span className={`text-brand-yellow flex-shrink-0 ${isEpic ? 'text-lg' : 'text-base'}`}>
                 {getStatusText(task.status)}
               </span>
+
+              {hasViolations && (
+                <button
+                  ref={(el) => violationsTriggerRefs.current.set(task.id, el)}
+                  onMouseDown={stopMouseDown}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setViolationsPopupOpenId(violationsPopupOpenId === task.id ? null : task.id);
+                  }}
+                  className="ml-1 flex-shrink-0 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center hover:bg-red-600"
+                  title="Есть нарушения зависимостей"
+                >
+                  ?
+                </button>
+              )}
+              {hasViolations && violationsPopupOpenId === task.id && violationsMenuPosition && createPortal(
+                <div
+                  ref={violationsPopupRef}
+                  onMouseDown={stopMouseDown}
+                  className="absolute z-[1200] pointer-events-auto min-w-[260px] max-w-[320px] bg-white border border-red-400 rounded-md shadow-md text-[10px]"
+                  style={{ top: violationsMenuPosition.top, left: violationsMenuPosition.left }}
+                >
+                  <div className="px-2 py-1 bg-red-50 text-[10px] font-semibold text-red-600 border-b border-red-200">
+                    Нарушения зависимостей
+                  </div>
+                  <div className="px-2 py-2 flex flex-col gap-1">
+                    {taskViolations.map((violation, index) => (
+                      <div key={`${task.id}-violation-${index}`} className="text-[10px] text-brand-black/80">
+                        {formatViolationText(violation)}
+                      </div>
+                    ))}
+                  </div>
+                </div>,
+                document.body
+              )}
 
               {/* Task Name - Editable */}
               {isEditingName ? (
@@ -3103,58 +4247,180 @@ export default function Home() {
                 </span>
 
                   <div className="flex items-center gap-1 h-5 px-1 rounded-md border border-brand-gray bg-white">
+                    <button
+                      onClick={() => adjustTaskDurationByDelta(task, -1, isAutoDuration)}
+                      onMouseDown={stopMouseDown}
+                      disabled={task.duration <= 1}
+                      className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                      title="Уменьшить длительность"
+                    >
+                      <Minus className="w-2 h-2" />
+                    </button>
                     {isAutoDuration ? (
-                      <span className="text-[8px] text-brand-black/60 px-1">
+                      <button
+                        type="button"
+                        ref={(el) => taskDateTriggerRefs.current.set(task.id, el)}
+                        onMouseDown={stopMouseDown}
+                        onClick={(e) => toggleTaskDatePicker(task, e)}
+                        className="text-[8px] text-brand-black/60 px-1 hover:text-brand-black"
+                        title={manualStartValue || "Выбрать дату старта"}
+                      >
                         Авто: {task.duration}д
-                        </span>
-                  ) : (
-                    <>
-                      <button
-                        onClick={() => decreaseDuration(task.id)}
-                        disabled={task.duration <= 1}
-                        className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                        title="Уменьшить длительность"
-                      >
-                          <Minus className="w-2 h-2" />
                       </button>
-
-                      {isEditingDuration ? (
-                        <input
-                          type="number"
-                          min="1"
-                          value={task.duration}
-                          onChange={(e) => {
-                            const value = parseInt(e.target.value) || 1;
-                            updateDuration(task.id, value);
-                          }}
-                          onBlur={() => setEditingId(null)}
-                          onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                              setEditingId(null);
-                            }
-                          }}
-                          autoFocus
-                          className="h-4 w-8 text-[9px] text-brand-black text-center border border-brand-yellow rounded px-1 focus:outline-none"
-                        />
-                      ) : (
-                        <button
-                          onClick={() => setEditingId(task.id)}
-                          className="text-[9px] text-brand-black/70 font-medium px-1 hover:text-brand-black hover:underline cursor-text"
-                        >
-                            {task.duration}д
-                        </button>
-                      )}
-
+                    ) : isEditingDuration ? (
+                      <input
+                        type="number"
+                        min="1"
+                        value={task.duration}
+                        onChange={(e) => {
+                          const value = parseInt(e.target.value) || 1;
+                          updateDuration(task.id, value);
+                        }}
+                        onBlur={() => setEditingId(null)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            setEditingId(null);
+                          }
+                        }}
+                        onMouseDown={stopMouseDown}
+                        autoFocus
+                        className="h-4 w-8 text-[9px] text-brand-black text-center border border-brand-yellow rounded px-1 focus:outline-none"
+                      />
+                    ) : (
                       <button
-                        onClick={() => increaseDuration(task.id)}
-                        className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 transition-colors"
-                        title="Увеличить длительность"
+                        type="button"
+                        ref={(el) => taskDateTriggerRefs.current.set(task.id, el)}
+                        onMouseDown={stopMouseDown}
+                        onClick={(e) => toggleTaskDatePicker(task, e)}
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          setEditingId(task.id);
+                        }}
+                        className="text-[9px] text-brand-black/70 font-medium px-1 hover:text-brand-black hover:underline cursor-pointer"
+                        title={manualStartValue || "Клик — выбрать дату, двойной клик — редактировать"}
                       >
-                        <Plus className="w-2 h-2" />
+                        {task.duration}д
                       </button>
-                    </>
-                  )}
+                    )}
+                    <button
+                      onClick={() => adjustTaskDurationByDelta(task, 1, isAutoDuration)}
+                      onMouseDown={stopMouseDown}
+                      className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors"
+                      title="Увеличить длительность"
+                    >
+                      <Plus className="w-2 h-2" />
+                    </button>
                   </div>
+                  {manualStartValue && (
+                    <button
+                      onClick={() => updateConstraint(task.id, "ASAP", null)}
+                      onMouseDown={stopMouseDown}
+                      className="text-[9px] text-brand-black/40 hover:text-brand-black"
+                      title="Сбросить старт"
+                    >
+                      ✕
+                    </button>
+                  )}
+                  {taskDatePickerOpenId === task.id && taskDateMenuPosition && createPortal(
+                    <div
+                      ref={taskDatePickerRef}
+                      onMouseDown={stopMouseDown}
+                      className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
+                      style={{ top: taskDateMenuPosition.top, left: taskDateMenuPosition.left }}
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <button
+                          onClick={prevMonth}
+                          onMouseDown={stopMouseDown}
+                          className="p-1 hover:bg-brand-gray rounded transition-colors"
+                        >
+                          <ChevronLeft className="w-4 h-4 text-brand-black" />
+                        </button>
+                        <span className="text-xs font-semibold text-brand-black">
+                          {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
+                        </span>
+                        <button
+                          onClick={nextMonth}
+                          onMouseDown={stopMouseDown}
+                          className="p-1 hover:bg-brand-gray rounded transition-colors"
+                        >
+                          <ChevronRight className="w-4 h-4 text-brand-black" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-7 gap-1 mb-2">
+                        {['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'].map((day) => (
+                          <div
+                            key={day}
+                            className="text-[10px] font-medium text-brand-black/60 text-center py-1"
+                          >
+                            {day}
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-7 gap-1">
+                        {getDaysInMonth(calendarDate).map((day, index) => {
+                          if (day === null) {
+                            return <div key={`empty-${index}`} />;
+                          }
+
+                          const isSelected =
+                            Boolean(manualStartDate) &&
+                            day === manualStartDate!.getDate() &&
+                            calendarDate.getMonth() === manualStartDate!.getMonth() &&
+                            calendarDate.getFullYear() === manualStartDate!.getFullYear();
+
+                          const today = new Date();
+                          const isToday =
+                            day === today.getDate() &&
+                            calendarDate.getMonth() === today.getMonth() &&
+                            calendarDate.getFullYear() === today.getFullYear();
+
+                          return (
+                            <button
+                              key={day}
+                              onClick={() => selectTaskDate(task.id, day)}
+                              onMouseDown={stopMouseDown}
+                              className={`
+                                py-1 text-[10px] rounded transition-colors
+                                ${isSelected
+                                  ? 'bg-brand-yellow text-brand-black font-semibold'
+                                  : isToday
+                                  ? 'bg-brand-yellow/20 text-brand-black font-medium'
+                                  : 'hover:bg-brand-gray text-brand-black'
+                                }
+                              `}
+                            >
+                              {day}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <button
+                        onClick={() => {
+                          const today = new Date();
+                          applyTaskTimingChange(
+                            task.id,
+                            {
+                              startDate: today,
+                              constraintType: "MSO",
+                              constraintDate: today,
+                            },
+                            "manual-start"
+                          );
+                          setCalendarDate(today);
+                          setTaskDatePickerOpenId(null);
+                        }}
+                        onMouseDown={stopMouseDown}
+                        className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
+                      >
+                        Сегодня
+                      </button>
+                    </div>,
+                    document.body
+                  )}
                 </div>
 
                 <div className="flex items-center gap-1.5 flex-nowrap min-w-0 overflow-hidden">
@@ -3396,133 +4662,6 @@ export default function Home() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1">
-                    <div className="relative">
-                      <button
-                        type="button"
-                        ref={(el) => taskDateTriggerRefs.current.set(task.id, el)}
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onDragStart={(e) => e.stopPropagation()}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          // #region agent log
-                          fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:task_date_click',message:'task_date_button_click',data:{taskId:task.id,openId:taskDatePickerOpenId},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'A'})}).catch(()=>{});
-                          // #endregion
-                          taskDatePickerOpenId === task.id
-                            ? setTaskDatePickerOpenId(null)
-                            : openTaskDatePicker(task);
-                        }}
-                        className="flex items-center justify-center h-5 w-6 rounded-md border border-brand-gray bg-white text-brand-black/60 hover:bg-surface-muted transition-colors"
-                        title={manualStartValue || "Выбрать дату"}
-                        aria-label="Дата старта"
-                      >
-                        <Calendar className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    {taskDatePickerOpenId === task.id && taskDateMenuPosition && createPortal(
-                      <div
-                        ref={taskDatePickerRef}
-                        onMouseDown={stopMouseDown}
-                        className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
-                        style={{ top: taskDateMenuPosition.top, left: taskDateMenuPosition.left }}
-                      >
-                        <div className="flex items-center justify-between mb-3">
-                          <button
-                            onClick={prevMonth}
-                            onMouseDown={stopMouseDown}
-                            className="p-1 hover:bg-brand-gray rounded transition-colors"
-                          >
-                            <ChevronLeft className="w-4 h-4 text-brand-black" />
-                          </button>
-                          <span className="text-xs font-semibold text-brand-black">
-                            {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
-                          </span>
-                          <button
-                            onClick={nextMonth}
-                            onMouseDown={stopMouseDown}
-                            className="p-1 hover:bg-brand-gray rounded transition-colors"
-                          >
-                            <ChevronRight className="w-4 h-4 text-brand-black" />
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-7 gap-1 mb-2">
-                          {['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'].map((day) => (
-                            <div
-                              key={day}
-                              className="text-[10px] font-medium text-brand-black/60 text-center py-1"
-                            >
-                              {day}
-                            </div>
-                          ))}
-                        </div>
-
-                        <div className="grid grid-cols-7 gap-1">
-                          {getDaysInMonth(calendarDate).map((day, index) => {
-                            if (day === null) {
-                              return <div key={`empty-${index}`} />;
-                            }
-
-                            const isSelected =
-                              Boolean(manualStartDate) &&
-                              day === manualStartDate!.getDate() &&
-                              calendarDate.getMonth() === manualStartDate!.getMonth() &&
-                              calendarDate.getFullYear() === manualStartDate!.getFullYear();
-
-                            const today = new Date();
-                            const isToday =
-                              day === today.getDate() &&
-                              calendarDate.getMonth() === today.getMonth() &&
-                              calendarDate.getFullYear() === today.getFullYear();
-
-                            return (
-                              <button
-                                key={day}
-                                onClick={() => selectTaskDate(task.id, day)}
-                                onMouseDown={stopMouseDown}
-                                className={`
-                                  py-1 text-[10px] rounded transition-colors
-                                  ${isSelected
-                                    ? 'bg-brand-yellow text-brand-black font-semibold'
-                                    : isToday
-                                    ? 'bg-brand-yellow/20 text-brand-black font-medium'
-                                    : 'hover:bg-brand-gray text-brand-black'
-                                  }
-                                `}
-                              >
-                                {day}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <button
-                          onClick={() => {
-                            const today = new Date();
-                            updateConstraint(task.id, "MSO", today);
-                            setCalendarDate(today);
-                            setTaskDatePickerOpenId(null);
-                          }}
-                          onMouseDown={stopMouseDown}
-                          className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
-                        >
-                          Сегодня
-                        </button>
-                      </div>,
-                      document.body
-                    )}
-                    {manualStartValue && (
-                      <button
-                        onClick={() => updateConstraint(task.id, "ASAP", null)}
-                        onMouseDown={stopMouseDown}
-                        className="text-[9px] text-brand-black/40 hover:text-brand-black"
-                        title="Сбросить старт"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-
                   <div className="relative ml-auto">
                     <button
                       ref={(el) => assigneeTriggerRefs.current.set(task.id, el)}
@@ -3675,28 +4814,27 @@ export default function Home() {
 
             {task.isParent && (
               <div className="flex items-center justify-between text-[9px] text-brand-black/60">
-                <span className="inline-flex items-center h-5 px-2 rounded-md bg-surface-muted">
+                <button
+                  type="button"
+                  ref={(el) => taskDateTriggerRefs.current.set(task.id, el)}
+                  onMouseDown={stopMouseDown}
+                  onClick={(e) => toggleTaskDatePicker(task, e)}
+                  className="inline-flex items-center h-5 px-2 rounded-md bg-surface-muted hover:bg-surface-muted/70 transition-colors"
+                  title={manualStartValue || "Выбрать дату старта"}
+                >
                   {task.duration} {task.duration === 1 ? "день" : "дней"} (авто)
-                </span>
+                </button>
                 <div className="flex items-center gap-1">
-                  <div className="relative">
+                  {manualStartValue && (
                     <button
-                      type="button"
-                      ref={(el) => taskDateTriggerRefs.current.set(task.id, el)}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        taskDatePickerOpenId === task.id
-                          ? setTaskDatePickerOpenId(null)
-                          : openTaskDatePicker(task);
-                      }}
-                      className="flex items-center justify-center h-5 w-6 rounded-md border border-brand-gray bg-white text-brand-black/60 hover:bg-surface-muted transition-colors"
-                      title={manualStartValue || "Выбрать дату"}
-                      aria-label="Дата старта"
+                      onClick={() => updateConstraint(task.id, "ASAP", null)}
+                      onMouseDown={stopMouseDown}
+                      className="text-[9px] text-brand-black/40 hover:text-brand-black"
+                      title="Сбросить старт"
                     >
-                      <Calendar className="w-3.5 h-3.5" />
+                      ✕
                     </button>
-                  </div>
+                  )}
                   {taskDatePickerOpenId === task.id && taskDateMenuPosition && createPortal(
                     <div
                       ref={taskDatePickerRef}
@@ -3789,16 +4927,6 @@ export default function Home() {
                     </div>,
                     document.body
                   )}
-                  {manualStartValue && (
-                    <button
-                      onClick={() => updateConstraint(task.id, "ASAP", null)}
-                      onMouseDown={stopMouseDown}
-                      className="text-[9px] text-brand-black/40 hover:text-brand-black"
-                      title="Сбросить старт"
-                    >
-                      ✕
-                    </button>
-                  )}
                 </div>
               </div>
             )}
@@ -3831,23 +4959,76 @@ export default function Home() {
           </div>
 
           {/* Timeline Part - Grid + Task Bar */}
-          <div className="relative flex">
+          <div
+            className={`relative flex ${isPanning ? 'cursor-grabbing' : isSpacePressed ? 'cursor-grab' : ''}`}
+            onMouseDown={startTimelinePan}
+            onMouseMove={(event) => {
+              if (ganttInteraction || ganttDragState) return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              const localX = event.clientX - rect.left;
+              const index = Math.floor(localX / DAY_WIDTH);
+              setHoveredDayIndex(index);
+              setHoveredRowId(task.id);
+            }}
+            onMouseLeave={() => {
+              if (hoveredRowId === task.id) {
+                setHoveredDayIndex(null);
+                setHoveredRowId(null);
+              }
+            }}
+          >
             {/* Grid Cells */}
-            {Array.from({ length: totalProjectDays }).map((_, index) => {
-              const isWeekend = isWeekendIndex(index);
-              const isDeadline = index === deadlineDayIndex;
-              return (
+            {leftSpacerWidth > 0 && (
               <div
-                key={index}
-                  className={`border-r border-brand-gray ${
-                    isDeadline ? 'bg-brand-yellow/15' : isWeekend ? 'bg-gray-100/80' : ''
-                  }`}
+                aria-hidden="true"
+                data-gantt-cell="true"
+                style={{ width: `${leftSpacerWidth}px`, minWidth: `${leftSpacerWidth}px` }}
+              />
+            )}
+            {visibleDays.map(day => (
+              <div
+                key={day.index}
+                data-gantt-cell="true"
+                className={`border-r border-brand-gray ${
+                  day.isDeadline
+                    ? 'bg-purple-100/60'
+                    : day.isToday
+                    ? 'bg-blue-100/70'
+                    : day.isWeekend
+                    ? 'bg-gray-100/80'
+                    : ''
+                }`}
                 style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
               />
-              );
-            })}
+            ))}
+            {rightSpacerWidth > 0 && (
+              <div
+                aria-hidden="true"
+                data-gantt-cell="true"
+                style={{ width: `${rightSpacerWidth}px`, minWidth: `${rightSpacerWidth}px` }}
+              />
+            )}
 
             {/* Task Bars - Positioned Absolutely */}
+            {hoveredRowId === task.id &&
+              hoveredDayIndex !== null &&
+              hoveredDayIndex >= 0 &&
+              hoveredDayIndex < totalProjectDays && (
+                <div
+                  className="absolute top-0 bottom-0 w-px bg-brand-black/10 pointer-events-none z-[5]"
+                  style={{ left: `${hoveredDayIndex * DAY_WIDTH}px` }}
+                />
+              )}
+            {previewPosition && (
+              <div
+                className="absolute top-1/2 -translate-y-1/2 border-2 border-dashed border-brand-black/40 bg-brand-yellow/10 pointer-events-none z-20"
+                style={{
+                  left: `${previewPosition.left}px`,
+                  width: `${previewPosition.width}px`,
+                  height: `${taskBarHeight}px`,
+                }}
+              />
+            )}
             {taskSegments.map((segment, segmentIndex) => {
               const fillDays = Math.min(segment.days, remainingFillDays);
               remainingFillDays -= fillDays;
@@ -3856,47 +5037,84 @@ export default function Home() {
               return (
                 <div
                   key={`${task.id}-segment-${segmentIndex}`}
-              className={`absolute top-1/2 -translate-y-1/2 shadow-sm hover:shadow-md transition-all z-10 overflow-hidden ${
-                task.isParent ? 'cursor-default' : 'cursor-ew-resize'
+                  data-gantt-bar="true"
+              className={`absolute top-1/2 -translate-y-1/2 shadow-sm hover:shadow-md transition-all z-10 overflow-hidden group/bar ${
+                task.isParent ? 'cursor-default' : isAltPressed ? 'cursor-col-resize' : 'cursor-grab active:cursor-grabbing'
               } ${
                 task.isCritical 
-                  ? 'ring-2 ring-brand-yellow/60 rounded-md' 
+                  ? 'border-2 border-red-500 rounded-md' 
                   : isEpic
                   ? 'rounded-sm'
                   : isSubtask
                   ? 'rounded-sm'
                   : 'rounded-md'
-              }`}
+              } ${hasViolations ? 'ring-2 ring-red-600 ring-offset-1' : ''}`}
               style={{
                     left: `${segment.left}px`,
                     width: `${segment.width}px`,
                 height: `${taskBarHeight}px`,
               }}
-              title={`${task.progress || 0}% выполнено${task.isCritical ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
+              title={`${task.progress || 0}% выполнено | ${taskRangeLabel} | ${task.duration}д${task.isCritical ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
               onMouseDown={(event) => {
                 if (task.isParent || taskWorkingDates.length === 0) return;
-                event.preventDefault();
-                event.stopPropagation();
-                const rect = event.currentTarget.getBoundingClientRect();
-                const localX = event.clientX - rect.left;
-                const dayOffset = Math.floor(localX / DAY_WIDTH);
-                const splitIndex = Math.min(
-                  taskWorkingDates.length - 1,
-                  segment.startIndex + dayOffset + 1
-                );
-                if (splitIndex <= 0 || splitIndex >= taskWorkingDates.length) return;
-                setGanttDragState({
-                  taskId: task.id,
-                  splitIndex,
-                  startX: event.clientX,
-                  originalBreakDates: [...(task.breakDates || [])],
-                });
+                const target = event.target as HTMLElement;
+                if (target.closest('[data-gantt-resize]')) return;
+                if (event.altKey) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const localX = event.clientX - rect.left;
+                  const dayOffset = Math.floor(localX / DAY_WIDTH);
+                  const splitIndex = Math.min(
+                    taskWorkingDates.length - 1,
+                    segment.startIndex + dayOffset + 1
+                  );
+                  if (splitIndex <= 0 || splitIndex >= taskWorkingDates.length) return;
+                  setGanttDragState({
+                    taskId: task.id,
+                    splitIndex,
+                    startX: event.clientX,
+                    originalBreakDates: [...(task.breakDates || [])],
+                  });
+                  return;
+                }
+                startTaskInteraction(task, 'move', event);
               }}
             >
+              {!task.isParent && segmentIndex === 0 && (
+                <>
+                  <div
+                    data-gantt-resize="start"
+                    className={`absolute left-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity z-30 pointer-events-auto ${
+                      isAltPressed ? 'cursor-w-resize' : 'cursor-grab'
+                    }`}
+                    onMouseDown={(event) => {
+                      if (!event.altKey) return;
+                      event.stopPropagation();
+                      startTaskInteraction(task, 'resize-start', event);
+                    }}
+                    title="Alt+drag: изменить начало"
+                  />
+                  <div
+                    data-gantt-resize="end"
+                    className={`absolute right-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity z-30 pointer-events-auto ${
+                      isAltPressed ? 'cursor-e-resize' : 'cursor-grab'
+                    }`}
+                    onMouseDown={(event) => {
+                      if (!event.altKey) return;
+                      event.stopPropagation();
+                      startTaskInteraction(task, 'resize-end', event);
+                    }}
+                    title="Alt+drag: изменить конец"
+                  />
+                </>
+              )}
               {/* Background layer */}
-              <div className={`absolute inset-0 ${
-                task.isCritical 
-                  ? 'bg-brand-black/70' 
+              <div className={`absolute inset-0 z-0 pointer-events-none ${
+                hasViolations
+                  ? 'bg-red-400/40'
+                  : task.isCritical 
+                  ? 'bg-brand-yellow/60' 
                   : isEpic
                   ? 'bg-brand-black/60'
                   : isSubtask
@@ -3906,9 +5124,9 @@ export default function Home() {
               
               {/* Progress fill layer */}
               <div 
-                className={`absolute top-0 left-0 h-full transition-all duration-300 ${
+                className={`absolute top-0 left-0 h-full transition-all duration-300 z-10 pointer-events-none ${
                   task.isCritical 
-                    ? 'bg-brand-black' 
+                    ? 'bg-brand-yellow' 
                     : isEpic
                     ? 'bg-brand-black/90'
                     : isSubtask
@@ -3919,7 +5137,7 @@ export default function Home() {
               />
               
               {/* Content layer */}
-              <div className="relative flex items-center justify-between w-full h-full px-2">
+              <div className="relative z-20 pointer-events-none flex items-center justify-between w-full h-full px-2">
                 <div className="flex items-center min-w-0 gap-1">
                   {/* Иконка папки для эпиков на баре */}
                   {isEpic && segmentIndex === 0 && (
@@ -3992,6 +5210,15 @@ export default function Home() {
     ? getPopupPosition(datePickerTriggerRef.current, 6)
     : null;
 
+  const moveBlockedTask =
+    moveBlockedInfo
+      ? tasksById.get(moveBlockedInfo.taskId) || tasksData.find(task => task.id === moveBlockedInfo.taskId) || null
+      : null;
+  const chainMoveTask =
+    chainMovePrompt
+      ? tasksById.get(chainMovePrompt.taskId) || tasksData.find(task => task.id === chainMovePrompt.taskId) || null
+      : null;
+
   return (
     <div className="flex h-screen flex-col bg-white">
       {/* Popup подтверждения удаления */}
@@ -4062,6 +5289,70 @@ export default function Home() {
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Popup блокировки переноса */}
+      {moveBlockedInfo && moveBlockedTask && (
+        <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center">
+          <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
+            <h3 className="text-lg font-semibold text-brand-black mb-2">
+              Нельзя переместить задачу
+            </h3>
+            <p className="text-sm text-brand-black/70 mb-3">
+              Задача "{moveBlockedTask.name}" не может быть перенесена на более раннюю дату.
+            </p>
+            <div className="bg-red-50 border border-red-200 rounded p-3 mb-4">
+              <div className="text-[11px] font-semibold text-red-600 mb-2">Причины:</div>
+              <ul className="text-[10px] text-brand-black/80 space-y-1">
+                {moveBlockedInfo.reasons.map((violation, index) => (
+                  <li key={`move-block-${index}`}>{formatViolationText(violation)}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="flex justify-end">
+              <button
+                onClick={() => setMoveBlockedInfo(null)}
+                className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm"
+              >
+                Понятно
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Popup выбора переноса цепочки */}
+      {chainMovePrompt && chainMoveTask && (
+        <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center">
+          <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
+            <h3 className="text-lg font-semibold text-brand-black mb-2">
+              Есть зависимые задачи
+            </h3>
+            <p className="text-sm text-brand-black/70 mb-4">
+              От задачи "{chainMoveTask.name}" зависят другие задачи. Что сделать?
+            </p>
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={() => confirmChainMove(false)}
+                className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm"
+              >
+                Переместить только эту задачу
+              </button>
+              <button
+                onClick={() => confirmChainMove(true)}
+                className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+              >
+                Переместить всю цепочку
+              </button>
+              <button
+                onClick={() => setChainMovePrompt(null)}
+                className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+              >
+                Отменить
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -4694,6 +5985,27 @@ export default function Home() {
             >
               <span>Справочники</span>
             </button>
+            <button
+              onClick={() => scrollToDayIndex(0)}
+              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+              title="Перейти к старту проекта"
+            >
+              <span>Старт</span>
+            </button>
+            <button
+              onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))}
+              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+              title="Перейти к сегодняшнему дню"
+            >
+              <span>Сегодня</span>
+            </button>
+            <button
+              onClick={() => scrollToDayIndex(deadlineDayIndex)}
+              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+              title="Перейти к дедлайну проекта"
+            >
+              <span>Дедлайн</span>
+            </button>
             <label className="flex items-center gap-2 text-xs text-brand-black/70">
               <input
                 type="checkbox"
@@ -4744,7 +6056,7 @@ export default function Home() {
       </header>
 
       {/* Main Gantt Container */}
-      <div className="flex-1 overflow-auto">
+      <div className="flex-1 overflow-auto" ref={ganttScrollRef}>
         <div className="min-w-max">
           {/* Header Row - Tasks + Timeline Days */}
           <div
@@ -4767,24 +6079,38 @@ export default function Home() {
 
             {/* Timeline Days Header */}
             <div className="flex">
-              {Array.from({ length: totalProjectDays }).map((_, index) => {
-                const isWeekend = isWeekendIndex(index);
-                const isDeadline = index === deadlineDayIndex;
-                return (
+              {leftSpacerWidth > 0 && (
                 <div
-                  key={index}
-                    className={`flex flex-col items-center justify-center border-r border-brand-gray text-xs font-semibold text-brand-black py-2 ${
-                      isDeadline ? 'bg-brand-yellow/20' : isWeekend ? 'bg-gray-100/80' : ''
-                    }`}
+                  aria-hidden="true"
+                  style={{ width: `${leftSpacerWidth}px`, minWidth: `${leftSpacerWidth}px` }}
+                />
+              )}
+              {visibleDays.map(day => (
+                <div
+                  key={day.index}
+                  className={`flex flex-col items-center justify-center border-r border-brand-gray text-xs font-semibold text-brand-black py-2 ${
+                    day.isDeadline
+                      ? 'bg-purple-100/80'
+                      : day.isToday
+                      ? 'bg-blue-100/80'
+                      : day.isWeekend
+                      ? 'bg-gray-100/80'
+                      : ''
+                  }`}
                   style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
                 >
-                  <div>{getTimelineDate(index)}</div>
+                  <div>{day.dateLabel}</div>
                   <div className="text-[10px] font-normal text-brand-black/50 mt-0.5">
-                    {getDayOfWeek(index)}
+                    {day.dayOfWeek}
                   </div>
                 </div>
-                );
-              })}
+              ))}
+              {rightSpacerWidth > 0 && (
+                <div
+                  aria-hidden="true"
+                  style={{ width: `${rightSpacerWidth}px`, minWidth: `${rightSpacerWidth}px` }}
+                />
+              )}
             </div>
           </div>
 
@@ -4890,23 +6216,40 @@ export default function Home() {
                         </span>
                       </div>
                       <div className="flex">
-                        {Array.from({ length: totalProjectDays }).map((_, index) => {
-                          const isWeekend = isWeekendIndex(index);
-                          const isDeadline = index === deadlineDayIndex;
-                          return (
-                            <div
-                              key={`${group.id}-header-${index}`}
-                              className={`border-r border-brand-gray ${
-                                isDeadline ? 'bg-brand-yellow/15' : isWeekend ? 'bg-gray-100/80' : ''
-                              }`}
-                              style={{
-                                width: `${DAY_WIDTH}px`,
-                                minWidth: `${DAY_WIDTH}px`,
-                                backgroundColor: !isDeadline && !isWeekend ? `${group.color}20` : undefined,
-                              }}
-                            />
-                          );
-                        })}
+                        {leftSpacerWidth > 0 && (
+                          <div
+                            aria-hidden="true"
+                            style={{ width: `${leftSpacerWidth}px`, minWidth: `${leftSpacerWidth}px` }}
+                          />
+                        )}
+                        {visibleDays.map(day => (
+                          <div
+                            key={`${group.id}-header-${day.index}`}
+                            className={`border-r border-brand-gray ${
+                              day.isDeadline
+                                ? 'bg-purple-100/60'
+                                : day.isToday
+                                ? 'bg-blue-100/70'
+                                : day.isWeekend
+                                ? 'bg-gray-100/80'
+                                : ''
+                            }`}
+                            style={{
+                              width: `${DAY_WIDTH}px`,
+                              minWidth: `${DAY_WIDTH}px`,
+                              backgroundColor:
+                                !day.isDeadline && !day.isWeekend && !day.isToday
+                                  ? `${group.color}20`
+                                  : undefined,
+                            }}
+                          />
+                        ))}
+                        {rightSpacerWidth > 0 && (
+                          <div
+                            aria-hidden="true"
+                            style={{ width: `${rightSpacerWidth}px`, minWidth: `${rightSpacerWidth}px` }}
+                          />
+                        )}
                       </div>
                     </div>
 
@@ -4975,13 +6318,16 @@ export default function Home() {
                         </span>
                       </div>
                       <div className="flex">
-                        {Array.from({ length: totalProjectDays }).map((_, index) => {
-                          const date = new Date(projectStartDate);
-                          date.setDate(date.getDate() + index);
-                          const available = isResourceAvailableOnDate(resource.id, date);
-                          const loadData = available ? getResourceLoadForDate(resource.id, date) : { totalHours: 0, percent: 0 };
+                        {leftSpacerWidth > 0 && (
+                          <div
+                            aria-hidden="true"
+                            style={{ width: `${leftSpacerWidth}px`, minWidth: `${leftSpacerWidth}px`, height: "24px" }}
+                          />
+                        )}
+                        {visibleDays.map(day => {
+                          const available = isResourceAvailableOnDate(resource.id, day.date);
+                          const loadData = available ? getResourceLoadForDate(resource.id, day.date) : { totalHours: 0, percent: 0 };
                           const roundedLoad = Math.round(loadData.percent);
-                          const isDeadline = index === deadlineDayIndex;
                           const cellClass = !available
                             ? "bg-surface-muted"
                             : loadData.percent > 100
@@ -4991,11 +6337,11 @@ export default function Home() {
                             : loadData.percent >= 50
                             ? "bg-accent-soft"
                             : "bg-success-soft";
-                          const finalCellClass = isDeadline ? "bg-brand-yellow/20" : cellClass;
+                          const finalCellClass = day.isDeadline ? "bg-purple-100/70" : cellClass;
                           const hoursLabel = available ? formatHoursLabel(loadData.totalHours) : "—";
                           return (
                             <div
-                              key={`${resource.id}-${index}`}
+                              key={`${resource.id}-${day.index}`}
                               className={`border-r border-brand-gray ${finalCellClass} flex items-center justify-center text-[10px] font-semibold ${
                                 available ? "text-brand-black/70" : "text-brand-black/40"
                               }`}
@@ -5010,6 +6356,12 @@ export default function Home() {
                             </div>
                           );
                         })}
+                        {rightSpacerWidth > 0 && (
+                          <div
+                            aria-hidden="true"
+                            style={{ width: `${rightSpacerWidth}px`, minWidth: `${rightSpacerWidth}px`, height: "24px" }}
+                          />
+                        )}
                       </div>
                     </div>
                   );
