@@ -135,6 +135,18 @@ const initDb = () => {
       PRIMARY KEY (project_id, resource_id)
     );
 
+    CREATE TABLE IF NOT EXISTS reporting_periods (
+      project_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      label TEXT NOT NULL,
+      start_date TEXT,
+      end_date TEXT,
+      order_index INTEGER NOT NULL,
+      parent_id TEXT,
+      PRIMARY KEY (project_id, id)
+    );
+
     CREATE TABLE IF NOT EXISTS tasks (
       project_id TEXT NOT NULL,
       id TEXT NOT NULL,
@@ -175,6 +187,14 @@ const initDb = () => {
       summary TEXT NOT NULL,
       payload TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS saved_states (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      payload TEXT NOT NULL
+    );
   `);
 
   const resourceColumns = db.prepare("PRAGMA table_info(resources)").all();
@@ -206,6 +226,7 @@ const clearProjectData = (projectId) => {
     "resource_payments",
     "assignments",
     "resource_calendars",
+    "reporting_periods",
     "tasks",
   ];
   tables.forEach((table) => {
@@ -234,6 +255,7 @@ const saveProjectState = (state) => {
   const resourcePayments = Array.isArray(state.resourcePayments) ? state.resourcePayments : [];
   const assignments = Array.isArray(state.assignments) ? state.assignments : [];
   const calendars = Array.isArray(state.resourceCalendars) ? state.resourceCalendars : [];
+  const reportingPeriods = Array.isArray(state.reportingPeriods) ? state.reportingPeriods : [];
 
   const summary = {
     tasks: tasks.length,
@@ -243,6 +265,7 @@ const saveProjectState = (state) => {
     resources: resources.length,
     assignments: assignments.length,
     calendars: calendars.length,
+    reportingPeriods: reportingPeriods.length,
   };
 
   const transaction = db.transaction(() => {
@@ -437,6 +460,32 @@ const saveProjectState = (state) => {
       );
     });
 
+    const insertReportingPeriod = db.prepare(`
+      INSERT INTO reporting_periods (
+        project_id,
+        id,
+        kind,
+        label,
+        start_date,
+        end_date,
+        order_index,
+        parent_id
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    reportingPeriods.forEach((period) => {
+      insertReportingPeriod.run(
+        projectId,
+        period.id,
+        period.kind,
+        period.label,
+        normalizeDateString(period.startDate),
+        normalizeDateString(period.endDate),
+        period.order ?? 0,
+        period.parentId ?? null
+      );
+    });
+
     const insertTask = db.prepare(`
       INSERT INTO tasks (
         project_id,
@@ -628,6 +677,19 @@ const loadProjectState = () => {
       exceptions: fromJson(row.exceptions, []),
     }));
 
+  const reportingPeriods = db
+    .prepare("SELECT * FROM reporting_periods WHERE project_id = ? ORDER BY order_index")
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      label: row.label,
+      startDate: row.start_date,
+      endDate: row.end_date,
+      order: row.order_index,
+      parentId: row.parent_id ?? null,
+    }));
+
   const tasksData = db
     .prepare("SELECT * FROM tasks WHERE project_id = ? ORDER BY order_index")
     .all(DEFAULT_PROJECT_ID)
@@ -674,13 +736,54 @@ const loadProjectState = () => {
     resourcePayments,
     assignments,
     resourceCalendars,
+    reportingPeriods,
     projectStartDate: project.start_date,
     projectName: project.name,
   };
+};
+
+const listSavedStates = () => {
+  return db
+    .prepare(
+      "SELECT id, name, created_at FROM saved_states WHERE project_id = ? ORDER BY created_at DESC"
+    )
+    .all(DEFAULT_PROJECT_ID)
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      createdAt: row.created_at,
+    }));
+};
+
+const saveNamedState = (name, state) => {
+  if (!name || !state) {
+    throw new Error("Missing name or state payload.");
+  }
+  const id = `save-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const createdAt = new Date().toISOString();
+  db.prepare(
+    `
+      INSERT INTO saved_states (id, project_id, name, created_at, payload)
+      VALUES (?, ?, ?, ?, ?)
+    `
+  ).run(id, DEFAULT_PROJECT_ID, String(name), createdAt, toJson(state, {}));
+  return { id, name: String(name), createdAt };
+};
+
+const loadSavedState = (id) => {
+  if (!id) return null;
+  const row = db
+    .prepare("SELECT payload FROM saved_states WHERE project_id = ? AND id = ?")
+    .get(DEFAULT_PROJECT_ID, id);
+  if (!row) return null;
+  return fromJson(row.payload, null);
 };
 
 module.exports = {
   initDb,
   loadProjectState,
   saveProjectState,
+  listSavedStates,
+  saveNamedState,
+  loadSavedState,
 };

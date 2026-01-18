@@ -147,6 +147,18 @@ export type TaskViolation =
       actualFinish: Date;
     };
 
+export type ReportingPeriodKind = "year" | "quarter" | "cycle" | "week";
+
+export interface ReportingPeriod {
+  id: string;
+  kind: ReportingPeriodKind;
+  label: string;
+  startDate: Date;
+  endDate: Date;
+  order: number;
+  parentId?: string | null;
+}
+
 export type ProjectSnapshot = {
   tasksData: Task[];
   groups: Group[];
@@ -159,6 +171,7 @@ export type ProjectSnapshot = {
   resourcePayments: ResourcePayment[];
   assignments: TaskAssignment[];
   resourceCalendars: ResourceCalendar[];
+  reportingPeriods: ReportingPeriod[];
   projectStartDate: Date;
   projectName: string;
 };

@@ -17,6 +17,7 @@ import type {
   ResourceLoadEntry,
   ResourcePayment,
   ResourceRateEntry,
+  ReportingPeriod,
   Role,
   Task,
   TaskAssignment,
@@ -24,8 +25,15 @@ import type {
   TaskViolation,
   WorkNorm,
 } from "@/lib/types";
-import { createInitialSnapshot } from "@/lib/initialState";
-import { loadProjectState, saveProjectState } from "@/lib/api";
+import { createInitialSnapshot, createReportingPeriods } from "@/lib/initialState";
+import {
+  createSavedState,
+  listSavedStates,
+  loadProjectState,
+  loadSavedState,
+  saveProjectState,
+  SavedStateSummary,
+} from "@/lib/api";
 
 // Константы для строгого выравнивания
 const ROW_HEIGHT = 92;
@@ -493,6 +501,10 @@ export default function Home() {
 
   const [resourceCalendars, setResourceCalendars] = useState<ResourceCalendar[]>(initialSnapshot.resourceCalendars);
 
+  const [reportingPeriods, setReportingPeriods] = useState<ReportingPeriod[]>(
+    initialSnapshot.reportingPeriods?.length ? initialSnapshot.reportingPeriods : createReportingPeriods()
+  );
+
   const activeResources = useMemo(
     () => resources.filter(resource => resource.isActive !== false),
     [resources]
@@ -509,6 +521,14 @@ export default function Home() {
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [isStateReady, setIsStateReady] = useState(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  const [loadDialogOpen, setLoadDialogOpen] = useState(false);
+  const [newDialogOpen, setNewDialogOpen] = useState(false);
+  const [saveNameDraft, setSaveNameDraft] = useState("");
+  const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
+  const [savedStates, setSavedStates] = useState<SavedStateSummary[]>([]);
+  const [savedStateDateFilter, setSavedStateDateFilter] = useState("");
 
   // Состояние для отслеживания редактируемой длительности
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -622,7 +642,7 @@ export default function Home() {
   const assigneeTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   // Панели управления
-  const [activeTab, setActiveTab] = useState<"gantt" | "team" | "dict" | "budget">("gantt");
+  const [activeTab, setActiveTab] = useState<"gantt" | "team" | "dict" | "budget" | "analytics">("gantt");
   const [dictTab, setDictTab] = useState<"roles" | "taskTypes" | "norms">("roles");
   const [expandedResourceId, setExpandedResourceId] = useState<string | null>(null);
   const [resourceHistoryOpen, setResourceHistoryOpen] = useState<{
@@ -630,12 +650,15 @@ export default function Home() {
     type: "load" | "rate" | "payment";
   } | null>(null);
   const [showHeatmap, setShowHeatmap] = useState(false);
+  const [analyticsRoleId, setAnalyticsRoleId] = useState<string | null>(null);
+  const [analyticsResourceId, setAnalyticsResourceId] = useState<string | null>(null);
 
   const mainTabs = [
     { id: "gantt", label: "Gantt" },
     { id: "team", label: "Crew" },
     { id: "dict", label: "Catalog" },
     { id: "budget", label: "Budget" },
+    { id: "analytics", label: "Analytics" },
   ] as const;
 
   const cloneDate = (value?: Date | null) => (value ? new Date(value) : value ?? null);
@@ -683,6 +706,13 @@ export default function Home() {
       date: new Date(payment.date),
     }));
 
+  const cloneReportingPeriods = (periods: ReportingPeriod[]) =>
+    periods.map(period => ({
+      ...period,
+      startDate: new Date(period.startDate),
+      endDate: new Date(period.endDate),
+    }));
+
   const createSnapshot = useCallback((): ProjectSnapshot => ({
     tasksData: tasksData.map(cloneTask),
     groups: groups.map(group => ({ ...group })),
@@ -695,6 +725,7 @@ export default function Home() {
     resourcePayments: cloneResourcePayments(resourcePayments),
     assignments: assignments.map(assignment => ({ ...assignment })),
     resourceCalendars: cloneResourceCalendars(resourceCalendars),
+    reportingPeriods: cloneReportingPeriods(reportingPeriods),
     projectStartDate: new Date(projectStartDate),
     projectName,
   }), [
@@ -709,6 +740,7 @@ export default function Home() {
     resourcePayments,
     assignments,
     resourceCalendars,
+    reportingPeriods,
     projectStartDate,
     projectName,
   ]);
@@ -757,6 +789,10 @@ export default function Home() {
     );
     setAssignments(normalizedAssignments);
     setResourceCalendars(cloneResourceCalendars(snapshot.resourceCalendars));
+    const nextReportingPeriods = snapshot.reportingPeriods?.length
+      ? snapshot.reportingPeriods
+      : createReportingPeriods();
+    setReportingPeriods(cloneReportingPeriods(nextReportingPeriods));
     setProjectStartDate(new Date(snapshot.projectStartDate));
     setProjectName(snapshot.projectName);
   }, []);
@@ -793,6 +829,26 @@ export default function Home() {
     };
   }, [createSnapshot, isStateReady]);
 
+  useEffect(() => {
+    if (roles.length === 0) {
+      setAnalyticsRoleId(null);
+      return;
+    }
+    if (!analyticsRoleId || !roles.some(role => role.id === analyticsRoleId)) {
+      setAnalyticsRoleId(roles[0].id);
+    }
+  }, [analyticsRoleId, roles]);
+
+  useEffect(() => {
+    if (resources.length === 0) {
+      setAnalyticsResourceId(null);
+      return;
+    }
+    if (!analyticsResourceId || !resources.some(resource => resource.id === analyticsResourceId)) {
+      setAnalyticsResourceId(resources[0].id);
+    }
+  }, [analyticsResourceId, resources]);
+
 
   const getRoleById = (roleId: string | null) => roles.find(role => role.id === roleId) || null;
   const getRoleName = (roleId: string | null) => getRoleById(roleId)?.name || "Без роли";
@@ -812,6 +868,78 @@ export default function Home() {
 
   const getResourceDisplayName = (resource: Resource) =>
     `${resource.firstName} ${resource.lastName.charAt(0)}.`;
+
+  const refreshSavedStates = useCallback(async () => {
+    const items = await listSavedStates();
+    setSavedStates(items);
+  }, []);
+
+  const openSaveDialog = () => {
+    setSaveNameDraft("");
+    setSaveDialogOpen(true);
+  };
+
+  const openLoadDialog = async () => {
+    await refreshSavedStates();
+    setSavedStateDateFilter("");
+    setLoadDialogOpen(true);
+  };
+
+  const openNewDialog = () => {
+    setNewProjectNameDraft("");
+    setNewDialogOpen(true);
+  };
+
+  const handleSaveState = async () => {
+    const trimmed = saveNameDraft.trim();
+    if (!trimmed) return;
+    const nameWithTimestamp = `${trimmed} ${formatDateTimeStamp(new Date())}`;
+    const snapshot = createSnapshot();
+    const saved = await createSavedState(nameWithTimestamp, snapshot);
+    if (saved) {
+      await refreshSavedStates();
+      setSaveDialogOpen(false);
+      setSaveNameDraft("");
+    }
+  };
+
+  const handleLoadState = async (id: string) => {
+    const loaded = await loadSavedState(id);
+    if (loaded) {
+      applySnapshot(loaded);
+      setLoadDialogOpen(false);
+    }
+  };
+
+  const handleCreateNewProject = () => {
+    const trimmed = newProjectNameDraft.trim();
+    if (!trimmed) return;
+    const now = new Date();
+    const emptySnapshot: ProjectSnapshot = {
+      tasksData: [],
+      groups: [],
+      roles: [],
+      taskTypes: [],
+      workNorms: [],
+      resources: [],
+      resourceRates: [],
+      resourceLoads: [],
+      resourcePayments: [],
+      assignments: [],
+      resourceCalendars: [],
+      reportingPeriods: createReportingPeriods(),
+      projectStartDate: now,
+      projectName: trimmed,
+    };
+    applySnapshot(emptySnapshot);
+    setNewDialogOpen(false);
+    setNewProjectNameDraft("");
+  };
+
+  const filteredSavedStates = useMemo(() => {
+    if (!savedStateDateFilter) return savedStates;
+    return savedStates.filter(item => item.createdAt.startsWith(savedStateDateFilter));
+  }, [savedStateDateFilter, savedStates]);
 
   const getResourceCalendar = (resourceId: string, date: Date = new Date()): ResourceCalendar => {
     const existing = resourceCalendars.find(calendar => calendar.resourceId === resourceId);
@@ -889,6 +1017,16 @@ export default function Home() {
     const month = String(date.getMonth() + 1).padStart(2, "0");
     const day = String(date.getDate()).padStart(2, "0");
     return `${year}-${month}-${day}`;
+  };
+
+  const formatDateTimeStamp = (date: Date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    const hours = String(date.getHours()).padStart(2, "0");
+    const minutes = String(date.getMinutes()).padStart(2, "0");
+    const seconds = String(date.getSeconds()).padStart(2, "0");
+    return `${year}.${month}.${day} ${hours}:${minutes}:${seconds}`;
   };
 
   const parseDateInput = (value: string) => {
@@ -3767,6 +3905,16 @@ export default function Home() {
       maximumFractionDigits: 0,
     }).format(Math.round(value || 0));
 
+  const formatRate = (value: number) => {
+    const rounded = Math.round((value || 0) * 10) / 10;
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: rounded % 1 === 0 ? 0 : 1,
+      maximumFractionDigits: 1,
+    }).format(rounded);
+  };
+
   const getResourceMaxUnitsForDate = (resourceId: string, date: Date) => {
     const entries = resourceLoadsByResource.get(resourceId) || [];
     const targetTime = normalizeDate(date).getTime();
@@ -3790,6 +3938,95 @@ export default function Home() {
     });
     return matchedRate;
   };
+
+  const reportingWeekPeriods = useMemo(
+    () =>
+      reportingPeriods
+        .filter(period => period.kind === "week")
+        .slice()
+        .sort((a, b) => a.order - b.order),
+    [reportingPeriods]
+  );
+
+  const reportingCyclePeriods = useMemo(
+    () =>
+      reportingPeriods
+        .filter(period => period.kind === "cycle")
+        .slice()
+        .sort((a, b) => a.order - b.order),
+    [reportingPeriods]
+  );
+
+  const resourceActualEntries = useMemo(() => {
+    const map = new Map<string, Array<{ date: Date; hours: number; cost: number }>>();
+    resources.forEach(resource => map.set(resource.id, []));
+    resourceActualDailyMap.forEach((daily, resourceId) => {
+      const entries = map.get(resourceId) ?? [];
+      Object.entries(daily).forEach(([dateKey, hours]) => {
+        const date = parseDateKey(dateKey);
+        const rate = getResourceRateForDate(resourceId, date);
+        entries.push({ date, hours, cost: hours * rate });
+      });
+      map.set(resourceId, entries);
+    });
+    return map;
+  }, [resourceActualDailyMap, resources, resourceById, resourceRatesByResource]);
+
+  const buildPeriodMetrics = (periods: ReportingPeriod[], resourceIds: string[]) =>
+    periods.map(period => {
+      let hours = 0;
+      let cost = 0;
+      resourceIds.forEach(resourceId => {
+        const entries = resourceActualEntries.get(resourceId) || [];
+        entries.forEach(entry => {
+          if (isDateInRange(entry.date, period.startDate, period.endDate)) {
+            hours += entry.hours;
+            cost += entry.cost;
+          }
+        });
+      });
+      return {
+        period,
+        hours,
+        cost,
+        averageRate: hours > 0 ? cost / hours : 0,
+      };
+    });
+
+  const analyticsWeekTotals = useMemo(
+    () => buildPeriodMetrics(reportingWeekPeriods, resources.map(resource => resource.id)),
+    [reportingWeekPeriods, resources, resourceActualEntries]
+  );
+
+  const analyticsCycleTotals = useMemo(
+    () => buildPeriodMetrics(reportingCyclePeriods, resources.map(resource => resource.id)),
+    [reportingCyclePeriods, resources, resourceActualEntries]
+  );
+
+  const analyticsRoleResources = useMemo(
+    () => resources.filter(resource => resource.roleId === analyticsRoleId),
+    [analyticsRoleId, resources]
+  );
+
+  const analyticsRoleWeekTotals = useMemo(
+    () => buildPeriodMetrics(reportingWeekPeriods, analyticsRoleResources.map(resource => resource.id)),
+    [analyticsRoleResources, reportingWeekPeriods, resourceActualEntries]
+  );
+
+  const analyticsRoleCycleTotals = useMemo(
+    () => buildPeriodMetrics(reportingCyclePeriods, analyticsRoleResources.map(resource => resource.id)),
+    [analyticsRoleResources, reportingCyclePeriods, resourceActualEntries]
+  );
+
+  const analyticsResourceWeekTotals = useMemo(
+    () => buildPeriodMetrics(reportingWeekPeriods, analyticsResourceId ? [analyticsResourceId] : []),
+    [analyticsResourceId, reportingWeekPeriods, resourceActualEntries]
+  );
+
+  const analyticsResourceCycleTotals = useMemo(
+    () => buildPeriodMetrics(reportingCyclePeriods, analyticsResourceId ? [analyticsResourceId] : []),
+    [analyticsResourceId, reportingCyclePeriods, resourceActualEntries]
+  );
 
   const teamIntervalRange = useMemo(() => {
     const startValue = teamIntervalStart ?? projectStartDate;
@@ -6822,6 +7059,437 @@ export default function Home() {
         </div>
       )}
 
+      {activeTab === "analytics" && (
+        <div className="order-40 flex-1 overflow-auto bg-white">
+          <div className="p-6 space-y-6">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-brand-black">Analytics</h3>
+              <span className="text-[10px] text-brand-black/60">
+                Данные строятся по фактическим часам и ставкам на дату
+              </span>
+            </div>
+
+            <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                Свод по отчетным циклам
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="text-[10px] text-brand-black/60 bg-white">
+                    <tr className="border-b border-brand-gray">
+                      <th className="px-3 py-2 text-left">Цикл</th>
+                      <th className="px-3 py-2 text-left">Дата конца</th>
+                      <th className="px-3 py-2 text-right">Часы</th>
+                      <th className="px-3 py-2 text-right">Сумма</th>
+                      <th className="px-3 py-2 text-right">Ср. ставка</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {analyticsCycleTotals.map(item => (
+                      <tr key={item.period.id} className="border-b border-brand-gray/60">
+                        <td className="px-3 py-2 text-brand-black">{item.period.label}</td>
+                        <td className="px-3 py-2 text-brand-black/70">
+                          {formatLongDate(new Date(item.period.endDate))}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatHoursValue(item.hours)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatMoney(item.cost)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatRate(item.averageRate)}
+                        </td>
+                      </tr>
+                    ))}
+                    {analyticsCycleTotals.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
+                          Нет данных для отчетных циклов
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                Свод по отчетным неделям
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="text-[10px] text-brand-black/60 bg-white">
+                    <tr className="border-b border-brand-gray">
+                      <th className="px-3 py-2 text-left">Неделя</th>
+                      <th className="px-3 py-2 text-left">Дата конца</th>
+                      <th className="px-3 py-2 text-right">Часы</th>
+                      <th className="px-3 py-2 text-right">Сумма</th>
+                      <th className="px-3 py-2 text-right">Ср. ставка</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {analyticsWeekTotals.map(item => (
+                      <tr key={item.period.id} className="border-b border-brand-gray/60">
+                        <td className="px-3 py-2 text-brand-black">{item.period.label}</td>
+                        <td className="px-3 py-2 text-brand-black/70">
+                          {formatLongDate(new Date(item.period.endDate))}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatHoursValue(item.hours)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatMoney(item.cost)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatRate(item.averageRate)}
+                        </td>
+                      </tr>
+                    ))}
+                    {analyticsWeekTotals.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
+                          Нет данных для отчетных недель
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                <span>Разрез по ролям</span>
+                <select
+                  value={analyticsRoleId ?? ""}
+                  onChange={(e) => setAnalyticsRoleId(e.target.value || null)}
+                  className="text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                >
+                  {roles.map(role => (
+                    <option key={role.id} value={role.id}>
+                      {role.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4 p-4">
+                <div className="border border-brand-gray rounded-md overflow-hidden">
+                  <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
+                    Циклы
+                  </div>
+                  <table className="w-full text-xs">
+                    <thead className="text-[10px] text-brand-black/60 bg-white">
+                      <tr className="border-b border-brand-gray">
+                        <th className="px-2 py-1 text-left">Цикл</th>
+                        <th className="px-2 py-1 text-right">Часы</th>
+                        <th className="px-2 py-1 text-right">Сумма</th>
+                        <th className="px-2 py-1 text-right">Ср. ставка</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analyticsRoleCycleTotals.map(item => (
+                        <tr key={item.period.id} className="border-b border-brand-gray/60">
+                          <td className="px-2 py-1 text-brand-black">{item.period.label}</td>
+                          <td className="px-2 py-1 text-right text-brand-black/70">
+                            {formatHoursValue(item.hours)}
+                          </td>
+                          <td className="px-2 py-1 text-right text-brand-black/70">
+                            {formatMoney(item.cost)}
+                          </td>
+                          <td className="px-2 py-1 text-right text-brand-black/70">
+                            {formatRate(item.averageRate)}
+                          </td>
+                        </tr>
+                      ))}
+                      {analyticsRoleCycleTotals.length === 0 && (
+                        <tr>
+                          <td colSpan={4} className="px-2 py-3 text-center text-brand-black/40">
+                            Нет данных по роли
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="border border-brand-gray rounded-md overflow-hidden">
+                  <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
+                    Недели
+                  </div>
+                  <table className="w-full text-xs">
+                    <thead className="text-[10px] text-brand-black/60 bg-white">
+                      <tr className="border-b border-brand-gray">
+                        <th className="px-2 py-1 text-left">Неделя</th>
+                        <th className="px-2 py-1 text-right">Часы</th>
+                        <th className="px-2 py-1 text-right">Сумма</th>
+                        <th className="px-2 py-1 text-right">Ср. ставка</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analyticsRoleWeekTotals.map(item => (
+                        <tr key={item.period.id} className="border-b border-brand-gray/60">
+                          <td className="px-2 py-1 text-brand-black">{item.period.label}</td>
+                          <td className="px-2 py-1 text-right text-brand-black/70">
+                            {formatHoursValue(item.hours)}
+                          </td>
+                          <td className="px-2 py-1 text-right text-brand-black/70">
+                            {formatMoney(item.cost)}
+                          </td>
+                          <td className="px-2 py-1 text-right text-brand-black/70">
+                            {formatRate(item.averageRate)}
+                          </td>
+                        </tr>
+                      ))}
+                      {analyticsRoleWeekTotals.length === 0 && (
+                        <tr>
+                          <td colSpan={4} className="px-2 py-3 text-center text-brand-black/40">
+                            Нет данных по роли
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                <span>Разрез по сотрудникам</span>
+                <select
+                  value={analyticsResourceId ?? ""}
+                  onChange={(e) => setAnalyticsResourceId(e.target.value || null)}
+                  className="text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                >
+                  {resources.map(resource => (
+                    <option key={resource.id} value={resource.id}>
+                      {resource.firstName} {resource.lastName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4 p-4">
+                <div className="border border-brand-gray rounded-md overflow-hidden">
+                  <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
+                    Циклы
+                  </div>
+                  <table className="w-full text-xs">
+                    <thead className="text-[10px] text-brand-black/60 bg-white">
+                      <tr className="border-b border-brand-gray">
+                        <th className="px-2 py-1 text-left">Цикл</th>
+                        <th className="px-2 py-1 text-right">Часы</th>
+                        <th className="px-2 py-1 text-right">Сумма</th>
+                        <th className="px-2 py-1 text-right">Ср. ставка</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analyticsResourceCycleTotals.map(item => (
+                        <tr key={item.period.id} className="border-b border-brand-gray/60">
+                          <td className="px-2 py-1 text-brand-black">{item.period.label}</td>
+                          <td className="px-2 py-1 text-right text-brand-black/70">
+                            {formatHoursValue(item.hours)}
+                          </td>
+                          <td className="px-2 py-1 text-right text-brand-black/70">
+                            {formatMoney(item.cost)}
+                          </td>
+                          <td className="px-2 py-1 text-right text-brand-black/70">
+                            {formatRate(item.averageRate)}
+                          </td>
+                        </tr>
+                      ))}
+                      {analyticsResourceCycleTotals.length === 0 && (
+                        <tr>
+                          <td colSpan={4} className="px-2 py-3 text-center text-brand-black/40">
+                            Нет данных по сотруднику
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="border border-brand-gray rounded-md overflow-hidden">
+                  <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
+                    Недели
+                  </div>
+                  <table className="w-full text-xs">
+                    <thead className="text-[10px] text-brand-black/60 bg-white">
+                      <tr className="border-b border-brand-gray">
+                        <th className="px-2 py-1 text-left">Неделя</th>
+                        <th className="px-2 py-1 text-right">Часы</th>
+                        <th className="px-2 py-1 text-right">Сумма</th>
+                        <th className="px-2 py-1 text-right">Ср. ставка</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analyticsResourceWeekTotals.map(item => (
+                        <tr key={item.period.id} className="border-b border-brand-gray/60">
+                          <td className="px-2 py-1 text-brand-black">{item.period.label}</td>
+                          <td className="px-2 py-1 text-right text-brand-black/70">
+                            {formatHoursValue(item.hours)}
+                          </td>
+                          <td className="px-2 py-1 text-right text-brand-black/70">
+                            {formatMoney(item.cost)}
+                          </td>
+                          <td className="px-2 py-1 text-right text-brand-black/70">
+                            {formatRate(item.averageRate)}
+                          </td>
+                        </tr>
+                      ))}
+                      {analyticsResourceWeekTotals.length === 0 && (
+                        <tr>
+                          <td colSpan={4} className="px-2 py-3 text-center text-brand-black/40">
+                            Нет данных по сотруднику
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {saveDialogOpen && (
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
+          <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-semibold text-brand-black">Сохранить состояние</span>
+              <button
+                onClick={() => setSaveDialogOpen(false)}
+                className="text-xs text-brand-black/60 hover:text-brand-black"
+              >
+                Закрыть
+              </button>
+            </div>
+            <label className="text-[10px] text-brand-black/60">Название</label>
+            <input
+              value={saveNameDraft}
+              onChange={(e) => setSaveNameDraft(e.target.value)}
+              className="mt-2 w-full rounded border border-brand-gray px-3 py-2 text-xs"
+              placeholder="Например: Итоги спринта"
+            />
+            <div className="mt-2 text-[10px] text-brand-black/60">
+              Итоговое имя:{" "}
+              {saveNameDraft.trim()
+                ? `${saveNameDraft.trim()} ${formatDateTimeStamp(new Date())}`
+                : "—"}
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                onClick={() => setSaveDialogOpen(false)}
+                className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+              >
+                Отмена
+              </button>
+              <button
+                onClick={handleSaveState}
+                disabled={!saveNameDraft.trim()}
+                className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {loadDialogOpen && (
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
+          <div className="w-full max-w-lg rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-semibold text-brand-black">Загрузить состояние</span>
+              <button
+                onClick={() => setLoadDialogOpen(false)}
+                className="text-xs text-brand-black/60 hover:text-brand-black"
+              >
+                Закрыть
+              </button>
+            </div>
+            <div className="mb-3 flex items-center gap-2 text-[10px] text-brand-black/60">
+              <span>Фильтр по дате</span>
+              <input
+                type="date"
+                value={savedStateDateFilter}
+                onChange={(e) => setSavedStateDateFilter(e.target.value)}
+                className="rounded border border-brand-gray px-2 py-1 text-xs"
+              />
+              {savedStateDateFilter && (
+                <button
+                  onClick={() => setSavedStateDateFilter("")}
+                  className="text-[10px] text-brand-black/60 hover:text-brand-black"
+                >
+                  Сбросить
+                </button>
+              )}
+            </div>
+            <div className="max-h-72 overflow-y-auto rounded-md border border-brand-gray">
+              {filteredSavedStates.map(item => (
+                <div key={item.id} className="flex items-center justify-between border-b border-brand-gray/60 px-3 py-2">
+                  <div>
+                    <div className="text-xs text-brand-black">{item.name}</div>
+                    <div className="text-[10px] text-brand-black/60">
+                      {formatDateTimeStamp(new Date(item.createdAt))}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => handleLoadState(item.id)}
+                    className="px-3 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10"
+                  >
+                    Load
+                  </button>
+                </div>
+              ))}
+              {filteredSavedStates.length === 0 && (
+                <div className="px-3 py-4 text-center text-xs text-brand-black/40">
+                  Нет сохраненных состояний
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {newDialogOpen && (
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
+          <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-semibold text-brand-black">Новый проект</span>
+              <button
+                onClick={() => setNewDialogOpen(false)}
+                className="text-xs text-brand-black/60 hover:text-brand-black"
+              >
+                Закрыть
+              </button>
+            </div>
+            <label className="text-[10px] text-brand-black/60">Название проекта</label>
+            <input
+              value={newProjectNameDraft}
+              onChange={(e) => setNewProjectNameDraft(e.target.value)}
+              className="mt-2 w-full rounded border border-brand-gray px-3 py-2 text-xs"
+              placeholder="Введите название"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                onClick={() => setNewDialogOpen(false)}
+                className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+              >
+                Отмена
+              </button>
+              <button
+                onClick={handleCreateNewProject}
+                disabled={!newProjectNameDraft.trim()}
+                className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50"
+              >
+                New
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top Application Header */}
       <header className="order-10 flex h-20 items-center justify-between border-b border-brand-gray bg-white px-6 shadow-sm">
         <div className="flex items-center gap-8">
@@ -6866,6 +7534,27 @@ export default function Home() {
                 {projectName}
               </button>
             )}
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={openSaveDialog}
+                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
+              >
+                Save
+              </button>
+              <button
+                onClick={openLoadDialog}
+                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
+              >
+                Load
+              </button>
+              <button
+                onClick={openNewDialog}
+                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
+              >
+                New
+              </button>
+            </div>
             
             {/* Project Start Date - Editable */}
             <div className="relative">

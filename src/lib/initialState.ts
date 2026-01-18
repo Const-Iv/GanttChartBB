@@ -1,6 +1,7 @@
 import type {
   Group,
   ProjectSnapshot,
+  ReportingPeriod,
   Resource,
   ResourceCalendar,
   ResourceLoadEntry,
@@ -14,6 +15,83 @@ import type {
 } from "@/lib/types";
 
 const HOURS_PER_DAY = 8;
+const REPORTING_YEAR_LABEL = "2025/2026";
+const REPORTING_YEAR_START = new Date(2025, 3, 2);
+
+const addDays = (date: Date, days: number) => {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+};
+
+export const createReportingPeriods = (): ReportingPeriod[] => {
+  const periods: ReportingPeriod[] = [];
+  const yearId = "year-2025-2026";
+  const quarterCycles = [4, 3, 3, 3];
+  let cycleNumber = 1;
+  let weekNumber = 1;
+  let currentWeekStart = new Date(REPORTING_YEAR_START);
+
+  quarterCycles.forEach((cyclesInQuarter, quarterIndex) => {
+    const quarterNumber = quarterIndex + 1;
+    const quarterId = `quarter-${quarterNumber}`;
+    const quarterStart = new Date(currentWeekStart);
+
+    for (let cycleIndex = 0; cycleIndex < cyclesInQuarter; cycleIndex += 1) {
+      const cycleId = `cycle-${cycleNumber}`;
+      const cycleStart = new Date(currentWeekStart);
+
+      for (let weekIndex = 0; weekIndex < 4; weekIndex += 1) {
+        const weekStart = new Date(currentWeekStart);
+        const weekEnd = addDays(weekStart, 6);
+        periods.push({
+          id: `week-${weekNumber}`,
+          kind: "week",
+          label: `Неделя ${weekNumber}`,
+          startDate: weekStart,
+          endDate: weekEnd,
+          order: weekNumber,
+          parentId: cycleId,
+        });
+        weekNumber += 1;
+        currentWeekStart = addDays(weekStart, 7);
+      }
+
+      periods.push({
+        id: cycleId,
+        kind: "cycle",
+        label: `Цикл ${cycleNumber}`,
+        startDate: cycleStart,
+        endDate: addDays(cycleStart, 27),
+        order: cycleNumber,
+        parentId: quarterId,
+      });
+      cycleNumber += 1;
+    }
+
+    periods.push({
+      id: quarterId,
+      kind: "quarter",
+      label: `Квартал ${quarterNumber}`,
+      startDate: quarterStart,
+      endDate: addDays(currentWeekStart, -1),
+      order: quarterNumber,
+      parentId: yearId,
+    });
+  });
+
+  periods.push({
+    id: yearId,
+    kind: "year",
+    label: REPORTING_YEAR_LABEL,
+    startDate: new Date(REPORTING_YEAR_START),
+    endDate: addDays(REPORTING_YEAR_START, 363),
+    order: 1,
+    parentId: null,
+  });
+
+  return periods;
+};
 
 export const createInitialSnapshot = (): ProjectSnapshot => {
   // Группы по умолчанию
@@ -42,10 +120,36 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
   ];
 
   // Справочники ролей, типов задач и нормативов
+  const roleColors: Record<string, string> = {
+    "role-expert": "#7C3AED",
+    "role-product-owner": "#F97316",
+    "role-lead-project-manager": "#0EA5E9",
+    "role-project-manager": "#2563EB",
+    "role-lead-methodist": "#059669",
+    "role-methodist": "#10B981",
+    "role-designer": "#FFD200",
+    "role-video": "#3B82F6",
+    "role-prompt": "#A855F7",
+    "role-ai": "#14B8A6",
+    "role-bvp": "#F43F5E",
+    "role-product-manager": "#FB7185",
+    "role-marketer": "#F59E0B",
+  };
+
   const roles: Role[] = [
-    { id: "role-methodist", name: "Методист", color: "#10B981" },
-    { id: "role-designer", name: "Дизайнер", color: "#FFD200" },
-    { id: "role-video", name: "Видеомонтажер", color: "#3B82F6" },
+    { id: "role-expert", name: "Эксперт", color: roleColors["role-expert"] },
+    { id: "role-product-owner", name: "Продакт Оунер", color: roleColors["role-product-owner"] },
+    { id: "role-lead-project-manager", name: "Ведущий Проджект Менеджер", color: roleColors["role-lead-project-manager"] },
+    { id: "role-project-manager", name: "Проджект Менеджер", color: roleColors["role-project-manager"] },
+    { id: "role-lead-methodist", name: "Вед. методист", color: roleColors["role-lead-methodist"] },
+    { id: "role-methodist", name: "Методист", color: roleColors["role-methodist"] },
+    { id: "role-designer", name: "Дизайнер", color: roleColors["role-designer"] },
+    { id: "role-video", name: "Монтажер", color: roleColors["role-video"] },
+    { id: "role-prompt", name: "Промпт", color: roleColors["role-prompt"] },
+    { id: "role-ai", name: "AI", color: roleColors["role-ai"] },
+    { id: "role-bvp", name: "BVP", color: roleColors["role-bvp"] },
+    { id: "role-product-manager", name: "Продакт Менеджер", color: roleColors["role-product-manager"] },
+    { id: "role-marketer", name: "Маркетолог", color: roleColors["role-marketer"] },
   ];
 
   const taskTypes: TaskType[] = [
@@ -61,65 +165,282 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
   ];
 
   // Сотрудники и назначения
+  const getRoleColor = (roleId: string | null) => roleId ? (roleColors[roleId] ?? "#E5E7EB") : "#E5E7EB";
+
   const resources: Resource[] = [
     {
-      id: "res-polina",
+      id: "res-katerina-kruglyak",
+      firstName: "Катерина",
+      lastName: "Кругляк",
+      roleId: "role-expert",
+      color: getRoleColor("role-expert"),
+      maxUnits: 40,
+      hourlyRate: 25,
+      isActive: true,
+    },
+    {
+      id: "res-natalya-lavrik",
+      firstName: "Наталья",
+      lastName: "Лаврик",
+      roleId: "role-product-owner",
+      color: getRoleColor("role-product-owner"),
+      maxUnits: 40,
+      hourlyRate: 25,
+      isActive: true,
+    },
+    {
+      id: "res-konstantin-ivshin",
+      firstName: "Константин",
+      lastName: "Ившин",
+      roleId: "role-lead-project-manager",
+      color: getRoleColor("role-lead-project-manager"),
+      maxUnits: 40,
+      hourlyRate: 17,
+      isActive: true,
+    },
+    {
+      id: "res-nikita-kiselev",
+      firstName: "Никита",
+      lastName: "Киселёв",
+      roleId: "role-project-manager",
+      color: getRoleColor("role-project-manager"),
+      maxUnits: 40,
+      hourlyRate: 6,
+      isActive: true,
+    },
+    {
+      id: "res-polina-efremova",
       firstName: "Полина",
       lastName: "Ефремова",
-      roleId: "role-methodist",
-      color: "#10B981",
+      roleId: "role-lead-methodist",
+      color: getRoleColor("role-lead-methodist"),
       maxUnits: 40,
-      hourlyRate: 1200,
+      hourlyRate: 12,
       isActive: true,
     },
     {
-      id: "res-asya",
-      firstName: "Ася",
+      id: "res-evgeniya-bavarova",
+      firstName: "Евгения",
+      lastName: "Баварова",
+      roleId: "role-methodist",
+      color: getRoleColor("role-methodist"),
+      maxUnits: 40,
+      hourlyRate: 7,
+      isActive: true,
+    },
+    {
+      id: "res-darya-bulatova",
+      firstName: "Дарья",
+      lastName: "Булатова",
+      roleId: "role-methodist",
+      color: getRoleColor("role-methodist"),
+      maxUnits: 40,
+      hourlyRate: 8.5,
+      isActive: true,
+    },
+    {
+      id: "res-ilya-chernyshov",
+      firstName: "Илья",
+      lastName: "Чернышов",
+      roleId: "role-video",
+      color: getRoleColor("role-video"),
+      maxUnits: 40,
+      hourlyRate: 6,
+      isActive: true,
+    },
+    {
+      id: "res-anastasia-borsuk",
+      firstName: "Анастасия",
       lastName: "Борсук",
       roleId: "role-designer",
-      color: "#FFD200",
+      color: getRoleColor("role-designer"),
       maxUnits: 40,
-      hourlyRate: 1100,
+      hourlyRate: 7.5,
       isActive: true,
     },
     {
-      id: "res-ilya",
-      firstName: "Илья",
-      lastName: "Чернышев",
-      roleId: "role-video",
-      color: "#3B82F6",
+      id: "res-elina-samadinova",
+      firstName: "Элина",
+      lastName: "Самадинова",
+      roleId: "role-designer",
+      color: getRoleColor("role-designer"),
       maxUnits: 40,
-      hourlyRate: 1300,
+      hourlyRate: 7,
       isActive: true,
+    },
+    {
+      id: "res-valeria-shedko",
+      firstName: "Валерия",
+      lastName: "Шедько",
+      roleId: "role-designer",
+      color: getRoleColor("role-designer"),
+      maxUnits: 40,
+      hourlyRate: 6,
+      isActive: true,
+    },
+    {
+      id: "res-natalya-dotsenko",
+      firstName: "Наталья",
+      lastName: "Доценко",
+      roleId: "role-prompt",
+      color: getRoleColor("role-prompt"),
+      maxUnits: 40,
+      hourlyRate: 15,
+      isActive: true,
+    },
+    {
+      id: "res-artem-kaison",
+      firstName: "Артем",
+      lastName: "Кайсон",
+      roleId: "role-ai",
+      color: getRoleColor("role-ai"),
+      maxUnits: 40,
+      hourlyRate: 16,
+      isActive: true,
+    },
+    {
+      id: "res-vlad-mazovka",
+      firstName: "Влад",
+      lastName: "Мазовка",
+      roleId: "role-ai",
+      color: getRoleColor("role-ai"),
+      maxUnits: 40,
+      hourlyRate: 10,
+      isActive: true,
+    },
+    {
+      id: "res-bogdan-harchenko",
+      firstName: "Богдан",
+      lastName: "Харченко",
+      roleId: "role-ai",
+      color: getRoleColor("role-ai"),
+      maxUnits: 40,
+      hourlyRate: 10,
+      isActive: true,
+    },
+    {
+      id: "res-andrey-salkov",
+      firstName: "Андрей",
+      lastName: "Сальков",
+      roleId: "role-bvp",
+      color: getRoleColor("role-bvp"),
+      maxUnits: 40,
+      hourlyRate: 25,
+      isActive: false,
+    },
+    {
+      id: "res-anna-kuznetsova",
+      firstName: "Анна",
+      lastName: "Кузнецова",
+      roleId: "role-bvp",
+      color: getRoleColor("role-bvp"),
+      maxUnits: 40,
+      hourlyRate: 10,
+      isActive: false,
+    },
+    {
+      id: "res-vitaly-sheremetyev",
+      firstName: "Виталий",
+      lastName: "Шереметьев",
+      roleId: "role-bvp",
+      color: getRoleColor("role-bvp"),
+      maxUnits: 40,
+      hourlyRate: 30,
+      isActive: false,
+    },
+    {
+      id: "res-nikolay-mishonin",
+      firstName: "Николай",
+      lastName: "Мишонин",
+      roleId: "role-bvp",
+      color: getRoleColor("role-bvp"),
+      maxUnits: 40,
+      hourlyRate: 25,
+      isActive: false,
+    },
+    {
+      id: "res-igor-bibanaev",
+      firstName: "Игорь",
+      lastName: "Бибанаев",
+      roleId: "role-project-manager",
+      color: getRoleColor("role-project-manager"),
+      maxUnits: 40,
+      hourlyRate: 7,
+      isActive: false,
+    },
+    {
+      id: "res-olga-demchenko",
+      firstName: "Ольга",
+      lastName: "Демченко",
+      roleId: "role-product-manager",
+      color: getRoleColor("role-product-manager"),
+      maxUnits: 40,
+      hourlyRate: 17,
+      isActive: false,
+    },
+    {
+      id: "res-olesya-timoshenko",
+      firstName: "Олеся",
+      lastName: "Тимошенко",
+      roleId: "role-expert",
+      color: getRoleColor("role-expert"),
+      maxUnits: 40,
+      hourlyRate: 17,
+      isActive: false,
+    },
+    {
+      id: "res-pavel-ivliev",
+      firstName: "Павел",
+      lastName: "Ивлиев",
+      roleId: "role-marketer",
+      color: getRoleColor("role-marketer"),
+      maxUnits: 40,
+      hourlyRate: 11,
+      isActive: false,
+    },
+    {
+      id: "res-anna-karelina",
+      firstName: "Анна",
+      lastName: "Карелина",
+      roleId: "role-methodist",
+      color: getRoleColor("role-methodist"),
+      maxUnits: 40,
+      hourlyRate: 15,
+      isActive: false,
     },
   ];
 
+  const defaultMethodistId = "res-polina-efremova";
+  const defaultDesignerId = "res-anastasia-borsuk";
+  const defaultEditorId = "res-ilya-chernyshov";
+
   const assignments: TaskAssignment[] = [
-    { taskId: "task-1-1-theses", resourceId: "res-polina", units: 100, actualHours: 0 },
-    { taskId: "task-1-1-slides", resourceId: "res-asya", units: 100, actualHours: 0 },
-    { taskId: "task-1-1-editing", resourceId: "res-ilya", units: 100, actualHours: 0 },
-    { taskId: "task-1-2-theses", resourceId: "res-polina", units: 100, actualHours: 0 },
-    { taskId: "task-1-2-slides", resourceId: "res-asya", units: 100, actualHours: 0 },
-    { taskId: "task-1-2-editing", resourceId: "res-ilya", units: 100, actualHours: 0 },
-    { taskId: "task-2-1-theses", resourceId: "res-polina", units: 100, actualHours: 0 },
-    { taskId: "task-2-1-slides", resourceId: "res-asya", units: 100, actualHours: 0 },
-    { taskId: "task-2-1-editing", resourceId: "res-ilya", units: 100, actualHours: 0 },
-    { taskId: "task-2-2-theses", resourceId: "res-polina", units: 100, actualHours: 0 },
-    { taskId: "task-2-2-slides", resourceId: "res-asya", units: 100, actualHours: 0 },
-    { taskId: "task-2-2-editing", resourceId: "res-ilya", units: 100, actualHours: 0 },
-    { taskId: "task-3-1-theses", resourceId: "res-polina", units: 100, actualHours: 0 },
-    { taskId: "task-3-1-slides", resourceId: "res-asya", units: 100, actualHours: 0 },
-    { taskId: "task-3-1-editing", resourceId: "res-ilya", units: 100, actualHours: 0 },
-    { taskId: "task-3-2-theses", resourceId: "res-polina", units: 100, actualHours: 0 },
-    { taskId: "task-3-2-slides", resourceId: "res-asya", units: 100, actualHours: 0 },
-    { taskId: "task-3-2-editing", resourceId: "res-ilya", units: 100, actualHours: 0 },
+    { taskId: "task-1-1-theses", resourceId: defaultMethodistId, units: 100, actualHours: 0 },
+    { taskId: "task-1-1-slides", resourceId: defaultDesignerId, units: 100, actualHours: 0 },
+    { taskId: "task-1-1-editing", resourceId: defaultEditorId, units: 100, actualHours: 0 },
+    { taskId: "task-1-2-theses", resourceId: defaultMethodistId, units: 100, actualHours: 0 },
+    { taskId: "task-1-2-slides", resourceId: defaultDesignerId, units: 100, actualHours: 0 },
+    { taskId: "task-1-2-editing", resourceId: defaultEditorId, units: 100, actualHours: 0 },
+    { taskId: "task-2-1-theses", resourceId: defaultMethodistId, units: 100, actualHours: 0 },
+    { taskId: "task-2-1-slides", resourceId: defaultDesignerId, units: 100, actualHours: 0 },
+    { taskId: "task-2-1-editing", resourceId: defaultEditorId, units: 100, actualHours: 0 },
+    { taskId: "task-2-2-theses", resourceId: defaultMethodistId, units: 100, actualHours: 0 },
+    { taskId: "task-2-2-slides", resourceId: defaultDesignerId, units: 100, actualHours: 0 },
+    { taskId: "task-2-2-editing", resourceId: defaultEditorId, units: 100, actualHours: 0 },
+    { taskId: "task-3-1-theses", resourceId: defaultMethodistId, units: 100, actualHours: 0 },
+    { taskId: "task-3-1-slides", resourceId: defaultDesignerId, units: 100, actualHours: 0 },
+    { taskId: "task-3-1-editing", resourceId: defaultEditorId, units: 100, actualHours: 0 },
+    { taskId: "task-3-2-theses", resourceId: defaultMethodistId, units: 100, actualHours: 0 },
+    { taskId: "task-3-2-slides", resourceId: defaultDesignerId, units: 100, actualHours: 0 },
+    { taskId: "task-3-2-editing", resourceId: defaultEditorId, units: 100, actualHours: 0 },
   ];
 
-  const resourceCalendars: ResourceCalendar[] = [
-    { resourceId: "res-polina", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: HOURS_PER_DAY, exceptions: [] },
-    { resourceId: "res-asya", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: HOURS_PER_DAY, exceptions: [] },
-    { resourceId: "res-ilya", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: HOURS_PER_DAY, exceptions: [] },
-  ];
+  const resourceCalendars: ResourceCalendar[] = resources.map(resource => ({
+    resourceId: resource.id,
+    workingDays: [1, 2, 3, 4, 5],
+    workingHoursPerDay: HOURS_PER_DAY,
+    exceptions: [],
+  }));
 
   // Начальные данные задач (без вычисленных дат)
   const tasksData: Task[] = [
@@ -162,7 +483,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-theses",
       workUnits: 1000,
       work: undefined,
-      assignedResources: ["res-polina"],
+      assignedResources: [defaultMethodistId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -185,7 +506,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-slides",
       workUnits: 20,
       work: undefined,
-      assignedResources: ["res-asya"],
+      assignedResources: [defaultDesignerId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -208,7 +529,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-editing",
       workUnits: 1,
       work: undefined,
-      assignedResources: ["res-ilya"],
+      assignedResources: [defaultEditorId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -254,7 +575,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-theses",
       workUnits: 1000,
       work: undefined,
-      assignedResources: ["res-polina"],
+      assignedResources: [defaultMethodistId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -277,7 +598,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-slides",
       workUnits: 20,
       work: undefined,
-      assignedResources: ["res-asya"],
+      assignedResources: [defaultDesignerId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -300,7 +621,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-editing",
       workUnits: 1,
       work: undefined,
-      assignedResources: ["res-ilya"],
+      assignedResources: [defaultEditorId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -346,7 +667,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-theses",
       workUnits: 1000,
       work: undefined,
-      assignedResources: ["res-polina"],
+      assignedResources: [defaultMethodistId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -369,7 +690,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-slides",
       workUnits: 20,
       work: undefined,
-      assignedResources: ["res-asya"],
+      assignedResources: [defaultDesignerId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -392,7 +713,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-editing",
       workUnits: 1,
       work: undefined,
-      assignedResources: ["res-ilya"],
+      assignedResources: [defaultEditorId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -438,7 +759,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-theses",
       workUnits: 1000,
       work: undefined,
-      assignedResources: ["res-polina"],
+      assignedResources: [defaultMethodistId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -461,7 +782,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-slides",
       workUnits: 20,
       work: undefined,
-      assignedResources: ["res-asya"],
+      assignedResources: [defaultDesignerId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -484,7 +805,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-editing",
       workUnits: 1,
       work: undefined,
-      assignedResources: ["res-ilya"],
+      assignedResources: [defaultEditorId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -530,7 +851,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-theses",
       workUnits: 1000,
       work: undefined,
-      assignedResources: ["res-polina"],
+      assignedResources: [defaultMethodistId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -553,7 +874,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-slides",
       workUnits: 20,
       work: undefined,
-      assignedResources: ["res-asya"],
+      assignedResources: [defaultDesignerId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -576,7 +897,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-editing",
       workUnits: 1,
       work: undefined,
-      assignedResources: ["res-ilya"],
+      assignedResources: [defaultEditorId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -622,7 +943,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-theses",
       workUnits: 1000,
       work: undefined,
-      assignedResources: ["res-polina"],
+      assignedResources: [defaultMethodistId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -645,7 +966,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-slides",
       workUnits: 20,
       work: undefined,
-      assignedResources: ["res-asya"],
+      assignedResources: [defaultDesignerId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -668,7 +989,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       taskTypeId: "type-editing",
       workUnits: 1,
       work: undefined,
-      assignedResources: ["res-ilya"],
+      assignedResources: [defaultEditorId],
       constraintType: 'ASAP',
       constraintDate: null,
       progress: 0,
@@ -695,6 +1016,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
   }));
 
   const resourcePayments: ResourcePayment[] = [];
+  const reportingPeriods = createReportingPeriods();
 
   // Название проекта (редактируемое)
   const projectName = "Business Booster 6.0";
@@ -711,6 +1033,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
     resourcePayments,
     assignments,
     resourceCalendars,
+    reportingPeriods,
     projectStartDate,
     projectName,
   };

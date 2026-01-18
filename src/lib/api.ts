@@ -1,5 +1,6 @@
 import type {
   ProjectSnapshot,
+  ReportingPeriod,
   ResourceCalendar,
   ResourceLoadEntry,
   ResourcePayment,
@@ -44,9 +45,20 @@ type ResourceLoadEntryDto = Omit<ResourceLoadEntry, "effectiveDate"> & {
   effectiveDate: string | null;
 };
 
+type ReportingPeriodDto = Omit<ReportingPeriod, "startDate" | "endDate"> & {
+  startDate: string | null;
+  endDate: string | null;
+};
+
 type ProjectSnapshotDto = Omit<
   ProjectSnapshot,
-  "tasksData" | "resourceCalendars" | "projectStartDate" | "resourceRates" | "resourceLoads" | "resourcePayments"
+  | "tasksData"
+  | "resourceCalendars"
+  | "projectStartDate"
+  | "resourceRates"
+  | "resourceLoads"
+  | "resourcePayments"
+  | "reportingPeriods"
 > & {
   tasksData: TaskDto[];
   resourceCalendars: ResourceCalendarDto[];
@@ -54,6 +66,7 @@ type ProjectSnapshotDto = Omit<
   resourceRates: ResourceRateEntryDto[];
   resourceLoads: ResourceLoadEntryDto[];
   resourcePayments: ResourcePaymentDto[];
+  reportingPeriods: ReportingPeriodDto[];
 };
 
 const toIso = (value?: Date | null) => (value ? value.toISOString() : null);
@@ -98,6 +111,11 @@ const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto => ({
       endDate: toIso(exception.endDate),
     })),
   })),
+  reportingPeriods: snapshot.reportingPeriods.map(period => ({
+    ...period,
+    startDate: toIso(period.startDate),
+    endDate: toIso(period.endDate),
+  })),
   projectStartDate: toIso(snapshot.projectStartDate),
   projectName: snapshot.projectName,
 });
@@ -140,9 +158,20 @@ const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapshot => (
       endDate: fromIsoRequired(exception.endDate),
     })),
   })),
+  reportingPeriods: (snapshot.reportingPeriods || []).map(period => ({
+    ...period,
+    startDate: fromIsoRequired(period.startDate),
+    endDate: fromIsoRequired(period.endDate),
+  })),
   projectStartDate: fromIsoRequired(snapshot.projectStartDate),
   projectName: snapshot.projectName,
 });
+
+export type SavedStateSummary = {
+  id: string;
+  name: string;
+  createdAt: string;
+};
 
 export const loadProjectState = async (): Promise<ProjectSnapshot | null> => {
   try {
@@ -170,5 +199,54 @@ export const saveProjectState = async (snapshot: ProjectSnapshot): Promise<void>
   } catch (error) {
     // eslint-disable-next-line no-console
     console.warn("Не удалось сохранить состояние проекта.", error);
+  }
+};
+
+export const listSavedStates = async (): Promise<SavedStateSummary[]> => {
+  try {
+    const response = await fetch(`${API_URL}/api/saves`);
+    if (!response.ok) return [];
+    const payload = await response.json();
+    return Array.isArray(payload?.items) ? payload.items : [];
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось загрузить список сохранений.", error);
+    return [];
+  }
+};
+
+export const createSavedState = async (
+  name: string,
+  snapshot: ProjectSnapshot
+): Promise<SavedStateSummary | null> => {
+  try {
+    const response = await fetch(`${API_URL}/api/saves`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ name, state: serializeSnapshot(snapshot) }),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    return payload?.item ?? null;
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось сохранить состояние проекта.", error);
+    return null;
+  }
+};
+
+export const loadSavedState = async (id: string): Promise<ProjectSnapshot | null> => {
+  try {
+    const response = await fetch(`${API_URL}/api/saves/${id}`);
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (!payload?.state) return null;
+    return deserializeSnapshot(payload.state as ProjectSnapshotDto);
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось загрузить сохраненное состояние.", error);
+    return null;
   }
 };

@@ -1,6 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const stateRouter = require("./routes/state");
+const snapshotsRouter = require("./routes/snapshots");
 const { initDb } = require("./db");
 
 const app = express();
@@ -20,6 +21,7 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.use("/api/state", stateRouter);
+app.use("/api/saves", snapshotsRouter);
 
 app.listen(PORT, () => {
   // eslint-disable-next-line no-console
