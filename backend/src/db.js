@@ -81,6 +81,7 @@ const initDb = () => {
       project_id TEXT NOT NULL,
       first_name TEXT NOT NULL,
       last_name TEXT NOT NULL,
+      nickname TEXT,
       role_id TEXT,
       color TEXT NOT NULL,
       max_units REAL NOT NULL,
@@ -95,6 +96,7 @@ const initDb = () => {
       resource_id TEXT NOT NULL,
       units REAL NOT NULL,
       actual_hours REAL NOT NULL DEFAULT 0,
+      actual_daily TEXT,
       PRIMARY KEY (project_id, task_id, resource_id)
     );
 
@@ -206,11 +208,19 @@ const initDb = () => {
   if (!hasHourlyRate) {
     db.prepare("ALTER TABLE resources ADD COLUMN hourly_rate REAL NOT NULL DEFAULT 0").run();
   }
+  const hasNickname = resourceColumns.some((column) => column.name === "nickname");
+  if (!hasNickname) {
+    db.prepare("ALTER TABLE resources ADD COLUMN nickname TEXT").run();
+  }
 
   const assignmentColumns = db.prepare("PRAGMA table_info(assignments)").all();
   const hasActualHours = assignmentColumns.some((column) => column.name === "actual_hours");
   if (!hasActualHours) {
     db.prepare("ALTER TABLE assignments ADD COLUMN actual_hours REAL NOT NULL DEFAULT 0").run();
+  }
+  const hasActualDaily = assignmentColumns.some((column) => column.name === "actual_daily");
+  if (!hasActualDaily) {
+    db.prepare("ALTER TABLE assignments ADD COLUMN actual_daily TEXT").run();
   }
 };
 
@@ -342,6 +352,7 @@ const saveProjectState = (state) => {
         id,
         first_name,
         last_name,
+        nickname,
         role_id,
         color,
         max_units,
@@ -356,6 +367,7 @@ const saveProjectState = (state) => {
         resource.id,
         resource.firstName,
         resource.lastName,
+        resource.nickname ?? null,
         resource.roleId ?? null,
         resource.color,
         resource.maxUnits,
@@ -427,8 +439,8 @@ const saveProjectState = (state) => {
     });
 
     const insertAssignment = db.prepare(`
-      INSERT INTO assignments (project_id, task_id, resource_id, units, actual_hours)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO assignments (project_id, task_id, resource_id, units, actual_hours, actual_daily)
+      VALUES (?, ?, ?, ?, ?, ?)
     `);
     assignments.forEach((assignment) => {
       insertAssignment.run(
@@ -436,7 +448,8 @@ const saveProjectState = (state) => {
         assignment.taskId,
         assignment.resourceId,
         assignment.units,
-        assignment.actualHours ?? 0
+        assignment.actualHours ?? 0,
+        toJson(assignment.actualDaily ?? null, null)
       );
     });
 
@@ -619,6 +632,7 @@ const loadProjectState = () => {
       id: row.id,
       firstName: row.first_name,
       lastName: row.last_name,
+      nickname: row.nickname ?? undefined,
       roleId: row.role_id ?? null,
       color: row.color,
       maxUnits: row.max_units,
@@ -665,6 +679,7 @@ const loadProjectState = () => {
       resourceId: row.resource_id,
       units: row.units,
       actualHours: row.actual_hours ?? 0,
+      actualDaily: fromJson(row.actual_daily, null) ?? undefined,
     }));
 
   const resourceCalendars = db

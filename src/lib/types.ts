@@ -48,6 +48,7 @@ export interface Resource {
   id: string;
   firstName: string;
   lastName: string;
+  nickname?: string;
   roleId: string | null;
   color: string;
   maxUnits: number;
@@ -82,6 +83,7 @@ export interface TaskAssignment {
   resourceId: string;
   units: number;
   actualHours: number;
+  actualDaily?: Record<string, number>;
 }
 
 export interface CalendarException {

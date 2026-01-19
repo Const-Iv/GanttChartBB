@@ -1019,7 +1019,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
   const reportingPeriods = createReportingPeriods();
 
   // Название проекта (редактируемое)
-  const projectName = "Business Booster 6.0";
+  const projectName = "Разработка нового ББ";
 
   return {
     tasksData,

@@ -35,6 +35,47 @@ import {
   SavedStateSummary,
 } from "@/lib/api";
 
+type TimeDoctorImportItem = {
+  key: string;
+  taskName: string;
+  resourceId: string;
+  resourceName: string;
+  dateKeys: string[];
+  totalHours: number;
+  action: "create" | "update";
+  groupName: string;
+};
+
+type TimeDoctorImportSkip = {
+  taskName: string;
+  resourceName: string;
+  date: string;
+  hours: string;
+  reason: string;
+};
+
+type TimeDoctorImportNewResource = {
+  id: string;
+  sourceName: string;
+  firstName: string;
+  lastName: string;
+  nickname: string;
+  hourlyRate: number;
+  maxUnits: number;
+  roleId: string | null;
+  color: string;
+};
+
+type TimeDoctorImportPreview = {
+  fileName: string;
+  added: TimeDoctorImportItem[];
+  skipped: TimeDoctorImportSkip[];
+  nextTasksData: Task[];
+  nextAssignments: TaskAssignment[];
+  nextGroups: Group[];
+  newResources: TimeDoctorImportNewResource[];
+};
+
 // Константы для строгого выравнивания
 const ROW_HEIGHT = 92;
 const HEADER_HEIGHT = 48;
@@ -45,6 +86,8 @@ const BAR_HEIGHT = 24;
 const HOURS_PER_DAY = 8;
 const CALENDAR_WEEK_DAYS = ["Ср", "Чт", "Пт", "Сб", "Вс", "Пн", "Вт"];
 const CALENDAR_WEEK_START = 3;
+const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
+const TIME_DOCTOR_GROUP_PREFIX = "TD";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const normalizeSingleAssignments = (nextAssignments: TaskAssignment[]) => {
@@ -65,6 +108,90 @@ const formatDateKey = (date: Date) => {
 const parseDateKey = (value: string) => {
   const [year, month, day] = value.split("-").map(Number);
   return new Date(year, (month || 1) - 1, day || 1);
+};
+const normalizeTextValue = (value: string) => value.trim().replace(/\s+/g, " ");
+const normalizeLookupKey = (value: string) => normalizeTextValue(value).toLowerCase();
+const roundHoursValue = (value: number, precision = 2) => {
+  const factor = 10 ** precision;
+  return Math.round(value * factor) / factor;
+};
+const parseTimeDoctorDate = (value: string): Date | null => {
+  const raw = normalizeTextValue(value);
+  const parts = raw.split(/[./-]/).filter(Boolean);
+  if (parts.length !== 3) return null;
+  const first = Number(parts[0]);
+  const second = Number(parts[1]);
+  const yearPart = Number(parts[2]);
+  if (!first || !second || isNaN(yearPart)) return null;
+  const year = yearPart < 100 ? 2000 + yearPart : yearPart;
+  let month = first;
+  let day = second;
+
+  if (first > 12 && second <= 12) {
+    day = first;
+    month = second;
+  } else if (second > 12 && first <= 12) {
+    month = first;
+    day = second;
+  } else if (raw.includes("/")) {
+    month = first;
+    day = second;
+  }
+
+  const date = new Date(year, month - 1, day);
+  if (isNaN(date.getTime())) return null;
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+  return date;
+};
+const parseTimeDoctorDuration = (value: string): number | null => {
+  const raw = normalizeTextValue(value);
+  const parts = raw.split(":").map(Number);
+  if (parts.length < 2 || parts.some(part => isNaN(part))) return null;
+  const [hours, minutes, seconds = 0] = parts;
+  if (hours < 0 || minutes < 0 || seconds < 0) return null;
+  const total = hours + minutes / 60 + seconds / 3600;
+  if (total <= 0) return null;
+  const rounded = roundHoursValue(total, 4);
+  return rounded > 0 ? rounded : null;
+};
+const detectCsvDelimiter = (line: string) => {
+  const counts = [
+    { char: ";", count: (line.match(/;/g) || []).length },
+    { char: ",", count: (line.match(/,/g) || []).length },
+    { char: "\t", count: (line.match(/\t/g) || []).length },
+  ];
+  return counts.sort((a, b) => b.count - a.count)[0].char;
+};
+const parseCsvLine = (line: string, delimiter: string) => {
+  const result: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    if (char === "\"") {
+      if (inQuotes && line[i + 1] === "\"") {
+        current += "\"";
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === delimiter && !inQuotes) {
+      result.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  result.push(current);
+  return result;
+};
+const parseCsvText = (text: string) => {
+  const lines = text.replace(/\uFEFF/g, "").split(/\r?\n/).filter(line => line.trim().length > 0);
+  if (lines.length === 0) return [];
+  const delimiter = detectCsvDelimiter(lines[0]);
+  return lines.map(line => parseCsvLine(line, delimiter));
 };
 const isWorkingDay = (date: Date) => ![0, 6].includes(date.getDay());
 const alignToWorkingDayForward = (date: Date) => {
@@ -531,6 +658,8 @@ export default function Home() {
   const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
   const [savedStates, setSavedStates] = useState<SavedStateSummary[]>([]);
   const [savedStateDateFilter, setSavedStateDateFilter] = useState("");
+  const [timeDoctorPreview, setTimeDoctorPreview] = useState<TimeDoctorImportPreview | null>(null);
+  const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Состояние для отслеживания редактируемой длительности
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -730,7 +859,10 @@ export default function Home() {
     resourceRates: cloneResourceRates(resourceRates),
     resourceLoads: cloneResourceLoads(resourceLoads),
     resourcePayments: cloneResourcePayments(resourcePayments),
-    assignments: assignments.map(assignment => ({ ...assignment })),
+    assignments: assignments.map(assignment => ({
+      ...assignment,
+      actualDaily: assignment.actualDaily ? { ...assignment.actualDaily } : undefined,
+    })),
     resourceCalendars: cloneResourceCalendars(resourceCalendars),
     reportingPeriods: cloneReportingPeriods(reportingPeriods),
     projectStartDate: new Date(projectStartDate),
@@ -792,7 +924,11 @@ export default function Home() {
     );
     setResourcePayments(cloneResourcePayments(snapshot.resourcePayments || []));
     const normalizedAssignments = normalizeSingleAssignments(
-      snapshot.assignments.map(assignment => ({ ...assignment, actualHours: assignment.actualHours ?? 0 }))
+      snapshot.assignments.map(assignment => ({
+        ...assignment,
+        actualHours: assignment.actualHours ?? 0,
+        actualDaily: assignment.actualDaily ? { ...assignment.actualDaily } : undefined,
+      }))
     );
     setAssignments(normalizedAssignments);
     setResourceCalendars(cloneResourceCalendars(snapshot.resourceCalendars));
@@ -873,8 +1009,14 @@ export default function Home() {
     return activeResources.find(resource => taskType.preferredRoleIds.includes(resource.roleId ?? "")) || null;
   };
 
-  const getResourceDisplayName = (resource: Resource) =>
-    `${resource.firstName} ${resource.lastName.charAt(0)}.`;
+  const getResourceDisplayName = (resource: Resource) => {
+    const firstName = resource.firstName?.trim();
+    const lastInitial = resource.lastName?.trim().charAt(0);
+    if (firstName && lastInitial) return `${firstName} ${lastInitial}.`;
+    if (firstName) return firstName;
+    if (resource.nickname) return resource.nickname;
+    return "Без имени";
+  };
 
   const refreshSavedStates = useCallback(async () => {
     const items = await listSavedStates();
@@ -895,6 +1037,84 @@ export default function Home() {
   const openNewDialog = () => {
     setNewProjectNameDraft("");
     setNewDialogOpen(true);
+  };
+
+  const handleTimeDoctorFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const csvText = await file.text();
+    const preview = buildTimeDoctorPreview(csvText, file.name);
+    setTimeDoctorPreview(preview);
+    event.target.value = "";
+  };
+
+  const updateTimeDoctorNewResource = (resourceId: string, updates: Partial<TimeDoctorImportNewResource>) => {
+    setTimeDoctorPreview(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        newResources: prev.newResources.map(resource =>
+          resource.id === resourceId ? { ...resource, ...updates } : resource
+        ),
+      };
+    });
+  };
+
+  const confirmTimeDoctorImport = () => {
+    if (!timeDoctorPreview) return;
+    const createdAt = Date.now();
+    const createdDate = new Date();
+    const newResources = timeDoctorPreview.newResources.map(resource => ({
+      id: resource.id,
+      firstName: resource.firstName,
+      lastName: resource.lastName,
+      nickname: resource.nickname,
+      roleId: resource.roleId,
+      color: resource.color,
+      maxUnits: resource.maxUnits,
+      hourlyRate: resource.hourlyRate,
+      isActive: true,
+    }));
+
+    if (newResources.length > 0) {
+      setResources(prev => [...prev, ...newResources]);
+      setResourceRates(prev => [
+        ...prev,
+        ...newResources.map((resource, index) => ({
+          id: `rate-td-${createdAt}-${index}`,
+          resourceId: resource.id,
+          effectiveDate: createdDate,
+          hourlyRate: resource.hourlyRate ?? 0,
+        })),
+      ]);
+      setResourceLoads(prev => [
+        ...prev,
+        ...newResources.map((resource, index) => ({
+          id: `load-td-${createdAt}-${index}`,
+          resourceId: resource.id,
+          effectiveDate: createdDate,
+          maxUnits: resource.maxUnits ?? HOURS_PER_DAY * 5,
+        })),
+      ]);
+      setResourceCalendars(prev => [
+        ...prev,
+        ...newResources.map(resource => ({
+          resourceId: resource.id,
+          workingDays: [1, 2, 3, 4, 5],
+          workingHoursPerDay: HOURS_PER_DAY,
+          exceptions: [],
+        })),
+      ]);
+    }
+
+    setGroups(timeDoctorPreview.nextGroups);
+    setTasksData(timeDoctorPreview.nextTasksData);
+    setAssignments(timeDoctorPreview.nextAssignments);
+    setTimeDoctorPreview(null);
+  };
+
+  const cancelTimeDoctorImport = () => {
+    setTimeDoctorPreview(null);
   };
 
   const handleSaveState = async () => {
@@ -1076,6 +1296,387 @@ export default function Home() {
     const seconds = String(date.getSeconds()).padStart(2, "0");
     return `${year}.${month}.${day} ${hours}:${minutes}:${seconds}`;
   };
+
+  const formatDateKeyForDisplay = (value: string) => formatShortDateWithYear(parseDateKey(value));
+
+  const formatTimeDoctorGroupLabel = (date: Date) => {
+    const hours = String(date.getHours()).padStart(2, "0");
+    const minutes = String(date.getMinutes()).padStart(2, "0");
+    return `${TIME_DOCTOR_GROUP_PREFIX} ${formatShortDateWithYear(date)} ${hours}:${minutes}`;
+  };
+
+  const buildTaskScheduleFromDates = (dateKeys: string[]) => {
+    const dateObjects = dateKeys.map(parseDateKey).sort((a, b) => a.getTime() - b.getTime());
+    const actualStart = dateObjects[0] ? new Date(dateObjects[0]) : new Date();
+    const actualFinish = dateObjects[dateObjects.length - 1]
+      ? new Date(dateObjects[dateObjects.length - 1])
+      : new Date();
+    const workingDates = dateObjects.filter(date => isWorkingDay(date));
+    if (workingDates.length === 0) {
+      return {
+        startDate: new Date(actualStart),
+        duration: 1,
+        breakDates: [],
+        actualStart,
+        actualFinish,
+      };
+    }
+
+    const workingDateKeys = new Set(workingDates.map(formatDateKey));
+    const startDate = new Date(workingDates[0]);
+    const endDate = new Date(workingDates[workingDates.length - 1]);
+    const breakDates: string[] = [];
+    const cursor = new Date(startDate);
+    while (cursor.getTime() <= endDate.getTime()) {
+      if (isWorkingDay(cursor)) {
+        const key = formatDateKey(cursor);
+        if (!workingDateKeys.has(key)) {
+          breakDates.push(key);
+        }
+      }
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    return {
+      startDate,
+      duration: workingDates.length,
+      breakDates,
+      actualStart,
+      actualFinish,
+    };
+  };
+
+  const buildTimeDoctorPreview = useCallback((csvText: string, fileName: string): TimeDoctorImportPreview => {
+    const skipped: TimeDoctorImportSkip[] = [];
+    const added: TimeDoctorImportItem[] = [];
+    const newResources: TimeDoctorImportNewResource[] = [];
+    const newResourceByKey = new Map<string, TimeDoctorImportNewResource>();
+    const rows = parseCsvText(csvText);
+    const tasksNext = tasksData.map(cloneTask);
+    const assignmentsNext = assignments.map(assignment => ({
+      ...assignment,
+      actualDaily: assignment.actualDaily ? { ...assignment.actualDaily } : undefined,
+    }));
+    const groupsNext = groups.map(group => ({ ...group }));
+
+    if (rows.length === 0) {
+      return {
+        fileName,
+        added,
+        skipped,
+        nextTasksData: tasksNext,
+        nextAssignments: assignmentsNext,
+        nextGroups: groupsNext,
+        newResources,
+      };
+    }
+
+    const headerRow = rows[0].map(cell => normalizeLookupKey(cell));
+    const hasHeader = headerRow.some(value =>
+      ["project", "task", "user", "date", "time", "проект", "задача", "сотрудник", "пользователь", "дата", "время"].some(
+        marker => value.includes(marker)
+      )
+    );
+    const dataRows = hasHeader ? rows.slice(1) : rows;
+
+    const tasksById = new Map(tasksNext.map(task => [task.id, task]));
+    const assignmentByKey = new Map(
+      assignmentsNext.map(assignment => [`${assignment.taskId}|${assignment.resourceId}`, assignment])
+    );
+    const taskIdByNameResource = new Map<string, string>();
+    assignmentsNext.forEach(assignment => {
+      const task = tasksById.get(assignment.taskId);
+      if (!task || task.isParent) return;
+      const key = `${normalizeLookupKey(task.name)}|${assignment.resourceId}`;
+      if (!taskIdByNameResource.has(key)) {
+        taskIdByNameResource.set(key, task.id);
+      }
+    });
+
+    const grouped = new Map<
+      string,
+      { taskName: string; resourceId: string; resourceName: string; dates: Map<string, number> }
+    >();
+
+    const findResourceByUserName = (userName: string) => {
+      const normalized = normalizeLookupKey(userName);
+      return resources.find(resource => {
+        const fullNameKey = normalizeLookupKey(`${resource.firstName} ${resource.lastName}`);
+        const nicknameKey = resource.nickname ? normalizeLookupKey(resource.nickname) : "";
+        return normalized === fullNameKey || (nicknameKey && normalized === nicknameKey);
+      }) || null;
+    };
+
+    const getOrCreateNewResource = (userName: string) => {
+      const key = normalizeLookupKey(userName);
+      const existing = newResourceByKey.get(key);
+      if (existing) return existing;
+      const parts = normalizeTextValue(userName).split(" ").filter(Boolean);
+      const firstName = parts[0] || userName;
+      const lastName = parts.slice(1).join(" ");
+      const created: TimeDoctorImportNewResource = {
+        id: `res-td-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        sourceName: userName,
+        firstName,
+        lastName,
+        nickname: userName,
+        hourlyRate: 1000,
+        maxUnits: 40,
+        roleId: null,
+        color: "#E5E7EB",
+      };
+      newResources.push(created);
+      newResourceByKey.set(key, created);
+      return created;
+    };
+
+    dataRows.forEach(row => {
+      const project = normalizeTextValue(row[0] || "");
+      const taskName = normalizeTextValue(row[1] || "");
+      const userName = normalizeTextValue(row[2] || "");
+      const dateRaw = normalizeTextValue(row[3] || "");
+      const timeRaw = normalizeTextValue(row[4] || "");
+
+      if (!project || !taskName || !userName || !dateRaw || !timeRaw) {
+        skipped.push({
+          taskName: taskName || "—",
+          resourceName: userName || "—",
+          date: dateRaw || "—",
+          hours: timeRaw || "—",
+          reason: "Неполная строка CSV",
+        });
+        return;
+      }
+
+      if (project !== TIME_DOCTOR_PROJECT_NAME) {
+        skipped.push({
+          taskName,
+          resourceName: userName,
+          date: dateRaw,
+          hours: timeRaw,
+          reason: "Другой проект",
+        });
+        return;
+      }
+
+      const resource = findResourceByUserName(userName);
+      const resolvedResource = resource ?? getOrCreateNewResource(userName);
+
+      const date = parseTimeDoctorDate(dateRaw);
+      if (!date) {
+        skipped.push({
+          taskName,
+          resourceName: resolvedResource.firstName ? `${resolvedResource.firstName} ${resolvedResource.lastName}` : userName,
+          date: dateRaw,
+          hours: timeRaw,
+          reason: "Некорректная дата",
+        });
+        return;
+      }
+
+      const hours = parseTimeDoctorDuration(timeRaw);
+      if (!hours) {
+        skipped.push({
+          taskName,
+          resourceName: resolvedResource.firstName ? `${resolvedResource.firstName} ${resolvedResource.lastName}` : userName,
+          date: dateRaw,
+          hours: timeRaw,
+          reason: "Некорректное время",
+        });
+        return;
+      }
+
+      const key = `${normalizeLookupKey(taskName)}|${resolvedResource.id}`;
+      const entry = grouped.get(key) || {
+        taskName,
+        resourceId: resolvedResource.id,
+        resourceName: `${resolvedResource.firstName} ${resolvedResource.lastName}`.trim(),
+        dates: new Map<string, number>(),
+      };
+      const dateKey = formatDateKey(date);
+      const nextHours = roundHoursValue((entry.dates.get(dateKey) || 0) + hours, 4);
+      entry.dates.set(dateKey, nextHours);
+      grouped.set(key, entry);
+    });
+
+    const importTimestamp = new Date();
+    let importGroup: Group | null = null;
+    let nextGroupOrder = groupsNext.length > 0 ? Math.max(...groupsNext.map(group => group.order)) + 1 : 0;
+    let nextTaskOrder = 0;
+
+    const ensureImportGroup = () => {
+      if (importGroup) return importGroup;
+      importGroup = {
+        id: `group-td-${importTimestamp.getTime()}`,
+        name: formatTimeDoctorGroupLabel(importTimestamp),
+        color: "#111827",
+        isCollapsed: false,
+        order: nextGroupOrder,
+      };
+      groupsNext.push(importGroup);
+      nextGroupOrder += 1;
+      return importGroup;
+    };
+
+    grouped.forEach(entry => {
+      const taskKey = `${normalizeLookupKey(entry.taskName)}|${entry.resourceId}`;
+      const existingTaskId = taskIdByNameResource.get(taskKey) || null;
+      const existingTask = existingTaskId ? tasksById.get(existingTaskId) || null : null;
+      const existingAssignment =
+        existingTask && assignmentByKey.get(`${existingTask.id}|${entry.resourceId}`)
+          ? assignmentByKey.get(`${existingTask.id}|${entry.resourceId}`)!
+          : null;
+      const existingDaily = existingAssignment?.actualDaily || {};
+
+      const addedDates: string[] = [];
+      const nextDaily: Record<string, number> = { ...existingDaily };
+      let addedHoursTotal = 0;
+
+      entry.dates.forEach((hours, dateKey) => {
+        if (Object.prototype.hasOwnProperty.call(existingDaily, dateKey)) {
+          const current = existingDaily[dateKey];
+          if (Math.abs(current - hours) < 0.01) {
+            skipped.push({
+              taskName: entry.taskName,
+              resourceName: entry.resourceName,
+              date: dateKey,
+              hours: String(hours),
+              reason: "Дубликат: уже есть факт за этот день",
+            });
+          } else {
+            skipped.push({
+              taskName: entry.taskName,
+              resourceName: entry.resourceName,
+              date: dateKey,
+              hours: String(hours),
+              reason: "Конфликт: уже есть другое время за этот день",
+            });
+          }
+          return;
+        }
+        nextDaily[dateKey] = hours;
+        addedDates.push(dateKey);
+        addedHoursTotal += hours;
+      });
+
+      if (addedDates.length === 0) return;
+
+      const allDateKeys = Object.keys(nextDaily).sort();
+      const schedule = buildTaskScheduleFromDates(allDateKeys);
+      const groupName = existingTask
+        ? groupsNext.find(group => group.id === existingTask.groupId)?.name || "—"
+        : ensureImportGroup().name;
+
+      if (existingTask && existingAssignment) {
+        const assignedResources = new Set(existingTask.assignedResources || []);
+        assignedResources.add(entry.resourceId);
+        const updatedTask: Task = {
+          ...existingTask,
+          startDate: schedule.startDate,
+          duration: schedule.duration,
+          breakDates: schedule.breakDates,
+          actualStart: schedule.actualStart,
+          actualFinish: schedule.actualFinish,
+          assignedResources: Array.from(assignedResources),
+        };
+        const taskIndex = tasksNext.findIndex(task => task.id === existingTask.id);
+        if (taskIndex >= 0) tasksNext[taskIndex] = updatedTask;
+        tasksById.set(existingTask.id, updatedTask);
+
+      const totalHours = roundHoursValue(
+          Object.values(nextDaily).reduce((sum, value) => sum + value, 0)
+      , 4);
+        const updatedAssignment: TaskAssignment = {
+          ...existingAssignment,
+          actualDaily: nextDaily,
+          actualHours: totalHours,
+        };
+        const assignmentIndex = assignmentsNext.findIndex(
+          assignment => assignment.taskId === existingTask.id && assignment.resourceId === entry.resourceId
+        );
+        if (assignmentIndex >= 0) assignmentsNext[assignmentIndex] = updatedAssignment;
+        assignmentByKey.set(`${existingTask.id}|${entry.resourceId}`, updatedAssignment);
+
+        added.push({
+          key: taskKey,
+          taskName: entry.taskName,
+          resourceId: entry.resourceId,
+          resourceName: entry.resourceName,
+          dateKeys: addedDates,
+          totalHours: roundHoursValue(addedHoursTotal),
+          action: "update",
+          groupName,
+        });
+        return;
+      }
+
+      const importGroup = ensureImportGroup();
+      const newTaskId = `task-td-${importTimestamp.getTime()}-${Math.random().toString(36).slice(2, 7)}`;
+      const groupTasks = tasksNext.filter(task => task.groupId === importGroup.id && task.parentId === null);
+      const baseOrder =
+        groupTasks.length > 0 ? Math.max(...groupTasks.map(task => task.order)) + 1 : nextTaskOrder;
+      nextTaskOrder = baseOrder + 1;
+
+      const newTask: Task = {
+        id: newTaskId,
+        name: entry.taskName,
+        startDate: schedule.startDate,
+        duration: schedule.duration,
+        dependencies: [],
+        status: "todo",
+        groupId: importGroup.id,
+        parentId: null,
+        isParent: false,
+        isCollapsed: false,
+        level: 0,
+        order: baseOrder,
+        taskTypeId: null,
+        workUnits: undefined,
+        work: undefined,
+        assignedResources: [entry.resourceId],
+        constraintType: "ASAP",
+        constraintDate: null,
+        progress: 0,
+        actualStart: schedule.actualStart,
+        actualFinish: schedule.actualFinish,
+        breakDates: schedule.breakDates,
+      };
+      tasksNext.push(newTask);
+      tasksById.set(newTask.id, newTask);
+
+      const totalHours = roundHoursValue(Object.values(nextDaily).reduce((sum, value) => sum + value, 0), 4);
+      const newAssignment: TaskAssignment = {
+        taskId: newTask.id,
+        resourceId: entry.resourceId,
+        units: 100,
+        actualHours: totalHours,
+        actualDaily: nextDaily,
+      };
+      assignmentsNext.push(newAssignment);
+      assignmentByKey.set(`${newTask.id}|${entry.resourceId}`, newAssignment);
+
+      added.push({
+        key: taskKey,
+        taskName: entry.taskName,
+        resourceId: entry.resourceId,
+        resourceName: entry.resourceName,
+        dateKeys: addedDates,
+        totalHours: roundHoursValue(addedHoursTotal),
+        action: "create",
+        groupName,
+      });
+    });
+
+    return {
+      fileName,
+      added,
+      skipped,
+      nextTasksData: tasksNext,
+      nextAssignments: assignmentsNext,
+      nextGroups: groupsNext,
+      newResources,
+    };
+  }, [assignments, buildTaskScheduleFromDates, formatTimeDoctorGroupLabel, groups, resources, tasksData]);
 
   const parseDateInput = (value: string) => {
     if (value.includes(".")) {
@@ -1992,7 +2593,10 @@ export default function Home() {
       setAssignments(prev => {
         const hasAssignment = prev.some(assignment => assignment.taskId === taskId);
         if (hasAssignment) return prev;
-        return [...prev, { taskId, resourceId: defaultResource.id, units: 100, actualHours: 0 }];
+        return [
+          ...prev,
+          { taskId, resourceId: defaultResource.id, units: 100, actualHours: 0, actualDaily: undefined },
+        ];
       });
     }
   };
@@ -2117,7 +2721,7 @@ export default function Home() {
       ? assignments.filter(assignment => !(assignment.taskId === taskId && assignment.resourceId === resourceId))
       : [
           ...assignments.filter(assignment => assignment.taskId !== taskId),
-          { taskId, resourceId, units: 100, actualHours: 0 },
+          { taskId, resourceId, units: 100, actualHours: 0, actualDaily: undefined },
         ];
     setTaskAssignments(taskId, nextAssignments);
   };
@@ -2137,7 +2741,7 @@ export default function Home() {
     setAssignments(prev =>
       prev.map(assignment =>
         assignment.taskId === taskId && assignment.resourceId === resourceId
-          ? { ...assignment, actualHours }
+          ? { ...assignment, actualHours, actualDaily: undefined }
           : assignment
       )
     );
@@ -2226,6 +2830,7 @@ export default function Home() {
       id: `res-${Date.now()}`,
       firstName: "Новый",
       lastName: "Сотрудник",
+      nickname: "",
       roleId: null,
       color: "#E5E7EB",
       maxUnits: 40,
@@ -3916,12 +4521,24 @@ export default function Home() {
     resources.forEach(resource => load.set(resource.id, {}));
 
     assignments.forEach(assignment => {
-      const actualHours = assignment.actualHours || 0;
-      if (actualHours <= 0) return;
       const resource = resourceById.get(assignment.resourceId);
       if (!resource) return;
       const task = tasksById.get(assignment.taskId);
       if (!task || task.isParent) return;
+
+      const actualDaily = assignment.actualDaily;
+      if (actualDaily && Object.keys(actualDaily).length > 0) {
+        const resourceLoad = load.get(resource.id) ?? {};
+        Object.entries(actualDaily).forEach(([dateKey, hours]) => {
+          if (!hours || hours <= 0) return;
+          resourceLoad[dateKey] = (resourceLoad[dateKey] || 0) + hours;
+        });
+        load.set(resource.id, resourceLoad);
+        return;
+      }
+
+      const actualHours = assignment.actualHours || 0;
+      if (actualHours <= 0) return;
 
       const breakSet = getTaskBreakDateSet(task);
       let currentDate = alignToWorkingDayForward(task.actualStart ?? task.startDate);
@@ -5884,6 +6501,10 @@ export default function Home() {
     chainMovePrompt
       ? tasksById.get(chainMovePrompt.taskId) || tasksData.find(task => task.id === chainMovePrompt.taskId) || null
       : null;
+  const timeDoctorNewResourceById = useMemo(() => {
+    if (!timeDoctorPreview) return new Map<string, TimeDoctorImportNewResource>();
+    return new Map(timeDoctorPreview.newResources.map(resource => [resource.id, resource]));
+  }, [timeDoctorPreview]);
 
   return (
     <div className="flex h-screen flex-col bg-white">
@@ -6017,6 +6638,185 @@ export default function Home() {
                 className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
               >
                 Отменить
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {timeDoctorPreview && (
+        <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+          <div className="bg-white rounded-lg p-6 shadow-xl w-full max-w-5xl max-h-[80vh] overflow-hidden flex flex-col gap-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-semibold text-brand-black">Импорт Time Doctor</h3>
+                <p className="text-xs text-brand-black/60">Файл: {timeDoctorPreview.fileName}</p>
+              </div>
+              <div className="text-[10px] text-brand-black/60">
+                Добавлено: {timeDoctorPreview.added.length}, пропущено: {timeDoctorPreview.skipped.length}
+              </div>
+            </div>
+
+            {timeDoctorPreview.newResources.length > 0 && (
+              <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                  Новые сотрудники ({timeDoctorPreview.newResources.length})
+                </div>
+                <div className="px-3 py-2 space-y-2 text-[11px] max-h-[200px] overflow-auto">
+                  {timeDoctorPreview.newResources.map(resource => (
+                    <div key={resource.id} className="border border-brand-gray/60 rounded p-2">
+                      <div className="text-[10px] text-brand-black/60 mb-2">
+                        TD имя: {resource.sourceName}
+                      </div>
+                      <div className="grid grid-cols-7 gap-2">
+                        <input
+                          type="text"
+                          value={resource.firstName}
+                          onChange={(e) => updateTimeDoctorNewResource(resource.id, { firstName: e.target.value })}
+                          className="text-xs border border-brand-gray rounded px-2 py-1"
+                          placeholder="Имя"
+                        />
+                        <input
+                          type="text"
+                          value={resource.lastName}
+                          onChange={(e) => updateTimeDoctorNewResource(resource.id, { lastName: e.target.value })}
+                          className="text-xs border border-brand-gray rounded px-2 py-1"
+                          placeholder="Фамилия"
+                        />
+                        <input
+                          type="text"
+                          value={resource.nickname}
+                          onChange={(e) => updateTimeDoctorNewResource(resource.id, { nickname: e.target.value })}
+                          className="text-xs border border-brand-gray rounded px-2 py-1"
+                          placeholder="TD ник"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          step="50"
+                          value={resource.hourlyRate}
+                          onChange={(e) =>
+                            updateTimeDoctorNewResource(resource.id, { hourlyRate: Number(e.target.value) || 0 })
+                          }
+                          className="text-xs border border-brand-gray rounded px-2 py-1"
+                          placeholder="Ставка"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={resource.maxUnits}
+                          onChange={(e) =>
+                            updateTimeDoctorNewResource(resource.id, { maxUnits: Number(e.target.value) || 0 })
+                          }
+                          className="text-xs border border-brand-gray rounded px-2 py-1"
+                          placeholder="ч/нед"
+                        />
+                        <select
+                          value={resource.roleId || ""}
+                          onChange={(e) =>
+                            updateTimeDoctorNewResource(resource.id, { roleId: e.target.value || null })
+                          }
+                          className="text-xs border border-brand-gray rounded px-2 py-1"
+                        >
+                          <option value="">Без роли</option>
+                          {roles
+                            .slice()
+                            .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                            .map(role => (
+                              <option key={role.id} value={role.id}>
+                                {role.name}
+                              </option>
+                            ))}
+                        </select>
+                        <input
+                          type="color"
+                          value={resource.color}
+                          onChange={(e) => updateTimeDoctorNewResource(resource.id, { color: e.target.value })}
+                          className="h-[30px] w-full rounded border border-brand-gray"
+                          title="Цвет"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-4 overflow-hidden">
+              <div className="border border-brand-gray rounded-md overflow-hidden flex flex-col">
+                <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                  Будут добавлены ({timeDoctorPreview.added.length})
+                </div>
+                <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
+                  {timeDoctorPreview.added.length === 0 && (
+                    <div className="text-brand-black/40">Нет задач для добавления</div>
+                  )}
+                  {timeDoctorPreview.added.map(item => {
+                    const mappedResource = timeDoctorNewResourceById.get(item.resourceId);
+                    const resourceLabel =
+                      mappedResource
+                        ? `${mappedResource.firstName} ${mappedResource.lastName}`.trim() || mappedResource.nickname
+                        : item.resourceName;
+                    const sortedDates = [...item.dateKeys].sort();
+                    const dateLabel =
+                      sortedDates.length > 1
+                        ? `${formatDateKeyForDisplay(sortedDates[0])} – ${formatDateKeyForDisplay(
+                            sortedDates[sortedDates.length - 1]
+                          )}`
+                        : formatDateKeyForDisplay(sortedDates[0]);
+                    return (
+                      <div key={item.key} className="border border-brand-gray/60 rounded p-2">
+                        <div className="text-brand-black font-semibold">
+                          {item.taskName} — {resourceLabel}
+                        </div>
+                        <div className="text-brand-black/70">
+                          {item.action === "create" ? "Создание" : "Обновление"} • Группа: {item.groupName}
+                        </div>
+                        <div className="text-brand-black/60">
+                          {item.dateKeys.length} дн • {formatHoursValue(item.totalHours)} ч • {dateLabel}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="border border-brand-gray rounded-md overflow-hidden flex flex-col">
+                <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                  Не будут добавлены ({timeDoctorPreview.skipped.length})
+                </div>
+                <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
+                  {timeDoctorPreview.skipped.length === 0 && (
+                    <div className="text-brand-black/40">Ошибок нет</div>
+                  )}
+                  {timeDoctorPreview.skipped.map((item, index) => (
+                    <div key={`${item.taskName}-${item.resourceName}-${index}`} className="border border-brand-gray/60 rounded p-2">
+                      <div className="text-brand-black font-semibold">
+                        {item.taskName} — {item.resourceName}
+                      </div>
+                      <div className="text-brand-black/60">
+                        {item.date} • {item.hours}
+                      </div>
+                      <div className="text-red-600">{item.reason}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2 border-t border-brand-gray/60">
+              <button
+                onClick={cancelTimeDoctorImport}
+                className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+              >
+                Отменить
+              </button>
+              <button
+                onClick={confirmTimeDoctorImport}
+                className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+              >
+                Подтвердить
               </button>
             </div>
           </div>
@@ -6432,6 +7232,7 @@ export default function Home() {
                     <th className="px-2 py-1.5 text-left">Активен</th>
                     <th className="px-2 py-1.5 text-left">Имя</th>
                     <th className="px-2 py-1.5 text-left">Фамилия</th>
+                    <th className="px-2 py-1.5 text-left">TD ник</th>
                     <th className="px-2 py-1.5 text-left">Роль</th>
                     <th className="px-2 py-1.5 text-left">Недельная загрузка</th>
                     <th className="px-2 py-1.5 text-left">Ставка</th>
@@ -6511,6 +7312,15 @@ export default function Home() {
                               value={resource.lastName}
                               onChange={(e) => updateResource(resource.id, { lastName: e.target.value })}
                               className="w-28 text-xs border border-brand-gray rounded px-2 py-1"
+                            />
+                          </td>
+                          <td className="px-2 py-1">
+                            <input
+                              type="text"
+                              value={resource.nickname || ""}
+                              onChange={(e) => updateResource(resource.id, { nickname: e.target.value })}
+                              className="w-32 text-xs border border-brand-gray rounded px-2 py-1"
+                              placeholder="Time Doctor"
                             />
                           </td>
                           <td className="px-2 py-1">
@@ -7082,11 +7892,27 @@ export default function Home() {
       {activeTab === "budget" && (
         <div className="order-30 flex-1 overflow-auto bg-white">
           <div className="p-6 space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <h3 className="text-sm font-semibold text-brand-black">Budget</h3>
-              <span className="text-[10px] text-brand-black/60">
-                Факт считается по ручному вводу часов
-              </span>
+              <div className="flex items-center gap-3">
+                <input
+                  ref={timeDoctorFileInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={handleTimeDoctorFileChange}
+                />
+                <button
+                  type="button"
+                  onClick={() => timeDoctorFileInputRef.current?.click()}
+                  className="px-3 py-1.5 text-[10px] rounded-md border border-brand-yellow/60 text-brand-black hover:bg-brand-yellow/10"
+                >
+                  Импорт Time Doctor
+                </button>
+                <span className="text-[10px] text-brand-black/60">
+                  Факт считается по ручному вводу часов
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-5 gap-3">
@@ -7805,14 +8631,14 @@ export default function Home() {
                 onChange={(e) => setProjectName(e.target.value)}
                 onBlur={() => {
                   if (projectName.trim().length === 0) {
-                    setProjectName("Business Booster 6.0");
+                    setProjectName("Разработка нового ББ");
                   }
                   setEditingProjectName(false);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     if (projectName.trim().length === 0) {
-                      setProjectName("Business Booster 6.0");
+                      setProjectName("Разработка нового ББ");
                     }
                     setEditingProjectName(false);
                   }
