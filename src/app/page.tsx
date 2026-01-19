@@ -76,6 +76,46 @@ type TimeDoctorImportPreview = {
   newResources: TimeDoctorImportNewResource[];
 };
 
+type TableSortDirection = "asc" | "desc";
+
+type TableSortState = {
+  key: string;
+  direction: TableSortDirection;
+} | null;
+
+type TableFiltersState = Record<string, string>;
+
+type TableColumn<T> = {
+  key: string;
+  label: string;
+  align?: "left" | "center" | "right";
+  getSortValue?: (row: T) => string | number | Date | null;
+  getFilterValue?: (row: T) => string;
+  render: (row: T) => React.ReactNode;
+};
+
+type AnalyticsMetricRow = {
+  period: ReportingPeriod;
+  hours: number;
+  cost: number;
+  averageRate: number;
+  cycleWeekLabel: string;
+  hasPlan: boolean;
+};
+
+type BudgetDetailRow = {
+  assignment: TaskAssignment;
+  task: Task;
+  resource: Resource;
+  date: Date;
+  plannedHours: number;
+  actualHours: number;
+  plannedCost: number;
+  actualCost: number;
+  variance: number;
+  groupOrder: number;
+};
+
 // Константы для строгого выравнивания
 const ROW_HEIGHT = 92;
 const HEADER_HEIGHT = 48;
@@ -781,13 +821,40 @@ export default function Home() {
     type: "load" | "rate" | "payment";
   } | null>(null);
   const [showHeatmap, setShowHeatmap] = useState(false);
-  const [analyticsRoleId, setAnalyticsRoleId] = useState<string | null>(null);
-  const [analyticsResourceId, setAnalyticsResourceId] = useState<string | null>(null);
-  const [analyticsIntervalStart, setAnalyticsIntervalStart] = useState<Date | null>(null);
-  const [analyticsIntervalEnd, setAnalyticsIntervalEnd] = useState<Date | null>(null);
+  const [analyticsRoleIds, setAnalyticsRoleIds] = useState<string[]>([]);
+  const [analyticsResourceIds, setAnalyticsResourceIds] = useState<string[]>([]);
+  const [analyticsIntervalStart, setAnalyticsIntervalStart] = useState<Date | null>(
+    initialSnapshot.projectStartDate
+  );
+  const [analyticsIntervalEnd, setAnalyticsIntervalEnd] = useState<Date | null>(
+    initialSnapshot.projectStartDate
+  );
+  const [analyticsIntervalIsDefault, setAnalyticsIntervalIsDefault] = useState(true);
   const [analyticsDatePickerOpen, setAnalyticsDatePickerOpen] = useState<"start" | "end" | null>(null);
   const [analyticsDatePickerAnchor, setAnalyticsDatePickerAnchor] = useState<HTMLElement | null>(null);
   const analyticsDatePickerRef = useRef<HTMLDivElement>(null);
+  const [analyticsRolePopupOpen, setAnalyticsRolePopupOpen] = useState(false);
+  const [analyticsRoleDraftIds, setAnalyticsRoleDraftIds] = useState<string[]>([]);
+  const [analyticsResourcePopupOpen, setAnalyticsResourcePopupOpen] = useState(false);
+  const [analyticsResourceDraftIds, setAnalyticsResourceDraftIds] = useState<string[]>([]);
+  const [tableSorts, setTableSorts] = useState<Record<string, TableSortState>>({
+    analyticsCycles: null,
+    analyticsWeeks: null,
+    analyticsRoleCycles: null,
+    analyticsRoleWeeks: null,
+    analyticsResourceCycles: null,
+    analyticsResourceWeeks: null,
+    budgetAssignments: { key: "date", direction: "desc" },
+  });
+  const [tableFilters, setTableFilters] = useState<Record<string, TableFiltersState>>({
+    analyticsCycles: {},
+    analyticsWeeks: {},
+    analyticsRoleCycles: {},
+    analyticsRoleWeeks: {},
+    analyticsResourceCycles: {},
+    analyticsResourceWeeks: {},
+    budgetAssignments: {},
+  });
 
   const mainTabs = [
     { id: "gantt", label: "Gantt" },
@@ -974,23 +1041,39 @@ export default function Home() {
 
   useEffect(() => {
     if (roles.length === 0) {
-      setAnalyticsRoleId(null);
+      if (analyticsRoleIds.length > 0) {
+        setAnalyticsRoleIds([]);
+      }
       return;
     }
-    if (!analyticsRoleId || !roles.some(role => role.id === analyticsRoleId)) {
-      setAnalyticsRoleId(roles[0].id);
+    const validRoleIds = analyticsRoleIds.filter(id => roles.some(role => role.id === id));
+    if (validRoleIds.length === 0) {
+      setAnalyticsRoleIds([roles[0].id]);
+      return;
     }
-  }, [analyticsRoleId, roles]);
+    if (validRoleIds.length !== analyticsRoleIds.length) {
+      setAnalyticsRoleIds(validRoleIds);
+    }
+  }, [analyticsRoleIds, roles]);
 
   useEffect(() => {
     if (resources.length === 0) {
-      setAnalyticsResourceId(null);
+      if (analyticsResourceIds.length > 0) {
+        setAnalyticsResourceIds([]);
+      }
       return;
     }
-    if (!analyticsResourceId || !resources.some(resource => resource.id === analyticsResourceId)) {
-      setAnalyticsResourceId(resources[0].id);
+    const validResourceIds = analyticsResourceIds.filter(id =>
+      resources.some(resource => resource.id === id)
+    );
+    if (validResourceIds.length === 0) {
+      setAnalyticsResourceIds([resources[0].id]);
+      return;
     }
-  }, [analyticsResourceId, resources]);
+    if (validResourceIds.length !== analyticsResourceIds.length) {
+      setAnalyticsResourceIds(validResourceIds);
+    }
+  }, [analyticsResourceIds, resources]);
 
 
   const getRoleById = (roleId: string | null) => roles.find(role => role.id === roleId) || null;
@@ -1353,7 +1436,7 @@ export default function Home() {
     const newResourceByKey = new Map<string, TimeDoctorImportNewResource>();
     const rows = parseCsvText(csvText);
     const tasksNext = tasksData.map(cloneTask);
-    const assignmentsNext = assignments.map(assignment => ({
+    const assignmentsNext: TaskAssignment[] = assignments.map(assignment => ({
       ...assignment,
       actualDaily: assignment.actualDaily ? { ...assignment.actualDaily } : undefined,
     }));
@@ -1921,6 +2004,21 @@ export default function Home() {
   const resourceById = useMemo(
     () => new Map(resources.map(resource => [resource.id, resource])),
     [resources]
+  );
+
+  const getResourceNameById = (resourceId: string) => {
+    const resource = resourceById.get(resourceId);
+    return resource ? getResourceDisplayName(resource) : "—";
+  };
+
+  const analyticsRoleSelectionLabel = useMemo(
+    () => formatSelectionLabel(analyticsRoleIds, getRoleName),
+    [analyticsRoleIds, roles]
+  );
+
+  const analyticsResourceSelectionLabel = useMemo(
+    () => formatSelectionLabel(analyticsResourceIds, getResourceNameById),
+    [analyticsResourceIds, resourceById]
   );
 
   const resourceRatesByResource = useMemo(() => {
@@ -4324,14 +4422,58 @@ export default function Home() {
     } else {
       setAnalyticsIntervalEnd(newDate);
     }
+    setAnalyticsIntervalIsDefault(false);
     setCalendarDate(newDate);
     setAnalyticsDatePickerOpen(null);
     setAnalyticsDatePickerAnchor(null);
   };
 
+  const openAnalyticsRolePopup = () => {
+    setAnalyticsRoleDraftIds(analyticsRoleIds);
+    setAnalyticsRolePopupOpen(true);
+  };
+
+  const closeAnalyticsRolePopup = () => {
+    setAnalyticsRolePopupOpen(false);
+  };
+
+  const toggleAnalyticsRoleDraft = (roleId: string) => {
+    setAnalyticsRoleDraftIds(prev =>
+      prev.includes(roleId) ? prev.filter(id => id !== roleId) : [...prev, roleId]
+    );
+  };
+
+  const applyAnalyticsRoleSelection = () => {
+    if (analyticsRoleDraftIds.length === 0) return;
+    setAnalyticsRoleIds(analyticsRoleDraftIds);
+    setAnalyticsRolePopupOpen(false);
+  };
+
+  const openAnalyticsResourcePopup = () => {
+    setAnalyticsResourceDraftIds(analyticsResourceIds);
+    setAnalyticsResourcePopupOpen(true);
+  };
+
+  const closeAnalyticsResourcePopup = () => {
+    setAnalyticsResourcePopupOpen(false);
+  };
+
+  const toggleAnalyticsResourceDraft = (resourceId: string) => {
+    setAnalyticsResourceDraftIds(prev =>
+      prev.includes(resourceId) ? prev.filter(id => id !== resourceId) : [...prev, resourceId]
+    );
+  };
+
+  const applyAnalyticsResourceSelection = () => {
+    if (analyticsResourceDraftIds.length === 0) return;
+    setAnalyticsResourceIds(analyticsResourceDraftIds);
+    setAnalyticsResourcePopupOpen(false);
+  };
+
   const resetAnalyticsInterval = () => {
-    setAnalyticsIntervalStart(null);
-    setAnalyticsIntervalEnd(null);
+    setAnalyticsIntervalStart(new Date(projectStartDate));
+    setAnalyticsIntervalEnd(new Date(projectDeadline));
+    setAnalyticsIntervalIsDefault(true);
     setAnalyticsDatePickerOpen(null);
     setAnalyticsDatePickerAnchor(null);
   };
@@ -4389,6 +4531,12 @@ export default function Home() {
     
     return new Date(maxEndDate);
   }, [tasks]);
+
+  useEffect(() => {
+    if (!analyticsIntervalIsDefault) return;
+    setAnalyticsIntervalStart(new Date(projectStartDate));
+    setAnalyticsIntervalEnd(new Date(projectDeadline));
+  }, [analyticsIntervalIsDefault, projectDeadline, projectStartDate]);
 
   const deadlineDayIndex = useMemo(() => {
     const diff = normalizeDate(projectDeadline).getTime() - normalizeDate(projectStartDate).getTime();
@@ -4618,6 +4766,161 @@ export default function Home() {
     }).format(rounded);
   };
 
+  function formatSelectionLabel(selectedIds: string[], getLabel: (id: string) => string) {
+    if (selectedIds.length === 0) return "Не выбрано";
+    const labels = selectedIds
+      .map(id => getLabel(id))
+      .filter(label => label && label !== "—");
+    if (labels.length === 0) return "Не выбрано";
+    if (labels.length <= 2) return labels.join(", ");
+    return `Выбрано: ${labels.length}`;
+  }
+
+  const getTableAlignClass = (align?: "left" | "center" | "right") => {
+    if (align === "center") return "text-center";
+    if (align === "right") return "text-right";
+    return "text-left";
+  };
+
+  const getTableHeaderJustify = (align?: "left" | "center" | "right") => {
+    if (align === "center") return "justify-center";
+    if (align === "right") return "justify-end";
+    return "justify-start";
+  };
+
+  const normalizeTableFilterValue = (value: unknown) => String(value ?? "").trim().toLowerCase();
+
+  const compareTableValues = (left: unknown, right: unknown) => {
+    if (left instanceof Date && right instanceof Date) {
+      return left.getTime() - right.getTime();
+    }
+    if (typeof left === "number" && typeof right === "number") {
+      return left - right;
+    }
+    return String(left ?? "").localeCompare(String(right ?? ""), "ru", { sensitivity: "base" });
+  };
+
+  const applyTableSortAndFilter = <T,>(
+    rows: T[],
+    columns: TableColumn<T>[],
+    sortState: TableSortState,
+    filtersState: TableFiltersState | undefined
+  ) => {
+    const activeFilters = Object.entries(filtersState ?? {}).filter(([, value]) => value.trim().length > 0);
+    let nextRows = rows;
+
+    if (activeFilters.length > 0) {
+      nextRows = rows.filter(row =>
+        activeFilters.every(([key, value]) => {
+          const column = columns.find(item => item.key === key);
+          if (!column) return true;
+          const rawValue = column.getFilterValue
+            ? column.getFilterValue(row)
+            : column.getSortValue
+            ? column.getSortValue(row)
+            : "";
+          return normalizeTableFilterValue(rawValue).includes(normalizeTableFilterValue(value));
+        })
+      );
+    }
+
+    if (sortState) {
+      const column = columns.find(item => item.key === sortState.key);
+      if (column) {
+        const direction = sortState.direction === "asc" ? 1 : -1;
+        nextRows = [...nextRows].sort((left, right) => {
+          const leftValue = column.getSortValue
+            ? column.getSortValue(left)
+            : column.getFilterValue
+            ? column.getFilterValue(left)
+            : "";
+          const rightValue = column.getSortValue
+            ? column.getSortValue(right)
+            : column.getFilterValue
+            ? column.getFilterValue(right)
+            : "";
+          return compareTableValues(leftValue, rightValue) * direction;
+        });
+      }
+    }
+
+    return nextRows;
+  };
+
+  const toggleTableSort = (tableId: string, columnKey: string) => {
+    setTableSorts(prev => {
+      const current = prev[tableId];
+      if (!current || current.key !== columnKey) {
+        return { ...prev, [tableId]: { key: columnKey, direction: "asc" } };
+      }
+      if (current.direction === "asc") {
+        return { ...prev, [tableId]: { key: columnKey, direction: "desc" } };
+      }
+      return { ...prev, [tableId]: null };
+    });
+  };
+
+  const updateTableFilter = (tableId: string, columnKey: string, value: string) => {
+    setTableFilters(prev => ({
+      ...prev,
+      [tableId]: {
+        ...(prev[tableId] ?? {}),
+        [columnKey]: value,
+      },
+    }));
+  };
+
+  const renderTableHead = <T,>(tableId: string, columns: TableColumn<T>[]) => {
+    const filters = tableFilters[tableId] ?? {};
+    const sortState = tableSorts[tableId] ?? null;
+
+    return (
+      <thead className="text-[10px] text-brand-black/60 bg-white">
+        <tr className="border-b border-brand-gray">
+          {columns.map(column => {
+            const alignClass = getTableAlignClass(column.align);
+            const justifyClass = getTableHeaderJustify(column.align);
+            const isSorted = sortState?.key === column.key;
+            return (
+              <th key={column.key} className={`px-3 py-2 ${alignClass}`}>
+                <button
+                  type="button"
+                  onClick={() => toggleTableSort(tableId, column.key)}
+                  className={`w-full flex items-center gap-1 ${justifyClass} hover:text-brand-black`}
+                >
+                  <span>{column.label}</span>
+                  {isSorted && sortState?.direction === "asc" && (
+                    <ChevronUp className="w-3 h-3 text-brand-black/60" />
+                  )}
+                  {isSorted && sortState?.direction === "desc" && (
+                    <ChevronDown className="w-3 h-3 text-brand-black/60" />
+                  )}
+                </button>
+              </th>
+            );
+          })}
+        </tr>
+        <tr className="border-b border-brand-gray/60 bg-surface-muted/60">
+          {columns.map(column => {
+            const alignClass = getTableAlignClass(column.align);
+            const value = filters[column.key] ?? "";
+            return (
+              <th key={`${tableId}-${column.key}-filter`} className={`px-3 py-1 ${alignClass}`}>
+                <input
+                  type="text"
+                  value={value}
+                  onChange={(event) => updateTableFilter(tableId, column.key, event.target.value)}
+                  placeholder="Фильтр"
+                  className={`w-full rounded border border-brand-gray/60 bg-white px-2 py-1 text-[9px] ${alignClass}`}
+                />
+              </th>
+            );
+          })}
+        </tr>
+      </thead>
+    );
+  };
+
   const getResourceMaxUnitsForDate = (resourceId: string, date: Date) => {
     const entries = resourceLoadsByResource.get(resourceId) || [];
     const targetTime = normalizeDate(date).getTime();
@@ -4721,6 +5024,36 @@ export default function Home() {
     return map;
   }, [resourceActualDailyMap, resources, resourceById, resourceRatesByResource]);
 
+  const resourcePlannedEntries = useMemo(() => {
+    const map = new Map<string, Array<{ date: Date; hours: number; cost: number }>>();
+    resources.forEach(resource => map.set(resource.id, []));
+    resources.forEach(resource => {
+      const planned = resourceLoadMap.get(resource.id) || {};
+      const entries = map.get(resource.id) ?? [];
+      Object.entries(planned).forEach(([dateKey, hours]) => {
+        if (!hours || hours <= 0) return;
+        const date = parseDateKey(dateKey);
+        const rate = getResourceRateForDate(resource.id, date);
+        entries.push({ date, hours, cost: hours * rate });
+      });
+      map.set(resource.id, entries);
+    });
+    return map;
+  }, [resourceLoadMap, resources, getResourceRateForDate]);
+
+  const lastActualDate = useMemo(() => {
+    let lastTime: number | null = null;
+    resourceActualEntries.forEach(entries => {
+      entries.forEach(entry => {
+        const entryTime = normalizeDate(entry.date).getTime();
+        if (lastTime === null || entryTime > lastTime) {
+          lastTime = entryTime;
+        }
+      });
+    });
+    return lastTime !== null ? new Date(lastTime) : null;
+  }, [resourceActualEntries]);
+
   const isPeriodInAnalyticsRange = (period: ReportingPeriod) => {
     const start = analyticsIntervalStart ? normalizeDate(analyticsIntervalStart) : null;
     const end = analyticsIntervalEnd ? normalizeDate(analyticsIntervalEnd) : null;
@@ -4733,20 +5066,40 @@ export default function Home() {
 
   const buildPeriodMetrics = (periods: ReportingPeriod[], resourceIds: string[]) =>
     periods.filter(isPeriodInAnalyticsRange).map(period => {
-      let hours = 0;
-      let cost = 0;
+      let actualHours = 0;
+      let actualCost = 0;
+      let planHours = 0;
+      let planCost = 0;
+      const planBoundary = lastActualDate ? normalizeDate(lastActualDate).getTime() : null;
+
       resourceIds.forEach(resourceId => {
-        const entries = resourceActualEntries.get(resourceId) || [];
-        entries.forEach(entry => {
+        const actualEntries = resourceActualEntries.get(resourceId) || [];
+        actualEntries.forEach(entry => {
           if (isDateInRange(entry.date, period.startDate, period.endDate)) {
-            hours += entry.hours;
-            cost += entry.cost;
+            actualHours += entry.hours;
+            actualCost += entry.cost;
           }
         });
+
+        const plannedEntries = resourcePlannedEntries.get(resourceId) || [];
+        plannedEntries.forEach(entry => {
+          if (!isDateInRange(entry.date, period.startDate, period.endDate)) return;
+          const entryTime = normalizeDate(entry.date).getTime();
+          if (planBoundary !== null && entryTime <= planBoundary) return;
+          planHours += entry.hours;
+          planCost += entry.cost;
+        });
       });
+
+      const hours = actualHours + planHours;
+      const cost = actualCost + planCost;
       const cycleOrder =
         period.kind === "week" ? cycleOrderById.get(period.parentId ?? "") ?? null : null;
       const weekIndex = period.kind === "week" ? ((period.order - 1) % 4) + 1 : null;
+      const hasPlan =
+        planBoundary === null
+          ? true
+          : normalizeDate(new Date(period.endDate)).getTime() > planBoundary;
       return {
         period,
         hours,
@@ -4754,42 +5107,186 @@ export default function Home() {
         averageRate: hours > 0 ? cost / hours : 0,
         cycleWeekLabel:
           cycleOrder && weekIndex ? `${weekIndex}/${String(cycleOrder).padStart(2, "0")}` : "",
+        hasPlan,
       };
     });
 
   const analyticsWeekTotals = useMemo(
     () => buildPeriodMetrics(reportingWeekPeriods, resources.map(resource => resource.id)),
-    [reportingWeekPeriods, resources, resourceActualEntries]
+    [reportingWeekPeriods, resources, resourceActualEntries, resourcePlannedEntries, lastActualDate]
   );
 
   const analyticsCycleTotals = useMemo(
     () => buildPeriodMetrics(reportingCyclePeriods, resources.map(resource => resource.id)),
-    [reportingCyclePeriods, resources, resourceActualEntries]
+    [reportingCyclePeriods, resources, resourceActualEntries, resourcePlannedEntries, lastActualDate]
   );
 
   const analyticsRoleResources = useMemo(
-    () => resources.filter(resource => resource.roleId === analyticsRoleId),
-    [analyticsRoleId, resources]
+    () => resources.filter(resource => resource.roleId && analyticsRoleIds.includes(resource.roleId)),
+    [analyticsRoleIds, resources]
   );
 
   const analyticsRoleWeekTotals = useMemo(
     () => buildPeriodMetrics(reportingWeekPeriods, analyticsRoleResources.map(resource => resource.id)),
-    [analyticsRoleResources, reportingWeekPeriods, resourceActualEntries]
+    [
+      analyticsRoleResources,
+      reportingWeekPeriods,
+      resourceActualEntries,
+      resourcePlannedEntries,
+      lastActualDate,
+    ]
   );
 
   const analyticsRoleCycleTotals = useMemo(
     () => buildPeriodMetrics(reportingCyclePeriods, analyticsRoleResources.map(resource => resource.id)),
-    [analyticsRoleResources, reportingCyclePeriods, resourceActualEntries]
+    [
+      analyticsRoleResources,
+      reportingCyclePeriods,
+      resourceActualEntries,
+      resourcePlannedEntries,
+      lastActualDate,
+    ]
   );
 
   const analyticsResourceWeekTotals = useMemo(
-    () => buildPeriodMetrics(reportingWeekPeriods, analyticsResourceId ? [analyticsResourceId] : []),
-    [analyticsResourceId, reportingWeekPeriods, resourceActualEntries]
+    () => buildPeriodMetrics(reportingWeekPeriods, analyticsResourceIds),
+    [analyticsResourceIds, reportingWeekPeriods, resourceActualEntries, resourcePlannedEntries, lastActualDate]
   );
 
   const analyticsResourceCycleTotals = useMemo(
-    () => buildPeriodMetrics(reportingCyclePeriods, analyticsResourceId ? [analyticsResourceId] : []),
-    [analyticsResourceId, reportingCyclePeriods, resourceActualEntries]
+    () => buildPeriodMetrics(reportingCyclePeriods, analyticsResourceIds),
+    [analyticsResourceIds, reportingCyclePeriods, resourceActualEntries, resourcePlannedEntries, lastActualDate]
+  );
+
+  const analyticsCycleColumns: TableColumn<AnalyticsMetricRow>[] = [
+    {
+      key: "cycle",
+      label: "Цикл",
+      align: "left",
+      getSortValue: row => row.period.label,
+      getFilterValue: row => row.period.label,
+      render: row => <span className="text-brand-black">{row.period.label}</span>,
+    },
+    {
+      key: "endDate",
+      label: "Дата конца",
+      align: "left",
+      getSortValue: row => new Date(row.period.endDate),
+      getFilterValue: row => formatShortDateWithYear(new Date(row.period.endDate)),
+      render: row => formatShortDateWithYear(new Date(row.period.endDate)),
+    },
+    {
+      key: "hours",
+      label: "Часы",
+      align: "right",
+      getSortValue: row => row.hours,
+      getFilterValue: row => formatHoursValue(row.hours),
+      render: row => formatHoursValue(row.hours),
+    },
+    {
+      key: "cost",
+      label: "Сумма",
+      align: "right",
+      getSortValue: row => row.cost,
+      getFilterValue: row => formatMoney(row.cost),
+      render: row => formatMoney(row.cost),
+    },
+    {
+      key: "averageRate",
+      label: "Ср. ставка",
+      align: "right",
+      getSortValue: row => row.averageRate,
+      getFilterValue: row => formatRate(row.averageRate),
+      render: row => formatRate(row.averageRate),
+    },
+  ];
+
+  const analyticsWeekColumns: TableColumn<AnalyticsMetricRow>[] = [
+    {
+      key: "cycleWeekLabel",
+      label: "Н/ЦЦ",
+      align: "left",
+      getSortValue: row => row.cycleWeekLabel || "",
+      getFilterValue: row => row.cycleWeekLabel || "—",
+      render: row => row.cycleWeekLabel || "—",
+    },
+    {
+      key: "week",
+      label: "Неделя",
+      align: "left",
+      getSortValue: row => row.period.label,
+      getFilterValue: row => row.period.label,
+      render: row => <span className="text-brand-black">{row.period.label}</span>,
+    },
+    {
+      key: "endDate",
+      label: "Дата конца",
+      align: "left",
+      getSortValue: row => new Date(row.period.endDate),
+      getFilterValue: row => formatShortDateWithYear(new Date(row.period.endDate)),
+      render: row => formatShortDateWithYear(new Date(row.period.endDate)),
+    },
+    {
+      key: "hours",
+      label: "Часы",
+      align: "right",
+      getSortValue: row => row.hours,
+      getFilterValue: row => formatHoursValue(row.hours),
+      render: row => formatHoursValue(row.hours),
+    },
+    {
+      key: "cost",
+      label: "Сумма",
+      align: "right",
+      getSortValue: row => row.cost,
+      getFilterValue: row => formatMoney(row.cost),
+      render: row => formatMoney(row.cost),
+    },
+    {
+      key: "averageRate",
+      label: "Ср. ставка",
+      align: "right",
+      getSortValue: row => row.averageRate,
+      getFilterValue: row => formatRate(row.averageRate),
+      render: row => formatRate(row.averageRate),
+    },
+  ];
+
+  const analyticsCycleRows = applyTableSortAndFilter(
+    analyticsCycleTotals,
+    analyticsCycleColumns,
+    tableSorts.analyticsCycles,
+    tableFilters.analyticsCycles
+  );
+  const analyticsWeekRows = applyTableSortAndFilter(
+    analyticsWeekTotals,
+    analyticsWeekColumns,
+    tableSorts.analyticsWeeks,
+    tableFilters.analyticsWeeks
+  );
+  const analyticsRoleCycleRows = applyTableSortAndFilter(
+    analyticsRoleCycleTotals,
+    analyticsCycleColumns,
+    tableSorts.analyticsRoleCycles,
+    tableFilters.analyticsRoleCycles
+  );
+  const analyticsRoleWeekRows = applyTableSortAndFilter(
+    analyticsRoleWeekTotals,
+    analyticsWeekColumns,
+    tableSorts.analyticsRoleWeeks,
+    tableFilters.analyticsRoleWeeks
+  );
+  const analyticsResourceCycleRows = applyTableSortAndFilter(
+    analyticsResourceCycleTotals,
+    analyticsCycleColumns,
+    tableSorts.analyticsResourceCycles,
+    tableFilters.analyticsResourceCycles
+  );
+  const analyticsResourceWeekRows = applyTableSortAndFilter(
+    analyticsResourceWeekTotals,
+    analyticsWeekColumns,
+    tableSorts.analyticsResourceWeeks,
+    tableFilters.analyticsResourceWeeks
   );
 
   const teamIntervalRange = useMemo(() => {
@@ -4971,6 +5468,7 @@ export default function Home() {
         const taskAssignments = assignmentsByTask.get(task.id) || [];
         const totalUnits = taskAssignments.reduce((sum, item) => sum + item.units, 0);
         const taskWorkHours = getTaskWorkHours(task);
+        const taskStartDate = task.earlyStart ?? task.startDate;
         const plannedHours = totalUnits > 0 ? (taskWorkHours * assignment.units) / totalUnits : 0;
         const hourlyRate = resource.hourlyRate || 0;
         const actualHours = assignment.actualHours || 0;
@@ -4980,6 +5478,7 @@ export default function Home() {
           assignment,
           task,
           resource,
+          date: new Date(taskStartDate),
           plannedHours,
           actualHours,
           plannedCost,
@@ -5044,6 +5543,141 @@ export default function Home() {
       groupRows,
     };
   }, [budgetRows, groups]);
+
+  const budgetDetailColumns: TableColumn<BudgetDetailRow>[] = [
+    {
+      key: "date",
+      label: "Дата",
+      align: "left",
+      getSortValue: row => row.date,
+      getFilterValue: row => formatShortDateWithYear(row.date),
+      render: row => formatShortDateWithYear(row.date),
+    },
+    {
+      key: "task",
+      label: "Задача",
+      align: "left",
+      getSortValue: row => row.task.name,
+      getFilterValue: row => row.task.name,
+      render: row => row.task.name,
+    },
+    {
+      key: "resource",
+      label: "Сотрудник",
+      align: "left",
+      getSortValue: row => getResourceDisplayName(row.resource),
+      getFilterValue: row => getResourceDisplayName(row.resource),
+      render: row => getResourceDisplayName(row.resource),
+    },
+    {
+      key: "units",
+      label: "%",
+      align: "center",
+      getSortValue: row => row.assignment.units,
+      getFilterValue: row => `${row.assignment.units}%`,
+      render: row => `${row.assignment.units}%`,
+    },
+    {
+      key: "plannedHours",
+      label: "План, ч",
+      align: "right",
+      getSortValue: row => row.plannedHours,
+      getFilterValue: row => formatHoursValue(row.plannedHours),
+      render: row => formatHoursValue(row.plannedHours),
+    },
+    {
+      key: "actualHours",
+      label: "Факт, ч",
+      align: "right",
+      getSortValue: row => row.actualHours,
+      getFilterValue: row => formatHoursValue(row.actualHours),
+      render: row => (
+        <input
+          type="number"
+          min="0"
+          step="0.5"
+          value={row.actualHours}
+          onChange={(event) =>
+            updateAssignmentActualHours(
+              row.assignment.taskId,
+              row.assignment.resourceId,
+              parseFloat(event.target.value) || 0
+            )
+          }
+          className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
+        />
+      ),
+    },
+    {
+      key: "plannedCost",
+      label: "План, $",
+      align: "right",
+      getSortValue: row => row.plannedCost,
+      getFilterValue: row => formatMoney(row.plannedCost),
+      render: row => formatMoney(row.plannedCost),
+    },
+    {
+      key: "actualCost",
+      label: "Факт, $",
+      align: "right",
+      getSortValue: row => row.actualCost,
+      getFilterValue: row => formatMoney(row.actualCost),
+      render: row => formatMoney(row.actualCost),
+    },
+    {
+      key: "variance",
+      label: "Δ",
+      align: "right",
+      getSortValue: row => row.variance,
+      getFilterValue: row => formatMoney(row.variance),
+      render: row => (
+        <span
+          className={
+            row.variance > 0
+              ? "text-red-600"
+              : row.variance < 0
+              ? "text-green-600"
+              : "text-brand-black/70"
+          }
+        >
+          {formatMoney(row.variance)}
+        </span>
+      ),
+    },
+  ];
+
+  const budgetDetailRows = applyTableSortAndFilter(
+    budgetRows,
+    budgetDetailColumns,
+    tableSorts.budgetAssignments,
+    tableFilters.budgetAssignments
+  );
+
+  const budgetDetailGroups = useMemo(() => {
+    if (budgetDetailRows.length === 0) return [];
+    const sortState = tableSorts.budgetAssignments;
+    if (!sortState || sortState.key !== "date") {
+      return [{ key: "all", label: null, rows: budgetDetailRows }];
+    }
+
+    const groups: Array<{ key: string; label: string; rows: BudgetDetailRow[] }> = [];
+    let currentKey = "";
+
+    budgetDetailRows.forEach(row => {
+      const nextKey = formatDateKey(row.date);
+      if (nextKey !== currentKey) {
+        groups.push({
+          key: nextKey,
+          label: formatShortDateWithYear(row.date),
+          rows: [],
+        });
+        currentKey = nextKey;
+      }
+      groups[groups.length - 1].rows.push(row);
+    });
+
+    return groups;
+  }, [budgetDetailRows, tableSorts.budgetAssignments]);
 
   // Компонент линии вставки задачи
   const InsertTaskLine = ({ 
@@ -7995,71 +8629,46 @@ export default function Home() {
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="text-[10px] text-brand-black/60 bg-white">
-                    <tr className="border-b border-brand-gray">
-                      <th className="px-3 py-2 text-left">Задача</th>
-                      <th className="px-3 py-2 text-left">Сотрудник</th>
-                      <th className="px-3 py-2 text-center">%</th>
-                      <th className="px-3 py-2 text-right">План, ч</th>
-                      <th className="px-3 py-2 text-right">Факт, ч</th>
-                      <th className="px-3 py-2 text-right">План, $</th>
-                      <th className="px-3 py-2 text-right">Факт, $</th>
-                      <th className="px-3 py-2 text-right">Δ</th>
-                    </tr>
-                  </thead>
+                  {renderTableHead("budgetAssignments", budgetDetailColumns)}
                   <tbody>
-                    {budgetRows.map(row => (
-                      <tr key={`${row.task.id}-${row.resource.id}`} className="border-b border-brand-gray/60">
-                        <td className="px-3 py-2 text-brand-black">
-                          {row.task.name}
-                        </td>
-                        <td className="px-3 py-2 text-brand-black/70">
-                          {getResourceDisplayName(row.resource)}
-                        </td>
-                        <td className="px-3 py-2 text-center text-brand-black/70">
-                          {row.assignment.units}%
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatHoursValue(row.plannedHours)}
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.5"
-                            value={row.actualHours}
-                            onChange={(e) =>
-                              updateAssignmentActualHours(
-                                row.assignment.taskId,
-                                row.assignment.resourceId,
-                                parseFloat(e.target.value) || 0
-                              )
-                            }
-                            className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
-                          />
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatMoney(row.plannedCost)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatMoney(row.actualCost)}
-                        </td>
-                        <td
-                          className={`px-3 py-2 text-right ${
-                            row.variance > 0
-                              ? "text-red-600"
-                              : row.variance < 0
-                              ? "text-green-600"
-                              : "text-brand-black/70"
-                          }`}
-                        >
-                          {formatMoney(row.variance)}
-                        </td>
-                      </tr>
+                    {budgetDetailGroups.map(group => (
+                      <React.Fragment key={group.key}>
+                        {group.label && (
+                          <tr className="bg-surface-muted/60">
+                            <td
+                              colSpan={budgetDetailColumns.length}
+                              className="px-3 py-2 text-[10px] font-semibold text-brand-black/70"
+                            >
+                              {group.label}
+                            </td>
+                          </tr>
+                        )}
+                        {group.rows.map(row => (
+                          <tr
+                            key={`${row.task.id}-${row.resource.id}`}
+                            className="border-b border-brand-gray/60"
+                          >
+                            {budgetDetailColumns.map(column => {
+                              const baseText =
+                                column.key === "task" || column.key === "date"
+                                  ? "text-brand-black"
+                                  : "text-brand-black/70";
+                              return (
+                                <td
+                                  key={`${row.task.id}-${row.resource.id}-${column.key}`}
+                                  className={`px-3 py-2 ${baseText} ${getTableAlignClass(column.align)}`}
+                                >
+                                  {column.render(row)}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </React.Fragment>
                     ))}
-                    {budgetRows.length === 0 && (
+                    {budgetDetailGroups.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="px-3 py-4 text-center text-brand-black/40">
+                        <td colSpan={budgetDetailColumns.length} className="px-3 py-4 text-center text-brand-black/40">
                           Нет назначений для расчета бюджета
                         </td>
                       </tr>
@@ -8078,7 +8687,7 @@ export default function Home() {
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-brand-black">Analytics</h3>
               <span className="text-[10px] text-brand-black/60">
-                Данные строятся по фактическим часам и ставкам на дату
+                Факт до последней даты ввода, далее план по загрузке и ставкам
               </span>
             </div>
 
@@ -8171,6 +8780,137 @@ export default function Home() {
               document.body
             )}
 
+            {analyticsRolePopupOpen && (
+              <div
+                className="fixed inset-0 z-[1500] flex items-center justify-center bg-black/40"
+                onClick={closeAnalyticsRolePopup}
+              >
+                <div
+                  className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
+                  onClick={(event) => event.stopPropagation()}
+                  onMouseDown={stopMouseDown}
+                >
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="text-sm font-semibold text-brand-black">Выбор ролей</span>
+                    <button
+                      type="button"
+                      onClick={closeAnalyticsRolePopup}
+                      className="text-xs text-brand-black/60 hover:text-brand-black"
+                    >
+                      Закрыть
+                    </button>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto rounded border border-brand-gray/60 px-3 py-2">
+                    {roles.map(role => (
+                      <label key={role.id} className="flex items-center gap-2 py-1 text-xs text-brand-black">
+                        <input
+                          type="checkbox"
+                          checked={analyticsRoleDraftIds.includes(role.id)}
+                          onChange={() => toggleAnalyticsRoleDraft(role.id)}
+                          className="h-4 w-4 accent-brand-yellow"
+                        />
+                        <span>{role.name}</span>
+                      </label>
+                    ))}
+                    {roles.length === 0 && (
+                      <div className="py-2 text-[10px] text-brand-black/40">
+                        Нет ролей для выбора
+                      </div>
+                    )}
+                  </div>
+                  <div className="mt-4 flex items-center justify-between">
+                    <span className="text-[10px] text-brand-black/60">
+                      Выбрано: {analyticsRoleDraftIds.length}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={closeAnalyticsRolePopup}
+                        className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+                      >
+                        Отмена
+                      </button>
+                      <button
+                        type="button"
+                        onClick={applyAnalyticsRoleSelection}
+                        disabled={analyticsRoleDraftIds.length === 0}
+                        className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50"
+                      >
+                        Сохранить
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {analyticsResourcePopupOpen && (
+              <div
+                className="fixed inset-0 z-[1500] flex items-center justify-center bg-black/40"
+                onClick={closeAnalyticsResourcePopup}
+              >
+                <div
+                  className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
+                  onClick={(event) => event.stopPropagation()}
+                  onMouseDown={stopMouseDown}
+                >
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="text-sm font-semibold text-brand-black">Выбор сотрудников</span>
+                    <button
+                      type="button"
+                      onClick={closeAnalyticsResourcePopup}
+                      className="text-xs text-brand-black/60 hover:text-brand-black"
+                    >
+                      Закрыть
+                    </button>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto rounded border border-brand-gray/60 px-3 py-2">
+                    {resources.map(resource => (
+                      <label
+                        key={resource.id}
+                        className="flex items-center gap-2 py-1 text-xs text-brand-black"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={analyticsResourceDraftIds.includes(resource.id)}
+                          onChange={() => toggleAnalyticsResourceDraft(resource.id)}
+                          className="h-4 w-4 accent-brand-yellow"
+                        />
+                        <span>{getResourceDisplayName(resource)}</span>
+                      </label>
+                    ))}
+                    {resources.length === 0 && (
+                      <div className="py-2 text-[10px] text-brand-black/40">
+                        Нет сотрудников для выбора
+                      </div>
+                    )}
+                  </div>
+                  <div className="mt-4 flex items-center justify-between">
+                    <span className="text-[10px] text-brand-black/60">
+                      Выбрано: {analyticsResourceDraftIds.length}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={closeAnalyticsResourcePopup}
+                        className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+                      >
+                        Отмена
+                      </button>
+                      <button
+                        type="button"
+                        onClick={applyAnalyticsResourceSelection}
+                        disabled={analyticsResourceDraftIds.length === 0}
+                        className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50"
+                      >
+                        Сохранить
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="border border-brand-gray rounded-md overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Свод по отчетным циклам</span>
@@ -8178,36 +8918,26 @@ export default function Home() {
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="text-[10px] text-brand-black/60 bg-white">
-                    <tr className="border-b border-brand-gray">
-                      <th className="px-3 py-2 text-left">Цикл</th>
-                      <th className="px-3 py-2 text-left">Дата конца</th>
-                      <th className="px-3 py-2 text-right">Часы</th>
-                      <th className="px-3 py-2 text-right">Сумма</th>
-                      <th className="px-3 py-2 text-right">Ср. ставка</th>
-                    </tr>
-                  </thead>
+                  {renderTableHead("analyticsCycles", analyticsCycleColumns)}
                   <tbody>
-                    {analyticsCycleTotals.map(item => (
-                      <tr key={item.period.id} className="border-b border-brand-gray/60">
-                        <td className="px-3 py-2 text-brand-black">{item.period.label}</td>
-                        <td className="px-3 py-2 text-brand-black/70">
-                          {formatShortDateWithYear(new Date(item.period.endDate))}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatHoursValue(item.hours)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatMoney(item.cost)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatRate(item.averageRate)}
-                        </td>
+                    {analyticsCycleRows.map(item => (
+                      <tr
+                        key={item.period.id}
+                        className={`border-b border-brand-gray/60 ${item.hasPlan ? "bg-brand-yellow/10" : ""}`}
+                      >
+                        {analyticsCycleColumns.map(column => (
+                          <td
+                            key={`${item.period.id}-${column.key}`}
+                            className={`px-3 py-2 text-brand-black/70 ${getTableAlignClass(column.align)}`}
+                          >
+                            {column.render(item)}
+                          </td>
+                        ))}
                       </tr>
                     ))}
-                    {analyticsCycleTotals.length === 0 && (
+                    {analyticsCycleRows.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
+                        <td colSpan={analyticsCycleColumns.length} className="px-3 py-4 text-center text-brand-black/40">
                           Нет данных для отчетных циклов
                         </td>
                       </tr>
@@ -8224,40 +8954,26 @@ export default function Home() {
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="text-[10px] text-brand-black/60 bg-white">
-                    <tr className="border-b border-brand-gray">
-                      <th className="px-3 py-2 text-left">Н/ЦЦ</th>
-                      <th className="px-3 py-2 text-left">Неделя</th>
-                      <th className="px-3 py-2 text-left">Дата конца</th>
-                      <th className="px-3 py-2 text-right">Часы</th>
-                      <th className="px-3 py-2 text-right">Сумма</th>
-                      <th className="px-3 py-2 text-right">Ср. ставка</th>
-                    </tr>
-                  </thead>
+                  {renderTableHead("analyticsWeeks", analyticsWeekColumns)}
                   <tbody>
-                    {analyticsWeekTotals.map(item => (
-                      <tr key={item.period.id} className="border-b border-brand-gray/60">
-                        <td className="px-3 py-2 text-brand-black/70">
-                          {item.cycleWeekLabel || "—"}
-                        </td>
-                        <td className="px-3 py-2 text-brand-black">{item.period.label}</td>
-                        <td className="px-3 py-2 text-brand-black/70">
-                          {formatShortDateWithYear(new Date(item.period.endDate))}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatHoursValue(item.hours)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatMoney(item.cost)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-brand-black/70">
-                          {formatRate(item.averageRate)}
-                        </td>
+                    {analyticsWeekRows.map(item => (
+                      <tr
+                        key={item.period.id}
+                        className={`border-b border-brand-gray/60 ${item.hasPlan ? "bg-brand-yellow/10" : ""}`}
+                      >
+                        {analyticsWeekColumns.map(column => (
+                          <td
+                            key={`${item.period.id}-${column.key}`}
+                            className={`px-3 py-2 text-brand-black/70 ${getTableAlignClass(column.align)}`}
+                          >
+                            {column.render(item)}
+                          </td>
+                        ))}
                       </tr>
                     ))}
-                    {analyticsWeekTotals.length === 0 && (
+                    {analyticsWeekRows.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="px-3 py-4 text-center text-brand-black/40">
+                        <td colSpan={analyticsWeekColumns.length} className="px-3 py-4 text-center text-brand-black/40">
                           Нет данных для отчетных недель
                         </td>
                       </tr>
@@ -8271,17 +8987,16 @@ export default function Home() {
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Разрез по ролям</span>
                 {renderAnalyticsIntervalControls()}
-                <select
-                  value={analyticsRoleId ?? ""}
-                  onChange={(e) => setAnalyticsRoleId(e.target.value || null)}
-                  className="text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                <button
+                  type="button"
+                  onClick={openAnalyticsRolePopup}
+                  className="flex items-center gap-2 text-xs border border-brand-gray rounded px-2 py-1 bg-white hover:bg-surface-muted"
                 >
-                  {roles.map(role => (
-                    <option key={role.id} value={role.id}>
-                      {role.name}
-                    </option>
-                  ))}
-                </select>
+                  <span>Выбрать роли</span>
+                  <span className="text-[9px] text-brand-black/50">
+                    {analyticsRoleSelectionLabel}
+                  </span>
+                </button>
               </div>
               <div className="grid grid-cols-2 gap-4 p-4">
                 <div className="border border-brand-gray rounded-md overflow-hidden">
@@ -8289,32 +9004,26 @@ export default function Home() {
                     Циклы
                   </div>
                   <table className="w-full text-xs">
-                    <thead className="text-[10px] text-brand-black/60 bg-white">
-                      <tr className="border-b border-brand-gray">
-                        <th className="px-2 py-1 text-left">Цикл</th>
-                        <th className="px-2 py-1 text-right">Часы</th>
-                        <th className="px-2 py-1 text-right">Сумма</th>
-                        <th className="px-2 py-1 text-right">Ср. ставка</th>
-                      </tr>
-                    </thead>
+                    {renderTableHead("analyticsRoleCycles", analyticsCycleColumns)}
                     <tbody>
-                      {analyticsRoleCycleTotals.map(item => (
-                        <tr key={item.period.id} className="border-b border-brand-gray/60">
-                          <td className="px-2 py-1 text-brand-black">{item.period.label}</td>
-                          <td className="px-2 py-1 text-right text-brand-black/70">
-                            {formatHoursValue(item.hours)}
-                          </td>
-                          <td className="px-2 py-1 text-right text-brand-black/70">
-                            {formatMoney(item.cost)}
-                          </td>
-                          <td className="px-2 py-1 text-right text-brand-black/70">
-                            {formatRate(item.averageRate)}
-                          </td>
+                      {analyticsRoleCycleRows.map(item => (
+                        <tr
+                          key={item.period.id}
+                          className={`border-b border-brand-gray/60 ${item.hasPlan ? "bg-brand-yellow/10" : ""}`}
+                        >
+                          {analyticsCycleColumns.map(column => (
+                            <td
+                              key={`${item.period.id}-${column.key}`}
+                              className={`px-3 py-2 text-brand-black/70 ${getTableAlignClass(column.align)}`}
+                            >
+                              {column.render(item)}
+                            </td>
+                          ))}
                         </tr>
                       ))}
-                      {analyticsRoleCycleTotals.length === 0 && (
+                      {analyticsRoleCycleRows.length === 0 && (
                         <tr>
-                          <td colSpan={4} className="px-2 py-3 text-center text-brand-black/40">
+                          <td colSpan={analyticsCycleColumns.length} className="px-3 py-3 text-center text-brand-black/40">
                             Нет данных по роли
                           </td>
                         </tr>
@@ -8327,36 +9036,26 @@ export default function Home() {
                     Недели
                   </div>
                   <table className="w-full text-xs">
-                    <thead className="text-[10px] text-brand-black/60 bg-white">
-                      <tr className="border-b border-brand-gray">
-                        <th className="px-2 py-1 text-left">Н/ЦЦ</th>
-                        <th className="px-2 py-1 text-left">Неделя</th>
-                        <th className="px-2 py-1 text-right">Часы</th>
-                        <th className="px-2 py-1 text-right">Сумма</th>
-                        <th className="px-2 py-1 text-right">Ср. ставка</th>
-                      </tr>
-                    </thead>
+                    {renderTableHead("analyticsRoleWeeks", analyticsWeekColumns)}
                     <tbody>
-                      {analyticsRoleWeekTotals.map(item => (
-                        <tr key={item.period.id} className="border-b border-brand-gray/60">
-                          <td className="px-2 py-1 text-brand-black/70">
-                            {item.cycleWeekLabel || "—"}
-                          </td>
-                          <td className="px-2 py-1 text-brand-black">{item.period.label}</td>
-                          <td className="px-2 py-1 text-right text-brand-black/70">
-                            {formatHoursValue(item.hours)}
-                          </td>
-                          <td className="px-2 py-1 text-right text-brand-black/70">
-                            {formatMoney(item.cost)}
-                          </td>
-                          <td className="px-2 py-1 text-right text-brand-black/70">
-                            {formatRate(item.averageRate)}
-                          </td>
+                      {analyticsRoleWeekRows.map(item => (
+                        <tr
+                          key={item.period.id}
+                          className={`border-b border-brand-gray/60 ${item.hasPlan ? "bg-brand-yellow/10" : ""}`}
+                        >
+                          {analyticsWeekColumns.map(column => (
+                            <td
+                              key={`${item.period.id}-${column.key}`}
+                              className={`px-3 py-2 text-brand-black/70 ${getTableAlignClass(column.align)}`}
+                            >
+                              {column.render(item)}
+                            </td>
+                          ))}
                         </tr>
                       ))}
-                      {analyticsRoleWeekTotals.length === 0 && (
+                      {analyticsRoleWeekRows.length === 0 && (
                         <tr>
-                          <td colSpan={5} className="px-2 py-3 text-center text-brand-black/40">
+                          <td colSpan={analyticsWeekColumns.length} className="px-3 py-3 text-center text-brand-black/40">
                             Нет данных по роли
                           </td>
                         </tr>
@@ -8371,17 +9070,16 @@ export default function Home() {
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Разрез по сотрудникам</span>
                 {renderAnalyticsIntervalControls()}
-                <select
-                  value={analyticsResourceId ?? ""}
-                  onChange={(e) => setAnalyticsResourceId(e.target.value || null)}
-                  className="text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                <button
+                  type="button"
+                  onClick={openAnalyticsResourcePopup}
+                  className="flex items-center gap-2 text-xs border border-brand-gray rounded px-2 py-1 bg-white hover:bg-surface-muted"
                 >
-                  {resources.map(resource => (
-                    <option key={resource.id} value={resource.id}>
-                      {resource.firstName} {resource.lastName}
-                    </option>
-                  ))}
-                </select>
+                  <span>Выбрать сотрудников</span>
+                  <span className="text-[9px] text-brand-black/50">
+                    {analyticsResourceSelectionLabel}
+                  </span>
+                </button>
               </div>
               <div className="grid grid-cols-2 gap-4 p-4">
                 <div className="border border-brand-gray rounded-md overflow-hidden">
@@ -8389,32 +9087,26 @@ export default function Home() {
                     Циклы
                   </div>
                   <table className="w-full text-xs">
-                    <thead className="text-[10px] text-brand-black/60 bg-white">
-                      <tr className="border-b border-brand-gray">
-                        <th className="px-2 py-1 text-left">Цикл</th>
-                        <th className="px-2 py-1 text-right">Часы</th>
-                        <th className="px-2 py-1 text-right">Сумма</th>
-                        <th className="px-2 py-1 text-right">Ср. ставка</th>
-                      </tr>
-                    </thead>
+                    {renderTableHead("analyticsResourceCycles", analyticsCycleColumns)}
                     <tbody>
-                      {analyticsResourceCycleTotals.map(item => (
-                        <tr key={item.period.id} className="border-b border-brand-gray/60">
-                          <td className="px-2 py-1 text-brand-black">{item.period.label}</td>
-                          <td className="px-2 py-1 text-right text-brand-black/70">
-                            {formatHoursValue(item.hours)}
-                          </td>
-                          <td className="px-2 py-1 text-right text-brand-black/70">
-                            {formatMoney(item.cost)}
-                          </td>
-                          <td className="px-2 py-1 text-right text-brand-black/70">
-                            {formatRate(item.averageRate)}
-                          </td>
+                      {analyticsResourceCycleRows.map(item => (
+                        <tr
+                          key={item.period.id}
+                          className={`border-b border-brand-gray/60 ${item.hasPlan ? "bg-brand-yellow/10" : ""}`}
+                        >
+                          {analyticsCycleColumns.map(column => (
+                            <td
+                              key={`${item.period.id}-${column.key}`}
+                              className={`px-3 py-2 text-brand-black/70 ${getTableAlignClass(column.align)}`}
+                            >
+                              {column.render(item)}
+                            </td>
+                          ))}
                         </tr>
                       ))}
-                      {analyticsResourceCycleTotals.length === 0 && (
+                      {analyticsResourceCycleRows.length === 0 && (
                         <tr>
-                          <td colSpan={4} className="px-2 py-3 text-center text-brand-black/40">
+                          <td colSpan={analyticsCycleColumns.length} className="px-3 py-3 text-center text-brand-black/40">
                             Нет данных по сотруднику
                           </td>
                         </tr>
@@ -8427,36 +9119,26 @@ export default function Home() {
                     Недели
                   </div>
                   <table className="w-full text-xs">
-                    <thead className="text-[10px] text-brand-black/60 bg-white">
-                      <tr className="border-b border-brand-gray">
-                        <th className="px-2 py-1 text-left">Н/ЦЦ</th>
-                        <th className="px-2 py-1 text-left">Неделя</th>
-                        <th className="px-2 py-1 text-right">Часы</th>
-                        <th className="px-2 py-1 text-right">Сумма</th>
-                        <th className="px-2 py-1 text-right">Ср. ставка</th>
-                      </tr>
-                    </thead>
+                    {renderTableHead("analyticsResourceWeeks", analyticsWeekColumns)}
                     <tbody>
-                      {analyticsResourceWeekTotals.map(item => (
-                        <tr key={item.period.id} className="border-b border-brand-gray/60">
-                          <td className="px-2 py-1 text-brand-black/70">
-                            {item.cycleWeekLabel || "—"}
-                          </td>
-                          <td className="px-2 py-1 text-brand-black">{item.period.label}</td>
-                          <td className="px-2 py-1 text-right text-brand-black/70">
-                            {formatHoursValue(item.hours)}
-                          </td>
-                          <td className="px-2 py-1 text-right text-brand-black/70">
-                            {formatMoney(item.cost)}
-                          </td>
-                          <td className="px-2 py-1 text-right text-brand-black/70">
-                            {formatRate(item.averageRate)}
-                          </td>
+                      {analyticsResourceWeekRows.map(item => (
+                        <tr
+                          key={item.period.id}
+                          className={`border-b border-brand-gray/60 ${item.hasPlan ? "bg-brand-yellow/10" : ""}`}
+                        >
+                          {analyticsWeekColumns.map(column => (
+                            <td
+                              key={`${item.period.id}-${column.key}`}
+                              className={`px-3 py-2 text-brand-black/70 ${getTableAlignClass(column.align)}`}
+                            >
+                              {column.render(item)}
+                            </td>
+                          ))}
                         </tr>
                       ))}
-                      {analyticsResourceWeekTotals.length === 0 && (
+                      {analyticsResourceWeekRows.length === 0 && (
                         <tr>
-                          <td colSpan={5} className="px-2 py-3 text-center text-brand-black/40">
+                          <td colSpan={analyticsWeekColumns.length} className="px-3 py-3 text-center text-brand-black/40">
                             Нет данных по сотруднику
                           </td>
                         </tr>
