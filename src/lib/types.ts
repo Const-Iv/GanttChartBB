@@ -78,6 +78,17 @@ export interface ResourcePayment {
   note?: string;
 }
 
+export type ServiceExpenseKind = "plan" | "actual";
+
+export interface ServiceExpense {
+  id: string;
+  name: string;
+  date: Date;
+  amount: number;
+  kind: ServiceExpenseKind;
+  note?: string;
+}
+
 export interface TaskAssignment {
   taskId: string;
   resourceId: string;
@@ -171,6 +182,7 @@ export type ProjectSnapshot = {
   resourceRates: ResourceRateEntry[];
   resourceLoads: ResourceLoadEntry[];
   resourcePayments: ResourcePayment[];
+  serviceExpenses: ServiceExpense[];
   assignments: TaskAssignment[];
   resourceCalendars: ResourceCalendar[];
   reportingPeriods: ReportingPeriod[];

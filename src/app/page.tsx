@@ -20,6 +20,8 @@ import type {
   ResourceRateEntry,
   ReportingPeriod,
   Role,
+  ServiceExpense,
+  ServiceExpenseKind,
   Task,
   TaskAssignment,
   TaskType,
@@ -106,6 +108,13 @@ type BudgetImportEntry = {
   totalHours: number;
 };
 
+type BudgetImportServiceEntry = {
+  id: string;
+  name: string;
+  date: Date;
+  amount: number;
+};
+
 type BudgetImportSkip = {
   row: number;
   taskName: string;
@@ -125,6 +134,7 @@ type BudgetImportPreview = {
   totalHours: number;
   people: BudgetImportPerson[];
   entries: BudgetImportEntry[];
+  serviceEntries: BudgetImportServiceEntry[];
   skipped: BudgetImportSkip[];
   newRoles: Role[];
 };
@@ -193,6 +203,7 @@ const CALENDAR_WEEK_START = 3;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
 const BUDGET_IMPORT_GROUP_NAME = "Загруженные данные";
+const SERVICE_ROLE_KEYS = ["сервисы", "services"];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const normalizeSingleAssignments = (nextAssignments: TaskAssignment[]) => {
@@ -828,6 +839,9 @@ function HomeClient() {
     initialSnapshot.resourceLoads || []
   );
   const [resourcePayments, setResourcePayments] = useState<ResourcePayment[]>(initialSnapshot.resourcePayments);
+  const [serviceExpenses, setServiceExpenses] = useState<ServiceExpense[]>(
+    initialSnapshot.serviceExpenses || []
+  );
 
   const [assignments, setAssignments] = useState<TaskAssignment[]>(initialSnapshot.assignments);
 
@@ -989,7 +1003,9 @@ function HomeClient() {
   const assigneeTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   // Панели управления
-  const [activeTab, setActiveTab] = useState<"gantt" | "team" | "dict" | "budget" | "analytics">("gantt");
+  const [activeTab, setActiveTab] = useState<
+    "gantt" | "team" | "services" | "dict" | "budget" | "analytics"
+  >("gantt");
   const [dictTab, setDictTab] = useState<"roles" | "taskTypes" | "norms">("roles");
   const [expandedResourceId, setExpandedResourceId] = useState<string | null>(null);
   const [resourceHistoryOpen, setResourceHistoryOpen] = useState<{
@@ -1035,6 +1051,7 @@ function HomeClient() {
   const mainTabs = [
     { id: "gantt", label: "Gantt" },
     { id: "team", label: "Crew" },
+    { id: "services", label: "Services" },
     { id: "dict", label: "Catalog" },
     { id: "budget", label: "Budget" },
     { id: "analytics", label: "Analytics" },
@@ -1085,6 +1102,13 @@ function HomeClient() {
       date: new Date(payment.date),
     }));
 
+  const cloneServiceExpenses = (expenses: ServiceExpense[]) =>
+    expenses.map(expense => ({
+      ...expense,
+      date: new Date(expense.date),
+      kind: expense.kind || "actual",
+    }));
+
   const cloneReportingPeriods = (periods: ReportingPeriod[]) =>
     periods.map(period => ({
       ...period,
@@ -1102,6 +1126,7 @@ function HomeClient() {
     resourceRates: cloneResourceRates(resourceRates),
     resourceLoads: cloneResourceLoads(resourceLoads),
     resourcePayments: cloneResourcePayments(resourcePayments),
+    serviceExpenses: cloneServiceExpenses(serviceExpenses),
     assignments: assignments.map(assignment => ({
       ...assignment,
       actualDaily: assignment.actualDaily ? { ...assignment.actualDaily } : undefined,
@@ -1120,6 +1145,7 @@ function HomeClient() {
     resourceRates,
     resourceLoads,
     resourcePayments,
+    serviceExpenses,
     assignments,
     resourceCalendars,
     reportingPeriods,
@@ -1166,6 +1192,7 @@ function HomeClient() {
       cloneResourceLoads(snapshot.resourceLoads?.length ? snapshot.resourceLoads : fallbackLoadEntries)
     );
     setResourcePayments(cloneResourcePayments(snapshot.resourcePayments || []));
+    setServiceExpenses(cloneServiceExpenses(snapshot.serviceExpenses || []));
     const normalizedAssignments = normalizeSingleAssignments(
       snapshot.assignments.map(assignment => ({
         ...assignment,
@@ -1195,6 +1222,7 @@ function HomeClient() {
       resourceRates: [],
       resourceLoads: [],
       resourcePayments: [],
+      serviceExpenses: [],
       assignments: [],
       resourceCalendars: [],
       reportingPeriods: createReportingPeriods(),
@@ -1473,6 +1501,7 @@ function HomeClient() {
     setResourceRates(result.resourceRatesNext);
     setResourceLoads(result.resourceLoadsNext);
     setResourcePayments(result.resourcePaymentsNext);
+    setServiceExpenses(result.serviceExpensesNext);
     setResourceCalendars(result.resourceCalendarsNext);
     setRoles(result.rolesNext);
     if (nextStartDate) {
@@ -2116,6 +2145,7 @@ function HomeClient() {
   const buildBudgetImportPreview = useCallback((csvText: string, fileName: string): BudgetImportPreview => {
     const skipped: BudgetImportSkip[] = [];
     const entriesMap = new Map<string, BudgetImportEntry>();
+    const serviceEntries: BudgetImportServiceEntry[] = [];
     const peopleMap = new Map<
       string,
       {
@@ -2134,6 +2164,8 @@ function HomeClient() {
     let maxDate: Date | null = null;
     let totalHours = 0;
     let rowsCount = 0;
+    let serviceTotal = 0;
+    let serviceRowsCount = 0;
 
     if (rows.length === 0) {
       return {
@@ -2146,6 +2178,7 @@ function HomeClient() {
         totalHours: 0,
         people: [],
         entries: [],
+        serviceEntries: [],
         skipped,
         newRoles: [],
       };
@@ -2162,6 +2195,16 @@ function HomeClient() {
       hoursIndex: headerIndexes.hoursIndex >= 0 ? headerIndexes.hoursIndex : 4,
       rateIndex: headerIndexes.rateIndex >= 0 ? headerIndexes.rateIndex : 5,
     };
+    const serviceNameKeys = new Set<string>();
+    dataRows.forEach(row => {
+      const roleName = normalizeTextValue(row[indexes.roleIndex] || "");
+      const roleKey = normalizeLookupKey(roleName);
+      if (roleKey && SERVICE_ROLE_KEYS.includes(roleKey)) {
+        const personName = normalizeTextValue(row[indexes.nameIndex] || "");
+        const personKey = normalizeLookupKey(personName);
+        if (personKey) serviceNameKeys.add(personKey);
+      }
+    });
 
     dataRows.forEach((row, index) => {
       const rowNumber = hasHeader ? index + 2 : index + 1;
@@ -2171,6 +2214,70 @@ function HomeClient() {
       const roleName = normalizeTextValue(row[indexes.roleIndex] || "");
       const hoursRaw = normalizeTextValue(row[indexes.hoursIndex] || "");
       const rateRaw = normalizeTextValue(row[indexes.rateIndex] || "");
+      const roleKey = normalizeLookupKey(roleName);
+      const personKeyCandidate = normalizeLookupKey(personName);
+      const isServiceRowByRole = roleKey ? SERVICE_ROLE_KEYS.includes(roleKey) : false;
+      const personTokenCount = personName ? personName.split(" ").filter(Boolean).length : 0;
+      const roleEmpty = !roleName;
+      const hoursEmpty = !hoursRaw;
+      const ratePresent = Boolean(rateRaw);
+      const isServiceNameCandidate = personKeyCandidate ? serviceNameKeys.has(personKeyCandidate) : false;
+      const isServiceRowByName = roleEmpty && hoursEmpty && ratePresent && isServiceNameCandidate;
+      const isServiceRow = isServiceRowByRole || isServiceRowByName;
+
+      if (isServiceRow) {
+        if (!dateRaw || !personName || !rateRaw) {
+          skipped.push({
+            row: rowNumber,
+            taskName: taskName || "—",
+            personName: personName || "—",
+            date: dateRaw || "—",
+            hours: hoursRaw || "—",
+            reason: "Неполная строка CSV",
+          });
+          return;
+        }
+
+        const date = parseBudgetDate(dateRaw);
+        if (!date) {
+          skipped.push({
+            row: rowNumber,
+            taskName,
+            personName,
+            date: dateRaw,
+            hours: hoursRaw || "—",
+            reason: "Некорректная дата",
+          });
+          return;
+        }
+
+        const rate = parseBudgetRate(rateRaw);
+        if (rate === null) {
+          skipped.push({
+            row: rowNumber,
+            taskName,
+            personName,
+            date: dateRaw,
+            hours: hoursRaw || "—",
+            reason: "Некорректная ставка",
+          });
+          return;
+        }
+
+        const dateKey = formatDateKey(date);
+        dateKeys.add(dateKey);
+        if (!minDate || date < minDate) minDate = new Date(date);
+        if (!maxDate || date > maxDate) maxDate = new Date(date);
+        serviceEntries.push({
+          id: `service-import-${normalizeLookupKey(personName)}-${rowNumber}`,
+          name: personName,
+          date,
+          amount: rate,
+        });
+        serviceRowsCount += 1;
+        serviceTotal += rate;
+        return;
+      }
 
       if (!dateRaw || !taskName || !personName || !hoursRaw || !rateRaw) {
         skipped.push({
@@ -2380,6 +2487,7 @@ function HomeClient() {
       totalHours: roundHoursValue(totalHours, 4),
       people,
       entries: Array.from(entriesMap.values()),
+      serviceEntries,
       skipped,
       newRoles,
     };
@@ -2441,6 +2549,14 @@ function HomeClient() {
       workingDays: [1, 2, 3, 4, 5],
       workingHoursPerDay: HOURS_PER_DAY,
       exceptions: [],
+    }));
+    const serviceExpensesNext: ServiceExpense[] = preview.serviceEntries.map((entry, index) => ({
+      id: `service-budget-${createdAt}-${index}`,
+      name: entry.name,
+      date: new Date(entry.date),
+      amount: entry.amount,
+      kind: "actual",
+      note: "",
     }));
 
     const tasksNext: Task[] = [];
@@ -2505,6 +2621,7 @@ function HomeClient() {
       resourceRatesNext,
       resourceLoadsNext,
       resourcePaymentsNext,
+      serviceExpensesNext,
       resourceCalendarsNext,
       rolesNext,
     };
@@ -2781,7 +2898,8 @@ function HomeClient() {
       assignments.length > 0 ||
       resourceRates.length > 0 ||
       resourceLoads.length > 0 ||
-      resourcePayments.length > 0
+      resourcePayments.length > 0 ||
+      serviceExpenses.length > 0
     );
   }, [
     assignments.length,
@@ -2794,6 +2912,7 @@ function HomeClient() {
     taskTypes.length,
     tasksData.length,
     workNorms.length,
+    serviceExpenses.length,
   ]);
 
   const resourceRatesByResource = useMemo(() => {
@@ -3814,6 +3933,37 @@ function HomeClient() {
         note,
       },
     ]);
+  };
+
+  const addServiceExpense = (kind: ServiceExpenseKind) => {
+    const createdAt = Date.now();
+    setServiceExpenses(prev => [
+      ...prev,
+      {
+        id: `service-${createdAt}`,
+        name: "Новый сервис",
+        date: normalizeDate(new Date()),
+        amount: 0,
+        kind,
+        note: "",
+      },
+    ]);
+  };
+
+  const updateServiceExpense = (expenseId: string, updates: Partial<ServiceExpense>) => {
+    setServiceExpenses(prev =>
+      prev.map(expense => {
+        if (expense.id !== expenseId) return expense;
+        const nextDate = updates.date ? normalizeDate(updates.date) : expense.date;
+        const nextAmount =
+          updates.amount === undefined ? expense.amount : Math.max(0, updates.amount || 0);
+        return { ...expense, ...updates, date: nextDate, amount: nextAmount };
+      })
+    );
+  };
+
+  const deleteServiceExpense = (expenseId: string) => {
+    setServiceExpenses(prev => prev.filter(expense => expense.id !== expenseId));
   };
 
   const updateRateDraft = (resourceId: string, updates: Partial<{ rate: string; date: string }>) => {
@@ -6443,6 +6593,39 @@ function HomeClient() {
     return overview;
   }, [activeResources, timelineDays, resourceCalendars, resourceLoadMap]);
 
+  const serviceExpensesByKind = useMemo(() => {
+    const plan: ServiceExpense[] = [];
+    const actual: ServiceExpense[] = [];
+    serviceExpenses.forEach(expense => {
+      if (expense.kind === "plan") {
+        plan.push(expense);
+      } else {
+        actual.push(expense);
+      }
+    });
+    const sorter = (a: ServiceExpense, b: ServiceExpense) => {
+      const diff = normalizeDate(a.date).getTime() - normalizeDate(b.date).getTime();
+      if (diff !== 0) return diff;
+      return a.name.localeCompare(b.name, "ru");
+    };
+    plan.sort(sorter);
+    actual.sort(sorter);
+    return { plan, actual };
+  }, [serviceExpenses]);
+
+  const serviceTotals = useMemo(() => {
+    let plan = 0;
+    let actual = 0;
+    serviceExpenses.forEach(expense => {
+      if (expense.kind === "plan") {
+        plan += expense.amount;
+      } else {
+        actual += expense.amount;
+      }
+    });
+    return { plan, actual, variance: actual - plan };
+  }, [serviceExpenses]);
+
   const budgetRows = useMemo(() => {
     const assignmentsByTask = new Map<string, TaskAssignment[]>();
     assignments.forEach(assignment => {
@@ -6511,6 +6694,9 @@ function HomeClient() {
       groupTotal.actualHours += row.actualHours;
     });
 
+    totalPlan += serviceTotals.plan;
+    totalActual += serviceTotals.actual;
+
     const groupRows = groups
       .slice()
       .sort((a, b) => a.order - b.order)
@@ -6527,6 +6713,24 @@ function HomeClient() {
       })
       .filter(row => row.plan > 0 || row.actual > 0);
 
+    if (serviceTotals.plan > 0 || serviceTotals.actual > 0) {
+      const maxOrder = groups.reduce((max, group) => Math.max(max, group.order), 0);
+      groupRows.push({
+        group: {
+          id: "group-services-summary",
+          name: "Services",
+          color: "#111827",
+          isCollapsed: false,
+          order: maxOrder + 1,
+        },
+        plan: serviceTotals.plan,
+        actual: serviceTotals.actual,
+        planHours: 0,
+        actualHours: 0,
+        variance: serviceTotals.actual - serviceTotals.plan,
+      });
+    }
+
     return {
       totalPlan,
       totalActual,
@@ -6535,7 +6739,7 @@ function HomeClient() {
       totalVariance: totalActual - totalPlan,
       groupRows,
     };
-  }, [budgetRows, groups]);
+  }, [budgetRows, groups, serviceTotals]);
 
   const budgetDetailColumns: TableColumn<BudgetDetailRow>[] = [
     {
@@ -8145,12 +8349,15 @@ function HomeClient() {
   );
   const budgetImportSummary = useMemo(() => {
     if (!budgetImportPreview) return null;
+    const serviceAmount = budgetImportPreview.serviceEntries.reduce((sum, entry) => sum + entry.amount, 0);
     return {
       tasksCount: budgetImportPreview.entries.length,
       peopleCount: budgetImportPreview.people.length,
       hours: budgetImportPreview.totalHours,
       skippedCount: budgetImportPreview.skipped.length,
       newRolesCount: budgetImportPreview.newRoles.length,
+      serviceCount: budgetImportPreview.serviceEntries.length,
+      serviceAmount,
     };
   }, [budgetImportPreview]);
   const crewHistoryEntry = useMemo(() => {
@@ -8839,6 +9046,15 @@ function HomeClient() {
                     <div className="text-sm font-semibold text-brand-black">{formatHoursValue(budgetImportSummary.hours)} ч</div>
                   </div>
                 </div>
+
+                {budgetImportSummary.serviceCount > 0 && (
+                  <div className="border border-brand-gray rounded-md p-3">
+                    <div className="text-xs font-semibold text-brand-black mb-1">Сервисы</div>
+                    <div className="text-brand-black/70">
+                      {budgetImportSummary.serviceCount} • {formatMoney(budgetImportSummary.serviceAmount)}
+                    </div>
+                  </div>
+                )}
 
                 {budgetImportPreview.newRoles.length > 0 && (
                   <div className="border border-brand-gray rounded-md p-3">
@@ -10024,6 +10240,219 @@ function HomeClient() {
                   )}
                 </tbody>
               </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "services" && (
+        <div className="order-30 flex-1 overflow-auto bg-white">
+          <div className="p-6 space-y-6">
+            <div className="flex items-center justify-between gap-4">
+              <h3 className="text-sm font-semibold text-brand-black">Services</h3>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => addServiceExpense("plan")}
+                  className="px-3 py-1.5 text-[10px] rounded-md border border-brand-black/60 text-brand-black hover:bg-brand-black/10"
+                >
+                  + Добавить план
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addServiceExpense("actual")}
+                  className="px-3 py-1.5 text-[10px] rounded-md border border-brand-yellow/60 text-brand-black hover:bg-brand-yellow/10"
+                >
+                  + Добавить расход
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">План, $</div>
+                <div className="text-lg font-semibold text-brand-black">
+                  {formatMoney(serviceTotals.plan)}
+                </div>
+              </div>
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">Факт, $</div>
+                <div className="text-lg font-semibold text-brand-black">
+                  {formatMoney(serviceTotals.actual)}
+                </div>
+              </div>
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">Отклонение</div>
+                <div
+                  className={`text-lg font-semibold ${
+                    serviceTotals.variance > 0
+                      ? "text-red-600"
+                      : serviceTotals.variance < 0
+                      ? "text-green-600"
+                      : "text-brand-black"
+                  }`}
+                >
+                  {formatMoney(serviceTotals.variance)}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">План</div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-white">
+                      <tr className="text-[10px] text-brand-black/60">
+                        <th className="px-3 py-2 text-left">Сервис</th>
+                        <th className="px-3 py-2 text-left">Дата</th>
+                        <th className="px-3 py-2 text-right">Сумма, $</th>
+                        <th className="px-3 py-2 text-left">Комментарий</th>
+                        <th className="px-3 py-2 text-left">Действия</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {serviceExpensesByKind.plan.map(expense => (
+                        <tr key={expense.id} className="border-b border-brand-gray/60">
+                          <td className="px-3 py-2">
+                            <input
+                              type="text"
+                              value={expense.name}
+                              onChange={(e) => updateServiceExpense(expense.id, { name: e.target.value })}
+                              className="w-full text-xs border border-brand-gray rounded px-2 py-1"
+                            />
+                          </td>
+                          <td className="px-3 py-2">
+                            <input
+                              type="date"
+                              value={formatDateKey(expense.date)}
+                              onChange={(e) => {
+                                if (!e.target.value) return;
+                                updateServiceExpense(expense.id, { date: parseDateKey(e.target.value) });
+                              }}
+                              className="text-xs border border-brand-gray rounded px-2 py-1"
+                            />
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={formatDecimalInput(expense.amount, 2)}
+                              onChange={(e) => {
+                                const parsed = parseLocaleNumber(e.target.value);
+                                updateServiceExpense(expense.id, { amount: parsed ? roundUpTo(parsed, 2) : 0 });
+                              }}
+                              className="w-28 text-xs border border-brand-gray rounded px-2 py-1 text-right"
+                            />
+                          </td>
+                          <td className="px-3 py-2">
+                            <input
+                              type="text"
+                              value={expense.note ?? ""}
+                              onChange={(e) => updateServiceExpense(expense.id, { note: e.target.value })}
+                              className="w-full text-xs border border-brand-gray rounded px-2 py-1"
+                            />
+                          </td>
+                          <td className="px-3 py-2">
+                            <button
+                              type="button"
+                              onClick={() => deleteServiceExpense(expense.id)}
+                              className="text-[10px] text-red-500 hover:text-red-600"
+                            >
+                              Удалить
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {serviceExpensesByKind.plan.length === 0 && (
+                        <tr>
+                          <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
+                            Нет запланированных сервисов
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">Факт</div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-white">
+                      <tr className="text-[10px] text-brand-black/60">
+                        <th className="px-3 py-2 text-left">Сервис</th>
+                        <th className="px-3 py-2 text-left">Дата</th>
+                        <th className="px-3 py-2 text-right">Сумма, $</th>
+                        <th className="px-3 py-2 text-left">Комментарий</th>
+                        <th className="px-3 py-2 text-left">Действия</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {serviceExpensesByKind.actual.map(expense => (
+                        <tr key={expense.id} className="border-b border-brand-gray/60">
+                          <td className="px-3 py-2">
+                            <input
+                              type="text"
+                              value={expense.name}
+                              onChange={(e) => updateServiceExpense(expense.id, { name: e.target.value })}
+                              className="w-full text-xs border border-brand-gray rounded px-2 py-1"
+                            />
+                          </td>
+                          <td className="px-3 py-2">
+                            <input
+                              type="date"
+                              value={formatDateKey(expense.date)}
+                              onChange={(e) => {
+                                if (!e.target.value) return;
+                                updateServiceExpense(expense.id, { date: parseDateKey(e.target.value) });
+                              }}
+                              className="text-xs border border-brand-gray rounded px-2 py-1"
+                            />
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={formatDecimalInput(expense.amount, 2)}
+                              onChange={(e) => {
+                                const parsed = parseLocaleNumber(e.target.value);
+                                updateServiceExpense(expense.id, { amount: parsed ? roundUpTo(parsed, 2) : 0 });
+                              }}
+                              className="w-28 text-xs border border-brand-gray rounded px-2 py-1 text-right"
+                            />
+                          </td>
+                          <td className="px-3 py-2">
+                            <input
+                              type="text"
+                              value={expense.note ?? ""}
+                              onChange={(e) => updateServiceExpense(expense.id, { note: e.target.value })}
+                              className="w-full text-xs border border-brand-gray rounded px-2 py-1"
+                            />
+                          </td>
+                          <td className="px-3 py-2">
+                            <button
+                              type="button"
+                              onClick={() => deleteServiceExpense(expense.id)}
+                              className="text-[10px] text-red-500 hover:text-red-600"
+                            >
+                              Удалить
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {serviceExpensesByKind.actual.length === 0 && (
+                        <tr>
+                          <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
+                            Нет фактических расходов по сервисам
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </div>
         </div>

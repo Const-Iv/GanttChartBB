@@ -5,6 +5,7 @@ import type {
   ResourceLoadEntry,
   ResourcePayment,
   ResourceRateEntry,
+  ServiceExpense,
   Task,
 } from "@/lib/types";
 
@@ -45,6 +46,10 @@ type ResourceLoadEntryDto = Omit<ResourceLoadEntry, "effectiveDate"> & {
   effectiveDate: string | null;
 };
 
+type ServiceExpenseDto = Omit<ServiceExpense, "date"> & {
+  date: string | null;
+};
+
 type ReportingPeriodDto = Omit<ReportingPeriod, "startDate" | "endDate"> & {
   startDate: string | null;
   endDate: string | null;
@@ -58,6 +63,7 @@ type ProjectSnapshotDto = Omit<
   | "resourceRates"
   | "resourceLoads"
   | "resourcePayments"
+  | "serviceExpenses"
   | "reportingPeriods"
 > & {
   tasksData: TaskDto[];
@@ -66,6 +72,7 @@ type ProjectSnapshotDto = Omit<
   resourceRates: ResourceRateEntryDto[];
   resourceLoads: ResourceLoadEntryDto[];
   resourcePayments: ResourcePaymentDto[];
+  serviceExpenses: ServiceExpenseDto[];
   reportingPeriods: ReportingPeriodDto[];
 };
 
@@ -101,6 +108,10 @@ export const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto
   resourcePayments: snapshot.resourcePayments.map(payment => ({
     ...payment,
     date: toIso(payment.date),
+  })),
+  serviceExpenses: (snapshot.serviceExpenses || []).map(expense => ({
+    ...expense,
+    date: toIso(expense.date),
   })),
   assignments: snapshot.assignments,
   resourceCalendars: snapshot.resourceCalendars.map(calendar => ({
@@ -148,6 +159,10 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
   resourcePayments: (snapshot.resourcePayments || []).map(payment => ({
     ...payment,
     date: fromIsoRequired(payment.date),
+  })),
+  serviceExpenses: (snapshot.serviceExpenses || []).map(expense => ({
+    ...expense,
+    date: fromIsoRequired(expense.date),
   })),
   assignments: snapshot.assignments,
   resourceCalendars: snapshot.resourceCalendars.map(calendar => ({

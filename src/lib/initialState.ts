@@ -7,6 +7,7 @@ import type {
   ResourceLoadEntry,
   ResourcePayment,
   ResourceRateEntry,
+  ServiceExpense,
   Role,
   Task,
   TaskAssignment,
@@ -1016,6 +1017,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
   }));
 
   const resourcePayments: ResourcePayment[] = [];
+  const serviceExpenses: ServiceExpense[] = [];
   const reportingPeriods = createReportingPeriods();
 
   // Название проекта (редактируемое)
@@ -1031,6 +1033,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
     resourceRates,
     resourceLoads,
     resourcePayments,
+    serviceExpenses,
     assignments,
     resourceCalendars,
     reportingPeriods,

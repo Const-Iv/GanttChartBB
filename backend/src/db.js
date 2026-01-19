@@ -133,6 +133,17 @@ const initDb = () => {
       PRIMARY KEY (project_id, id)
     );
 
+    CREATE TABLE IF NOT EXISTS service_expenses (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      expense_date TEXT,
+      amount REAL NOT NULL,
+      kind TEXT NOT NULL,
+      note TEXT,
+      PRIMARY KEY (project_id, id)
+    );
+
     CREATE TABLE IF NOT EXISTS resource_calendars (
       project_id TEXT NOT NULL,
       resource_id TEXT NOT NULL,
@@ -239,6 +250,7 @@ const clearProjectData = (projectId) => {
     "resource_rates",
     "resource_loads",
     "resource_payments",
+    "service_expenses",
     "assignments",
     "resource_calendars",
     "reporting_periods",
@@ -268,6 +280,7 @@ const saveProjectState = (state, projectId) => {
   const resourceRates = Array.isArray(state.resourceRates) ? state.resourceRates : [];
   const resourceLoads = Array.isArray(state.resourceLoads) ? state.resourceLoads : [];
   const resourcePayments = Array.isArray(state.resourcePayments) ? state.resourcePayments : [];
+  const serviceExpenses = Array.isArray(state.serviceExpenses) ? state.serviceExpenses : [];
   const assignments = Array.isArray(state.assignments) ? state.assignments : [];
   const calendars = Array.isArray(state.resourceCalendars) ? state.resourceCalendars : [];
   const reportingPeriods = Array.isArray(state.reportingPeriods) ? state.reportingPeriods : [];
@@ -279,6 +292,7 @@ const saveProjectState = (state, projectId) => {
     taskTypes: taskTypes.length,
     resources: resources.length,
     assignments: assignments.length,
+    serviceExpenses: serviceExpenses.length,
     calendars: calendars.length,
     reportingPeriods: reportingPeriods.length,
   };
@@ -440,6 +454,30 @@ const saveProjectState = (state, projectId) => {
         normalizeDateString(payment.date),
         payment.amount ?? 0,
         payment.note ?? null
+      );
+    });
+
+    const insertServiceExpense = db.prepare(`
+      INSERT INTO service_expenses (
+        project_id,
+        id,
+        name,
+        expense_date,
+        amount,
+        kind,
+        note
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    serviceExpenses.forEach((expense) => {
+      insertServiceExpense.run(
+        resolvedProjectId,
+        expense.id,
+        expense.name,
+        normalizeDateString(expense.date),
+        expense.amount ?? 0,
+        expense.kind || "actual",
+        expense.note ?? null
       );
     });
 
@@ -677,6 +715,18 @@ const loadProjectState = (projectId) => {
       note: row.note ?? undefined,
     }));
 
+  const serviceExpenses = db
+    .prepare("SELECT * FROM service_expenses WHERE project_id = ?")
+    .all(resolvedProjectId)
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      date: row.expense_date,
+      amount: row.amount ?? 0,
+      kind: row.kind || "actual",
+      note: row.note ?? undefined,
+    }));
+
   const assignments = db
     .prepare("SELECT * FROM assignments WHERE project_id = ?")
     .all(resolvedProjectId)
@@ -755,6 +805,7 @@ const loadProjectState = (projectId) => {
     resourceRates,
     resourceLoads,
     resourcePayments,
+    serviceExpenses,
     assignments,
     resourceCalendars,
     reportingPeriods,
