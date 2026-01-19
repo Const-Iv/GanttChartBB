@@ -1,7 +1,8 @@
 "use client";
 
 import { Plus, Minus, Calendar, ChevronLeft, ChevronRight, Trash2, ChevronDown, ChevronUp, FolderOpen, GripVertical } from "lucide-react";
-import { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import React from "react";
 import { createPortal } from "react-dom";
@@ -28,10 +29,12 @@ import type {
 import { createInitialSnapshot, createReportingPeriods } from "@/lib/initialState";
 import {
   createSavedState,
+  deserializeSnapshot,
   listSavedStates,
   loadProjectState,
   loadSavedState,
   saveProjectState,
+  serializeSnapshot,
   SavedStateSummary,
 } from "@/lib/api";
 
@@ -74,6 +77,67 @@ type TimeDoctorImportPreview = {
   nextAssignments: TaskAssignment[];
   nextGroups: Group[];
   newResources: TimeDoctorImportNewResource[];
+};
+
+type BudgetImportMatchCandidate = {
+  id: string;
+  label: string;
+  kind: "exact" | "similar";
+};
+
+type BudgetImportPerson = {
+  id: string;
+  sourceName: string;
+  firstName: string;
+  lastName: string;
+  roleName: string;
+  roleId: string | null;
+  hourlyRate: number;
+  matchedResourceId: string | null;
+  matchCandidates: BudgetImportMatchCandidate[];
+  conflicts: string[];
+};
+
+type BudgetImportEntry = {
+  key: string;
+  taskName: string;
+  personId: string;
+  dateHours: Record<string, number>;
+  totalHours: number;
+};
+
+type BudgetImportSkip = {
+  row: number;
+  taskName: string;
+  personName: string;
+  date: string;
+  hours: string;
+  reason: string;
+};
+
+type BudgetImportPreview = {
+  fileName: string;
+  startDate: Date | null;
+  endDate: Date | null;
+  selectedStartDate: Date | null;
+  dateKeys: string[];
+  rowsCount: number;
+  totalHours: number;
+  people: BudgetImportPerson[];
+  entries: BudgetImportEntry[];
+  skipped: BudgetImportSkip[];
+  newRoles: Role[];
+};
+
+type CrewHistoryKind = "load" | "rate" | "payment";
+
+type CrewHistoryConfirm = {
+  kind: CrewHistoryKind;
+  mode: "update" | "delete" | "create";
+  resourceId: string;
+  entryId?: string;
+  updates?: Partial<ResourceRateEntry | ResourceLoadEntry | ResourcePayment>;
+  isBackdated: boolean;
 };
 
 type TableSortDirection = "asc" | "desc";
@@ -128,6 +192,7 @@ const CALENDAR_WEEK_DAYS = ["Ср", "Чт", "Пт", "Сб", "Вс", "Пн", "В�
 const CALENDAR_WEEK_START = 3;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
+const BUDGET_IMPORT_GROUP_NAME = "Загруженные данные";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const normalizeSingleAssignments = (nextAssignments: TaskAssignment[]) => {
@@ -196,6 +261,44 @@ const parseTimeDoctorDuration = (value: string): number | null => {
   const rounded = roundHoursValue(total, 4);
   return rounded > 0 ? rounded : null;
 };
+const parseBudgetDate = (value: string): Date | null => {
+  const raw = normalizeTextValue(value);
+  const parts = raw.split(/[./-]/).filter(Boolean);
+  if (parts.length !== 3) return null;
+  const day = Number(parts[0]);
+  const month = Number(parts[1]);
+  const yearPart = Number(parts[2]);
+  if (!day || !month || isNaN(yearPart)) return null;
+  const year = yearPart < 100 ? 2000 + yearPart : yearPart;
+  const date = new Date(year, month - 1, day);
+  if (isNaN(date.getTime())) return null;
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+  return date;
+};
+const parseBudgetRate = (value: string): number | null => {
+  const raw = normalizeTextValue(value);
+  if (!raw) return null;
+  const normalized = raw.replace(/[^\d,.-]/g, "").replace(",", ".");
+  if (!normalized) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+const getBudgetSkipSuggestion = (reason: string) => {
+  switch (reason) {
+    case "Неполная строка CSV":
+      return "Заполните дату, задачу, сотрудника, часы и ставку. Роль можно оставить пустой.";
+    case "Некорректная дата":
+      return "Используйте формат ДД.ММ.ГГГГ (разделители ., / или -).";
+    case "Некорректное время":
+      return "Используйте формат Ч:ММ или Ч:ММ:СС, значение должно быть больше нуля.";
+    case "Некорректная ставка":
+      return "Укажите ставку числом, например 15 или 15.5.";
+    default:
+      return "Проверьте заполнение строки и формат данных.";
+  }
+};
 const detectCsvDelimiter = (line: string) => {
   const counts = [
     { char: ";", count: (line.match(/;/g) || []).length },
@@ -228,10 +331,60 @@ const parseCsvLine = (line: string, delimiter: string) => {
   return result;
 };
 const parseCsvText = (text: string) => {
-  const lines = text.replace(/\uFEFF/g, "").split(/\r?\n/).filter(line => line.trim().length > 0);
+  const cleanedText = text.replace(/\uFEFF/g, "");
+  const rawLines = cleanedText.split(/\r?\n/);
+  const lines: string[] = [];
+  let currentLine = "";
+  let inQuotes = false;
+  rawLines.forEach(rawLine => {
+    if (currentLine.length > 0) {
+      currentLine += "\n";
+    }
+    currentLine += rawLine;
+    for (let i = 0; i < rawLine.length; i += 1) {
+      const char = rawLine[i];
+      if (char === "\"") {
+        if (inQuotes && rawLine[i + 1] === "\"") {
+          i += 1;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      }
+    }
+    if (!inQuotes) {
+      if (currentLine.trim().length > 0) {
+        lines.push(currentLine);
+      }
+      currentLine = "";
+    }
+  });
+  if (currentLine.trim().length > 0) {
+    lines.push(currentLine);
+  }
   if (lines.length === 0) return [];
   const delimiter = detectCsvDelimiter(lines[0]);
   return lines.map(line => parseCsvLine(line, delimiter));
+};
+const normalizeHeaderCell = (value: string) => normalizeLookupKey(value).replace(/[^a-zа-я0-9]+/g, " ");
+const findHeaderIndex = (header: string[], markers: string[]) =>
+  header.findIndex(cell => markers.some(marker => cell.includes(marker)));
+const getBudgetHeaderIndexes = (headerRow: string[]) => {
+  const header = headerRow.map(normalizeHeaderCell);
+  return {
+    dateIndex: findHeaderIndex(header, ["последний день отчетной недели", "дата", "date"]),
+    taskIndex: findHeaderIndex(header, ["задача", "task"]),
+    nameIndex: findHeaderIndex(header, ["имя", "сотрудник", "пользователь", "user"]),
+    roleIndex: findHeaderIndex(header, ["роль", "role"]),
+    hoursIndex: findHeaderIndex(header, ["часы", "время", "time", "hours"]),
+    rateIndex: findHeaderIndex(header, ["ставка", "rate"]),
+  };
+};
+const isBudgetCsv = (rows: string[][]) => {
+  if (rows.length === 0) return false;
+  const header = rows[0].map(normalizeHeaderCell);
+  const markers = ["последний день отчетной недели", "задача", "имя", "роль", "часы", "ставка"];
+  const score = markers.filter(marker => header.some(cell => cell.includes(marker))).length;
+  return score >= 3;
 };
 const isWorkingDay = (date: Date) => ![0, 6].includes(date.getDay());
 const alignToWorkingDayForward = (date: Date) => {
@@ -640,12 +793,22 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
   return result;
 }
 
-export default function Home() {
+function HomeClient() {
   const initialSnapshotRef = useRef<ProjectSnapshot | null>(null);
   if (!initialSnapshotRef.current) {
     initialSnapshotRef.current = createInitialSnapshot();
   }
   const initialSnapshot = initialSnapshotRef.current;
+  const searchParams = useSearchParams();
+  const projectId = useMemo(() => {
+    const value = searchParams.get("projectId");
+    return value && value.trim().length > 0 ? value.trim() : "default";
+  }, [searchParams]);
+  const isNewProject = searchParams.get("new") === "1";
+  const newProjectNameParam = useMemo(() => {
+    const value = searchParams.get("name");
+    return value ? value.trim() : "";
+  }, [searchParams]);
 
   // Группы по умолчанию
   const [groups, setGroups] = useState<Group[]>(initialSnapshot.groups);
@@ -698,8 +861,21 @@ export default function Home() {
   const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
   const [savedStates, setSavedStates] = useState<SavedStateSummary[]>([]);
   const [savedStateDateFilter, setSavedStateDateFilter] = useState("");
+  const [loadFileError, setLoadFileError] = useState<string | null>(null);
+  const [saveResultDialogOpen, setSaveResultDialogOpen] = useState(false);
+  const [pendingLoadAction, setPendingLoadAction] = useState<{
+    snapshot: ProjectSnapshot;
+    source: "saved" | "file";
+    label: string;
+  } | null>(null);
   const [timeDoctorPreview, setTimeDoctorPreview] = useState<TimeDoctorImportPreview | null>(null);
+  const [budgetImportPreview, setBudgetImportPreview] = useState<BudgetImportPreview | null>(null);
+  const [budgetImportStep, setBudgetImportStep] = useState<"dates" | "staff" | "summary">("dates");
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
+  const budgetFileInputRef = useRef<HTMLInputElement | null>(null);
+  const loadFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [crewHistoryConfirm, setCrewHistoryConfirm] = useState<CrewHistoryConfirm | null>(null);
+  const [resourceDeletePrompt, setResourceDeletePrompt] = useState<{ resourceId: string } | null>(null);
 
   // Состояние для отслеживания редактируемой длительности
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -1007,13 +1183,39 @@ export default function Home() {
     setProjectName(snapshot.projectName);
   }, []);
 
+  const buildEmptySnapshot = useCallback((name: string): ProjectSnapshot => {
+    const now = new Date();
+    return {
+      tasksData: [],
+      groups: [],
+      roles: [],
+      taskTypes: [],
+      workNorms: [],
+      resources: [],
+      resourceRates: [],
+      resourceLoads: [],
+      resourcePayments: [],
+      assignments: [],
+      resourceCalendars: [],
+      reportingPeriods: createReportingPeriods(),
+      projectStartDate: now,
+      projectName: name || "Новый проект",
+    };
+  }, []);
+
   useEffect(() => {
     let isMounted = true;
+    setIsStateReady(false);
     const loadState = async () => {
-      const loaded = await loadProjectState();
+      const loaded = await loadProjectState(projectId);
       if (!isMounted) return;
       if (loaded) {
         applySnapshot(loaded);
+        setIsStateReady(true);
+        return;
+      }
+      if (isNewProject) {
+        applySnapshot(buildEmptySnapshot(newProjectNameParam));
       }
       setIsStateReady(true);
     };
@@ -1021,7 +1223,7 @@ export default function Home() {
     return () => {
       isMounted = false;
     };
-  }, [applySnapshot]);
+  }, [applySnapshot, buildEmptySnapshot, isNewProject, newProjectNameParam, projectId]);
 
   useEffect(() => {
     if (!isStateReady) return;
@@ -1030,14 +1232,14 @@ export default function Home() {
       clearTimeout(saveTimeoutRef.current);
     }
     saveTimeoutRef.current = setTimeout(() => {
-      saveProjectState(snapshot);
+      saveProjectState(snapshot, projectId);
     }, 800);
     return () => {
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
       }
     };
-  }, [createSnapshot, isStateReady]);
+  }, [createSnapshot, isStateReady, projectId]);
 
   useEffect(() => {
     if (roles.length === 0) {
@@ -1102,9 +1304,9 @@ export default function Home() {
   };
 
   const refreshSavedStates = useCallback(async () => {
-    const items = await listSavedStates();
+    const items = await listSavedStates(projectId);
     setSavedStates(items);
-  }, []);
+  }, [projectId]);
 
   const openSaveDialog = () => {
     setSaveNameDraft("");
@@ -1114,6 +1316,7 @@ export default function Home() {
   const openLoadDialog = async () => {
     await refreshSavedStates();
     setSavedStateDateFilter("");
+    setLoadFileError(null);
     setLoadDialogOpen(true);
   };
 
@@ -1122,12 +1325,39 @@ export default function Home() {
     setNewDialogOpen(true);
   };
 
+  const downloadSnapshotFile = (snapshot: ProjectSnapshot, name: string) => {
+    const safeName = sanitizeFileName(name || snapshot.projectName || "Project");
+    const fileName = `${safeName}_${formatFileTimestamp(new Date())}.json`;
+    const payload = serializeSnapshot(snapshot);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const handleTimeDoctorFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     const csvText = await file.text();
     const preview = buildTimeDoctorPreview(csvText, file.name);
     setTimeDoctorPreview(preview);
+    setBudgetImportPreview(null);
+    event.target.value = "";
+  };
+
+  const handleBudgetFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const csvText = await file.text();
+    const preview = buildBudgetImportPreview(csvText, file.name);
+    setBudgetImportPreview(preview);
+    setBudgetImportStep("dates");
+    setTimeDoctorPreview(null);
     event.target.value = "";
   };
 
@@ -1139,6 +1369,28 @@ export default function Home() {
         newResources: prev.newResources.map(resource =>
           resource.id === resourceId ? { ...resource, ...updates } : resource
         ),
+      };
+    });
+  };
+
+  const updateBudgetImportPerson = (personId: string, updates: Partial<BudgetImportPerson>) => {
+    setBudgetImportPreview(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        people: prev.people.map(person =>
+          person.id === personId ? { ...person, ...updates } : person
+        ),
+      };
+    });
+  };
+
+  const updateBudgetImportStartDate = (date: Date | null) => {
+    setBudgetImportPreview(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        selectedStartDate: date,
       };
     });
   };
@@ -1200,48 +1452,131 @@ export default function Home() {
     setTimeDoctorPreview(null);
   };
 
+  const confirmBudgetImportDates = () => {
+    if (!budgetImportPreview) return;
+    setBudgetImportStep("staff");
+  };
+
+  const confirmBudgetImportStaff = () => {
+    if (!budgetImportPreview) return;
+    setBudgetImportStep("summary");
+  };
+
+  const confirmBudgetImport = () => {
+    if (!budgetImportPreview) return;
+    const result = buildBudgetImportResult(budgetImportPreview);
+    const nextStartDate = budgetImportPreview.selectedStartDate ?? budgetImportPreview.startDate;
+    setGroups(result.groupsNext);
+    setTasksData(result.tasksNext);
+    setAssignments(result.assignmentsNext);
+    setResources(result.resourcesNext);
+    setResourceRates(result.resourceRatesNext);
+    setResourceLoads(result.resourceLoadsNext);
+    setResourcePayments(result.resourcePaymentsNext);
+    setResourceCalendars(result.resourceCalendarsNext);
+    setRoles(result.rolesNext);
+    if (nextStartDate) {
+      setProjectStartDate(new Date(nextStartDate));
+    }
+    setBudgetImportPreview(null);
+    setBudgetImportStep("dates");
+  };
+
+  const cancelBudgetImport = () => {
+    setBudgetImportPreview(null);
+    setBudgetImportStep("dates");
+  };
+
   const handleSaveState = async () => {
     const trimmed = saveNameDraft.trim();
     if (!trimmed) return;
     const nameWithTimestamp = `${trimmed} ${formatDateTimeStamp(new Date())}`;
     const snapshot = createSnapshot();
-    const saved = await createSavedState(nameWithTimestamp, snapshot);
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:1270',message:'save_click',data:{projectId,saveName:trimmed,fullName:nameWithTimestamp},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H1'})}).catch(()=>{});
+    // #endregion agent log
+    const saved = await createSavedState(nameWithTimestamp, snapshot, projectId);
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:1274',message:'save_result',data:{projectId,saved:!!saved,savedId:saved?.id||null},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H2'})}).catch(()=>{});
+    // #endregion agent log
+    downloadSnapshotFile(snapshot, trimmed || projectName);
     if (saved) {
       await refreshSavedStates();
       setSaveDialogOpen(false);
       setSaveNameDraft("");
+      setSaveResultDialogOpen(true);
     }
   };
 
   const handleLoadState = async (id: string) => {
-    const loaded = await loadSavedState(id);
-    if (loaded) {
-      applySnapshot(loaded);
+    const loaded = await loadSavedState(id, projectId);
+    if (!loaded) return;
+    if (hasProjectData) {
+      setPendingLoadAction({
+        snapshot: loaded,
+        source: "saved",
+        label: "Загрузка сохранения заменит текущие данные проекта.",
+      });
       setLoadDialogOpen(false);
+      return;
     }
+    applySnapshot(loaded);
+    setLoadDialogOpen(false);
+  };
+
+  const handleLoadFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const snapshot = deserializeSnapshot(parsed);
+      if (hasProjectData) {
+        setPendingLoadAction({
+          snapshot,
+          source: "file",
+          label: "Загрузка файла заменит текущие данные проекта.",
+        });
+        setLoadDialogOpen(false);
+        return;
+      }
+      applySnapshot(snapshot);
+      setLoadFileError(null);
+      setLoadDialogOpen(false);
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn("Не удалось загрузить файл проекта.", error);
+      setLoadFileError("Не удалось загрузить файл. Проверьте формат JSON.");
+    } finally {
+      event.target.value = "";
+    }
+  };
+
+  const confirmPendingLoad = () => {
+    if (!pendingLoadAction) return;
+    applySnapshot(pendingLoadAction.snapshot);
+    setPendingLoadAction(null);
+  };
+
+  const cancelPendingLoad = () => {
+    setPendingLoadAction(null);
+  };
+
+  const handleDownloadSavedState = async (id: string, name: string) => {
+    const snapshot = await loadSavedState(id, projectId);
+    if (!snapshot) return;
+    downloadSnapshotFile(snapshot, name);
   };
 
   const handleCreateNewProject = () => {
     const trimmed = newProjectNameDraft.trim();
     if (!trimmed) return;
-    const now = new Date();
-    const emptySnapshot: ProjectSnapshot = {
-      tasksData: [],
-      groups: [],
-      roles: [],
-      taskTypes: [],
-      workNorms: [],
-      resources: [],
-      resourceRates: [],
-      resourceLoads: [],
-      resourcePayments: [],
-      assignments: [],
-      resourceCalendars: [],
-      reportingPeriods: createReportingPeriods(),
-      projectStartDate: now,
-      projectName: trimmed,
-    };
-    applySnapshot(emptySnapshot);
+    const newProjectId = `project-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const url = new URL(window.location.href);
+    url.searchParams.set("projectId", newProjectId);
+    url.searchParams.set("new", "1");
+    url.searchParams.set("name", trimmed);
+    window.open(url.toString(), "_blank", "noopener,noreferrer");
     setNewDialogOpen(false);
     setNewProjectNameDraft("");
   };
@@ -1379,6 +1714,23 @@ export default function Home() {
     const seconds = String(date.getSeconds()).padStart(2, "0");
     return `${year}.${month}.${day} ${hours}:${minutes}:${seconds}`;
   };
+
+  const formatFileTimestamp = (date: Date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    const hours = String(date.getHours()).padStart(2, "0");
+    const minutes = String(date.getMinutes()).padStart(2, "0");
+    return `${year}.${month}.${day}_${hours}.${minutes}`;
+  };
+
+  const sanitizeFileName = (value: string) =>
+    value
+      .trim()
+      .replace(/[^\w\u0400-\u04FF\s.-]+/g, "")
+      .replace(/\s+/g, "_")
+      .replace(/_{2,}/g, "_")
+      .slice(0, 64) || "Project";
 
   const formatDateKeyForDisplay = (value: string) => formatShortDateWithYear(parseDateKey(value));
 
@@ -1761,6 +2113,403 @@ export default function Home() {
     };
   }, [assignments, buildTaskScheduleFromDates, formatTimeDoctorGroupLabel, groups, resources, tasksData]);
 
+  const buildBudgetImportPreview = useCallback((csvText: string, fileName: string): BudgetImportPreview => {
+    const skipped: BudgetImportSkip[] = [];
+    const entriesMap = new Map<string, BudgetImportEntry>();
+    const peopleMap = new Map<
+      string,
+      {
+        id: string;
+        sourceName: string;
+        firstName: string;
+        lastName: string;
+        roleNames: Set<string>;
+        rateValues: Set<number>;
+      }
+    >();
+    const roleNames = new Set<string>();
+    const dateKeys = new Set<string>();
+    const rows = parseCsvText(csvText);
+    let minDate: Date | null = null;
+    let maxDate: Date | null = null;
+    let totalHours = 0;
+    let rowsCount = 0;
+
+    if (rows.length === 0) {
+      return {
+        fileName,
+        startDate: null,
+        endDate: null,
+        selectedStartDate: null,
+        dateKeys: [],
+        rowsCount: 0,
+        totalHours: 0,
+        people: [],
+        entries: [],
+        skipped,
+        newRoles: [],
+      };
+    }
+
+    const headerIndexes = getBudgetHeaderIndexes(rows[0]);
+    const hasHeader = isBudgetCsv(rows);
+    const dataRows = hasHeader ? rows.slice(1) : rows;
+    const indexes = {
+      dateIndex: headerIndexes.dateIndex >= 0 ? headerIndexes.dateIndex : 0,
+      taskIndex: headerIndexes.taskIndex >= 0 ? headerIndexes.taskIndex : 1,
+      nameIndex: headerIndexes.nameIndex >= 0 ? headerIndexes.nameIndex : 2,
+      roleIndex: headerIndexes.roleIndex >= 0 ? headerIndexes.roleIndex : 3,
+      hoursIndex: headerIndexes.hoursIndex >= 0 ? headerIndexes.hoursIndex : 4,
+      rateIndex: headerIndexes.rateIndex >= 0 ? headerIndexes.rateIndex : 5,
+    };
+
+    dataRows.forEach((row, index) => {
+      const rowNumber = hasHeader ? index + 2 : index + 1;
+      const dateRaw = normalizeTextValue(row[indexes.dateIndex] || "");
+      const taskName = normalizeTextValue(row[indexes.taskIndex] || "");
+      const personName = normalizeTextValue(row[indexes.nameIndex] || "");
+      const roleName = normalizeTextValue(row[indexes.roleIndex] || "");
+      const hoursRaw = normalizeTextValue(row[indexes.hoursIndex] || "");
+      const rateRaw = normalizeTextValue(row[indexes.rateIndex] || "");
+
+      if (!dateRaw || !taskName || !personName || !hoursRaw || !rateRaw) {
+        skipped.push({
+          row: rowNumber,
+          taskName: taskName || "—",
+          personName: personName || "—",
+          date: dateRaw || "—",
+          hours: hoursRaw || "—",
+          reason: "Неполная строка CSV",
+        });
+        return;
+      }
+
+      const date = parseBudgetDate(dateRaw);
+      if (!date) {
+        skipped.push({
+          row: rowNumber,
+          taskName,
+          personName,
+          date: dateRaw,
+          hours: hoursRaw,
+          reason: "Некорректная дата",
+        });
+        return;
+      }
+
+      const hours = parseTimeDoctorDuration(hoursRaw);
+      if (!hours) {
+        skipped.push({
+          row: rowNumber,
+          taskName,
+          personName,
+          date: dateRaw,
+          hours: hoursRaw,
+          reason: "Некорректное время",
+        });
+        return;
+      }
+
+      const rate = parseBudgetRate(rateRaw);
+      if (rate === null) {
+        skipped.push({
+          row: rowNumber,
+          taskName,
+          personName,
+          date: dateRaw,
+          hours: hoursRaw,
+          reason: "Некорректная ставка",
+        });
+        return;
+      }
+
+      rowsCount += 1;
+      totalHours += hours;
+      const dateKey = formatDateKey(date);
+      dateKeys.add(dateKey);
+      if (!minDate || date < minDate) minDate = new Date(date);
+      if (!maxDate || date > maxDate) maxDate = new Date(date);
+
+      const personKey = normalizeLookupKey(personName);
+      let person = peopleMap.get(personKey);
+      if (!person) {
+        const parts = normalizeTextValue(personName).split(" ").filter(Boolean);
+        const firstName = parts[0] || personName;
+        const lastName = parts.slice(1).join(" ");
+        person = {
+          id: `budget-person-${personKey}`,
+          sourceName: personName,
+          firstName,
+          lastName,
+          roleNames: new Set<string>(),
+          rateValues: new Set<number>(),
+        };
+        peopleMap.set(personKey, person);
+      }
+      if (roleName) {
+        person.roleNames.add(roleName);
+        roleNames.add(roleName);
+      }
+      person.rateValues.add(rate);
+
+      const entryKey = `${normalizeLookupKey(taskName)}|${person.id}`;
+      const entry = entriesMap.get(entryKey) || {
+        key: entryKey,
+        taskName,
+        personId: person.id,
+        dateHours: {},
+        totalHours: 0,
+      };
+      const nextHours = roundHoursValue((entry.dateHours[dateKey] || 0) + hours, 4);
+      entry.dateHours[dateKey] = nextHours;
+      entry.totalHours = roundHoursValue(entry.totalHours + hours, 4);
+      entriesMap.set(entryKey, entry);
+    });
+
+    const roleByName = new Map<string, Role>();
+    roles.forEach(role => {
+      roleByName.set(normalizeLookupKey(role.name), role);
+    });
+    const newRoles: Role[] = [];
+    let newRoleIndex = 0;
+    roleNames.forEach(roleName => {
+      const key = normalizeLookupKey(roleName);
+      if (!key) return;
+      if (!roleByName.has(key)) {
+        const newRole: Role = {
+          id: `role-budget-${Date.now()}-${newRoleIndex}`,
+          name: roleName,
+          color: "#E5E7EB",
+        };
+        newRoleIndex += 1;
+        roleByName.set(key, newRole);
+        newRoles.push(newRole);
+      }
+    });
+
+    const people: BudgetImportPerson[] = [];
+    const resourceNameTokensCache = new Map<string, string[]>();
+    const getResourceTokens = (resource: Resource) => {
+      if (resourceNameTokensCache.has(resource.id)) return resourceNameTokensCache.get(resource.id)!;
+      const tokens = normalizeLookupKey(`${resource.firstName} ${resource.lastName}`)
+        .split(" ")
+        .filter(Boolean);
+      resourceNameTokensCache.set(resource.id, tokens);
+      return tokens;
+    };
+
+    peopleMap.forEach(person => {
+      const roleNameList = Array.from(person.roleNames).filter(Boolean);
+      const rateValues = Array.from(person.rateValues);
+      const conflicts: string[] = [];
+      const roleName = roleNameList[0] || "";
+      if (roleNameList.length > 1) conflicts.push("Несколько ролей");
+      const hourlyRate = rateValues[0] ?? 0;
+      if (rateValues.length > 1) conflicts.push("Несколько ставок");
+      const roleId = roleName ? roleByName.get(normalizeLookupKey(roleName))?.id ?? null : null;
+
+      const normalizedSource = normalizeLookupKey(person.sourceName);
+      const sourceTokens = normalizedSource.split(" ").filter(Boolean);
+      const exactMatches: Resource[] = [];
+      const similarMatches: { resource: Resource; score: number }[] = [];
+      resources.forEach(resource => {
+        const fullNameKey = normalizeLookupKey(`${resource.firstName} ${resource.lastName}`);
+        const nicknameKey = resource.nickname ? normalizeLookupKey(resource.nickname) : "";
+        if (normalizedSource && (normalizedSource === fullNameKey || (nicknameKey && normalizedSource === nicknameKey))) {
+          exactMatches.push(resource);
+          return;
+        }
+        const tokens = getResourceTokens(resource);
+        const score = sourceTokens.filter(token => tokens.includes(token)).length;
+        if (score > 0) {
+          similarMatches.push({ resource, score });
+        }
+      });
+      similarMatches.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return a.resource.firstName.localeCompare(b.resource.firstName, "ru");
+      });
+
+      const matchCandidates: BudgetImportMatchCandidate[] = [];
+      const seen = new Set<string>();
+      exactMatches.forEach(resource => {
+        if (seen.has(resource.id)) return;
+        seen.add(resource.id);
+        matchCandidates.push({
+          id: resource.id,
+          label: `${resource.firstName} ${resource.lastName}`.trim(),
+          kind: "exact",
+        });
+      });
+      similarMatches.slice(0, 5).forEach(({ resource }) => {
+        if (seen.has(resource.id)) return;
+        seen.add(resource.id);
+        matchCandidates.push({
+          id: resource.id,
+          label: `${resource.firstName} ${resource.lastName}`.trim(),
+          kind: "similar",
+        });
+      });
+
+      const matchedResourceId =
+        exactMatches[0]?.id ?? (similarMatches.length === 1 ? similarMatches[0].resource.id : null);
+
+      people.push({
+        id: person.id,
+        sourceName: person.sourceName,
+        firstName: person.firstName,
+        lastName: person.lastName,
+        roleName,
+        roleId,
+        hourlyRate,
+        matchedResourceId,
+        matchCandidates,
+        conflicts,
+      });
+    });
+
+    people.sort((a, b) => a.sourceName.localeCompare(b.sourceName, "ru"));
+
+    return {
+      fileName,
+      startDate: minDate ? new Date(minDate) : null,
+      endDate: maxDate ? new Date(maxDate) : null,
+      selectedStartDate: minDate ? new Date(minDate) : null,
+      dateKeys: Array.from(dateKeys).sort(),
+      rowsCount,
+      totalHours: roundHoursValue(totalHours, 4),
+      people,
+      entries: Array.from(entriesMap.values()),
+      skipped,
+      newRoles,
+    };
+  }, [resources, roles]);
+
+  const buildBudgetImportResult = useCallback((preview: BudgetImportPreview) => {
+    const createdAt = Date.now();
+    const group: Group = {
+      id: `group-budget-${createdAt}`,
+      name: BUDGET_IMPORT_GROUP_NAME,
+      color: "#111827",
+      isCollapsed: false,
+      order: 0,
+    };
+    const rolesNext = [...roles, ...preview.newRoles];
+    const roleById = new Map(rolesNext.map(role => [role.id, role]));
+    const resourceByIdLocal = new Map(resources.map(resource => [resource.id, resource]));
+    const resourceIdByPerson = new Map<string, string>();
+    const resourcesNextMap = new Map<string, Resource>();
+
+    preview.people.forEach((person, index) => {
+      const matched = person.matchedResourceId ? resourceByIdLocal.get(person.matchedResourceId) || null : null;
+      const role = person.roleId ? roleById.get(person.roleId) || null : null;
+      const resourceId = matched ? matched.id : `res-budget-${createdAt}-${index}`;
+      if (!resourcesNextMap.has(resourceId)) {
+        const resource: Resource = {
+          id: resourceId,
+          firstName: matched?.firstName ?? person.firstName,
+          lastName: matched?.lastName ?? person.lastName,
+          nickname: matched?.nickname ?? person.sourceName,
+          roleId: person.roleId,
+          color: matched?.color ?? role?.color ?? "#E5E7EB",
+          maxUnits: matched?.maxUnits ?? HOURS_PER_DAY * 5,
+          hourlyRate: person.hourlyRate,
+          isActive: true,
+        };
+        resourcesNextMap.set(resourceId, resource);
+      }
+      resourceIdByPerson.set(person.id, resourceId);
+    });
+
+    const resourcesNext = Array.from(resourcesNextMap.values());
+    const effectiveDate = preview.selectedStartDate ?? preview.startDate ?? new Date();
+    const resourceRatesNext: ResourceRateEntry[] = resourcesNext.map((resource, index) => ({
+      id: `rate-budget-${createdAt}-${index}`,
+      resourceId: resource.id,
+      effectiveDate: new Date(effectiveDate),
+      hourlyRate: resource.hourlyRate ?? 0,
+    }));
+    const resourceLoadsNext: ResourceLoadEntry[] = resourcesNext.map((resource, index) => ({
+      id: `load-budget-${createdAt}-${index}`,
+      resourceId: resource.id,
+      effectiveDate: new Date(effectiveDate),
+      maxUnits: resource.maxUnits ?? HOURS_PER_DAY * 5,
+    }));
+    const resourcePaymentsNext: ResourcePayment[] = [];
+    const resourceCalendarsNext: ResourceCalendar[] = resourcesNext.map(resource => ({
+      resourceId: resource.id,
+      workingDays: [1, 2, 3, 4, 5],
+      workingHoursPerDay: HOURS_PER_DAY,
+      exceptions: [],
+    }));
+
+    const tasksNext: Task[] = [];
+    const assignmentsNext: TaskAssignment[] = [];
+    let order = 0;
+    preview.entries
+      .slice()
+      .sort((a, b) => a.taskName.localeCompare(b.taskName, "ru"))
+      .forEach((entry, index) => {
+        const resourceId = resourceIdByPerson.get(entry.personId);
+        if (!resourceId) return;
+        const dateKeyList = Object.keys(entry.dateHours).sort();
+        if (dateKeyList.length === 0) return;
+        const schedule = buildTaskScheduleFromDates(dateKeyList);
+        const taskId = `task-budget-${createdAt}-${index}`;
+        const newTask: Task = {
+          id: taskId,
+          name: entry.taskName,
+          startDate: schedule.startDate,
+          duration: schedule.duration,
+          dependencies: [],
+          status: "todo",
+          groupId: group.id,
+          parentId: null,
+          isParent: false,
+          isCollapsed: false,
+          level: 0,
+          order,
+          taskTypeId: null,
+          workUnits: undefined,
+          work: undefined,
+          assignedResources: [resourceId],
+          constraintType: "ASAP",
+          constraintDate: null,
+          progress: 0,
+          actualStart: schedule.actualStart,
+          actualFinish: schedule.actualFinish,
+          breakDates: schedule.breakDates,
+        };
+        tasksNext.push(newTask);
+        order += 1;
+
+        const actualDaily = { ...entry.dateHours };
+        const actualHours = roundHoursValue(
+          Object.values(actualDaily).reduce((sum, value) => sum + value, 0),
+          4
+        );
+        assignmentsNext.push({
+          taskId: taskId,
+          resourceId,
+          units: 100,
+          actualHours,
+          actualDaily,
+        });
+      });
+
+    return {
+      groupsNext: [group],
+      tasksNext,
+      assignmentsNext,
+      resourcesNext,
+      resourceRatesNext,
+      resourceLoadsNext,
+      resourcePaymentsNext,
+      resourceCalendarsNext,
+      rolesNext,
+    };
+  }, [buildTaskScheduleFromDates, resources, roles]);
+
   const parseDateInput = (value: string) => {
     if (value.includes(".")) {
       const [day, month, rawYear] = value.split(".").map((part) => Number(part));
@@ -2021,6 +2770,32 @@ export default function Home() {
     [analyticsResourceIds, resourceById]
   );
 
+  const hasProjectData = useMemo(() => {
+    return (
+      tasksData.length > 0 ||
+      groups.length > 0 ||
+      roles.length > 0 ||
+      taskTypes.length > 0 ||
+      workNorms.length > 0 ||
+      resources.length > 0 ||
+      assignments.length > 0 ||
+      resourceRates.length > 0 ||
+      resourceLoads.length > 0 ||
+      resourcePayments.length > 0
+    );
+  }, [
+    assignments.length,
+    groups.length,
+    resourceLoads.length,
+    resourcePayments.length,
+    resourceRates.length,
+    resources.length,
+    roles.length,
+    taskTypes.length,
+    tasksData.length,
+    workNorms.length,
+  ]);
+
   const resourceRatesByResource = useMemo(() => {
     const map = new Map<string, ResourceRateEntry[]>();
     resourceRates.forEach(entry => {
@@ -2048,6 +2823,20 @@ export default function Home() {
     });
     return map;
   }, [resourceLoads]);
+
+  const resourcePaymentsByResource = useMemo(() => {
+    const map = new Map<string, ResourcePayment[]>();
+    resourcePayments.forEach(entry => {
+      if (!map.has(entry.resourceId)) {
+        map.set(entry.resourceId, []);
+      }
+      map.get(entry.resourceId)!.push(entry);
+    });
+    map.forEach(entries => {
+      entries.sort((a, b) => normalizeDate(a.date).getTime() - normalizeDate(b.date).getTime());
+    });
+    return map;
+  }, [resourcePayments]);
 
   useEffect(() => {
     const today = new Date();
@@ -3054,6 +3843,16 @@ export default function Home() {
     const rate = parseFloat(draft.rate);
     if (!Number.isFinite(rate)) return;
     const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
+    if (isCrewEntryBackdatedForNew(resourceId, "rate", effectiveDate)) {
+      setCrewHistoryConfirm({
+        kind: "rate",
+        mode: "create",
+        resourceId,
+        updates: { hourlyRate: rate, effectiveDate },
+        isBackdated: true,
+      });
+      return;
+    }
     upsertResourceRate(resourceId, rate, effectiveDate);
     updateResource(resourceId, { hourlyRate: rate });
     updateRateDraft(resourceId, { rate: "" });
@@ -3066,6 +3865,16 @@ export default function Home() {
     if (parsed === null) return;
     const maxUnits = roundUpTo(parsed, 2);
     const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
+    if (isCrewEntryBackdatedForNew(resourceId, "load", effectiveDate)) {
+      setCrewHistoryConfirm({
+        kind: "load",
+        mode: "create",
+        resourceId,
+        updates: { maxUnits, effectiveDate },
+        isBackdated: true,
+      });
+      return;
+    }
     upsertResourceLoad(resourceId, maxUnits, effectiveDate);
     updateResource(resourceId, { maxUnits });
     updateLoadDraft(resourceId, { load: "" });
@@ -3077,6 +3886,16 @@ export default function Home() {
     const amount = parseFloat(draft.amount);
     if (!Number.isFinite(amount) || amount <= 0) return;
     const paymentDate = draft.date ? parseDateInput(draft.date) : new Date();
+    if (isCrewEntryBackdatedForNew(resourceId, "payment", paymentDate)) {
+      setCrewHistoryConfirm({
+        kind: "payment",
+        mode: "create",
+        resourceId,
+        updates: { amount, date: paymentDate },
+        isBackdated: true,
+      });
+      return;
+    }
     addResourcePayment(resourceId, amount, paymentDate);
     updatePaymentDraft(resourceId, { amount: "" });
   };
@@ -3111,6 +3930,145 @@ export default function Home() {
     );
   };
 
+  const deleteResourceRateEntry = (entryId: string) => {
+    setResourceRates(prev => prev.filter(entry => entry.id !== entryId));
+  };
+
+  const deleteResourceLoadEntry = (entryId: string) => {
+    setResourceLoads(prev => prev.filter(entry => entry.id !== entryId));
+  };
+
+  const deleteResourcePaymentEntry = (entryId: string) => {
+    setResourcePayments(prev => prev.filter(entry => entry.id !== entryId));
+  };
+
+  const getCrewEntriesForResource = (resourceId: string, kind: CrewHistoryKind) => {
+    if (kind === "rate") return resourceRatesByResource.get(resourceId) || [];
+    if (kind === "load") return resourceLoadsByResource.get(resourceId) || [];
+    return resourcePaymentsByResource.get(resourceId) || [];
+  };
+
+  const getCrewEntryDate = (
+    entry: ResourceRateEntry | ResourceLoadEntry | ResourcePayment,
+    kind: CrewHistoryKind
+  ) => {
+    if (kind === "payment") {
+      return (entry as ResourcePayment).date;
+    }
+    return (entry as ResourceRateEntry | ResourceLoadEntry).effectiveDate;
+  };
+
+  const isCrewEntryBackdated = (
+    resourceId: string,
+    kind: CrewHistoryKind,
+    entryId: string,
+    nextDate: Date
+  ) => {
+    const entries = getCrewEntriesForResource(resourceId, kind);
+    const today = normalizeDate(new Date()).getTime();
+    const nextTime = normalizeDate(nextDate).getTime();
+    const latestTime = Math.max(
+      ...entries.map(entry => {
+        if (entry.id === entryId) return nextTime;
+        return normalizeDate(getCrewEntryDate(entry, kind)).getTime();
+      })
+    );
+    return nextTime < today || nextTime < latestTime;
+  };
+
+  const isCrewEntryBackdatedForNew = (
+    resourceId: string,
+    kind: CrewHistoryKind,
+    nextDate: Date
+  ) => {
+    const entries = getCrewEntriesForResource(resourceId, kind);
+    const today = normalizeDate(new Date()).getTime();
+    const nextTime = normalizeDate(nextDate).getTime();
+    const latestTime = entries.length
+      ? Math.max(...entries.map(entry => normalizeDate(getCrewEntryDate(entry, kind)).getTime()))
+      : -Infinity;
+    return nextTime < today || nextTime < latestTime;
+  };
+
+  const requestCrewEntryUpdate = (
+    kind: CrewHistoryKind,
+    resourceId: string,
+    entryId: string,
+    updates: Partial<ResourceRateEntry | ResourceLoadEntry | ResourcePayment>
+  ) => {
+    const entries = getCrewEntriesForResource(resourceId, kind);
+    const entry = entries.find(item => item.id === entryId);
+    if (!entry) return;
+    const nextDate =
+      kind === "payment"
+        ? (updates as Partial<ResourcePayment>).date ?? (entry as ResourcePayment).date
+        : (updates as Partial<ResourceRateEntry | ResourceLoadEntry>).effectiveDate ??
+          (entry as ResourceRateEntry | ResourceLoadEntry).effectiveDate;
+    const isBackdated = isCrewEntryBackdated(resourceId, kind, entryId, nextDate);
+    if (isBackdated) {
+      setCrewHistoryConfirm({ kind, mode: "update", resourceId, entryId, updates, isBackdated });
+      return;
+    }
+    if (kind === "rate") {
+      updateResourceRateEntry(entryId, updates as Partial<ResourceRateEntry>);
+    } else if (kind === "load") {
+      updateResourceLoadEntry(entryId, updates as Partial<ResourceLoadEntry>);
+    } else {
+      updateResourcePaymentEntry(entryId, updates as Partial<ResourcePayment>);
+    }
+  };
+
+  const requestCrewEntryDelete = (kind: CrewHistoryKind, resourceId: string, entryId: string) => {
+    setCrewHistoryConfirm({ kind, mode: "delete", resourceId, entryId, isBackdated: false });
+  };
+
+  const confirmCrewHistoryChange = () => {
+    if (!crewHistoryConfirm) return;
+    const { kind, mode, entryId, updates, resourceId } = crewHistoryConfirm;
+    if (mode === "update" && updates) {
+      if (kind === "rate") {
+        updateResourceRateEntry(entryId as string, updates as Partial<ResourceRateEntry>);
+      } else if (kind === "load") {
+        updateResourceLoadEntry(entryId as string, updates as Partial<ResourceLoadEntry>);
+      } else {
+        updateResourcePaymentEntry(entryId as string, updates as Partial<ResourcePayment>);
+      }
+    }
+    if (mode === "delete") {
+      if (kind === "rate") {
+        deleteResourceRateEntry(entryId as string);
+      } else if (kind === "load") {
+        deleteResourceLoadEntry(entryId as string);
+      } else {
+        deleteResourcePaymentEntry(entryId as string);
+      }
+    }
+    if (mode === "create" && updates) {
+      if (kind === "rate") {
+        const next = updates as Partial<ResourceRateEntry>;
+        if (next.hourlyRate !== undefined && next.effectiveDate) {
+          upsertResourceRate(resourceId, next.hourlyRate, next.effectiveDate);
+          updateResource(resourceId, { hourlyRate: next.hourlyRate });
+          updateRateDraft(resourceId, { rate: "" });
+        }
+      } else if (kind === "load") {
+        const next = updates as Partial<ResourceLoadEntry>;
+        if (next.maxUnits !== undefined && next.effectiveDate) {
+          upsertResourceLoad(resourceId, next.maxUnits, next.effectiveDate);
+          updateResource(resourceId, { maxUnits: next.maxUnits });
+          updateLoadDraft(resourceId, { load: "" });
+        }
+      } else {
+        const next = updates as Partial<ResourcePayment>;
+        if (next.amount !== undefined && next.date) {
+          addResourcePayment(resourceId, next.amount, next.date);
+          updatePaymentDraft(resourceId, { amount: "" });
+        }
+      }
+    }
+    setCrewHistoryConfirm(null);
+  };
+
   const deleteResource = (resourceId: string) => {
     setResources(prev => prev.filter(resource => resource.id !== resourceId));
     setResourceRates(prev => prev.filter(entry => entry.resourceId !== resourceId));
@@ -3125,6 +4083,41 @@ export default function Home() {
           : task
       )
     );
+  };
+
+  const getResourceUsageSummary = (resourceId: string) => {
+    const relatedAssignments = assignments.filter(assignment => assignment.resourceId === resourceId);
+    const taskIds = new Set(relatedAssignments.map(assignment => assignment.taskId));
+    const assignedTasks = tasksData.filter(task => taskIds.has(task.id) && !task.isParent);
+    const completedTasks = assignedTasks.filter(task => task.status === "done");
+    const actualHours = relatedAssignments.reduce((sum, assignment) => {
+      if (assignment.actualDaily && Object.keys(assignment.actualDaily).length > 0) {
+        return (
+          sum +
+          Object.values(assignment.actualDaily).reduce((daySum, value) => daySum + value, 0)
+        );
+      }
+      return sum + (assignment.actualHours || 0);
+    }, 0);
+    const payments = resourcePayments.filter(payment => payment.resourceId === resourceId);
+    const paymentTotal = payments.reduce((sum, payment) => sum + (payment.amount || 0), 0);
+    return {
+      assignedTasks,
+      completedTasks,
+      actualHours,
+      payments,
+      paymentTotal,
+    };
+  };
+
+  const confirmResourceDeletion = (resourceId: string) => {
+    deleteResource(resourceId);
+    setResourceDeletePrompt(null);
+  };
+
+  const deactivateResource = (resourceId: string) => {
+    updateResource(resourceId, { isActive: false });
+    setResourceDeletePrompt(null);
   };
 
   const updateResourceCalendar = (resourceId: string, updates: Partial<ResourceCalendar>) => {
@@ -7139,6 +8132,37 @@ export default function Home() {
     if (!timeDoctorPreview) return new Map<string, TimeDoctorImportNewResource>();
     return new Map(timeDoctorPreview.newResources.map(resource => [resource.id, resource]));
   }, [timeDoctorPreview]);
+  const budgetImportRoles = useMemo(() => {
+    if (!budgetImportPreview) return roles;
+    const merged = new Map<string, Role>();
+    roles.forEach(role => merged.set(role.id, role));
+    budgetImportPreview.newRoles.forEach(role => merged.set(role.id, role));
+    return Array.from(merged.values());
+  }, [budgetImportPreview, roles]);
+  const budgetImportRoleById = useMemo(
+    () => new Map(budgetImportRoles.map(role => [role.id, role])),
+    [budgetImportRoles]
+  );
+  const budgetImportSummary = useMemo(() => {
+    if (!budgetImportPreview) return null;
+    return {
+      tasksCount: budgetImportPreview.entries.length,
+      peopleCount: budgetImportPreview.people.length,
+      hours: budgetImportPreview.totalHours,
+      skippedCount: budgetImportPreview.skipped.length,
+      newRolesCount: budgetImportPreview.newRoles.length,
+    };
+  }, [budgetImportPreview]);
+  const crewHistoryEntry = useMemo(() => {
+    if (!crewHistoryConfirm) return null;
+    const entries =
+      crewHistoryConfirm.kind === "rate"
+        ? resourceRatesByResource.get(crewHistoryConfirm.resourceId) || []
+        : crewHistoryConfirm.kind === "load"
+        ? resourceLoadsByResource.get(crewHistoryConfirm.resourceId) || []
+        : resourcePaymentsByResource.get(crewHistoryConfirm.resourceId) || [];
+    return entries.find(entry => entry.id === crewHistoryConfirm.entryId) || null;
+  }, [crewHistoryConfirm, resourceLoadsByResource, resourcePaymentsByResource, resourceRatesByResource]);
 
   return (
     <div className="flex h-screen flex-col bg-white">
@@ -7277,6 +8301,178 @@ export default function Home() {
           </div>
         </div>
       )}
+
+      {crewHistoryConfirm && (
+        <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+          <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
+            <h3 className="text-lg font-semibold text-brand-black mb-2">
+              {crewHistoryConfirm.mode === "delete"
+                ? "Удаление записи"
+                : crewHistoryConfirm.mode === "create"
+                ? "Подтверждение добавления"
+                : "Подтверждение изменения"}
+            </h3>
+            <p className="text-sm text-brand-black/70 mb-3">
+              {(() => {
+                const kindLabel =
+                  crewHistoryConfirm.kind === "rate"
+                    ? "ставки"
+                    : crewHistoryConfirm.kind === "load"
+                    ? "загрузки"
+                    : "выплаты";
+                const resourceName = getResourceNameById(crewHistoryConfirm.resourceId);
+                const entryDate = crewHistoryEntry
+                  ? formatShortDateWithYear(
+                      crewHistoryConfirm.kind === "payment"
+                        ? (crewHistoryEntry as ResourcePayment).date
+                        : (crewHistoryEntry as ResourceRateEntry | ResourceLoadEntry).effectiveDate
+                    )
+                  : crewHistoryConfirm.updates
+                  ? formatShortDateWithYear(
+                      crewHistoryConfirm.kind === "payment"
+                        ? (crewHistoryConfirm.updates as Partial<ResourcePayment>).date || new Date()
+                        : (crewHistoryConfirm.updates as Partial<ResourceRateEntry | ResourceLoadEntry>)
+                            .effectiveDate || new Date()
+                    )
+                  : "—";
+                return `${crewHistoryConfirm.mode === "create" ? "Новая запись" : "Запись"} ${kindLabel}: ${resourceName}, дата ${entryDate}.`;
+              })()}
+            </p>
+            {crewHistoryConfirm.mode !== "delete" && crewHistoryConfirm.isBackdated && (
+              <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+                {crewHistoryConfirm.mode === "create"
+                  ? "Добавление задним числом повлияет на расчёты. Подтверждаете добавление?"
+                  : "Изменение задним числом повлияет на расчёты. Подтверждаете изменение?"}
+              </div>
+            )}
+            {crewHistoryConfirm.mode === "delete" && (
+              <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+                Удаление записи необратимо. Подтверждаете удаление?
+              </div>
+            )}
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={() => setCrewHistoryConfirm(null)}
+                className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+              >
+                Отмена
+              </button>
+              <button
+                onClick={confirmCrewHistoryChange}
+                className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+              >
+                Подтвердить
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {resourceDeletePrompt && (() => {
+        const resource = resources.find(item => item.id === resourceDeletePrompt.resourceId);
+        if (!resource) return null;
+        const summary = getResourceUsageSummary(resource.id);
+        const assignedNames = Array.from(new Set(summary.assignedTasks.map(task => task.name)));
+        const completedNames = Array.from(new Set(summary.completedTasks.map(task => task.name)));
+        const hasData =
+          assignedNames.length > 0 ||
+          completedNames.length > 0 ||
+          summary.actualHours > 0 ||
+          summary.paymentTotal > 0;
+        const isActive = resource.isActive !== false;
+        return (
+          <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+            <div className="bg-white rounded-lg p-6 shadow-xl max-w-lg">
+              <h3 className="text-lg font-semibold text-brand-black mb-2">
+                Удаление сотрудника
+              </h3>
+              <p className="text-sm text-brand-black/70 mb-3">
+                {resource.firstName} {resource.lastName}
+              </p>
+
+              {!hasData && (
+                <div className="text-sm text-brand-black/70 mb-4">
+                  Сотрудник еще не был задействован в проекте. Подтверждаете удаление?
+                </div>
+              )}
+
+              {hasData && (
+                <div className="space-y-3 mb-4 text-xs text-brand-black/70">
+                  {assignedNames.length > 0 && (
+                    <div>
+                      <div className="font-semibold text-brand-black">
+                        Назначенные задачи ({assignedNames.length})
+                      </div>
+                      <div className="text-[11px]">{assignedNames.join(", ")}</div>
+                    </div>
+                  )}
+                  {completedNames.length > 0 && (
+                    <div>
+                      <div className="font-semibold text-brand-black">
+                        Выполненные задачи ({completedNames.length})
+                      </div>
+                      <div className="text-[11px]">{completedNames.join(", ")}</div>
+                    </div>
+                  )}
+                  {summary.actualHours > 0 && (
+                    <div>
+                      <div className="font-semibold text-brand-black">Потрачено времени</div>
+                      <div className="text-[11px]">{formatHoursValue(summary.actualHours)} ч</div>
+                    </div>
+                  )}
+                  {summary.paymentTotal > 0 && (
+                    <div>
+                      <div className="font-semibold text-brand-black">
+                        Выплачено ({summary.payments.length})
+                      </div>
+                      <div className="text-[11px]">{formatMoney(summary.paymentTotal)}</div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {hasData && !isActive && (
+                <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+                  Удаление данных НЕОБРАТИМО. Подтверждаете удаление?
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => setResourceDeletePrompt(null)}
+                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                >
+                  Отмена
+                </button>
+                {!hasData && (
+                  <button
+                    onClick={() => confirmResourceDeletion(resource.id)}
+                    className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors text-sm"
+                  >
+                    Удалить
+                  </button>
+                )}
+                {hasData && isActive && (
+                  <button
+                    onClick={() => deactivateResource(resource.id)}
+                    className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm"
+                  >
+                    Деактивировать
+                  </button>
+                )}
+                {hasData && !isActive && (
+                  <button
+                    onClick={() => confirmResourceDeletion(resource.id)}
+                    className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors text-sm"
+                  >
+                    Удалить
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {timeDoctorPreview && (
         <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
@@ -7452,6 +8648,278 @@ export default function Home() {
               >
                 Подтвердить
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {budgetImportPreview && (
+        <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+          <div className="bg-white rounded-lg p-6 shadow-xl w-full max-w-5xl max-h-[80vh] overflow-hidden flex flex-col gap-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-semibold text-brand-black">Импорт бюджета CSV</h3>
+                <p className="text-xs text-brand-black/60">Файл: {budgetImportPreview.fileName}</p>
+              </div>
+              <div className="text-[10px] text-brand-black/60">
+                Шаг{" "}
+                {budgetImportStep === "dates" ? "1/3" : budgetImportStep === "staff" ? "2/3" : "3/3"}
+              </div>
+            </div>
+
+            {budgetImportStep === "dates" && (
+              <div className="space-y-3 text-[11px]">
+                {(() => {
+                  const start = budgetImportPreview.startDate;
+                  const end = budgetImportPreview.endDate;
+                  const selectedStart = budgetImportPreview.selectedStartDate ?? start;
+                  const startLabel = start ? formatLongDate(start) : "—";
+                  const endLabel = end ? formatLongDate(end) : "—";
+                  const selectedValue = selectedStart ? formatDateKey(selectedStart) : "";
+                  return (
+                    <>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="border border-brand-gray rounded-md p-3">
+                          <div className="text-xs font-semibold text-brand-black mb-1">Диапазон дат</div>
+                          <div className="text-brand-black">{startLabel} – {endLabel}</div>
+                          <div className="text-brand-black/60">
+                            Всего дат: {budgetImportPreview.dateKeys.length}
+                          </div>
+                        </div>
+                        <div className="border border-brand-gray rounded-md p-3">
+                          <div className="text-xs font-semibold text-brand-black mb-1">Дата старта проекта</div>
+                          <input
+                            type="date"
+                            value={selectedValue}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              updateBudgetImportStartDate(value ? parseDateKey(value) : null);
+                            }}
+                            className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
+                          />
+                          <div className="text-[10px] text-brand-black/60 mt-1">
+                            Будет установлена перед импортом
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-yellow-50 border border-yellow-200 rounded p-3 text-[10px] text-yellow-700">
+                        Перед продолжением проверьте диапазон дат и дату старта проекта.
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+
+            {budgetImportStep === "staff" && (
+              <div className="space-y-3 text-[11px]">
+                <div className="border border-brand-gray rounded-md overflow-hidden">
+                  <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                    Сотрудники ({budgetImportPreview.people.length})
+                  </div>
+                  <div className="px-3 py-2 space-y-2 max-h-[340px] overflow-auto">
+                    {budgetImportPreview.people.length === 0 && (
+                      <div className="text-brand-black/40">Нет сотрудников для импорта</div>
+                    )}
+                    {budgetImportPreview.people.map(person => {
+                      const matchedResource = person.matchedResourceId
+                        ? resourceById.get(person.matchedResourceId) || null
+                        : null;
+                      const matchedRoleName =
+                        matchedResource?.roleId
+                          ? budgetImportRoleById.get(matchedResource.roleId)?.name || "—"
+                          : "—";
+                      const selectedRoleName =
+                        person.roleId ? budgetImportRoleById.get(person.roleId)?.name || "—" : "—";
+                      const rateMismatch =
+                        matchedResource && Math.abs((matchedResource.hourlyRate ?? 0) - person.hourlyRate) > 0.01;
+                      const roleMismatch =
+                        matchedResource && (matchedResource.roleId || null) !== (person.roleId || null);
+                      return (
+                        <div key={person.id} className="border border-brand-gray/60 rounded p-2">
+                          <div className="text-[10px] text-brand-black/60 mb-2">
+                            CSV: {person.sourceName} · {person.roleName || "Без роли"} · {formatMoney(person.hourlyRate || 0)}/ч
+                          </div>
+                          <div className="grid grid-cols-6 gap-2 items-start">
+                            <div className="col-span-2">
+                              <div className="text-[10px] text-brand-black/60 mb-1">Сопоставление</div>
+                              <select
+                                value={person.matchedResourceId ?? ""}
+                                onChange={(e) =>
+                                  updateBudgetImportPerson(person.id, { matchedResourceId: e.target.value || null })
+                                }
+                                className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
+                              >
+                                <option value="">Создать нового</option>
+                                {person.matchCandidates.map(candidate => (
+                                  <option key={candidate.id} value={candidate.id}>
+                                    {candidate.label}{candidate.kind === "similar" ? " (похоже)" : ""}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <div className="text-[10px] text-brand-black/60 mb-1">Роль</div>
+                              <select
+                                value={person.roleId ?? ""}
+                                onChange={(e) =>
+                                  updateBudgetImportPerson(person.id, { roleId: e.target.value || null })
+                                }
+                                className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
+                              >
+                                <option value="">Без роли</option>
+                                {budgetImportRoles
+                                  .slice()
+                                  .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                                  .map(role => (
+                                    <option key={role.id} value={role.id}>
+                                      {role.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            </div>
+                            <div>
+                              <div className="text-[10px] text-brand-black/60 mb-1">Ставка, $/ч</div>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={person.hourlyRate}
+                                onChange={(e) =>
+                                  updateBudgetImportPerson(person.id, { hourlyRate: Number(e.target.value) || 0 })
+                                }
+                                className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
+                              />
+                            </div>
+                            <div className="col-span-2 space-y-1 text-[10px]">
+                              {matchedResource && (
+                                <div className="text-brand-black/60">
+                                  Текущая карточка: {matchedResource.firstName} {matchedResource.lastName} · {matchedRoleName} ·{" "}
+                                  {formatMoney(matchedResource.hourlyRate || 0)}/ч
+                                </div>
+                              )}
+                              {(roleMismatch || rateMismatch) && (
+                                <div className="text-amber-600">
+                                  Будет обновлено: роль {selectedRoleName}, ставка {formatMoney(person.hourlyRate || 0)}/ч
+                                </div>
+                              )}
+                              {person.conflicts.length > 0 && (
+                                <div className="text-red-600">
+                                  {person.conflicts.join(", ")}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+                {budgetImportPreview.skipped.length > 0 && (
+                  <div className="bg-red-50 border border-red-200 rounded p-3 text-[10px] text-red-600">
+                    Пропущено строк: {budgetImportPreview.skipped.length}. Причины и рекомендации будут на следующем шаге.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {budgetImportStep === "summary" && budgetImportSummary && (
+              <div className="space-y-3 text-[11px]">
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="border border-brand-gray rounded-md p-3">
+                    <div className="text-[10px] text-brand-black/60">Задач</div>
+                    <div className="text-sm font-semibold text-brand-black">{budgetImportSummary.tasksCount}</div>
+                  </div>
+                  <div className="border border-brand-gray rounded-md p-3">
+                    <div className="text-[10px] text-brand-black/60">Сотрудников</div>
+                    <div className="text-sm font-semibold text-brand-black">{budgetImportSummary.peopleCount}</div>
+                  </div>
+                  <div className="border border-brand-gray rounded-md p-3">
+                    <div className="text-[10px] text-brand-black/60">Часы (факт)</div>
+                    <div className="text-sm font-semibold text-brand-black">{formatHoursValue(budgetImportSummary.hours)} ч</div>
+                  </div>
+                </div>
+
+                {budgetImportPreview.newRoles.length > 0 && (
+                  <div className="border border-brand-gray rounded-md p-3">
+                    <div className="text-xs font-semibold text-brand-black mb-1">Новые роли</div>
+                    <div className="text-brand-black/70">
+                      {budgetImportPreview.newRoles.map(role => role.name).join(", ")}
+                    </div>
+                  </div>
+                )}
+
+                {budgetImportPreview.skipped.length > 0 && (
+                  <div className="border border-red-200 rounded-md p-3 text-red-600 space-y-2">
+                    <div className="text-xs font-semibold">
+                      Пропущено строк: {budgetImportPreview.skipped.length}. Они не будут импортированы.
+                    </div>
+                    <div className="text-[10px] text-red-500">
+                      Причины и рекомендации по исправлению:
+                    </div>
+                    <div className="max-h-[220px] overflow-auto space-y-2 pr-1">
+                      {budgetImportPreview.skipped.map(item => (
+                        <div key={`${item.row}-${item.personName}-${item.taskName}`} className="rounded border border-red-100 bg-white/70 p-2">
+                          <div className="text-[10px] text-red-700">
+                            Строка {item.row}: {item.personName || "—"} · {item.taskName || "—"} · {item.date || "—"} · {item.hours || "—"}
+                          </div>
+                          <div className="text-[10px] text-red-600">
+                            Причина: {item.reason}
+                          </div>
+                          <div className="text-[10px] text-red-600/80">
+                            Что сделать: {getBudgetSkipSuggestion(item.reason)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="bg-red-50 border border-red-200 rounded p-3 text-[10px] text-red-600">
+                  Импорт полностью заменит задачи, группы, сотрудников и историю ставок/нагрузок/платежей.
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 pt-2 border-t border-brand-gray/60">
+              <button
+                onClick={cancelBudgetImport}
+                className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+              >
+                Отменить
+              </button>
+              {budgetImportStep !== "dates" && (
+                <button
+                  onClick={() => setBudgetImportStep(budgetImportStep === "summary" ? "staff" : "dates")}
+                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                >
+                  Назад
+                </button>
+              )}
+              {budgetImportStep === "dates" && (
+                <button
+                  onClick={confirmBudgetImportDates}
+                  className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+                >
+                  Подтвердить даты
+                </button>
+              )}
+              {budgetImportStep === "staff" && (
+                <button
+                  onClick={confirmBudgetImportStaff}
+                  className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+                >
+                  Подтвердить сотрудников
+                </button>
+              )}
+              {budgetImportStep === "summary" && (
+                <button
+                  onClick={confirmBudgetImport}
+                  className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm"
+                >
+                  Применить импорт
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -8130,7 +9598,7 @@ export default function Home() {
                                 История выплат
                               </button>
                               <button
-                                onClick={() => deleteResource(resource.id)}
+                                onClick={() => setResourceDeletePrompt({ resourceId: resource.id })}
                                 className="text-[10px] text-red-500 hover:text-red-600"
                               >
                                 Удалить
@@ -8257,8 +9725,8 @@ export default function Home() {
                                 const today = normalizeDate(new Date()).getTime();
                                 if (openHistoryType === "load") {
                                   const entries = resourceLoadsByResource.get(resource.id) || [];
-                                  const hasBackdated = entries.some(
-                                    entry => normalizeDate(entry.effectiveDate).getTime() < today
+                                  const hasBackdated = entries.some(entry =>
+                                    isCrewEntryBackdated(resource.id, "load", entry.id, entry.effectiveDate)
                                   );
                                   return (
                                     <div className="flex flex-col gap-2">
@@ -8273,18 +9741,23 @@ export default function Home() {
                                         )}
                                       </div>
                                       <div className="overflow-auto border border-brand-gray/40 rounded">
-                                        <table className="min-w-[520px] w-full text-[10px]">
+                                        <table className="min-w-[560px] w-full text-[10px]">
                                           <thead className="bg-surface-muted">
                                             <tr className="text-brand-black/60">
                                               <th className="px-2 py-1 text-left">Дата</th>
                                               <th className="px-2 py-1 text-left">Загрузка (ч/нед)</th>
                                               <th className="px-2 py-1 text-left">Статус</th>
+                                              <th className="px-2 py-1 text-left">Действия</th>
                                             </tr>
                                           </thead>
                                           <tbody>
                                             {entries.map(entry => {
-                                              const isBackdated =
-                                                normalizeDate(entry.effectiveDate).getTime() < today;
+                                              const isBackdated = isCrewEntryBackdated(
+                                                resource.id,
+                                                "load",
+                                                entry.id,
+                                                entry.effectiveDate
+                                              );
                                               return (
                                                 <tr key={entry.id}>
                                                   <td className="px-2 py-1">
@@ -8292,7 +9765,7 @@ export default function Home() {
                                                       type="date"
                                                       value={formatDateInput(entry.effectiveDate)}
                                                       onChange={(e) =>
-                                                        updateResourceLoadEntry(entry.id, {
+                                                        requestCrewEntryUpdate("load", resource.id, entry.id, {
                                                           effectiveDate: parseDateInput(e.target.value),
                                                         })
                                                       }
@@ -8307,7 +9780,7 @@ export default function Home() {
                                                       onChange={(e) => {
                                                         const parsed = parseLocaleNumber(e.target.value);
                                                         if (parsed === null) return;
-                                                        updateResourceLoadEntry(entry.id, {
+                                                        requestCrewEntryUpdate("load", resource.id, entry.id, {
                                                           maxUnits: roundUpTo(parsed, 2),
                                                         });
                                                       }}
@@ -8321,12 +9794,20 @@ export default function Home() {
                                                       </span>
                                                     )}
                                                   </td>
+                                                  <td className="px-2 py-1">
+                                                    <button
+                                                      onClick={() => requestCrewEntryDelete("load", resource.id, entry.id)}
+                                                      className="text-[10px] text-red-500 hover:text-red-600"
+                                                    >
+                                                      Удалить
+                                                    </button>
+                                                  </td>
                                                 </tr>
                                               );
                                             })}
                                             {entries.length === 0 && (
                                               <tr>
-                                                <td colSpan={3} className="px-2 py-2 text-brand-black/40">
+                                                <td colSpan={4} className="px-2 py-2 text-brand-black/40">
                                                   Нет изменений
                                                 </td>
                                               </tr>
@@ -8340,8 +9821,8 @@ export default function Home() {
 
                                 if (openHistoryType === "rate") {
                                   const entries = resourceRatesByResource.get(resource.id) || [];
-                                  const hasBackdated = entries.some(
-                                    entry => normalizeDate(entry.effectiveDate).getTime() < today
+                                  const hasBackdated = entries.some(entry =>
+                                    isCrewEntryBackdated(resource.id, "rate", entry.id, entry.effectiveDate)
                                   );
                                   return (
                                     <div className="flex flex-col gap-2">
@@ -8356,18 +9837,23 @@ export default function Home() {
                                         )}
                                       </div>
                                       <div className="overflow-auto border border-brand-gray/40 rounded">
-                                        <table className="min-w-[520px] w-full text-[10px]">
+                                        <table className="min-w-[560px] w-full text-[10px]">
                                           <thead className="bg-surface-muted">
                                             <tr className="text-brand-black/60">
                                               <th className="px-2 py-1 text-left">Дата</th>
                                               <th className="px-2 py-1 text-left">Ставка (за час)</th>
                                               <th className="px-2 py-1 text-left">Статус</th>
+                                              <th className="px-2 py-1 text-left">Действия</th>
                                             </tr>
                                           </thead>
                                           <tbody>
                                             {entries.map(entry => {
-                                              const isBackdated =
-                                                normalizeDate(entry.effectiveDate).getTime() < today;
+                                              const isBackdated = isCrewEntryBackdated(
+                                                resource.id,
+                                                "rate",
+                                                entry.id,
+                                                entry.effectiveDate
+                                              );
                                               return (
                                                 <tr key={entry.id}>
                                                   <td className="px-2 py-1">
@@ -8375,7 +9861,7 @@ export default function Home() {
                                                       type="date"
                                                       value={formatDateInput(entry.effectiveDate)}
                                                       onChange={(e) =>
-                                                        updateResourceRateEntry(entry.id, {
+                                                        requestCrewEntryUpdate("rate", resource.id, entry.id, {
                                                           effectiveDate: parseDateInput(e.target.value),
                                                         })
                                                       }
@@ -8390,7 +9876,7 @@ export default function Home() {
                                                       onChange={(e) => {
                                                         const parsed = parseLocaleNumber(e.target.value);
                                                         if (parsed === null) return;
-                                                        updateResourceRateEntry(entry.id, {
+                                                        requestCrewEntryUpdate("rate", resource.id, entry.id, {
                                                           hourlyRate: roundUpTo(parsed, 2),
                                                         });
                                                       }}
@@ -8404,12 +9890,20 @@ export default function Home() {
                                                       </span>
                                                     )}
                                                   </td>
+                                                  <td className="px-2 py-1">
+                                                    <button
+                                                      onClick={() => requestCrewEntryDelete("rate", resource.id, entry.id)}
+                                                      className="text-[10px] text-red-500 hover:text-red-600"
+                                                    >
+                                                      Удалить
+                                                    </button>
+                                                  </td>
                                                 </tr>
                                               );
                                             })}
                                             {entries.length === 0 && (
                                               <tr>
-                                                <td colSpan={3} className="px-2 py-2 text-brand-black/40">
+                                                <td colSpan={4} className="px-2 py-2 text-brand-black/40">
                                                   Нет изменений
                                                 </td>
                                               </tr>
@@ -8421,11 +9915,9 @@ export default function Home() {
                                   );
                                 }
 
-                                const entries = resourcePayments
-                                  .filter(entry => entry.resourceId === resource.id)
-                                  .sort((a, b) => normalizeDate(a.date).getTime() - normalizeDate(b.date).getTime());
-                                const hasBackdated = entries.some(
-                                  entry => normalizeDate(entry.date).getTime() < today
+                                const entries = resourcePaymentsByResource.get(resource.id) || [];
+                                const hasBackdated = entries.some(entry =>
+                                  isCrewEntryBackdated(resource.id, "payment", entry.id, entry.date)
                                 );
                                 return (
                                   <div className="flex flex-col gap-2">
@@ -8440,17 +9932,23 @@ export default function Home() {
                                       )}
                                     </div>
                                     <div className="overflow-auto border border-brand-gray/40 rounded">
-                                      <table className="min-w-[520px] w-full text-[10px]">
+                                      <table className="min-w-[560px] w-full text-[10px]">
                                         <thead className="bg-surface-muted">
                                           <tr className="text-brand-black/60">
                                             <th className="px-2 py-1 text-left">Дата</th>
                                             <th className="px-2 py-1 text-left">Сумма</th>
                                             <th className="px-2 py-1 text-left">Статус</th>
+                                            <th className="px-2 py-1 text-left">Действия</th>
                                           </tr>
                                         </thead>
                                         <tbody>
                                           {entries.map(entry => {
-                                            const isBackdated = normalizeDate(entry.date).getTime() < today;
+                                            const isBackdated = isCrewEntryBackdated(
+                                              resource.id,
+                                              "payment",
+                                              entry.id,
+                                              entry.date
+                                            );
                                             return (
                                               <tr key={entry.id}>
                                                 <td className="px-2 py-1">
@@ -8458,7 +9956,7 @@ export default function Home() {
                                                     type="date"
                                                     value={formatDateInput(entry.date)}
                                                     onChange={(e) =>
-                                                      updateResourcePaymentEntry(entry.id, {
+                                                      requestCrewEntryUpdate("payment", resource.id, entry.id, {
                                                         date: parseDateInput(e.target.value),
                                                       })
                                                     }
@@ -8473,7 +9971,7 @@ export default function Home() {
                                                     onChange={(e) => {
                                                       const parsed = parseLocaleNumber(e.target.value);
                                                       if (parsed === null) return;
-                                                      updateResourcePaymentEntry(entry.id, {
+                                                      requestCrewEntryUpdate("payment", resource.id, entry.id, {
                                                         amount: roundUpTo(parsed, 2),
                                                       });
                                                     }}
@@ -8487,12 +9985,20 @@ export default function Home() {
                                                     </span>
                                                   )}
                                                 </td>
+                                                <td className="px-2 py-1">
+                                                  <button
+                                                    onClick={() => requestCrewEntryDelete("payment", resource.id, entry.id)}
+                                                    className="text-[10px] text-red-500 hover:text-red-600"
+                                                  >
+                                                    Удалить
+                                                  </button>
+                                                </td>
                                               </tr>
                                             );
                                           })}
                                           {entries.length === 0 && (
                                             <tr>
-                                              <td colSpan={3} className="px-2 py-2 text-brand-black/40">
+                                              <td colSpan={4} className="px-2 py-2 text-brand-black/40">
                                                 Нет выплат
                                               </td>
                                             </tr>
@@ -8530,6 +10036,20 @@ export default function Home() {
               <h3 className="text-sm font-semibold text-brand-black">Budget</h3>
               <div className="flex items-center gap-3">
                 <input
+                  ref={budgetFileInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={handleBudgetFileChange}
+                />
+                <button
+                  type="button"
+                  onClick={() => budgetFileInputRef.current?.click()}
+                  className="px-3 py-1.5 text-[10px] rounded-md border border-brand-black/60 text-brand-black hover:bg-brand-black/10"
+                >
+                  Импорт бюджета CSV
+                </button>
+                <input
                   ref={timeDoctorFileInputRef}
                   type="file"
                   accept=".csv,text/csv"
@@ -8543,9 +10063,9 @@ export default function Home() {
                 >
                   Импорт Time Doctor
                 </button>
-                <span className="text-[10px] text-brand-black/60">
-                  Факт считается по ручному вводу часов
-                </span>
+              <span className="text-[10px] text-brand-black/60">
+                Факт считается по ручному вводу часов
+              </span>
               </div>
             </div>
 
@@ -8640,7 +10160,7 @@ export default function Home() {
                               className="px-3 py-2 text-[10px] font-semibold text-brand-black/70"
                             >
                               {group.label}
-                            </td>
+                        </td>
                           </tr>
                         )}
                         {group.rows.map(row => (
@@ -8659,11 +10179,11 @@ export default function Home() {
                                   className={`px-3 py-2 ${baseText} ${getTableAlignClass(column.align)}`}
                                 >
                                   {column.render(row)}
-                                </td>
+                        </td>
                               );
                             })}
-                          </tr>
-                        ))}
+                      </tr>
+                    ))}
                       </React.Fragment>
                     ))}
                     {budgetDetailGroups.length === 0 && (
@@ -8931,7 +10451,7 @@ export default function Home() {
                             className={`px-3 py-2 text-brand-black/70 ${getTableAlignClass(column.align)}`}
                           >
                             {column.render(item)}
-                          </td>
+                        </td>
                         ))}
                       </tr>
                     ))}
@@ -8967,7 +10487,7 @@ export default function Home() {
                             className={`px-3 py-2 text-brand-black/70 ${getTableAlignClass(column.align)}`}
                           >
                             {column.render(item)}
-                          </td>
+                        </td>
                         ))}
                       </tr>
                     ))}
@@ -9017,7 +10537,7 @@ export default function Home() {
                               className={`px-3 py-2 text-brand-black/70 ${getTableAlignClass(column.align)}`}
                             >
                               {column.render(item)}
-                            </td>
+                          </td>
                           ))}
                         </tr>
                       ))}
@@ -9049,7 +10569,7 @@ export default function Home() {
                               className={`px-3 py-2 text-brand-black/70 ${getTableAlignClass(column.align)}`}
                             >
                               {column.render(item)}
-                            </td>
+                          </td>
                           ))}
                         </tr>
                       ))}
@@ -9100,7 +10620,7 @@ export default function Home() {
                               className={`px-3 py-2 text-brand-black/70 ${getTableAlignClass(column.align)}`}
                             >
                               {column.render(item)}
-                            </td>
+                          </td>
                           ))}
                         </tr>
                       ))}
@@ -9132,7 +10652,7 @@ export default function Home() {
                               className={`px-3 py-2 text-brand-black/70 ${getTableAlignClass(column.align)}`}
                             >
                               {column.render(item)}
-                            </td>
+                          </td>
                           ))}
                         </tr>
                       ))}
@@ -9210,6 +10730,23 @@ export default function Home() {
               </button>
             </div>
             <div className="mb-3 flex items-center gap-2 text-[10px] text-brand-black/60">
+              <input
+                ref={loadFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={handleLoadFileChange}
+              />
+              <button
+                type="button"
+                onClick={() => loadFileInputRef.current?.click()}
+                className="px-2 py-1 text-[10px] rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10"
+              >
+                Загрузить файл
+              </button>
+              {loadFileError && <span className="text-[10px] text-red-600">{loadFileError}</span>}
+            </div>
+            <div className="mb-3 flex items-center gap-2 text-[10px] text-brand-black/60">
               <span>Фильтр по дате</span>
               <input
                 type="date"
@@ -9248,6 +10785,89 @@ export default function Home() {
                   Нет сохраненных состояний
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {saveResultDialogOpen && (
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
+          <div className="w-full max-w-lg rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-semibold text-brand-black">Сохранения проекта</span>
+              <button
+                onClick={() => setSaveResultDialogOpen(false)}
+                className="text-xs text-brand-black/60 hover:text-brand-black"
+              >
+                Закрыть
+              </button>
+            </div>
+            <div className="max-h-72 overflow-y-auto rounded-md border border-brand-gray">
+              {savedStates.map(item => (
+                <div key={item.id} className="flex items-center justify-between border-b border-brand-gray/60 px-3 py-2">
+                  <div>
+                    <div className="text-xs text-brand-black">{item.name}</div>
+                    <div className="text-[10px] text-brand-black/60">
+                      {formatDateTimeStamp(new Date(item.createdAt))}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => handleDownloadSavedState(item.id, item.name)}
+                    className="px-3 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10"
+                  >
+                    Скачать
+                  </button>
+                </div>
+              ))}
+              {savedStates.length === 0 && (
+                <div className="px-3 py-4 text-center text-xs text-brand-black/40">
+                  Нет сохраненных состояний
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingLoadAction && (
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
+          <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-semibold text-brand-black">Подтвердить загрузку</span>
+              <button
+                onClick={cancelPendingLoad}
+                className="text-xs text-brand-black/60 hover:text-brand-black"
+              >
+                Закрыть
+              </button>
+            </div>
+            <div className="text-xs text-brand-black/70 mb-3">
+              {pendingLoadAction.label}
+            </div>
+            <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+              Замена сотрет все данные текущего проекта. Рекомендуем сохранить данные на компьютер.
+            </div>
+            <div className="flex items-center justify-between">
+              <button
+                onClick={() => downloadSnapshotFile(createSnapshot(), projectName)}
+                className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10"
+              >
+                Скачать текущие данные
+              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={cancelPendingLoad}
+                  className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+                >
+                  Отмена
+                </button>
+                <button
+                  onClick={confirmPendingLoad}
+                  className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold"
+                >
+                  Продолжить
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -9924,5 +11544,19 @@ export default function Home() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-screen items-center justify-center text-sm text-brand-black/60">
+          Загрузка...
+        </div>
+      }
+    >
+      <HomeClient />
+    </Suspense>
   );
 }

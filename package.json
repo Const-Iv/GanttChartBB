@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/patch-next-network-host.js",
     "dev": "next dev",
     "dev:all": "concurrently \"npm run dev\" \"npm --prefix backend run dev\"",
     "backend:dev": "npm --prefix backend run dev",
@@ -10,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build": "next build",
+    "prestart": "node scripts/patch-next-network-host.js",
     "start": "next start",
     "lint": "eslint"
   },

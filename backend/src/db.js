@@ -12,6 +12,11 @@ const db = new Database(DB_PATH);
 
 const DEFAULT_PROJECT_ID = "default";
 
+const resolveProjectId = (projectId) => {
+  const normalized = typeof projectId === "string" ? projectId.trim() : "";
+  return normalized || DEFAULT_PROJECT_ID;
+};
+
 const normalizeDateString = (value) => {
   if (!value) return null;
   if (value instanceof Date) return value.toISOString();
@@ -244,12 +249,12 @@ const clearProjectData = (projectId) => {
   });
 };
 
-const saveProjectState = (state) => {
+const saveProjectState = (state, projectId) => {
   if (!state || typeof state !== "object") {
     throw new Error("Invalid state payload.");
   }
 
-  const projectId = DEFAULT_PROJECT_ID;
+  const resolvedProjectId = resolveProjectId(projectId);
   const now = new Date().toISOString();
   const projectName = String(state.projectName || "Untitled project");
   const projectStartDate = normalizeDateString(state.projectStartDate);
@@ -285,9 +290,9 @@ const saveProjectState = (state) => {
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date
-    `).run(projectId, projectName, projectStartDate);
+    `).run(resolvedProjectId, projectName, projectStartDate);
 
-    clearProjectData(projectId);
+    clearProjectData(resolvedProjectId);
 
     const insertGroup = db.prepare(`
       INSERT INTO groups (project_id, id, name, color, is_collapsed, order_index)
@@ -295,7 +300,7 @@ const saveProjectState = (state) => {
     `);
     groups.forEach((group) => {
       insertGroup.run(
-        projectId,
+        resolvedProjectId,
         group.id,
         group.name,
         group.color,
@@ -310,7 +315,7 @@ const saveProjectState = (state) => {
     `);
     roles.forEach((role, index) => {
       insertRole.run(
-        projectId,
+        resolvedProjectId,
         role.id,
         role.name,
         role.color,
@@ -324,7 +329,7 @@ const saveProjectState = (state) => {
     `);
     taskTypes.forEach((type) => {
       insertTaskType.run(
-        projectId,
+        resolvedProjectId,
         type.id,
         type.name,
         toJson(type.preferredRoleIds, []),
@@ -338,7 +343,7 @@ const saveProjectState = (state) => {
     `);
     workNorms.forEach((norm) => {
       insertWorkNorm.run(
-        projectId,
+        resolvedProjectId,
         norm.id,
         norm.taskTypeId,
         norm.unitLabel,
@@ -363,7 +368,7 @@ const saveProjectState = (state) => {
     `);
     resources.forEach((resource) => {
       insertResource.run(
-        projectId,
+        resolvedProjectId,
         resource.id,
         resource.firstName,
         resource.lastName,
@@ -388,7 +393,7 @@ const saveProjectState = (state) => {
     `);
     resourceRates.forEach((entry) => {
       insertResourceRate.run(
-        projectId,
+        resolvedProjectId,
         entry.id,
         entry.resourceId,
         normalizeDateString(entry.effectiveDate),
@@ -408,7 +413,7 @@ const saveProjectState = (state) => {
     `);
     resourceLoads.forEach((entry) => {
       insertResourceLoad.run(
-        projectId,
+        resolvedProjectId,
         entry.id,
         entry.resourceId,
         normalizeDateString(entry.effectiveDate),
@@ -429,7 +434,7 @@ const saveProjectState = (state) => {
     `);
     resourcePayments.forEach((payment) => {
       insertResourcePayment.run(
-        projectId,
+        resolvedProjectId,
         payment.id,
         payment.resourceId,
         normalizeDateString(payment.date),
@@ -444,7 +449,7 @@ const saveProjectState = (state) => {
     `);
     assignments.forEach((assignment) => {
       insertAssignment.run(
-        projectId,
+        resolvedProjectId,
         assignment.taskId,
         assignment.resourceId,
         assignment.units,
@@ -465,7 +470,7 @@ const saveProjectState = (state) => {
     `);
     calendars.forEach((calendar) => {
       insertCalendar.run(
-        projectId,
+        resolvedProjectId,
         calendar.resourceId,
         toJson(calendar.workingDays, []),
         calendar.workingHoursPerDay,
@@ -488,7 +493,7 @@ const saveProjectState = (state) => {
     `);
     reportingPeriods.forEach((period) => {
       insertReportingPeriod.run(
-        projectId,
+        resolvedProjectId,
         period.id,
         period.kind,
         period.label,
@@ -535,7 +540,7 @@ const saveProjectState = (state) => {
     `);
     tasks.forEach((task) => {
       insertTask.run(
-        projectId,
+        resolvedProjectId,
         task.id,
         task.name,
         normalizeDateString(task.startDate),
@@ -570,16 +575,17 @@ const saveProjectState = (state) => {
     db.prepare(`
       INSERT INTO changes (project_id, created_at, summary, payload)
       VALUES (?, ?, ?, ?)
-    `).run(projectId, now, toJson(summary), toJson(state, {}));
+    `).run(resolvedProjectId, now, toJson(summary), toJson(state, {}));
   });
 
   transaction();
 };
 
-const loadProjectState = () => {
+const loadProjectState = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
   const project = db
     .prepare("SELECT id, name, start_date FROM projects WHERE id = ?")
-    .get(DEFAULT_PROJECT_ID);
+    .get(resolvedProjectId);
 
   if (!project) {
     return null;
@@ -587,7 +593,7 @@ const loadProjectState = () => {
 
   const groups = db
     .prepare("SELECT * FROM groups WHERE project_id = ? ORDER BY order_index")
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       name: row.name,
@@ -598,7 +604,7 @@ const loadProjectState = () => {
 
   const roles = db
     .prepare("SELECT * FROM roles WHERE project_id = ? ORDER BY name")
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       name: row.name,
@@ -607,7 +613,7 @@ const loadProjectState = () => {
 
   const taskTypes = db
     .prepare("SELECT * FROM task_types WHERE project_id = ?")
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       name: row.name,
@@ -617,7 +623,7 @@ const loadProjectState = () => {
 
   const workNorms = db
     .prepare("SELECT * FROM work_norms WHERE project_id = ?")
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       taskTypeId: row.task_type_id,
@@ -627,7 +633,7 @@ const loadProjectState = () => {
 
   const resources = db
     .prepare("SELECT * FROM resources WHERE project_id = ?")
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       firstName: row.first_name,
@@ -642,7 +648,7 @@ const loadProjectState = () => {
 
   const resourceRates = db
     .prepare("SELECT * FROM resource_rates WHERE project_id = ?")
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       resourceId: row.resource_id,
@@ -652,7 +658,7 @@ const loadProjectState = () => {
 
   const resourceLoads = db
     .prepare("SELECT * FROM resource_loads WHERE project_id = ?")
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       resourceId: row.resource_id,
@@ -662,7 +668,7 @@ const loadProjectState = () => {
 
   const resourcePayments = db
     .prepare("SELECT * FROM resource_payments WHERE project_id = ?")
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       resourceId: row.resource_id,
@@ -673,7 +679,7 @@ const loadProjectState = () => {
 
   const assignments = db
     .prepare("SELECT * FROM assignments WHERE project_id = ?")
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       taskId: row.task_id,
       resourceId: row.resource_id,
@@ -684,7 +690,7 @@ const loadProjectState = () => {
 
   const resourceCalendars = db
     .prepare("SELECT * FROM resource_calendars WHERE project_id = ?")
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       resourceId: row.resource_id,
       workingDays: fromJson(row.working_days, []),
@@ -694,7 +700,7 @@ const loadProjectState = () => {
 
   const reportingPeriods = db
     .prepare("SELECT * FROM reporting_periods WHERE project_id = ? ORDER BY order_index")
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       kind: row.kind,
@@ -707,7 +713,7 @@ const loadProjectState = () => {
 
   const tasksData = db
     .prepare("SELECT * FROM tasks WHERE project_id = ? ORDER BY order_index")
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       name: row.name,
@@ -757,12 +763,13 @@ const loadProjectState = () => {
   };
 };
 
-const listSavedStates = () => {
+const listSavedStates = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
   return db
     .prepare(
       "SELECT id, name, created_at FROM saved_states WHERE project_id = ? ORDER BY created_at DESC"
     )
-    .all(DEFAULT_PROJECT_ID)
+    .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       name: row.name,
@@ -770,26 +777,28 @@ const listSavedStates = () => {
     }));
 };
 
-const saveNamedState = (name, state) => {
+const saveNamedState = (name, state, projectId) => {
   if (!name || !state) {
     throw new Error("Missing name or state payload.");
   }
   const id = `save-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const createdAt = new Date().toISOString();
+  const resolvedProjectId = resolveProjectId(projectId);
   db.prepare(
     `
       INSERT INTO saved_states (id, project_id, name, created_at, payload)
       VALUES (?, ?, ?, ?, ?)
     `
-  ).run(id, DEFAULT_PROJECT_ID, String(name), createdAt, toJson(state, {}));
+  ).run(id, resolvedProjectId, String(name), createdAt, toJson(state, {}));
   return { id, name: String(name), createdAt };
 };
 
-const loadSavedState = (id) => {
+const loadSavedState = (id, projectId) => {
   if (!id) return null;
+  const resolvedProjectId = resolveProjectId(projectId);
   const row = db
     .prepare("SELECT payload FROM saved_states WHERE project_id = ? AND id = ?")
-    .get(DEFAULT_PROJECT_ID, id);
+    .get(resolvedProjectId, id);
   if (!row) return null;
   return fromJson(row.payload, null);
 };

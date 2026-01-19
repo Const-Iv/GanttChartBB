@@ -73,7 +73,7 @@ const toIso = (value?: Date | null) => (value ? value.toISOString() : null);
 const fromIso = (value?: string | null) => (value ? new Date(value) : null);
 const fromIsoRequired = (value?: string | null) => (value ? new Date(value) : new Date());
 
-const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto => ({
+export const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto => ({
   tasksData: snapshot.tasksData.map(task => ({
     ...task,
     startDate: toIso(task.startDate),
@@ -120,7 +120,7 @@ const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto => ({
   projectName: snapshot.projectName,
 });
 
-const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapshot => ({
+export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapshot => ({
   tasksData: snapshot.tasksData.map(task => ({
     ...task,
     startDate: fromIsoRequired(task.startDate),
@@ -173,9 +173,15 @@ export type SavedStateSummary = {
   createdAt: string;
 };
 
-export const loadProjectState = async (): Promise<ProjectSnapshot | null> => {
+const buildProjectUrl = (path: string, projectId?: string) => {
+  if (!projectId) return `${API_URL}${path}`;
+  const query = new URLSearchParams({ projectId }).toString();
+  return `${API_URL}${path}?${query}`;
+};
+
+export const loadProjectState = async (projectId?: string): Promise<ProjectSnapshot | null> => {
   try {
-    const response = await fetch(`${API_URL}/api/state`);
+    const response = await fetch(buildProjectUrl("/api/state", projectId));
     if (!response.ok) return null;
     const payload = await response.json();
     if (!payload?.state) return null;
@@ -187,24 +193,34 @@ export const loadProjectState = async (): Promise<ProjectSnapshot | null> => {
   }
 };
 
-export const saveProjectState = async (snapshot: ProjectSnapshot): Promise<void> => {
+export const saveProjectState = async (snapshot: ProjectSnapshot, projectId?: string): Promise<void> => {
   try {
-    await fetch(`${API_URL}/api/state`, {
+    const url = buildProjectUrl("/api/state", projectId);
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api.ts:190',message:'autosave_request',data:{url,projectId,apiUrl:API_URL},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H5'})}).catch(()=>{});
+    // #endregion agent log
+    const response = await fetch(url, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(serializeSnapshot(snapshot)),
     });
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api.ts:198',message:'autosave_response',data:{ok:response.ok,status:response.status},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H5'})}).catch(()=>{});
+    // #endregion agent log
   } catch (error) {
     // eslint-disable-next-line no-console
     console.warn("Не удалось сохранить состояние проекта.", error);
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api.ts:204',message:'autosave_error',data:{message:error instanceof Error ? error.message : String(error)},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H5'})}).catch(()=>{});
+    // #endregion agent log
   }
 };
 
-export const listSavedStates = async (): Promise<SavedStateSummary[]> => {
+export const listSavedStates = async (projectId?: string): Promise<SavedStateSummary[]> => {
   try {
-    const response = await fetch(`${API_URL}/api/saves`);
+    const response = await fetch(buildProjectUrl("/api/saves", projectId));
     if (!response.ok) return [];
     const payload = await response.json();
     return Array.isArray(payload?.items) ? payload.items : [];
@@ -217,29 +233,40 @@ export const listSavedStates = async (): Promise<SavedStateSummary[]> => {
 
 export const createSavedState = async (
   name: string,
-  snapshot: ProjectSnapshot
+  snapshot: ProjectSnapshot,
+  projectId?: string
 ): Promise<SavedStateSummary | null> => {
   try {
-    const response = await fetch(`${API_URL}/api/saves`, {
+    const url = buildProjectUrl("/api/saves", projectId);
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api.ts:229',message:'create_saved_request',data:{url,projectId,name,apiUrl:API_URL,origin:typeof window!=="undefined"?window.location.origin:null,online:typeof navigator!=="undefined"?navigator.onLine:null},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H1'})}).catch(()=>{});
+    // #endregion agent log
+    const response = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ name, state: serializeSnapshot(snapshot) }),
     });
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api.ts:237',message:'create_saved_response',data:{ok:response.ok,status:response.status},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H2'})}).catch(()=>{});
+    // #endregion agent log
     if (!response.ok) return null;
     const payload = await response.json();
     return payload?.item ?? null;
   } catch (error) {
     // eslint-disable-next-line no-console
     console.warn("Не удалось сохранить состояние проекта.", error);
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api.ts:241',message:'create_saved_error',data:{message:error instanceof Error ? error.message : String(error)},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H4'})}).catch(()=>{});
+    // #endregion agent log
     return null;
   }
 };
 
-export const loadSavedState = async (id: string): Promise<ProjectSnapshot | null> => {
+export const loadSavedState = async (id: string, projectId?: string): Promise<ProjectSnapshot | null> => {
   try {
-    const response = await fetch(`${API_URL}/api/saves/${id}`);
+    const response = await fetch(buildProjectUrl(`/api/saves/${id}`, projectId));
     if (!response.ok) return null;
     const payload = await response.json();
     if (!payload?.state) return null;
