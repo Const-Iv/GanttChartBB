@@ -158,6 +158,8 @@ type CrewHistoryConfirm = {
   isBackdated: boolean;
 };
 
+type GroupDeleteAction = "delete" | "ungroup" | "move";
+
 type TableSortDirection = "asc" | "desc";
 
 type TableSortState = {
@@ -1078,6 +1080,10 @@ function HomeClient() {
 
   // State для popup удаления
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
+  const [groupDeletePrompt, setGroupDeletePrompt] = useState<Group | null>(null);
+  const [groupDeleteAction, setGroupDeleteAction] = useState<GroupDeleteAction>("delete");
+  const [groupDeleteConfirmChecked, setGroupDeleteConfirmChecked] = useState(false);
+  const [groupDeleteTargetId, setGroupDeleteTargetId] = useState("");
 
   // State для блокировки переноса по зависимостям
   const [moveBlockedInfo, setMoveBlockedInfo] = useState<{
@@ -5553,6 +5559,116 @@ function HomeClient() {
     );
   };
 
+  const openGroupDeletePrompt = (group: Group) => {
+    const availableGroups = groups.filter(item => item.id !== group.id);
+    setGroupDeletePrompt(group);
+    setGroupDeleteAction("delete");
+    setGroupDeleteConfirmChecked(false);
+    setGroupDeleteTargetId(availableGroups[0]?.id ?? "");
+  };
+
+  const closeGroupDeletePrompt = () => {
+    setGroupDeletePrompt(null);
+    setGroupDeleteAction("delete");
+    setGroupDeleteConfirmChecked(false);
+    setGroupDeleteTargetId("");
+  };
+
+  const buildGroupRootOrderMap = (sourceGroupId: string, startOrder: number) => {
+    const rootTasks = tasksData
+      .filter(task => task.groupId === sourceGroupId && task.parentId === null)
+      .sort((a, b) => a.order - b.order);
+    const map = new Map<string, number>();
+    let order = startOrder;
+    rootTasks.forEach(task => {
+      map.set(task.id, order);
+      order += 1;
+    });
+    return map;
+  };
+
+  const deleteGroupAndTasks = (groupId: string) => {
+    const groupTaskIds = new Set(tasksData.filter(task => task.groupId === groupId).map(task => task.id));
+    const remainingTasks = tasksData.filter(task => !groupTaskIds.has(task.id));
+    const cleanedTasks = remainingTasks.map(task => ({
+      ...task,
+      dependencies: task.dependencies.filter(dep => !groupTaskIds.has(dep.predecessorId)),
+    }));
+
+    setTasksData(cleanedTasks);
+    setAssignments(prev => prev.filter(assignment => !groupTaskIds.has(assignment.taskId)));
+    setGroups(prev => prev.filter(group => group.id !== groupId));
+  };
+
+  const moveGroupTasksTo = (sourceGroupId: string, targetGroupId: string) => {
+    const targetRootTasks = tasksData.filter(
+      task => task.groupId === targetGroupId && task.parentId === null
+    );
+    const startOrder =
+      targetRootTasks.length > 0 ? Math.max(...targetRootTasks.map(task => task.order)) + 1 : 0;
+    const rootOrderMap = buildGroupRootOrderMap(sourceGroupId, startOrder);
+
+    setTasksData(prev =>
+      prev.map(task => {
+        if (task.groupId !== sourceGroupId) return task;
+        if (task.parentId === null) {
+          const nextOrder = rootOrderMap.get(task.id);
+          return { ...task, groupId: targetGroupId, order: nextOrder ?? task.order };
+        }
+        return { ...task, groupId: targetGroupId };
+      })
+    );
+    setGroups(prev => prev.filter(group => group.id !== sourceGroupId));
+  };
+
+  const ungroupGroupTasks = (group: Group) => {
+    const timestamp = Date.now();
+    const nextOrder =
+      groups.length > 0 ? Math.max(...groups.map(item => item.order)) + 1 : 0;
+    const newGroup: Group = {
+      id: `group-ungroup-${timestamp}`,
+      name: `Без группы — ${formatShortDateWithYear(new Date())}`,
+      color: "#FFD200",
+      isCollapsed: false,
+      order: nextOrder,
+    };
+    const rootOrderMap = buildGroupRootOrderMap(group.id, 0);
+
+    setTasksData(prev =>
+      prev.map(task => {
+        if (task.groupId !== group.id) return task;
+        if (task.parentId === null) {
+          const nextOrderValue = rootOrderMap.get(task.id);
+          return { ...task, groupId: newGroup.id, order: nextOrderValue ?? task.order };
+        }
+        return { ...task, groupId: newGroup.id };
+      })
+    );
+    setGroups(prev => [...prev.filter(item => item.id !== group.id), newGroup]);
+  };
+
+  const confirmGroupDelete = () => {
+    if (!groupDeletePrompt) return;
+
+    if (groupDeleteAction === "delete") {
+      if (!groupDeleteConfirmChecked) return;
+      deleteGroupAndTasks(groupDeletePrompt.id);
+      closeGroupDeletePrompt();
+      return;
+    }
+
+    if (groupDeleteAction === "ungroup") {
+      ungroupGroupTasks(groupDeletePrompt);
+      closeGroupDeletePrompt();
+      return;
+    }
+
+    if (groupDeleteAction === "move" && groupDeleteTargetId) {
+      moveGroupTasksTo(groupDeletePrompt.id, groupDeleteTargetId);
+      closeGroupDeletePrompt();
+    }
+  };
+
   // Добавление подзадачи
   const addSubtask = (parentId: string) => {
     const parent = tasksData.find(t => t.id === parentId);
@@ -9297,6 +9413,145 @@ function HomeClient() {
         </div>
       )}
 
+      {groupDeletePrompt && (() => {
+        const groupTaskCount = tasksData.filter(task => task.groupId === groupDeletePrompt.id).length;
+        const availableGroups = groups
+          .filter(item => item.id !== groupDeletePrompt.id)
+          .sort((a, b) => a.order - b.order);
+        const isDeleteAction = groupDeleteAction === "delete";
+        const isUngroupAction = groupDeleteAction === "ungroup";
+        const isMoveAction = groupDeleteAction === "move";
+        const isMoveDisabled = availableGroups.length === 0;
+        const confirmDisabled =
+          (isDeleteAction && !groupDeleteConfirmChecked) ||
+          (isMoveAction && (isMoveDisabled || !groupDeleteTargetId));
+        const confirmLabel = isDeleteAction
+          ? "Удалить группу"
+          : isUngroupAction
+          ? "Вынести задачи"
+          : "Переместить задачи";
+        const confirmClassName = isDeleteAction
+          ? "px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
+          : "px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors";
+        const ungroupPreviewName = `Без группы — ${formatShortDateWithYear(new Date())}`;
+
+        return (
+          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center">
+            <div className="bg-white rounded-lg p-6 shadow-xl max-w-md w-full">
+              <h3 className="text-lg font-semibold text-brand-black mb-2">
+                Удалить группу?
+              </h3>
+              <p className="text-sm text-brand-black/70 mb-3">
+                Группа "{groupDeletePrompt.name}". Внутри {groupTaskCount} задач(и).
+              </p>
+
+              <div className="flex flex-col gap-2 mb-4">
+                <label className="flex items-start gap-2 text-sm text-brand-black/80">
+                  <input
+                    type="radio"
+                    name="group-delete-action"
+                    checked={isDeleteAction}
+                    onChange={() => {
+                      setGroupDeleteAction("delete");
+                      setGroupDeleteConfirmChecked(false);
+                    }}
+                    className="mt-0.5"
+                  />
+                  <span>Удалить группу и задачи</span>
+                </label>
+                <label className="flex items-start gap-2 text-sm text-brand-black/80">
+                  <input
+                    type="radio"
+                    name="group-delete-action"
+                    checked={isUngroupAction}
+                    onChange={() => {
+                      setGroupDeleteAction("ungroup");
+                    }}
+                    className="mt-0.5"
+                  />
+                  <span>Вынести из группы (создать новую)</span>
+                </label>
+                <label className="flex items-start gap-2 text-sm text-brand-black/80">
+                  <input
+                    type="radio"
+                    name="group-delete-action"
+                    checked={isMoveAction}
+                    onChange={() => {
+                      setGroupDeleteAction("move");
+                      setGroupDeleteTargetId(availableGroups[0]?.id ?? "");
+                    }}
+                    className="mt-0.5"
+                  />
+                  <span>Переместить в другую группу</span>
+                </label>
+              </div>
+
+              {isDeleteAction && (
+                <div className="bg-red-50 border border-red-200 rounded p-3 mb-4">
+                  <p className="text-xs text-red-600 mb-3">
+                    Удаление необратимо. Данные восстановить нельзя.
+                  </p>
+                  <label className="flex items-start gap-2 text-xs text-brand-black/80">
+                    <input
+                      type="checkbox"
+                      checked={groupDeleteConfirmChecked}
+                      onChange={(e) => setGroupDeleteConfirmChecked(e.target.checked)}
+                      className="mt-0.5"
+                    />
+                    <span>Понимаю, восстановить данные невозможно</span>
+                  </label>
+                </div>
+              )}
+
+              {isUngroupAction && (
+                <div className="bg-brand-yellow/10 border border-brand-yellow/30 rounded p-3 mb-4 text-xs text-brand-black/70">
+                  Будет создана новая группа "{ungroupPreviewName}" и все задачи будут перенесены туда.
+                </div>
+              )}
+
+              {isMoveAction && (
+                <div className="mb-4">
+                  <label className="text-xs text-brand-black/60 mb-1 block">Выберите группу:</label>
+                  {isMoveDisabled ? (
+                    <div className="text-xs text-red-600">
+                      Нет доступных групп для переноса.
+                    </div>
+                  ) : (
+                    <select
+                      value={groupDeleteTargetId}
+                      onChange={(e) => setGroupDeleteTargetId(e.target.value)}
+                      className="w-full h-8 px-2 text-xs border border-brand-gray rounded-md bg-white text-brand-black/80 focus:outline-none focus:border-brand-yellow"
+                    >
+                      {availableGroups.map(group => (
+                        <option key={group.id} value={group.id}>
+                          {group.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+
+              <div className="flex gap-3 justify-end">
+                <button
+                  onClick={closeGroupDeletePrompt}
+                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors"
+                >
+                  Отменить
+                </button>
+                <button
+                  onClick={confirmGroupDelete}
+                  disabled={confirmDisabled}
+                  className={`${confirmClassName} ${confirmDisabled ? "opacity-50 cursor-not-allowed" : ""}`}
+                >
+                  {confirmLabel}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Popup блокировки переноса */}
       {moveBlockedInfo && moveBlockedTask && (
         <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center">
@@ -12898,7 +13153,7 @@ function HomeClient() {
                       onDragLeave={() => setDropTarget(null)}
                     >
                       <div 
-                        className="flex items-center gap-3 px-4 border-r border-brand-gray sticky left-0 z-20"
+                        className="group flex items-center gap-3 px-4 border-r border-brand-gray sticky left-0 z-20"
                         style={{ 
                           width: `${TASK_NAME_WIDTH}px`, 
                           minWidth: `${TASK_NAME_WIDTH}px`,
@@ -12959,11 +13214,16 @@ function HomeClient() {
                         <span className="text-xs text-brand-black/60">
                           ({groupTasks.length} {groupTasks.length === 1 ? 'задача' : 'задач'}) • {groupRangeLabel}
                         </span>
-                        {groupResources.length > 0 && (
-                          <div className="ml-auto">
-                            {renderResourceBadges(groupResources)}
-                          </div>
-                        )}
+                        <div className="ml-auto flex items-center gap-2">
+                          {groupResources.length > 0 && renderResourceBadges(groupResources)}
+                          <button
+                            onClick={() => openGroupDeletePrompt(group)}
+                            className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-red-100 rounded"
+                            title="Удалить группу"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                          </button>
+                        </div>
                       </div>
                       <div className="flex">
                         {leftSpacerWidth > 0 && (
