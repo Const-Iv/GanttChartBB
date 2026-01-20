@@ -141,6 +141,7 @@ export interface Task {
   actualStart?: Date | null;
   actualFinish?: Date | null;
   breakDates?: string[];
+  manualWorkingDates?: string[];
 }
 
 export type TaskViolation =

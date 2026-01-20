@@ -189,6 +189,7 @@ const initDb = () => {
       actual_start TEXT,
       actual_finish TEXT,
       break_dates TEXT NOT NULL,
+      manual_working_dates TEXT NOT NULL,
       early_start TEXT,
       early_finish TEXT,
       late_start TEXT,
@@ -237,6 +238,12 @@ const initDb = () => {
   const hasActualDaily = assignmentColumns.some((column) => column.name === "actual_daily");
   if (!hasActualDaily) {
     db.prepare("ALTER TABLE assignments ADD COLUMN actual_daily TEXT").run();
+  }
+
+  const taskColumns = db.prepare("PRAGMA table_info(tasks)").all();
+  const hasManualWorkingDates = taskColumns.some((column) => column.name === "manual_working_dates");
+  if (!hasManualWorkingDates) {
+    db.prepare("ALTER TABLE tasks ADD COLUMN manual_working_dates TEXT NOT NULL DEFAULT '[]'").run();
   }
 };
 
@@ -567,6 +574,7 @@ const saveProjectState = (state, projectId) => {
         actual_start,
         actual_finish,
         break_dates,
+        manual_working_dates,
         early_start,
         early_finish,
         late_start,
@@ -574,7 +582,7 @@ const saveProjectState = (state, projectId) => {
         float,
         is_critical
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     tasks.forEach((task) => {
       insertTask.run(
@@ -601,6 +609,7 @@ const saveProjectState = (state, projectId) => {
         normalizeDateString(task.actualStart),
         normalizeDateString(task.actualFinish),
         toJson(task.breakDates ?? [], []),
+        toJson(task.manualWorkingDates ?? [], []),
         normalizeDateString(task.earlyStart),
         normalizeDateString(task.earlyFinish),
         normalizeDateString(task.lateStart),
@@ -787,6 +796,7 @@ const loadProjectState = (projectId) => {
       actualStart: row.actual_start ?? null,
       actualFinish: row.actual_finish ?? null,
       breakDates: fromJson(row.break_dates, []),
+      manualWorkingDates: fromJson(row.manual_working_dates, []),
       earlyStart: row.early_start ?? undefined,
       earlyFinish: row.early_finish ?? undefined,
       lateStart: row.late_start ?? undefined,

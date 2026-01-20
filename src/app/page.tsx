@@ -450,25 +450,76 @@ const shiftWorkingDays = (date: Date, days: number) => {
   }
   return result;
 };
-const shiftWorkingDaysWithBreaks = (date: Date, days: number, breakSet?: Set<string>) => {
+const getTaskBreakDateSet = (task: Task) => new Set(task.breakDates || []);
+const getTaskManualWorkingDateSet = (task: Task) => new Set(task.manualWorkingDates || []);
+
+const isTaskWorkingDate = (date: Date, breakSet: Set<string>, manualSet: Set<string>) => {
+  const key = formatDateKey(date);
+  if (breakSet.has(key)) return false;
+  return isWorkingDay(date) || manualSet.has(key);
+};
+
+const alignToTaskWorkingDayForward = (
+  date: Date,
+  breakSet: Set<string>,
+  manualSet: Set<string>
+) => {
+  const result = new Date(date);
+  let safety = 0;
+  while (!isTaskWorkingDate(result, breakSet, manualSet) && safety < 10000) {
+    result.setDate(result.getDate() + 1);
+    safety += 1;
+  }
+  return result;
+};
+
+const alignToTaskWorkingDayBackward = (
+  date: Date,
+  breakSet: Set<string>,
+  manualSet: Set<string>
+) => {
+  const result = new Date(date);
+  let safety = 0;
+  while (!isTaskWorkingDate(result, breakSet, manualSet) && safety < 10000) {
+    result.setDate(result.getDate() - 1);
+    safety += 1;
+  }
+  return result;
+};
+
+const shiftTaskWorkingDaysWithBreaks = (
+  date: Date,
+  days: number,
+  breakSet: Set<string>,
+  manualSet: Set<string>
+) => {
   const result = new Date(date);
   if (days === 0) return result;
   const step = days > 0 ? 1 : -1;
   let remaining = Math.abs(days);
-  while (remaining > 0) {
+  let safety = 0;
+  while (remaining > 0 && safety < 10000) {
+    safety += 1;
     result.setDate(result.getDate() + step);
-    if (!isWorkingDay(result)) continue;
-    if (breakSet && breakSet.has(formatDateKey(result))) continue;
+    if (!isTaskWorkingDate(result, breakSet, manualSet)) continue;
     remaining -= 1;
   }
   return result;
 };
-const countWorkingDaysBetween = (start: Date, end: Date) => {
+
+const countTaskWorkingDaysBetween = (
+  start: Date,
+  end: Date,
+  breakSet: Set<string>,
+  manualSet: Set<string>
+) => {
   const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
   const endDate = new Date(end.getFullYear(), end.getMonth(), end.getDate());
   let count = 0;
-  while (cursor < endDate) {
-    if (isWorkingDay(cursor)) {
+  let safety = 0;
+  while (cursor < endDate && safety < 10000) {
+    safety += 1;
+    if (isTaskWorkingDate(cursor, breakSet, manualSet)) {
       count += 1;
     }
     cursor.setDate(cursor.getDate() + 1);
@@ -476,16 +527,15 @@ const countWorkingDaysBetween = (start: Date, end: Date) => {
   return count;
 };
 
-const getTaskBreakDateSet = (task: Task) => new Set(task.breakDates || []);
-
 const getTaskWorkingDates = (task: Task): Date[] => {
   const dates: Date[] = [];
   if (!task.startDate || isNaN(task.startDate.getTime()) || task.duration <= 0) return dates;
-  const startDate = alignToWorkingDayForward(task.startDate);
   const breakSet = getTaskBreakDateSet(task);
+  const manualSet = getTaskManualWorkingDateSet(task);
+  const startDate = alignToTaskWorkingDayForward(task.startDate, breakSet, manualSet);
   let cursor = new Date(startDate);
   while (dates.length < task.duration) {
-    if (isWorkingDay(cursor) && !breakSet.has(formatDateKey(cursor))) {
+    if (isTaskWorkingDate(cursor, breakSet, manualSet)) {
       dates.push(new Date(cursor));
     }
     cursor.setDate(cursor.getDate() + 1);
@@ -495,7 +545,8 @@ const getTaskWorkingDates = (task: Task): Date[] => {
 
 const getTaskFinishDateByDuration = (task: Task) => {
   const breakSet = getTaskBreakDateSet(task);
-  return shiftWorkingDaysWithBreaks(task.startDate, task.duration, breakSet);
+  const manualSet = getTaskManualWorkingDateSet(task);
+  return shiftTaskWorkingDaysWithBreaks(task.startDate, task.duration, breakSet, manualSet);
 };
 
 // Функция расчета расписания на основе CPM (Critical Path Method) из research/
@@ -529,6 +580,7 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
     const task = taskMap.get(taskId);
     if (!task) throw new Error(`Task ${taskId} not found`);
     const breakSet = getTaskBreakDateSet(task);
+    const manualSet = getTaskManualWorkingDateSet(task);
     
     // Начинаем от начала проекта (ASAP - As Soon As Possible по умолчанию)
     let earliestStartDate = new Date(projectStart);
@@ -554,13 +606,23 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
           case 'FF': // Finish-to-Finish: EF_succ >= EF_pred + Lag
             {
               const finishConstraint = shiftWorkingDays(depEF, lagDays);
-              constraintStartDate = shiftWorkingDaysWithBreaks(finishConstraint, -task.duration, breakSet);
+              constraintStartDate = shiftTaskWorkingDaysWithBreaks(
+                finishConstraint,
+                -task.duration,
+                breakSet,
+                manualSet
+              );
             }
             break;
           case 'SF': // Start-to-Finish: EF_succ >= ES_pred + Lag
             {
               const finishConstraint = shiftWorkingDays(depES, lagDays);
-              constraintStartDate = shiftWorkingDaysWithBreaks(finishConstraint, -task.duration, breakSet);
+              constraintStartDate = shiftTaskWorkingDaysWithBreaks(
+                finishConstraint,
+                -task.duration,
+                breakSet,
+                manualSet
+              );
             }
             break;
           default:
@@ -601,7 +663,12 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
       case 'FNET': // Finish No Earlier Than
         if (constraintDate) {
           // Finish >= constraintDate => Start >= constraintDate - duration
-          const minStart = shiftWorkingDaysWithBreaks(constraintDate, -task.duration, breakSet);
+          const minStart = shiftTaskWorkingDaysWithBreaks(
+            constraintDate,
+            -task.duration,
+            breakSet,
+            manualSet
+          );
           if (minStart.getTime() > earliestStartDate.getTime()) {
             earliestStartDate = minStart;
           }
@@ -611,7 +678,12 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
       case 'MFO': // Must Finish On - жёсткое ограничение
         if (constraintDate) {
           // Finish = constraintDate => Start = constraintDate - duration
-          earliestStartDate = shiftWorkingDaysWithBreaks(constraintDate, -task.duration, breakSet);
+          earliestStartDate = shiftTaskWorkingDaysWithBreaks(
+            constraintDate,
+            -task.duration,
+            breakSet,
+            manualSet
+          );
         }
         break;
         
@@ -628,11 +700,16 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
       earliestStartDate = new Date(projectStart);
     }
 
-    earliestStartDate = alignToWorkingDayForward(earliestStartDate);
+    earliestStartDate = alignToTaskWorkingDayForward(earliestStartDate, breakSet, manualSet);
     
     task.startDate = new Date(earliestStartDate);
     task.earlyStart = new Date(earliestStartDate);
-    task.earlyFinish = shiftWorkingDaysWithBreaks(task.earlyStart, task.duration, breakSet);
+    task.earlyFinish = shiftTaskWorkingDaysWithBreaks(
+      task.earlyStart,
+      task.duration,
+      breakSet,
+      manualSet
+    );
     calculated.set(taskId, task);
     return task;
   }
@@ -680,6 +757,7 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
     const task = taskMap.get(taskId);
     if (!task) return;
     const breakSet = getTaskBreakDateSet(task);
+    const manualSet = getTaskManualWorkingDateSet(task);
     
     const taskSuccessors = successors.get(taskId) || [];
     
@@ -707,13 +785,23 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
             break;
           case 'SS': // Start-to-Start: LS_pred <= LS_succ - Lag
             // LS_pred <= succLS - Lag, так что LF_pred = LS_pred + duration
-            constraintLF = shiftWorkingDaysWithBreaks(shiftWorkingDays(succLS, -lagDays), task.duration, breakSet);
+            constraintLF = shiftTaskWorkingDaysWithBreaks(
+              shiftWorkingDays(succLS, -lagDays),
+              task.duration,
+              breakSet,
+              manualSet
+            );
             break;
           case 'FF': // Finish-to-Finish: LF_pred <= LF_succ - Lag
             constraintLF = shiftWorkingDays(succLF, -lagDays);
             break;
           case 'SF': // Start-to-Finish: LS_pred <= LF_succ - Lag
-            constraintLF = shiftWorkingDaysWithBreaks(shiftWorkingDays(succLF, -lagDays), task.duration, breakSet);
+            constraintLF = shiftTaskWorkingDaysWithBreaks(
+              shiftWorkingDays(succLF, -lagDays),
+              task.duration,
+              breakSet,
+              manualSet
+            );
             break;
           default:
             constraintLF = shiftWorkingDays(succLS, -lagDays);
@@ -737,7 +825,12 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
       case 'SNLT': // Start No Later Than
         if (constraintDate) {
           // LS <= constraintDate => LF <= constraintDate + duration
-          const maxLF = shiftWorkingDaysWithBreaks(constraintDate, task.duration, breakSet);
+          const maxLF = shiftTaskWorkingDaysWithBreaks(
+            constraintDate,
+            task.duration,
+            breakSet,
+            manualSet
+          );
           if (maxLF.getTime() < latestFinish.getTime()) {
             latestFinish = maxLF;
           }
@@ -759,7 +852,12 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
         
       case 'MSO': // Must Start On - жёсткое ограничение
         if (constraintDate) {
-          latestFinish = shiftWorkingDaysWithBreaks(constraintDate, task.duration, breakSet);
+          latestFinish = shiftTaskWorkingDaysWithBreaks(
+            constraintDate,
+            task.duration,
+            breakSet,
+            manualSet
+          );
         }
         break;
         
@@ -771,7 +869,12 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
     }
     
     task.lateFinish = new Date(latestFinish);
-    task.lateStart = shiftWorkingDaysWithBreaks(task.lateFinish, -task.duration, breakSet);
+    task.lateStart = shiftTaskWorkingDaysWithBreaks(
+      task.lateFinish,
+      -task.duration,
+      breakSet,
+      manualSet
+    );
     
     // Для ALAP задач: используем Late Start как фактический старт
     if (constraintType === 'ALAP') {
@@ -791,8 +894,15 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
   // === CRITICAL PATH: Вычисление Float и определение критических задач ===
   result.forEach(task => {
     if (task.earlyStart && task.lateStart) {
+      const breakSet = getTaskBreakDateSet(task);
+      const manualSet = getTaskManualWorkingDateSet(task);
       // Float = LS - ES (в рабочих днях)
-      const floatDays = countWorkingDaysBetween(task.earlyStart, task.lateStart);
+      const floatDays = countTaskWorkingDaysBetween(
+        task.earlyStart,
+        task.lateStart,
+        breakSet,
+        manualSet
+      );
       task.float = floatDays;
       
       // Критическая задача = Float = 0
@@ -813,7 +923,12 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
         task.earlyStart = new Date(minStart);
         task.earlyFinish = new Date(maxEnd);
         
-        const durationWorkingDays = Math.max(1, countWorkingDaysBetween(task.earlyStart, task.earlyFinish));
+        const breakSet = getTaskBreakDateSet(task);
+        const manualSet = getTaskManualWorkingDateSet(task);
+        const durationWorkingDays = Math.max(
+          1,
+          countTaskWorkingDaysBetween(task.earlyStart, task.earlyFinish, breakSet, manualSet)
+        );
         const durationCalendarDays = Math.ceil((maxEnd - minStart) / (24 * 60 * 60 * 1000));
         task.duration = durationWorkingDays;
 
@@ -951,7 +1066,9 @@ function HomeClient() {
   // State для подтверждения переноса цепочки
   const [chainMovePrompt, setChainMovePrompt] = useState<{
     taskId: string;
-    changes: Partial<Pick<Task, "startDate" | "duration" | "constraintType" | "constraintDate" | "breakDates">>;
+    changes: Partial<
+      Pick<Task, "startDate" | "duration" | "constraintType" | "constraintDate" | "breakDates" | "manualWorkingDates">
+    >;
     mode: "move" | "resize-start" | "resize-end" | "manual-start" | "manual-duration";
     deltaDays: number;
   } | null>(null);
@@ -991,12 +1108,15 @@ function HomeClient() {
     originStartDate: Date;
     originDuration: number;
     originBreakDates: string[];
+    originManualWorkingDates: string[];
+    allowWeekend: boolean;
   } | null>(null);
   const [ganttPreview, setGanttPreview] = useState<{
     taskId: string;
     startDate: Date;
     duration: number;
     breakDates: string[];
+    manualWorkingDates: string[];
   } | null>(null);
   const ganttScrollRef = useRef<HTMLDivElement>(null);
   const panStateRef = useRef<{
@@ -1092,6 +1212,7 @@ function HomeClient() {
     actualStart: cloneDate(task.actualStart),
     actualFinish: cloneDate(task.actualFinish),
     breakDates: task.breakDates ? [...task.breakDates] : undefined,
+    manualWorkingDates: task.manualWorkingDates ? [...task.manualWorkingDates] : undefined,
   });
 
   const cloneResourceCalendars = (calendars: ResourceCalendar[]) =>
@@ -2727,6 +2848,8 @@ function HomeClient() {
       originStartDate: new Date(task.startDate),
       originDuration: task.duration,
       originBreakDates: [...(task.breakDates || [])],
+      originManualWorkingDates: [...(task.manualWorkingDates || [])],
+      allowWeekend: event.ctrlKey,
     });
   };
 
@@ -2827,7 +2950,11 @@ function HomeClient() {
 
         if (collapseLastWeek || collapseOlderPeriod) {
           const workingDates = getTaskWorkingDates(task);
-          const fallbackDate = alignToWorkingDayForward(task.startDate);
+          const fallbackDate = alignToTaskWorkingDayForward(
+            task.startDate,
+            getTaskBreakDateSet(task),
+            getTaskManualWorkingDateSet(task)
+          );
           const startDate = workingDates.length > 0 ? workingDates[0] : fallbackDate;
           const endDate =
             workingDates.length > 0 ? workingDates[workingDates.length - 1] : fallbackDate;
@@ -3154,6 +3281,7 @@ function HomeClient() {
     const depEF = predecessor.earlyFinish ? new Date(predecessor.earlyFinish) : getTaskFinishDateByDuration(predecessor);
     const lagDays = dep.lag || 0;
     const breakSet = getTaskBreakDateSet(task);
+    const manualSet = getTaskManualWorkingDateSet(task);
 
     switch (dep.type) {
       case "FS":
@@ -3162,11 +3290,11 @@ function HomeClient() {
         return shiftWorkingDays(depES, lagDays);
       case "FF": {
         const finishConstraint = shiftWorkingDays(depEF, lagDays);
-        return shiftWorkingDaysWithBreaks(finishConstraint, -task.duration, breakSet);
+        return shiftTaskWorkingDaysWithBreaks(finishConstraint, -task.duration, breakSet, manualSet);
       }
       case "SF": {
         const finishConstraint = shiftWorkingDays(depES, lagDays);
-        return shiftWorkingDaysWithBreaks(finishConstraint, -task.duration, breakSet);
+        return shiftTaskWorkingDaysWithBreaks(finishConstraint, -task.duration, breakSet, manualSet);
       }
       default:
         return shiftWorkingDays(depEF, lagDays);
@@ -3176,17 +3304,22 @@ function HomeClient() {
   const getMoveViolationsForStart = (
     task: Task,
     proposedStart: Date,
-    overrides?: Partial<Pick<Task, "constraintType" | "constraintDate">>
+    overrides?: Partial<Pick<Task, "constraintType" | "constraintDate" | "breakDates" | "manualWorkingDates">>
   ) => {
     const violations: TaskViolation[] = [];
     const actualStart = new Date(proposedStart);
-    const proposedFinish = getTaskFinishDateByDuration({ ...task, startDate: proposedStart });
+    const effectiveTask: Task = {
+      ...task,
+      breakDates: overrides?.breakDates ?? task.breakDates,
+      manualWorkingDates: overrides?.manualWorkingDates ?? task.manualWorkingDates,
+    };
+    const proposedFinish = getTaskFinishDateByDuration({ ...effectiveTask, startDate: proposedStart });
 
     if (task.dependencies.length > 0) {
       task.dependencies.forEach(dep => {
         const predecessor = tasksById.get(dep.predecessorId);
         if (!predecessor) return;
-        const requiredStart = getDependencyRequiredStart(task, dep, predecessor);
+        const requiredStart = getDependencyRequiredStart(effectiveTask, dep, predecessor);
         if (actualStart.getTime() < requiredStart.getTime()) {
           violations.push({
             kind: "dependency",
@@ -3413,6 +3546,25 @@ function HomeClient() {
       breakDates.map(key => formatDateKey(addCalendarDays(parseDateKey(key), shiftDays)))
     );
 
+  const normalizeManualWorkingDates = (manualWorkingDates: string[]) =>
+    Array.from(new Set(manualWorkingDates)).sort();
+
+  const ensureManualWorkingDatesForDate = (
+    manualWorkingDates: string[] | undefined,
+    date: Date
+  ) => {
+    if (isWorkingDay(date)) return manualWorkingDates;
+    const next = manualWorkingDates ? [...manualWorkingDates] : [];
+    const key = formatDateKey(date);
+    if (next.includes(key)) return manualWorkingDates ?? next;
+    return normalizeManualWorkingDates([...next, key]);
+  };
+
+  const shiftManualWorkingDatesByDays = (manualWorkingDates: string[], shiftDays: number) =>
+    normalizeManualWorkingDates(
+      manualWorkingDates.map(key => formatDateKey(addCalendarDays(parseDateKey(key), shiftDays)))
+    );
+
   const updateTaskBreakDates = (taskId: string, breakDates: string[]) => {
     const normalized = normalizeBreakDates(breakDates);
     setTasksData(prevTasks =>
@@ -3424,7 +3576,12 @@ function HomeClient() {
 
   const updateTaskTiming = (
     taskId: string,
-    changes: Partial<Pick<Task, 'startDate' | 'duration' | 'constraintType' | 'constraintDate' | 'breakDates'>>
+    changes: Partial<
+      Pick<
+        Task,
+        'startDate' | 'duration' | 'constraintType' | 'constraintDate' | 'breakDates' | 'manualWorkingDates'
+      >
+    >
   ) => {
     setTasksData(prevTasks =>
       prevTasks.map(task => {
@@ -3432,6 +3589,9 @@ function HomeClient() {
         const next = { ...task, ...changes };
         if (changes.breakDates) {
           next.breakDates = normalizeBreakDates(changes.breakDates);
+        }
+        if (changes.manualWorkingDates) {
+          next.manualWorkingDates = normalizeManualWorkingDates(changes.manualWorkingDates);
         }
         return next;
       })
@@ -3448,13 +3608,14 @@ function HomeClient() {
       if (splitIndex <= 0 || splitIndex >= workingDates.length) return;
       const leftEndDate = workingDates[splitIndex - 1];
       const breakSet = new Set(originalBreakDates);
+      const manualSet = getTaskManualWorkingDateSet(baseTask);
 
       if (offsetDays > 0) {
         let cursor = new Date(leftEndDate);
         let added = 0;
         while (added < offsetDays && added < 5000) {
           cursor.setDate(cursor.getDate() + 1);
-          if (!isWorkingDay(cursor)) continue;
+          if (!isTaskWorkingDate(cursor, breakSet, manualSet)) continue;
           const key = formatDateKey(cursor);
           if (breakSet.has(key)) continue;
           breakSet.add(key);
@@ -3463,7 +3624,10 @@ function HomeClient() {
       } else {
         const candidates = Array.from(breakSet)
           .map(key => ({ key, date: parseDateKey(key) }))
-          .filter(item => item.date.getTime() > leftEndDate.getTime() && isWorkingDay(item.date))
+          .filter(item =>
+            item.date.getTime() > leftEndDate.getTime() &&
+            (isWorkingDay(item.date) || manualSet.has(item.key))
+          )
           .sort((a, b) => a.date.getTime() - b.date.getTime());
         const removeCount = Math.min(candidates.length, Math.abs(offsetDays));
         for (let i = 0; i < removeCount; i += 1) {
@@ -3481,46 +3645,100 @@ function HomeClient() {
     return getTaskFinishDateByDuration(task);
   }
 
-  const normalizeDragStartDate = (date: Date, offsetDays: number) =>
-    offsetDays >= 0 ? alignToWorkingDayForward(date) : alignToWorkingDayBackward(date);
+  const normalizeDragStartDate = (
+    date: Date,
+    offsetDays: number,
+    allowWeekend: boolean,
+    breakSet: Set<string>,
+    manualSet: Set<string>
+  ) => {
+    if (allowWeekend) return date;
+    return offsetDays >= 0
+      ? alignToTaskWorkingDayForward(date, breakSet, manualSet)
+      : alignToTaskWorkingDayBackward(date, breakSet, manualSet);
+  };
 
   const getDragPreview = (
     task: Task,
     interaction: NonNullable<typeof ganttInteraction>,
     offsetDays: number
   ) => {
+    const manualWorkingDates = interaction.originManualWorkingDates || [];
+    const dragBreakSet = new Set<string>();
+
     if (interaction.mode === 'move') {
+      const shiftedManualForAlign = shiftManualWorkingDatesByDays(manualWorkingDates, offsetDays);
+      const manualSet = new Set(shiftedManualForAlign);
       const rawStart = addCalendarDays(interaction.originStartDate, offsetDays);
-      const alignedStart = normalizeDragStartDate(rawStart, offsetDays);
+      const alignedStart = normalizeDragStartDate(
+        rawStart,
+        offsetDays,
+        interaction.allowWeekend,
+        dragBreakSet,
+        manualSet
+      );
       const alignDeltaDays = Math.round((alignedStart.getTime() - rawStart.getTime()) / DAY_MS);
       const totalShiftDays = offsetDays + alignDeltaDays;
       const shiftedBreaks = shiftBreakDatesByDays(interaction.originBreakDates, totalShiftDays);
+      const shiftedManualWorkingDates = shiftManualWorkingDatesByDays(
+        manualWorkingDates,
+        totalShiftDays
+      );
+      const ensuredManualWorkingDates = isWorkingDay(alignedStart)
+        ? shiftedManualWorkingDates
+        : normalizeManualWorkingDates([
+            ...shiftedManualWorkingDates,
+            formatDateKey(alignedStart),
+          ]);
       return {
         startDate: alignedStart,
         duration: interaction.originDuration,
         breakDates: shiftedBreaks,
+        manualWorkingDates: ensuredManualWorkingDates,
       };
     }
 
     if (interaction.mode === 'resize-start') {
+      const manualSet = new Set(manualWorkingDates);
       const rawStart = addCalendarDays(interaction.originStartDate, offsetDays);
-      const alignedStart = normalizeDragStartDate(rawStart, offsetDays);
+      const alignedStart = normalizeDragStartDate(
+        rawStart,
+        offsetDays,
+        interaction.allowWeekend,
+        dragBreakSet,
+        manualSet
+      );
       const finishDate = getTaskFinishDate(task);
-      const duration = Math.max(1, countWorkingDaysBetween(alignedStart, finishDate));
+      const duration = Math.max(
+        1,
+        countTaskWorkingDaysBetween(alignedStart, finishDate, dragBreakSet, manualSet)
+      );
+      const ensuredManualWorkingDates = isWorkingDay(alignedStart)
+        ? manualWorkingDates
+        : normalizeManualWorkingDates([
+            ...manualWorkingDates,
+            formatDateKey(alignedStart),
+          ]);
       return {
         startDate: alignedStart,
         duration,
         breakDates: interaction.originBreakDates,
+        manualWorkingDates: ensuredManualWorkingDates,
       };
     }
 
+    const manualSet = new Set(manualWorkingDates);
     const finishDate = getTaskFinishDate(task);
     const newFinishDate = addCalendarDays(finishDate, offsetDays);
-    const duration = Math.max(1, countWorkingDaysBetween(interaction.originStartDate, newFinishDate));
+    const duration = Math.max(
+      1,
+      countTaskWorkingDaysBetween(interaction.originStartDate, newFinishDate, dragBreakSet, manualSet)
+    );
     return {
       startDate: interaction.originStartDate,
       duration,
       breakDates: interaction.originBreakDates,
+      manualWorkingDates,
     };
   };
 
@@ -3551,6 +3769,10 @@ function HomeClient() {
           task.breakDates && task.breakDates.length > 0
             ? shiftBreakDatesByDays(task.breakDates, deltaDays)
             : task.breakDates;
+        const nextManualWorkingDates =
+          task.manualWorkingDates && task.manualWorkingDates.length > 0
+            ? shiftManualWorkingDatesByDays(task.manualWorkingDates, deltaDays)
+            : task.manualWorkingDates;
         const nextConstraintDate = task.constraintDate
           ? addCalendarDays(new Date(task.constraintDate), deltaDays)
           : task.constraintDate;
@@ -3558,15 +3780,18 @@ function HomeClient() {
           ...task,
           startDate: nextStartDate,
           breakDates: nextBreakDates,
+          manualWorkingDates: nextManualWorkingDates,
           constraintDate: nextConstraintDate,
         };
       })
     );
-  }, [setTasksData, shiftBreakDatesByDays]);
+  }, [setTasksData, shiftBreakDatesByDays, shiftManualWorkingDatesByDays]);
 
   const applyTaskTimingChange = useCallback((
     taskId: string,
-    changes: Partial<Pick<Task, "startDate" | "duration" | "constraintType" | "constraintDate" | "breakDates">>,
+    changes: Partial<
+      Pick<Task, "startDate" | "duration" | "constraintType" | "constraintDate" | "breakDates" | "manualWorkingDates">
+    >,
     mode: "move" | "resize-start" | "resize-end" | "manual-start" | "manual-duration"
   ) => {
     const task = tasks.find(item => item.id === taskId);
@@ -3574,13 +3799,19 @@ function HomeClient() {
     const nextStart = changes.startDate ?? task.startDate;
     const nextDuration = changes.duration ?? task.duration;
     const nextBreakDates = changes.breakDates ?? task.breakDates;
+    const nextManualWorkingDates = changes.manualWorkingDates ?? task.manualWorkingDates;
     const startDeltaDays = getCalendarDayDiff(nextStart, task.startDate);
-    const oldFinish = getTaskFinishDateByDuration({ ...task, breakDates: task.breakDates });
+    const oldFinish = getTaskFinishDateByDuration({
+      ...task,
+      breakDates: task.breakDates,
+      manualWorkingDates: task.manualWorkingDates,
+    });
     const newFinish = getTaskFinishDateByDuration({
       ...task,
       startDate: nextStart,
       duration: nextDuration,
       breakDates: nextBreakDates,
+      manualWorkingDates: nextManualWorkingDates,
     });
     const finishDeltaDays = getCalendarDayDiff(newFinish, oldFinish);
 
@@ -5055,7 +5286,11 @@ function HomeClient() {
     const segments: { left: number; width: number; days: number; startIndex: number }[] = [];
     const workingDates = getTaskWorkingDates(task);
     if (workingDates.length === 0) {
-      const fallbackDate = alignToWorkingDayForward(task.startDate);
+      const fallbackDate = alignToTaskWorkingDayForward(
+        task.startDate,
+        getTaskBreakDateSet(task),
+        getTaskManualWorkingDateSet(task)
+      );
       const left = getTimelineColumnIndexFromDate(fallbackDate) * DAY_WIDTH;
       segments.push({ left, width: DAY_WIDTH, days: 1, startIndex: 0 });
       return segments;
@@ -5387,6 +5622,7 @@ function HomeClient() {
         startDate: preview.startDate,
         duration: preview.duration,
         breakDates: preview.breakDates,
+        manualWorkingDates: preview.manualWorkingDates,
       });
     };
 
@@ -5404,9 +5640,12 @@ function HomeClient() {
       const breaksChanged =
         normalizeBreakDates(preview.breakDates).join("|") !==
         normalizeBreakDates(task.breakDates || []).join("|");
+      const manualWorkingChanged =
+        normalizeManualWorkingDates(preview.manualWorkingDates).join("|") !==
+        normalizeManualWorkingDates(task.manualWorkingDates || []).join("|");
       const startChanged = preview.startDate.getTime() !== task.startDate.getTime();
       const durationChanged = preview.duration !== task.duration;
-      if (!startChanged && !durationChanged && !breaksChanged) {
+      if (!startChanged && !durationChanged && !breaksChanged && !manualWorkingChanged) {
         setGanttInteraction(null);
         setGanttPreview(null);
         return;
@@ -5420,6 +5659,7 @@ function HomeClient() {
             constraintType: "MSO",
             constraintDate: preview.startDate,
             breakDates: preview.breakDates,
+            manualWorkingDates: preview.manualWorkingDates,
           },
           "move"
         );
@@ -5434,6 +5674,7 @@ function HomeClient() {
             duration: preview.duration,
             constraintType: "MSO",
             constraintDate: preview.startDate,
+            manualWorkingDates: preview.manualWorkingDates,
           },
           "resize-start"
         );
@@ -5445,6 +5686,7 @@ function HomeClient() {
           task.id,
           {
             duration: preview.duration,
+            manualWorkingDates: preview.manualWorkingDates,
           },
           "resize-end"
         );
@@ -5712,12 +5954,18 @@ function HomeClient() {
       calendarDate.getMonth(),
       day
     );
+    const task = tasks.find(item => item.id === taskId);
+    const manualWorkingDates = ensureManualWorkingDatesForDate(
+      task?.manualWorkingDates,
+      newDate
+    );
     applyTaskTimingChange(
       taskId,
       {
         startDate: newDate,
         constraintType: "MSO",
         constraintDate: newDate,
+        manualWorkingDates,
       },
       "manual-start"
     );
@@ -5836,7 +6084,8 @@ function HomeClient() {
         if (totalHours <= 0) return;
 
         const breakSet = getTaskBreakDateSet(task);
-        let currentDate = alignToWorkingDayForward(task.startDate);
+        const manualSet = getTaskManualWorkingDateSet(task);
+        let currentDate = alignToTaskWorkingDayForward(task.startDate, breakSet, manualSet);
         let remainingHours = totalHours;
         let safety = 0;
         const maxIterations = 10000;
@@ -5844,7 +6093,7 @@ function HomeClient() {
         while (remainingHours > 0 && safety < maxIterations) {
           safety += 1;
           const dateKey = formatDateKey(currentDate);
-          const isTaskDay = isWorkingDay(currentDate) && !breakSet.has(dateKey);
+          const isTaskDay = isTaskWorkingDate(currentDate, breakSet, manualSet);
           const isAvailable = isResourceAvailableOnDate(resource.id, currentDate);
           if (isTaskDay && isAvailable) {
             const usedHours = resourceLoad[dateKey] || 0;
@@ -5897,7 +6146,8 @@ function HomeClient() {
       if (actualHours <= 0) return;
 
       const breakSet = getTaskBreakDateSet(task);
-      let currentDate = alignToWorkingDayForward(task.actualStart ?? task.startDate);
+      const manualSet = getTaskManualWorkingDateSet(task);
+      let currentDate = alignToTaskWorkingDayForward(task.actualStart ?? task.startDate, breakSet, manualSet);
       let remainingHours = actualHours;
       let safety = 0;
       const maxIterations = 10000;
@@ -5905,7 +6155,7 @@ function HomeClient() {
       while (remainingHours > 0 && safety < maxIterations) {
         safety += 1;
         const dateKey = formatDateKey(currentDate);
-        const isTaskDay = isWorkingDay(currentDate) && !breakSet.has(dateKey);
+        const isTaskDay = isTaskWorkingDate(currentDate, breakSet, manualSet);
         const isAvailable = isResourceWorkingOnDate(resource.id, currentDate);
         if (isTaskDay && isAvailable) {
           const calendar = getResourceCalendar(resource.id, currentDate);
@@ -5930,7 +6180,7 @@ function HomeClient() {
   const getResourceLoadForDate = (resourceId: string, date: Date) => {
     const calendar = getResourceCalendar(resourceId, date);
     if (calendar.workingHoursPerDay <= 0) return { totalHours: 0, percent: 0 };
-    const load = resourceLoadMap.get(resourceId) || {};
+    const load = resourceActualDailyMap.get(resourceId) || {};
     const totalHours = load[formatDateKey(date)] || 0;
     return {
       totalHours,
@@ -7168,7 +7418,13 @@ function HomeClient() {
         : "—";
     const previewForTask = ganttPreview?.taskId === task.id ? ganttPreview : null;
     const previewTask = previewForTask
-      ? { ...task, startDate: previewForTask.startDate, duration: previewForTask.duration, breakDates: previewForTask.breakDates }
+      ? {
+          ...task,
+          startDate: previewForTask.startDate,
+          duration: previewForTask.duration,
+          breakDates: previewForTask.breakDates,
+          manualWorkingDates: previewForTask.manualWorkingDates,
+        }
       : null;
     const previewPosition = previewTask ? getTaskPosition(previewTask) : null;
     const totalSegmentDays = taskSegments.reduce((sum, segment) => sum + segment.days, 0);
@@ -7770,12 +8026,17 @@ function HomeClient() {
                       <button
                         onClick={() => {
                           const today = new Date();
+                          const manualWorkingDates = ensureManualWorkingDatesForDate(
+                            task.manualWorkingDates,
+                            today
+                          );
                           applyTaskTimingChange(
                             task.id,
                             {
                               startDate: today,
                               constraintType: "MSO",
                               constraintDate: today,
+                              manualWorkingDates,
                             },
                             "manual-start"
                           );
@@ -12183,11 +12444,10 @@ function HomeClient() {
                           }
                           const day = column.day;
                           const available = isResourceAvailableOnDate(resource.id, day.date);
-                          const loadData = available
-                            ? getResourceLoadForDate(resource.id, day.date)
-                            : { totalHours: 0, percent: 0 };
+                          const loadData = getResourceLoadForDate(resource.id, day.date);
                           const roundedLoad = Math.round(loadData.percent);
-                          const cellClass = !available
+                          const hasHours = loadData.totalHours > 0;
+                          const cellClass = !available && !hasHours
                             ? "bg-surface-muted"
                             : loadData.percent > 100
                             ? "bg-danger-soft"
@@ -12197,17 +12457,19 @@ function HomeClient() {
                             ? "bg-accent-soft"
                             : "bg-success-soft";
                           const finalCellClass = day.isDeadline ? "bg-red-100/70" : cellClass;
-                          const hoursLabel = available ? formatHoursLabel(loadData.totalHours) : "—";
+                          const hoursLabel = formatHoursLabel(loadData.totalHours);
                           return (
                             <div
                               key={`${resource.id}-${day.index}`}
                               className={`border-r border-brand-gray ${finalCellClass} flex items-center justify-center text-[10px] font-semibold ${
-                                available ? "text-brand-black/70" : "text-brand-black/40"
+                                available || hasHours ? "text-brand-black/70" : "text-brand-black/40"
                               }`}
                               style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px`, height: "24px" }}
                               title={
                                 available
                                   ? `Загрузка: ${formatHoursLabel(loadData.totalHours)} (${roundedLoad}%)`
+                                  : hasHours
+                                  ? `Нерабочий день: ${formatHoursLabel(loadData.totalHours)} (${roundedLoad}%)`
                                   : "Нерабочий день"
                               }
                             >
