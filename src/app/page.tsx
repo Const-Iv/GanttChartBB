@@ -77,6 +77,9 @@ type TimeDoctorImportNewResource = {
   maxUnits: number;
   roleId: string | null;
   color: string;
+  matchedResourceId: string | null;
+  matchCandidates: BudgetImportMatchCandidate[];
+  nicknameAction: "update" | "keep";
 };
 
 type TimeDoctorImportPreview = {
@@ -265,23 +268,36 @@ const parseTimeDoctorDate = (value: string): Date | null => {
   const raw = normalizeTextValue(value);
   const parts = raw.split(/[./-]/).filter(Boolean);
   if (parts.length !== 3) return null;
-  const first = Number(parts[0]);
-  const second = Number(parts[1]);
-  const yearPart = Number(parts[2]);
-  if (!first || !second || isNaN(yearPart)) return null;
-  const year = yearPart < 100 ? 2000 + yearPart : yearPart;
-  let month = first;
-  let day = second;
+  const [firstPart, secondPart, thirdPart] = parts;
+  const first = Number(firstPart);
+  const second = Number(secondPart);
+  const third = Number(thirdPart);
+  if (!first || !second || !third || [first, second, third].some(part => Number.isNaN(part))) return null;
 
-  if (first > 12 && second <= 12) {
-    day = first;
+  let year: number;
+  let month: number;
+  let day: number;
+  const isYearFirst = firstPart.length === 4 || first > 31;
+
+  if (isYearFirst) {
+    year = first;
     month = second;
-  } else if (second > 12 && first <= 12) {
-    month = first;
-    day = second;
-  } else if (raw.includes("/")) {
-    month = first;
-    day = second;
+    day = third;
+  } else {
+    year = third < 100 ? 2000 + third : third;
+    if (first > 12 && second <= 12) {
+      day = first;
+      month = second;
+    } else if (second > 12 && first <= 12) {
+      month = first;
+      day = second;
+    } else if (raw.includes("/")) {
+      month = first;
+      day = second;
+    } else {
+      day = first;
+      month = second;
+    }
   }
 
   const date = new Date(year, month - 1, day);
@@ -1038,6 +1054,7 @@ function HomeClient() {
     label: string;
   } | null>(null);
   const [timeDoctorPreview, setTimeDoctorPreview] = useState<TimeDoctorImportPreview | null>(null);
+  const [timeDoctorImportStep, setTimeDoctorImportStep] = useState<"tasks" | "staff">("tasks");
   const [budgetImportPreview, setBudgetImportPreview] = useState<BudgetImportPreview | null>(null);
   const [budgetImportStep, setBudgetImportStep] = useState<"dates" | "staff" | "summary">("dates");
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1706,6 +1723,7 @@ function HomeClient() {
     const csvText = await file.text();
     const preview = buildTimeDoctorPreview(csvText, file.name);
     setTimeDoctorPreview(preview);
+    setTimeDoctorImportStep("tasks");
     setBudgetImportPreview(null);
     event.target.value = "";
   };
@@ -1755,61 +1773,160 @@ function HomeClient() {
     });
   };
 
-  const confirmTimeDoctorImport = () => {
-    if (!timeDoctorPreview) return;
+  const finalizeTimeDoctorImport = (preview: TimeDoctorImportPreview) => {
     const createdAt = Date.now();
     const createdDate = new Date();
-    const newResources = timeDoctorPreview.newResources.map(resource => ({
-      id: resource.id,
-      firstName: resource.firstName,
-      lastName: resource.lastName,
-      nickname: resource.nickname,
-      roleId: resource.roleId,
-      color: resource.color,
-      maxUnits: resource.maxUnits,
-      hourlyRate: resource.hourlyRate,
-      isActive: true,
-    }));
+    const resourcesNext = resources.map(resource => ({ ...resource }));
+    const resourceByIdNext = new Map(resourcesNext.map(resource => [resource.id, resource]));
+    const resourceRatesNext = [...resourceRates];
+    const resourceLoadsNext = [...resourceLoads];
+    const resourceCalendarsNext = [...resourceCalendars];
+    const resourceIdMap = new Map<string, string>();
 
-    if (newResources.length > 0) {
-      setResources(prev => [...prev, ...newResources]);
-      setResourceRates(prev => [
-        ...prev,
-        ...newResources.map((resource, index) => ({
-          id: `rate-td-${createdAt}-${index}`,
-          resourceId: resource.id,
-          effectiveDate: createdDate,
-          hourlyRate: resource.hourlyRate ?? 0,
-        })),
-      ]);
-      setResourceLoads(prev => [
-        ...prev,
-        ...newResources.map((resource, index) => ({
-          id: `load-td-${createdAt}-${index}`,
-          resourceId: resource.id,
-          effectiveDate: createdDate,
-          maxUnits: resource.maxUnits ?? HOURS_PER_DAY * 5,
-        })),
-      ]);
-      setResourceCalendars(prev => [
-        ...prev,
-        ...newResources.map(resource => ({
-          resourceId: resource.id,
-          workingDays: [1, 2, 3, 4, 5],
-          workingHoursPerDay: HOURS_PER_DAY,
-          exceptions: [],
-        })),
-      ]);
-    }
+    preview.newResources.forEach((resource, index) => {
+      if (resource.matchedResourceId) {
+        resourceIdMap.set(resource.id, resource.matchedResourceId);
+        const matchedResource = resourceByIdNext.get(resource.matchedResourceId) || null;
+        if (matchedResource && resource.nicknameAction === "update") {
+          const nickname = resource.nickname.trim();
+          if (nickname) {
+            resourceByIdNext.set(resource.matchedResourceId, { ...matchedResource, nickname });
+          }
+        }
+        return;
+      }
 
-    setGroups(timeDoctorPreview.nextGroups);
-    setTasksData(timeDoctorPreview.nextTasksData);
-    setAssignments(timeDoctorPreview.nextAssignments);
+      const newResource: Resource = {
+        id: resource.id,
+        firstName: resource.firstName,
+        lastName: resource.lastName,
+        nickname: resource.nickname,
+        roleId: resource.roleId,
+        color: resource.color,
+        maxUnits: resource.maxUnits,
+        hourlyRate: resource.hourlyRate,
+        isActive: true,
+      };
+      resourcesNext.push(newResource);
+      resourceByIdNext.set(newResource.id, newResource);
+      resourceRatesNext.push({
+        id: `rate-td-${createdAt}-${index}`,
+        resourceId: newResource.id,
+        effectiveDate: createdDate,
+        hourlyRate: newResource.hourlyRate ?? 0,
+      });
+      resourceLoadsNext.push({
+        id: `load-td-${createdAt}-${index}`,
+        resourceId: newResource.id,
+        effectiveDate: createdDate,
+        maxUnits: newResource.maxUnits ?? HOURS_PER_DAY * 5,
+      });
+      resourceCalendarsNext.push({
+        resourceId: newResource.id,
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: HOURS_PER_DAY,
+        exceptions: [],
+      });
+    });
+
+    const resourcesFinal = resourcesNext.map(resource => resourceByIdNext.get(resource.id) || resource);
+    const tasksNext = preview.nextTasksData.map(task => {
+      if (!task.assignedResources || task.assignedResources.length === 0) return task;
+      const mapped = task.assignedResources.map(id => resourceIdMap.get(id) || id);
+      const unique = Array.from(new Set(mapped));
+      return { ...task, assignedResources: unique };
+    });
+
+    const assignmentsNext: TaskAssignment[] = [];
+    const assignmentByKey = new Map<string, TaskAssignment>();
+    const touchedTaskIds = new Set<string>();
+
+    preview.nextAssignments.forEach(assignment => {
+      const mappedResourceId = resourceIdMap.get(assignment.resourceId) || assignment.resourceId;
+      const nextAssignment: TaskAssignment = {
+        ...assignment,
+        resourceId: mappedResourceId,
+        actualDaily: assignment.actualDaily ? { ...assignment.actualDaily } : undefined,
+      };
+      const key = `${nextAssignment.taskId}|${mappedResourceId}`;
+      const existing = assignmentByKey.get(key);
+      if (!existing) {
+        assignmentsNext.push(nextAssignment);
+        assignmentByKey.set(key, nextAssignment);
+        if (mappedResourceId !== assignment.resourceId) {
+          touchedTaskIds.add(nextAssignment.taskId);
+        }
+        return;
+      }
+
+      touchedTaskIds.add(nextAssignment.taskId);
+      if (nextAssignment.actualDaily) {
+        const mergedDaily = existing.actualDaily ? { ...existing.actualDaily } : {};
+        Object.entries(nextAssignment.actualDaily).forEach(([dateKey, hours]) => {
+          if (!Object.prototype.hasOwnProperty.call(mergedDaily, dateKey)) {
+            mergedDaily[dateKey] = hours;
+          }
+        });
+        existing.actualDaily = mergedDaily;
+        existing.actualHours = roundHoursValue(
+          Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
+          4
+        );
+      }
+    });
+
+    const taskDateKeys = new Map<string, Set<string>>();
+    assignmentsNext.forEach(assignment => {
+      if (!touchedTaskIds.has(assignment.taskId)) return;
+      if (!assignment.actualDaily) return;
+      const set = taskDateKeys.get(assignment.taskId) || new Set<string>();
+      Object.keys(assignment.actualDaily).forEach(key => set.add(key));
+      taskDateKeys.set(assignment.taskId, set);
+    });
+
+    const tasksFinal = tasksNext.map(task => {
+      const dateSet = taskDateKeys.get(task.id);
+      if (!dateSet || dateSet.size === 0) return task;
+      const dateKeyList = Array.from(dateSet).sort();
+      const schedule = buildTaskScheduleFromDates(dateKeyList);
+      return {
+        ...task,
+        startDate: schedule.startDate,
+        duration: schedule.duration,
+        breakDates: schedule.breakDates,
+        actualStart: schedule.actualStart,
+        actualFinish: schedule.actualFinish,
+      };
+    });
+
+    setResources(resourcesFinal);
+    setResourceRates(resourceRatesNext);
+    setResourceLoads(resourceLoadsNext);
+    setResourceCalendars(resourceCalendarsNext);
+    setGroups(preview.nextGroups);
+    setTasksData(tasksFinal);
+    setAssignments(assignmentsNext);
     setTimeDoctorPreview(null);
+    setTimeDoctorImportStep("tasks");
+  };
+
+  const confirmTimeDoctorTasks = () => {
+    if (!timeDoctorPreview) return;
+    if (timeDoctorPreview.newResources.length > 0) {
+      setTimeDoctorImportStep("staff");
+      return;
+    }
+    finalizeTimeDoctorImport(timeDoctorPreview);
+  };
+
+  const confirmTimeDoctorStaff = () => {
+    if (!timeDoctorPreview) return;
+    finalizeTimeDoctorImport(timeDoctorPreview);
   };
 
   const cancelTimeDoctorImport = () => {
     setTimeDoctorPreview(null);
+    setTimeDoctorImportStep("tasks");
   };
 
   const confirmBudgetImportDates = () => {
@@ -2224,6 +2341,9 @@ function HomeClient() {
         maxUnits: 40,
         roleId: null,
         color: "#E5E7EB",
+        matchedResourceId: null,
+        matchCandidates: [],
+        nicknameAction: "update",
       };
       newResources.push(created);
       newResourceByKey.set(key, created);
@@ -2297,6 +2417,79 @@ function HomeClient() {
       const nextHours = roundHoursValue((entry.dates.get(dateKey) || 0) + hours, 4);
       entry.dates.set(dateKey, nextHours);
       grouped.set(key, entry);
+    });
+
+    const resourceNameTokensCache = new Map<string, string[]>();
+    const getResourceTokens = (resource: Resource) => {
+      if (resourceNameTokensCache.has(resource.id)) return resourceNameTokensCache.get(resource.id)!;
+      const tokens = normalizeLookupKey(`${resource.firstName} ${resource.lastName}`)
+        .split(" ")
+        .filter(Boolean);
+      resourceNameTokensCache.set(resource.id, tokens);
+      return tokens;
+    };
+
+    const buildTimeDoctorMatchCandidates = (sourceName: string) => {
+      const normalizedSource = normalizeLookupKey(sourceName);
+      const sourceTokens = normalizedSource.split(" ").filter(Boolean);
+      const exactMatches: Resource[] = [];
+      const similarMatches: { resource: Resource; score: number }[] = [];
+      resources.forEach(resource => {
+        const fullNameKey = normalizeLookupKey(`${resource.firstName} ${resource.lastName}`);
+        const nicknameKey = resource.nickname ? normalizeLookupKey(resource.nickname) : "";
+        if (normalizedSource && (normalizedSource === fullNameKey || (nicknameKey && normalizedSource === nicknameKey))) {
+          exactMatches.push(resource);
+          return;
+        }
+        const tokens = getResourceTokens(resource);
+        const score = sourceTokens.filter(token => tokens.includes(token)).length;
+        if (score > 0) {
+          similarMatches.push({ resource, score });
+        }
+      });
+      similarMatches.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return a.resource.firstName.localeCompare(b.resource.firstName, "ru");
+      });
+
+      const matchCandidates: BudgetImportMatchCandidate[] = [];
+      const seen = new Set<string>();
+      exactMatches.forEach(resource => {
+        if (seen.has(resource.id)) return;
+        seen.add(resource.id);
+        matchCandidates.push({
+          id: resource.id,
+          label: `${resource.firstName} ${resource.lastName}`.trim(),
+          kind: "exact",
+        });
+      });
+      similarMatches.slice(0, 5).forEach(({ resource }) => {
+        if (seen.has(resource.id)) return;
+        seen.add(resource.id);
+        matchCandidates.push({
+          id: resource.id,
+          label: `${resource.firstName} ${resource.lastName}`.trim(),
+          kind: "similar",
+        });
+      });
+
+      const matchedResourceId =
+        exactMatches[0]?.id ?? (similarMatches.length === 1 ? similarMatches[0].resource.id : null);
+
+      return { matchedResourceId, matchCandidates };
+    };
+
+    const newResourcesWithMatches = newResources.map(resource => {
+      const { matchedResourceId, matchCandidates } = buildTimeDoctorMatchCandidates(resource.sourceName);
+      const matchedResource = matchedResourceId ? resources.find(item => item.id === matchedResourceId) || null : null;
+      const nicknameAction: TimeDoctorImportNewResource["nicknameAction"] =
+        matchedResource && (matchedResource.nickname || "").trim().length > 0 ? "keep" : "update";
+      return {
+        ...resource,
+        matchedResourceId,
+        matchCandidates,
+        nicknameAction,
+      };
     });
 
     const importTimestamp = new Date();
@@ -2474,7 +2667,7 @@ function HomeClient() {
       nextTasksData: tasksNext,
       nextAssignments: assignmentsNext,
       nextGroups: groupsNext,
-      newResources,
+      newResources: newResourcesWithMatches,
     };
   }, [assignments, buildTaskScheduleFromDates, formatTimeDoctorGroupLabel, groups, resources, tasksData]);
 
@@ -3252,6 +3445,9 @@ function HomeClient() {
     () => new Map(resources.map(resource => [resource.id, resource])),
     [resources]
   );
+  const sortedResources = useMemo(() => {
+    return [...resources].sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"));
+  }, [resources]);
 
   const getResourceNameById = (resourceId: string) => {
     const resource = resourceById.get(resourceId);
@@ -9918,173 +10114,309 @@ function HomeClient() {
                 <h3 className="text-lg font-semibold text-brand-black">Импорт Time Doctor</h3>
                 <p className="text-xs text-brand-black/60">Файл: {timeDoctorPreview.fileName}</p>
               </div>
-              <div className="text-[10px] text-brand-black/60">
-                Добавлено: {timeDoctorPreview.added.length}, пропущено: {timeDoctorPreview.skipped.length}
+              <div className="text-[10px] text-brand-black/60 text-right space-y-1">
+                <div>Шаг {timeDoctorImportStep === "tasks" ? "1/2" : "2/2"}</div>
+                {timeDoctorImportStep === "tasks" ? (
+                  <div>
+                    Добавлено: {timeDoctorPreview.added.length}, пропущено: {timeDoctorPreview.skipped.length}
+                  </div>
+                ) : (
+                  <div>Новых сотрудников: {timeDoctorPreview.newResources.length}</div>
+                )}
               </div>
             </div>
 
-            {timeDoctorPreview.newResources.length > 0 && (
-              <div className="border border-brand-gray rounded-md overflow-hidden">
-                <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                  Новые сотрудники ({timeDoctorPreview.newResources.length})
-                </div>
-                <div className="px-3 py-2 space-y-2 text-[11px] max-h-[200px] overflow-auto">
-                  {timeDoctorPreview.newResources.map(resource => (
-                    <div key={resource.id} className="border border-brand-gray/60 rounded p-2">
-                      <div className="text-[10px] text-brand-black/60 mb-2">
-                        TD имя: {resource.sourceName}
-                      </div>
-                      <div className="grid grid-cols-7 gap-2">
-                        <input
-                          type="text"
-                          value={resource.firstName}
-                          onChange={(e) => updateTimeDoctorNewResource(resource.id, { firstName: e.target.value })}
-                          className="text-xs border border-brand-gray rounded px-2 py-1"
-                          placeholder="Имя"
-                        />
-                        <input
-                          type="text"
-                          value={resource.lastName}
-                          onChange={(e) => updateTimeDoctorNewResource(resource.id, { lastName: e.target.value })}
-                          className="text-xs border border-brand-gray rounded px-2 py-1"
-                          placeholder="Фамилия"
-                        />
-                        <input
-                          type="text"
-                          value={resource.nickname}
-                          onChange={(e) => updateTimeDoctorNewResource(resource.id, { nickname: e.target.value })}
-                          className="text-xs border border-brand-gray rounded px-2 py-1"
-                          placeholder="TD ник"
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          step="50"
-                          value={resource.hourlyRate}
-                          onChange={(e) =>
-                            updateTimeDoctorNewResource(resource.id, { hourlyRate: Number(e.target.value) || 0 })
-                          }
-                          className="text-xs border border-brand-gray rounded px-2 py-1"
-                          placeholder="Ставка"
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          step="1"
-                          value={resource.maxUnits}
-                          onChange={(e) =>
-                            updateTimeDoctorNewResource(resource.id, { maxUnits: Number(e.target.value) || 0 })
-                          }
-                          className="text-xs border border-brand-gray rounded px-2 py-1"
-                          placeholder="ч/нед"
-                        />
-                        <select
-                          value={resource.roleId || ""}
-                          onChange={(e) =>
-                            updateTimeDoctorNewResource(resource.id, { roleId: e.target.value || null })
-                          }
-                          className="text-xs border border-brand-gray rounded px-2 py-1"
-                        >
-                          <option value="">Без роли</option>
-                          {roles
-                            .slice()
-                            .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                            .map(role => (
-                              <option key={role.id} value={role.id}>
-                                {role.name}
-                              </option>
-                            ))}
-                        </select>
-                        <input
-                          type="color"
-                          value={resource.color}
-                          onChange={(e) => updateTimeDoctorNewResource(resource.id, { color: e.target.value })}
-                          className="h-[30px] w-full rounded border border-brand-gray"
-                          title="Цвет"
-                        />
-                      </div>
+            {timeDoctorImportStep === "tasks" && (
+              <>
+                {timeDoctorPreview.newResources.length > 0 && (
+                  <div className="border border-brand-gray rounded-md overflow-hidden">
+                    <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                      Новые сотрудники ({timeDoctorPreview.newResources.length})
                     </div>
-                  ))}
+                    <div className="px-3 py-2 space-y-2 text-[11px] max-h-[200px] overflow-auto">
+                      {timeDoctorPreview.newResources.map(resource => (
+                        <div key={resource.id} className="border border-brand-gray/60 rounded p-2">
+                          <div className="text-[10px] text-brand-black/60 mb-2">
+                            TD имя: {resource.sourceName}
+                          </div>
+                          <div className="grid grid-cols-7 gap-2">
+                            <input
+                              type="text"
+                              value={resource.firstName}
+                              onChange={(e) => updateTimeDoctorNewResource(resource.id, { firstName: e.target.value })}
+                              className="text-xs border border-brand-gray rounded px-2 py-1"
+                              placeholder="Имя"
+                            />
+                            <input
+                              type="text"
+                              value={resource.lastName}
+                              onChange={(e) => updateTimeDoctorNewResource(resource.id, { lastName: e.target.value })}
+                              className="text-xs border border-brand-gray rounded px-2 py-1"
+                              placeholder="Фамилия"
+                            />
+                            <input
+                              type="text"
+                              value={resource.nickname}
+                              onChange={(e) => updateTimeDoctorNewResource(resource.id, { nickname: e.target.value })}
+                              className="text-xs border border-brand-gray rounded px-2 py-1"
+                              placeholder="TD ник"
+                            />
+                            <input
+                              type="number"
+                              min="0"
+                              step="50"
+                              value={resource.hourlyRate}
+                              onChange={(e) =>
+                                updateTimeDoctorNewResource(resource.id, { hourlyRate: Number(e.target.value) || 0 })
+                              }
+                              className="text-xs border border-brand-gray rounded px-2 py-1"
+                              placeholder="Ставка"
+                            />
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={resource.maxUnits}
+                              onChange={(e) =>
+                                updateTimeDoctorNewResource(resource.id, { maxUnits: Number(e.target.value) || 0 })
+                              }
+                              className="text-xs border border-brand-gray rounded px-2 py-1"
+                              placeholder="ч/нед"
+                            />
+                            <select
+                              value={resource.roleId || ""}
+                              onChange={(e) =>
+                                updateTimeDoctorNewResource(resource.id, { roleId: e.target.value || null })
+                              }
+                              className="text-xs border border-brand-gray rounded px-2 py-1"
+                            >
+                              <option value="">Без роли</option>
+                              {roles
+                                .slice()
+                                .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                                .map(role => (
+                                  <option key={role.id} value={role.id}>
+                                    {role.name}
+                                  </option>
+                                ))}
+                            </select>
+                            <input
+                              type="color"
+                              value={resource.color}
+                              onChange={(e) => updateTimeDoctorNewResource(resource.id, { color: e.target.value })}
+                              className="h-[30px] w-full rounded border border-brand-gray"
+                              title="Цвет"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-4 overflow-hidden">
+                  <div className="border border-brand-gray rounded-md overflow-hidden flex flex-col">
+                    <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                      Будут добавлены ({timeDoctorPreview.added.length})
+                    </div>
+                    <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
+                      {timeDoctorPreview.added.length === 0 && (
+                        <div className="text-brand-black/40">Нет задач для добавления</div>
+                      )}
+                      {timeDoctorPreview.added.map(item => {
+                        const mappedResource = timeDoctorNewResourceById.get(item.resourceId);
+                        const resourceLabel =
+                          mappedResource
+                            ? `${mappedResource.firstName} ${mappedResource.lastName}`.trim() || mappedResource.nickname
+                            : item.resourceName;
+                        const sortedDates = [...item.dateKeys].sort();
+                        const dateLabel =
+                          sortedDates.length > 1
+                            ? `${formatDateKeyForDisplay(sortedDates[0])} – ${formatDateKeyForDisplay(
+                                sortedDates[sortedDates.length - 1]
+                              )}`
+                            : formatDateKeyForDisplay(sortedDates[0]);
+                        return (
+                          <div key={item.key} className="border border-brand-gray/60 rounded p-2">
+                            <div className="text-brand-black font-semibold">
+                              {item.taskName} — {resourceLabel}
+                            </div>
+                            <div className="text-brand-black/70">
+                              {item.action === "create" ? "Создание" : "Обновление"} • Группа: {item.groupName}
+                            </div>
+                            <div className="text-brand-black/60">
+                              {item.dateKeys.length} дн • {formatHoursValue(item.totalHours)} ч • {dateLabel}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="border border-brand-gray rounded-md overflow-hidden flex flex-col">
+                    <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                      Не будут добавлены ({timeDoctorPreview.skipped.length})
+                    </div>
+                    <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
+                      {timeDoctorPreview.skipped.length === 0 && (
+                        <div className="text-brand-black/40">Ошибок нет</div>
+                      )}
+                      {timeDoctorPreview.skipped.map((item, index) => (
+                        <div key={`${item.taskName}-${item.resourceName}-${index}`} className="border border-brand-gray/60 rounded p-2">
+                          <div className="text-brand-black font-semibold">
+                            {item.taskName} — {item.resourceName}
+                          </div>
+                          <div className="text-brand-black/60">
+                            {item.date} • {item.hours}
+                          </div>
+                          <div className="text-red-600">{item.reason}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-3 pt-2 border-t border-brand-gray/60">
+                  <button
+                    onClick={cancelTimeDoctorImport}
+                    className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                  >
+                    Отменить
+                  </button>
+                  <button
+                    onClick={confirmTimeDoctorTasks}
+                    className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+                  >
+                    Подтвердить задачи
+                  </button>
+                </div>
+              </>
+            )}
+
+            {timeDoctorImportStep === "staff" && (
+              <div className="space-y-3 text-[11px]">
+                <div className="border border-brand-gray rounded-md overflow-hidden">
+                  <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                    Сверка сотрудников ({timeDoctorPreview.newResources.length})
+                  </div>
+                  <div className="px-3 py-2 space-y-2 max-h-[420px] overflow-auto">
+                    {timeDoctorPreview.newResources.length === 0 && (
+                      <div className="text-brand-black/40">Нет сотрудников для сверки</div>
+                    )}
+                    {timeDoctorPreview.newResources.map(resource => {
+                      const matchedResource = resource.matchedResourceId
+                        ? resourceById.get(resource.matchedResourceId) || null
+                        : null;
+                      const candidateIds = new Set(resource.matchCandidates.map(candidate => candidate.id));
+                      const nicknameAction = resource.nicknameAction;
+                      return (
+                        <div key={resource.id} className="border border-brand-gray/60 rounded p-2">
+                          <div className="text-[10px] text-brand-black/60 mb-2">
+                            TD ник: {resource.sourceName}
+                          </div>
+                          <div className="grid grid-cols-6 gap-2 items-start">
+                            <div className="col-span-2">
+                              <div className="text-[10px] text-brand-black/60 mb-1">Сопоставление</div>
+                              <select
+                                value={resource.matchedResourceId ?? ""}
+                                onChange={(e) => {
+                                  const nextMatchedId = e.target.value || null;
+                                  const nextMatched = nextMatchedId ? resourceById.get(nextMatchedId) || null : null;
+                                  const nextNicknameAction =
+                                    nextMatched && (nextMatched.nickname || "").trim().length > 0 ? "keep" : "update";
+                                  updateTimeDoctorNewResource(resource.id, {
+                                    matchedResourceId: nextMatchedId,
+                                    nicknameAction: nextMatchedId ? nextNicknameAction : "update",
+                                  });
+                                }}
+                                className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
+                              >
+                                <option value="">Создать нового</option>
+                                {resource.matchCandidates.map(candidate => (
+                                  <option key={candidate.id} value={candidate.id}>
+                                    {candidate.label}{candidate.kind === "similar" ? " (похоже)" : ""}
+                                  </option>
+                                ))}
+                                {sortedResources
+                                  .filter(existingResource => !candidateIds.has(existingResource.id))
+                                  .map(existingResource => (
+                                    <option key={existingResource.id} value={existingResource.id}>
+                                      {getResourceDisplayName(existingResource)}
+                                    </option>
+                                  ))}
+                              </select>
+                              {resource.matchCandidates.length === 0 && (
+                                <div className="text-[10px] text-brand-black/40 mt-1">
+                                  Похожих нет — выберите сотрудника вручную или создайте нового.
+                                </div>
+                              )}
+                            </div>
+                            <div className="col-span-2">
+                              <div className="text-[10px] text-brand-black/60 mb-1">Будет создан</div>
+                              <div className="text-[11px] text-brand-black">
+                                {resource.firstName} {resource.lastName}
+                              </div>
+                              <div className="text-[10px] text-brand-black/60">
+                                Ник: {resource.nickname || "—"}
+                              </div>
+                            </div>
+                            <div className="col-span-2 space-y-1">
+                              {matchedResource ? (
+                                <>
+                                  <div className="text-[10px] text-brand-black/60">Текущий сотрудник</div>
+                                  <div className="text-[11px] text-brand-black">{getResourceDisplayName(matchedResource)}</div>
+                                  <div className="text-[10px] text-brand-black/60">
+                                    Ник: {matchedResource.nickname || "—"}
+                                  </div>
+                                  <div className="text-[10px] text-brand-black/60 mt-1">Никнейм</div>
+                                  <label className="flex items-center gap-1 text-[10px]">
+                                    <input
+                                      type="radio"
+                                      name={`td-nick-${resource.id}`}
+                                      checked={nicknameAction === "update"}
+                                      onChange={() => updateTimeDoctorNewResource(resource.id, { nicknameAction: "update" })}
+                                    />
+                                    Обновить из TD
+                                  </label>
+                                  <label className="flex items-center gap-1 text-[10px]">
+                                    <input
+                                      type="radio"
+                                      name={`td-nick-${resource.id}`}
+                                      checked={nicknameAction === "keep"}
+                                      onChange={() => updateTimeDoctorNewResource(resource.id, { nicknameAction: "keep" })}
+                                    />
+                                    Оставить прежний
+                                  </label>
+                                </>
+                              ) : (
+                                <div className="text-[10px] text-brand-black/60">
+                                  Будет создан новый сотрудник с данными из TD.
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-3 pt-2 border-t border-brand-gray/60">
+                  <button
+                    onClick={() => setTimeDoctorImportStep("tasks")}
+                    className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                  >
+                    Назад
+                  </button>
+                  <button
+                    onClick={confirmTimeDoctorStaff}
+                    className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+                  >
+                    Подтвердить сотрудников
+                  </button>
                 </div>
               </div>
             )}
-
-            <div className="grid grid-cols-2 gap-4 overflow-hidden">
-              <div className="border border-brand-gray rounded-md overflow-hidden flex flex-col">
-                <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                  Будут добавлены ({timeDoctorPreview.added.length})
-                </div>
-                <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
-                  {timeDoctorPreview.added.length === 0 && (
-                    <div className="text-brand-black/40">Нет задач для добавления</div>
-                  )}
-                  {timeDoctorPreview.added.map(item => {
-                    const mappedResource = timeDoctorNewResourceById.get(item.resourceId);
-                    const resourceLabel =
-                      mappedResource
-                        ? `${mappedResource.firstName} ${mappedResource.lastName}`.trim() || mappedResource.nickname
-                        : item.resourceName;
-                    const sortedDates = [...item.dateKeys].sort();
-                    const dateLabel =
-                      sortedDates.length > 1
-                        ? `${formatDateKeyForDisplay(sortedDates[0])} – ${formatDateKeyForDisplay(
-                            sortedDates[sortedDates.length - 1]
-                          )}`
-                        : formatDateKeyForDisplay(sortedDates[0]);
-                    return (
-                      <div key={item.key} className="border border-brand-gray/60 rounded p-2">
-                        <div className="text-brand-black font-semibold">
-                          {item.taskName} — {resourceLabel}
-                        </div>
-                        <div className="text-brand-black/70">
-                          {item.action === "create" ? "Создание" : "Обновление"} • Группа: {item.groupName}
-                        </div>
-                        <div className="text-brand-black/60">
-                          {item.dateKeys.length} дн • {formatHoursValue(item.totalHours)} ч • {dateLabel}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="border border-brand-gray rounded-md overflow-hidden flex flex-col">
-                <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                  Не будут добавлены ({timeDoctorPreview.skipped.length})
-                </div>
-                <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
-                  {timeDoctorPreview.skipped.length === 0 && (
-                    <div className="text-brand-black/40">Ошибок нет</div>
-                  )}
-                  {timeDoctorPreview.skipped.map((item, index) => (
-                    <div key={`${item.taskName}-${item.resourceName}-${index}`} className="border border-brand-gray/60 rounded p-2">
-                      <div className="text-brand-black font-semibold">
-                        {item.taskName} — {item.resourceName}
-                      </div>
-                      <div className="text-brand-black/60">
-                        {item.date} • {item.hours}
-                      </div>
-                      <div className="text-red-600">{item.reason}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-3 pt-2 border-t border-brand-gray/60">
-              <button
-                onClick={cancelTimeDoctorImport}
-                className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
-              >
-                Отменить
-              </button>
-              <button
-                onClick={confirmTimeDoctorImport}
-                className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
-              >
-                Подтвердить
-              </button>
-            </div>
           </div>
         </div>
       )}
