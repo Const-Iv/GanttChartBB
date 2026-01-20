@@ -1025,6 +1025,11 @@ function HomeClient() {
   const loadFileInputRef = useRef<HTMLInputElement | null>(null);
   const [crewHistoryConfirm, setCrewHistoryConfirm] = useState<CrewHistoryConfirm | null>(null);
   const [resourceDeletePrompt, setResourceDeletePrompt] = useState<{ resourceId: string } | null>(null);
+  const [serviceExpenseDeletePrompt, setServiceExpenseDeletePrompt] = useState<{ expenseId: string } | null>(null);
+  const [calendarExceptionDeletePrompt, setCalendarExceptionDeletePrompt] = useState<{
+    resourceId: string;
+    exceptionId: string;
+  } | null>(null);
 
   // Состояние для отслеживания редактируемой длительности
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -1821,6 +1826,9 @@ function HomeClient() {
 
   const normalizeDate = (date: Date) =>
     new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+  const isDateBeforeToday = (date: Date) =>
+    normalizeDate(date).getTime() < normalizeDate(new Date()).getTime();
 
   const getDayIndexFromDate = (date: Date) => {
     const diff =
@@ -8824,6 +8832,10 @@ function HomeClient() {
         : resourcePaymentsByResource.get(crewHistoryConfirm.resourceId) || [];
     return entries.find(entry => entry.id === crewHistoryConfirm.entryId) || null;
   }, [crewHistoryConfirm, resourceLoadsByResource, resourcePaymentsByResource, resourceRatesByResource]);
+  const isTaskDeleteBackdated = useMemo(() => {
+    if (!taskToDelete) return false;
+    return isDateBeforeToday(taskToDelete.startDate);
+  }, [taskToDelete]);
 
   return (
     <div className="flex h-screen flex-col bg-white">
@@ -8835,8 +8847,17 @@ function HomeClient() {
               Удалить задачу?
             </h3>
             <p className="text-sm text-brand-black/70 mb-2">
-              Задача "{taskToDelete.name}" будет удалена без возможности восстановления.
+              Задача "{taskToDelete.name}".
             </p>
+            {isTaskDeleteBackdated ? (
+              <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+                Удаление данных НЕОБРАТИМО. Подтверждаете удаление?
+              </div>
+            ) : (
+              <div className="text-sm text-brand-black/70 mb-4">
+                Подтверждаете удаление?
+              </div>
+            )}
             
             {/* Информация о подзадачах */}
             {taskToDelete.isParent && getChildrenCount(taskToDelete.id) > 0 && (
@@ -8963,71 +8984,83 @@ function HomeClient() {
         </div>
       )}
 
-      {crewHistoryConfirm && (
-        <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
-          <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
-            <h3 className="text-lg font-semibold text-brand-black mb-2">
-              {crewHistoryConfirm.mode === "delete"
-                ? "Удаление записи"
-                : crewHistoryConfirm.mode === "create"
-                ? "Подтверждение добавления"
-                : "Подтверждение изменения"}
-            </h3>
-            <p className="text-sm text-brand-black/70 mb-3">
-              {(() => {
-                const kindLabel =
-                  crewHistoryConfirm.kind === "rate"
-                    ? "ставки"
-                    : crewHistoryConfirm.kind === "load"
-                    ? "загрузки"
-                    : "выплаты";
-                const resourceName = getResourceNameById(crewHistoryConfirm.resourceId);
-                const entryDate = crewHistoryEntry
-                  ? formatShortDateWithYear(
-                      crewHistoryConfirm.kind === "payment"
-                        ? (crewHistoryEntry as ResourcePayment).date
-                        : (crewHistoryEntry as ResourceRateEntry | ResourceLoadEntry).effectiveDate
-                    )
-                  : crewHistoryConfirm.updates
-                  ? formatShortDateWithYear(
-                      crewHistoryConfirm.kind === "payment"
-                        ? (crewHistoryConfirm.updates as Partial<ResourcePayment>).date || new Date()
-                        : (crewHistoryConfirm.updates as Partial<ResourceRateEntry | ResourceLoadEntry>)
-                            .effectiveDate || new Date()
-                    )
-                  : "—";
-                return `${crewHistoryConfirm.mode === "create" ? "Новая запись" : "Запись"} ${kindLabel}: ${resourceName}, дата ${entryDate}.`;
-              })()}
-            </p>
-            {crewHistoryConfirm.mode !== "delete" && crewHistoryConfirm.isBackdated && (
-              <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
-                {crewHistoryConfirm.mode === "create"
-                  ? "Добавление задним числом повлияет на расчёты. Подтверждаете добавление?"
-                  : "Изменение задним числом повлияет на расчёты. Подтверждаете изменение?"}
+      {crewHistoryConfirm && (() => {
+        const deleteEntryDate = crewHistoryEntry
+          ? getCrewEntryDate(crewHistoryEntry, crewHistoryConfirm.kind)
+          : null;
+        const isDeleteBackdated = deleteEntryDate ? isDateBeforeToday(deleteEntryDate) : false;
+        return (
+          <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+            <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
+              <h3 className="text-lg font-semibold text-brand-black mb-2">
+                {crewHistoryConfirm.mode === "delete"
+                  ? "Удаление записи"
+                  : crewHistoryConfirm.mode === "create"
+                  ? "Подтверждение добавления"
+                  : "Подтверждение изменения"}
+              </h3>
+              <p className="text-sm text-brand-black/70 mb-3">
+                {(() => {
+                  const kindLabel =
+                    crewHistoryConfirm.kind === "rate"
+                      ? "ставки"
+                      : crewHistoryConfirm.kind === "load"
+                      ? "загрузки"
+                      : "выплаты";
+                  const resourceName = getResourceNameById(crewHistoryConfirm.resourceId);
+                  const entryDate = crewHistoryEntry
+                    ? formatShortDateWithYear(
+                        crewHistoryConfirm.kind === "payment"
+                          ? (crewHistoryEntry as ResourcePayment).date
+                          : (crewHistoryEntry as ResourceRateEntry | ResourceLoadEntry).effectiveDate
+                      )
+                    : crewHistoryConfirm.updates
+                    ? formatShortDateWithYear(
+                        crewHistoryConfirm.kind === "payment"
+                          ? (crewHistoryConfirm.updates as Partial<ResourcePayment>).date || new Date()
+                          : (crewHistoryConfirm.updates as Partial<ResourceRateEntry | ResourceLoadEntry>)
+                              .effectiveDate || new Date()
+                      )
+                    : "—";
+                  return `${crewHistoryConfirm.mode === "create" ? "Новая запись" : "Запись"} ${kindLabel}: ${resourceName}, дата ${entryDate}.`;
+                })()}
+              </p>
+              {crewHistoryConfirm.mode !== "delete" && crewHistoryConfirm.isBackdated && (
+                <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+                  {crewHistoryConfirm.mode === "create"
+                    ? "Добавление задним числом повлияет на расчёты. Подтверждаете добавление?"
+                    : "Изменение задним числом повлияет на расчёты. Подтверждаете изменение?"}
+                </div>
+              )}
+              {crewHistoryConfirm.mode === "delete" && (
+                isDeleteBackdated ? (
+                  <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+                    Удаление данных НЕОБРАТИМО. Подтверждаете удаление?
+                  </div>
+                ) : (
+                  <div className="text-sm text-brand-black/70 mb-4">
+                    Подтверждаете удаление?
+                  </div>
+                )
+              )}
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => setCrewHistoryConfirm(null)}
+                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                >
+                  Отмена
+                </button>
+                <button
+                  onClick={confirmCrewHistoryChange}
+                  className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+                >
+                  Подтвердить
+                </button>
               </div>
-            )}
-            {crewHistoryConfirm.mode === "delete" && (
-              <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
-                Удаление записи необратимо. Подтверждаете удаление?
-              </div>
-            )}
-            <div className="flex justify-end gap-3">
-              <button
-                onClick={() => setCrewHistoryConfirm(null)}
-                className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
-              >
-                Отмена
-              </button>
-              <button
-                onClick={confirmCrewHistoryChange}
-                className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
-              >
-                Подтвердить
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {resourceDeletePrompt && (() => {
         const resource = resources.find(item => item.id === resourceDeletePrompt.resourceId);
@@ -9129,6 +9162,116 @@ function HomeClient() {
                     Удалить
                   </button>
                 )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {serviceExpenseDeletePrompt && (() => {
+        const expense = serviceExpenses.find(item => item.id === serviceExpenseDeletePrompt.expenseId);
+        if (!expense) return null;
+        const isBackdated = isDateBeforeToday(expense.date);
+        const kindLabel = expense.kind === "plan" ? "План" : "Факт";
+        return (
+          <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+            <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
+              <h3 className="text-lg font-semibold text-brand-black mb-2">
+                Удаление расхода
+              </h3>
+              <p className="text-sm text-brand-black/70 mb-1">{expense.name}</p>
+              <p className="text-xs text-brand-black/50 mb-4">
+                {formatShortDateWithYear(expense.date)} · {kindLabel}
+              </p>
+              {isBackdated ? (
+                <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+                  Удаление данных НЕОБРАТИМО. Подтверждаете удаление?
+                </div>
+              ) : (
+                <div className="text-sm text-brand-black/70 mb-4">
+                  Подтверждаете удаление?
+                </div>
+              )}
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => setServiceExpenseDeletePrompt(null)}
+                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                >
+                  Отмена
+                </button>
+                <button
+                  onClick={() => {
+                    deleteServiceExpense(expense.id);
+                    setServiceExpenseDeletePrompt(null);
+                  }}
+                  className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors text-sm"
+                >
+                  Удалить
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {calendarExceptionDeletePrompt && (() => {
+        const calendar = resourceCalendars.find(
+          item => item.resourceId === calendarExceptionDeletePrompt.resourceId
+        );
+        const exception = calendar?.exceptions.find(
+          item => item.id === calendarExceptionDeletePrompt.exceptionId
+        );
+        if (!exception) return null;
+        const startTime = normalizeDate(exception.startDate).getTime();
+        const endTime = normalizeDate(exception.endDate).getTime();
+        const earliestDate = startTime <= endTime ? exception.startDate : exception.endDate;
+        const isBackdated = isDateBeforeToday(earliestDate);
+        const typeLabel =
+          exception.type === "vacation"
+            ? "Отпуск"
+            : exception.type === "sick"
+            ? "Больничный"
+            : "Отгул";
+        const resourceName = getResourceNameById(calendarExceptionDeletePrompt.resourceId);
+        return (
+          <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+            <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
+              <h3 className="text-lg font-semibold text-brand-black mb-2">
+                Удаление отсутствия
+              </h3>
+              <p className="text-sm text-brand-black/70 mb-1">{resourceName}</p>
+              <p className="text-xs text-brand-black/50 mb-4">
+                {typeLabel} · {formatShortDateWithYear(exception.startDate)} —{" "}
+                {formatShortDateWithYear(exception.endDate)}
+              </p>
+              {isBackdated ? (
+                <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+                  Удаление данных НЕОБРАТИМО. Подтверждаете удаление?
+                </div>
+              ) : (
+                <div className="text-sm text-brand-black/70 mb-4">
+                  Подтверждаете удаление?
+                </div>
+              )}
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => setCalendarExceptionDeletePrompt(null)}
+                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                >
+                  Отмена
+                </button>
+                <button
+                  onClick={() => {
+                    deleteCalendarException(
+                      calendarExceptionDeletePrompt.resourceId,
+                      calendarExceptionDeletePrompt.exceptionId
+                    );
+                    setCalendarExceptionDeletePrompt(null);
+                  }}
+                  className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors text-sm"
+                >
+                  Удалить
+                </button>
               </div>
             </div>
           </div>
@@ -10376,7 +10519,12 @@ function HomeClient() {
                                       placeholder="Комментарий"
                                     />
                                     <button
-                                      onClick={() => deleteCalendarException(resource.id, exception.id)}
+                                      onClick={() =>
+                                        setCalendarExceptionDeletePrompt({
+                                          resourceId: resource.id,
+                                          exceptionId: exception.id,
+                                        })
+                                      }
                                       className="text-[10px] text-red-500 hover:text-red-600"
                                     >
                                       Удалить
@@ -10814,7 +10962,7 @@ function HomeClient() {
                           <td className="px-3 py-2">
                             <button
                               type="button"
-                              onClick={() => deleteServiceExpense(expense.id)}
+                              onClick={() => setServiceExpenseDeletePrompt({ expenseId: expense.id })}
                               className="text-[10px] text-red-500 hover:text-red-600"
                             >
                               Удалить
@@ -10892,7 +11040,7 @@ function HomeClient() {
                           <td className="px-3 py-2">
                             <button
                               type="button"
-                              onClick={() => deleteServiceExpense(expense.id)}
+                              onClick={() => setServiceExpenseDeletePrompt({ expenseId: expense.id })}
                               className="text-[10px] text-red-500 hover:text-red-600"
                             >
                               Удалить
