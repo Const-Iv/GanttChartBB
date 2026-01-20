@@ -1711,7 +1711,8 @@ function HomeClient() {
   const scrollToDayIndex = (dayIndex: number, behavior: ScrollBehavior = 'smooth') => {
     const container = ganttScrollRef.current;
     if (!container) return;
-    const left = Math.max(0, dayIndex * DAY_WIDTH);
+    const columnIndex = dayIndexToColumnIndex[Math.max(0, Math.min(dayIndex, totalProjectDays - 1))] ?? dayIndex;
+    const left = Math.max(0, columnIndex * DAY_WIDTH);
     container.scrollTo({ left, behavior });
   };
 
@@ -2803,7 +2804,18 @@ function HomeClient() {
     return calculateSchedule(tasksForSchedule, projectStartDate);
   }, [tasksForSchedule, projectStartDate]);
 
-  // Видимые задачи с учетом свернутых родителей, отсортированные по order
+  const [collapseLastWeek, setCollapseLastWeek] = useState(false);
+  const [collapseOlderPeriod, setCollapseOlderPeriod] = useState(false);
+
+  const todayDayIndex = useMemo(() => {
+    return getDayIndexFromDate(new Date());
+  }, [projectStartDate]);
+
+  const yesterdayDayIndex = Math.max(0, todayDayIndex - 1);
+  const dayBeforeYesterdayIndex = Math.max(0, todayDayIndex - 2);
+  const lastWeekStartDayIndex = Math.max(0, dayBeforeYesterdayIndex - 6);
+
+  // Видимые задачи с учетом свернутых родителей и скрытых периодов, отсортированные по order
   const visibleTasks = useMemo(() => {
     return tasks
       .filter(task => {
@@ -2812,10 +2824,44 @@ function HomeClient() {
           const parent = tasks.find(t => t.id === task.parentId);
           if (parent && parent.isCollapsed) return false;
         }
+
+        if (collapseLastWeek || collapseOlderPeriod) {
+          const workingDates = getTaskWorkingDates(task);
+          const fallbackDate = alignToWorkingDayForward(task.startDate);
+          const startDate = workingDates.length > 0 ? workingDates[0] : fallbackDate;
+          const endDate =
+            workingDates.length > 0 ? workingDates[workingDates.length - 1] : fallbackDate;
+          const startIndex = getDayIndexFromDate(startDate);
+          const endIndex = getDayIndexFromDate(endDate);
+          const shouldHideOlder = collapseOlderPeriod && endIndex < lastWeekStartDayIndex;
+          const shouldHideLastWeek =
+            collapseLastWeek &&
+            startIndex >= lastWeekStartDayIndex &&
+            endIndex <= dayBeforeYesterdayIndex;
+          const shouldHideFullyInPast =
+            collapseOlderPeriod && collapseLastWeek && endIndex < yesterdayDayIndex;
+
+          if (shouldHideFullyInPast) {
+            return false;
+          }
+          if (shouldHideOlder) {
+            return false;
+          }
+          if (shouldHideLastWeek) {
+            return false;
+          }
+        }
+
         return true;
       })
       .sort((a, b) => a.order - b.order);
-  }, [tasks]);
+  }, [
+    tasks,
+    collapseLastWeek,
+    collapseOlderPeriod,
+    lastWeekStartDayIndex,
+    dayBeforeYesterdayIndex,
+  ]);
 
   useEffect(() => {
     const currentSnapshot = createSnapshot();
@@ -4957,51 +5003,51 @@ function HomeClient() {
     return { start: 0, end: Math.max(0, initialEnd) };
   });
 
-  const updateVisibleDayRange = useCallback(() => {
-    const container = ganttScrollRef.current;
-    if (!container) return;
-    const viewportWidth = Math.max(0, container.clientWidth - TASK_NAME_WIDTH);
-    const start = Math.max(0, Math.floor(container.scrollLeft / DAY_WIDTH) - 6);
-    const end = Math.min(
-      totalProjectDays - 1,
-      Math.ceil((container.scrollLeft + viewportWidth) / DAY_WIDTH) + 6
-    );
-    setVisibleDayRange(prev =>
-      prev.start === start && prev.end === end ? prev : { start, end }
-    );
-  }, [totalProjectDays]);
+  const todayDayIndexForPositions = getDayIndexFromDate(new Date());
+  const yesterdayDayIndexForPositions = Math.max(0, todayDayIndexForPositions - 1);
+  const dayBeforeYesterdayIndexForPositions = Math.max(0, todayDayIndexForPositions - 2);
+  const lastWeekStartDayIndexForPositions = Math.max(0, dayBeforeYesterdayIndexForPositions - 6);
 
-  useEffect(() => {
-    updateVisibleDayRange();
-    const container = ganttScrollRef.current;
-    if (!container) return;
-    const handleUpdate = () => {
-      if (visibleRangeRafRef.current) return;
-      visibleRangeRafRef.current = window.requestAnimationFrame(() => {
-        visibleRangeRafRef.current = null;
-        updateVisibleDayRange();
-      });
-    };
-    container.addEventListener('scroll', handleUpdate);
-    window.addEventListener('resize', handleUpdate);
-    return () => {
-      container.removeEventListener('scroll', handleUpdate);
-      window.removeEventListener('resize', handleUpdate);
-      if (visibleRangeRafRef.current) {
-        cancelAnimationFrame(visibleRangeRafRef.current);
+  const dayIndexToColumnIndexForPositions = (() => {
+    const mapping = new Array(totalProjectDays).fill(0);
+    let columnIndex = 0;
+    let collapsedKind: "lastWeek" | "older" | null = null;
+    for (let dayIndex = 0; dayIndex < totalProjectDays; dayIndex += 1) {
+      let hiddenKind: "lastWeek" | "older" | null = null;
+      if (dayIndex < yesterdayDayIndexForPositions) {
+        if (dayIndex >= lastWeekStartDayIndexForPositions && dayIndex <= dayBeforeYesterdayIndexForPositions) {
+          hiddenKind = collapseLastWeek ? "lastWeek" : null;
+        } else {
+          hiddenKind = collapseOlderPeriod ? "older" : null;
+        }
       }
-      visibleRangeRafRef.current = null;
-    };
-  }, [updateVisibleDayRange]);
 
-  // Функция для вычисления дней от начала проекта
-  const getDaysFromStart = (taskStartDate: Date): number => {
+      if (hiddenKind) {
+        if (collapsedKind !== hiddenKind) {
+          collapsedKind = hiddenKind;
+          mapping[dayIndex] = columnIndex;
+          columnIndex += 1;
+        } else {
+          mapping[dayIndex] = Math.max(0, columnIndex - 1);
+        }
+      } else {
+        collapsedKind = null;
+        mapping[dayIndex] = columnIndex;
+        columnIndex += 1;
+      }
+    }
+    return mapping;
+  })();
+
+  // Функция для вычисления колонки таймлайна с учетом сворачивания периодов
+  const getTimelineColumnIndexFromDate = (taskStartDate: Date): number => {
     if (!taskStartDate || isNaN(taskStartDate.getTime())) return 0;
     if (!projectStartDate || isNaN(projectStartDate.getTime())) return 0;
-    
+
     const diffTime = taskStartDate.getTime() - projectStartDate.getTime();
-    const days = Math.floor(diffTime / (24 * 60 * 60 * 1000));
-    return days >= 0 ? days : 0;
+    const days = Math.max(0, Math.floor(diffTime / (24 * 60 * 60 * 1000)));
+    const clampedDayIndex = Math.min(totalProjectDays - 1, days);
+    return dayIndexToColumnIndexForPositions[clampedDayIndex] ?? clampedDayIndex;
   };
 
   // Функция для получения позиции задачи на таймлайне
@@ -5010,7 +5056,7 @@ function HomeClient() {
     const workingDates = getTaskWorkingDates(task);
     if (workingDates.length === 0) {
       const fallbackDate = alignToWorkingDayForward(task.startDate);
-      const left = getDaysFromStart(fallbackDate) * DAY_WIDTH;
+      const left = getTimelineColumnIndexFromDate(fallbackDate) * DAY_WIDTH;
       segments.push({ left, width: DAY_WIDTH, days: 1, startIndex: 0 });
       return segments;
     }
@@ -5023,8 +5069,11 @@ function HomeClient() {
       if (isBreak) {
         const segmentDays = i - segmentStartIndex;
         const segmentStartDate = workingDates[segmentStartIndex];
-        const left = getDaysFromStart(segmentStartDate) * DAY_WIDTH;
-        const width = segmentDays * DAY_WIDTH;
+        const segmentEndDate = workingDates[i - 1];
+        const startColumnIndex = getTimelineColumnIndexFromDate(segmentStartDate);
+        const endColumnIndex = getTimelineColumnIndexFromDate(segmentEndDate);
+        const left = startColumnIndex * DAY_WIDTH;
+        const width = (Math.max(startColumnIndex, endColumnIndex) - startColumnIndex + 1) * DAY_WIDTH;
         segments.push({ left, width, days: segmentDays, startIndex: segmentStartIndex });
         segmentStartIndex = i;
       }
@@ -5705,10 +5754,6 @@ function HomeClient() {
     const diff = normalizeDate(projectDeadline).getTime() - normalizeDate(projectStartDate).getTime();
     return Math.max(0, Math.floor(diff / DAY_MS));
   }, [projectDeadline, projectStartDate]);
-
-  const todayDayIndex = useMemo(() => {
-    return getDayIndexFromDate(new Date());
-  }, [projectStartDate]);
 
   // Вычисляем статистику критического пути
   const criticalPathStats = useMemo(() => {
@@ -6556,15 +6601,128 @@ function HomeClient() {
     });
   }, [projectStartDate, totalProjectDays, deadlineDayIndex, todayDayIndex]);
 
-  const visibleDays = useMemo(() => {
+  const isTimelineDayHidden = useCallback(
+    (dayIndex: number) => {
+      if (dayIndex >= yesterdayDayIndex) return null;
+      if (dayIndex >= lastWeekStartDayIndex && dayIndex <= dayBeforeYesterdayIndex) {
+        return collapseLastWeek ? "lastWeek" : null;
+      }
+      return collapseOlderPeriod ? "older" : null;
+    },
+    [
+      collapseLastWeek,
+      collapseOlderPeriod,
+      yesterdayDayIndex,
+      lastWeekStartDayIndex,
+      dayBeforeYesterdayIndex,
+    ]
+  );
+
+  const { timelineColumns, dayIndexToColumnIndex } = useMemo(() => {
+    const columns: Array<
+      | { kind: "day"; day: typeof timelineDays[number] }
+      | {
+          kind: "collapsed";
+          startIndex: number;
+          endIndex: number;
+          hiddenKind: "lastWeek" | "older";
+          label: string;
+          rangeLabel: string;
+        }
+    > = [];
+    const mapping = new Array<number>(timelineDays.length).fill(0);
+    let collapsed: { startIndex: number; endIndex: number; hiddenKind: "lastWeek" | "older" } | null = null;
+
+    const pushCollapsed = () => {
+      if (!collapsed) return;
+      const dayCount = collapsed.endIndex - collapsed.startIndex + 1;
+      const label = collapsed.hiddenKind === "lastWeek" ? `${dayCount} дн.` : "Ранее";
+      const rangeStart = timelineDays[collapsed.startIndex]?.date;
+      const rangeEnd = timelineDays[collapsed.endIndex]?.date;
+      const rangeLabel =
+        rangeStart && rangeEnd ? `${formatShortDate(rangeStart)}–${formatShortDate(rangeEnd)}` : "";
+      columns.push({
+        kind: "collapsed",
+        startIndex: collapsed.startIndex,
+        endIndex: collapsed.endIndex,
+        hiddenKind: collapsed.hiddenKind,
+        label,
+        rangeLabel,
+      });
+      collapsed = null;
+    };
+
+    timelineDays.forEach((day, index) => {
+      const hiddenKind = isTimelineDayHidden(index);
+      if (hiddenKind) {
+        if (!collapsed || collapsed.hiddenKind !== hiddenKind) {
+          pushCollapsed();
+          collapsed = { startIndex: index, endIndex: index, hiddenKind };
+        } else {
+          collapsed.endIndex = index;
+        }
+        mapping[index] = columns.length;
+        return;
+      }
+
+      pushCollapsed();
+      columns.push({ kind: "day", day });
+      mapping[index] = columns.length - 1;
+    });
+
+    pushCollapsed();
+    return { timelineColumns: columns, dayIndexToColumnIndex: mapping };
+  }, [timelineDays, isTimelineDayHidden]);
+
+  const totalTimelineColumns = timelineColumns.length;
+
+  const updateVisibleDayRange = useCallback(() => {
+    const container = ganttScrollRef.current;
+    if (!container) return;
+    const viewportWidth = Math.max(0, container.clientWidth - TASK_NAME_WIDTH);
+    const start = Math.max(0, Math.floor(container.scrollLeft / DAY_WIDTH) - 6);
+    const end = Math.min(
+      Math.max(0, totalTimelineColumns - 1),
+      Math.ceil((container.scrollLeft + viewportWidth) / DAY_WIDTH) + 6
+    );
+    setVisibleDayRange(prev =>
+      prev.start === start && prev.end === end ? prev : { start, end }
+    );
+  }, [totalTimelineColumns]);
+
+  useEffect(() => {
+    updateVisibleDayRange();
+    const container = ganttScrollRef.current;
+    if (!container) return;
+    const handleUpdate = () => {
+      if (visibleRangeRafRef.current) return;
+      visibleRangeRafRef.current = window.requestAnimationFrame(() => {
+        visibleRangeRafRef.current = null;
+        updateVisibleDayRange();
+      });
+    };
+    container.addEventListener('scroll', handleUpdate);
+    window.addEventListener('resize', handleUpdate);
+    return () => {
+      container.removeEventListener('scroll', handleUpdate);
+      window.removeEventListener('resize', handleUpdate);
+      if (visibleRangeRafRef.current) {
+        cancelAnimationFrame(visibleRangeRafRef.current);
+      }
+      visibleRangeRafRef.current = null;
+    };
+  }, [updateVisibleDayRange]);
+
+  const visibleTimelineColumns = useMemo(() => {
     const start = Math.max(0, visibleDayRange.start);
-    const end = Math.min(totalProjectDays - 1, visibleDayRange.end);
-    return timelineDays.slice(start, end + 1);
-  }, [timelineDays, totalProjectDays, visibleDayRange]);
+    const end = Math.min(Math.max(0, totalTimelineColumns - 1), visibleDayRange.end);
+    if (start > end || timelineColumns.length === 0) return [];
+    return timelineColumns.slice(start, end + 1);
+  }, [timelineColumns, totalTimelineColumns, visibleDayRange]);
 
   const leftSpacerWidth = Math.max(0, visibleDayRange.start) * DAY_WIDTH;
   const rightSpacerWidth =
-    Math.max(0, totalProjectDays - visibleDayRange.end - 1) * DAY_WIDTH;
+    Math.max(0, totalTimelineColumns - visibleDayRange.end - 1) * DAY_WIDTH;
 
   const resourceOverview = useMemo(() => {
     const overview = {
@@ -8111,22 +8269,37 @@ function HomeClient() {
                 style={{ width: `${leftSpacerWidth}px`, minWidth: `${leftSpacerWidth}px` }}
               />
             )}
-            {visibleDays.map(day => (
-              <div
-                key={day.index}
-                data-gantt-cell="true"
-                className={`border-r border-brand-gray ${
-                  day.isDeadline
-                    ? 'bg-red-100/60'
-                    : day.isToday
-                    ? 'bg-blue-100/70'
-                    : day.isWeekend
-                    ? 'bg-gray-100/80'
-                    : ''
-                }`}
-                style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
-              />
-            ))}
+            {visibleTimelineColumns.map((column) => {
+              if (column.kind === "collapsed") {
+                return (
+                  <div
+                    key={`collapsed-${column.hiddenKind}-${column.startIndex}-${column.endIndex}`}
+                    aria-hidden="true"
+                    data-gantt-cell="true"
+                    className="border-r border-brand-gray bg-brand-gray/30"
+                    style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+                    title={`Свернуто: ${column.rangeLabel}`}
+                  />
+                );
+              }
+              const day = column.day;
+              return (
+                <div
+                  key={day.index}
+                  data-gantt-cell="true"
+                  className={`border-r border-brand-gray ${
+                    day.isDeadline
+                      ? 'bg-red-100/60'
+                      : day.isToday
+                      ? 'bg-blue-100/70'
+                      : day.isWeekend
+                      ? 'bg-gray-100/80'
+                      : ''
+                  }`}
+                  style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+                />
+              );
+            })}
             {rightSpacerWidth > 0 && (
               <div
                 aria-hidden="true"
@@ -8139,7 +8312,7 @@ function HomeClient() {
             {hoveredRowId === task.id &&
               hoveredDayIndex !== null &&
               hoveredDayIndex >= 0 &&
-              hoveredDayIndex < totalProjectDays && (
+              hoveredDayIndex < totalTimelineColumns && (
                 <div
                   className="absolute top-0 bottom-0 w-px bg-brand-black/10 pointer-events-none z-[5]"
                   style={{ left: `${hoveredDayIndex * DAY_WIDTH}px` }}
@@ -11626,6 +11799,28 @@ function HomeClient() {
               />
               Загрузка
             </label>
+            <button
+              onClick={() => setCollapseLastWeek(prev => !prev)}
+              aria-pressed={collapseLastWeek}
+              className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
+                collapseLastWeek
+                  ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
+                  : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+              }`}
+            >
+              Свернуть последнюю неделю (7 дн.)
+            </button>
+            <button
+              onClick={() => setCollapseOlderPeriod(prev => !prev)}
+              aria-pressed={collapseOlderPeriod}
+              className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
+                collapseOlderPeriod
+                  ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
+                  : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+              }`}
+            >
+              Свернуть более раннее
+            </button>
           </div>
 
           <div className="flex items-center gap-4">
@@ -11695,26 +11890,41 @@ function HomeClient() {
                   style={{ width: `${leftSpacerWidth}px`, minWidth: `${leftSpacerWidth}px` }}
                 />
               )}
-              {visibleDays.map(day => (
-                <div
-                  key={day.index}
-                  className={`flex flex-col items-center justify-center border-r border-brand-gray text-xs font-semibold text-brand-black py-2 ${
-                    day.isDeadline
-                      ? 'bg-red-100/80'
-                      : day.isToday
-                      ? 'bg-blue-100/80'
-                      : day.isWeekend
-                      ? 'bg-gray-100/80'
-                      : ''
-                  }`}
-                  style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
-                >
-                  <div>{day.dateLabel}</div>
-                  <div className="text-[10px] font-normal text-brand-black/50 mt-0.5">
-                    {day.dayOfWeek}
+              {visibleTimelineColumns.map((column) => {
+                if (column.kind === "collapsed") {
+                  return (
+                    <div
+                      key={`collapsed-${column.hiddenKind}-${column.startIndex}-${column.endIndex}`}
+                      className="flex flex-col items-center justify-center border-r border-brand-gray text-[10px] font-semibold text-brand-black bg-brand-gray/20"
+                      style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+                      title={`Свернуто: ${column.rangeLabel}`}
+                    >
+                      <div>{column.label}</div>
+                    </div>
+                  );
+                }
+                const day = column.day;
+                return (
+                  <div
+                    key={day.index}
+                    className={`flex flex-col items-center justify-center border-r border-brand-gray text-xs font-semibold text-brand-black py-2 ${
+                      day.isDeadline
+                        ? 'bg-red-100/80'
+                        : day.isToday
+                        ? 'bg-blue-100/80'
+                        : day.isWeekend
+                        ? 'bg-gray-100/80'
+                        : ''
+                    }`}
+                    style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+                  >
+                    <div>{day.dateLabel}</div>
+                    <div className="text-[10px] font-normal text-brand-black/50 mt-0.5">
+                      {day.dayOfWeek}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
               {rightSpacerWidth > 0 && (
                 <div
                   aria-hidden="true"
@@ -11843,28 +12053,42 @@ function HomeClient() {
                             style={{ width: `${leftSpacerWidth}px`, minWidth: `${leftSpacerWidth}px` }}
                           />
                         )}
-                        {visibleDays.map(day => (
-                          <div
-                            key={`${group.id}-header-${day.index}`}
-                            className={`border-r border-brand-gray ${
-                              day.isDeadline
-                                ? 'bg-red-100/60'
-                                : day.isToday
-                                ? 'bg-blue-100/70'
-                                : day.isWeekend
-                                ? 'bg-gray-100/80'
-                                : ''
-                            }`}
-                            style={{
-                              width: `${DAY_WIDTH}px`,
-                              minWidth: `${DAY_WIDTH}px`,
-                              backgroundColor:
-                                !day.isDeadline && !day.isWeekend && !day.isToday
-                                  ? groupTintColor
-                                  : undefined,
-                            }}
-                          />
-                        ))}
+                        {visibleTimelineColumns.map((column) => {
+                          if (column.kind === "collapsed") {
+                            return (
+                              <div
+                                key={`collapsed-${column.hiddenKind}-${column.startIndex}-${column.endIndex}`}
+                                aria-hidden="true"
+                                className="border-r border-brand-gray bg-brand-gray/30"
+                                style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+                                title={`Свернуто: ${column.rangeLabel}`}
+                              />
+                            );
+                          }
+                          const day = column.day;
+                          return (
+                            <div
+                              key={`${group.id}-header-${day.index}`}
+                              className={`border-r border-brand-gray ${
+                                day.isDeadline
+                                  ? 'bg-red-100/60'
+                                  : day.isToday
+                                  ? 'bg-blue-100/70'
+                                  : day.isWeekend
+                                  ? 'bg-gray-100/80'
+                                  : ''
+                              }`}
+                              style={{
+                                width: `${DAY_WIDTH}px`,
+                                minWidth: `${DAY_WIDTH}px`,
+                                backgroundColor:
+                                  !day.isDeadline && !day.isWeekend && !day.isToday
+                                    ? groupTintColor
+                                    : undefined,
+                              }}
+                            />
+                          );
+                        })}
                         {rightSpacerWidth > 0 && (
                           <div
                             aria-hidden="true"
@@ -11945,9 +12169,23 @@ function HomeClient() {
                             style={{ width: `${leftSpacerWidth}px`, minWidth: `${leftSpacerWidth}px`, height: "24px" }}
                           />
                         )}
-                        {visibleDays.map(day => {
+                        {visibleTimelineColumns.map((column) => {
+                          if (column.kind === "collapsed") {
+                            return (
+                              <div
+                                key={`collapsed-${column.hiddenKind}-${column.startIndex}-${column.endIndex}`}
+                                aria-hidden="true"
+                                className="border-r border-brand-gray bg-brand-gray/30"
+                                style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px`, height: "24px" }}
+                                title={`Свернуто: ${column.rangeLabel}`}
+                              />
+                            );
+                          }
+                          const day = column.day;
                           const available = isResourceAvailableOnDate(resource.id, day.date);
-                          const loadData = available ? getResourceLoadForDate(resource.id, day.date) : { totalHours: 0, percent: 0 };
+                          const loadData = available
+                            ? getResourceLoadForDate(resource.id, day.date)
+                            : { totalHours: 0, percent: 0 };
                           const roundedLoad = Math.round(loadData.percent);
                           const cellClass = !available
                             ? "bg-surface-muted"
