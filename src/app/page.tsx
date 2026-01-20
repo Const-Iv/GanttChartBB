@@ -1143,9 +1143,15 @@ function HomeClient() {
   } | null>(null);
   const [ganttDragState, setGanttDragState] = useState<{
     taskId: string;
-    splitIndex: number;
+    dragMode: 'break-shift' | 'segment';
+    splitIndex?: number;
+    segmentStartIndex?: number;
+    segmentDays?: number;
     startX: number;
     originalBreakDates: string[];
+    originalStartDate?: Date;
+    originalManualWorkingDates?: string[];
+    allowWeekend?: boolean;
   } | null>(null);
   const [ganttInteraction, setGanttInteraction] = useState<{
     taskId: string;
@@ -3949,6 +3955,39 @@ function HomeClient() {
       manualWorkingDates.map(key => formatDateKey(addCalendarDays(parseDateKey(key), shiftDays)))
     );
 
+  const adjustBreaksForBoundary = (
+    breakSet: Set<string>,
+    leftEndDate: Date,
+    offsetDays: number,
+    manualSet: Set<string>
+  ) => {
+    if (offsetDays === 0) return;
+    if (offsetDays > 0) {
+      let cursor = new Date(leftEndDate);
+      let added = 0;
+      while (added < offsetDays && added < 5000) {
+        cursor.setDate(cursor.getDate() + 1);
+        if (!isTaskWorkingDate(cursor, breakSet, manualSet)) continue;
+        const key = formatDateKey(cursor);
+        if (breakSet.has(key)) continue;
+        breakSet.add(key);
+        added += 1;
+      }
+      return;
+    }
+    const candidates = Array.from(breakSet)
+      .map(key => ({ key, date: parseDateKey(key) }))
+      .filter(item =>
+        item.date.getTime() > leftEndDate.getTime() &&
+        (isWorkingDay(item.date) || manualSet.has(item.key))
+      )
+      .sort((a, b) => b.date.getTime() - a.date.getTime());
+    const removeCount = Math.min(candidates.length, Math.abs(offsetDays));
+    for (let i = 0; i < removeCount; i += 1) {
+      breakSet.delete(candidates[i].key);
+    }
+  };
+
   const updateTaskBreakDates = (taskId: string, breakDates: string[]) => {
     const normalized = normalizeBreakDates(breakDates);
     setTasksData(prevTasks =>
@@ -3994,34 +4033,11 @@ function HomeClient() {
       const breakSet = new Set(originalBreakDates);
       const manualSet = getTaskManualWorkingDateSet(baseTask);
 
-      if (offsetDays > 0) {
-        let cursor = new Date(leftEndDate);
-        let added = 0;
-        while (added < offsetDays && added < 5000) {
-          cursor.setDate(cursor.getDate() + 1);
-          if (!isTaskWorkingDate(cursor, breakSet, manualSet)) continue;
-          const key = formatDateKey(cursor);
-          if (breakSet.has(key)) continue;
-          breakSet.add(key);
-          added += 1;
-        }
-      } else {
-        const candidates = Array.from(breakSet)
-          .map(key => ({ key, date: parseDateKey(key) }))
-          .filter(item =>
-            item.date.getTime() > leftEndDate.getTime() &&
-            (isWorkingDay(item.date) || manualSet.has(item.key))
-          )
-          .sort((a, b) => a.date.getTime() - b.date.getTime());
-        const removeCount = Math.min(candidates.length, Math.abs(offsetDays));
-        for (let i = 0; i < removeCount; i += 1) {
-          breakSet.delete(candidates[i].key);
-        }
-      }
+      adjustBreaksForBoundary(breakSet, leftEndDate, offsetDays, manualSet);
 
       updateTaskBreakDates(taskId, Array.from(breakSet));
     },
-    [tasks, updateTaskBreakDates]
+    [tasks, updateTaskBreakDates, adjustBreaksForBoundary]
   );
 
   function getTaskFinishDate(task: Task) {
@@ -4040,6 +4056,117 @@ function HomeClient() {
       ? alignToTaskWorkingDayForward(date, breakSet, manualSet)
       : alignToTaskWorkingDayBackward(date, breakSet, manualSet);
   };
+
+  const applyTaskSegmentShift = useCallback(
+    (
+      taskId: string,
+      segmentStartIndex: number,
+      segmentDays: number,
+      offsetDays: number,
+      originalBreakDates: string[],
+      originalStartDate: Date,
+      originalManualWorkingDates: string[],
+      allowWeekend: boolean
+    ) => {
+      if (offsetDays === 0) return;
+      const task = tasks.find(item => item.id === taskId);
+      if (!task) return;
+      const baseTask: Task = {
+        ...task,
+        startDate: originalStartDate,
+        breakDates: originalBreakDates,
+        manualWorkingDates: originalManualWorkingDates,
+      };
+      const workingDates = getTaskWorkingDates(baseTask);
+      if (segmentStartIndex < 0 || segmentStartIndex >= workingDates.length) return;
+      const safeSegmentDays = Math.max(1, segmentDays);
+      const segmentEndIndex = Math.min(workingDates.length, segmentStartIndex + safeSegmentDays);
+      const breakSet = new Set(originalBreakDates);
+      const manualSet = getTaskManualWorkingDateSet(baseTask);
+      const segmentStartDate = workingDates[segmentStartIndex];
+      const segmentEndDate = workingDates[Math.max(0, segmentEndIndex - 1)];
+      const nextSegmentStartDate =
+        segmentEndIndex < workingDates.length ? workingDates[segmentEndIndex] : null;
+
+      const removeBreaksBetween = (fromDate: Date, toDate: Date, count: number) => {
+        if (count <= 0) return;
+        const candidates = Array.from(breakSet)
+          .map(key => ({ key, date: parseDateKey(key) }))
+          .filter(item =>
+            item.date.getTime() > fromDate.getTime() &&
+            item.date.getTime() < toDate.getTime() &&
+            (isWorkingDay(item.date) || manualSet.has(item.key))
+          )
+          .sort((a, b) => b.date.getTime() - a.date.getTime());
+        const removeCount = Math.min(candidates.length, count);
+        for (let i = 0; i < removeCount; i += 1) {
+          breakSet.delete(candidates[i].key);
+        }
+      };
+      let nextStartDate = baseTask.startDate;
+      let nextManualWorkingDates = originalManualWorkingDates;
+
+      if (segmentStartIndex === 0) {
+        const shiftedManualForAlign = shiftManualWorkingDatesByDays(
+          originalManualWorkingDates,
+          offsetDays
+        );
+        const manualAlignSet = new Set(shiftedManualForAlign);
+        const rawStart = addCalendarDays(baseTask.startDate, offsetDays);
+        const alignedStart = normalizeDragStartDate(
+          rawStart,
+          offsetDays,
+          allowWeekend,
+          new Set<string>(),
+          manualAlignSet
+        );
+        const alignDeltaDays = Math.round((alignedStart.getTime() - rawStart.getTime()) / DAY_MS);
+        const totalShiftDays = offsetDays + alignDeltaDays;
+        const shiftedManualWorkingDates = shiftManualWorkingDatesByDays(
+          originalManualWorkingDates,
+          totalShiftDays
+        );
+        nextManualWorkingDates = isWorkingDay(alignedStart)
+          ? shiftedManualWorkingDates
+          : normalizeManualWorkingDates([
+              ...shiftedManualWorkingDates,
+              formatDateKey(alignedStart),
+            ]);
+        nextStartDate = alignedStart;
+      } else {
+        const leftBoundary = workingDates[segmentStartIndex - 1];
+        if (offsetDays > 0) {
+          adjustBreaksForBoundary(breakSet, leftBoundary, offsetDays, manualSet);
+        } else if (offsetDays < 0 && segmentStartDate) {
+          removeBreaksBetween(leftBoundary, segmentStartDate, Math.abs(offsetDays));
+        }
+      }
+
+      if (segmentEndIndex < workingDates.length && nextSegmentStartDate) {
+        const rightBoundary = segmentEndDate;
+        if (offsetDays > 0) {
+          removeBreaksBetween(rightBoundary, nextSegmentStartDate, offsetDays);
+        } else if (offsetDays < 0) {
+          adjustBreaksForBoundary(breakSet, rightBoundary, Math.abs(offsetDays), manualSet);
+        }
+      } else if (segmentStartIndex === 0 && offsetDays < 0 && segmentEndDate) {
+        adjustBreaksForBoundary(breakSet, segmentEndDate, Math.abs(offsetDays), manualSet);
+      }
+
+      updateTaskTiming(taskId, {
+        startDate: nextStartDate,
+        breakDates: Array.from(breakSet),
+        manualWorkingDates: nextManualWorkingDates,
+      });
+    },
+    [
+      tasks,
+      updateTaskTiming,
+      normalizeDragStartDate,
+      shiftManualWorkingDatesByDays,
+      adjustBreaksForBoundary,
+    ]
+  );
 
   const getDragPreview = (
     task: Task,
@@ -6282,12 +6409,25 @@ function HomeClient() {
 
     const handleMouseUp = (event: MouseEvent) => {
       const offsetDays = Math.round((event.clientX - ganttDragState.startX) / DAY_WIDTH);
-      applyTaskBreakShift(
-        ganttDragState.taskId,
-        ganttDragState.splitIndex,
-        offsetDays,
-        ganttDragState.originalBreakDates
-      );
+      if (ganttDragState.dragMode === 'segment') {
+        applyTaskSegmentShift(
+          ganttDragState.taskId,
+          ganttDragState.segmentStartIndex ?? 0,
+          ganttDragState.segmentDays ?? 1,
+          offsetDays,
+          ganttDragState.originalBreakDates,
+          ganttDragState.originalStartDate ?? new Date(),
+          ganttDragState.originalManualWorkingDates ?? [],
+          ganttDragState.allowWeekend ?? false
+        );
+      } else {
+        applyTaskBreakShift(
+          ganttDragState.taskId,
+          ganttDragState.splitIndex ?? 0,
+          offsetDays,
+          ganttDragState.originalBreakDates
+        );
+      }
       setGanttDragState(null);
     };
 
@@ -6304,7 +6444,7 @@ function HomeClient() {
       window.removeEventListener("mouseup", handleMouseUp);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [applyTaskBreakShift, ganttDragState]);
+  }, [applyTaskBreakShift, applyTaskSegmentShift, ganttDragState]);
 
   useEffect(() => {
     if (!ganttInteraction) return;
@@ -9316,6 +9456,24 @@ function HomeClient() {
                 if (task.isParent || taskWorkingDates.length === 0) return;
                 const target = event.target as HTMLElement;
                 if (target.closest('[data-gantt-resize]')) return;
+                if (!event.altKey && (task.breakDates?.length ?? 0) > 0) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const splitIndex = segment.startIndex;
+                  if (splitIndex < 0 || splitIndex >= taskWorkingDates.length) return;
+                  setGanttDragState({
+                    taskId: task.id,
+                    dragMode: 'segment',
+                    segmentStartIndex: splitIndex,
+                    segmentDays: segment.days,
+                    startX: event.clientX,
+                    originalBreakDates: [...(task.breakDates || [])],
+                    originalStartDate: new Date(task.startDate),
+                    originalManualWorkingDates: [...(task.manualWorkingDates || [])],
+                    allowWeekend: event.ctrlKey,
+                  });
+                  return;
+                }
                 if (event.altKey) {
                   event.preventDefault();
                   event.stopPropagation();
@@ -9329,6 +9487,7 @@ function HomeClient() {
                   if (splitIndex <= 0 || splitIndex >= taskWorkingDates.length) return;
                   setGanttDragState({
                     taskId: task.id,
+                    dragMode: 'break-shift',
                     splitIndex,
                     startX: event.clientX,
                     originalBreakDates: [...(task.breakDates || [])],
