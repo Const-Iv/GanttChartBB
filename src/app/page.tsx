@@ -11,6 +11,8 @@ import type {
   ConstraintType,
   Dependency,
   DependencyType,
+  EpicTemplate,
+  EpicTemplateTask,
   Group,
   ProjectSnapshot,
   Resource,
@@ -28,7 +30,13 @@ import type {
   TaskViolation,
   WorkNorm,
 } from "@/lib/types";
-import { createInitialSnapshot, createReportingPeriods } from "@/lib/initialState";
+import {
+  DEFAULT_EPIC_TEMPLATES,
+  DEFAULT_TASK_TYPES,
+  DEFAULT_WORK_NORMS,
+  createInitialSnapshot,
+  createReportingPeriods,
+} from "@/lib/initialState";
 import {
   createSavedState,
   deserializeSnapshot,
@@ -700,6 +708,11 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
       earliestStartDate = new Date(projectStart);
     }
 
+    const originalStart = task.startDate ? new Date(task.startDate) : null;
+    if (originalStart && originalStart.getTime() > earliestStartDate.getTime()) {
+      earliestStartDate = new Date(originalStart);
+    }
+
     earliestStartDate = alignToTaskWorkingDayForward(earliestStartDate, breakSet, manualSet);
     
     task.startDate = new Date(earliestStartDate);
@@ -878,7 +891,6 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
     
     // Для ALAP задач: используем Late Start как фактический старт
     if (constraintType === 'ALAP') {
-      task.startDate = new Date(task.lateStart);
       task.earlyStart = new Date(task.lateStart);
       task.earlyFinish = new Date(task.lateFinish);
     }
@@ -916,18 +928,20 @@ function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
       const children = result.filter(t => t.parentId === task.id);
       if (children.length > 0) {
         // Находим самую раннюю ES и самую позднюю EF среди детей
-        const minStart = Math.min(...children.map(c => c.earlyStart!.getTime()));
-        const maxEnd = Math.max(...children.map(c => c.earlyFinish!.getTime()));
-        
+        const minStart = Math.min(...children.map(c => c.startDate.getTime()));
+        const maxEnd = Math.max(...children.map(c => getTaskFinishDateByDuration(c).getTime()));
+        const minEarlyStart = Math.min(...children.map(c => c.earlyStart!.getTime()));
+        const maxEarlyEnd = Math.max(...children.map(c => c.earlyFinish!.getTime()));
+
         task.startDate = new Date(minStart);
-        task.earlyStart = new Date(minStart);
-        task.earlyFinish = new Date(maxEnd);
+        task.earlyStart = new Date(minEarlyStart);
+        task.earlyFinish = new Date(maxEarlyEnd);
         
         const breakSet = getTaskBreakDateSet(task);
         const manualSet = getTaskManualWorkingDateSet(task);
         const durationWorkingDays = Math.max(
           1,
-          countTaskWorkingDaysBetween(task.earlyStart, task.earlyFinish, breakSet, manualSet)
+          countTaskWorkingDaysBetween(new Date(minStart), new Date(maxEnd), breakSet, manualSet)
         );
         const durationCalendarDays = Math.ceil((maxEnd - minStart) / (24 * 60 * 60 * 1000));
         task.duration = durationWorkingDays;
@@ -965,6 +979,10 @@ function HomeClient() {
   const [taskTypes, setTaskTypes] = useState<TaskType[]>(initialSnapshot.taskTypes);
 
   const [workNorms, setWorkNorms] = useState<WorkNorm[]>(initialSnapshot.workNorms);
+
+  const [epicTemplates, setEpicTemplates] = useState<EpicTemplate[]>(
+    initialSnapshot.epicTemplates ?? []
+  );
 
   // Сотрудники и назначения
   const [resources, setResources] = useState<Resource[]>(initialSnapshot.resources);
@@ -1151,7 +1169,12 @@ function HomeClient() {
   const [activeTab, setActiveTab] = useState<
     "gantt" | "team" | "services" | "dict" | "budget" | "analytics"
   >("gantt");
-  const [dictTab, setDictTab] = useState<"roles" | "taskTypes" | "norms">("roles");
+  const [dictTab, setDictTab] = useState<"roles" | "taskTypes" | "norms" | "epicTypes">("roles");
+  const [epicTemplateToCreateId, setEpicTemplateToCreateId] = useState<string>(
+    initialSnapshot.epicTemplates?.[0]?.id ?? ""
+  );
+  const [epicLessonNumberDraft, setEpicLessonNumberDraft] = useState<string>("");
+  const [epicCreateError, setEpicCreateError] = useState<string | null>(null);
   const [expandedResourceId, setExpandedResourceId] = useState<string | null>(null);
   const [resourceHistoryOpen, setResourceHistoryOpen] = useState<{
     resourceId: string;
@@ -1202,6 +1225,45 @@ function HomeClient() {
     { id: "analytics", label: "Analytics" },
   ] as const;
 
+  useEffect(() => {
+    if (epicTemplates.length === 0) {
+      if (epicTemplateToCreateId) {
+        setEpicTemplateToCreateId("");
+      }
+      return;
+    }
+    const hasSelected = epicTemplates.some(template => template.id === epicTemplateToCreateId);
+    if (!hasSelected) {
+      setEpicTemplateToCreateId(epicTemplates[0].id);
+    }
+  }, [epicTemplates, epicTemplateToCreateId]);
+
+  useEffect(() => {
+    const handleError = (event: ErrorEvent) => {
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:1245',message:'window_error',data:{message:event.message,source:event.filename,lineno:event.lineno,colno:event.colno,stack:event.error instanceof Error ? event.error.stack : null},timestamp:Date.now(),sessionId:'debug-session',runId:'runtime-1',hypothesisId:'H1'})}).catch(()=>{});
+      // #endregion agent log
+    };
+    const handleRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:1252',message:'window_unhandledrejection',data:{reason:reason instanceof Error ? reason.message : String(reason),stack:reason instanceof Error ? reason.stack : null},timestamp:Date.now(),sessionId:'debug-session',runId:'runtime-1',hypothesisId:'H2'})}).catch(()=>{});
+      // #endregion agent log
+    };
+    window.addEventListener("error", handleError);
+    window.addEventListener("unhandledrejection", handleRejection);
+    return () => {
+      window.removeEventListener("error", handleError);
+      window.removeEventListener("unhandledrejection", handleRejection);
+    };
+  }, []);
+
+  useEffect(() => {
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:1266',message:'catalog_tab_change',data:{activeTab,dictTab},timestamp:Date.now(),sessionId:'debug-session',runId:'runtime-1',hypothesisId:'H3'})}).catch(()=>{});
+    // #endregion agent log
+  }, [activeTab, dictTab]);
+
   const cloneDate = (value?: Date | null) => (value ? new Date(value) : value ?? null);
 
   const cloneTask = (task: Task): Task => ({
@@ -1219,6 +1281,12 @@ function HomeClient() {
     breakDates: task.breakDates ? [...task.breakDates] : undefined,
     manualWorkingDates: task.manualWorkingDates ? [...task.manualWorkingDates] : undefined,
   });
+
+  const cloneEpicTemplates = (templates: EpicTemplate[]) =>
+    templates.map(template => ({
+      ...template,
+      tasks: template.tasks.map(task => ({ ...task })),
+    }));
 
   const cloneResourceCalendars = (calendars: ResourceCalendar[]) =>
     calendars.map(calendar => ({
@@ -1268,6 +1336,7 @@ function HomeClient() {
     roles: roles.map(role => ({ ...role })),
     taskTypes: taskTypes.map(taskType => ({ ...taskType, preferredRoleIds: [...taskType.preferredRoleIds] })),
     workNorms: workNorms.map(norm => ({ ...norm })),
+    epicTemplates: cloneEpicTemplates(epicTemplates),
     resources: resources.map(resource => ({ ...resource })),
     resourceRates: cloneResourceRates(resourceRates),
     resourceLoads: cloneResourceLoads(resourceLoads),
@@ -1287,6 +1356,8 @@ function HomeClient() {
     roles,
     taskTypes,
     workNorms,
+    epicTemplates,
+    cloneEpicTemplates,
     resources,
     resourceRates,
     resourceLoads,
@@ -1306,55 +1377,163 @@ function HomeClient() {
   const historySnapshotRef = useRef<ProjectSnapshot | null>(null);
   const isApplyingHistoryRef = useRef(false);
 
+  const buildDefaultTaskTypes = () =>
+    DEFAULT_TASK_TYPES.map(taskType => ({
+      ...taskType,
+      preferredRoleIds: [...taskType.preferredRoleIds],
+    }));
+
+  const buildDefaultWorkNorms = () => DEFAULT_WORK_NORMS.map(norm => ({ ...norm }));
+
+  const buildDefaultEpicTemplates = () => cloneEpicTemplates(DEFAULT_EPIC_TEMPLATES);
+
+  const calculateWorkHoursFromNorm = (task: Task, norm: WorkNorm | null) => {
+    if (norm) {
+      const units = task.workUnits ?? 1;
+      if (units > 0) {
+        return (units * norm.minutesPerUnit) / 60;
+      }
+    }
+    if (typeof task.work === "number" && task.work > 0) {
+      return task.work;
+    }
+    return 0;
+  };
+
+  const mergeTaskTypes = (current: TaskType[]) => {
+    const next = current.map(taskType => ({
+      ...taskType,
+      preferredRoleIds: [...taskType.preferredRoleIds],
+    }));
+    const defaults = buildDefaultTaskTypes();
+    defaults.forEach(defaultType => {
+      const index = next.findIndex(taskType => taskType.id === defaultType.id);
+      if (index >= 0) {
+        next[index] = defaultType;
+      } else {
+        next.push(defaultType);
+      }
+    });
+    return next;
+  };
+
+  const mergeWorkNorms = (current: WorkNorm[]) => {
+    const next = current.map(norm => ({ ...norm }));
+    const defaults = buildDefaultWorkNorms();
+    defaults.forEach(defaultNorm => {
+      const index = next.findIndex(norm => norm.taskTypeId === defaultNorm.taskTypeId);
+      if (index >= 0) {
+        next[index] = { ...defaultNorm, id: next[index].id };
+      } else {
+        next.push(defaultNorm);
+      }
+    });
+    return next;
+  };
+
+  const mergeEpicTemplates = (current: EpicTemplate[]) => {
+    const next = cloneEpicTemplates(current ?? []);
+    const defaults = buildDefaultEpicTemplates();
+    defaults.forEach(defaultTemplate => {
+      if (!next.some(template => template.id === defaultTemplate.id)) {
+        next.push(defaultTemplate);
+      }
+    });
+    return next;
+  };
+
+  const lockCompletedTasksWork = (taskList: Task[], norms: WorkNorm[]) => {
+    const normByTypeId = new Map(norms.map(norm => [norm.taskTypeId, norm]));
+    return taskList.map(task => {
+      if (task.status !== "done") return task;
+      if (typeof task.work === "number" && task.work > 0) return task;
+      const norm = task.taskTypeId ? normByTypeId.get(task.taskTypeId) ?? null : null;
+      const work = calculateWorkHoursFromNorm(task, norm);
+      if (work > 0) {
+        return { ...task, work };
+      }
+      return task;
+    });
+  };
+
+  const normalizeSnapshot = useCallback((snapshot: ProjectSnapshot): ProjectSnapshot => {
+    const shouldApplyDefaults = snapshot.projectName === TIME_DOCTOR_PROJECT_NAME;
+    const taskTypesNext = shouldApplyDefaults ? mergeTaskTypes(snapshot.taskTypes) : snapshot.taskTypes;
+    const workNormsNext = shouldApplyDefaults ? mergeWorkNorms(snapshot.workNorms) : snapshot.workNorms;
+    const epicTemplatesNext = shouldApplyDefaults
+      ? mergeEpicTemplates(snapshot.epicTemplates ?? [])
+      : cloneEpicTemplates(snapshot.epicTemplates ?? []);
+    const tasksDataNext = lockCompletedTasksWork(snapshot.tasksData, workNormsNext);
+
+    return {
+      ...snapshot,
+      taskTypes: taskTypesNext,
+      workNorms: workNormsNext,
+      epicTemplates: epicTemplatesNext,
+      tasksData: tasksDataNext,
+    };
+  }, [cloneEpicTemplates, lockCompletedTasksWork, mergeEpicTemplates, mergeTaskTypes, mergeWorkNorms]);
+
   const applySnapshot = useCallback((snapshot: ProjectSnapshot) => {
-    setTasksData(snapshot.tasksData.map(cloneTask));
-    setGroups(snapshot.groups.map(group => ({ ...group })));
-    setRoles(snapshot.roles.map(role => ({ ...role })));
-    setTaskTypes(snapshot.taskTypes.map(taskType => ({ ...taskType, preferredRoleIds: [...taskType.preferredRoleIds] })));
-    setWorkNorms(snapshot.workNorms.map(norm => ({ ...norm })));
+    const normalizedSnapshot = normalizeSnapshot(snapshot);
+    setTasksData(normalizedSnapshot.tasksData.map(cloneTask));
+    setGroups(normalizedSnapshot.groups.map(group => ({ ...group })));
+    setRoles(normalizedSnapshot.roles.map(role => ({ ...role })));
+    setTaskTypes(
+      normalizedSnapshot.taskTypes.map(taskType => ({
+        ...taskType,
+        preferredRoleIds: [...taskType.preferredRoleIds],
+      }))
+    );
+    setWorkNorms(normalizedSnapshot.workNorms.map(norm => ({ ...norm })));
+    setEpicTemplates(cloneEpicTemplates(normalizedSnapshot.epicTemplates ?? []));
     setResources(
-      snapshot.resources.map(resource => ({
+      normalizedSnapshot.resources.map(resource => ({
         ...resource,
         hourlyRate: resource.hourlyRate ?? 0,
         isActive: resource.isActive ?? true,
       }))
     );
-    const fallbackRateEntries: ResourceRateEntry[] = snapshot.resources.map(resource => ({
+    const fallbackRateEntries: ResourceRateEntry[] = normalizedSnapshot.resources.map(resource => ({
       id: `rate-${resource.id}-fallback`,
       resourceId: resource.id,
-      effectiveDate: new Date(snapshot.projectStartDate),
+      effectiveDate: new Date(normalizedSnapshot.projectStartDate),
       hourlyRate: resource.hourlyRate ?? 0,
     }));
-    const fallbackLoadEntries: ResourceLoadEntry[] = snapshot.resources.map(resource => ({
+    const fallbackLoadEntries: ResourceLoadEntry[] = normalizedSnapshot.resources.map(resource => ({
       id: `load-${resource.id}-fallback`,
       resourceId: resource.id,
-      effectiveDate: new Date(snapshot.projectStartDate),
+      effectiveDate: new Date(normalizedSnapshot.projectStartDate),
       maxUnits: resource.maxUnits ?? HOURS_PER_DAY * 5,
     }));
     setResourceRates(
-      cloneResourceRates(snapshot.resourceRates?.length ? snapshot.resourceRates : fallbackRateEntries)
+      cloneResourceRates(
+        normalizedSnapshot.resourceRates?.length ? normalizedSnapshot.resourceRates : fallbackRateEntries
+      )
     );
     setResourceLoads(
-      cloneResourceLoads(snapshot.resourceLoads?.length ? snapshot.resourceLoads : fallbackLoadEntries)
+      cloneResourceLoads(
+        normalizedSnapshot.resourceLoads?.length ? normalizedSnapshot.resourceLoads : fallbackLoadEntries
+      )
     );
-    setResourcePayments(cloneResourcePayments(snapshot.resourcePayments || []));
-    setServiceExpenses(cloneServiceExpenses(snapshot.serviceExpenses || []));
+    setResourcePayments(cloneResourcePayments(normalizedSnapshot.resourcePayments || []));
+    setServiceExpenses(cloneServiceExpenses(normalizedSnapshot.serviceExpenses || []));
     const normalizedAssignments = normalizeSingleAssignments(
-      snapshot.assignments.map(assignment => ({
+      normalizedSnapshot.assignments.map(assignment => ({
         ...assignment,
         actualHours: assignment.actualHours ?? 0,
         actualDaily: assignment.actualDaily ? { ...assignment.actualDaily } : undefined,
       }))
     );
     setAssignments(normalizedAssignments);
-    setResourceCalendars(cloneResourceCalendars(snapshot.resourceCalendars));
-    const nextReportingPeriods = snapshot.reportingPeriods?.length
-      ? snapshot.reportingPeriods
+    setResourceCalendars(cloneResourceCalendars(normalizedSnapshot.resourceCalendars));
+    const nextReportingPeriods = normalizedSnapshot.reportingPeriods?.length
+      ? normalizedSnapshot.reportingPeriods
       : createReportingPeriods();
     setReportingPeriods(cloneReportingPeriods(nextReportingPeriods));
-    setProjectStartDate(new Date(snapshot.projectStartDate));
-    setProjectName(snapshot.projectName);
-  }, []);
+    setProjectStartDate(new Date(normalizedSnapshot.projectStartDate));
+    setProjectName(normalizedSnapshot.projectName);
+  }, [normalizeSnapshot]);
 
   const buildEmptySnapshot = useCallback((name: string): ProjectSnapshot => {
     const now = new Date();
@@ -1364,6 +1543,7 @@ function HomeClient() {
       roles: [],
       taskTypes: [],
       workNorms: [],
+      epicTemplates: [],
       resources: [],
       resourceRates: [],
       resourceLoads: [],
@@ -2887,17 +3067,11 @@ function HomeClient() {
     assignments.filter(assignment => assignment.taskId === taskId);
 
   const getTaskWorkHours = (task: Task) => {
-    const norm = getWorkNormForTaskType(task.taskTypeId);
-    if (norm) {
-      const units = task.workUnits ?? 1;
-      if (units > 0) {
-        return (units * norm.minutesPerUnit) / 60;
-      }
-    }
-    if (typeof task.work === "number" && task.work > 0) {
+    if (task.status === "done" && typeof task.work === "number" && task.work > 0) {
       return task.work;
     }
-    return 0;
+    const norm = getWorkNormForTaskType(task.taskTypeId);
+    return calculateWorkHoursFromNorm(task, norm ?? null);
   };
 
   const getTaskDailyCapacityHours = (taskId: string, date?: Date) => {
@@ -3285,8 +3459,8 @@ function HomeClient() {
   };
 
   const getDependencyRequiredStart = (task: Task, dep: Dependency, predecessor: Task) => {
-    const depES = predecessor.earlyStart ? new Date(predecessor.earlyStart) : new Date(predecessor.startDate);
-    const depEF = predecessor.earlyFinish ? new Date(predecessor.earlyFinish) : getTaskFinishDateByDuration(predecessor);
+    const depES = new Date(predecessor.startDate);
+    const depEF = getTaskFinishDateByDuration(predecessor);
     const lagDays = dep.lag || 0;
     const breakSet = getTaskBreakDateSet(task);
     const manualSet = getTaskManualWorkingDateSet(task);
@@ -3400,8 +3574,8 @@ function HomeClient() {
 
   const getTaskViolations = (task: Task) => {
     const violations: TaskViolation[] = [];
-    const actualStart = task.earlyStart ? new Date(task.earlyStart) : new Date(task.startDate);
-    const actualFinish = getTaskFinishDate(task);
+    const actualStart = new Date(task.startDate);
+    const actualFinish = getTaskFinishDateByDuration(task);
 
     if (task.dependencies.length > 0) {
       task.dependencies.forEach(dep => {
@@ -3649,7 +3823,6 @@ function HomeClient() {
   );
 
   function getTaskFinishDate(task: Task) {
-    if (task.earlyFinish) return new Date(task.earlyFinish);
     return getTaskFinishDateByDuration(task);
   }
 
@@ -3870,9 +4043,9 @@ function HomeClient() {
   const confirmChainMove = useCallback((applyChain: boolean) => {
     if (!chainMovePrompt) return;
     const { taskId, changes, deltaDays } = chainMovePrompt;
+    const successors = getSuccessorIds(taskId);
     updateTaskTiming(taskId, changes);
     if (applyChain) {
-      const successors = getSuccessorIds(taskId);
       if (successors.length > 0) {
         shiftTasksByDelta(new Set(successors), deltaDays);
       }
@@ -4134,6 +4307,202 @@ function HomeClient() {
 
   const deleteWorkNorm = (taskTypeId: string) => {
     setWorkNorms(prev => prev.filter(norm => norm.taskTypeId !== taskTypeId));
+  };
+
+  const addEpicTemplate = () => {
+    const newTemplate: EpicTemplate = {
+      id: `epic-template-${Date.now()}`,
+      name: "Новый тип эпика",
+      tasks: [],
+    };
+    setEpicTemplates(prev => [...prev, newTemplate]);
+    if (!epicTemplateToCreateId) {
+      setEpicTemplateToCreateId(newTemplate.id);
+    }
+  };
+
+  const updateEpicTemplate = (templateId: string, updates: Partial<EpicTemplate>) => {
+    setEpicTemplates(prev =>
+      prev.map(template => (template.id === templateId ? { ...template, ...updates } : template))
+    );
+  };
+
+  const deleteEpicTemplate = (templateId: string) => {
+    setEpicTemplates(prev => prev.filter(template => template.id !== templateId));
+  };
+
+  const addEpicTemplateTask = (templateId: string) => {
+    const newTask: EpicTemplateTask = {
+      id: `epic-task-${Date.now()}`,
+      title: "Новая задача",
+      taskTypeId: null,
+    };
+    setEpicTemplates(prev =>
+      prev.map(template =>
+        template.id === templateId
+          ? { ...template, tasks: [...template.tasks, newTask] }
+          : template
+      )
+    );
+  };
+
+  const updateEpicTemplateTask = (
+    templateId: string,
+    taskId: string,
+    updates: Partial<EpicTemplateTask>
+  ) => {
+    setEpicTemplates(prev =>
+      prev.map(template =>
+        template.id === templateId
+          ? {
+              ...template,
+              tasks: template.tasks.map(task => (task.id === taskId ? { ...task, ...updates } : task)),
+            }
+          : template
+      )
+    );
+  };
+
+  const deleteEpicTemplateTask = (templateId: string, taskId: string) => {
+    setEpicTemplates(prev =>
+      prev.map(template =>
+        template.id === templateId
+          ? { ...template, tasks: template.tasks.filter(task => task.id !== taskId) }
+          : template
+      )
+    );
+  };
+
+  const getDefaultWorkUnitsForTaskType = (taskTypeId: string | null) => {
+    if (!taskTypeId) return undefined;
+    const taskType = getTaskTypeById(taskTypeId);
+    const norm = getWorkNormForTaskType(taskTypeId);
+    if (!norm) return undefined;
+    return taskType?.defaultUnits ?? 1;
+  };
+
+  const createEpicFromTemplate = () => {
+    const lessonNumber = normalizeTextValue(epicLessonNumberDraft);
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:4338',message:'create_epic_start',data:{lessonNumber,templateId:epicTemplateToCreateId,templatesCount:epicTemplates.length,groupsCount:groups.length,tasksCount:tasksData.length},timestamp:Date.now(),sessionId:'debug-session',runId:'runtime-1',hypothesisId:'H4'})}).catch(()=>{});
+    // #endregion agent log
+    if (!lessonNumber) {
+      setEpicCreateError("Введите номер урока.");
+      return;
+    }
+    const template = epicTemplates.find(item => item.id === epicTemplateToCreateId);
+    if (!template) {
+      setEpicCreateError("Выберите тип эпика.");
+      return;
+    }
+    setEpicCreateError(null);
+
+    const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
+    let targetGroup = sortedGroups[0];
+    if (!targetGroup) {
+      const fallbackGroup: Group = {
+        id: `group-${Date.now()}`,
+        name: "Новая группа",
+        color: "#FFD200",
+        isCollapsed: false,
+        order: groups.length,
+      };
+      targetGroup = fallbackGroup;
+      setGroups(prev => [...prev, fallbackGroup]);
+    }
+
+    const rootTasks = tasksData.filter(task => task.groupId === targetGroup.id && task.parentId === null);
+    const nextOrder =
+      rootTasks.length > 0 ? Math.max(...rootTasks.map(task => task.order)) + 1 : 0;
+
+    const baseId = Date.now();
+    const epicId = `epic-${baseId}`;
+    const epicName = normalizeTextValue(`${template.name} ${lessonNumber}`);
+
+    const epicTask: Task = {
+      id: epicId,
+      name: epicName,
+      startDate: new Date(projectStartDate),
+      duration: 1,
+      dependencies: [],
+      status: "todo",
+      groupId: targetGroup.id,
+      parentId: null,
+      isParent: true,
+      isCollapsed: false,
+      level: 0,
+      order: nextOrder,
+      taskTypeId: null,
+      workUnits: undefined,
+      work: undefined,
+      assignedResources: [],
+      constraintType: "ASAP",
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+      breakDates: [],
+    };
+
+    const createdTasks: Task[] = [];
+    const createdAssignments: TaskAssignment[] = [];
+    let previousTaskId: string | null = null;
+
+    template.tasks.forEach((templateTask, index) => {
+      const taskId = `task-${baseId}-${index}`;
+      const taskTypeId = templateTask.taskTypeId ?? null;
+      const defaultResource = getDefaultResourceForTaskType(taskTypeId);
+      const workUnits = getDefaultWorkUnitsForTaskType(taskTypeId);
+      const dependencies: Dependency[] = previousTaskId
+        ? [{ predecessorId: previousTaskId, type: "FS", lag: 0 }]
+        : [];
+      const taskName = normalizeTextValue(`${lessonNumber} ${templateTask.title}`);
+
+      createdTasks.push({
+        id: taskId,
+        name: taskName,
+        startDate: new Date(projectStartDate),
+        duration: 1,
+        dependencies,
+        status: "todo",
+        groupId: targetGroup.id,
+        parentId: epicId,
+        isParent: false,
+        isCollapsed: false,
+        level: 1,
+        order: index,
+        taskTypeId,
+        workUnits,
+        work: undefined,
+        assignedResources: defaultResource ? [defaultResource.id] : [],
+        constraintType: "ASAP",
+        constraintDate: null,
+        progress: 0,
+        actualStart: null,
+        actualFinish: null,
+        breakDates: [],
+      });
+
+      if (defaultResource) {
+        createdAssignments.push({
+          taskId,
+          resourceId: defaultResource.id,
+          units: 100,
+          actualHours: 0,
+        });
+      }
+
+      previousTaskId = taskId;
+    });
+
+    setTasksData(prev => [...prev, epicTask, ...createdTasks]);
+    if (createdAssignments.length > 0) {
+      setAssignments(prev => [...prev, ...createdAssignments]);
+    }
+    setEpicLessonNumberDraft("");
+    // #region agent log
+    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:4430',message:'create_epic_done',data:{epicId,createdTasks:createdTasks.length,createdAssignments:createdAssignments.length,groupId:targetGroup.id},timestamp:Date.now(),sessionId:'debug-session',runId:'runtime-1',hypothesisId:'H4'})}).catch(()=>{});
+    // #endregion agent log
   };
 
   const addResource = () => {
@@ -5127,8 +5496,16 @@ function HomeClient() {
         if (validProgress === 0) newStatus = 'todo';
         else if (validProgress === 100) newStatus = 'done';
         else newStatus = 'in-progress';
-        
-        return { ...task, progress: validProgress, status: newStatus };
+        const norm = getWorkNormForTaskType(task.taskTypeId);
+        const lockedWork =
+          newStatus === "done" ? calculateWorkHoursFromNorm(task, norm ?? null) : (task.work ?? 0);
+
+        return {
+          ...task,
+          progress: validProgress,
+          status: newStatus,
+          work: newStatus === "done" && lockedWork > 0 ? lockedWork : task.work,
+        };
       })
     );
   };
@@ -9754,10 +10131,11 @@ function HomeClient() {
                 { id: "roles", label: "Роли" },
                 { id: "taskTypes", label: "Типы задач" },
                 { id: "norms", label: "Нормативы" },
+                { id: "epicTypes", label: "Типы Эпиков" },
               ].map(tab => (
                 <button
                   key={tab.id}
-                  onClick={() => setDictTab(tab.id as "roles" | "taskTypes" | "norms")}
+                  onClick={() => setDictTab(tab.id as "roles" | "taskTypes" | "norms" | "epicTypes")}
                   className={`px-2 py-1 text-xs rounded-md border transition-colors ${
                     dictTab === tab.id
                       ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
@@ -9939,6 +10317,138 @@ function HomeClient() {
                 {taskTypes.length === 0 && (
                   <div className="text-[10px] text-brand-black/40">
                     Сначала добавьте типы задач
+                  </div>
+                )}
+              </div>
+            )}
+
+            {dictTab === "epicTypes" && (
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-xs font-semibold text-brand-black">Типы эпиков</span>
+                  <button
+                    onClick={addEpicTemplate}
+                    className="text-xs text-brand-black hover:text-brand-yellow"
+                  >
+                    + Тип эпика
+                  </button>
+                </div>
+
+                <div className="border border-brand-gray rounded p-3 mb-4 space-y-3">
+                  <div className="text-xs font-semibold text-brand-black">Быстрое создание эпика</div>
+                  <div className="grid grid-cols-3 gap-2 items-end">
+                    <div className="col-span-2">
+                      <div className="text-[10px] text-brand-black/60 mb-1">Тип эпика</div>
+                      <select
+                        value={epicTemplateToCreateId}
+                        onChange={(e) => setEpicTemplateToCreateId(e.target.value)}
+                        className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
+                        disabled={epicTemplates.length === 0}
+                      >
+                        {epicTemplates.length === 0 && (
+                          <option value="">Нет шаблонов</option>
+                        )}
+                        {epicTemplates.map(template => (
+                          <option key={template.id} value={template.id}>
+                            {template.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-brand-black/60 mb-1">Номер урока</div>
+                      <input
+                        type="text"
+                        value={epicLessonNumberDraft}
+                        onChange={(e) => setEpicLessonNumberDraft(e.target.value)}
+                        placeholder="1.1"
+                        className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
+                      />
+                    </div>
+                    <div className="col-span-3 flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-red-600">{epicCreateError || ""}</span>
+                      <button
+                        onClick={createEpicFromTemplate}
+                        className="px-3 py-1 text-xs bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 disabled:opacity-60"
+                        disabled={!epicTemplateToCreateId}
+                      >
+                        Создать эпик
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {epicTemplates.map(template => (
+                  <div key={template.id} className="border border-brand-gray rounded p-3 mb-3">
+                    <div className="flex items-center gap-2 mb-2">
+                      <input
+                        type="text"
+                        value={template.name}
+                        onChange={(e) => updateEpicTemplate(template.id, { name: e.target.value })}
+                        className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
+                      />
+                      <button
+                        onClick={() => deleteEpicTemplate(template.id)}
+                        className="text-[10px] text-red-500 hover:text-red-600"
+                      >
+                        Удалить
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {template.tasks.map(task => (
+                        <div key={task.id} className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={task.title}
+                            onChange={(e) =>
+                              updateEpicTemplateTask(template.id, task.id, { title: e.target.value })
+                            }
+                            className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
+                          />
+                          <select
+                            value={task.taskTypeId ?? ""}
+                            onChange={(e) =>
+                              updateEpicTemplateTask(template.id, task.id, {
+                                taskTypeId: e.target.value || null,
+                              })
+                            }
+                            className="text-xs border border-brand-gray rounded px-2 py-1 w-44"
+                          >
+                            <option value="">Без типа</option>
+                            {taskTypes
+                              .slice()
+                              .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                              .map(taskType => (
+                                <option key={taskType.id} value={taskType.id}>
+                                  {taskType.name}
+                                </option>
+                              ))}
+                          </select>
+                          <button
+                            onClick={() => deleteEpicTemplateTask(template.id, task.id)}
+                            className="text-[10px] text-red-500 hover:text-red-600"
+                          >
+                            Удалить
+                          </button>
+                        </div>
+                      ))}
+                      {template.tasks.length === 0 && (
+                        <div className="text-[10px] text-brand-black/40">
+                          Добавьте задачи эпика
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => addEpicTemplateTask(template.id)}
+                      className="mt-2 text-xs text-brand-black hover:text-brand-yellow"
+                    >
+                      + Задача
+                    </button>
+                  </div>
+                ))}
+                {epicTemplates.length === 0 && (
+                  <div className="text-[10px] text-brand-black/40">
+                    Добавьте типы эпиков
                   </div>
                 )}
               </div>
