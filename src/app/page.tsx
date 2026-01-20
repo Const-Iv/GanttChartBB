@@ -302,10 +302,12 @@ const parseTimeDoctorDate = (value: string): Date | null => {
   }
 
   const date = new Date(year, month - 1, day);
-  if (isNaN(date.getTime())) return null;
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-    return null;
-  }
+  const isValidDate =
+    !isNaN(date.getTime()) &&
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day;
+  if (!isValidDate) return null;
   return date;
 };
 const parseTimeDoctorDuration = (value: string): number | null => {
@@ -1952,7 +1954,8 @@ function HomeClient() {
       const dateSet = taskDateKeys.get(task.id);
       if (!dateSet || dateSet.size === 0) return task;
       const dateKeyList = Array.from(dateSet).sort();
-      const schedule = buildTaskScheduleFromDates(dateKeyList);
+      const schedule = buildTaskScheduleFromDates(dateKeyList, { respectWorkingDays: false });
+      const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(task.manualWorkingDates, dateKeyList);
       return {
         ...task,
         startDate: schedule.startDate,
@@ -1960,6 +1963,7 @@ function HomeClient() {
         breakDates: schedule.breakDates,
         actualStart: schedule.actualStart,
         actualFinish: schedule.actualFinish,
+        manualWorkingDates,
       };
     });
 
@@ -2286,13 +2290,17 @@ function HomeClient() {
     return `${TIME_DOCTOR_GROUP_PREFIX} ${formatShortDateWithYear(date)} ${hours}:${minutes}`;
   };
 
-  const buildTaskScheduleFromDates = (dateKeys: string[]) => {
+  const buildTaskScheduleFromDates = (
+    dateKeys: string[],
+    options?: { respectWorkingDays?: boolean }
+  ) => {
     const dateObjects = dateKeys.map(parseDateKey).sort((a, b) => a.getTime() - b.getTime());
     const actualStart = dateObjects[0] ? new Date(dateObjects[0]) : new Date();
     const actualFinish = dateObjects[dateObjects.length - 1]
       ? new Date(dateObjects[dateObjects.length - 1])
       : new Date();
-    const workingDates = dateObjects.filter(date => isWorkingDay(date));
+    const respectWorkingDays = options?.respectWorkingDays ?? true;
+    const workingDates = respectWorkingDays ? dateObjects.filter(date => isWorkingDay(date)) : dateObjects;
     if (workingDates.length === 0) {
       return {
         startDate: new Date(actualStart),
@@ -2325,6 +2333,16 @@ function HomeClient() {
       actualStart,
       actualFinish,
     };
+  };
+
+  const mergeManualWorkingDatesFromDateKeys = (
+    existing: string[] | undefined,
+    dateKeys: string[]
+  ) => {
+    const weekendKeys = dateKeys.filter(key => !isWorkingDay(parseDateKey(key)));
+    if (weekendKeys.length === 0) return existing;
+    const merged = new Set([...(existing ?? []), ...weekendKeys]);
+    return Array.from(merged).sort();
   };
 
   const buildTimeDoctorPreview = useCallback((csvText: string, fileName: string): TimeDoctorImportPreview => {
@@ -2440,7 +2458,7 @@ function HomeClient() {
       return created;
     };
 
-    dataRows.forEach(row => {
+    dataRows.forEach((row, rowIndex) => {
       const project = normalizeTextValue(row[0] || "");
       const taskName = normalizeTextValue(row[1] || "");
       const userName = normalizeTextValue(row[2] || "");
@@ -2496,6 +2514,7 @@ function HomeClient() {
         return;
       }
 
+      const dateKey = formatDateKey(date);
       const key = `${normalizeLookupKey(taskName)}|${resolvedResource.id}`;
       const entry = grouped.get(key) || {
         taskName,
@@ -2503,7 +2522,6 @@ function HomeClient() {
         resourceName: `${resolvedResource.firstName} ${resolvedResource.lastName}`.trim(),
         dates: new Map<string, number>(),
       };
-      const dateKey = formatDateKey(date);
       const nextHours = roundHoursValue((entry.dates.get(dateKey) || 0) + hours, 4);
       entry.dates.set(dateKey, nextHours);
       grouped.set(key, entry);
@@ -2634,7 +2652,11 @@ function HomeClient() {
       if (addedDates.length === 0) return;
 
       const allDateKeys = Object.keys(nextDaily).sort();
-      const schedule = buildTaskScheduleFromDates(allDateKeys);
+      const schedule = buildTaskScheduleFromDates(allDateKeys, { respectWorkingDays: false });
+      const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(
+        existingTask?.manualWorkingDates,
+        allDateKeys
+      );
       const groupName = existingTask
         ? groupsNext.find(group => group.id === existingTask.groupId)?.name || "—"
         : ensureImportGroup().name;
@@ -2649,6 +2671,7 @@ function HomeClient() {
           breakDates: schedule.breakDates,
           actualStart: schedule.actualStart,
           actualFinish: schedule.actualFinish,
+          manualWorkingDates,
           assignedResources: Array.from(assignedResources),
         };
         const taskIndex = tasksNext.findIndex(task => task.id === existingTask.id);
@@ -2712,6 +2735,7 @@ function HomeClient() {
         actualStart: schedule.actualStart,
         actualFinish: schedule.actualFinish,
         breakDates: schedule.breakDates,
+        manualWorkingDates,
       };
       tasksNext.push(newTask);
       tasksById.set(newTask.id, newTask);
