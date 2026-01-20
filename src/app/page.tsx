@@ -1,6 +1,18 @@
 "use client";
 
-import { Plus, Minus, Calendar, ChevronLeft, ChevronRight, Trash2, ChevronDown, ChevronUp, FolderOpen, GripVertical } from "lucide-react";
+import {
+  Plus,
+  Minus,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
+  FolderOpen,
+  GripVertical,
+  Filter,
+} from "lucide-react";
 import { useState, useMemo, useRef, useEffect, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
@@ -1089,6 +1101,7 @@ function HomeClient() {
   } | null>(null);
   const [timeDoctorPreview, setTimeDoctorPreview] = useState<TimeDoctorImportPreview | null>(null);
   const [timeDoctorImportStep, setTimeDoctorImportStep] = useState<TimeDoctorImportStep>("tasks");
+  const [timeDoctorSkippedOpenReasons, setTimeDoctorSkippedOpenReasons] = useState<Record<string, boolean>>({});
   const [budgetImportPreview, setBudgetImportPreview] = useState<BudgetImportPreview | null>(null);
   const [budgetImportStep, setBudgetImportStep] = useState<"dates" | "staff" | "summary">("dates");
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1227,6 +1240,12 @@ function HomeClient() {
   const [assigneeDropdownOpen, setAssigneeDropdownOpen] = useState<string | null>(null);
   const assigneeDropdownRef = useRef<HTMLDivElement>(null);
   const assigneeTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
+
+  const [ganttResourceFilterOpen, setGanttResourceFilterOpen] = useState(false);
+  const [ganttResourceFilterIds, setGanttResourceFilterIds] = useState<string[]>([]);
+  const [ganttResourceFilterDraftIds, setGanttResourceFilterDraftIds] = useState<string[]>([]);
+  const [ganttIncludeUnassigned, setGanttIncludeUnassigned] = useState(false);
+  const [ganttIncludeUnassignedDraft, setGanttIncludeUnassignedDraft] = useState(false);
 
   // Панели управления
   const [activeTab, setActiveTab] = useState<
@@ -3646,6 +3665,35 @@ function HomeClient() {
     return calculateSchedule(tasksForSchedule, projectStartDate);
   }, [tasksForSchedule, projectStartDate]);
 
+  const resourceFilteredTasks = useMemo(() => {
+    if (ganttResourceFilterIds.length === 0 && !ganttIncludeUnassigned) return tasks;
+    const selectedIds = new Set(ganttResourceFilterIds);
+    const taskById = new Map(tasks.map(task => [task.id, task]));
+    const assignmentsByTaskId = new Map<string, TaskAssignment[]>();
+    assignments.forEach(assignment => {
+      if (!assignmentsByTaskId.has(assignment.taskId)) {
+        assignmentsByTaskId.set(assignment.taskId, []);
+      }
+      assignmentsByTaskId.get(assignment.taskId)!.push(assignment);
+    });
+    const matchedTaskIds = new Set<string>();
+    tasks.forEach(task => {
+      const taskAssignments = assignmentsByTaskId.get(task.id) || [];
+      const hasAssignments = taskAssignments.length > 0;
+      const matchesSelected = taskAssignments.some(assignment => selectedIds.has(assignment.resourceId));
+      const matchesUnassigned = ganttIncludeUnassigned && !hasAssignments;
+      if (!matchesSelected && !matchesUnassigned) return;
+      matchedTaskIds.add(task.id);
+      let parentId = task.parentId;
+      while (parentId) {
+        matchedTaskIds.add(parentId);
+        const parent = taskById.get(parentId);
+        parentId = parent?.parentId ?? null;
+      }
+    });
+    return tasks.filter(task => matchedTaskIds.has(task.id));
+  }, [assignments, ganttIncludeUnassigned, ganttResourceFilterIds, tasks]);
+
   const [collapseLastWeek, setCollapseLastWeek] = useState(false);
   const [collapseOlderPeriod, setCollapseOlderPeriod] = useState(false);
 
@@ -3659,11 +3707,11 @@ function HomeClient() {
 
   // Видимые задачи с учетом свернутых родителей и скрытых периодов, отсортированные по order
   const visibleTasks = useMemo(() => {
-    return tasks
+    return resourceFilteredTasks
       .filter(task => {
         // Если есть родитель и он свернут - скрываем
         if (task.parentId) {
-          const parent = tasks.find(t => t.id === task.parentId);
+          const parent = resourceFilteredTasks.find(t => t.id === task.parentId);
           if (parent && parent.isCollapsed) return false;
         }
 
@@ -3702,7 +3750,7 @@ function HomeClient() {
       })
       .sort((a, b) => a.order - b.order);
   }, [
-    tasks,
+    resourceFilteredTasks,
     collapseLastWeek,
     collapseOlderPeriod,
     lastWeekStartDayIndex,
@@ -3776,6 +3824,11 @@ function HomeClient() {
     return new Map(tasks.map(task => [task.id, task]));
   }, [tasks]);
 
+  const resourceFilteredTaskIds = useMemo(
+    () => new Set(resourceFilteredTasks.map(task => task.id)),
+    [resourceFilteredTasks]
+  );
+
   const getResourceInitial = (resource: Resource) =>
     resource.firstName?.charAt(0) || resource.lastName?.charAt(0) || "?";
 
@@ -3801,6 +3854,24 @@ function HomeClient() {
     () => formatSelectionLabel(analyticsResourceIds, getResourceNameById),
     [analyticsResourceIds, resourceById]
   );
+
+  const ganttResourceFilterLabel = useMemo(() => {
+    const resourceLabels = ganttResourceFilterIds
+      .map(id => getResourceNameById(id))
+      .filter(label => label && label !== "—");
+    const parts: string[] = [];
+    if (ganttIncludeUnassigned) {
+      parts.push("Без сотрудника");
+    }
+    if (resourceLabels.length > 0) {
+      if (resourceLabels.length <= 2) {
+        parts.push(resourceLabels.join(", "));
+      } else {
+        parts.push(`Сотрудников: ${resourceLabels.length}`);
+      }
+    }
+    return parts.length > 0 ? parts.join(", ") : "Все сотрудники";
+  }, [ganttIncludeUnassigned, ganttResourceFilterIds, resourceById]);
 
   const hasProjectData = useMemo(() => {
     return (
@@ -3909,6 +3980,7 @@ function HomeClient() {
     assignments.forEach(assignment => {
       const task = tasksById.get(assignment.taskId);
       if (!task || task.isParent) return;
+      if (!resourceFilteredTaskIds.has(task.id)) return;
       if (!resourceIdsByGroup.has(task.groupId)) {
         resourceIdsByGroup.set(task.groupId, new Set());
       }
@@ -3923,13 +3995,14 @@ function HomeClient() {
       map.set(groupId, items);
     });
     return map;
-  }, [assignments, resourceById, tasksById]);
+  }, [assignments, resourceById, resourceFilteredTaskIds, tasksById]);
 
   const epicResourcesMap = useMemo(() => {
     const resourceIdsByEpic = new Map<string, Set<string>>();
     assignments.forEach(assignment => {
       const task = tasksById.get(assignment.taskId);
       if (!task || task.isParent) return;
+      if (!resourceFilteredTaskIds.has(task.id)) return;
       let parentId = task.parentId;
       while (parentId) {
         const parent = tasksById.get(parentId);
@@ -7141,6 +7214,33 @@ function HomeClient() {
     setAnalyticsResourcePopupOpen(false);
   };
 
+  const openGanttResourceFilter = () => {
+    setGanttResourceFilterDraftIds(ganttResourceFilterIds);
+    setGanttIncludeUnassignedDraft(ganttIncludeUnassigned);
+    setGanttResourceFilterOpen(true);
+  };
+
+  const closeGanttResourceFilter = () => {
+    setGanttResourceFilterOpen(false);
+  };
+
+  const toggleGanttResourceFilterDraft = (resourceId: string) => {
+    setGanttResourceFilterDraftIds(prev =>
+      prev.includes(resourceId) ? prev.filter(id => id !== resourceId) : [...prev, resourceId]
+    );
+  };
+
+  const resetGanttResourceFilterDraft = () => {
+    setGanttResourceFilterDraftIds([]);
+    setGanttIncludeUnassignedDraft(false);
+  };
+
+  const applyGanttResourceFilter = () => {
+    setGanttResourceFilterIds(ganttResourceFilterDraftIds);
+    setGanttIncludeUnassigned(ganttIncludeUnassignedDraft);
+    setGanttResourceFilterOpen(false);
+  };
+
   const resetAnalyticsInterval = () => {
     setAnalyticsIntervalStart(new Date(projectStartDate));
     setAnalyticsIntervalEnd(new Date(projectDeadline));
@@ -10064,6 +10164,33 @@ function HomeClient() {
     if (index < 0) return "1/1";
     return `${index + 1}/${timeDoctorSteps.length}`;
   }, [timeDoctorImportStep, timeDoctorSteps]);
+  const timeDoctorSkippedGroups = useMemo(() => {
+    if (!timeDoctorPreview) return [];
+    const map = new Map<string, TimeDoctorImportSkip[]>();
+    timeDoctorPreview.skipped.forEach(item => {
+      const reason = item.reason?.trim() || "Без причины";
+      if (!map.has(reason)) {
+        map.set(reason, []);
+      }
+      map.get(reason)!.push(item);
+    });
+    return Array.from(map.entries())
+      .map(([reason, items]) => ({ reason, items }))
+      .sort((a, b) => a.reason.localeCompare(b.reason, "ru"));
+  }, [timeDoctorPreview]);
+
+  const hasTimeDoctorPreview = Boolean(timeDoctorPreview);
+  useEffect(() => {
+    if (!hasTimeDoctorPreview) return;
+    setTimeDoctorSkippedOpenReasons({});
+  }, [hasTimeDoctorPreview, timeDoctorPreview?.fileName]);
+
+  const toggleTimeDoctorSkippedReason = (reason: string) => {
+    setTimeDoctorSkippedOpenReasons(prev => ({
+      ...prev,
+      [reason]: !prev[reason],
+    }));
+  };
   const budgetImportRoles = useMemo(() => {
     if (!budgetImportPreview) return roles;
     const merged = new Map<string, Role>();
@@ -10845,17 +10972,46 @@ function HomeClient() {
                       {timeDoctorPreview.skipped.length === 0 && (
                         <div className="text-brand-black/40">Ошибок нет</div>
                       )}
-                      {timeDoctorPreview.skipped.map((item, index) => (
-                        <div key={`${item.taskName}-${item.resourceName}-${index}`} className="border border-brand-gray/60 rounded p-2">
-                          <div className="text-brand-black font-semibold">
-                            {item.taskName} — {item.resourceName}
+                      {timeDoctorSkippedGroups.map(group => {
+                        const isOpen = Boolean(timeDoctorSkippedOpenReasons[group.reason]);
+                        return (
+                          <div key={group.reason} className="border border-brand-gray/60 rounded">
+                            <button
+                              type="button"
+                              onClick={() => toggleTimeDoctorSkippedReason(group.reason)}
+                              className="flex w-full items-center justify-between gap-2 px-2 py-1 text-left hover:bg-surface-muted transition-colors"
+                            >
+                              <div className="flex items-center gap-2">
+                                {isOpen ? (
+                                  <ChevronDown className="w-3.5 h-3.5 text-brand-black/60" />
+                                ) : (
+                                  <ChevronRight className="w-3.5 h-3.5 text-brand-black/60" />
+                                )}
+                                <span className="text-brand-black font-semibold">{group.reason}</span>
+                              </div>
+                              <span className="text-[10px] text-brand-black/50">{group.items.length}</span>
+                            </button>
+                            {isOpen && (
+                              <div className="px-2 pb-2 space-y-2">
+                                {group.items.map((item, index) => (
+                                  <div
+                                    key={`${item.taskName}-${item.resourceName}-${index}`}
+                                    className="border border-brand-gray/60 rounded p-2"
+                                  >
+                                    <div className="text-brand-black font-semibold">
+                                      {item.taskName} — {item.resourceName}
+                                    </div>
+                                    <div className="text-brand-black/60">
+                                      {item.date} • {item.hours}
+                                    </div>
+                                    <div className="text-red-600">{item.reason}</div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
-                          <div className="text-brand-black/60">
-                            {item.date} • {item.hours}
-                          </div>
-                          <div className="text-red-600">{item.reason}</div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -11080,6 +11236,89 @@ function HomeClient() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {ganttResourceFilterOpen && (
+        <div
+          className="fixed inset-0 z-[1500] flex items-center justify-center bg-black/40"
+          onClick={closeGanttResourceFilter}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
+            onClick={(event) => event.stopPropagation()}
+            onMouseDown={stopMouseDown}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-semibold text-brand-black">Фильтр по сотрудникам</span>
+              <button
+                type="button"
+                onClick={closeGanttResourceFilter}
+                className="text-xs text-brand-black/60 hover:text-brand-black"
+              >
+                Закрыть
+              </button>
+            </div>
+            <div className="max-h-64 overflow-y-auto rounded border border-brand-gray/60 px-3 py-2">
+              <label className="flex items-center gap-2 py-1 text-xs text-brand-black">
+                <input
+                  type="checkbox"
+                  checked={ganttIncludeUnassignedDraft}
+                  onChange={() => setGanttIncludeUnassignedDraft(prev => !prev)}
+                  className="h-4 w-4 accent-brand-yellow"
+                />
+                <span>Без сотрудника</span>
+              </label>
+              <div className="my-2 border-t border-brand-gray/60" />
+              {sortedResources.map(resource => (
+                <label
+                  key={resource.id}
+                  className="flex items-center gap-2 py-1 text-xs text-brand-black"
+                >
+                  <input
+                    type="checkbox"
+                    checked={ganttResourceFilterDraftIds.includes(resource.id)}
+                    onChange={() => toggleGanttResourceFilterDraft(resource.id)}
+                    className="h-4 w-4 accent-brand-yellow"
+                  />
+                  <span>{getResourceDisplayName(resource)}</span>
+                </label>
+              ))}
+              {sortedResources.length === 0 && (
+                <div className="py-2 text-[10px] text-brand-black/40">
+                  Нет сотрудников для выбора
+                </div>
+              )}
+            </div>
+            <div className="mt-4 flex items-center justify-between">
+              <span className="text-[10px] text-brand-black/60">
+                Выбрано: {ganttResourceFilterDraftIds.length + (ganttIncludeUnassignedDraft ? 1 : 0)}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={resetGanttResourceFilterDraft}
+                  className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+                >
+                  Сбросить
+                </button>
+                <button
+                  type="button"
+                  onClick={closeGanttResourceFilter}
+                  className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  onClick={applyGanttResourceFilter}
+                  className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold"
+                >
+                  Применить
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -14049,6 +14288,16 @@ function HomeClient() {
                 <Plus className="w-4 h-4" />
                 <span>Добавить группу</span>
               </button>
+              <button
+                onClick={openGanttResourceFilter}
+                className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+              >
+                <Filter className="w-4 h-4" />
+                <span>Фильтр</span>
+                <span className="text-[10px] text-brand-black/50 max-w-[160px] truncate">
+                  {ganttResourceFilterLabel}
+                </span>
+              </button>
             </div>
 
             {/* Timeline Days Header */}
@@ -14111,8 +14360,8 @@ function HomeClient() {
             {groups
               .sort((a, b) => a.order - b.order)
               .map(group => {
-                const groupTasks = tasks.filter(t => t.groupId === group.id && t.parentId === null);
-                const groupRange = tasks
+                const groupTasks = resourceFilteredTasks.filter(t => t.groupId === group.id && t.parentId === null);
+                const groupRange = resourceFilteredTasks
                   .filter(t => t.groupId === group.id)
                   .reduce<{ start: Date | null; end: Date | null }>((acc, task) => {
                     const workingDates = getTaskWorkingDates(task);
