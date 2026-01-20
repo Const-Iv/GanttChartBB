@@ -44,6 +44,18 @@ export interface WorkNorm {
   minutesPerUnit: number;
 }
 
+export interface EpicTemplateTask {
+  id: string;
+  title: string;
+  taskTypeId: string | null;
+}
+
+export interface EpicTemplate {
+  id: string;
+  name: string;
+  tasks: EpicTemplateTask[];
+}
+
 export interface Resource {
   id: string;
   firstName: string;
@@ -179,6 +191,7 @@ export type ProjectSnapshot = {
   roles: Role[];
   taskTypes: TaskType[];
   workNorms: WorkNorm[];
+  epicTemplates: EpicTemplate[];
   resources: Resource[];
   resourceRates: ResourceRateEntry[];
   resourceLoads: ResourceLoadEntry[];

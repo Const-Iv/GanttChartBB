@@ -385,7 +385,7 @@ const saveProjectState = (state, projectId) => {
         hourly_rate,
         is_active
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     resources.forEach((resource) => {
       insertResource.run(

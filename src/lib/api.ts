@@ -96,6 +96,7 @@ export const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto
   roles: snapshot.roles,
   taskTypes: snapshot.taskTypes,
   workNorms: snapshot.workNorms,
+  epicTemplates: snapshot.epicTemplates ?? [],
   resources: snapshot.resources,
   resourceRates: snapshot.resourceRates.map(entry => ({
     ...entry,
@@ -147,6 +148,7 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
   roles: snapshot.roles,
   taskTypes: snapshot.taskTypes,
   workNorms: snapshot.workNorms,
+  epicTemplates: snapshot.epicTemplates ?? [],
   resources: snapshot.resources,
   resourceRates: (snapshot.resourceRates || []).map(entry => ({
     ...entry,

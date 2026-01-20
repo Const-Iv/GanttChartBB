@@ -47,6 +47,7 @@ import {
   serializeSnapshot,
   SavedStateSummary,
 } from "@/lib/api";
+import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
 
 type TimeDoctorImportItem = {
   key: string;
@@ -977,6 +978,18 @@ function HomeClient() {
     initialSnapshotRef.current = createInitialSnapshot();
   }
   const initialSnapshot = initialSnapshotRef.current;
+  const defaultNicknameByKey = useMemo(() => {
+    const map = new Map<string, string>();
+    initialSnapshot.resources.forEach(resource => {
+      const nickname = (resource.nickname || "").trim();
+      if (!nickname) return;
+      const key = normalizeLookupKey(`${resource.firstName} ${resource.lastName}`);
+      if (key) {
+        map.set(key, nickname);
+      }
+    });
+    return map;
+  }, [initialSnapshot]);
   const searchParams = useSearchParams();
   const projectId = useMemo(() => {
     const value = searchParams.get("projectId");
@@ -1493,6 +1506,13 @@ function HomeClient() {
       ? mergeEpicTemplates(snapshot.epicTemplates ?? [])
       : cloneEpicTemplates(snapshot.epicTemplates ?? []);
     const tasksDataNext = lockCompletedTasksWork(snapshot.tasksData, workNormsNext);
+    const resourcesNext = snapshot.resources.map(resource => {
+      const nickname = (resource.nickname || "").trim();
+      if (nickname) return resource;
+      const key = normalizeLookupKey(`${resource.firstName} ${resource.lastName}`);
+      const fallback = key ? defaultNicknameByKey.get(key) : undefined;
+      return fallback ? { ...resource, nickname: fallback } : resource;
+    });
 
     return {
       ...snapshot,
@@ -1500,8 +1520,16 @@ function HomeClient() {
       workNorms: workNormsNext,
       epicTemplates: epicTemplatesNext,
       tasksData: tasksDataNext,
+      resources: resourcesNext,
     };
-  }, [cloneEpicTemplates, lockCompletedTasksWork, mergeEpicTemplates, mergeTaskTypes, mergeWorkNorms]);
+  }, [
+    cloneEpicTemplates,
+    defaultNicknameByKey,
+    lockCompletedTasksWork,
+    mergeEpicTemplates,
+    mergeTaskTypes,
+    mergeWorkNorms,
+  ]);
 
   const applySnapshot = useCallback((snapshot: ProjectSnapshot) => {
     const normalizedSnapshot = normalizeSnapshot(snapshot);
@@ -1564,27 +1592,57 @@ function HomeClient() {
     setProjectName(normalizedSnapshot.projectName);
   }, [normalizeSnapshot]);
 
-  const buildEmptySnapshot = useCallback((name: string): ProjectSnapshot => {
-    const now = new Date();
-    return {
-      tasksData: [],
-      groups: [],
-      roles: [],
-      taskTypes: [],
-      workNorms: [],
-      epicTemplates: [],
-      resources: [],
-      resourceRates: [],
-      resourceLoads: [],
-      resourcePayments: [],
-      serviceExpenses: [],
-      assignments: [],
-      resourceCalendars: [],
-      reportingPeriods: createReportingPeriods(),
-      projectStartDate: now,
-      projectName: name || "Новый проект",
-    };
-  }, []);
+  const buildEmptySnapshot = useCallback(
+    (name: string): ProjectSnapshot => {
+      const now = new Date();
+      const resourcesSeed = initialSnapshot.resources.map(resource => ({ ...resource }));
+      const rolesSeed = initialSnapshot.roles.map(role => ({ ...role }));
+      const taskTypesSeed = initialSnapshot.taskTypes.map(taskType => ({
+        ...taskType,
+        preferredRoleIds: [...taskType.preferredRoleIds],
+      }));
+      const workNormsSeed = initialSnapshot.workNorms.map(norm => ({ ...norm }));
+      const epicTemplatesSeed = cloneEpicTemplates(initialSnapshot.epicTemplates ?? []);
+      const resourceRatesSeed: ResourceRateEntry[] = resourcesSeed.map(resource => ({
+        id: `rate-${resource.id}-start`,
+        resourceId: resource.id,
+        effectiveDate: new Date(now),
+        hourlyRate: resource.hourlyRate ?? 0,
+      }));
+      const resourceLoadsSeed: ResourceLoadEntry[] = resourcesSeed.map(resource => ({
+        id: `load-${resource.id}-start`,
+        resourceId: resource.id,
+        effectiveDate: new Date(now),
+        maxUnits: resource.maxUnits ?? HOURS_PER_DAY * 5,
+      }));
+      const resourceCalendarsSeed: ResourceCalendar[] = resourcesSeed.map(resource => ({
+        resourceId: resource.id,
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: HOURS_PER_DAY,
+        exceptions: [],
+      }));
+
+      return {
+        tasksData: [],
+        groups: [],
+        roles: rolesSeed,
+        taskTypes: taskTypesSeed,
+        workNorms: workNormsSeed,
+        epicTemplates: epicTemplatesSeed,
+        resources: resourcesSeed,
+        resourceRates: resourceRatesSeed,
+        resourceLoads: resourceLoadsSeed,
+        resourcePayments: [],
+        serviceExpenses: [],
+        assignments: [],
+        resourceCalendars: resourceCalendarsSeed,
+        reportingPeriods: createReportingPeriods(),
+        projectStartDate: now,
+        projectName: name || "Новый проект",
+      };
+    },
+    [cloneEpicTemplates, initialSnapshot]
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -2321,13 +2379,39 @@ function HomeClient() {
       { taskName: string; resourceId: string; resourceName: string; dates: Map<string, number> }
     >();
 
+    const getResourceNameCandidates = (resource: Resource) => {
+      const fullName = `${resource.firstName} ${resource.lastName}`.trim();
+      const nickname = (resource.nickname || "").trim();
+      const names = [fullName];
+      if (nickname) names.push(nickname);
+      return names;
+    };
+
+    const getBestResourceMatch = (sourceName: string, resource: Resource) => {
+      let bestScore = 0;
+      let isExact = false;
+      getResourceNameCandidates(resource).forEach(candidate => {
+        const result = matchPersonNames(sourceName, candidate);
+        if (result.isExact) isExact = true;
+        if (result.score > bestScore) bestScore = result.score;
+      });
+      return { score: bestScore, isExact };
+    };
+
     const findResourceByUserName = (userName: string) => {
-      const normalized = normalizeLookupKey(userName);
-      return resources.find(resource => {
-        const fullNameKey = normalizeLookupKey(`${resource.firstName} ${resource.lastName}`);
-        const nicknameKey = resource.nickname ? normalizeLookupKey(resource.nickname) : "";
-        return normalized === fullNameKey || (nicknameKey && normalized === nicknameKey);
-      }) || null;
+      const matches = resources
+        .map(resource => {
+          const match = getBestResourceMatch(userName, resource);
+          return { resource, ...match };
+        })
+        .filter(match => match.isExact || match.score >= HIGH_CONFIDENCE_MATCH_SCORE);
+
+      const exactMatches = matches.filter(match => match.isExact);
+      if (exactMatches.length === 1) return exactMatches[0].resource;
+      if (exactMatches.length > 1) return null;
+
+      if (matches.length === 1) return matches[0].resource;
+      return null;
     };
 
     const getOrCreateNewResource = (userName: string) => {
@@ -2425,62 +2509,51 @@ function HomeClient() {
       grouped.set(key, entry);
     });
 
-    const resourceNameTokensCache = new Map<string, string[]>();
-    const getResourceTokens = (resource: Resource) => {
-      if (resourceNameTokensCache.has(resource.id)) return resourceNameTokensCache.get(resource.id)!;
-      const tokens = normalizeLookupKey(`${resource.firstName} ${resource.lastName}`)
-        .split(" ")
-        .filter(Boolean);
-      resourceNameTokensCache.set(resource.id, tokens);
-      return tokens;
-    };
-
     const buildTimeDoctorMatchCandidates = (sourceName: string) => {
-      const normalizedSource = normalizeLookupKey(sourceName);
-      const sourceTokens = normalizedSource.split(" ").filter(Boolean);
-      const exactMatches: Resource[] = [];
-      const similarMatches: { resource: Resource; score: number }[] = [];
-      resources.forEach(resource => {
-        const fullNameKey = normalizeLookupKey(`${resource.firstName} ${resource.lastName}`);
-        const nicknameKey = resource.nickname ? normalizeLookupKey(resource.nickname) : "";
-        if (normalizedSource && (normalizedSource === fullNameKey || (nicknameKey && normalizedSource === nicknameKey))) {
-          exactMatches.push(resource);
-          return;
-        }
-        const tokens = getResourceTokens(resource);
-        const score = sourceTokens.filter(token => tokens.includes(token)).length;
-        if (score > 0) {
-          similarMatches.push({ resource, score });
-        }
-      });
-      similarMatches.sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score;
-        return a.resource.firstName.localeCompare(b.resource.firstName, "ru");
-      });
+      const matches = resources
+        .map(resource => {
+          const match = getBestResourceMatch(sourceName, resource);
+          return { resource, ...match };
+        })
+        .filter(match => match.score > 0);
+      const exactMatches = matches.filter(match => match.isExact);
+      const similarMatches = matches
+        .filter(match => !match.isExact && match.score >= SIMILAR_MATCH_SCORE)
+        .sort((a, b) => {
+          if (b.score !== a.score) return b.score - a.score;
+          return a.resource.firstName.localeCompare(b.resource.firstName, "ru");
+        });
 
       const matchCandidates: BudgetImportMatchCandidate[] = [];
       const seen = new Set<string>();
-      exactMatches.forEach(resource => {
-        if (seen.has(resource.id)) return;
-        seen.add(resource.id);
-        matchCandidates.push({
-          id: resource.id,
-          label: `${resource.firstName} ${resource.lastName}`.trim(),
-          kind: "exact",
+      exactMatches
+        .slice()
+        .sort((a, b) => a.resource.firstName.localeCompare(b.resource.firstName, "ru"))
+        .forEach(match => {
+          if (seen.has(match.resource.id)) return;
+          seen.add(match.resource.id);
+          matchCandidates.push({
+            id: match.resource.id,
+            label: `${match.resource.firstName} ${match.resource.lastName}`.trim(),
+            kind: "exact",
+          });
         });
-      });
-      similarMatches.slice(0, 5).forEach(({ resource }) => {
-        if (seen.has(resource.id)) return;
-        seen.add(resource.id);
+      similarMatches.slice(0, 5).forEach(match => {
+        if (seen.has(match.resource.id)) return;
+        seen.add(match.resource.id);
         matchCandidates.push({
-          id: resource.id,
-          label: `${resource.firstName} ${resource.lastName}`.trim(),
+          id: match.resource.id,
+          label: `${match.resource.firstName} ${match.resource.lastName}`.trim(),
           kind: "similar",
         });
       });
-
-      const matchedResourceId =
-        exactMatches[0]?.id ?? (similarMatches.length === 1 ? similarMatches[0].resource.id : null);
+      const highConfidenceMatches = matches.filter(match => match.isExact || match.score >= HIGH_CONFIDENCE_MATCH_SCORE);
+      let matchedResourceId: string | null = null;
+      if (exactMatches.length === 1) {
+        matchedResourceId = exactMatches[0].resource.id;
+      } else if (exactMatches.length === 0 && highConfidenceMatches.length === 1) {
+        matchedResourceId = highConfidenceMatches[0].resource.id;
+      }
 
       return { matchedResourceId, matchCandidates };
     };

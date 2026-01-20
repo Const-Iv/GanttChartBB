@@ -1,4 +1,5 @@
 import type {
+  EpicTemplate,
   Group,
   ProjectSnapshot,
   ReportingPeriod,
@@ -94,6 +95,69 @@ export const createReportingPeriods = (): ReportingPeriod[] => {
   return periods;
 };
 
+export const DEFAULT_TASK_TYPES: TaskType[] = [
+  { id: "type-course-structure", name: "Структура курса BB", preferredRoleIds: ["role-methodist"], defaultUnits: 8 },
+  { id: "type-course-structure-edits", name: "Правки.Структура курса BB", preferredRoleIds: ["role-methodist"], defaultUnits: 4 },
+  { id: "type-theses", name: "Тезисы", preferredRoleIds: ["role-methodist"], defaultUnits: 4 },
+  { id: "type-slides-spec", name: "ТЗ на слайды", preferredRoleIds: ["role-methodist"], defaultUnits: 1 },
+  { id: "type-slides", name: "Слайды", preferredRoleIds: ["role-designer"], defaultUnits: 1 },
+  { id: "type-slides-review", name: "Проверка слайдов", preferredRoleIds: ["role-methodist"], defaultUnits: 1 },
+  { id: "type-slides-revision", name: "Правки слайдов", preferredRoleIds: ["role-designer"], defaultUnits: 1 },
+  { id: "type-editing", name: "Монтаж 1 минуты видео", preferredRoleIds: ["role-video"], defaultUnits: 1 },
+  { id: "type-video-review", name: "Проверка видео", preferredRoleIds: ["role-methodist"], defaultUnits: 1 },
+  { id: "type-video-editing-revision", name: "Правки монтаж", preferredRoleIds: ["role-video"], defaultUnits: 1 },
+  { id: "type-idea-authorship", name: "Авторство идей", preferredRoleIds: ["role-methodist"], defaultUnits: 1 },
+  { id: "type-tech-illustrations", name: "Тех иллюстрации", preferredRoleIds: ["role-methodist"], defaultUnits: 2 },
+  { id: "type-document", name: "Документ", preferredRoleIds: ["role-methodist"], defaultUnits: 2 },
+  { id: "type-assignments", name: "Задания (ПЗ, тесты)", preferredRoleIds: ["role-methodist"], defaultUnits: 2 },
+  { id: "type-assignments-revision", name: "Правки по Заданиям", preferredRoleIds: ["role-methodist"], defaultUnits: 1 },
+  { id: "type-lesson-naming", name: "Нейминг уроков курса", preferredRoleIds: ["role-methodist"], defaultUnits: 3 },
+];
+
+export const DEFAULT_WORK_NORMS: WorkNorm[] = [
+  { id: "norm-course-structure", taskTypeId: "type-course-structure", unitLabel: "час", minutesPerUnit: 60 },
+  { id: "norm-course-structure-edits", taskTypeId: "type-course-structure-edits", unitLabel: "час", minutesPerUnit: 60 },
+  { id: "norm-theses", taskTypeId: "type-theses", unitLabel: "час", minutesPerUnit: 60 },
+  { id: "norm-slides-spec", taskTypeId: "type-slides-spec", unitLabel: "слайд", minutesPerUnit: 6 },
+  { id: "norm-slides", taskTypeId: "type-slides", unitLabel: "слайд", minutesPerUnit: 22 },
+  { id: "norm-slides-review", taskTypeId: "type-slides-review", unitLabel: "слайд", minutesPerUnit: 6 },
+  { id: "norm-slides-revision", taskTypeId: "type-slides-revision", unitLabel: "слайд", minutesPerUnit: 7 },
+  { id: "norm-editing", taskTypeId: "type-editing", unitLabel: "минута видео", minutesPerUnit: 10 },
+  { id: "norm-video-review", taskTypeId: "type-video-review", unitLabel: "минута видео", minutesPerUnit: 6 },
+  { id: "norm-video-editing-revision", taskTypeId: "type-video-editing-revision", unitLabel: "слайд", minutesPerUnit: 3 },
+  { id: "norm-idea-authorship", taskTypeId: "type-idea-authorship", unitLabel: "идея", minutesPerUnit: 90 },
+  { id: "norm-tech-illustrations", taskTypeId: "type-tech-illustrations", unitLabel: "час", minutesPerUnit: 60 },
+  { id: "norm-document", taskTypeId: "type-document", unitLabel: "час", minutesPerUnit: 60 },
+  { id: "norm-assignments", taskTypeId: "type-assignments", unitLabel: "час", minutesPerUnit: 60 },
+  { id: "norm-assignments-revision", taskTypeId: "type-assignments-revision", unitLabel: "час", minutesPerUnit: 60 },
+  { id: "norm-lesson-naming", taskTypeId: "type-lesson-naming", unitLabel: "час", minutesPerUnit: 60 },
+];
+
+export const DEFAULT_EPIC_TEMPLATES: EpicTemplate[] = [
+  {
+    id: "epic-template-lesson",
+    name: "Урок №",
+    tasks: [
+      { id: "epic-task-course-structure", title: "Структура курса BB", taskTypeId: "type-course-structure" },
+      { id: "epic-task-course-structure-edits", title: "Правки.Структура курса BB", taskTypeId: "type-course-structure-edits" },
+      { id: "epic-task-theses", title: "Тезисы", taskTypeId: "type-theses" },
+      { id: "epic-task-slides-spec", title: "ТЗ на слайды", taskTypeId: "type-slides-spec" },
+      { id: "epic-task-slides", title: "Слайды", taskTypeId: "type-slides" },
+      { id: "epic-task-slides-review", title: "Проверка слайдов", taskTypeId: "type-slides-review" },
+      { id: "epic-task-slides-revision", title: "Правки слайдов", taskTypeId: "type-slides-revision" },
+      { id: "epic-task-editing", title: "Монтаж 1 минуты видео", taskTypeId: "type-editing" },
+      { id: "epic-task-video-review", title: "Проверка видео", taskTypeId: "type-video-review" },
+      { id: "epic-task-video-editing-revision", title: "Правки монтаж", taskTypeId: "type-video-editing-revision" },
+      { id: "epic-task-idea-authorship", title: "Авторство идей", taskTypeId: "type-idea-authorship" },
+      { id: "epic-task-tech-illustrations", title: "Тех иллюстрации", taskTypeId: "type-tech-illustrations" },
+      { id: "epic-task-document", title: "Документ", taskTypeId: "type-document" },
+      { id: "epic-task-assignments", title: "Задания (ПЗ, тесты)", taskTypeId: "type-assignments" },
+      { id: "epic-task-assignments-revision", title: "Правки по Заданиям", taskTypeId: "type-assignments-revision" },
+      { id: "epic-task-lesson-naming", title: "Нейминг уроков курса", taskTypeId: "type-lesson-naming" },
+    ],
+  },
+];
+
 export const createInitialSnapshot = (): ProjectSnapshot => {
   // Группы по умолчанию
   const groups: Group[] = [
@@ -153,17 +217,16 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
     { id: "role-marketer", name: "Маркетолог", color: roleColors["role-marketer"] },
   ];
 
-  const taskTypes: TaskType[] = [
-    { id: "type-theses", name: "Написать тезисы", preferredRoleIds: ["role-methodist"], defaultUnits: 1000 },
-    { id: "type-slides", name: "Создать слайды", preferredRoleIds: ["role-designer"], defaultUnits: 20 },
-    { id: "type-editing", name: "Монтаж ролика", preferredRoleIds: ["role-video"], defaultUnits: 1 },
-  ];
+  const taskTypes: TaskType[] = DEFAULT_TASK_TYPES.map(taskType => ({
+    ...taskType,
+    preferredRoleIds: [...taskType.preferredRoleIds],
+  }));
 
-  const workNorms: WorkNorm[] = [
-    { id: "norm-theses", taskTypeId: "type-theses", unitLabel: "символов", minutesPerUnit: 0.24 },
-    { id: "norm-slides", taskTypeId: "type-slides", unitLabel: "слайд", minutesPerUnit: 30 },
-    { id: "norm-editing", taskTypeId: "type-editing", unitLabel: "ролик", minutesPerUnit: 90 },
-  ];
+  const workNorms: WorkNorm[] = DEFAULT_WORK_NORMS.map(norm => ({ ...norm }));
+  const epicTemplates: EpicTemplate[] = DEFAULT_EPIC_TEMPLATES.map(template => ({
+    ...template,
+    tasks: template.tasks.map(task => ({ ...task })),
+  }));
 
   // Сотрудники и назначения
   const getRoleColor = (roleId: string | null) => roleId ? (roleColors[roleId] ?? "#E5E7EB") : "#E5E7EB";
@@ -183,6 +246,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       id: "res-natalya-lavrik",
       firstName: "Наталья",
       lastName: "Лаврик",
+      nickname: "Nataliya Lavryk",
       roleId: "role-product-owner",
       color: getRoleColor("role-product-owner"),
       maxUnits: 40,
@@ -193,6 +257,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       id: "res-konstantin-ivshin",
       firstName: "Константин",
       lastName: "Ившин",
+      nickname: "Constantine Ivshin",
       roleId: "role-lead-project-manager",
       color: getRoleColor("role-lead-project-manager"),
       maxUnits: 40,
@@ -203,6 +268,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       id: "res-nikita-kiselev",
       firstName: "Никита",
       lastName: "Киселёв",
+      nickname: "Nikita Kiselev",
       roleId: "role-project-manager",
       color: getRoleColor("role-project-manager"),
       maxUnits: 40,
@@ -213,6 +279,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       id: "res-polina-efremova",
       firstName: "Полина",
       lastName: "Ефремова",
+      nickname: "Polina Efremova",
       roleId: "role-lead-methodist",
       color: getRoleColor("role-lead-methodist"),
       maxUnits: 40,
@@ -223,6 +290,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       id: "res-evgeniya-bavarova",
       firstName: "Евгения",
       lastName: "Баварова",
+      nickname: "Evgeniya Bavarova",
       roleId: "role-methodist",
       color: getRoleColor("role-methodist"),
       maxUnits: 40,
@@ -233,6 +301,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       id: "res-darya-bulatova",
       firstName: "Дарья",
       lastName: "Булатова",
+      nickname: "Darya Bulatova",
       roleId: "role-methodist",
       color: getRoleColor("role-methodist"),
       maxUnits: 40,
@@ -243,6 +312,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       id: "res-ilya-chernyshov",
       firstName: "Илья",
       lastName: "Чернышов",
+      nickname: "Ilya Chernyshov",
       roleId: "role-video",
       color: getRoleColor("role-video"),
       maxUnits: 40,
@@ -253,6 +323,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       id: "res-anastasia-borsuk",
       firstName: "Анастасия",
       lastName: "Борсук",
+      nickname: "Anastasiya Borsuk",
       roleId: "role-designer",
       color: getRoleColor("role-designer"),
       maxUnits: 40,
@@ -263,6 +334,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       id: "res-elina-samadinova",
       firstName: "Элина",
       lastName: "Самадинова",
+      nickname: "Elina Samadinova",
       roleId: "role-designer",
       color: getRoleColor("role-designer"),
       maxUnits: 40,
@@ -293,6 +365,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       id: "res-artem-kaison",
       firstName: "Артем",
       lastName: "Кайсон",
+      nickname: "Artem Kaysin",
       roleId: "role-ai",
       color: getRoleColor("role-ai"),
       maxUnits: 40,
@@ -303,6 +376,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       id: "res-vlad-mazovka",
       firstName: "Влад",
       lastName: "Мазовка",
+      nickname: "Vladislav Mazovka",
       roleId: "role-ai",
       color: getRoleColor("role-ai"),
       maxUnits: 40,
@@ -482,7 +556,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       level: 1,
       order: 0,
       taskTypeId: "type-theses",
-      workUnits: 1000,
+      workUnits: 4,
       work: undefined,
       assignedResources: [defaultMethodistId],
       constraintType: 'ASAP',
@@ -574,7 +648,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       level: 1,
       order: 0,
       taskTypeId: "type-theses",
-      workUnits: 1000,
+      workUnits: 4,
       work: undefined,
       assignedResources: [defaultMethodistId],
       constraintType: 'ASAP',
@@ -666,7 +740,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       level: 1,
       order: 0,
       taskTypeId: "type-theses",
-      workUnits: 1000,
+      workUnits: 4,
       work: undefined,
       assignedResources: [defaultMethodistId],
       constraintType: 'ASAP',
@@ -758,7 +832,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       level: 1,
       order: 0,
       taskTypeId: "type-theses",
-      workUnits: 1000,
+      workUnits: 4,
       work: undefined,
       assignedResources: [defaultMethodistId],
       constraintType: 'ASAP',
@@ -850,7 +924,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       level: 1,
       order: 0,
       taskTypeId: "type-theses",
-      workUnits: 1000,
+      workUnits: 4,
       work: undefined,
       assignedResources: [defaultMethodistId],
       constraintType: 'ASAP',
@@ -942,7 +1016,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
       level: 1,
       order: 0,
       taskTypeId: "type-theses",
-      workUnits: 1000,
+      workUnits: 4,
       work: undefined,
       assignedResources: [defaultMethodistId],
       constraintType: 'ASAP',
@@ -1029,6 +1103,7 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
     roles,
     taskTypes,
     workNorms,
+    epicTemplates,
     resources,
     resourceRates,
     resourceLoads,
