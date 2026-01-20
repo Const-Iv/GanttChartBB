@@ -60,6 +60,7 @@ import {
   SavedStateSummary,
 } from "@/lib/api";
 import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
+import taskGroupMap from "@/lib/taskGroupMap.json";
 
 type TimeDoctorImportItem = {
   key: string;
@@ -292,6 +293,18 @@ const parseDateKey = (value: string) => {
 };
 const normalizeTextValue = (value: string) => value.trim().replace(/\s+/g, " ");
 const normalizeLookupKey = (value: string) => normalizeTextValue(value).toLowerCase();
+const TASK_GROUP_MAP_SOURCE = taskGroupMap as Record<string, string>;
+const TASK_GROUP_NAME_BY_TASK_KEY = new Map<string, string>();
+Object.entries(TASK_GROUP_MAP_SOURCE).forEach(([taskName, groupName]) => {
+  const key = normalizeLookupKey(taskName);
+  if (!key) return;
+  TASK_GROUP_NAME_BY_TASK_KEY.set(key, groupName);
+});
+const getMappedGroupName = (taskName: string) => {
+  const key = normalizeLookupKey(taskName);
+  if (!key) return null;
+  return TASK_GROUP_NAME_BY_TASK_KEY.get(key) ?? null;
+};
 const roundHoursValue = (value: number, precision = 2) => {
   const factor = 10 ** precision;
   return Math.round(value * factor) / factor;
@@ -2808,19 +2821,28 @@ function HomeClient() {
     const importTimestamp = new Date();
     let importGroup: Group | null = null;
     let nextGroupOrder = groupsNext.length > 0 ? Math.max(...groupsNext.map(group => group.order)) + 1 : 0;
-    let nextTaskOrder = 0;
+    let createdGroupIndex = 0;
 
-    const ensureImportGroup = () => {
-      if (importGroup) return importGroup;
-      importGroup = {
-        id: `group-td-${importTimestamp.getTime()}`,
-        name: formatTimeDoctorGroupLabel(importTimestamp),
+    const ensureGroupByName = (name: string) => {
+      const key = normalizeLookupKey(name);
+      const existing = groupsNext.find(group => normalizeLookupKey(group.name) === key);
+      if (existing) return existing;
+      const created: Group = {
+        id: `group-td-${importTimestamp.getTime()}-${createdGroupIndex}`,
+        name,
         color: "#111827",
         isCollapsed: false,
         order: nextGroupOrder,
       };
-      groupsNext.push(importGroup);
+      createdGroupIndex += 1;
+      groupsNext.push(created);
       nextGroupOrder += 1;
+      return created;
+    };
+
+    const ensureImportGroup = () => {
+      if (importGroup) return importGroup;
+      importGroup = ensureGroupByName(formatTimeDoctorGroupLabel(importTimestamp));
       return importGroup;
     };
 
@@ -2873,9 +2895,10 @@ function HomeClient() {
         existingTask?.manualWorkingDates,
         allDateKeys
       );
-      const groupName = existingTask
+      const existingGroupName = existingTask
         ? groupsNext.find(group => group.id === existingTask.groupId)?.name || "—"
-        : ensureImportGroup().name;
+        : "—";
+      const mappedGroupName = existingTask ? null : getMappedGroupName(entry.taskName);
 
       if (existingTask && existingAssignment) {
         if (existingTask.status === "done") {
@@ -2892,7 +2915,7 @@ function HomeClient() {
             taskName: entry.taskName,
             resourceId: entry.resourceId,
             resourceName: entry.resourceName,
-            groupName,
+            groupName: existingGroupName,
             dateKeys: addedDates,
             totalHours: roundHoursValue(addedHoursTotal),
             addedDaily,
@@ -2939,17 +2962,16 @@ function HomeClient() {
           dateKeys: addedDates,
           totalHours: roundHoursValue(addedHoursTotal),
           action: "update",
-          groupName,
+          groupName: existingGroupName,
         });
         return;
       }
 
-      const importGroup = ensureImportGroup();
+      const targetGroup = mappedGroupName ? ensureGroupByName(mappedGroupName) : ensureImportGroup();
       const newTaskId = `task-td-${importTimestamp.getTime()}-${Math.random().toString(36).slice(2, 7)}`;
-      const groupTasks = tasksNext.filter(task => task.groupId === importGroup.id && task.parentId === null);
+      const groupTasks = tasksNext.filter(task => task.groupId === targetGroup.id && task.parentId === null);
       const baseOrder =
-        groupTasks.length > 0 ? Math.max(...groupTasks.map(task => task.order)) + 1 : nextTaskOrder;
-      nextTaskOrder = baseOrder + 1;
+        groupTasks.length > 0 ? Math.max(...groupTasks.map(task => task.order)) + 1 : 0;
 
       const newTask: Task = {
         id: newTaskId,
@@ -2958,7 +2980,7 @@ function HomeClient() {
         duration: schedule.duration,
         dependencies: [],
         status: "todo",
-        groupId: importGroup.id,
+        groupId: targetGroup.id,
         parentId: null,
         isParent: false,
         isCollapsed: false,
@@ -2998,7 +3020,7 @@ function HomeClient() {
         dateKeys: addedDates,
         totalHours: roundHoursValue(addedHoursTotal),
         action: "create",
-        groupName,
+        groupName: targetGroup.name,
       });
     });
 
@@ -3367,12 +3389,26 @@ function HomeClient() {
 
   const buildBudgetImportResult = useCallback((preview: BudgetImportPreview) => {
     const createdAt = Date.now();
-    const group: Group = {
-      id: `group-budget-${createdAt}`,
-      name: BUDGET_IMPORT_GROUP_NAME,
-      color: "#111827",
-      isCollapsed: false,
-      order: 0,
+    const groupsNext: Group[] = [];
+    const groupByKey = new Map<string, Group>();
+    let nextGroupOrder = 0;
+    let createdGroupIndex = 0;
+    const ensureGroupByName = (name: string) => {
+      const key = normalizeLookupKey(name);
+      const existing = groupByKey.get(key);
+      if (existing) return existing;
+      const created: Group = {
+        id: `group-budget-${createdAt}-${createdGroupIndex}`,
+        name,
+        color: "#111827",
+        isCollapsed: false,
+        order: nextGroupOrder,
+      };
+      createdGroupIndex += 1;
+      nextGroupOrder += 1;
+      groupByKey.set(key, created);
+      groupsNext.push(created);
+      return created;
     };
     const rolesNext = [...roles, ...preview.newRoles];
     const roleById = new Map(rolesNext.map(role => [role.id, role]));
@@ -3433,7 +3469,12 @@ function HomeClient() {
 
     const tasksNext: Task[] = [];
     const assignmentsNext: TaskAssignment[] = [];
-    let order = 0;
+    const orderByGroupId = new Map<string, number>();
+    const getNextGroupOrder = (groupId: string) => {
+      const current = orderByGroupId.get(groupId) ?? 0;
+      orderByGroupId.set(groupId, current + 1);
+      return current;
+    };
     preview.entries
       .slice()
       .sort((a, b) => a.taskName.localeCompare(b.taskName, "ru"))
@@ -3444,6 +3485,9 @@ function HomeClient() {
         if (dateKeyList.length === 0) return;
         const schedule = buildTaskScheduleFromDates(dateKeyList);
         const taskId = `task-budget-${createdAt}-${index}`;
+        const mappedGroupName = getMappedGroupName(entry.taskName);
+        const targetGroup = ensureGroupByName(mappedGroupName ?? BUDGET_IMPORT_GROUP_NAME);
+        const order = getNextGroupOrder(targetGroup.id);
         const newTask: Task = {
           id: taskId,
           name: entry.taskName,
@@ -3451,7 +3495,7 @@ function HomeClient() {
           duration: schedule.duration,
           dependencies: [],
           status: "todo",
-          groupId: group.id,
+          groupId: targetGroup.id,
           parentId: null,
           isParent: false,
           isCollapsed: false,
@@ -3469,7 +3513,6 @@ function HomeClient() {
           breakDates: schedule.breakDates,
         };
         tasksNext.push(newTask);
-        order += 1;
 
         const actualDaily = { ...entry.dateHours };
         const actualHours = roundHoursValue(
@@ -3486,7 +3529,7 @@ function HomeClient() {
       });
 
     return {
-      groupsNext: [group],
+      groupsNext,
       tasksNext,
       assignmentsNext,
       resourcesNext,
