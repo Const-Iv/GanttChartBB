@@ -83,6 +83,22 @@ type TimeDoctorImportNewResource = {
   nicknameAction: "update" | "keep";
 };
 
+type TimeDoctorCompletedResolution = "reopen" | "create-followup" | "keep-done";
+
+type TimeDoctorCompletedConflict = {
+  key: string;
+  taskId: string;
+  taskName: string;
+  resourceId: string;
+  resourceName: string;
+  groupName: string;
+  dateKeys: string[];
+  totalHours: number;
+  addedDaily: Record<string, number>;
+  mergedDaily: Record<string, number>;
+  resolution: TimeDoctorCompletedResolution;
+};
+
 type TimeDoctorImportPreview = {
   fileName: string;
   added: TimeDoctorImportItem[];
@@ -91,7 +107,10 @@ type TimeDoctorImportPreview = {
   nextAssignments: TaskAssignment[];
   nextGroups: Group[];
   newResources: TimeDoctorImportNewResource[];
+  completedConflicts: TimeDoctorCompletedConflict[];
 };
+
+type TimeDoctorImportStep = "tasks" | "staff" | "resolve";
 
 type BudgetImportMatchCandidate = {
   id: string;
@@ -1069,7 +1088,7 @@ function HomeClient() {
     label: string;
   } | null>(null);
   const [timeDoctorPreview, setTimeDoctorPreview] = useState<TimeDoctorImportPreview | null>(null);
-  const [timeDoctorImportStep, setTimeDoctorImportStep] = useState<"tasks" | "staff">("tasks");
+  const [timeDoctorImportStep, setTimeDoctorImportStep] = useState<TimeDoctorImportStep>("tasks");
   const [budgetImportPreview, setBudgetImportPreview] = useState<BudgetImportPreview | null>(null);
   const [budgetImportStep, setBudgetImportStep] = useState<"dates" | "staff" | "summary">("dates");
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1817,6 +1836,18 @@ function HomeClient() {
     });
   };
 
+  const updateTimeDoctorConflictResolution = (key: string, resolution: TimeDoctorCompletedResolution) => {
+    setTimeDoctorPreview(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        completedConflicts: prev.completedConflicts.map(conflict =>
+          conflict.key === key ? { ...conflict, resolution } : conflict
+        ),
+      };
+    });
+  };
+
   const updateBudgetImportPerson = (personId: string, updates: Partial<BudgetImportPerson>) => {
     setBudgetImportPreview(prev => {
       if (!prev) return prev;
@@ -1941,6 +1972,134 @@ function HomeClient() {
       }
     });
 
+    const tasksByIdNext = new Map(tasksNext.map(task => [task.id, task]));
+    const upsertAssignment = (nextAssignment: TaskAssignment) => {
+      const key = `${nextAssignment.taskId}|${nextAssignment.resourceId}`;
+      const existing = assignmentByKey.get(key);
+      if (!existing) {
+        assignmentsNext.push(nextAssignment);
+        assignmentByKey.set(key, nextAssignment);
+        return;
+      }
+      const index = assignmentsNext.findIndex(
+        assignment => assignment.taskId === nextAssignment.taskId && assignment.resourceId === nextAssignment.resourceId
+      );
+      if (index >= 0) assignmentsNext[index] = nextAssignment;
+      assignmentByKey.set(key, nextAssignment);
+    };
+    const autoProgressSkipIds = new Set<string>();
+    let followUpIndex = 0;
+
+    preview.completedConflicts.forEach(conflict => {
+      const resolvedResourceId = resourceIdMap.get(conflict.resourceId) || conflict.resourceId;
+      const task = tasksByIdNext.get(conflict.taskId);
+      if (!task) return;
+
+      if (conflict.resolution === "create-followup") {
+        const addedDateKeys = Object.keys(conflict.addedDaily).sort();
+        if (addedDateKeys.length === 0) return;
+        const schedule = buildTaskScheduleFromDates(addedDateKeys, { respectWorkingDays: false });
+        const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(task.manualWorkingDates, addedDateKeys);
+        const siblings = tasksNext.filter(
+          item => item.groupId === task.groupId && item.parentId === task.parentId
+        );
+        const nextOrder = siblings.length > 0 ? Math.max(...siblings.map(item => item.order)) + 1 : 0;
+        const followUpTaskId = `task-td-followup-${Date.now()}-${followUpIndex}`;
+        followUpIndex += 1;
+        const followUpTask: Task = {
+          id: followUpTaskId,
+          name: `Доработка: ${task.name}`,
+          startDate: schedule.startDate,
+          duration: schedule.duration,
+          dependencies: [],
+          status: "todo",
+          groupId: task.groupId,
+          parentId: task.parentId,
+          isParent: false,
+          isCollapsed: false,
+          level: task.level,
+          order: nextOrder,
+          taskTypeId: task.taskTypeId ?? null,
+          workUnits: task.workUnits,
+          work: task.work,
+          assignedResources: [resolvedResourceId],
+          constraintType: "ASAP",
+          constraintDate: null,
+          progress: 0,
+          breakDates: schedule.breakDates,
+          actualStart: schedule.actualStart,
+          actualFinish: schedule.actualFinish,
+          manualWorkingDates,
+        };
+        tasksNext.push(followUpTask);
+        tasksByIdNext.set(followUpTask.id, followUpTask);
+        touchedTaskIds.add(followUpTask.id);
+
+        const followUpHours = roundHoursValue(
+          Object.values(conflict.addedDaily).reduce((sum, value) => sum + value, 0),
+          4
+        );
+        const followUpAssignment: TaskAssignment = {
+          taskId: followUpTask.id,
+          resourceId: resolvedResourceId,
+          units: 100,
+          actualHours: followUpHours,
+          actualDaily: { ...conflict.addedDaily },
+        };
+        upsertAssignment(followUpAssignment);
+        return;
+      }
+
+      const mergedDaily = { ...conflict.mergedDaily };
+      const mergedHours = roundHoursValue(
+        Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
+        4
+      );
+      const updatedAssignment: TaskAssignment = {
+        taskId: task.id,
+        resourceId: resolvedResourceId,
+        units: assignmentByKey.get(`${task.id}|${resolvedResourceId}`)?.units ?? 100,
+        actualHours: mergedHours,
+        actualDaily: mergedDaily,
+      };
+      upsertAssignment(updatedAssignment);
+      touchedTaskIds.add(task.id);
+
+      if (conflict.resolution === "reopen") {
+        const planHours = getTaskWorkHours(task);
+        const computedProgress =
+          planHours > 0 ? normalizeProgressValue((mergedHours / planHours) * 100) : 0;
+        const safeProgress = computedProgress >= 100 ? 99 : computedProgress;
+        const nextStatus: Task["status"] = mergedHours > 0 ? "in-progress" : "todo";
+        const assignedResources = new Set(task.assignedResources || []);
+        assignedResources.add(resolvedResourceId);
+        const updatedTask: Task = {
+          ...task,
+          status: nextStatus,
+          progress: safeProgress,
+          actualFinish: null,
+          assignedResources: Array.from(assignedResources),
+        };
+        const taskIndex = tasksNext.findIndex(item => item.id === task.id);
+        if (taskIndex >= 0) tasksNext[taskIndex] = updatedTask;
+        tasksByIdNext.set(task.id, updatedTask);
+        autoProgressSkipIds.add(task.id);
+        return;
+      }
+
+      const assignedResources = new Set(task.assignedResources || []);
+      assignedResources.add(resolvedResourceId);
+      const lockedTask: Task = {
+        ...task,
+        status: "done",
+        progress: 100,
+        assignedResources: Array.from(assignedResources),
+      };
+      const taskIndex = tasksNext.findIndex(item => item.id === task.id);
+      if (taskIndex >= 0) tasksNext[taskIndex] = lockedTask;
+      tasksByIdNext.set(task.id, lockedTask);
+    });
+
     const taskDateKeys = new Map<string, Set<string>>();
     assignmentsNext.forEach(assignment => {
       if (!touchedTaskIds.has(assignment.taskId)) return;
@@ -1950,7 +2109,7 @@ function HomeClient() {
       taskDateKeys.set(assignment.taskId, set);
     });
 
-    const tasksFinal = tasksNext.map(task => {
+    const tasksWithSchedule = tasksNext.map(task => {
       const dateSet = taskDateKeys.get(task.id);
       if (!dateSet || dateSet.size === 0) return task;
       const dateKeyList = Array.from(dateSet).sort();
@@ -1966,6 +2125,9 @@ function HomeClient() {
         manualWorkingDates,
       };
     });
+    const tasksFinal = tasksWithSchedule.map(task =>
+      autoProgressSkipIds.has(task.id) ? task : applyAutoProgressFromActual(task, assignmentsNext)
+    );
 
     setResources(resourcesFinal);
     setResourceRates(resourceRatesNext);
@@ -1984,12 +2146,30 @@ function HomeClient() {
       setTimeDoctorImportStep("staff");
       return;
     }
+    if (timeDoctorPreview.completedConflicts.length > 0) {
+      setTimeDoctorImportStep("resolve");
+      return;
+    }
     finalizeTimeDoctorImport(timeDoctorPreview);
   };
 
   const confirmTimeDoctorStaff = () => {
     if (!timeDoctorPreview) return;
+    if (timeDoctorPreview.completedConflicts.length > 0) {
+      setTimeDoctorImportStep("resolve");
+      return;
+    }
     finalizeTimeDoctorImport(timeDoctorPreview);
+  };
+
+  const confirmTimeDoctorResolve = () => {
+    if (!timeDoctorPreview) return;
+    finalizeTimeDoctorImport(timeDoctorPreview);
+  };
+
+  const backTimeDoctorResolve = () => {
+    if (!timeDoctorPreview) return;
+    setTimeDoctorImportStep(timeDoctorPreview.newResources.length > 0 ? "staff" : "tasks");
   };
 
   const cancelTimeDoctorImport = () => {
@@ -2349,6 +2529,7 @@ function HomeClient() {
     const skipped: TimeDoctorImportSkip[] = [];
     const added: TimeDoctorImportItem[] = [];
     const newResources: TimeDoctorImportNewResource[] = [];
+    const completedConflicts: TimeDoctorCompletedConflict[] = [];
     const newResourceByKey = new Map<string, TimeDoctorImportNewResource>();
     const rows = parseCsvText(csvText);
     const tasksNext = tasksData.map(cloneTask);
@@ -2367,6 +2548,7 @@ function HomeClient() {
         nextAssignments: assignmentsNext,
         nextGroups: groupsNext,
         newResources,
+        completedConflicts,
       };
     }
 
@@ -2383,13 +2565,28 @@ function HomeClient() {
       assignmentsNext.map(assignment => [`${assignment.taskId}|${assignment.resourceId}`, assignment])
     );
     const taskIdByNameResource = new Map<string, string>();
+    const registerTaskMatch = (task: Task, resourceId: string) => {
+      const key = `${normalizeLookupKey(task.name)}|${resourceId}`;
+      const existingId = taskIdByNameResource.get(key);
+      if (!existingId) {
+        taskIdByNameResource.set(key, task.id);
+        return;
+      }
+      const existingTask = tasksById.get(existingId);
+      if (existingTask?.status === "done" && task.status !== "done") {
+        taskIdByNameResource.set(key, task.id);
+      }
+    };
     assignmentsNext.forEach(assignment => {
       const task = tasksById.get(assignment.taskId);
       if (!task || task.isParent) return;
-      const key = `${normalizeLookupKey(task.name)}|${assignment.resourceId}`;
-      if (!taskIdByNameResource.has(key)) {
-        taskIdByNameResource.set(key, task.id);
-      }
+      registerTaskMatch(task, assignment.resourceId);
+    });
+    tasksNext.forEach(task => {
+      if (task.isParent) return;
+      (task.assignedResources || []).forEach(resourceId => {
+        registerTaskMatch(task, resourceId);
+      });
     });
 
     const grouped = new Map<
@@ -2662,6 +2859,29 @@ function HomeClient() {
         : ensureImportGroup().name;
 
       if (existingTask && existingAssignment) {
+        if (existingTask.status === "done") {
+          const addedDaily: Record<string, number> = {};
+          addedDates.forEach(dateKey => {
+            const hours = entry.dates.get(dateKey) || 0;
+            if (hours > 0) {
+              addedDaily[dateKey] = hours;
+            }
+          });
+          completedConflicts.push({
+            key: `${existingTask.id}|${entry.resourceId}`,
+            taskId: existingTask.id,
+            taskName: entry.taskName,
+            resourceId: entry.resourceId,
+            resourceName: entry.resourceName,
+            groupName,
+            dateKeys: addedDates,
+            totalHours: roundHoursValue(addedHoursTotal),
+            addedDaily,
+            mergedDaily: nextDaily,
+            resolution: "reopen",
+          });
+          return;
+        }
         const assignedResources = new Set(existingTask.assignedResources || []);
         assignedResources.add(entry.resourceId);
         const updatedTask: Task = {
@@ -2771,6 +2991,7 @@ function HomeClient() {
       nextAssignments: assignmentsNext,
       nextGroups: groupsNext,
       newResources: newResourcesWithMatches,
+      completedConflicts,
     };
   }, [assignments, buildTaskScheduleFromDates, formatTimeDoctorGroupLabel, groups, resources, tasksData]);
 
@@ -3367,6 +3588,20 @@ function HomeClient() {
 
   const getTaskAssignments = (taskId: string) =>
     assignments.filter(assignment => assignment.taskId === taskId);
+
+  const getAssignmentActualHours = (assignment: TaskAssignment) => {
+    if (assignment.actualDaily && Object.keys(assignment.actualDaily).length > 0) {
+      return Object.values(assignment.actualDaily).reduce((sum, value) => sum + value, 0);
+    }
+    return assignment.actualHours || 0;
+  };
+
+  const getTaskActualHours = (taskId: string, list: TaskAssignment[] = assignments) => {
+    const total = list
+      .filter(assignment => assignment.taskId === taskId)
+      .reduce((sum, assignment) => sum + getAssignmentActualHours(assignment), 0);
+    return roundHoursValue(total, 4);
+  };
 
   const getTaskWorkHours = (task: Task) => {
     if (task.status === "done" && typeof task.work === "number" && task.work > 0) {
@@ -4648,13 +4883,20 @@ function HomeClient() {
 
   const updateAssignmentActualHours = (taskId: string, resourceId: string, value: number) => {
     const actualHours = Math.max(0, Math.round(value * 10) / 10);
-    setAssignments(prev =>
-      prev.map(assignment =>
+    setAssignments(prev => {
+      const nextAssignments = prev.map(assignment =>
         assignment.taskId === taskId && assignment.resourceId === resourceId
           ? { ...assignment, actualHours, actualDaily: undefined }
           : assignment
-      )
-    );
+      );
+      setTasksData(prevTasks =>
+        prevTasks.map(task => {
+          if (task.id !== taskId) return task;
+          return applyAutoProgressFromActual(task, nextAssignments);
+        })
+      );
+      return nextAssignments;
+    });
   };
 
   const addRole = () => {
@@ -5893,6 +6135,28 @@ function HomeClient() {
   const normalizeProgressValue = (progress: number) =>
     Math.max(0, Math.min(100, Math.round(progress)));
 
+  const applyAutoProgressFromActual = (task: Task, list: TaskAssignment[]) => {
+    if (task.isParent) return task;
+    if (task.status === "done") return task;
+    const planHours = getTaskWorkHours(task);
+    if (planHours <= 0) return task;
+    const actualHours = getTaskActualHours(task.id, list);
+    const progress = normalizeProgressValue((actualHours / planHours) * 100);
+    let newStatus: Task["status"] = task.status;
+    if (progress === 0) newStatus = "todo";
+    else if (progress === 100) newStatus = "done";
+    else newStatus = "in-progress";
+    const norm = getWorkNormForTaskType(task.taskTypeId);
+    const lockedWork = newStatus === "done" ? calculateWorkHoursFromNorm(task, norm ?? null) : (task.work ?? 0);
+
+    return {
+      ...task,
+      progress,
+      status: newStatus,
+      work: newStatus === "done" && lockedWork > 0 ? lockedWork : task.work,
+    };
+  };
+
   const roundProgressUpToStep = (progress: number, step: number) => {
     if (!Number.isFinite(progress)) return 0;
     const rounded = Math.ceil(progress / step) * step;
@@ -5931,6 +6195,39 @@ function HomeClient() {
           progress: validProgress,
           status: newStatus,
           work: newStatus === "done" && lockedWork > 0 ? lockedWork : task.work,
+        };
+      })
+    );
+  };
+
+  const toggleTaskStatus = (task: Task) => {
+    if (task.isParent) return;
+    const actualHours = getTaskActualHours(task.id);
+    setTasksData(prevTasks =>
+      prevTasks.map(item => {
+        if (item.id !== task.id) return item;
+        if (item.status === "done") {
+          const plannedHours = getTaskWorkHours(item);
+          const computedProgress =
+            plannedHours > 0 ? normalizeProgressValue((actualHours / plannedHours) * 100) : 0;
+          const safeProgress = computedProgress >= 100 ? 99 : computedProgress;
+          const nextStatus: Task["status"] = actualHours > 0 ? "in-progress" : "todo";
+          return {
+            ...item,
+            status: nextStatus,
+            progress: safeProgress,
+            actualFinish: null,
+          };
+        }
+
+        const norm = getWorkNormForTaskType(item.taskTypeId);
+        const lockedWork = calculateWorkHoursFromNorm(item, norm ?? null);
+        return {
+          ...item,
+          status: "done",
+          progress: 100,
+          work: lockedWork > 0 ? lockedWork : item.work,
+          actualFinish: new Date(),
         };
       })
     );
@@ -6314,20 +6611,6 @@ function HomeClient() {
     
     return deps;
   }, [tasks]);
-
-  // Функция для получения текста статуса
-  const getStatusText = (status: Task["status"]) => {
-    switch (status) {
-      case "done":
-        return "✓";
-      case "in-progress":
-        return "●";
-      case "todo":
-        return "○";
-      default:
-        return "○";
-    }
-  };
 
   // Закрытие календаря при клике вне его
   useEffect(() => {
@@ -8293,6 +8576,8 @@ function HomeClient() {
     // Определяем тип задачи для визуальных стилей
     const isEpic = task.isParent && task.level === 0;
     const isSubtask = task.level > 0;
+    const isDone = task.status === "done";
+    const isInProgress = task.status === "in-progress";
     
     // Высота бара в зависимости от типа задачи
     const taskBarHeight = isEpic ? 30 : isSubtask ? 22 : BAR_HEIGHT;
@@ -8379,7 +8664,7 @@ function HomeClient() {
                 ? 'border-b-2 border-b-brand-yellow'
                 : 'ring-2 ring-brand-yellow/60 ring-inset'
               : ''
-          }`}
+          } ${isDone ? 'bg-neutral-700/50' : ''}`}
           style={{ height: `${ROW_HEIGHT}px` }}
           onDragOver={(e) => handleDragOver(e, task)}
           onDrop={(e) => handleDrop(e, task)}
@@ -8396,7 +8681,7 @@ function HomeClient() {
           {/* Task Name Part - Sticky Left */}
           <div
             className={`relative flex flex-col h-full gap-1.5 px-1.5 py-1.5 border-r border-brand-gray border-b border-brand-gray/70 sticky left-0 group overflow-visible ${
-              isEpic ? 'bg-surface-soft' : 'bg-white'
+              isDone ? 'bg-neutral-700/50' : isEpic ? 'bg-surface-soft' : 'bg-white'
             }`}
             style={{ 
               width: `${TASK_NAME_WIDTH}px`, 
@@ -8447,9 +8732,33 @@ function HomeClient() {
                 <span className="text-brand-black/30 text-xs flex-shrink-0">└</span>
               )}
               
-              <span className={`text-brand-yellow flex-shrink-0 ${isEpic ? 'text-lg' : 'text-base'}`}>
-                {getStatusText(task.status)}
-              </span>
+              <button
+                type="button"
+                onMouseDown={stopMouseDown}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggleTaskStatus(task);
+                }}
+                disabled={task.isParent}
+                title={
+                  task.isParent
+                    ? "Статус родителя рассчитывается по подзадачам"
+                    : isDone
+                    ? "Переоткрыть задачу"
+                    : "Отметить выполненной"
+                }
+                className={`flex-shrink-0 rounded-full border border-brand-yellow flex items-center justify-center ${
+                  isEpic ? "w-5 h-5 text-[11px]" : "w-4 h-4 text-[10px]"
+                } ${
+                  isDone
+                    ? "bg-brand-yellow text-brand-black"
+                    : isInProgress
+                    ? "bg-brand-yellow/40 text-brand-black"
+                    : "bg-transparent text-brand-yellow"
+                } ${task.isParent ? "opacity-50 cursor-default" : "hover:shadow-sm"}`}
+              >
+                {isDone ? "✓" : isInProgress ? "●" : ""}
+              </button>
 
               {hasViolations && (
                 <button
@@ -8521,7 +8830,7 @@ function HomeClient() {
                   onClick={() => setEditingNameId(task.id)}
                   className={`flex-1 min-w-0 text-brand-black truncate text-left hover:text-brand-yellow transition-colors ${
                     isEpic ? 'text-base font-bold' : isSubtask ? 'text-xs font-medium text-brand-black/80' : 'text-sm font-medium'
-                  }`}
+                  } ${isDone ? 'line-through text-brand-black/40' : ''}`}
                 >
                   {task.name}
                 </button>
@@ -9743,6 +10052,18 @@ function HomeClient() {
     if (!timeDoctorPreview) return new Map<string, TimeDoctorImportNewResource>();
     return new Map(timeDoctorPreview.newResources.map(resource => [resource.id, resource]));
   }, [timeDoctorPreview]);
+  const timeDoctorSteps = useMemo<TimeDoctorImportStep[]>(() => {
+    if (!timeDoctorPreview) return ["tasks"];
+    const steps: TimeDoctorImportStep[] = ["tasks"];
+    if (timeDoctorPreview.newResources.length > 0) steps.push("staff");
+    if (timeDoctorPreview.completedConflicts.length > 0) steps.push("resolve");
+    return steps;
+  }, [timeDoctorPreview]);
+  const timeDoctorStepLabel = useMemo(() => {
+    const index = timeDoctorSteps.indexOf(timeDoctorImportStep);
+    if (index < 0) return "1/1";
+    return `${index + 1}/${timeDoctorSteps.length}`;
+  }, [timeDoctorImportStep, timeDoctorSteps]);
   const budgetImportRoles = useMemo(() => {
     if (!budgetImportPreview) return roles;
     const merged = new Map<string, Role>();
@@ -10371,19 +10692,26 @@ function HomeClient() {
                 <p className="text-xs text-brand-black/60">Файл: {timeDoctorPreview.fileName}</p>
               </div>
               <div className="text-[10px] text-brand-black/60 text-right space-y-1">
-                <div>Шаг {timeDoctorImportStep === "tasks" ? "1/2" : "2/2"}</div>
+                <div>Шаг {timeDoctorStepLabel}</div>
                 {timeDoctorImportStep === "tasks" ? (
                   <div>
                     Добавлено: {timeDoctorPreview.added.length}, пропущено: {timeDoctorPreview.skipped.length}
                   </div>
-                ) : (
+                ) : timeDoctorImportStep === "staff" ? (
                   <div>Новых сотрудников: {timeDoctorPreview.newResources.length}</div>
+                ) : (
+                  <div>Завершённые задачи: {timeDoctorPreview.completedConflicts.length}</div>
                 )}
               </div>
             </div>
 
             {timeDoctorImportStep === "tasks" && (
               <>
+                {timeDoctorPreview.completedConflicts.length > 0 && (
+                  <div className="border border-yellow-200 bg-yellow-50 text-yellow-700 text-[11px] rounded-md px-3 py-2">
+                    Есть завершённые задачи с новыми часами. После проверки списка откроется шаг выбора действия.
+                  </div>
+                )}
                 {timeDoctorPreview.newResources.length > 0 && (
                   <div className="border border-brand-gray rounded-md overflow-hidden">
                     <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
@@ -10669,6 +10997,85 @@ function HomeClient() {
                     className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
                   >
                     Подтвердить сотрудников
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {timeDoctorImportStep === "resolve" && (
+              <div className="space-y-3 text-[11px]">
+                <div className="border border-brand-gray rounded-md overflow-hidden">
+                  <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                    Завершённые задачи ({timeDoctorPreview.completedConflicts.length})
+                  </div>
+                  <div className="px-3 py-2 space-y-2 max-h-[420px] overflow-auto">
+                    {timeDoctorPreview.completedConflicts.length === 0 && (
+                      <div className="text-brand-black/40">Нет задач для сверки</div>
+                    )}
+                    {timeDoctorPreview.completedConflicts.map(conflict => {
+                      const mappedResource = timeDoctorNewResourceById.get(conflict.resourceId);
+                      const matchedResource = mappedResource?.matchedResourceId
+                        ? resourceById.get(mappedResource.matchedResourceId) || null
+                        : null;
+                      const resourceLabel = matchedResource
+                        ? getResourceDisplayName(matchedResource)
+                        : mappedResource
+                        ? `${mappedResource.firstName} ${mappedResource.lastName}`.trim() || mappedResource.nickname
+                        : conflict.resourceName;
+                      const sortedDates = [...conflict.dateKeys].sort();
+                      const dateLabel =
+                        sortedDates.length === 0
+                          ? "—"
+                          : sortedDates.length > 1
+                          ? `${formatDateKeyForDisplay(sortedDates[0])} – ${formatDateKeyForDisplay(
+                              sortedDates[sortedDates.length - 1]
+                            )}`
+                          : formatDateKeyForDisplay(sortedDates[0]);
+                      return (
+                        <div key={conflict.key} className="border border-brand-gray/60 rounded p-2">
+                          <div className="text-brand-black font-semibold">
+                            {conflict.taskName} — {resourceLabel}
+                          </div>
+                          <div className="text-brand-black/70">
+                            Группа: {conflict.groupName}
+                          </div>
+                          <div className="text-brand-black/60">
+                            {conflict.dateKeys.length} дн • {formatHoursValue(conflict.totalHours)} ч • {dateLabel}
+                          </div>
+                          <div className="mt-2">
+                            <select
+                              value={conflict.resolution}
+                              onChange={(event) =>
+                                updateTimeDoctorConflictResolution(
+                                  conflict.key,
+                                  event.target.value as TimeDoctorCompletedResolution
+                                )
+                              }
+                              className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
+                            >
+                              <option value="reopen">Переоткрыть задачу и применить часы</option>
+                              <option value="create-followup">Создать задачу «Доработка»</option>
+                              <option value="keep-done">Оставить завершённой, учесть переработку</option>
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-3 pt-2 border-t border-brand-gray/60">
+                  <button
+                    onClick={backTimeDoctorResolve}
+                    className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                  >
+                    Назад
+                  </button>
+                  <button
+                    onClick={confirmTimeDoctorResolve}
+                    className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+                  >
+                    Подтвердить
                   </button>
                 </div>
               </div>
