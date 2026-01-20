@@ -198,6 +198,7 @@ const DAY_WIDTH = 100;
 const TOTAL_DAYS = 20;
 const BAR_HEIGHT = 24;
 const HOURS_PER_DAY = 8;
+const GROUP_TINT_ALPHA = 0.125;
 const CALENDAR_WEEK_DAYS = ["Ср", "Чт", "Пт", "Сб", "Вс", "Пн", "Вт"];
 const CALENDAR_WEEK_START = 3;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
@@ -206,6 +207,25 @@ const BUDGET_IMPORT_GROUP_NAME = "Загруженные данные";
 const SERVICE_ROLE_KEYS = ["сервисы", "services"];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const mixHexWithWhite = (hex: string, alpha: number) => {
+  const normalized = hex.trim().replace("#", "");
+  const safeAlpha = Math.max(0, Math.min(1, alpha));
+  const hexValue =
+    normalized.length === 3
+      ? normalized
+          .split("")
+          .map(ch => ch + ch)
+          .join("")
+      : normalized;
+  if (!/^[0-9a-fA-F]{6}$/.test(hexValue)) return hex;
+  const r = parseInt(hexValue.slice(0, 2), 16);
+  const g = parseInt(hexValue.slice(2, 4), 16);
+  const b = parseInt(hexValue.slice(4, 6), 16);
+  const mixedR = Math.round(255 * (1 - safeAlpha) + r * safeAlpha);
+  const mixedG = Math.round(255 * (1 - safeAlpha) + g * safeAlpha);
+  const mixedB = Math.round(255 * (1 - safeAlpha) + b * safeAlpha);
+  return `rgb(${mixedR}, ${mixedG}, ${mixedB})`;
+};
 const normalizeSingleAssignments = (nextAssignments: TaskAssignment[]) => {
   const lastIndexByTask = new Map<string, number>();
   nextAssignments.forEach((assignment, index) => {
@@ -8928,7 +8948,7 @@ function HomeClient() {
                     {budgetImportPreview.people.length === 0 && (
                       <div className="text-brand-black/40">Нет сотрудников для импорта</div>
                     )}
-                    {budgetImportPreview.people.map(person => {
+                    {budgetImportPreview.people.map((person, index) => {
                       const matchedResource = person.matchedResourceId
                         ? resourceById.get(person.matchedResourceId) || null
                         : null;
@@ -8942,10 +8962,14 @@ function HomeClient() {
                         matchedResource && Math.abs((matchedResource.hourlyRate ?? 0) - person.hourlyRate) > 0.01;
                       const roleMismatch =
                         matchedResource && (matchedResource.roleId || null) !== (person.roleId || null);
+                      const updateParts: string[] = [];
+                      if (roleMismatch) updateParts.push(`роль ${selectedRoleName}`);
+                      if (rateMismatch) updateParts.push(`ставка ${formatRate(person.hourlyRate || 0)}/ч`);
+                      const updateMessage = updateParts.length > 0 ? `Будет обновлено: ${updateParts.join(", ")}` : "";
                       return (
                         <div key={person.id} className="border border-brand-gray/60 rounded p-2">
                           <div className="text-[10px] text-brand-black/60 mb-2">
-                            CSV: {person.sourceName} · {person.roleName || "Без роли"} · {formatMoney(person.hourlyRate || 0)}/ч
+                            CSV: {person.sourceName} · {person.roleName || "Без роли"} · {formatRate(person.hourlyRate || 0)}/ч
                           </div>
                           <div className="grid grid-cols-6 gap-2 items-start">
                             <div className="col-span-2">
@@ -9002,12 +9026,12 @@ function HomeClient() {
                               {matchedResource && (
                                 <div className="text-brand-black/60">
                                   Текущая карточка: {matchedResource.firstName} {matchedResource.lastName} · {matchedRoleName} ·{" "}
-                                  {formatMoney(matchedResource.hourlyRate || 0)}/ч
+                                  {formatRate(matchedResource.hourlyRate || 0)}/ч
                                 </div>
                               )}
-                              {(roleMismatch || rateMismatch) && (
+                              {updateParts.length > 0 && (
                                 <div className="text-amber-600">
-                                  Будет обновлено: роль {selectedRoleName}, ставка {formatMoney(person.hourlyRate || 0)}/ч
+                                  {updateMessage}
                                 </div>
                               )}
                               {person.conflicts.length > 0 && (
@@ -11725,18 +11749,19 @@ function HomeClient() {
                     ? `${formatShortDate(groupRange.start)}–${formatShortDate(groupRange.end)}`
                     : "—";
                 const groupResources = groupResourcesMap.get(group.id) || [];
+                const groupTintColor = mixHexWithWhite(group.color, GROUP_TINT_ALPHA);
                 
                 return (
                   <React.Fragment key={group.id}>
                     {/* Group Header */}
                     <div 
-                      className={`flex border-b-2 border-brand-gray sticky left-0 z-10 ${
+                      className={`flex border-b-2 border-brand-gray ${
                         dropTarget?.position === 'group' && dropTarget?.groupId === group.id 
                           ? 'ring-2 ring-brand-yellow/60 ring-inset' 
                           : ''
                       }`}
                       style={{ 
-                        backgroundColor: `${group.color}20`,
+                        backgroundColor: groupTintColor,
                         height: '40px'
                       }}
                       onDragOver={(e) => handleGroupDragOver(e, group.id)}
@@ -11744,8 +11769,12 @@ function HomeClient() {
                       onDragLeave={() => setDropTarget(null)}
                     >
                       <div 
-                        className="flex items-center gap-3 px-4"
-                        style={{ width: `${TASK_NAME_WIDTH}px`, minWidth: `${TASK_NAME_WIDTH}px` }}
+                        className="flex items-center gap-3 px-4 border-r border-brand-gray sticky left-0 z-20"
+                        style={{ 
+                          width: `${TASK_NAME_WIDTH}px`, 
+                          minWidth: `${TASK_NAME_WIDTH}px`,
+                          backgroundColor: groupTintColor,
+                        }}
                       >
                         <button 
                           onClick={() => toggleGroupCollapse(group.id)}
@@ -11831,7 +11860,7 @@ function HomeClient() {
                               minWidth: `${DAY_WIDTH}px`,
                               backgroundColor:
                                 !day.isDeadline && !day.isWeekend && !day.isToday
-                                  ? `${group.color}20`
+                                  ? groupTintColor
                                   : undefined,
                             }}
                           />
