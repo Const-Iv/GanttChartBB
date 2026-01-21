@@ -1,0 +1,25 @@
+services:
+  gantt-bb-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gantt-bb-backend
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: "4000"
+      DB_PATH: "/data/gantt-bb.sqlite"
+      # Tighten this on server, e.g. "https://your-frontend-domain"
+      FRONTEND_ORIGIN: "*"
+    volumes:
+      - gantt-bb-backend-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  gantt-bb-backend-data:
+
