@@ -23,6 +23,13 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/state", stateRouter);
 app.use("/api/saves", snapshotsRouter);
 
+// Support deployment under /gant (nginx: location /gant/api -> backend)
+app.get("/gant/api/health", (_req, res) => {
+  res.json({ ok: true });
+});
+app.use("/gant/api/state", stateRouter);
+app.use("/gant/api/saves", snapshotsRouter);
+
 app.listen(PORT, () => {
   // eslint-disable-next-line no-console
   console.log(`Backend listening on http://localhost:${PORT}`);

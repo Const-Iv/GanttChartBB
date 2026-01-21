@@ -65,7 +65,12 @@ docker compose up -d --build
 
 ### 1) Локально: собрать static export
 
-Важно: `NEXT_PUBLIC_API_URL` **вшивается в фронт на этапе build**, поэтому выставляй его **до** сборки.
+Важно:
+
+- В **dev** фронт всегда ходит на `http://localhost:4000`.
+- В **prod**:
+  - если раздаёшь через master nginx по пути `/gant` (как сейчас), то проще всего “вшить” `NEXT_PUBLIC_API_URL=/gant` на этапе build → фронт будет ходить на `/gant/api/*`.
+  - если не задавать `NEXT_PUBLIC_API_URL`, будет использоваться same-origin `/api/*` (под схему где nginx проксирует `/api`).
 
 ```bash
 npm ci

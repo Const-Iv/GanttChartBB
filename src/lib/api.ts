@@ -9,7 +9,14 @@ import type {
   Task,
 } from "@/lib/types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const normalizeBaseUrl = (value: string) => value.replace(/\/+$/, "");
+
+// DEV: всегда стучимся в локальный backend :4000
+// PROD/build: если задан NEXT_PUBLIC_API_URL — он вшивается, иначе используем same-origin (/api/*)
+const API_URL =
+  process.env.NODE_ENV === "development"
+    ? "http://localhost:4000"
+    : normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL || "");
 
 type TaskDto = Omit<Task, "startDate" | "constraintDate" | "actualStart" | "actualFinish" | "earlyStart" | "earlyFinish" | "lateStart" | "lateFinish"> & {
   startDate: string | null;
