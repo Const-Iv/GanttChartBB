@@ -1,12 +1,18 @@
 import type {
+  Group,
   ProjectSnapshot,
   ReportingPeriod,
   ResourceCalendar,
   ResourceLoadEntry,
   ResourcePayment,
   ResourceRateEntry,
+  Resource,
+  Role,
   ServiceExpense,
   Task,
+  TaskAssignment,
+  TaskType,
+  WorkNorm,
 } from "@/lib/types";
 
 const normalizeBaseUrl = (value: string) => value.replace(/\/+$/, "");
@@ -87,54 +93,123 @@ const toIso = (value?: Date | null) => (value ? value.toISOString() : null);
 const fromIso = (value?: string | null) => (value ? new Date(value) : null);
 const fromIsoRequired = (value?: string | null) => (value ? new Date(value) : new Date());
 
+type RolePatch = Role & { sortOrder: number };
+
+export type AssignmentKey = { taskId: string; resourceId: string };
+
+export type EntityPatch<T, D = string> = {
+  upsert?: T[];
+  delete?: D[];
+};
+
+export type ProjectChangesInput = {
+  project: {
+    name: string;
+    startDate: Date | null;
+  };
+  changes: {
+    tasks?: EntityPatch<Task>;
+    groups?: EntityPatch<Group>;
+    roles?: EntityPatch<RolePatch>;
+    taskTypes?: EntityPatch<TaskType>;
+    workNorms?: EntityPatch<WorkNorm>;
+    resources?: EntityPatch<Resource>;
+    resourceRates?: EntityPatch<ResourceRateEntry>;
+    resourceLoads?: EntityPatch<ResourceLoadEntry>;
+    resourcePayments?: EntityPatch<ResourcePayment>;
+    serviceExpenses?: EntityPatch<ServiceExpense>;
+    assignments?: EntityPatch<TaskAssignment, AssignmentKey>;
+    resourceCalendars?: EntityPatch<ResourceCalendar>;
+    reportingPeriods?: EntityPatch<ReportingPeriod>;
+  };
+};
+
+type ProjectChangesDto = {
+  project: {
+    name: string;
+    startDate: string | null;
+  };
+  changes: {
+    tasks?: EntityPatch<TaskDto>;
+    groups?: EntityPatch<Group>;
+    roles?: EntityPatch<RolePatch>;
+    taskTypes?: EntityPatch<TaskType>;
+    workNorms?: EntityPatch<WorkNorm>;
+    resources?: EntityPatch<Resource>;
+    resourceRates?: EntityPatch<ResourceRateEntryDto>;
+    resourceLoads?: EntityPatch<ResourceLoadEntryDto>;
+    resourcePayments?: EntityPatch<ResourcePaymentDto>;
+    serviceExpenses?: EntityPatch<ServiceExpenseDto>;
+    assignments?: EntityPatch<TaskAssignment, AssignmentKey>;
+    resourceCalendars?: EntityPatch<ResourceCalendarDto>;
+    reportingPeriods?: EntityPatch<ReportingPeriodDto>;
+  };
+};
+
+const serializeTask = (task: Task): TaskDto => ({
+  ...task,
+  startDate: toIso(task.startDate),
+  constraintDate: toIso(task.constraintDate ?? null),
+  actualStart: toIso(task.actualStart ?? null),
+  actualFinish: toIso(task.actualFinish ?? null),
+  earlyStart: toIso(task.earlyStart ?? null),
+  earlyFinish: toIso(task.earlyFinish ?? null),
+  lateStart: toIso(task.lateStart ?? null),
+  lateFinish: toIso(task.lateFinish ?? null),
+});
+
+const serializeResourceRate = (entry: ResourceRateEntry): ResourceRateEntryDto => ({
+  ...entry,
+  effectiveDate: toIso(entry.effectiveDate),
+});
+
+const serializeResourceLoad = (entry: ResourceLoadEntry): ResourceLoadEntryDto => ({
+  ...entry,
+  effectiveDate: toIso(entry.effectiveDate),
+});
+
+const serializeResourcePayment = (payment: ResourcePayment): ResourcePaymentDto => ({
+  ...payment,
+  date: toIso(payment.date),
+});
+
+const serializeServiceExpense = (expense: ServiceExpense): ServiceExpenseDto => ({
+  ...expense,
+  date: toIso(expense.date),
+});
+
+const serializeCalendarException = (exception: ResourceCalendar["exceptions"][number]): CalendarExceptionDto => ({
+  ...exception,
+  startDate: toIso(exception.startDate),
+  endDate: toIso(exception.endDate),
+});
+
+const serializeResourceCalendar = (calendar: ResourceCalendar): ResourceCalendarDto => ({
+  ...calendar,
+  exceptions: calendar.exceptions.map(serializeCalendarException),
+});
+
+const serializeReportingPeriod = (period: ReportingPeriod): ReportingPeriodDto => ({
+  ...period,
+  startDate: toIso(period.startDate),
+  endDate: toIso(period.endDate),
+});
+
 export const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto => ({
-  tasksData: snapshot.tasksData.map(task => ({
-    ...task,
-    startDate: toIso(task.startDate),
-    constraintDate: toIso(task.constraintDate ?? null),
-    actualStart: toIso(task.actualStart ?? null),
-    actualFinish: toIso(task.actualFinish ?? null),
-    earlyStart: toIso(task.earlyStart ?? null),
-    earlyFinish: toIso(task.earlyFinish ?? null),
-    lateStart: toIso(task.lateStart ?? null),
-    lateFinish: toIso(task.lateFinish ?? null),
-  })),
+  tasksData: snapshot.tasksData.map(serializeTask),
   groups: snapshot.groups,
   roles: snapshot.roles,
   taskTypes: snapshot.taskTypes,
   workNorms: snapshot.workNorms,
   epicTemplates: snapshot.epicTemplates ?? [],
   resources: snapshot.resources,
-  resourceRates: snapshot.resourceRates.map(entry => ({
-    ...entry,
-    effectiveDate: toIso(entry.effectiveDate),
-  })),
-  resourceLoads: (snapshot.resourceLoads || []).map(entry => ({
-    ...entry,
-    effectiveDate: toIso(entry.effectiveDate),
-  })),
-  resourcePayments: snapshot.resourcePayments.map(payment => ({
-    ...payment,
-    date: toIso(payment.date),
-  })),
-  serviceExpenses: (snapshot.serviceExpenses || []).map(expense => ({
-    ...expense,
-    date: toIso(expense.date),
-  })),
+  resourceRates: snapshot.resourceRates.map(serializeResourceRate),
+  resourceLoads: (snapshot.resourceLoads || []).map(serializeResourceLoad),
+  resourcePayments: snapshot.resourcePayments.map(serializeResourcePayment),
+  serviceExpenses: (snapshot.serviceExpenses || []).map(serializeServiceExpense),
   assignments: snapshot.assignments,
-  resourceCalendars: snapshot.resourceCalendars.map(calendar => ({
-    ...calendar,
-    exceptions: calendar.exceptions.map(exception => ({
-      ...exception,
-      startDate: toIso(exception.startDate),
-      endDate: toIso(exception.endDate),
-    })),
-  })),
-  reportingPeriods: snapshot.reportingPeriods.map(period => ({
-    ...period,
-    startDate: toIso(period.startDate),
-    endDate: toIso(period.endDate),
-  })),
+  resourceCalendars: snapshot.resourceCalendars.map(serializeResourceCalendar),
+  reportingPeriods: snapshot.reportingPeriods.map(serializeReportingPeriod),
   projectStartDate: toIso(snapshot.projectStartDate),
   projectName: snapshot.projectName,
 });
@@ -191,6 +266,42 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
   projectName: snapshot.projectName,
 });
 
+const serializeEntityPatch = <T, D, U>(
+  patch: EntityPatch<T, D> | undefined,
+  serializeItem: (item: T) => U
+): EntityPatch<U, D> | undefined => {
+  if (!patch) return undefined;
+  const upsert = patch.upsert && patch.upsert.length > 0 ? patch.upsert.map(serializeItem) : undefined;
+  const remove = patch.delete && patch.delete.length > 0 ? patch.delete : undefined;
+  if (!upsert && !remove) return undefined;
+  return {
+    ...(upsert ? { upsert } : {}),
+    ...(remove ? { delete: remove } : {}),
+  };
+};
+
+const serializeProjectChanges = (input: ProjectChangesInput): ProjectChangesDto => ({
+  project: {
+    name: input.project.name,
+    startDate: toIso(input.project.startDate),
+  },
+  changes: {
+    tasks: serializeEntityPatch(input.changes.tasks, serializeTask),
+    groups: serializeEntityPatch(input.changes.groups, group => group),
+    roles: serializeEntityPatch(input.changes.roles, role => role),
+    taskTypes: serializeEntityPatch(input.changes.taskTypes, type => type),
+    workNorms: serializeEntityPatch(input.changes.workNorms, norm => norm),
+    resources: serializeEntityPatch(input.changes.resources, resource => resource),
+    resourceRates: serializeEntityPatch(input.changes.resourceRates, serializeResourceRate),
+    resourceLoads: serializeEntityPatch(input.changes.resourceLoads, serializeResourceLoad),
+    resourcePayments: serializeEntityPatch(input.changes.resourcePayments, serializeResourcePayment),
+    serviceExpenses: serializeEntityPatch(input.changes.serviceExpenses, serializeServiceExpense),
+    assignments: serializeEntityPatch(input.changes.assignments, assignment => assignment),
+    resourceCalendars: serializeEntityPatch(input.changes.resourceCalendars, serializeResourceCalendar),
+    reportingPeriods: serializeEntityPatch(input.changes.reportingPeriods, serializeReportingPeriod),
+  },
+});
+
 export type SavedStateSummary = {
   id: string;
   name: string;
@@ -214,6 +325,26 @@ export const loadProjectState = async (projectId?: string): Promise<ProjectSnaps
     // eslint-disable-next-line no-console
     console.warn("Не удалось загрузить состояние проекта.", error);
     return null;
+  }
+};
+
+export const saveProjectChanges = async (
+  changes: ProjectChangesInput,
+  projectId?: string
+): Promise<void> => {
+  try {
+    const url = buildProjectUrl("/api/state", projectId);
+    const payload = serializeProjectChanges(changes);
+    await fetch(url, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось сохранить изменения проекта.", error);
   }
 };
 

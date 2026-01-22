@@ -199,14 +199,6 @@ const initDb = () => {
       PRIMARY KEY (project_id, id)
     );
 
-    CREATE TABLE IF NOT EXISTS changes (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      project_id TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      summary TEXT NOT NULL,
-      payload TEXT NOT NULL
-    );
-
     CREATE TABLE IF NOT EXISTS saved_states (
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL,
@@ -291,18 +283,6 @@ const saveProjectState = (state, projectId) => {
   const assignments = Array.isArray(state.assignments) ? state.assignments : [];
   const calendars = Array.isArray(state.resourceCalendars) ? state.resourceCalendars : [];
   const reportingPeriods = Array.isArray(state.reportingPeriods) ? state.reportingPeriods : [];
-
-  const summary = {
-    tasks: tasks.length,
-    groups: groups.length,
-    roles: roles.length,
-    taskTypes: taskTypes.length,
-    resources: resources.length,
-    assignments: assignments.length,
-    serviceExpenses: serviceExpenses.length,
-    calendars: calendars.length,
-    reportingPeriods: reportingPeriods.length,
-  };
 
   const transaction = db.transaction(() => {
     db.prepare(`
@@ -619,10 +599,500 @@ const saveProjectState = (state, projectId) => {
       );
     });
 
+  });
+
+  transaction();
+};
+
+const applyProjectChanges = (payload, projectId) => {
+  if (!payload || typeof payload !== "object") {
+    throw new Error("Invalid changes payload.");
+  }
+  const { project, changes } = payload;
+  if (!project || typeof project !== "object") {
+    throw new Error("Missing project payload.");
+  }
+  if (!changes || typeof changes !== "object") {
+    throw new Error("Missing changes payload.");
+  }
+
+  const resolvedProjectId = resolveProjectId(projectId);
+  const projectName = String(project.name || "Untitled project");
+  const projectStartDate = normalizeDateString(project.startDate);
+
+  const transaction = db.transaction(() => {
     db.prepare(`
-      INSERT INTO changes (project_id, created_at, summary, payload)
-      VALUES (?, ?, ?, ?)
-    `).run(resolvedProjectId, now, toJson(summary), toJson(state, {}));
+      INSERT INTO projects (id, name, start_date)
+      VALUES (?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        start_date = excluded.start_date
+    `).run(resolvedProjectId, projectName, projectStartDate);
+
+    const groupsPatch = changes.groups || {};
+    const deleteGroup = db.prepare("DELETE FROM groups WHERE project_id = ? AND id = ?");
+    const upsertGroup = db.prepare(`
+      INSERT INTO groups (project_id, id, name, color, is_collapsed, order_index)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        name = excluded.name,
+        color = excluded.color,
+        is_collapsed = excluded.is_collapsed,
+        order_index = excluded.order_index
+    `);
+    (Array.isArray(groupsPatch.delete) ? groupsPatch.delete : []).forEach((id) => {
+      deleteGroup.run(resolvedProjectId, id);
+    });
+    (Array.isArray(groupsPatch.upsert) ? groupsPatch.upsert : []).forEach((group) => {
+      upsertGroup.run(
+        resolvedProjectId,
+        group.id,
+        group.name,
+        group.color,
+        group.isCollapsed ? 1 : 0,
+        group.order
+      );
+    });
+
+    const rolesPatch = changes.roles || {};
+    const deleteRole = db.prepare("DELETE FROM roles WHERE project_id = ? AND id = ?");
+    const upsertRole = db.prepare(`
+      INSERT INTO roles (project_id, id, name, color, sort_order)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        name = excluded.name,
+        color = excluded.color,
+        sort_order = excluded.sort_order
+    `);
+    (Array.isArray(rolesPatch.delete) ? rolesPatch.delete : []).forEach((id) => {
+      deleteRole.run(resolvedProjectId, id);
+    });
+    (Array.isArray(rolesPatch.upsert) ? rolesPatch.upsert : []).forEach((role) => {
+      upsertRole.run(
+        resolvedProjectId,
+        role.id,
+        role.name,
+        role.color,
+        role.sortOrder ?? 0
+      );
+    });
+
+    const taskTypesPatch = changes.taskTypes || {};
+    const deleteTaskType = db.prepare("DELETE FROM task_types WHERE project_id = ? AND id = ?");
+    const upsertTaskType = db.prepare(`
+      INSERT INTO task_types (project_id, id, name, preferred_role_ids, default_units)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        name = excluded.name,
+        preferred_role_ids = excluded.preferred_role_ids,
+        default_units = excluded.default_units
+    `);
+    (Array.isArray(taskTypesPatch.delete) ? taskTypesPatch.delete : []).forEach((id) => {
+      deleteTaskType.run(resolvedProjectId, id);
+    });
+    (Array.isArray(taskTypesPatch.upsert) ? taskTypesPatch.upsert : []).forEach((type) => {
+      upsertTaskType.run(
+        resolvedProjectId,
+        type.id,
+        type.name,
+        toJson(type.preferredRoleIds, []),
+        type.defaultUnits ?? null
+      );
+    });
+
+    const workNormsPatch = changes.workNorms || {};
+    const deleteWorkNorm = db.prepare("DELETE FROM work_norms WHERE project_id = ? AND id = ?");
+    const upsertWorkNorm = db.prepare(`
+      INSERT INTO work_norms (project_id, id, task_type_id, unit_label, minutes_per_unit)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        task_type_id = excluded.task_type_id,
+        unit_label = excluded.unit_label,
+        minutes_per_unit = excluded.minutes_per_unit
+    `);
+    (Array.isArray(workNormsPatch.delete) ? workNormsPatch.delete : []).forEach((id) => {
+      deleteWorkNorm.run(resolvedProjectId, id);
+    });
+    (Array.isArray(workNormsPatch.upsert) ? workNormsPatch.upsert : []).forEach((norm) => {
+      upsertWorkNorm.run(
+        resolvedProjectId,
+        norm.id,
+        norm.taskTypeId,
+        norm.unitLabel,
+        norm.minutesPerUnit
+      );
+    });
+
+    const resourcesPatch = changes.resources || {};
+    const deleteResource = db.prepare("DELETE FROM resources WHERE project_id = ? AND id = ?");
+    const upsertResource = db.prepare(`
+      INSERT INTO resources (
+        project_id,
+        id,
+        first_name,
+        last_name,
+        nickname,
+        role_id,
+        color,
+        max_units,
+        hourly_rate,
+        is_active
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        first_name = excluded.first_name,
+        last_name = excluded.last_name,
+        nickname = excluded.nickname,
+        role_id = excluded.role_id,
+        color = excluded.color,
+        max_units = excluded.max_units,
+        hourly_rate = excluded.hourly_rate,
+        is_active = excluded.is_active
+    `);
+    (Array.isArray(resourcesPatch.delete) ? resourcesPatch.delete : []).forEach((id) => {
+      deleteResource.run(resolvedProjectId, id);
+    });
+    (Array.isArray(resourcesPatch.upsert) ? resourcesPatch.upsert : []).forEach((resource) => {
+      upsertResource.run(
+        resolvedProjectId,
+        resource.id,
+        resource.firstName,
+        resource.lastName,
+        resource.nickname ?? null,
+        resource.roleId ?? null,
+        resource.color,
+        resource.maxUnits,
+        resource.hourlyRate ?? 0,
+        resource.isActive === false ? 0 : 1
+      );
+    });
+
+    const resourceRatesPatch = changes.resourceRates || {};
+    const deleteResourceRate = db.prepare("DELETE FROM resource_rates WHERE project_id = ? AND id = ?");
+    const upsertResourceRate = db.prepare(`
+      INSERT INTO resource_rates (
+        project_id,
+        id,
+        resource_id,
+        effective_date,
+        hourly_rate
+      )
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        resource_id = excluded.resource_id,
+        effective_date = excluded.effective_date,
+        hourly_rate = excluded.hourly_rate
+    `);
+    (Array.isArray(resourceRatesPatch.delete) ? resourceRatesPatch.delete : []).forEach((id) => {
+      deleteResourceRate.run(resolvedProjectId, id);
+    });
+    (Array.isArray(resourceRatesPatch.upsert) ? resourceRatesPatch.upsert : []).forEach((entry) => {
+      upsertResourceRate.run(
+        resolvedProjectId,
+        entry.id,
+        entry.resourceId,
+        normalizeDateString(entry.effectiveDate),
+        entry.hourlyRate ?? 0
+      );
+    });
+
+    const resourceLoadsPatch = changes.resourceLoads || {};
+    const deleteResourceLoad = db.prepare("DELETE FROM resource_loads WHERE project_id = ? AND id = ?");
+    const upsertResourceLoad = db.prepare(`
+      INSERT INTO resource_loads (
+        project_id,
+        id,
+        resource_id,
+        effective_date,
+        max_units
+      )
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        resource_id = excluded.resource_id,
+        effective_date = excluded.effective_date,
+        max_units = excluded.max_units
+    `);
+    (Array.isArray(resourceLoadsPatch.delete) ? resourceLoadsPatch.delete : []).forEach((id) => {
+      deleteResourceLoad.run(resolvedProjectId, id);
+    });
+    (Array.isArray(resourceLoadsPatch.upsert) ? resourceLoadsPatch.upsert : []).forEach((entry) => {
+      upsertResourceLoad.run(
+        resolvedProjectId,
+        entry.id,
+        entry.resourceId,
+        normalizeDateString(entry.effectiveDate),
+        entry.maxUnits ?? 0
+      );
+    });
+
+    const resourcePaymentsPatch = changes.resourcePayments || {};
+    const deleteResourcePayment = db.prepare("DELETE FROM resource_payments WHERE project_id = ? AND id = ?");
+    const upsertResourcePayment = db.prepare(`
+      INSERT INTO resource_payments (
+        project_id,
+        id,
+        resource_id,
+        payment_date,
+        amount,
+        note
+      )
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        resource_id = excluded.resource_id,
+        payment_date = excluded.payment_date,
+        amount = excluded.amount,
+        note = excluded.note
+    `);
+    (Array.isArray(resourcePaymentsPatch.delete) ? resourcePaymentsPatch.delete : []).forEach((id) => {
+      deleteResourcePayment.run(resolvedProjectId, id);
+    });
+    (Array.isArray(resourcePaymentsPatch.upsert) ? resourcePaymentsPatch.upsert : []).forEach((payment) => {
+      upsertResourcePayment.run(
+        resolvedProjectId,
+        payment.id,
+        payment.resourceId,
+        normalizeDateString(payment.date),
+        payment.amount ?? 0,
+        payment.note ?? null
+      );
+    });
+
+    const serviceExpensesPatch = changes.serviceExpenses || {};
+    const deleteServiceExpense = db.prepare("DELETE FROM service_expenses WHERE project_id = ? AND id = ?");
+    const upsertServiceExpense = db.prepare(`
+      INSERT INTO service_expenses (
+        project_id,
+        id,
+        name,
+        expense_date,
+        amount,
+        kind,
+        note
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        name = excluded.name,
+        expense_date = excluded.expense_date,
+        amount = excluded.amount,
+        kind = excluded.kind,
+        note = excluded.note
+    `);
+    (Array.isArray(serviceExpensesPatch.delete) ? serviceExpensesPatch.delete : []).forEach((id) => {
+      deleteServiceExpense.run(resolvedProjectId, id);
+    });
+    (Array.isArray(serviceExpensesPatch.upsert) ? serviceExpensesPatch.upsert : []).forEach((expense) => {
+      upsertServiceExpense.run(
+        resolvedProjectId,
+        expense.id,
+        expense.name,
+        normalizeDateString(expense.date),
+        expense.amount ?? 0,
+        expense.kind || "actual",
+        expense.note ?? null
+      );
+    });
+
+    const assignmentsPatch = changes.assignments || {};
+    const deleteAssignment = db.prepare(
+      "DELETE FROM assignments WHERE project_id = ? AND task_id = ? AND resource_id = ?"
+    );
+    const upsertAssignment = db.prepare(`
+      INSERT INTO assignments (project_id, task_id, resource_id, units, actual_hours, actual_daily)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, task_id, resource_id) DO UPDATE SET
+        units = excluded.units,
+        actual_hours = excluded.actual_hours,
+        actual_daily = excluded.actual_daily
+    `);
+    (Array.isArray(assignmentsPatch.delete) ? assignmentsPatch.delete : []).forEach((assignment) => {
+      if (!assignment || typeof assignment !== "object") return;
+      deleteAssignment.run(resolvedProjectId, assignment.taskId, assignment.resourceId);
+    });
+    (Array.isArray(assignmentsPatch.upsert) ? assignmentsPatch.upsert : []).forEach((assignment) => {
+      upsertAssignment.run(
+        resolvedProjectId,
+        assignment.taskId,
+        assignment.resourceId,
+        assignment.units,
+        assignment.actualHours ?? 0,
+        toJson(assignment.actualDaily ?? null, null)
+      );
+    });
+
+    const calendarsPatch = changes.resourceCalendars || {};
+    const deleteCalendar = db.prepare(
+      "DELETE FROM resource_calendars WHERE project_id = ? AND resource_id = ?"
+    );
+    const upsertCalendar = db.prepare(`
+      INSERT INTO resource_calendars (
+        project_id,
+        resource_id,
+        working_days,
+        working_hours_per_day,
+        exceptions
+      )
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, resource_id) DO UPDATE SET
+        working_days = excluded.working_days,
+        working_hours_per_day = excluded.working_hours_per_day,
+        exceptions = excluded.exceptions
+    `);
+    (Array.isArray(calendarsPatch.delete) ? calendarsPatch.delete : []).forEach((resourceId) => {
+      deleteCalendar.run(resolvedProjectId, resourceId);
+    });
+    (Array.isArray(calendarsPatch.upsert) ? calendarsPatch.upsert : []).forEach((calendar) => {
+      upsertCalendar.run(
+        resolvedProjectId,
+        calendar.resourceId,
+        toJson(calendar.workingDays, []),
+        calendar.workingHoursPerDay,
+        toJson(calendar.exceptions, [])
+      );
+    });
+
+    const reportingPatch = changes.reportingPeriods || {};
+    const deleteReportingPeriod = db.prepare(
+      "DELETE FROM reporting_periods WHERE project_id = ? AND id = ?"
+    );
+    const upsertReportingPeriod = db.prepare(`
+      INSERT INTO reporting_periods (
+        project_id,
+        id,
+        kind,
+        label,
+        start_date,
+        end_date,
+        order_index,
+        parent_id
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        kind = excluded.kind,
+        label = excluded.label,
+        start_date = excluded.start_date,
+        end_date = excluded.end_date,
+        order_index = excluded.order_index,
+        parent_id = excluded.parent_id
+    `);
+    (Array.isArray(reportingPatch.delete) ? reportingPatch.delete : []).forEach((id) => {
+      deleteReportingPeriod.run(resolvedProjectId, id);
+    });
+    (Array.isArray(reportingPatch.upsert) ? reportingPatch.upsert : []).forEach((period) => {
+      upsertReportingPeriod.run(
+        resolvedProjectId,
+        period.id,
+        period.kind,
+        period.label,
+        normalizeDateString(period.startDate),
+        normalizeDateString(period.endDate),
+        period.order ?? 0,
+        period.parentId ?? null
+      );
+    });
+
+    const tasksPatch = changes.tasks || {};
+    const deleteTask = db.prepare("DELETE FROM tasks WHERE project_id = ? AND id = ?");
+    const upsertTask = db.prepare(`
+      INSERT INTO tasks (
+        project_id,
+        id,
+        name,
+        start_date,
+        duration,
+        dependencies,
+        status,
+        group_id,
+        parent_id,
+        is_parent,
+        is_collapsed,
+        level,
+        order_index,
+        task_type_id,
+        work_units,
+        work,
+        assigned_resources,
+        constraint_type,
+        constraint_date,
+        progress,
+        actual_start,
+        actual_finish,
+        break_dates,
+        manual_working_dates,
+        early_start,
+        early_finish,
+        late_start,
+        late_finish,
+        float,
+        is_critical
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        name = excluded.name,
+        start_date = excluded.start_date,
+        duration = excluded.duration,
+        dependencies = excluded.dependencies,
+        status = excluded.status,
+        group_id = excluded.group_id,
+        parent_id = excluded.parent_id,
+        is_parent = excluded.is_parent,
+        is_collapsed = excluded.is_collapsed,
+        level = excluded.level,
+        order_index = excluded.order_index,
+        task_type_id = excluded.task_type_id,
+        work_units = excluded.work_units,
+        work = excluded.work,
+        assigned_resources = excluded.assigned_resources,
+        constraint_type = excluded.constraint_type,
+        constraint_date = excluded.constraint_date,
+        progress = excluded.progress,
+        actual_start = excluded.actual_start,
+        actual_finish = excluded.actual_finish,
+        break_dates = excluded.break_dates,
+        manual_working_dates = excluded.manual_working_dates,
+        early_start = excluded.early_start,
+        early_finish = excluded.early_finish,
+        late_start = excluded.late_start,
+        late_finish = excluded.late_finish,
+        float = excluded.float,
+        is_critical = excluded.is_critical
+    `);
+    (Array.isArray(tasksPatch.delete) ? tasksPatch.delete : []).forEach((id) => {
+      deleteTask.run(resolvedProjectId, id);
+    });
+    (Array.isArray(tasksPatch.upsert) ? tasksPatch.upsert : []).forEach((task) => {
+      upsertTask.run(
+        resolvedProjectId,
+        task.id,
+        task.name,
+        normalizeDateString(task.startDate),
+        task.duration,
+        toJson(task.dependencies, []),
+        task.status,
+        task.groupId,
+        task.parentId ?? null,
+        task.isParent ? 1 : 0,
+        task.isCollapsed ? 1 : 0,
+        task.level,
+        task.order,
+        task.taskTypeId ?? null,
+        task.workUnits ?? null,
+        task.work ?? null,
+        toJson(task.assignedResources ?? [], []),
+        task.constraintType ?? null,
+        normalizeDateString(task.constraintDate),
+        task.progress ?? 0,
+        normalizeDateString(task.actualStart),
+        normalizeDateString(task.actualFinish),
+        toJson(task.breakDates ?? [], []),
+        toJson(task.manualWorkingDates ?? [], []),
+        normalizeDateString(task.earlyStart),
+        normalizeDateString(task.earlyFinish),
+        normalizeDateString(task.lateStart),
+        normalizeDateString(task.lateFinish),
+        task.float ?? null,
+        task.isCritical ? 1 : 0
+      );
+    });
   });
 
   transaction();
@@ -867,6 +1337,7 @@ const loadSavedState = (id, projectId) => {
 module.exports = {
   initDb,
   loadProjectState,
+  applyProjectChanges,
   saveProjectState,
   listSavedStates,
   saveNamedState,

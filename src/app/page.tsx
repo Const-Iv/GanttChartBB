@@ -55,10 +55,10 @@ import {
   listSavedStates,
   loadProjectState,
   loadSavedState,
-  saveProjectState,
+  saveProjectChanges,
   serializeSnapshot,
-  SavedStateSummary,
 } from "@/lib/api";
+import type { AssignmentKey, ProjectChangesInput, SavedStateSummary } from "@/lib/api";
 import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
 import taskGroupMap from "@/lib/taskGroupMap.json";
 
@@ -1096,7 +1096,29 @@ function HomeClient() {
   const [projectName, setProjectName] = useState<string>(initialSnapshot.projectName);
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [isStateReady, setIsStateReady] = useState(false);
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasLoadedRemoteStateRef = useRef(false);
+  const autosaveSessionRef = useRef(0);
+  const autosaveSeededRef = useRef(0);
+  const autosaveEnabledRef = useRef(false);
+  const isSavingRef = useRef(false);
+  const flushTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingChangesRef = useRef<ProjectChangesInput | null>(null);
+  const prevProjectMetaRef = useRef<{ name: string; startDate: string | null } | null>(null);
+  const previousEntitiesRef = useRef({
+    tasks: new Map<string, string>(),
+    groups: new Map<string, string>(),
+    roles: new Map<string, string>(),
+    taskTypes: new Map<string, string>(),
+    workNorms: new Map<string, string>(),
+    resources: new Map<string, string>(),
+    resourceRates: new Map<string, string>(),
+    resourceLoads: new Map<string, string>(),
+    resourcePayments: new Map<string, string>(),
+    serviceExpenses: new Map<string, string>(),
+    assignments: new Map<string, string>(),
+    resourceCalendars: new Map<string, string>(),
+    reportingPeriods: new Map<string, string>(),
+  });
 
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [loadDialogOpen, setLoadDialogOpen] = useState(false);
@@ -1465,6 +1487,181 @@ function HomeClient() {
     projectName,
   ]);
 
+  const rolesWithSortOrder = useMemo(
+    () => roles.map((role, index) => ({ ...role, sortOrder: index })),
+    [roles]
+  );
+
+  const serializeForDiff = useCallback((value: unknown) => JSON.stringify(value), []);
+
+  const buildAssignmentKey = useCallback(
+    (assignment: TaskAssignment) => `${assignment.taskId}::${assignment.resourceId}`,
+    []
+  );
+
+  const parseAssignmentKey = useCallback((key: string): AssignmentKey => {
+    const [taskId, resourceId] = key.split("::");
+    return { taskId, resourceId };
+  }, []);
+
+  const computeDiff = useCallback(
+    <T, D>(
+      items: T[],
+      previousMap: Map<string, string>,
+      getKey: (item: T) => string,
+      mapDeleteKey: (key: string) => D,
+      serialize: (item: T) => string
+    ) => {
+      const nextMap = new Map<string, string>();
+      const upsert: T[] = [];
+      items.forEach(item => {
+        const key = getKey(item);
+        const serialized = serialize(item);
+        nextMap.set(key, serialized);
+        if (previousMap.get(key) !== serialized) {
+          upsert.push(item);
+        }
+      });
+      const deletions: D[] = [];
+      previousMap.forEach((_value, key) => {
+        if (!nextMap.has(key)) {
+          deletions.push(mapDeleteKey(key));
+        }
+      });
+      previousMap.clear();
+      nextMap.forEach((value, key) => previousMap.set(key, value));
+      return { upsert, deletions };
+    },
+    []
+  );
+
+  const flushChanges = useCallback(async () => {
+    if (isSavingRef.current) return;
+    const pending = pendingChangesRef.current;
+    if (!pending) return;
+    pendingChangesRef.current = null;
+    isSavingRef.current = true;
+    await saveProjectChanges(pending, projectId);
+    isSavingRef.current = false;
+    if (pendingChangesRef.current && !flushTimeoutRef.current) {
+      flushTimeoutRef.current = setTimeout(() => {
+        flushTimeoutRef.current = null;
+        void flushChanges();
+      }, 200);
+    }
+  }, [projectId]);
+
+  const scheduleFlush = useCallback(() => {
+    if (flushTimeoutRef.current) return;
+    flushTimeoutRef.current = setTimeout(() => {
+      flushTimeoutRef.current = null;
+      void flushChanges();
+    }, 200);
+  }, [flushChanges]);
+
+  const queueProjectMetaSave = useCallback(() => {
+    if (!autosaveEnabledRef.current) return;
+    if (!pendingChangesRef.current) {
+      pendingChangesRef.current = {
+        project: { name: projectName, startDate: projectStartDate },
+        changes: {},
+      };
+    } else {
+      pendingChangesRef.current.project = { name: projectName, startDate: projectStartDate };
+    }
+    scheduleFlush();
+  }, [projectName, projectStartDate, scheduleFlush]);
+
+  const appendEntityChanges = useCallback(
+    (
+      key: keyof ProjectChangesInput["changes"],
+      patch: { upsert?: unknown[]; delete?: unknown[] } | undefined
+    ) => {
+      if (!autosaveEnabledRef.current || !patch) return;
+      const hasUpsert = Array.isArray(patch.upsert) && patch.upsert.length > 0;
+      const hasDelete = Array.isArray(patch.delete) && patch.delete.length > 0;
+      if (!hasUpsert && !hasDelete) return;
+      if (!pendingChangesRef.current) {
+        pendingChangesRef.current = {
+          project: { name: projectName, startDate: projectStartDate },
+          changes: {},
+        };
+      } else {
+        pendingChangesRef.current.project = { name: projectName, startDate: projectStartDate };
+      }
+      const pendingChanges = pendingChangesRef.current.changes as Record<
+        string,
+        { upsert?: unknown[]; delete?: unknown[] } | undefined
+      >;
+      const currentPatch = pendingChanges[key];
+      if (!currentPatch) {
+        pendingChanges[key] = {
+          ...(hasUpsert ? { upsert: patch.upsert } : {}),
+          ...(hasDelete ? { delete: patch.delete } : {}),
+        };
+      } else {
+        if (hasUpsert) {
+          currentPatch.upsert = [...(currentPatch.upsert ?? []), ...(patch.upsert ?? [])];
+        }
+        if (hasDelete) {
+          currentPatch.delete = [...(currentPatch.delete ?? []), ...(patch.delete ?? [])];
+        }
+      }
+      scheduleFlush();
+    },
+    [projectName, projectStartDate, scheduleFlush]
+  );
+
+  const seedPreviousEntities = useCallback(() => {
+    const previous = previousEntitiesRef.current;
+    previous.tasks.clear();
+    tasksData.forEach(task => previous.tasks.set(task.id, serializeForDiff(task)));
+    previous.groups.clear();
+    groups.forEach(group => previous.groups.set(group.id, serializeForDiff(group)));
+    previous.roles.clear();
+    rolesWithSortOrder.forEach(role => previous.roles.set(role.id, serializeForDiff(role)));
+    previous.taskTypes.clear();
+    taskTypes.forEach(type => previous.taskTypes.set(type.id, serializeForDiff(type)));
+    previous.workNorms.clear();
+    workNorms.forEach(norm => previous.workNorms.set(norm.id, serializeForDiff(norm)));
+    previous.resources.clear();
+    resources.forEach(resource => previous.resources.set(resource.id, serializeForDiff(resource)));
+    previous.resourceRates.clear();
+    resourceRates.forEach(entry => previous.resourceRates.set(entry.id, serializeForDiff(entry)));
+    previous.resourceLoads.clear();
+    resourceLoads.forEach(entry => previous.resourceLoads.set(entry.id, serializeForDiff(entry)));
+    previous.resourcePayments.clear();
+    resourcePayments.forEach(payment => previous.resourcePayments.set(payment.id, serializeForDiff(payment)));
+    previous.serviceExpenses.clear();
+    serviceExpenses.forEach(expense => previous.serviceExpenses.set(expense.id, serializeForDiff(expense)));
+    previous.assignments.clear();
+    assignments.forEach(assignment =>
+      previous.assignments.set(buildAssignmentKey(assignment), serializeForDiff(assignment))
+    );
+    previous.resourceCalendars.clear();
+    resourceCalendars.forEach(calendar =>
+      previous.resourceCalendars.set(calendar.resourceId, serializeForDiff(calendar))
+    );
+    previous.reportingPeriods.clear();
+    reportingPeriods.forEach(period => previous.reportingPeriods.set(period.id, serializeForDiff(period)));
+  }, [
+    assignments,
+    buildAssignmentKey,
+    groups,
+    reportingPeriods,
+    resourceCalendars,
+    resourceLoads,
+    resourcePayments,
+    resourceRates,
+    resources,
+    rolesWithSortOrder,
+    serializeForDiff,
+    serviceExpenses,
+    taskTypes,
+    tasksData,
+    workNorms,
+  ]);
+
   const historyRef = useRef<{ past: ProjectSnapshot[]; future: ProjectSnapshot[] }>({
     past: [],
     future: [],
@@ -1699,11 +1896,35 @@ function HomeClient() {
 
   useEffect(() => {
     let isMounted = true;
+    autosaveSessionRef.current += 1;
+    autosaveEnabledRef.current = false;
+    pendingChangesRef.current = null;
+    prevProjectMetaRef.current = null;
+    if (flushTimeoutRef.current) {
+      clearTimeout(flushTimeoutRef.current);
+      flushTimeoutRef.current = null;
+    }
+    const previous = previousEntitiesRef.current;
+    previous.tasks.clear();
+    previous.groups.clear();
+    previous.roles.clear();
+    previous.taskTypes.clear();
+    previous.workNorms.clear();
+    previous.resources.clear();
+    previous.resourceRates.clear();
+    previous.resourceLoads.clear();
+    previous.resourcePayments.clear();
+    previous.serviceExpenses.clear();
+    previous.assignments.clear();
+    previous.resourceCalendars.clear();
+    previous.reportingPeriods.clear();
+    hasLoadedRemoteStateRef.current = false;
     setIsStateReady(false);
     const loadState = async () => {
       const loaded = await loadProjectState(projectId);
       if (!isMounted) return;
       if (loaded) {
+        hasLoadedRemoteStateRef.current = true;
         applySnapshot(loaded);
         setIsStateReady(true);
         return;
@@ -1721,19 +1942,241 @@ function HomeClient() {
 
   useEffect(() => {
     if (!isStateReady) return;
-    const snapshot = createSnapshot();
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
+    if (autosaveSeededRef.current === autosaveSessionRef.current) return;
+    if (hasLoadedRemoteStateRef.current) {
+      seedPreviousEntities();
+      prevProjectMetaRef.current = {
+        name: projectName,
+        startDate: projectStartDate.toISOString(),
+      };
+    } else {
+      const previous = previousEntitiesRef.current;
+      previous.tasks.clear();
+      previous.groups.clear();
+      previous.roles.clear();
+      previous.taskTypes.clear();
+      previous.workNorms.clear();
+      previous.resources.clear();
+      previous.resourceRates.clear();
+      previous.resourceLoads.clear();
+      previous.resourcePayments.clear();
+      previous.serviceExpenses.clear();
+      previous.assignments.clear();
+      previous.resourceCalendars.clear();
+      previous.reportingPeriods.clear();
+      prevProjectMetaRef.current = null;
     }
-    saveTimeoutRef.current = setTimeout(() => {
-      saveProjectState(snapshot, projectId);
-    }, 800);
+    autosaveEnabledRef.current = true;
+    autosaveSeededRef.current = autosaveSessionRef.current;
+  }, [isStateReady, projectName, projectStartDate, seedPreviousEntities]);
+
+  useEffect(() => {
     return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
+      if (flushTimeoutRef.current) {
+        clearTimeout(flushTimeoutRef.current);
       }
     };
-  }, [createSnapshot, isStateReady, projectId]);
+  }, []);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const startDate = projectStartDate.toISOString();
+    const previous = prevProjectMetaRef.current;
+    if (!previous || previous.name !== projectName || previous.startDate !== startDate) {
+      prevProjectMetaRef.current = { name: projectName, startDate };
+      queueProjectMetaSave();
+    }
+  }, [isStateReady, projectName, projectStartDate, queueProjectMetaSave]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      tasksData,
+      previousEntitiesRef.current.tasks,
+      task => task.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("tasks", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, tasksData]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      groups,
+      previousEntitiesRef.current.groups,
+      group => group.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("groups", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, groups, isStateReady, serializeForDiff]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      rolesWithSortOrder,
+      previousEntitiesRef.current.roles,
+      role => role.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("roles", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, rolesWithSortOrder, serializeForDiff]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      taskTypes,
+      previousEntitiesRef.current.taskTypes,
+      taskType => taskType.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("taskTypes", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, taskTypes]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      workNorms,
+      previousEntitiesRef.current.workNorms,
+      norm => norm.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("workNorms", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, workNorms]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      resources,
+      previousEntitiesRef.current.resources,
+      resource => resource.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("resources", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, resources, serializeForDiff]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      resourceRates,
+      previousEntitiesRef.current.resourceRates,
+      entry => entry.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("resourceRates", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, resourceRates, serializeForDiff]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      resourceLoads,
+      previousEntitiesRef.current.resourceLoads,
+      entry => entry.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("resourceLoads", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, resourceLoads, serializeForDiff]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      resourcePayments,
+      previousEntitiesRef.current.resourcePayments,
+      payment => payment.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("resourcePayments", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, resourcePayments, serializeForDiff]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      serviceExpenses,
+      previousEntitiesRef.current.serviceExpenses,
+      expense => expense.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("serviceExpenses", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, serviceExpenses]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      assignments,
+      previousEntitiesRef.current.assignments,
+      buildAssignmentKey,
+      parseAssignmentKey,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("assignments", { upsert, delete: deletions });
+    }
+  }, [
+    appendEntityChanges,
+    assignments,
+    buildAssignmentKey,
+    computeDiff,
+    isStateReady,
+    parseAssignmentKey,
+    serializeForDiff,
+  ]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      resourceCalendars,
+      previousEntitiesRef.current.resourceCalendars,
+      calendar => calendar.resourceId,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("resourceCalendars", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, resourceCalendars, serializeForDiff]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      reportingPeriods,
+      previousEntitiesRef.current.reportingPeriods,
+      period => period.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("reportingPeriods", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, reportingPeriods, serializeForDiff]);
 
   useEffect(() => {
     if (roles.length === 0) {
