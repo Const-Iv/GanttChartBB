@@ -3858,7 +3858,7 @@ function HomeClient() {
         id: `group-budget-${createdAt}-${createdGroupIndex}`,
         name,
         color: "#111827",
-        isCollapsed: false,
+        isCollapsed: true,
         order: nextGroupOrder,
       };
       createdGroupIndex += 1;
@@ -3978,18 +3978,6 @@ function HomeClient() {
       return 0;
     };
 
-    const groupsSorted = [...groupsNext].sort((a, b) => {
-      const left = getGroupSortMeta(a);
-      const right = getGroupSortMeta(b);
-      if (left.kind !== right.kind) return left.kind - right.kind;
-      if (left.kind < 2) {
-        const numberCompare = compareNumberParts(left.numberParts, right.numberParts);
-        if (numberCompare !== 0) return numberCompare;
-      }
-      return left.name.localeCompare(right.name, "ru");
-    });
-    const groupsFinal = groupsSorted.map((group, index) => ({ ...group, order: index }));
-
     const tasksNext: Task[] = [];
     const assignmentsNext: TaskAssignment[] = [];
     const orderByGroupId = new Map<string, number>();
@@ -4050,6 +4038,18 @@ function HomeClient() {
           actualDaily,
         });
       });
+
+    const groupsSorted = [...groupsNext].sort((a, b) => {
+      const left = getGroupSortMeta(a);
+      const right = getGroupSortMeta(b);
+      if (left.kind !== right.kind) return left.kind - right.kind;
+      if (left.kind < 2) {
+        const numberCompare = compareNumberParts(left.numberParts, right.numberParts);
+        if (numberCompare !== 0) return numberCompare;
+      }
+      return left.name.localeCompare(right.name, "ru");
+    });
+    const groupsFinal = groupsSorted.map((group, index) => ({ ...group, order: index }));
 
     return {
       groupsNext: groupsFinal,
