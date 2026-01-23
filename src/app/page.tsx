@@ -1129,7 +1129,6 @@ function HomeClient() {
   const [savedStates, setSavedStates] = useState<SavedStateSummary[]>([]);
   const [savedStateDateFilter, setSavedStateDateFilter] = useState("");
   const [loadFileError, setLoadFileError] = useState<string | null>(null);
-  const [saveResultDialogOpen, setSaveResultDialogOpen] = useState(false);
   const [pendingLoadAction, setPendingLoadAction] = useState<{
     snapshot: ProjectSnapshot;
     source: "saved" | "file";
@@ -1216,6 +1215,12 @@ function HomeClient() {
   // State для редактирования групп
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
 
+
+  const [draggedGroupId, setDraggedGroupId] = useState<string | null>(null);
+  const [groupDropTarget, setGroupDropTarget] = useState<{
+    groupId: string;
+    position: "before" | "after";
+  } | null>(null);
 
   // State для drag-and-drop
   const [draggedTask, setDraggedTask] = useState<Task | null>(null);
@@ -2253,7 +2258,9 @@ function HomeClient() {
     setSavedStates(items);
   }, [projectId]);
 
-  const openSaveDialog = () => {
+  const openSaveDialog = async () => {
+    await refreshSavedStates();
+    setSavedStateDateFilter("");
     setSaveNameDraft("");
     setSaveDialogOpen(true);
   };
@@ -2711,9 +2718,8 @@ function HomeClient() {
     downloadSnapshotFile(snapshot, trimmed || projectName);
     if (saved) {
       await refreshSavedStates();
-      setSaveDialogOpen(false);
       setSaveNameDraft("");
-      setSaveResultDialogOpen(true);
+      setSavedStateDateFilter("");
     }
   };
 
@@ -3918,6 +3924,72 @@ function HomeClient() {
       note: "",
     }));
 
+    const parseGroupNumberParts = (value: string) => {
+      const match = value.match(/^(\d+(?:[.,]\d+)*)/);
+      if (!match) return null;
+      const parts = match[1]
+        .replace(/,/g, ".")
+        .split(".")
+        .map(part => Number(part))
+        .filter(part => !Number.isNaN(part));
+      return parts.length > 0 ? parts : null;
+    };
+
+    const getGroupSortMeta = (group: Group) => {
+      const normalizedName = normalizeTextValue(group.name);
+      const lowerName = normalizedName.toLowerCase();
+      const coursePrefix = "курс ";
+      const taCoursePrefix = "та курс ";
+      if (lowerName.startsWith(coursePrefix)) {
+        const rest = normalizedName.slice(coursePrefix.length).trim();
+        return {
+          kind: 0,
+          numberParts: parseGroupNumberParts(rest),
+          name: normalizedName,
+        };
+      }
+      if (lowerName.startsWith(taCoursePrefix)) {
+        const rest = normalizedName.slice(taCoursePrefix.length).trim();
+        return {
+          kind: 1,
+          numberParts: parseGroupNumberParts(rest),
+          name: normalizedName,
+        };
+      }
+      return {
+        kind: 2,
+        numberParts: null,
+        name: normalizedName,
+      };
+    };
+
+    const compareNumberParts = (left: number[] | null, right: number[] | null) => {
+      if (left && right) {
+        const maxLength = Math.max(left.length, right.length);
+        for (let index = 0; index < maxLength; index += 1) {
+          const leftPart = left[index] ?? -1;
+          const rightPart = right[index] ?? -1;
+          if (leftPart !== rightPart) return leftPart - rightPart;
+        }
+        return 0;
+      }
+      if (left) return -1;
+      if (right) return 1;
+      return 0;
+    };
+
+    const groupsSorted = [...groupsNext].sort((a, b) => {
+      const left = getGroupSortMeta(a);
+      const right = getGroupSortMeta(b);
+      if (left.kind !== right.kind) return left.kind - right.kind;
+      if (left.kind < 2) {
+        const numberCompare = compareNumberParts(left.numberParts, right.numberParts);
+        if (numberCompare !== 0) return numberCompare;
+      }
+      return left.name.localeCompare(right.name, "ru");
+    });
+    const groupsFinal = groupsSorted.map((group, index) => ({ ...group, order: index }));
+
     const tasksNext: Task[] = [];
     const assignmentsNext: TaskAssignment[] = [];
     const orderByGroupId = new Map<string, number>();
@@ -3980,7 +4052,7 @@ function HomeClient() {
       });
 
     return {
-      groupsNext,
+      groupsNext: groupsFinal,
       tasksNext,
       assignmentsNext,
       resourcesNext,
@@ -6373,6 +6445,23 @@ function HomeClient() {
     setTimeout(() => setEditingNameId(newTask.id), 0);
   }, [tasksData, projectStartDate]);
 
+  const reorderGroups = useCallback((sourceGroupId: string, targetGroupId: string, position: "before" | "after") => {
+    setGroups(prevGroups => {
+      const ordered = [...prevGroups].sort((a, b) => a.order - b.order);
+      const sourceIndex = ordered.findIndex(group => group.id === sourceGroupId);
+      const targetIndex = ordered.findIndex(group => group.id === targetGroupId);
+      if (sourceIndex === -1 || targetIndex === -1) return prevGroups;
+      if (sourceGroupId === targetGroupId) return prevGroups;
+
+      const [moved] = ordered.splice(sourceIndex, 1);
+      let insertIndex = targetIndex + (position === "after" ? 1 : 0);
+      if (sourceIndex < insertIndex) insertIndex -= 1;
+      ordered.splice(insertIndex, 0, moved);
+
+      return ordered.map((group, index) => ({ ...group, order: index }));
+    });
+  }, []);
+
 
   // === Drag-and-Drop обработчики ===
   
@@ -6454,6 +6543,55 @@ function HomeClient() {
     moveTask(draggedTask.id, dropTarget);
     handleDragEnd();
   }, [draggedTask, dropTarget]);
+
+  const handleGroupDragStart = useCallback((event: React.DragEvent, groupId: string) => {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", groupId);
+    setDraggedGroupId(groupId);
+  }, []);
+
+  const handleGroupDragEnd = useCallback(() => {
+    setDraggedGroupId(null);
+    setGroupDropTarget(null);
+  }, []);
+
+  const handleGroupHeaderDragOver = useCallback((event: React.DragEvent, groupId: string) => {
+    if (draggedGroupId) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (draggedGroupId === groupId) {
+        setGroupDropTarget(null);
+        return;
+      }
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      const y = event.clientY - rect.top;
+      const position = y < rect.height / 2 ? "before" : "after";
+      setGroupDropTarget({ groupId, position });
+      return;
+    }
+
+    if (draggedTask) {
+      handleGroupDragOver(event, groupId);
+    }
+  }, [draggedGroupId, draggedTask, handleGroupDragOver]);
+
+  const handleGroupHeaderDrop = useCallback((event: React.DragEvent, groupId: string) => {
+    if (draggedGroupId) {
+      event.preventDefault();
+      event.stopPropagation();
+      const target = groupDropTarget?.groupId === groupId
+        ? groupDropTarget
+        : { groupId, position: "after" as const };
+      reorderGroups(draggedGroupId, target.groupId, target.position);
+      setDraggedGroupId(null);
+      setGroupDropTarget(null);
+      return;
+    }
+
+    if (draggedTask) {
+      handleDrop(event, null, groupId);
+    }
+  }, [draggedGroupId, groupDropTarget, draggedTask, handleDrop, reorderGroups]);
 
   // Функция перемещения задачи
   const moveTask = useCallback((taskId: string, target: typeof dropTarget) => {
@@ -14296,6 +14434,51 @@ function HomeClient() {
                 Save
               </button>
             </div>
+            <div className="mt-4 border-t border-brand-gray/60 pt-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-semibold text-brand-black">Сохранения проекта</span>
+              </div>
+              <div className="mb-2 flex items-center gap-2 text-[10px] text-brand-black/60">
+                <span>Фильтр по дате</span>
+                <input
+                  type="date"
+                  value={savedStateDateFilter}
+                  onChange={(e) => setSavedStateDateFilter(e.target.value)}
+                  className="rounded border border-brand-gray px-2 py-1 text-xs"
+                />
+                {savedStateDateFilter && (
+                  <button
+                    onClick={() => setSavedStateDateFilter("")}
+                    className="text-[10px] text-brand-black/60 hover:text-brand-black"
+                  >
+                    Сбросить
+                  </button>
+                )}
+              </div>
+              <div className="max-h-64 overflow-y-auto rounded-md border border-brand-gray">
+                {filteredSavedStates.map(item => (
+                  <div key={item.id} className="flex items-center justify-between border-b border-brand-gray/60 px-3 py-2">
+                    <div>
+                      <div className="text-xs text-brand-black">{item.name}</div>
+                      <div className="text-[10px] text-brand-black/60">
+                        {formatDateTimeStamp(new Date(item.createdAt))}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleDownloadSavedState(item.id, item.name)}
+                      className="px-3 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10"
+                    >
+                      Скачать
+                    </button>
+                  </div>
+                ))}
+                {filteredSavedStates.length === 0 && (
+                  <div className="px-3 py-4 text-center text-xs text-brand-black/40">
+                    Нет сохраненных состояний
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -14364,45 +14547,6 @@ function HomeClient() {
                 </div>
               ))}
               {filteredSavedStates.length === 0 && (
-                <div className="px-3 py-4 text-center text-xs text-brand-black/40">
-                  Нет сохраненных состояний
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {saveResultDialogOpen && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-lg rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-sm font-semibold text-brand-black">Сохранения проекта</span>
-              <button
-                onClick={() => setSaveResultDialogOpen(false)}
-                className="text-xs text-brand-black/60 hover:text-brand-black"
-              >
-                Закрыть
-              </button>
-            </div>
-            <div className="max-h-72 overflow-y-auto rounded-md border border-brand-gray">
-              {savedStates.map(item => (
-                <div key={item.id} className="flex items-center justify-between border-b border-brand-gray/60 px-3 py-2">
-                  <div>
-                    <div className="text-xs text-brand-black">{item.name}</div>
-                    <div className="text-[10px] text-brand-black/60">
-                      {formatDateTimeStamp(new Date(item.createdAt))}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleDownloadSavedState(item.id, item.name)}
-                    className="px-3 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10"
-                  >
-                    Скачать
-                  </button>
-                </div>
-              ))}
-              {savedStates.length === 0 && (
                 <div className="px-3 py-4 text-center text-xs text-brand-black/40">
                   Нет сохраненных состояний
                 </div>
@@ -14909,22 +15053,6 @@ function HomeClient() {
             {groups
               .sort((a, b) => a.order - b.order)
               .map(group => {
-                const groupTasks = resourceFilteredTasks.filter(t => t.groupId === group.id && t.parentId === null);
-                const groupRange = resourceFilteredTasks
-                  .filter(t => t.groupId === group.id)
-                  .reduce<{ start: Date | null; end: Date | null }>((acc, task) => {
-                    const workingDates = getTaskWorkingDates(task);
-                    if (workingDates.length === 0) return acc;
-                    const start = workingDates[0];
-                    const end = workingDates[workingDates.length - 1];
-                    if (!acc.start || start.getTime() < acc.start.getTime()) acc.start = start;
-                    if (!acc.end || end.getTime() > acc.end.getTime()) acc.end = end;
-                    return acc;
-                  }, { start: null, end: null });
-                const groupRangeLabel =
-                  groupRange.start && groupRange.end
-                    ? `${formatShortDate(groupRange.start)}–${formatShortDate(groupRange.end)}`
-                    : "—";
                 const groupResources = groupResourcesMap.get(group.id) || [];
                 const groupTintColor = mixHexWithWhite(group.color, GROUP_TINT_ALPHA);
                 
@@ -14936,14 +15064,28 @@ function HomeClient() {
                         dropTarget?.position === 'group' && dropTarget?.groupId === group.id 
                           ? 'ring-2 ring-brand-yellow/60 ring-inset' 
                           : ''
+                      } ${
+                        groupDropTarget?.groupId === group.id && groupDropTarget.position === "before"
+                          ? "border-t-2 border-brand-yellow"
+                          : ""
+                      } ${
+                        groupDropTarget?.groupId === group.id && groupDropTarget.position === "after"
+                          ? "border-b-2 border-brand-yellow"
+                          : ""
                       }`}
                       style={{ 
                         backgroundColor: groupTintColor,
                         height: '40px'
                       }}
-                      onDragOver={(e) => handleGroupDragOver(e, group.id)}
-                      onDrop={(e) => handleDrop(e, null, group.id)}
-                      onDragLeave={() => setDropTarget(null)}
+                      onDragOver={(e) => handleGroupHeaderDragOver(e, group.id)}
+                      onDrop={(e) => handleGroupHeaderDrop(e, group.id)}
+                      onDragLeave={() => {
+                        if (draggedGroupId) {
+                          setGroupDropTarget(null);
+                          return;
+                        }
+                        setDropTarget(null);
+                      }}
                     >
                       <div 
                         className="group flex items-center gap-3 px-4 border-r border-brand-gray sticky left-0 z-20"
@@ -14953,6 +15095,18 @@ function HomeClient() {
                           backgroundColor: groupTintColor,
                         }}
                       >
+                        <button
+                          type="button"
+                          draggable
+                          onDragStart={(event) => handleGroupDragStart(event, group.id)}
+                          onDragEnd={handleGroupDragEnd}
+                          className="cursor-grab text-brand-black/40 hover:text-brand-black/70"
+                          aria-label="Перетащить группу"
+                          title="Перетащить группу"
+                        >
+                          <GripVertical className="w-4 h-4" />
+                        </button>
+
                         <button 
                           onClick={() => toggleGroupCollapse(group.id)}
                           className="hover:bg-brand-yellow/20 p-1 rounded transition-colors"
@@ -15004,9 +15158,6 @@ function HomeClient() {
                           </button>
                         )}
 
-                        <span className="text-xs text-brand-black/60">
-                          ({groupTasks.length} {groupTasks.length === 1 ? 'задача' : 'задач'}) • {groupRangeLabel}
-                        </span>
                         <div className="ml-auto flex items-center gap-2">
                           {groupResources.length > 0 && renderResourceBadges(groupResources)}
                           <button
