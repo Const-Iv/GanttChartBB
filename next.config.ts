@@ -1,12 +1,17 @@
 import type { NextConfig } from "next";
 
+const basePath = "/gant";
+
 const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
   output: "export",
   // App is served under https://vibe.bbooster.io/gant
-  basePath: "/gant",
+  basePath,
   trailingSlash: true,
+  env: {
+    NEXT_PUBLIC_BASE_PATH: basePath,
+  },
   images: {
     // Required for static export when using `next/image`
     unoptimized: true,

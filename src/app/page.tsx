@@ -61,6 +61,7 @@ import {
 import type { AssignmentKey, ProjectChangesInput, SavedStateSummary } from "@/lib/api";
 import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
 import taskGroupMap from "@/lib/taskGroupMap.json";
+import { withBasePath } from "@/lib/assetPath";
 
 type TimeDoctorImportItem = {
   key: string;
@@ -1243,7 +1244,6 @@ function HomeClient() {
     originDuration: number;
     originBreakDates: string[];
     originManualWorkingDates: string[];
-    allowWeekend: boolean;
   } | null>(null);
   const [ganttPreview, setGanttPreview] = useState<{
     taskId: string;
@@ -4065,7 +4065,6 @@ function HomeClient() {
       originDuration: task.duration,
       originBreakDates: [...(task.breakDates || [])],
       originManualWorkingDates: [...(task.manualWorkingDates || [])],
-      allowWeekend: event.ctrlKey,
     });
   };
 
@@ -4830,6 +4829,42 @@ function HomeClient() {
   const normalizeManualWorkingDates = (manualWorkingDates: string[]) =>
     Array.from(new Set(manualWorkingDates)).sort();
 
+  const collectWeekendKeysForDuration = (
+    startDate: Date,
+    duration: number,
+    breakDates: string[]
+  ) => {
+    if (duration <= 0) return [];
+    const breakSet = new Set(breakDates);
+    const weekendKeys: string[] = [];
+    const cursor = new Date(startDate);
+    let workingCount = 0;
+    let safety = 0;
+    while (workingCount < duration && safety < 10000) {
+      const key = formatDateKey(cursor);
+      if (!breakSet.has(key)) {
+        if (!isWorkingDay(cursor)) {
+          weekendKeys.push(key);
+        }
+        workingCount += 1;
+      }
+      cursor.setDate(cursor.getDate() + 1);
+      safety += 1;
+    }
+    return weekendKeys;
+  };
+
+  const ensureWeekendWorkDates = (
+    manualWorkingDates: string[],
+    startDate: Date,
+    duration: number,
+    breakDates: string[]
+  ) => {
+    const weekendKeys = collectWeekendKeysForDuration(startDate, duration, breakDates);
+    if (weekendKeys.length === 0) return manualWorkingDates;
+    return normalizeManualWorkingDates([...manualWorkingDates, ...weekendKeys]);
+  };
+
   const ensureManualWorkingDatesForDate = (
     manualWorkingDates: string[] | undefined,
     date: Date
@@ -5062,7 +5097,8 @@ function HomeClient() {
   const getDragPreview = (
     task: Task,
     interaction: NonNullable<typeof ganttInteraction>,
-    offsetDays: number
+    offsetDays: number,
+    allowWeekend: boolean
   ) => {
     const manualWorkingDates = interaction.originManualWorkingDates || [];
     const dragBreakSet = new Set<string>();
@@ -5074,7 +5110,7 @@ function HomeClient() {
       const alignedStart = normalizeDragStartDate(
         rawStart,
         offsetDays,
-        interaction.allowWeekend,
+        allowWeekend,
         dragBreakSet,
         manualSet
       );
@@ -5085,12 +5121,14 @@ function HomeClient() {
         manualWorkingDates,
         totalShiftDays
       );
-      const ensuredManualWorkingDates = isWorkingDay(alignedStart)
-        ? shiftedManualWorkingDates
-        : normalizeManualWorkingDates([
-            ...shiftedManualWorkingDates,
-            formatDateKey(alignedStart),
-          ]);
+      const ensuredManualWorkingDates = allowWeekend
+        ? ensureWeekendWorkDates(
+            shiftedManualWorkingDates,
+            alignedStart,
+            interaction.originDuration,
+            shiftedBreaks
+          )
+        : shiftedManualWorkingDates;
       return {
         startDate: alignedStart,
         duration: interaction.originDuration,
@@ -5105,7 +5143,7 @@ function HomeClient() {
       const alignedStart = normalizeDragStartDate(
         rawStart,
         offsetDays,
-        interaction.allowWeekend,
+      allowWeekend,
         dragBreakSet,
         manualSet
       );
@@ -7349,6 +7387,7 @@ function HomeClient() {
     const handleMouseUp = (event: MouseEvent) => {
       const offsetDays = Math.round((event.clientX - ganttDragState.startX) / DAY_WIDTH);
       if (ganttDragState.dragMode === 'segment') {
+        const allowWeekend = event.altKey;
         applyTaskSegmentShift(
           ganttDragState.taskId,
           ganttDragState.segmentStartIndex ?? 0,
@@ -7357,7 +7396,7 @@ function HomeClient() {
           ganttDragState.originalBreakDates,
           ganttDragState.originalStartDate ?? new Date(),
           ganttDragState.originalManualWorkingDates ?? [],
-          ganttDragState.allowWeekend ?? false
+          allowWeekend
         );
       } else {
         applyTaskBreakShift(
@@ -7392,7 +7431,8 @@ function HomeClient() {
       const task = tasks.find(item => item.id === ganttInteraction.taskId);
       if (!task) return;
       const offsetDays = Math.round((event.clientX - ganttInteraction.startX) / DAY_WIDTH);
-      const preview = getDragPreview(task, ganttInteraction, offsetDays);
+      const allowWeekend = ganttInteraction.mode === "move" ? event.altKey : false;
+      const preview = getDragPreview(task, ganttInteraction, offsetDays, allowWeekend);
       setGanttPreview({
         taskId: task.id,
         startDate: preview.startDate,
@@ -7410,7 +7450,8 @@ function HomeClient() {
         return;
       }
       const offsetDays = Math.round((event.clientX - ganttInteraction.startX) / DAY_WIDTH);
-      const preview = getDragPreview(task, ganttInteraction, offsetDays);
+      const allowWeekend = ganttInteraction.mode === "move" ? event.altKey : false;
+      const preview = getDragPreview(task, ganttInteraction, offsetDays, allowWeekend);
       const baseTask = tasksData.find(item => item.id === task.id) ?? task;
       const autoDuration = isAutoDurationTask(baseTask);
       const breaksChanged =
@@ -10462,7 +10503,6 @@ function HomeClient() {
                     originalBreakDates: [...(task.breakDates || [])],
                     originalStartDate: new Date(task.startDate),
                     originalManualWorkingDates: [...(task.manualWorkingDates || [])],
-                    allowWeekend: event.ctrlKey,
                   });
                   return;
                 }
@@ -14437,7 +14477,7 @@ function HomeClient() {
         <div className="flex items-center gap-8">
           {/* Company Logo - Larger */}
           <Image
-            src="/logo-bb.png"
+            src={withBasePath("/logo-bb.png")}
             alt="Business Booster Logo"
             width={100}
             height={100}
