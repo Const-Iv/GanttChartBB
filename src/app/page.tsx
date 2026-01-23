@@ -1894,6 +1894,14 @@ function HomeClient() {
     [cloneEpicTemplates, initialSnapshot]
   );
 
+  const applySnapshotRef = useRef(applySnapshot);
+  const buildEmptySnapshotRef = useRef(buildEmptySnapshot);
+
+  useEffect(() => {
+    applySnapshotRef.current = applySnapshot;
+    buildEmptySnapshotRef.current = buildEmptySnapshot;
+  }, [applySnapshot, buildEmptySnapshot]);
+
   useEffect(() => {
     let isMounted = true;
     autosaveSessionRef.current += 1;
@@ -1925,12 +1933,12 @@ function HomeClient() {
       if (!isMounted) return;
       if (loaded) {
         hasLoadedRemoteStateRef.current = true;
-        applySnapshot(loaded);
+        applySnapshotRef.current(loaded);
         setIsStateReady(true);
         return;
       }
       if (isNewProject) {
-        applySnapshot(buildEmptySnapshot(newProjectNameParam));
+        applySnapshotRef.current(buildEmptySnapshotRef.current(newProjectNameParam));
       }
       setIsStateReady(true);
     };
@@ -1938,7 +1946,7 @@ function HomeClient() {
     return () => {
       isMounted = false;
     };
-  }, [applySnapshot, buildEmptySnapshot, isNewProject, newProjectNameParam, projectId]);
+  }, [isNewProject, newProjectNameParam, projectId]);
 
   useEffect(() => {
     if (!isStateReady) return;
@@ -10755,6 +10763,21 @@ function HomeClient() {
     if (!taskToDelete) return false;
     return isDateBeforeToday(taskToDelete.startDate);
   }, [taskToDelete]);
+
+  if (!isStateReady) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-white">
+        <Image
+          src={withBasePath("/logo-bb.png")}
+          alt="Business Booster Logo"
+          width={300}
+          height={300}
+          className="object-contain"
+          priority
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen flex-col bg-white">

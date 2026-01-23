@@ -17,9 +17,6 @@ router.post("/", (req, res) => {
       return;
     }
     const projectId = req.query.projectId;
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'snapshots.js:19',message:'save_snapshot_request',data:{projectId,hasName:!!name,hasState:!!state},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H3'})}).catch(()=>{});
-    // #endregion agent log
     const item = saveNamedState(name, state, projectId);
     res.json({ item });
   } catch (error) {

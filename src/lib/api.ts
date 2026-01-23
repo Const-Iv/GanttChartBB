@@ -18,11 +18,12 @@ import type {
 const normalizeBaseUrl = (value: string) => value.replace(/\/+$/, "");
 
 // DEV: всегда стучимся в локальный backend :4000
-// PROD/build: если задан NEXT_PUBLIC_API_URL — он вшивается, иначе используем same-origin (/api/*)
+// PROD/build: если задан NEXT_PUBLIC_API_URL — он вшивается, иначе используем basePath (например /gant)
+const BASE_PATH = normalizeBaseUrl(process.env.NEXT_PUBLIC_BASE_PATH || "");
 const API_URL =
   process.env.NODE_ENV === "development"
     ? "http://localhost:4000"
-    : normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL || "");
+    : normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL || BASE_PATH);
 
 type TaskDto = Omit<Task, "startDate" | "constraintDate" | "actualStart" | "actualFinish" | "earlyStart" | "earlyFinish" | "lateStart" | "lateFinish"> & {
   startDate: string | null;
@@ -315,12 +316,31 @@ const buildProjectUrl = (path: string, projectId?: string) => {
 };
 
 export const loadProjectState = async (projectId?: string): Promise<ProjectSnapshot | null> => {
+  const url = buildProjectUrl("/api/state", projectId);
   try {
-    const response = await fetch(buildProjectUrl("/api/state", projectId));
+    const response = await fetch(url);
+    const contentType = response.headers.get("content-type");
+    let bodyPreview = "";
+    if (!response.ok || !contentType || !contentType.includes("application/json")) {
+      try {
+        const text = await response.clone().text();
+        bodyPreview = text.slice(0, 160);
+      } catch (previewError) {
+        bodyPreview = "";
+      }
+    }
     if (!response.ok) return null;
-    const payload = await response.json();
-    if (!payload?.state) return null;
-    return deserializeSnapshot(payload.state as ProjectSnapshotDto);
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch (parseError) {
+      throw parseError;
+    }
+    const payloadRecord =
+      payload && typeof payload === "object" ? (payload as Record<string, unknown>) : null;
+    const payloadKeys = payloadRecord ? Object.keys(payloadRecord).slice(0, 12) : [];
+    if (!payloadRecord?.state) return null;
+    return deserializeSnapshot(payloadRecord.state as ProjectSnapshotDto);
   } catch (error) {
     // eslint-disable-next-line no-console
     console.warn("Не удалось загрузить состояние проекта.", error);
@@ -335,7 +355,8 @@ export const saveProjectChanges = async (
   try {
     const url = buildProjectUrl("/api/state", projectId);
     const payload = serializeProjectChanges(changes);
-    await fetch(url, {
+    const changeKeys = Object.keys(payload.changes || {});
+    const response = await fetch(url, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
@@ -351,9 +372,6 @@ export const saveProjectChanges = async (
 export const saveProjectState = async (snapshot: ProjectSnapshot, projectId?: string): Promise<void> => {
   try {
     const url = buildProjectUrl("/api/state", projectId);
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api.ts:190',message:'autosave_request',data:{url,projectId,apiUrl:API_URL},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H5'})}).catch(()=>{});
-    // #endregion agent log
     const response = await fetch(url, {
       method: "PUT",
       headers: {
@@ -361,15 +379,9 @@ export const saveProjectState = async (snapshot: ProjectSnapshot, projectId?: st
       },
       body: JSON.stringify(serializeSnapshot(snapshot)),
     });
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api.ts:198',message:'autosave_response',data:{ok:response.ok,status:response.status},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H5'})}).catch(()=>{});
-    // #endregion agent log
   } catch (error) {
     // eslint-disable-next-line no-console
     console.warn("Не удалось сохранить состояние проекта.", error);
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api.ts:204',message:'autosave_error',data:{message:error instanceof Error ? error.message : String(error)},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H5'})}).catch(()=>{});
-    // #endregion agent log
   }
 };
 
@@ -393,9 +405,6 @@ export const createSavedState = async (
 ): Promise<SavedStateSummary | null> => {
   try {
     const url = buildProjectUrl("/api/saves", projectId);
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api.ts:229',message:'create_saved_request',data:{url,projectId,name,apiUrl:API_URL,origin:typeof window!=="undefined"?window.location.origin:null,online:typeof navigator!=="undefined"?navigator.onLine:null},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H1'})}).catch(()=>{});
-    // #endregion agent log
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -403,18 +412,12 @@ export const createSavedState = async (
       },
       body: JSON.stringify({ name, state: serializeSnapshot(snapshot) }),
     });
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api.ts:237',message:'create_saved_response',data:{ok:response.ok,status:response.status},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H2'})}).catch(()=>{});
-    // #endregion agent log
     if (!response.ok) return null;
     const payload = await response.json();
     return payload?.item ?? null;
   } catch (error) {
     // eslint-disable-next-line no-console
     console.warn("Не удалось сохранить состояние проекта.", error);
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'api.ts:241',message:'create_saved_error',data:{message:error instanceof Error ? error.message : String(error)},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H4'})}).catch(()=>{});
-    // #endregion agent log
     return null;
   }
 };
