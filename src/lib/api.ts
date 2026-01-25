@@ -315,10 +315,41 @@ export type PlanBaselineSummary = {
   createdAt: string;
 };
 
+export type PastPeriodDataset = {
+  analysisMarkdown: string;
+  techWorksCsv: string;
+  meta?: {
+    datasetDir?: string;
+    analysisFile?: string;
+    techWorksFile?: string;
+  };
+};
+
 const buildProjectUrl = (path: string, projectId?: string) => {
   if (!projectId) return `${API_URL}${path}`;
   const query = new URLSearchParams({ projectId }).toString();
   return `${API_URL}${path}?${query}`;
+};
+
+export const loadPastPeriodDataset = async (): Promise<PastPeriodDataset | null> => {
+  try {
+    const response = await fetch(buildProjectUrl("/api/past-period"));
+    if (!response.ok) return null;
+    const payload = (await response.json()) as unknown;
+    if (!payload || typeof payload !== "object") return null;
+    const record = payload as Record<string, unknown>;
+    if (typeof record.analysisMarkdown !== "string") return null;
+    if (typeof record.techWorksCsv !== "string") return null;
+    return {
+      analysisMarkdown: record.analysisMarkdown,
+      techWorksCsv: record.techWorksCsv,
+      meta: (record.meta as PastPeriodDataset["meta"]) ?? undefined,
+    };
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось загрузить Dataset прошлых циклов.", error);
+    return null;
+  }
 };
 
 export const loadProjectState = async (projectId?: string): Promise<ProjectSnapshot | null> => {

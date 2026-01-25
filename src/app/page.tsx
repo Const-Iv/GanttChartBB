@@ -55,6 +55,7 @@ import {
   createSavedState,
   createPlanBaseline,
   deserializeSnapshot,
+  loadPastPeriodDataset,
   listSavedStates,
   listPlanBaselines,
   loadProjectState,
@@ -73,6 +74,7 @@ import {
 import type {
   AssignmentKey,
   PlanBaselineSummary,
+  PastPeriodDataset,
   ProjectChangesInput,
   SavedStateSummary,
   ScenarioSummary,
@@ -81,6 +83,7 @@ import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } fr
 import taskGroupMap from "@/lib/taskGroupMap.json";
 import { withBasePath } from "@/lib/assetPath";
 import { reconcilePlanVsFact } from "@/lib/reconciliation";
+import { comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
 
 type TimeDoctorImportItem = {
   key: string;
@@ -1175,6 +1178,8 @@ function HomeClient() {
   const [timeDoctorSkippedOpenReasons, setTimeDoctorSkippedOpenReasons] = useState<Record<string, boolean>>({});
   const [budgetImportPreview, setBudgetImportPreview] = useState<BudgetImportPreview | null>(null);
   const [budgetImportStep, setBudgetImportStep] = useState<"dates" | "staff" | "summary">("dates");
+  const [pastPeriodDataset, setPastPeriodDataset] = useState<PastPeriodDataset | null>(null);
+  const [pastPeriodDatasetError, setPastPeriodDatasetError] = useState<string | null>(null);
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
   const budgetFileInputRef = useRef<HTMLInputElement | null>(null);
   const loadFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1965,6 +1970,22 @@ function HomeClient() {
   }, [isNewProject, newProjectNameParam, projectId]);
 
   useEffect(() => {
+    let isMounted = true;
+    const loadDataset = async () => {
+      const dataset = await loadPastPeriodDataset();
+      if (!isMounted) return;
+      setPastPeriodDataset(dataset);
+      setPastPeriodDatasetError(
+        dataset ? null : "Не удалось загрузить Dataset прошлых циклов (анализ и тех. список работ)."
+      );
+    };
+    loadDataset();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isStateReady) return;
     if (autosaveSeededRef.current === autosaveSessionRef.current) return;
     if (hasLoadedRemoteStateRef.current) {
@@ -2297,12 +2318,16 @@ function HomeClient() {
     setScenarios(items);
   }, [projectId]);
 
+  useEffect(() => {
+    if (activeTab !== "scenarios") return;
+    refreshScenarios();
+  }, [activeTab, refreshScenarios]);
+
   const handleCreateNewScenario = () => {
     setEditingScenario(null);
     setScenarioNameDraft("Новый сценарий");
-    // Initialize with all task types that have work norms
+    // Initialize with all task types (even without norms — user can use overrides)
     const initialLines: ScenarioLine[] = taskTypes
-      .filter(tt => workNorms.some(wn => wn.taskTypeId === tt.id))
       .map((tt, index) => ({
         id: `line-${Date.now()}-${index}`,
         taskTypeId: tt.id,
@@ -4354,6 +4379,29 @@ function HomeClient() {
   }, [resources, roles]);
 
   const buildBudgetImportResult = useCallback((preview: BudgetImportPreview) => {
+    const techTaskGroupNameByTaskKey = (() => {
+      const csvText = pastPeriodDataset?.techWorksCsv;
+      if (!csvText) return null;
+      const rows = parseCsvText(csvText);
+      if (rows.length === 0) return null;
+      const header = rows[0].map(normalizeHeaderCell);
+      const taskIndex = findHeaderIndex(header, ["задача", "task"]);
+      const groupIndex = findHeaderIndex(header, ["группа", "group"]);
+      const hasHeader = taskIndex >= 0 || groupIndex >= 0;
+      const effectiveTaskIndex = taskIndex >= 0 ? taskIndex : 0;
+      const effectiveGroupIndex = groupIndex >= 0 ? groupIndex : 1;
+      const dataRows = hasHeader ? rows.slice(1) : rows;
+      const map = new Map<string, string>();
+      dataRows.forEach(row => {
+        const taskName = normalizeTextValue(row[effectiveTaskIndex] || "");
+        const groupName = normalizeTextValue(row[effectiveGroupIndex] || "");
+        const key = normalizeLookupKey(taskName);
+        if (!key || !groupName) return;
+        map.set(key, groupName);
+      });
+      return map;
+    })();
+
     const createdAt = Date.now();
     const groupsNext: Group[] = [];
     const groupByKey = new Map<string, Group>();
@@ -4503,9 +4551,14 @@ function HomeClient() {
         if (!resourceId) return;
         const dateKeyList = Object.keys(entry.dateHours).sort();
         if (dateKeyList.length === 0) return;
-        const schedule = buildTaskScheduleFromDates(dateKeyList);
+        // В факте сохраняем дату как есть (включая выходные). Для корректного отображения выходных
+        // в Gantt помечаем их как manualWorkingDates.
+        const schedule = buildTaskScheduleFromDates(dateKeyList, { respectWorkingDays: false });
+        const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(undefined, dateKeyList);
         const taskId = `task-budget-${createdAt}-${index}`;
-        const mappedGroupName = getMappedGroupName(entry.taskName);
+        const mappedGroupName =
+          (techTaskGroupNameByTaskKey ? techTaskGroupNameByTaskKey.get(normalizeLookupKey(entry.taskName)) : null) ??
+          getMappedGroupName(entry.taskName);
         const targetGroup = ensureGroupByName(mappedGroupName ?? BUDGET_IMPORT_GROUP_NAME);
         const order = getNextGroupOrder(targetGroup.id);
         const newTask: Task = {
@@ -4531,6 +4584,7 @@ function HomeClient() {
           actualStart: schedule.actualStart,
           actualFinish: schedule.actualFinish,
           breakDates: schedule.breakDates,
+          manualWorkingDates,
         };
         tasksNext.push(newTask);
 
@@ -4572,7 +4626,7 @@ function HomeClient() {
       resourceCalendarsNext,
       rolesNext,
     };
-  }, [buildTaskScheduleFromDates, resources, roles]);
+  }, [buildTaskScheduleFromDates, pastPeriodDataset?.techWorksCsv, resources, roles]);
 
   const parseDateInput = (value: string) => {
     if (value.includes(".")) {
@@ -9147,6 +9201,58 @@ function HomeClient() {
     workNorms,
   ]);
 
+  const pastPeriodReport = useMemo(() => {
+    if (!pastPeriodDataset?.analysisMarkdown) {
+      return {
+        loaded: false,
+        error: pastPeriodDatasetError,
+        rows: [],
+      };
+    }
+    const currentSnapshot: ProjectSnapshot = {
+      tasksData,
+      groups,
+      roles,
+      taskTypes,
+      workNorms,
+      epicTemplates,
+      resources,
+      resourceRates,
+      resourceLoads,
+      resourcePayments,
+      serviceExpenses,
+      assignments,
+      resourceCalendars,
+      reportingPeriods,
+      projectStartDate,
+      projectName,
+    };
+    return comparePastPeriod({
+      snapshot: currentSnapshot,
+      reportingPeriods,
+      analysisMarkdown: pastPeriodDataset.analysisMarkdown,
+    });
+  }, [
+    assignments,
+    epicTemplates,
+    groups,
+    pastPeriodDataset?.analysisMarkdown,
+    pastPeriodDatasetError,
+    projectName,
+    projectStartDate,
+    reportingPeriods,
+    resourceCalendars,
+    resourceLoads,
+    resourcePayments,
+    resourceRates,
+    resources,
+    roles,
+    serviceExpenses,
+    taskTypes,
+    tasksData,
+    workNorms,
+  ]);
+
   const analyticsCycleColumns: TableColumn<AnalyticsMetricRow>[] = [
     {
       key: "cycle",
@@ -11419,6 +11525,64 @@ function HomeClient() {
       serviceAmount,
     };
   }, [budgetImportPreview]);
+
+  const budgetImportResultPreview = useMemo(() => {
+    if (!budgetImportPreview) return null;
+    try {
+      return buildBudgetImportResult(budgetImportPreview);
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn("Не удалось построить превью результата импорта бюджета.", error);
+      return null;
+    }
+  }, [budgetImportPreview, buildBudgetImportResult]);
+
+  const budgetImportPastPeriodReport = useMemo(() => {
+    if (!budgetImportResultPreview || !pastPeriodDataset?.analysisMarkdown) {
+      return {
+        loaded: false,
+        error: pastPeriodDatasetError,
+        rows: [],
+      };
+    }
+    const nextStartDate = budgetImportPreview?.selectedStartDate ?? budgetImportPreview?.startDate;
+    const nextProjectStartDate = nextStartDate ? new Date(nextStartDate) : new Date(projectStartDate);
+    const snapshot: ProjectSnapshot = {
+      tasksData: budgetImportResultPreview.tasksNext,
+      groups: budgetImportResultPreview.groupsNext,
+      roles: budgetImportResultPreview.rolesNext,
+      taskTypes,
+      workNorms,
+      epicTemplates,
+      resources: budgetImportResultPreview.resourcesNext,
+      resourceRates: budgetImportResultPreview.resourceRatesNext,
+      resourceLoads: budgetImportResultPreview.resourceLoadsNext,
+      resourcePayments: budgetImportResultPreview.resourcePaymentsNext,
+      serviceExpenses: budgetImportResultPreview.serviceExpensesNext,
+      assignments: budgetImportResultPreview.assignmentsNext,
+      resourceCalendars: budgetImportResultPreview.resourceCalendarsNext,
+      reportingPeriods,
+      projectStartDate: nextProjectStartDate,
+      projectName,
+    };
+    return comparePastPeriod({
+      snapshot,
+      reportingPeriods,
+      analysisMarkdown: pastPeriodDataset.analysisMarkdown,
+    });
+  }, [
+    budgetImportPreview?.selectedStartDate,
+    budgetImportPreview?.startDate,
+    budgetImportResultPreview,
+    epicTemplates,
+    pastPeriodDataset?.analysisMarkdown,
+    pastPeriodDatasetError,
+    projectName,
+    projectStartDate,
+    reportingPeriods,
+    taskTypes,
+    workNorms,
+  ]);
   const crewHistoryEntry = useMemo(() => {
     if (!crewHistoryConfirm) return null;
     const entries =
@@ -12750,6 +12914,77 @@ function HomeClient() {
                     </div>
                   </div>
                 )}
+
+                <div className="border border-brand-gray rounded-md p-3">
+                  <div className="text-xs font-semibold text-brand-black mb-1">
+                    Сверка с анализом прошлых циклов
+                  </div>
+                  {pastPeriodDatasetError && (
+                    <div className="text-[10px] text-red-600">
+                      {pastPeriodDatasetError}
+                    </div>
+                  )}
+                  {!pastPeriodDatasetError && !budgetImportPastPeriodReport.loaded && (
+                    <div className="text-[10px] text-brand-black/60">
+                      Загружаю исходные данные для сверки…
+                    </div>
+                  )}
+                  {!pastPeriodDatasetError && budgetImportPastPeriodReport.loaded && budgetImportPastPeriodReport.rows.length === 0 && (
+                    <div className="text-[10px] text-brand-black/60">
+                      Нет данных для сверки (не найдено циклов в анализе или нет факта в импорте).
+                    </div>
+                  )}
+                  {!pastPeriodDatasetError && budgetImportPastPeriodReport.loaded && budgetImportPastPeriodReport.rows.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="max-h-[220px] overflow-auto pr-1 space-y-2">
+                        {budgetImportPastPeriodReport.rows
+                          .slice()
+                          .sort((a, b) => a.cycleNumber - b.cycleNumber)
+                          .map(row => {
+                            const analysisHours = row.analysisFact?.totals.totalHours ?? null;
+                            const analysisCost = row.analysisFact?.totals.totalCost ?? null;
+                            const hasTotals = analysisHours !== null && analysisCost !== null;
+                            return (
+                              <div key={`pp-cycle-${row.cycleNumber}`} className="rounded border border-brand-gray/60 bg-white/70 p-2">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="text-[11px] font-semibold text-brand-black">
+                                    {row.periodLabel}
+                                  </div>
+                                  <div className="text-[10px] text-brand-black/60">
+                                    Факт (импорт): {formatHoursValue(row.actual.totalHours)} ч • {formatMoney(row.actual.totalCost)}
+                                  </div>
+                                </div>
+                                <div className="mt-1 text-[10px] text-brand-black/70">
+                                  {hasTotals ? (
+                                    <>
+                                      Факт (анализ): {formatHoursValue(analysisHours)} ч • {formatMoney(analysisCost)}
+                                      {typeof row.deltas.factHours === "number" && typeof row.deltas.factCost === "number" && (
+                                        <>
+                                          {" "}• Δ {formatHoursValue(row.deltas.factHours)} ч / {formatMoney(row.deltas.factCost)}
+                                        </>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <span className="text-brand-black/50">
+                                      Факт (анализ): нет числовых итогов
+                                    </span>
+                                  )}
+                                </div>
+                                {row.cannotCompareReasons.length > 0 && (
+                                  <div className="mt-1 text-[10px] text-brand-black/50">
+                                    Нельзя сравнить: {row.cannotCompareReasons.join(" ")}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                      </div>
+                      <div className="text-[10px] text-brand-black/50">
+                        Примечание: сравниваем только то, что реально заполнено в документе анализа. Если в анализе стоят `__` или нет разреза — это попадет в “Нельзя сравнить”.
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 {budgetImportPreview.skipped.length > 0 && (
                   <div className="border border-red-200 rounded-md p-3 text-red-600 space-y-2">
@@ -14905,6 +15140,69 @@ function HomeClient() {
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                <span>Прошлые циклы: сверка с документом анализа</span>
+                {renderAnalyticsIntervalControls()}
+              </div>
+              <div className="p-4 space-y-2 text-[11px]">
+                {pastPeriodReport.error && (
+                  <div className="text-[10px] text-red-600">{pastPeriodReport.error}</div>
+                )}
+                {!pastPeriodReport.error && !pastPeriodReport.loaded && (
+                  <div className="text-[10px] text-brand-black/60">
+                    Загружаю исходные данные для сверки…
+                  </div>
+                )}
+                {!pastPeriodReport.error && pastPeriodReport.loaded && pastPeriodReport.rows.length === 0 && (
+                  <div className="text-[10px] text-brand-black/60">
+                    Нет данных для сверки (не найдено циклов в анализе или нет факта).
+                  </div>
+                )}
+                {!pastPeriodReport.error && pastPeriodReport.loaded && pastPeriodReport.rows.length > 0 && (
+                  <div className="max-h-[320px] overflow-auto pr-1 space-y-2">
+                    {pastPeriodReport.rows
+                      .slice()
+                      .sort((a, b) => a.cycleNumber - b.cycleNumber)
+                      .map(row => {
+                        const analysisHours = row.analysisFact?.totals.totalHours ?? null;
+                        const analysisCost = row.analysisFact?.totals.totalCost ?? null;
+                        const hasTotals = analysisHours !== null && analysisCost !== null;
+                        return (
+                          <div key={`past-period-row-${row.cycleNumber}`} className="rounded border border-brand-gray/60 bg-white p-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-xs font-semibold text-brand-black">{row.periodLabel}</div>
+                              <div className="text-[10px] text-brand-black/60">
+                                Факт (проект): {formatHoursValue(row.actual.totalHours)} ч • {formatMoney(row.actual.totalCost)}
+                              </div>
+                            </div>
+                            <div className="mt-1 text-[10px] text-brand-black/70">
+                              {hasTotals ? (
+                                <>
+                                  Факт (анализ): {formatHoursValue(analysisHours)} ч • {formatMoney(analysisCost)}
+                                  {typeof row.deltas.factHours === "number" && typeof row.deltas.factCost === "number" && (
+                                    <>
+                                      {" "}• Δ {formatHoursValue(row.deltas.factHours)} ч / {formatMoney(row.deltas.factCost)}
+                                    </>
+                                  )}
+                                </>
+                              ) : (
+                                <span className="text-brand-black/50">Факт (анализ): нет числовых итогов</span>
+                              )}
+                            </div>
+                            {row.cannotCompareReasons.length > 0 && (
+                              <div className="mt-1 text-[10px] text-brand-black/50">
+                                Нельзя сравнить: {row.cannotCompareReasons.join(" ")}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Свод по отчетным циклам</span>
                 {renderAnalyticsIntervalControls()}
               </div>
@@ -15632,7 +15930,7 @@ function HomeClient() {
                   refreshScenarios();
                   handleCreateNewScenario();
                 }}
-                className="inline-flex items-center gap-1 px-3 py-1 bg-brand-orange text-white rounded text-xs hover:bg-brand-orange/90 transition-colors"
+                className="inline-flex items-center gap-1 px-3 py-1 bg-accent text-brand-black rounded text-xs hover:bg-accent-strong transition-colors"
               >
                 <Plus className="w-3 h-3" />
                 Новый сценарий
@@ -15646,7 +15944,7 @@ function HomeClient() {
             )}
 
             {/* Scenario Editor */}
-            {(editingScenario !== null || scenarioLines.length > 0) && (
+            {(editingScenario !== null || scenarioNameDraft.trim().length > 0) && (
               <div className="border border-brand-gray rounded-lg p-4 space-y-4">
                 <div className="flex items-center gap-4">
                   <label className="text-xs text-brand-black/60">Название:</label>
@@ -15654,10 +15952,31 @@ function HomeClient() {
                     type="text"
                     value={scenarioNameDraft}
                     onChange={(e) => setScenarioNameDraft(e.target.value)}
-                    className="flex-1 px-2 py-1 border border-brand-gray rounded text-xs focus:outline-none focus:ring-1 focus:ring-brand-orange"
+                    className="flex-1 px-2 py-1 border border-brand-gray rounded text-xs focus:outline-none focus:ring-1 focus:ring-accent-strong"
                     placeholder="Введите название сценария"
                   />
                 </div>
+
+                {taskTypes.length === 0 && (
+                  <div className="flex items-start justify-between gap-4 rounded-md border border-brand-gray/70 bg-surface-muted p-3">
+                    <div className="text-[11px] text-brand-black/70">
+                      <div className="font-medium text-brand-black/80">Нет типов работ для строк сценария.</div>
+                      <div className="mt-0.5">
+                        Добавьте типы работ в <span className="font-medium">Catalog</span>, затем вернитесь и создайте сценарий.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab("dict");
+                        setDictTab("taskTypes");
+                      }}
+                      className="shrink-0 px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                    >
+                      Перейти в Catalog
+                    </button>
+                  </div>
+                )}
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
@@ -15758,7 +16077,7 @@ function HomeClient() {
                   </button>
                   <button
                     onClick={handleSaveScenario}
-                    className="px-3 py-1 bg-brand-orange text-white rounded text-xs hover:bg-brand-orange/90 transition-colors"
+                    className="px-3 py-1 bg-accent text-brand-black rounded text-xs hover:bg-accent-strong transition-colors"
                   >
                     {editingScenario ? "Сохранить" : "Создать"}
                   </button>
@@ -15774,7 +16093,7 @@ function HomeClient() {
                   {scenarios.map(scenario => (
                     <div
                       key={scenario.id}
-                      className={`p-3 border rounded-lg ${selectedScenarioIds.includes(scenario.id) ? "border-brand-orange bg-brand-orange/5" : "border-brand-gray"} hover:border-brand-orange/50 transition-colors`}
+                      className={`p-3 border rounded-lg ${selectedScenarioIds.includes(scenario.id) ? "border-accent bg-accent-soft" : "border-brand-gray"} hover:border-accent transition-colors`}
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
@@ -15782,7 +16101,7 @@ function HomeClient() {
                             type="checkbox"
                             checked={selectedScenarioIds.includes(scenario.id)}
                             onChange={() => toggleScenarioSelection(scenario.id)}
-                            className="w-4 h-4 accent-brand-orange"
+                            className="w-4 h-4 accent-brand-yellow"
                           />
                           <div>
                             <div className="font-medium text-brand-black text-xs">{scenario.name}</div>
@@ -15795,7 +16114,7 @@ function HomeClient() {
                           <button
                             type="button"
                             onClick={() => convertScenarioToProject(scenario.id)}
-                            className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-brand-orange/10"
+                            className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
                             title="Сделать сценарий рабочим (добавить задачи в проект)"
                           >
                             В проект
@@ -15803,21 +16122,21 @@ function HomeClient() {
                           <button
                             type="button"
                             onClick={() => convertScenarioToProject(scenario.id, { saveAsPlan: true })}
-                            className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-brand-orange/10"
+                            className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
                             title="Сделать сценарий рабочим и сохранить baseline-план"
                           >
                             В проект + план
                           </button>
                           <button
                             onClick={() => handleEditScenario(scenario.id)}
-                            className="p-1 text-brand-black/60 hover:text-brand-orange transition-colors"
+                            className="p-1 text-brand-black/60 hover:text-accent-strong transition-colors"
                             title="Редактировать"
                           >
                             <FolderOpen className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => handleCloneScenario(scenario.id)}
-                            className="p-1 text-brand-black/60 hover:text-brand-orange transition-colors"
+                            className="p-1 text-brand-black/60 hover:text-accent-strong transition-colors"
                             title="Клонировать"
                           >
                             <Plus className="w-4 h-4" />
