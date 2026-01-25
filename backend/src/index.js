@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const stateRouter = require("./routes/state");
 const snapshotsRouter = require("./routes/snapshots");
+const scenariosRouter = require("./routes/scenarios");
 const { initDb } = require("./db");
 
 const app = express();
@@ -22,6 +23,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/state", stateRouter);
 app.use("/api/saves", snapshotsRouter);
+app.use("/api/scenarios", scenariosRouter);
 
 // Support deployment under /gant (nginx: location /gant/api -> backend)
 app.get("/gant/api/health", (_req, res) => {
@@ -29,6 +31,7 @@ app.get("/gant/api/health", (_req, res) => {
 });
 app.use("/gant/api/state", stateRouter);
 app.use("/gant/api/saves", snapshotsRouter);
+app.use("/gant/api/scenarios", scenariosRouter);
 
 app.listen(PORT, () => {
   // eslint-disable-next-line no-console

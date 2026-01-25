@@ -435,3 +435,131 @@ export const loadSavedState = async (id: string, projectId?: string): Promise<Pr
     return null;
   }
 };
+
+// ============ Scenario Estimation Module ============
+
+import type { Scenario, ScenarioLine } from "@/lib/types";
+
+export type ScenarioDto = Omit<Scenario, "createdAt"> & {
+  createdAt: string;
+};
+
+export type ScenarioSummary = {
+  id: string;
+  name: string;
+  createdAt: string;
+};
+
+const deserializeScenario = (dto: ScenarioDto): Scenario => ({
+  ...dto,
+  createdAt: new Date(dto.createdAt),
+});
+
+export const listScenarios = async (projectId?: string): Promise<ScenarioSummary[]> => {
+  try {
+    const response = await fetch(buildProjectUrl("/api/scenarios", projectId));
+    if (!response.ok) return [];
+    const payload = await response.json();
+    return Array.isArray(payload?.items) ? payload.items : [];
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось загрузить список сценариев.", error);
+    return [];
+  }
+};
+
+export const getScenario = async (id: string, projectId?: string): Promise<Scenario | null> => {
+  try {
+    const response = await fetch(buildProjectUrl(`/api/scenarios/${id}`, projectId));
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (!payload?.scenario) return null;
+    return deserializeScenario(payload.scenario as ScenarioDto);
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось загрузить сценарий.", error);
+    return null;
+  }
+};
+
+export const createScenario = async (
+  name: string,
+  lines: ScenarioLine[],
+  projectId?: string
+): Promise<Scenario | null> => {
+  try {
+    const url = buildProjectUrl("/api/scenarios", projectId);
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, lines }),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (!payload?.scenario) return null;
+    return deserializeScenario(payload.scenario as ScenarioDto);
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось создать сценарий.", error);
+    return null;
+  }
+};
+
+export const updateScenario = async (
+  id: string,
+  name: string,
+  lines: ScenarioLine[],
+  projectId?: string
+): Promise<Scenario | null> => {
+  try {
+    const url = buildProjectUrl(`/api/scenarios/${id}`, projectId);
+    const response = await fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, lines }),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (!payload?.scenario) return null;
+    return deserializeScenario(payload.scenario as ScenarioDto);
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось обновить сценарий.", error);
+    return null;
+  }
+};
+
+export const deleteScenario = async (id: string, projectId?: string): Promise<boolean> => {
+  try {
+    const url = buildProjectUrl(`/api/scenarios/${id}`, projectId);
+    const response = await fetch(url, { method: "DELETE" });
+    return response.ok;
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось удалить сценарий.", error);
+    return false;
+  }
+};
+
+export const cloneScenario = async (
+  id: string,
+  newName?: string,
+  projectId?: string
+): Promise<Scenario | null> => {
+  try {
+    const url = buildProjectUrl(`/api/scenarios/${id}/clone`, projectId);
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newName }),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (!payload?.scenario) return null;
+    return deserializeScenario(payload.scenario as ScenarioDto);
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось клонировать сценарий.", error);
+    return null;
+  }
+};

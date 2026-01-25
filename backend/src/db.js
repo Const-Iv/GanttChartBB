@@ -206,6 +206,15 @@ const initDb = () => {
       created_at TEXT NOT NULL,
       payload TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS scenarios (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      lines TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+
   `);
 
   const resourceColumns = db.prepare("PRAGMA table_info(resources)").all();
@@ -1334,6 +1343,84 @@ const loadSavedState = (id, projectId) => {
   return fromJson(row.payload, null);
 };
 
+
+// ============ Scenario Estimation Module ============
+
+const listScenarios = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  return db
+    .prepare('SELECT id, name, lines, created_at FROM scenarios WHERE project_id = ? ORDER BY created_at DESC')
+    .all(resolvedProjectId)
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      lines: fromJson(row.lines, []),
+      createdAt: row.created_at,
+    }));
+};
+
+const getScenario = (id, projectId) => {
+  if (!id) return null;
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db
+    .prepare('SELECT id, name, lines, created_at FROM scenarios WHERE project_id = ? AND id = ?')
+    .get(resolvedProjectId, id);
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    lines: fromJson(row.lines, []),
+    createdAt: row.created_at,
+  };
+};
+
+const createScenario = (name, lines, projectId) => {
+  if (!name) {
+    throw new Error('Missing scenario name.');
+  }
+  const id = `scenario-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const createdAt = new Date().toISOString();
+  const resolvedProjectId = resolveProjectId(projectId);
+  db.prepare(`
+    INSERT INTO scenarios (id, project_id, name, lines, created_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(id, resolvedProjectId, String(name), toJson(lines || [], []), createdAt);
+  return { id, name: String(name), lines: lines || [], createdAt };
+};
+
+const updateScenario = (id, name, lines, projectId) => {
+  if (!id) {
+    throw new Error('Missing scenario id.');
+  }
+  const resolvedProjectId = resolveProjectId(projectId);
+  const existing = getScenario(id, projectId);
+  if (!existing) {
+    throw new Error('Scenario not found.');
+  }
+  db.prepare(`
+    UPDATE scenarios SET name = ?, lines = ?
+    WHERE project_id = ? AND id = ?
+  `).run(String(name || existing.name), toJson(lines || existing.lines, []), resolvedProjectId, id);
+  return getScenario(id, projectId);
+};
+
+const deleteScenario = (id, projectId) => {
+  if (!id) return false;
+  const resolvedProjectId = resolveProjectId(projectId);
+  const result = db
+    .prepare('DELETE FROM scenarios WHERE project_id = ? AND id = ?')
+    .run(resolvedProjectId, id);
+  return result.changes > 0;
+};
+
+const cloneScenario = (id, newName, projectId) => {
+  const existing = getScenario(id, projectId);
+  if (!existing) {
+    throw new Error('Scenario not found.');
+  }
+  return createScenario(newName || `${existing.name} (копия)`, existing.lines, projectId);
+};
+
 module.exports = {
   initDb,
   loadProjectState,
@@ -1342,4 +1429,10 @@ module.exports = {
   listSavedStates,
   saveNamedState,
   loadSavedState,
+  listScenarios,
+  getScenario,
+  createScenario,
+  updateScenario,
+  deleteScenario,
+  cloneScenario,
 };

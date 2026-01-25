@@ -41,6 +41,8 @@ import type {
   TaskType,
   TaskViolation,
   WorkNorm,
+  Scenario,
+  ScenarioLine,
 } from "@/lib/types";
 import {
   DEFAULT_EPIC_TEMPLATES,
@@ -57,8 +59,14 @@ import {
   loadSavedState,
   saveProjectChanges,
   serializeSnapshot,
+  listScenarios,
+  getScenario,
+  createScenario,
+  updateScenario,
+  deleteScenario,
+  cloneScenario,
 } from "@/lib/api";
-import type { AssignmentKey, ProjectChangesInput, SavedStateSummary } from "@/lib/api";
+import type { AssignmentKey, ProjectChangesInput, SavedStateSummary, ScenarioSummary } from "@/lib/api";
 import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
 import taskGroupMap from "@/lib/taskGroupMap.json";
 import { withBasePath } from "@/lib/assetPath";
@@ -1097,6 +1105,7 @@ function HomeClient() {
   const [projectName, setProjectName] = useState<string>(initialSnapshot.projectName);
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [isStateReady, setIsStateReady] = useState(false);
+
   const hasLoadedRemoteStateRef = useRef(false);
   const autosaveSessionRef = useRef(0);
   const autosaveSeededRef = useRef(0);
@@ -1128,6 +1137,16 @@ function HomeClient() {
   const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
   const [savedStates, setSavedStates] = useState<SavedStateSummary[]>([]);
   const [savedStateDateFilter, setSavedStateDateFilter] = useState("");
+  // Scenarios state
+  const [scenarios, setScenarios] = useState<ScenarioSummary[]>([]);
+  const [editingScenario, setEditingScenario] = useState<Scenario | null>(null);
+  const [scenarioNameDraft, setScenarioNameDraft] = useState("");
+  const [scenarioLines, setScenarioLines] = useState<ScenarioLine[]>([]);
+  const [selectedScenarioIds, setSelectedScenarioIds] = useState<string[]>([]);
+  const [scenarioError, setScenarioError] = useState<string | null>(null);
+  const [comparisonData, setComparisonData] = useState<Array<{ scenario: Scenario; metrics: ReturnType<typeof calculateScenarioMetrics> }>>([]);
+
+
   const [loadFileError, setLoadFileError] = useState<string | null>(null);
   const [pendingLoadAction, setPendingLoadAction] = useState<{
     snapshot: ProjectSnapshot;
@@ -1289,7 +1308,7 @@ function HomeClient() {
 
   // Панели управления
   const [activeTab, setActiveTab] = useState<
-    "gantt" | "team" | "services" | "dict" | "budget" | "analytics"
+    "gantt" | "team" | "services" | "dict" | "budget" | "analytics" | "scenarios"
   >("gantt");
   const [dictTab, setDictTab] = useState<"roles" | "taskTypes" | "norms" | "epicTypes">("roles");
   const [epicTemplateToCreateId, setEpicTemplateToCreateId] = useState<string>(
@@ -1345,6 +1364,7 @@ function HomeClient() {
     { id: "dict", label: "Catalog" },
     { id: "budget", label: "Budget" },
     { id: "analytics", label: "Analytics" },
+    { id: "scenarios", label: "Scenarios" },
   ] as const;
 
   useEffect(() => {
@@ -1359,32 +1379,6 @@ function HomeClient() {
       setEpicTemplateToCreateId(epicTemplates[0].id);
     }
   }, [epicTemplates, epicTemplateToCreateId]);
-
-  useEffect(() => {
-    const handleError = (event: ErrorEvent) => {
-      // #region agent log
-      fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:1245',message:'window_error',data:{message:event.message,source:event.filename,lineno:event.lineno,colno:event.colno,stack:event.error instanceof Error ? event.error.stack : null},timestamp:Date.now(),sessionId:'debug-session',runId:'runtime-1',hypothesisId:'H1'})}).catch(()=>{});
-      // #endregion agent log
-    };
-    const handleRejection = (event: PromiseRejectionEvent) => {
-      const reason = event.reason;
-      // #region agent log
-      fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:1252',message:'window_unhandledrejection',data:{reason:reason instanceof Error ? reason.message : String(reason),stack:reason instanceof Error ? reason.stack : null},timestamp:Date.now(),sessionId:'debug-session',runId:'runtime-1',hypothesisId:'H2'})}).catch(()=>{});
-      // #endregion agent log
-    };
-    window.addEventListener("error", handleError);
-    window.addEventListener("unhandledrejection", handleRejection);
-    return () => {
-      window.removeEventListener("error", handleError);
-      window.removeEventListener("unhandledrejection", handleRejection);
-    };
-  }, []);
-
-  useEffect(() => {
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:1266',message:'catalog_tab_change',data:{activeTab,dictTab},timestamp:Date.now(),sessionId:'debug-session',runId:'runtime-1',hypothesisId:'H3'})}).catch(()=>{});
-    // #endregion agent log
-  }, [activeTab, dictTab]);
 
   const cloneDate = (value?: Date | null) => (value ? new Date(value) : value ?? null);
 
@@ -2258,6 +2252,293 @@ function HomeClient() {
     setSavedStates(items);
   }, [projectId]);
 
+  // ============ Scenario Management Functions ============
+  const refreshScenarios = useCallback(async () => {
+    const items = await listScenarios(projectId);
+    setScenarios(items);
+  }, [projectId]);
+
+  const handleCreateNewScenario = () => {
+    setEditingScenario(null);
+    setScenarioNameDraft("Новый сценарий");
+    // Initialize with all task types that have work norms
+    const initialLines: ScenarioLine[] = taskTypes
+      .filter(tt => workNorms.some(wn => wn.taskTypeId === tt.id))
+      .map((tt, index) => ({
+        id: `line-${Date.now()}-${index}`,
+        taskTypeId: tt.id,
+        units: 0,
+        hoursOverride: undefined,
+        rateOverride: undefined,
+      }));
+    setScenarioLines(initialLines);
+    setScenarioError(null);
+  };
+
+  const handleEditScenario = async (scenarioId: string) => {
+    const scenario = await getScenario(scenarioId, projectId);
+    if (!scenario) {
+      setScenarioError("Не удалось загрузить сценарий");
+      return;
+    }
+    setEditingScenario(scenario);
+    setScenarioNameDraft(scenario.name);
+    setScenarioLines(scenario.lines);
+    setScenarioError(null);
+  };
+
+  const handleSaveScenario = async () => {
+    const name = scenarioNameDraft.trim();
+    if (!name) {
+      setScenarioError("Введите название сценария");
+      return;
+    }
+    const filteredLines = scenarioLines.filter(line => line.units > 0 || line.hoursOverride);
+    if (filteredLines.length === 0) {
+      setScenarioError("Добавьте хотя бы одну строку с данными");
+      return;
+    }
+    let result: Scenario | null = null;
+    if (editingScenario) {
+      result = await updateScenario(editingScenario.id, name, filteredLines, projectId);
+    } else {
+      result = await createScenario(name, filteredLines, projectId);
+    }
+    if (result) {
+      await refreshScenarios();
+      setEditingScenario(null);
+      setScenarioNameDraft("");
+      setScenarioLines([]);
+      setScenarioError(null);
+    } else {
+      setScenarioError("Не удалось сохранить сценарий");
+    }
+  };
+
+  const handleDeleteScenario = async (scenarioId: string) => {
+    const deleted = await deleteScenario(scenarioId, projectId);
+    if (deleted) {
+      await refreshScenarios();
+      setSelectedScenarioIds(ids => ids.filter(id => id !== scenarioId));
+    }
+  };
+
+  const handleCloneScenario = async (scenarioId: string) => {
+    const result = await cloneScenario(scenarioId, undefined, projectId);
+    if (result) {
+      await refreshScenarios();
+    }
+  };
+
+  const handleCancelScenarioEdit = () => {
+    setEditingScenario(null);
+    setScenarioNameDraft("");
+    setScenarioLines([]);
+    setScenarioError(null);
+  };
+
+  const updateScenarioLine = (lineId: string, updates: Partial<ScenarioLine>) => {
+    setScenarioLines(lines =>
+      lines.map(line => (line.id === lineId ? { ...line, ...updates } : line))
+    );
+  };
+
+  const toggleScenarioSelection = (scenarioId: string) => {
+    setSelectedScenarioIds(ids =>
+      ids.includes(scenarioId)
+        ? ids.filter(id => id !== scenarioId)
+        : ids.length < 4
+        ? [...ids, scenarioId]
+        : ids
+    );
+  };
+
+  // Calculate scenario metrics
+  const calculateScenarioMetrics = useCallback((lines: ScenarioLine[]) => {
+    let totalHours = 0;
+    let totalCost = 0;
+    const hoursByRole: Record<string, number> = {};
+    const costByRole: Record<string, number> = {};
+
+    lines.forEach(line => {
+      const taskType = taskTypes.find(tt => tt.id === line.taskTypeId);
+      const norm = workNorms.find(wn => wn.taskTypeId === line.taskTypeId);
+      if (!taskType) return;
+
+      // Calculate hours
+      let hours = 0;
+      if (line.hoursOverride !== undefined && line.hoursOverride > 0) {
+        hours = line.hoursOverride;
+      } else if (norm && line.units > 0) {
+        hours = (norm.minutesPerUnit * line.units) / 60;
+      }
+
+      // Calculate rate (use override, or find from preferred role)
+      let rate = 0;
+      if (line.rateOverride !== undefined && line.rateOverride > 0) {
+        rate = line.rateOverride;
+      } else if (taskType.preferredRoleIds.length > 0) {
+        const roleId = taskType.preferredRoleIds[0];
+        const resourcesWithRole = resources.filter(r => r.roleId === roleId && r.isActive);
+        if (resourcesWithRole.length > 0) {
+          rate = resourcesWithRole.reduce((sum, r) => sum + r.hourlyRate, 0) / resourcesWithRole.length;
+        }
+      }
+
+      const cost = hours * rate;
+      totalHours += hours;
+      totalCost += cost;
+
+      // Group by preferred role
+      const roleId = taskType.preferredRoleIds[0] || "unassigned";
+      hoursByRole[roleId] = (hoursByRole[roleId] || 0) + hours;
+      costByRole[roleId] = (costByRole[roleId] || 0) + cost;
+    });
+
+    // Estimate duration (assuming 8 hours/day sequential work)
+    const estimatedDays = Math.ceil(totalHours / 8);
+
+    return { totalHours, totalCost, hoursByRole, costByRole, estimatedDays };
+  }, [taskTypes, workNorms, resources]);
+
+  const loadScenariosForComparison = useCallback(async () => {
+    if (selectedScenarioIds.length === 0) {
+      setComparisonData([]);
+      return;
+    }
+    const loaded: Array<{ scenario: Scenario; metrics: ReturnType<typeof calculateScenarioMetrics> }> = [];
+    for (const id of selectedScenarioIds) {
+      const scenario = await getScenario(id, projectId);
+      if (scenario) {
+        const metrics = calculateScenarioMetrics(scenario.lines);
+        loaded.push({ scenario, metrics });
+      }
+    }
+    setComparisonData(loaded);
+  }, [selectedScenarioIds, projectId, calculateScenarioMetrics]);
+
+  const convertScenarioToProject = async (scenarioId: string) => {
+    const scenario = await getScenario(scenarioId, projectId);
+    if (!scenario) {
+      setScenarioError("Не удалось загрузить сценарий для конвертации");
+      return;
+    }
+
+    // Find or create a group for the new tasks
+    const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
+    let targetGroup = sortedGroups[0];
+    if (!targetGroup) {
+      const fallbackGroup: Group = {
+        id: `group-${Date.now()}`,
+        name: scenario.name,
+        color: "#FFD200",
+        isCollapsed: false,
+        order: groups.length,
+      };
+      targetGroup = fallbackGroup;
+      setGroups(prev => [...prev, fallbackGroup]);
+    }
+
+    const rootTasks = tasksData.filter(task => task.groupId === targetGroup.id && task.parentId === null);
+    let nextOrder = rootTasks.length > 0 ? Math.max(...rootTasks.map(task => task.order)) + 1 : 0;
+
+    const baseId = Date.now();
+    const newTasks: Task[] = [];
+    const newAssignments: TaskAssignment[] = [];
+    let epicIndex = 0;
+
+    // Process each scenario line
+    for (const line of scenario.lines) {
+      if (line.units <= 0 && !line.hoursOverride) continue;
+
+      const taskType = taskTypes.find(tt => tt.id === line.taskTypeId);
+      if (!taskType) continue;
+
+      // Calculate work hours
+      const norm = workNorms.find(wn => wn.taskTypeId === line.taskTypeId);
+      let hours = 0;
+      if (line.hoursOverride !== undefined && line.hoursOverride > 0) {
+        hours = line.hoursOverride;
+      } else if (norm && line.units > 0) {
+        hours = (norm.minutesPerUnit * line.units) / 60;
+      }
+      if (hours <= 0) continue;
+
+      // Calculate duration in days (8 hours/day)
+      const duration = Math.max(1, Math.ceil(hours / 8));
+
+      // Find default resource for this task type
+      let defaultResourceId: string | null = null;
+      if (taskType.preferredRoleIds.length > 0) {
+        const roleId = taskType.preferredRoleIds[0];
+        const resourcesWithRole = resources.filter(r => r.roleId === roleId && r.isActive);
+        if (resourcesWithRole.length > 0) {
+          defaultResourceId = resourcesWithRole[0].id;
+        }
+      }
+
+      // Create task
+      const taskId = `task-scenario-${baseId}-${epicIndex}`;
+      const taskName = `${taskType.name}${line.units > 1 ? " (" + line.units + " ед.)" : ""}`;
+
+      const newTask: Task = {
+        id: taskId,
+        name: taskName,
+        startDate: new Date(projectStartDate),
+        duration,
+        dependencies: epicIndex > 0 ? [{ predecessorId: newTasks[newTasks.length - 1]?.id || "", type: "FS" as DependencyType, lag: 0 }] : [],
+        status: "todo",
+        groupId: targetGroup.id,
+        parentId: null,
+        isParent: false,
+        isCollapsed: false,
+        level: 0,
+        order: nextOrder + epicIndex,
+        taskTypeId: taskType.id,
+        workUnits: line.units,
+        work: hours,
+        assignedResources: defaultResourceId ? [defaultResourceId] : [],
+        constraintType: "ASAP",
+        constraintDate: null,
+        progress: 0,
+        actualStart: null,
+        actualFinish: null,
+        breakDates: [],
+        manualWorkingDates: [],
+      };
+
+      newTasks.push(newTask);
+
+      // Create assignment if resource is assigned
+      if (defaultResourceId) {
+        newAssignments.push({
+          taskId,
+          resourceId: defaultResourceId,
+          units: 1,
+          actualHours: 0,
+        });
+      }
+
+      epicIndex++;
+    }
+
+    if (newTasks.length === 0) {
+      setScenarioError("Нет данных для создания задач");
+      return;
+    }
+
+    // Update state
+    setTasksData(prev => [...prev, ...newTasks]);
+    setAssignments(prev => [...prev, ...newAssignments]);
+
+    // Switch to Gantt view
+    setActiveTab("gantt");
+    setScenarioError(null);
+  };
+
+
+
+
   const openSaveDialog = async () => {
     await refreshSavedStates();
     setSavedStateDateFilter("");
@@ -2708,13 +2989,7 @@ function HomeClient() {
     if (!trimmed) return;
     const nameWithTimestamp = `${trimmed} ${formatDateTimeStamp(new Date())}`;
     const snapshot = createSnapshot();
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:1270',message:'save_click',data:{projectId,saveName:trimmed,fullName:nameWithTimestamp},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H1'})}).catch(()=>{});
-    // #endregion agent log
     const saved = await createSavedState(nameWithTimestamp, snapshot, projectId);
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:1274',message:'save_result',data:{projectId,saved:!!saved,savedId:saved?.id||null},timestamp:Date.now(),sessionId:'debug-session',runId:'save-issue',hypothesisId:'H2'})}).catch(()=>{});
-    // #endregion agent log
     downloadSnapshotFile(snapshot, trimmed || projectName);
     if (saved) {
       await refreshSavedStates();
@@ -5728,9 +6003,6 @@ function HomeClient() {
 
   const createEpicFromTemplate = () => {
     const lessonNumber = normalizeTextValue(epicLessonNumberDraft);
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:4338',message:'create_epic_start',data:{lessonNumber,templateId:epicTemplateToCreateId,templatesCount:epicTemplates.length,groupsCount:groups.length,tasksCount:tasksData.length},timestamp:Date.now(),sessionId:'debug-session',runId:'runtime-1',hypothesisId:'H4'})}).catch(()=>{});
-    // #endregion agent log
     if (!lessonNumber) {
       setEpicCreateError("Введите номер урока.");
       return;
@@ -5845,9 +6117,6 @@ function HomeClient() {
       setAssignments(prev => [...prev, ...createdAssignments]);
     }
     setEpicLessonNumberDraft("");
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:4430',message:'create_epic_done',data:{epicId,createdTasks:createdTasks.length,createdAssignments:createdAssignments.length,groupId:targetGroup.id},timestamp:Date.now(),sessionId:'debug-session',runId:'runtime-1',hypothesisId:'H4'})}).catch(()=>{});
-    // #endregion agent log
   };
 
   const addResource = () => {
@@ -7403,9 +7672,6 @@ function HomeClient() {
       if (trigger && trigger.contains(target)) return;
       if (taskDatePickerRef.current && taskDatePickerRef.current.contains(target)) return;
       if (taskDatePickerOpenId) {
-        // #region agent log
-        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:task_date_outside',message:'task_date_close_outside',data:{openId:taskDatePickerOpenId,targetTag:(event.target as HTMLElement)?.tagName||null},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'B'})}).catch(()=>{});
-        // #endregion
         setTaskDatePickerOpenId(null);
       }
     };
@@ -7429,9 +7695,6 @@ function HomeClient() {
       if (trigger && trigger.contains(target)) return;
       if (dependencyDropdownRef.current && dependencyDropdownRef.current.contains(target)) return;
       if (dependencyDropdownOpen) {
-        // #region agent log
-        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:dep_outside',message:'dep_close_outside',data:{openId:dependencyDropdownOpen,targetTag:(event.target as HTMLElement)?.tagName||null},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'B'})}).catch(()=>{});
-        // #endregion
         setDependencyDropdownOpen(null);
       }
     };
@@ -7455,9 +7718,6 @@ function HomeClient() {
       if (trigger && trigger.contains(target)) return;
       if (constraintDropdownRef.current && constraintDropdownRef.current.contains(target)) return;
       if (constraintDropdownOpen) {
-        // #region agent log
-        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:constraint_outside',message:'constraint_close_outside',data:{openId:constraintDropdownOpen,targetTag:(event.target as HTMLElement)?.tagName||null},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'B'})}).catch(()=>{});
-        // #endregion
         setConstraintDropdownOpen(null);
       }
     };
@@ -7488,9 +7748,6 @@ function HomeClient() {
       if (trigger && trigger.contains(target)) return;
       if (assigneeDropdownRef.current && assigneeDropdownRef.current.contains(target)) return;
       if (assigneeDropdownOpen) {
-        // #region agent log
-        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:assignee_outside',message:'assignee_close_outside',data:{openId:assigneeDropdownOpen,targetTag:(event.target as HTMLElement)?.tagName||null},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'B'})}).catch(()=>{});
-        // #endregion
         setAssigneeDropdownOpen(null);
       }
     };
@@ -9684,9 +9941,6 @@ function HomeClient() {
                       onDragStart={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         e.stopPropagation();
-                        // #region agent log
-                        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:assignee_click',message:'assignee_button_click',data:{taskId:task.id,openId:assigneeDropdownOpen},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'A'})}).catch(()=>{});
-                        // #endregion
                         setAssigneeDropdownOpen(assigneeDropdownOpen === task.id ? null : task.id);
                       }}
                       className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white text-[9px] text-brand-black/70 hover:bg-surface-muted transition-colors"
@@ -10142,9 +10396,6 @@ function HomeClient() {
                       onDragStart={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         e.stopPropagation();
-                        // #region agent log
-                        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:dep_click',message:'dep_button_click',data:{taskId:task.id,openId:dependencyDropdownOpen},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'A'})}).catch(()=>{});
-                        // #endregion
                         const nextOpen = dependencyDropdownOpen === task.id ? null : task.id;
                         setDependencyDropdownOpen(nextOpen);
                         setDependencySearchValue("");
@@ -10284,9 +10535,6 @@ function HomeClient() {
                       onDragStart={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         e.stopPropagation();
-                        // #region agent log
-                        fetch('http://127.0.0.1:7242/ingest/9af4cbf1-5d3b-4d1d-bfab-d4a428a9a223',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:constraint_click',message:'constraint_button_click',data:{taskId:task.id,openId:constraintDropdownOpen},timestamp:Date.now(),sessionId:'debug-session',runId:'pre-fix',hypothesisId:'A'})}).catch(()=>{});
-                        // #endregion
                         setConstraintDropdownOpen(constraintDropdownOpen === task.id ? null : task.id);
                       }}
                       className={`flex items-center gap-1 h-5 px-1.5 rounded-md border transition-colors ${
@@ -14640,8 +14888,10 @@ function HomeClient() {
       )}
 
       {/* Top Application Header */}
-      <header className="order-10 relative z-30 flex h-20 items-center justify-between border-b border-brand-gray bg-white px-6 shadow-sm">
-        <div className="flex items-center gap-8">
+      <header
+        className="order-10 relative z-30 flex h-20 flex-nowrap items-center justify-between overflow-hidden border-b border-brand-gray bg-white px-6 shadow-sm"
+      >
+        <div className="flex flex-1 min-w-0 items-center gap-8 overflow-hidden">
           {/* Company Logo - Larger */}
           <Image
             src={withBasePath("/logo-bb.png")}
@@ -14651,7 +14901,7 @@ function HomeClient() {
             className="object-contain"
           />
           
-          <div className="flex items-center gap-6">
+          <div className="flex min-w-0 flex-nowrap items-center gap-6 overflow-hidden">
             {/* Editable Project Name */}
             {editingProjectName ? (
               <input
@@ -14673,12 +14923,13 @@ function HomeClient() {
                   }
                 }}
                 autoFocus
-                className="text-2xl font-semibold text-brand-black bg-transparent border-b-2 border-brand-yellow focus:outline-none px-1"
+                className="min-w-0 max-w-[360px] text-2xl font-semibold text-brand-black bg-transparent border-b-2 border-brand-yellow focus:outline-none px-1 truncate"
               />
             ) : (
               <button
                 onClick={() => setEditingProjectName(true)}
-                className="text-2xl font-semibold text-brand-black hover:text-brand-yellow transition-colors"
+                title={projectName}
+                className="min-w-0 max-w-[360px] text-2xl font-semibold text-brand-black hover:text-brand-yellow transition-colors truncate"
               >
                 {projectName}
               </button>
@@ -14839,7 +15090,9 @@ function HomeClient() {
             </div>
 
             {/* Project Deadline - Auto-calculated */}
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md">
+            <div
+              className="flex items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md"
+            >
               <Calendar className="w-4 h-4 text-red-600" />
               <span className="text-xs font-medium text-red-600">
                 Дедлайн:
@@ -14850,7 +15103,7 @@ function HomeClient() {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-shrink-0 flex-nowrap items-center justify-end gap-2">
           {mainTabs.map(tab => (
             <button
               key={tab.id}
@@ -14866,6 +15119,215 @@ function HomeClient() {
           ))}
         </div>
       </header>
+      {activeTab === "scenarios" && (
+        <div className="order-40 flex-1 overflow-auto bg-white">
+          <div className="p-6 space-y-6">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-brand-black">Сценарии оценки</h3>
+              <button
+                onClick={() => {
+                  refreshScenarios();
+                  handleCreateNewScenario();
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1 bg-brand-orange text-white rounded text-xs hover:bg-brand-orange/90 transition-colors"
+              >
+                <Plus className="w-3 h-3" />
+                Новый сценарий
+              </button>
+            </div>
+
+            {scenarioError && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded text-xs text-red-600">
+                {scenarioError}
+              </div>
+            )}
+
+            {/* Scenario Editor */}
+            {(editingScenario !== null || scenarioLines.length > 0) && (
+              <div className="border border-brand-gray rounded-lg p-4 space-y-4">
+                <div className="flex items-center gap-4">
+                  <label className="text-xs text-brand-black/60">Название:</label>
+                  <input
+                    type="text"
+                    value={scenarioNameDraft}
+                    onChange={(e) => setScenarioNameDraft(e.target.value)}
+                    className="flex-1 px-2 py-1 border border-brand-gray rounded text-xs focus:outline-none focus:ring-1 focus:ring-brand-orange"
+                    placeholder="Введите название сценария"
+                  />
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-brand-gray">
+                        <th className="text-left py-2 px-2 text-brand-black/60 font-medium">Тип работы</th>
+                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Единиц</th>
+                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Часы (override)</th>
+                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Ставка (override)</th>
+                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Итого ч.</th>
+                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Итого ₽</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {scenarioLines.map(line => {
+                        const taskType = taskTypes.find(tt => tt.id === line.taskTypeId);
+                        const norm = workNorms.find(wn => wn.taskTypeId === line.taskTypeId);
+                        const hoursFromNorm = norm && line.units > 0 ? (norm.minutesPerUnit * line.units) / 60 : 0;
+                        const hours = line.hoursOverride !== undefined && line.hoursOverride > 0 ? line.hoursOverride : hoursFromNorm;
+                        let defaultRate = 0;
+                        if (taskType?.preferredRoleIds[0]) {
+                          const roleResources = resources.filter(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive);
+                          if (roleResources.length > 0) {
+                            defaultRate = roleResources.reduce((sum, r) => sum + r.hourlyRate, 0) / roleResources.length;
+                          }
+                        }
+                        const rate = line.rateOverride !== undefined && line.rateOverride > 0 ? line.rateOverride : defaultRate;
+                        const cost = hours * rate;
+
+                        return (
+                          <tr key={line.id} className="border-b border-brand-gray/50 hover:bg-brand-gray/20">
+                            <td className="py-2 px-2 text-brand-black">{taskType?.name || line.taskTypeId}</td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={line.units || ""}
+                                onChange={(e) => updateScenarioLine(line.id, { units: parseFloat(e.target.value) || 0 })}
+                                className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                              />
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.5"
+                                value={line.hoursOverride ?? ""}
+                                onChange={(e) => updateScenarioLine(line.id, { hoursOverride: e.target.value ? parseFloat(e.target.value) : undefined })}
+                                className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                placeholder={hoursFromNorm > 0 ? hoursFromNorm.toFixed(1) : "-"}
+                              />
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="number"
+                                min="0"
+                                step="50"
+                                value={line.rateOverride ?? ""}
+                                onChange={(e) => updateScenarioLine(line.id, { rateOverride: e.target.value ? parseFloat(e.target.value) : undefined })}
+                                className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                placeholder={defaultRate > 0 ? defaultRate.toFixed(0) : "-"}
+                              />
+                            </td>
+                            <td className="py-2 px-2 text-right text-brand-black">{hours > 0 ? hours.toFixed(1) : "-"}</td>
+                            <td className="py-2 px-2 text-right text-brand-black font-medium">{cost > 0 ? cost.toLocaleString("ru-RU") : "-"}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t-2 border-brand-black">
+                        <td colSpan={4} className="py-2 px-2 text-right font-semibold text-brand-black">ИТОГО:</td>
+                        <td className="py-2 px-2 text-right font-semibold text-brand-black">
+                          {calculateScenarioMetrics(scenarioLines).totalHours.toFixed(1)} ч
+                        </td>
+                        <td className="py-2 px-2 text-right font-semibold text-brand-black">
+                          {calculateScenarioMetrics(scenarioLines).totalCost.toLocaleString("ru-RU")} ₽
+                        </td>
+                      </tr>
+                      <tr>
+                        <td colSpan={4} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Ориентировочный срок:</td>
+                        <td colSpan={2} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">
+                          ~{calculateScenarioMetrics(scenarioLines).estimatedDays} рабочих дней
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    onClick={handleCancelScenarioEdit}
+                    className="px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    onClick={handleSaveScenario}
+                    className="px-3 py-1 bg-brand-orange text-white rounded text-xs hover:bg-brand-orange/90 transition-colors"
+                  >
+                    {editingScenario ? "Сохранить" : "Создать"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Scenarios List */}
+            {scenarios.length > 0 && editingScenario === null && scenarioLines.length === 0 && (
+              <div className="space-y-4">
+                <h4 className="text-xs font-medium text-brand-black/60">Сохранённые сценарии (выберите до 4 для сравнения)</h4>
+                <div className="grid gap-3">
+                  {scenarios.map(scenario => (
+                    <div
+                      key={scenario.id}
+                      className={`p-3 border rounded-lg ${selectedScenarioIds.includes(scenario.id) ? "border-brand-orange bg-brand-orange/5" : "border-brand-gray"} hover:border-brand-orange/50 transition-colors`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedScenarioIds.includes(scenario.id)}
+                            onChange={() => toggleScenarioSelection(scenario.id)}
+                            className="w-4 h-4 accent-brand-orange"
+                          />
+                          <div>
+                            <div className="font-medium text-brand-black text-xs">{scenario.name}</div>
+                            <div className="text-[10px] text-brand-black/50">
+                              {new Date(scenario.createdAt).toLocaleDateString("ru-RU")}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => handleEditScenario(scenario.id)}
+                            className="p-1 text-brand-black/60 hover:text-brand-orange transition-colors"
+                            title="Редактировать"
+                          >
+                            <FolderOpen className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleCloneScenario(scenario.id)}
+                            className="p-1 text-brand-black/60 hover:text-brand-orange transition-colors"
+                            title="Клонировать"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteScenario(scenario.id)}
+                            className="p-1 text-brand-black/60 hover:text-red-500 transition-colors"
+                            title="Удалить"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Empty state */}
+            {scenarios.length === 0 && editingScenario === null && scenarioLines.length === 0 && (
+              <div className="text-center py-12 text-brand-black/50">
+                <p className="text-sm">Нет сохранённых сценариев</p>
+                <p className="text-xs mt-1">Создайте первый сценарий для оценки проекта</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
 
       {activeTab === "gantt" && (
         <div className="order-20 flex items-center justify-between border-b border-brand-gray bg-white px-6 py-3">

@@ -4,16 +4,16 @@
   "private": true,
   "scripts": {
     "predev": "node scripts/patch-next-network-host.js",
-    "dev": "next dev",
-    "dev:all": "concurrently \"npm run dev\" \"npm --prefix backend run dev\"",
+    "dev": "node ./node_modules/next/dist/bin/next dev",
+    "dev:all": "node ./node_modules/concurrently/dist/bin/concurrently.js \"npm run dev\" \"npm --prefix backend run dev\"",
     "backend:dev": "npm --prefix backend run dev",
     "backend:start": "npm --prefix backend run start",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "build": "next build",
+    "test": "node ./node_modules/vitest/vitest.mjs run",
+    "test:watch": "node ./node_modules/vitest/vitest.mjs",
+    "build": "node ./node_modules/next/dist/bin/next build",
     "prestart": "node scripts/patch-next-network-host.js",
-    "start": "next start",
-    "lint": "eslint"
+    "start": "node ./node_modules/next/dist/bin/next start",
+    "lint": "node ./node_modules/eslint/bin/eslint.js"
   },
   "dependencies": {
     "lucide-react": "^0.562.0",

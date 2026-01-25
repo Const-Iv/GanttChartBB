@@ -203,3 +203,20 @@ export type ProjectSnapshot = {
   projectStartDate: Date;
   projectName: string;
 };
+
+// ============ Scenario Estimation Module ============
+
+export interface ScenarioLine {
+  id: string;
+  taskTypeId: string;
+  units: number;
+  hoursOverride?: number;
+  rateOverride?: number;
+}
+
+export interface Scenario {
+  id: string;
+  name: string;
+  lines: ScenarioLine[];
+  createdAt: Date;
+}
