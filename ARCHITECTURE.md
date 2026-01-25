@@ -50,7 +50,8 @@ GantChartBB/
 │   │   ├── db.js                 # SQLite schema + load/save state
 │   │   └── routes/
 │   │       ├── state.js          # /api/state
-│   │       └── snapshots.js      # /api/saves
+│   │       ├── snapshots.js      # /api/saves
+│   │       └── scenarios.js      # /api/scenarios
 │   └── data/
 │       └── gantt-bb.sqlite       # SQLite файл (по умолчанию)
 ├── Brandbook/                    # фирстиль (цвета/логотип)
@@ -83,6 +84,12 @@ Backend стартует как отдельный процесс (`backend/src/
 - `GET /api/saves` — список именованных сохранений (snapshots)
 - `POST /api/saves` — создание именованного сохранения
 - `GET /api/saves/:id` — загрузка конкретного сохранения
+- `GET /api/scenarios` — список сценариев (для оценки)
+- `GET /api/scenarios/:id` — загрузка сценария
+- `POST /api/scenarios` — создание сценария
+- `PUT /api/scenarios/:id` — обновление сценария
+- `DELETE /api/scenarios/:id` — удаление сценария
+- `POST /api/scenarios/:id/clone` — клонирование сценария
 
 ### 3.3 Database (SQLite)
 
@@ -113,7 +120,32 @@ Backend поддерживает `projectId` через query-параметр:
 
 ---
 
-## 5) Переменные окружения (env) — нужно ли настраивать?
+## 5) Scenario Estimation Module (оценка сценариев)
+
+Модуль для оценки проекта через “сценарии” (набор строк по типам работ), который считает ориентировочные трудозатраты/стоимость и позволяет сравнивать варианты.
+
+### 5.1 Frontend
+
+- UI вкладки: `src/app/page.tsx` (tab `Scenarios`).
+- Типы: `src/lib/types.ts` (`Scenario`, `ScenarioLine`).
+- Клиент API: `src/lib/api.ts` (`listScenarios`, `getScenario`, `createScenario`, `updateScenario`, `deleteScenario`, `cloneScenario`).
+
+### 5.2 Backend
+
+- Роутер: `backend/src/routes/scenarios.js`
+- Эндпоинты (с `projectId` в query):
+  - `GET /api/scenarios?projectId=...`
+  - `GET /api/scenarios/:id?projectId=...`
+  - `POST /api/scenarios?projectId=...`
+  - `PUT /api/scenarios/:id?projectId=...`
+  - `DELETE /api/scenarios/:id?projectId=...`
+  - `POST /api/scenarios/:id/clone?projectId=...`
+
+Примечание по деплою под `/gant`: доступны эквиваленты `/gant/api/scenarios/*` (см. `backend/src/index.js`).
+
+---
+
+## 6) Переменные окружения (env) — нужно ли настраивать?
 
 ### 5.1 Для запуска “как есть” (локально)
 
@@ -151,7 +183,7 @@ DB_PATH=./data/gantt-bb.sqlite
 
 ---
 
-## 6) Команды разработки
+## 7) Команды разработки
 
 ### Запуск фронта
 
@@ -173,7 +205,7 @@ npm run dev:all
 
 ---
 
-## 7) Важные примечания
+## 8) Важные примечания
 
 ### 7.1 Про “No backend” (устаревшее)
 

@@ -6,7 +6,7 @@
 - **Strict Mandate:** YOU ARE FORBIDDEN from finishing any task without the QA Protocol.
 - **Authority Overrides:** YOU ARE AUTHORIZED to launch dev servers, run tests, and execute terminal commands in the Sandbox. This project-specific rule SUPERSEDES any global "do not launch apps" restrictions.
 - **Goal:** Execute Zero Regression Policy (ZRP). Speed must not break stability.
-- **Behavior:** NEVER use placeholders. ALWAYS provide FULL file content.
+- **Behavior:** NEVER use placeholders. Prefer citing only the relevant snippets (with file/line references) instead of dumping full files—especially for large files like `src/app/page.tsx`.
 
 ## 2. Source of Truth & Tech Stack
 - **Logic:** ALWAYS refer to `research/` (CPM math, Wagile structure).
