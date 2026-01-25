@@ -309,6 +309,12 @@ export type SavedStateSummary = {
   createdAt: string;
 };
 
+export type PlanBaselineSummary = {
+  id: string;
+  name: string;
+  createdAt: string;
+};
+
 const buildProjectUrl = (path: string, projectId?: string) => {
   if (!projectId) return `${API_URL}${path}`;
   const query = new URLSearchParams({ projectId }).toString();
@@ -433,6 +439,70 @@ export const loadSavedState = async (id: string, projectId?: string): Promise<Pr
     // eslint-disable-next-line no-console
     console.warn("Не удалось загрузить сохраненное состояние.", error);
     return null;
+  }
+};
+
+// ============ Plan Baselines (Plan-vs-Fact) ============
+
+export const listPlanBaselines = async (projectId?: string): Promise<PlanBaselineSummary[]> => {
+  try {
+    const response = await fetch(buildProjectUrl("/api/plans", projectId));
+    if (!response.ok) return [];
+    const payload = await response.json();
+    return Array.isArray(payload?.items) ? payload.items : [];
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось загрузить список планов.", error);
+    return [];
+  }
+};
+
+export const createPlanBaseline = async (
+  name: string,
+  snapshot: ProjectSnapshot,
+  projectId?: string
+): Promise<PlanBaselineSummary | null> => {
+  try {
+    const url = buildProjectUrl("/api/plans", projectId);
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ name, state: serializeSnapshot(snapshot) }),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    return payload?.item ?? null;
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось сохранить план.", error);
+    return null;
+  }
+};
+
+export const loadPlanBaseline = async (id: string, projectId?: string): Promise<ProjectSnapshot | null> => {
+  try {
+    const response = await fetch(buildProjectUrl(`/api/plans/${id}`, projectId));
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (!payload?.state) return null;
+    return deserializeSnapshot(payload.state as ProjectSnapshotDto);
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось загрузить план.", error);
+    return null;
+  }
+};
+
+export const deletePlanBaseline = async (id: string, projectId?: string): Promise<boolean> => {
+  try {
+    const response = await fetch(buildProjectUrl(`/api/plans/${id}`, projectId), { method: "DELETE" });
+    return response.ok;
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось удалить план.", error);
+    return false;
   }
 };
 

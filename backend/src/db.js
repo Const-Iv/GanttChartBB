@@ -206,6 +206,14 @@ const initDb = () => {
       created_at TEXT NOT NULL,
       payload TEXT NOT NULL
     );
+    
+    CREATE TABLE IF NOT EXISTS plan_baselines (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      payload TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS scenarios (
       id TEXT NOT NULL,
       project_id TEXT NOT NULL,
@@ -1343,6 +1351,57 @@ const loadSavedState = (id, projectId) => {
   return fromJson(row.payload, null);
 };
 
+// ============ Plan Baselines (Plan-vs-Fact) ============
+
+const listPlanBaselines = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  return db
+    .prepare(
+      "SELECT id, name, created_at FROM plan_baselines WHERE project_id = ? ORDER BY created_at DESC"
+    )
+    .all(resolvedProjectId)
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      createdAt: row.created_at,
+    }));
+};
+
+const createPlanBaseline = (name, state, projectId) => {
+  if (!name || !state) {
+    throw new Error("Missing name or state payload.");
+  }
+  const id = `plan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const createdAt = new Date().toISOString();
+  const resolvedProjectId = resolveProjectId(projectId);
+  db.prepare(
+    `
+      INSERT INTO plan_baselines (id, project_id, name, created_at, payload)
+      VALUES (?, ?, ?, ?, ?)
+    `
+  ).run(id, resolvedProjectId, String(name), createdAt, toJson(state, {}));
+  return { id, name: String(name), createdAt };
+};
+
+const loadPlanBaseline = (id, projectId) => {
+  if (!id) return null;
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db
+    .prepare("SELECT payload FROM plan_baselines WHERE project_id = ? AND id = ?")
+    .get(resolvedProjectId, id);
+  if (!row) return null;
+  return fromJson(row.payload, null);
+};
+
+const deletePlanBaseline = (id, projectId) => {
+  if (!id) return false;
+  const resolvedProjectId = resolveProjectId(projectId);
+  const result = db
+    .prepare("DELETE FROM plan_baselines WHERE project_id = ? AND id = ?")
+    .run(resolvedProjectId, id);
+  return result.changes > 0;
+};
+
 
 // ============ Scenario Estimation Module ============
 
@@ -1429,6 +1488,10 @@ module.exports = {
   listSavedStates,
   saveNamedState,
   loadSavedState,
+  listPlanBaselines,
+  createPlanBaseline,
+  loadPlanBaseline,
+  deletePlanBaseline,
   listScenarios,
   getScenario,
   createScenario,

@@ -53,10 +53,14 @@ import {
 } from "@/lib/initialState";
 import {
   createSavedState,
+  createPlanBaseline,
   deserializeSnapshot,
   listSavedStates,
+  listPlanBaselines,
   loadProjectState,
+  loadPlanBaseline,
   loadSavedState,
+  deletePlanBaseline,
   saveProjectChanges,
   serializeSnapshot,
   listScenarios,
@@ -66,10 +70,17 @@ import {
   deleteScenario,
   cloneScenario,
 } from "@/lib/api";
-import type { AssignmentKey, ProjectChangesInput, SavedStateSummary, ScenarioSummary } from "@/lib/api";
+import type {
+  AssignmentKey,
+  PlanBaselineSummary,
+  ProjectChangesInput,
+  SavedStateSummary,
+  ScenarioSummary,
+} from "@/lib/api";
 import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
 import taskGroupMap from "@/lib/taskGroupMap.json";
 import { withBasePath } from "@/lib/assetPath";
+import { reconcilePlanVsFact } from "@/lib/reconciliation";
 
 type TimeDoctorImportItem = {
   key: string;
@@ -1137,6 +1148,12 @@ function HomeClient() {
   const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
   const [savedStates, setSavedStates] = useState<SavedStateSummary[]>([]);
   const [savedStateDateFilter, setSavedStateDateFilter] = useState("");
+  // Plan baselines (Plan-vs-Fact)
+  const [planBaselines, setPlanBaselines] = useState<PlanBaselineSummary[]>([]);
+  const [selectedPlanBaselineId, setSelectedPlanBaselineId] = useState<string>("");
+  const [selectedPlanBaseline, setSelectedPlanBaseline] = useState<ProjectSnapshot | null>(null);
+  const [planBaselineError, setPlanBaselineError] = useState<string | null>(null);
+  const [planBaselineLoading, setPlanBaselineLoading] = useState(false);
   // Scenarios state
   const [scenarios, setScenarios] = useState<ScenarioSummary[]>([]);
   const [editingScenario, setEditingScenario] = useState<Scenario | null>(null);
@@ -2252,6 +2269,28 @@ function HomeClient() {
     setSavedStates(items);
   }, [projectId]);
 
+  const refreshPlanBaselines = useCallback(async () => {
+    const items = await listPlanBaselines(projectId);
+    setPlanBaselines(items);
+  }, [projectId]);
+
+  const handleSelectPlanBaseline = (id: string) => {
+    setPlanBaselineError(null);
+    setSelectedPlanBaselineId(id);
+  };
+
+  const handleDeleteSelectedPlanBaseline = async () => {
+    if (!selectedPlanBaselineId) return;
+    const ok = await deletePlanBaseline(selectedPlanBaselineId, projectId);
+    if (!ok) {
+      setPlanBaselineError("Не удалось удалить план.");
+      return;
+    }
+    setSelectedPlanBaselineId("");
+    setSelectedPlanBaseline(null);
+    await refreshPlanBaselines();
+  };
+
   // ============ Scenario Management Functions ============
   const refreshScenarios = useCallback(async () => {
     const items = await listScenarios(projectId);
@@ -2360,6 +2399,35 @@ function HomeClient() {
     const hoursByRole: Record<string, number> = {};
     const costByRole: Record<string, number> = {};
 
+    const scenarioTasks: Task[] = [];
+    const scenarioAssignments: TaskAssignment[] = [];
+    const baseId = Date.now();
+    let scenarioIndex = 0;
+
+    const getScenarioTaskDailyCapacityHours = (taskId: string, date: Date) => {
+      const taskAssignments = scenarioAssignments.filter(a => a.taskId === taskId);
+      if (taskAssignments.length === 0) return 0;
+      return taskAssignments.reduce((sum, assignment) => {
+        const resource = resources.find(item => item.id === assignment.resourceId);
+        if (!resource || resource.isActive === false) return sum;
+        const calendar = getResourceCalendar(resource.id, date);
+        return sum + (assignment.units / 100) * calendar.workingHoursPerDay;
+      }, 0);
+    };
+
+    const applyAutoDurationsForScenario = (taskList: Task[]) =>
+      taskList.map(task => {
+        if (task.isParent) return task;
+        const workHours = typeof task.work === "number" ? task.work : 0;
+        if (workHours <= 0) return task;
+        const dailyCapacity = getScenarioTaskDailyCapacityHours(task.id, task.startDate);
+        if (dailyCapacity <= 0) {
+          return { ...task, duration: Math.max(1, task.duration || 1), work: workHours };
+        }
+        const computedDuration = Math.max(1, Math.ceil(workHours / dailyCapacity));
+        return { ...task, duration: computedDuration, work: workHours };
+      });
+
     lines.forEach(line => {
       const taskType = taskTypes.find(tt => tt.id === line.taskTypeId);
       const norm = workNorms.find(wn => wn.taskTypeId === line.taskTypeId);
@@ -2372,6 +2440,7 @@ function HomeClient() {
       } else if (norm && line.units > 0) {
         hours = (norm.minutesPerUnit * line.units) / 60;
       }
+      if (hours <= 0) return;
 
       // Calculate rate (use override, or find from preferred role)
       let rate = 0;
@@ -2393,13 +2462,89 @@ function HomeClient() {
       const roleId = taskType.preferredRoleIds[0] || "unassigned";
       hoursByRole[roleId] = (hoursByRole[roleId] || 0) + hours;
       costByRole[roleId] = (costByRole[roleId] || 0) + cost;
+
+      // Build temporary task for schedule forecast (FS + ASAP by default)
+      let defaultResourceId: string | null = null;
+      if (taskType.preferredRoleIds.length > 0) {
+        const preferredRole = taskType.preferredRoleIds[0];
+        const candidates = resources.filter(r => r.roleId === preferredRole && r.isActive);
+        defaultResourceId = candidates[0]?.id ?? null;
+      }
+
+      const taskId = `task-scenario-preview-${baseId}-${scenarioIndex}`;
+      const dependencies =
+        scenarioIndex > 0
+          ? [{ predecessorId: scenarioTasks[scenarioTasks.length - 1]?.id || "", type: "FS" as DependencyType, lag: 0 }]
+          : [];
+      scenarioTasks.push({
+        id: taskId,
+        name: taskType.name,
+        startDate: new Date(projectStartDate),
+        duration: 1,
+        dependencies,
+        status: "todo",
+        groupId: groups[0]?.id || "group-scenario-preview",
+        parentId: null,
+        isParent: false,
+        isCollapsed: false,
+        level: 0,
+        order: scenarioIndex,
+        taskTypeId: taskType.id,
+        workUnits: line.units,
+        work: hours,
+        assignedResources: defaultResourceId ? [defaultResourceId] : [],
+        constraintType: "ASAP",
+        constraintDate: null,
+        progress: 0,
+        actualStart: null,
+        actualFinish: null,
+        breakDates: [],
+        manualWorkingDates: [],
+      });
+      if (defaultResourceId) {
+        scenarioAssignments.push({
+          taskId,
+          resourceId: defaultResourceId,
+          units: 100,
+          actualHours: 0,
+          actualDaily: undefined,
+        });
+      }
+      scenarioIndex += 1;
     });
 
-    // Estimate duration (assuming 8 hours/day sequential work)
-    const estimatedDays = Math.ceil(totalHours / 8);
+    // Полноценный прогноз сроков: зависимости + календарь/нагрузка (без отрисовки Ганта)
+    const tasksWithDurations = applyAutoDurationsForScenario(scenarioTasks);
+    const scheduled = tasksWithDurations.length > 0 ? calculateSchedule(tasksWithDurations, projectStartDate) : [];
+    const forecastFinish =
+      scheduled.length > 0
+        ? scheduled
+            .map(task => task.earlyFinish || new Date(task.startDate))
+            .reduce((max, date) => (date.getTime() > max.getTime() ? date : max), new Date(projectStartDate))
+        : new Date(projectStartDate);
+    const forecastStart = new Date(projectStartDate);
+    const normalize = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const dayMs = 24 * 60 * 60 * 1000;
+    const forecastDurationDays = Math.max(
+      1,
+      Math.round((normalize(forecastFinish).getTime() - normalize(forecastStart).getTime()) / dayMs) + 1
+    );
 
-    return { totalHours, totalCost, hoursByRole, costByRole, estimatedDays };
-  }, [taskTypes, workNorms, resources]);
+    return {
+      totalHours,
+      totalCost,
+      hoursByRole,
+      costByRole,
+      forecastStart,
+      forecastFinish,
+      forecastDurationDays,
+    };
+  }, [getResourceCalendar, groups, projectStartDate, resources, taskTypes, workNorms]);
+
+  const scenarioDraftMetrics = useMemo(
+    () => calculateScenarioMetrics(scenarioLines),
+    [calculateScenarioMetrics, scenarioLines]
+  );
 
   const loadScenariosForComparison = useCallback(async () => {
     if (selectedScenarioIds.length === 0) {
@@ -2417,7 +2562,10 @@ function HomeClient() {
     setComparisonData(loaded);
   }, [selectedScenarioIds, projectId, calculateScenarioMetrics]);
 
-  const convertScenarioToProject = async (scenarioId: string) => {
+  const convertScenarioToProject = async (
+    scenarioId: string,
+    options?: { saveAsPlan?: boolean }
+  ) => {
     const scenario = await getScenario(scenarioId, projectId);
     if (!scenario) {
       setScenarioError("Не удалось загрузить сценарий для конвертации");
@@ -2427,6 +2575,7 @@ function HomeClient() {
     // Find or create a group for the new tasks
     const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
     let targetGroup = sortedGroups[0];
+    let groupsNext: Group[] = groups;
     if (!targetGroup) {
       const fallbackGroup: Group = {
         id: `group-${Date.now()}`,
@@ -2436,7 +2585,8 @@ function HomeClient() {
         order: groups.length,
       };
       targetGroup = fallbackGroup;
-      setGroups(prev => [...prev, fallbackGroup]);
+      groupsNext = [...groups, fallbackGroup];
+      setGroups(groupsNext);
     }
 
     const rootTasks = tasksData.filter(task => task.groupId === targetGroup.id && task.parentId === null);
@@ -2464,9 +2614,6 @@ function HomeClient() {
       }
       if (hours <= 0) continue;
 
-      // Calculate duration in days (8 hours/day)
-      const duration = Math.max(1, Math.ceil(hours / 8));
-
       // Find default resource for this task type
       let defaultResourceId: string | null = null;
       if (taskType.preferredRoleIds.length > 0) {
@@ -2474,6 +2621,16 @@ function HomeClient() {
         const resourcesWithRole = resources.filter(r => r.roleId === roleId && r.isActive);
         if (resourcesWithRole.length > 0) {
           defaultResourceId = resourcesWithRole[0].id;
+        }
+      }
+
+      // Calculate duration in days with calendar/load (ASAP, FS default)
+      let duration = Math.max(1, Math.ceil(hours / 8));
+      if (defaultResourceId) {
+        const calendar = getResourceCalendar(defaultResourceId, projectStartDate);
+        const dailyCapacity = calendar.workingHoursPerDay > 0 ? calendar.workingHoursPerDay : 0;
+        if (dailyCapacity > 0) {
+          duration = Math.max(1, Math.ceil(hours / dailyCapacity));
         }
       }
 
@@ -2514,7 +2671,7 @@ function HomeClient() {
         newAssignments.push({
           taskId,
           resourceId: defaultResourceId,
-          units: 1,
+          units: 100,
           actualHours: 0,
         });
       }
@@ -2527,9 +2684,36 @@ function HomeClient() {
       return;
     }
 
+    const tasksNext = [...tasksData, ...newTasks];
+    const assignmentsNext = [...assignments, ...newAssignments];
+
+    if (options?.saveAsPlan) {
+      const baselineName = `Plan (Scenario) ${scenario.name} ${formatDateTimeStamp(new Date())}`;
+      const baselineSnapshot: ProjectSnapshot = {
+        tasksData: tasksNext,
+        groups: groupsNext,
+        roles,
+        taskTypes,
+        workNorms,
+        epicTemplates,
+        resources,
+        resourceRates,
+        resourceLoads,
+        resourcePayments,
+        serviceExpenses,
+        assignments: assignmentsNext,
+        resourceCalendars,
+        reportingPeriods,
+        projectStartDate,
+        projectName,
+      };
+      await createPlanBaseline(baselineName, baselineSnapshot, projectId);
+      await refreshPlanBaselines();
+    }
+
     // Update state
-    setTasksData(prev => [...prev, ...newTasks]);
-    setAssignments(prev => [...prev, ...newAssignments]);
+    setTasksData(tasksNext);
+    setAssignments(assignmentsNext);
 
     // Switch to Gantt view
     setActiveTab("gantt");
@@ -2557,6 +2741,34 @@ function HomeClient() {
     setNewProjectNameDraft("");
     setNewDialogOpen(true);
   };
+
+  useEffect(() => {
+    if (activeTab !== "analytics") return;
+    refreshPlanBaselines();
+  }, [activeTab, refreshPlanBaselines]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      setPlanBaselineError(null);
+      if (!selectedPlanBaselineId) {
+        setSelectedPlanBaseline(null);
+        return;
+      }
+      setPlanBaselineLoading(true);
+      const loaded = await loadPlanBaseline(selectedPlanBaselineId, projectId);
+      if (cancelled) return;
+      setSelectedPlanBaseline(loaded);
+      if (!loaded) {
+        setPlanBaselineError("Не удалось загрузить план для сверки.");
+      }
+      setPlanBaselineLoading(false);
+    };
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, selectedPlanBaselineId]);
 
   const downloadSnapshotFile = (snapshot: ProjectSnapshot, name: string) => {
     const safeName = sanitizeFileName(name || snapshot.projectName || "Project");
@@ -2958,10 +3170,34 @@ function HomeClient() {
     setBudgetImportStep("summary");
   };
 
-  const confirmBudgetImport = () => {
+  const confirmBudgetImport = async () => {
     if (!budgetImportPreview) return;
     const result = buildBudgetImportResult(budgetImportPreview);
     const nextStartDate = budgetImportPreview.selectedStartDate ?? budgetImportPreview.startDate;
+    const nextProjectStartDate = nextStartDate ? new Date(nextStartDate) : new Date(projectStartDate);
+
+    // Автосохранение baseline-плана: "план = состояние на момент импорта"
+    const baselineName = `Plan (Budget CSV) ${formatDateTimeStamp(new Date())}`;
+    const baselineSnapshot: ProjectSnapshot = {
+      tasksData: result.tasksNext,
+      groups: result.groupsNext,
+      roles: result.rolesNext,
+      taskTypes,
+      workNorms,
+      epicTemplates,
+      resources: result.resourcesNext,
+      resourceRates: result.resourceRatesNext,
+      resourceLoads: result.resourceLoadsNext,
+      resourcePayments: result.resourcePaymentsNext,
+      serviceExpenses: result.serviceExpensesNext,
+      assignments: result.assignmentsNext,
+      resourceCalendars: result.resourceCalendarsNext,
+      reportingPeriods,
+      projectStartDate: nextProjectStartDate,
+      projectName,
+    };
+    await createPlanBaseline(baselineName, baselineSnapshot, projectId);
+
     setGroups(result.groupsNext);
     setTasksData(result.tasksNext);
     setAssignments(result.assignmentsNext);
@@ -2972,9 +3208,7 @@ function HomeClient() {
     setServiceExpenses(result.serviceExpensesNext);
     setResourceCalendars(result.resourceCalendarsNext);
     setRoles(result.rolesNext);
-    if (nextStartDate) {
-      setProjectStartDate(new Date(nextStartDate));
-    }
+    if (nextStartDate) setProjectStartDate(nextProjectStartDate);
     setBudgetImportPreview(null);
     setBudgetImportStep("dates");
   };
@@ -3110,7 +3344,7 @@ function HomeClient() {
     </div>
   );
 
-  const getResourceCalendar = (resourceId: string, date: Date = new Date()): ResourceCalendar => {
+  function getResourceCalendar(resourceId: string, date: Date = new Date()): ResourceCalendar {
     const existing = resourceCalendars.find(calendar => calendar.resourceId === resourceId);
     const resource = resources.find(item => item.id === resourceId);
     const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
@@ -3137,7 +3371,7 @@ function HomeClient() {
       workingHoursPerDay,
       exceptions: existing?.exceptions || [],
     };
-  };
+  }
 
   const normalizeDate = (date: Date) =>
     new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -8863,6 +9097,56 @@ function HomeClient() {
     [analyticsResourceIds, reportingCyclePeriods, resourceActualEntries, resourcePlannedEntries, lastActualDate]
   );
 
+  const reconciliationData = useMemo(() => {
+    if (!selectedPlanBaseline) return null;
+    if (!analyticsIntervalStart || !analyticsIntervalEnd) return null;
+    const currentSnapshot: ProjectSnapshot = {
+      tasksData,
+      groups,
+      roles,
+      taskTypes,
+      workNorms,
+      epicTemplates,
+      resources,
+      resourceRates,
+      resourceLoads,
+      resourcePayments,
+      serviceExpenses,
+      assignments,
+      resourceCalendars,
+      reportingPeriods,
+      projectStartDate,
+      projectName,
+    };
+    return reconcilePlanVsFact({
+      baseline: selectedPlanBaseline,
+      current: currentSnapshot,
+      intervalStart: analyticsIntervalStart,
+      intervalEnd: analyticsIntervalEnd,
+    });
+  }, [
+    analyticsIntervalEnd,
+    analyticsIntervalStart,
+    assignments,
+    epicTemplates,
+    groups,
+    planBaselines,
+    projectName,
+    projectStartDate,
+    reportingPeriods,
+    resourceCalendars,
+    resourceLoads,
+    resourcePayments,
+    resourceRates,
+    resources,
+    roles,
+    selectedPlanBaseline,
+    serviceExpenses,
+    taskTypes,
+    tasksData,
+    workNorms,
+  ]);
+
   const analyticsCycleColumns: TableColumn<AnalyticsMetricRow>[] = [
     {
       key: "cycle",
@@ -14180,6 +14464,225 @@ function HomeClient() {
               </span>
             </div>
 
+            <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                <span>Сверка план/факт</span>
+                {renderAnalyticsIntervalControls()}
+              </div>
+              <div className="p-4 space-y-3">
+                <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                  <span className="text-brand-black/60">План</span>
+                  <select
+                    value={selectedPlanBaselineId}
+                    onChange={(event) => handleSelectPlanBaseline(event.target.value)}
+                    className="min-w-56 rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                  >
+                    <option value="">— выберите план —</option>
+                    {planBaselines.map((plan) => (
+                      <option key={plan.id} value={plan.id}>
+                        {plan.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={refreshPlanBaselines}
+                    className="px-2 py-1 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20"
+                  >
+                    Обновить
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeleteSelectedPlanBaseline}
+                    disabled={!selectedPlanBaselineId}
+                    className="px-2 py-1 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+                  >
+                    Удалить
+                  </button>
+                  {planBaselineLoading && (
+                    <span className="text-[10px] text-brand-black/60">Загрузка…</span>
+                  )}
+                  {planBaselineError && (
+                    <span className="text-[10px] text-red-600">{planBaselineError}</span>
+                  )}
+                </div>
+
+                {!selectedPlanBaselineId && (
+                  <div className="text-[10px] text-brand-black/40">
+                    Выберите план (baseline), чтобы увидеть сверку с фактом за выбранный период.
+                  </div>
+                )}
+
+                {reconciliationData && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[10px]">
+                      <div className="rounded border border-brand-gray/60 bg-white p-3">
+                        <div className="text-brand-black/60 mb-1">Часы</div>
+                        <div className="text-brand-black">
+                          План: {formatLoadValue(reconciliationData.totals.plannedHours)} • Факт:{" "}
+                          {formatLoadValue(reconciliationData.totals.actualHours)} • Δ{" "}
+                          {formatLoadValue(reconciliationData.totals.varianceHours)}
+                        </div>
+                      </div>
+                      <div className="rounded border border-brand-gray/60 bg-white p-3">
+                        <div className="text-brand-black/60 mb-1">Бюджет (люди)</div>
+                        <div className="text-brand-black">
+                          План: {formatMoney(reconciliationData.totals.plannedCost)} • Факт:{" "}
+                          {formatMoney(reconciliationData.totals.actualCost)} • Δ{" "}
+                          {formatMoney(reconciliationData.totals.varianceCost)}
+                        </div>
+                      </div>
+                      <div className="rounded border border-brand-gray/60 bg-white p-3">
+                        <div className="text-brand-black/60 mb-1">Сервисы</div>
+                        <div className="text-brand-black">
+                          План: {formatMoney(reconciliationData.totals.plannedServiceCost)} • Факт:{" "}
+                          {formatMoney(reconciliationData.totals.actualServiceCost)} • Δ{" "}
+                          {formatMoney(reconciliationData.totals.varianceServiceCost)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="border border-brand-gray rounded-md overflow-hidden">
+                      <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                        Сверка по сотрудникам
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="border-b border-brand-gray/60 bg-white">
+                              <th className="px-3 py-2 text-left">Сотрудник</th>
+                              <th className="px-3 py-2 text-right">План, ч</th>
+                              <th className="px-3 py-2 text-right">Факт, ч</th>
+                              <th className="px-3 py-2 text-right">Δ, ч</th>
+                              <th className="px-3 py-2 text-right">План, $</th>
+                              <th className="px-3 py-2 text-right">Факт, $</th>
+                              <th className="px-3 py-2 text-right">Δ, $</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {reconciliationData.resourceRows.slice(0, 30).map((row) => (
+                              <tr key={row.resourceId} className="border-b border-brand-gray/60">
+                                <td className="px-3 py-2 text-brand-black">{row.resourceName}</td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatLoadValue(row.plannedHours)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatLoadValue(row.actualHours)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatLoadValue(row.varianceHours)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatMoney(row.plannedCost)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatMoney(row.actualCost)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatMoney(row.varianceCost)}
+                                </td>
+                              </tr>
+                            ))}
+                            {reconciliationData.resourceRows.length === 0 && (
+                              <tr>
+                                <td colSpan={7} className="px-3 py-4 text-center text-brand-black/40">
+                                  Нет данных для сверки по сотрудникам
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="border border-brand-gray rounded-md overflow-hidden">
+                        <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                          Сроки (топ отклонений)
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs">
+                            <thead>
+                              <tr className="border-b border-brand-gray/60 bg-white">
+                                <th className="px-3 py-2 text-left">Задача</th>
+                                <th className="px-3 py-2 text-left">План</th>
+                                <th className="px-3 py-2 text-left">Факт/прогноз</th>
+                                <th className="px-3 py-2 text-right">Δ, дн</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {reconciliationData.taskDeadlineRows.slice(0, 20).map((row) => (
+                                <tr key={row.taskId} className="border-b border-brand-gray/60">
+                                  <td className="px-3 py-2 text-brand-black">{row.taskName}</td>
+                                  <td className="px-3 py-2 text-brand-black/70">
+                                    {row.baselineFinish ? formatShortDateWithYear(row.baselineFinish) : "—"}
+                                  </td>
+                                  <td className="px-3 py-2 text-brand-black/70">
+                                    {row.currentFinish ? formatShortDateWithYear(row.currentFinish) : "—"}
+                                  </td>
+                                  <td className="px-3 py-2 text-right text-brand-black/70">
+                                    {row.deltaDays === null ? "—" : row.deltaDays}
+                                  </td>
+                                </tr>
+                              ))}
+                              {reconciliationData.taskDeadlineRows.length === 0 && (
+                                <tr>
+                                  <td colSpan={4} className="px-3 py-4 text-center text-brand-black/40">
+                                    Нет данных для сверки сроков
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      <div className="border border-brand-gray rounded-md overflow-hidden">
+                        <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                          Прогресс (топ отклонений)
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs">
+                            <thead>
+                              <tr className="border-b border-brand-gray/60 bg-white">
+                                <th className="px-3 py-2 text-left">Задача</th>
+                                <th className="px-3 py-2 text-right">План, %</th>
+                                <th className="px-3 py-2 text-right">Факт, %</th>
+                                <th className="px-3 py-2 text-right">Δ, %</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {reconciliationData.taskProgressRows.slice(0, 20).map((row) => (
+                                <tr key={row.taskId} className="border-b border-brand-gray/60">
+                                  <td className="px-3 py-2 text-brand-black">{row.taskName}</td>
+                                  <td className="px-3 py-2 text-right text-brand-black/70">
+                                    {row.plannedProgress === null ? "—" : Math.round(row.plannedProgress)}
+                                  </td>
+                                  <td className="px-3 py-2 text-right text-brand-black/70">
+                                    {row.actualProgress === null ? "—" : Math.round(row.actualProgress)}
+                                  </td>
+                                  <td className="px-3 py-2 text-right text-brand-black/70">
+                                    {row.deltaProgress === null ? "—" : Math.round(row.deltaProgress)}
+                                  </td>
+                                </tr>
+                              ))}
+                              {reconciliationData.taskProgressRows.length === 0 && (
+                                <tr>
+                                  <td colSpan={4} className="px-3 py-4 text-center text-brand-black/40">
+                                    Нет данных для сверки прогресса
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
             {analyticsDatePickerOpen && analyticsDateMenuPosition && createPortal(
               <div
                 ref={analyticsDatePickerRef}
@@ -15229,16 +15732,17 @@ function HomeClient() {
                       <tr className="border-t-2 border-brand-black">
                         <td colSpan={4} className="py-2 px-2 text-right font-semibold text-brand-black">ИТОГО:</td>
                         <td className="py-2 px-2 text-right font-semibold text-brand-black">
-                          {calculateScenarioMetrics(scenarioLines).totalHours.toFixed(1)} ч
+                          {scenarioDraftMetrics.totalHours.toFixed(1)} ч
                         </td>
                         <td className="py-2 px-2 text-right font-semibold text-brand-black">
-                          {calculateScenarioMetrics(scenarioLines).totalCost.toLocaleString("ru-RU")} ₽
+                          {scenarioDraftMetrics.totalCost.toLocaleString("ru-RU")} ₽
                         </td>
                       </tr>
                       <tr>
-                        <td colSpan={4} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Ориентировочный срок:</td>
+                        <td colSpan={4} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Прогноз по графику:</td>
                         <td colSpan={2} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">
-                          ~{calculateScenarioMetrics(scenarioLines).estimatedDays} рабочих дней
+                          {scenarioDraftMetrics.forecastDurationDays} дней • до{" "}
+                          {formatShortDateWithYear(scenarioDraftMetrics.forecastFinish)}
                         </td>
                       </tr>
                     </tfoot>
@@ -15288,6 +15792,22 @@ function HomeClient() {
                           </div>
                         </div>
                         <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => convertScenarioToProject(scenario.id)}
+                            className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-brand-orange/10"
+                            title="Сделать сценарий рабочим (добавить задачи в проект)"
+                          >
+                            В проект
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => convertScenarioToProject(scenario.id, { saveAsPlan: true })}
+                            className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-brand-orange/10"
+                            title="Сделать сценарий рабочим и сохранить baseline-план"
+                          >
+                            В проект + план
+                          </button>
                           <button
                             onClick={() => handleEditScenario(scenario.id)}
                             className="p-1 text-brand-black/60 hover:text-brand-orange transition-colors"
