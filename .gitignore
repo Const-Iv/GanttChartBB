@@ -42,3 +42,10 @@ backend/data/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local scratch / notes (do not commit)
+Dataset/
+Docs/
+research/*.txt
+package (2).json
+src/app/page (*).tsx

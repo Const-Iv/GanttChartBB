@@ -11166,7 +11166,7 @@ function HomeClient() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-white">
+    <div className="flex h-screen flex-col bg-white overflow-x-[clip]">
       {/* Popup подтверждения удаления */}
       {taskToDelete && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center">
