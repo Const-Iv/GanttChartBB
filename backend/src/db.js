@@ -1396,6 +1396,8 @@ const createScenario = (name, lines, startDate, catalog, projectId) => {
   if (!name) {
     throw new Error('Missing scenario name.');
   }
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
   const id = `scenario-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const createdAt = new Date().toISOString();
   const resolvedProjectId = resolveProjectId(projectId);
@@ -1418,6 +1420,8 @@ const updateScenario = (id, name, lines, startDate, catalog, projectId) => {
   if (!id) {
     throw new Error('Missing scenario id.');
   }
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
   const resolvedProjectId = resolveProjectId(projectId);
   const existing = getScenario(id, projectId);
   if (!existing) {
@@ -1439,6 +1443,8 @@ const updateScenario = (id, name, lines, startDate, catalog, projectId) => {
 
 const deleteScenario = (id, projectId) => {
   if (!id) return false;
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
   const resolvedProjectId = resolveProjectId(projectId);
   const result = db
     .prepare('DELETE FROM scenarios WHERE project_id = ? AND id = ?')
@@ -1447,6 +1453,8 @@ const deleteScenario = (id, projectId) => {
 };
 
 const cloneScenario = (id, newName, projectId) => {
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
   const existing = getScenario(id, projectId);
   if (!existing) {
     throw new Error('Scenario not found.');
