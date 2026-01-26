@@ -8,6 +8,22 @@
 - **Goal:** Execute Zero Regression Policy (ZRP). Speed must not break stability.
 - **Behavior:** NEVER use placeholders. Prefer citing only the relevant snippets (with file/line references) instead of dumping full files—especially for large files like `src/app/page.tsx`.
 
+## 1.1 Tables: Column Labeling (Non-Negotiable)
+- **Rule:** Any table used anywhere in the project (UI table, markdown table, exported CSV/Excel-like output, reporting table) MUST have **explicit column labels**.
+- **Forbidden:** A column with an empty/implicit/unclear header (e.g., blank header cell, header made only of an icon without text/aria-label, “just a number column” without a title).
+- **UI accessibility requirement:** For UI tables, every column header must be represented as a real header (`<th scope="col">` or equivalent) and be readable to screen readers (text title or `aria-label` if icon-only is unavoidable).
+- **If the column is “service” (actions/checkbox/menu):** It still needs a clear label, e.g. `Действия`, `Выбор`, `Меню`, `Статус`, etc.
+
+## 1.2 Plans that include Tables: Column Spec + Dependencies
+Whenever the planned end-result includes a table, the plan MUST explicitly specify:
+- **Column count:** exact number of columns.
+- **Columns:** a list of all columns in order (name + purpose).
+- **Logic between columns (if any):**
+  - **Calculated columns:** formula/algorithm in words (and types/units if relevant).
+  - **Dependencies:** which columns depend on which inputs, and when recalculation happens.
+  - **Validation rules:** constraints (nullable/non-nullable, allowed ranges/enum, formatting).
+- **Edge cases:** how the table behaves with empty data, partial data, and unusual values.
+
 ## 2. Source of Truth & Tech Stack
 - **Logic:** ALWAYS refer to `research/` (CPM math, Wagile structure).
 - **Design:** ALWAYS refer to `Brandbook/` (UI/UX styling, Tailwind, Lucide).

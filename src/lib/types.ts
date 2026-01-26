@@ -208,8 +208,16 @@ export type ProjectSnapshot = {
 
 export interface ScenarioAssignment {
   resourceId: string;
-  // Percentage allocation for the task (0-100)
-  units: number;
+  /**
+   * Weekly load in hours for this scenario line assignment.
+   * Example: 40 = full-time week (default).
+   */
+  loadHours?: number;
+  /**
+   * Legacy field (pre-2026): percentage allocation for the task (0-100).
+   * Kept for backward compatibility with stored scenarios.
+   */
+  units?: number;
 }
 
 export interface ScenarioDependency {
@@ -221,6 +229,11 @@ export interface ScenarioDependency {
 export interface ScenarioLine {
   id: string;
   taskTypeId: string;
+  /**
+   * Optional custom task title for scenarios.
+   * If omitted, UI can fall back to the task type name.
+   */
+  title?: string;
   units: number;
   hoursOverride?: number;
   rateOverride?: number;

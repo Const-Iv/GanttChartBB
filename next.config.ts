@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
   output: "export",
+  turbopack: {
+    // Fix incorrect workspace root inference in some environments.
+    root: __dirname,
+  },
   // App is served under https://vibe.bbooster.io/gant
   basePath,
   trailingSlash: true,

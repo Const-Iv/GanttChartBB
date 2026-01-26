@@ -14,7 +14,7 @@ import {
   Filter,
 } from "lucide-react";
 import { useState, useMemo, useRef, useEffect, useCallback, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import React from "react";
 import { createPortal } from "react-dom";
@@ -88,6 +88,13 @@ import { buildAnalysisPlanDailyMap, comparePastPeriod } from "@/lib/pastPeriod/c
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import {
+  getScenarioLineDefaultRate,
+  getScenarioLineHoursPerUnit,
+  getScenarioLineRate,
+  getScenarioLineTotalHours,
+  getScenarioLineUnits,
+} from "@/lib/scenarios/lineMath";
+import {
   addCalendarDays,
   alignToTaskWorkingDayBackward,
   alignToTaskWorkingDayForward,
@@ -105,6 +112,105 @@ import {
   shiftTaskWorkingDaysWithBreaks,
   shiftWorkingDays,
 } from "@/lib/schedule/dates";
+
+const hashStringFNV1a32 = (input: string): string => {
+  // Deterministic, fast, good enough for cache invalidation.
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    // hash *= 16777619 (FNV prime) with 32-bit overflow
+    hash = (hash + (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24)) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+};
+
+const safeDateToMs = (value: unknown): number => {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === "number") return new Date(value).getTime();
+  if (typeof value === "string") return new Date(value).getTime();
+  return Number.NaN;
+};
+
+const createScenarioCalcContextFingerprint = (context: {
+  projectStartDate: Date;
+  groups: { id: string }[];
+  taskTypes: TaskType[];
+  workNorms: WorkNorm[];
+  resources: Resource[];
+  resourceLoads: ResourceLoadEntry[];
+  resourceCalendars: ResourceCalendar[];
+}): string => {
+  const canonical = {
+    v: 2,
+    projectStartMs: context.projectStartDate.getTime(),
+    // Keep order: code uses groups[0] as a default group id.
+    groups: context.groups.map(g => g.id),
+    taskTypes: [...context.taskTypes]
+      .map(tt => ({
+        id: tt.id,
+        name: tt.name,
+        preferredRoleIds: [...tt.preferredRoleIds].sort(),
+        defaultUnits: tt.defaultUnits ?? null,
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+    workNorms: [...context.workNorms]
+      .map(wn => ({
+        id: wn.id,
+        taskTypeId: wn.taskTypeId,
+        unitLabel: wn.unitLabel,
+        minutesPerUnit: wn.minutesPerUnit,
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+    resources: [...context.resources]
+      .map(r => ({
+        id: r.id,
+        roleId: r.roleId ?? null,
+        hourlyRate: r.hourlyRate,
+        maxUnits: r.maxUnits,
+        isActive: r.isActive,
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+    resourceLoads: [...context.resourceLoads]
+      .map(entry => ({
+        id: entry.id,
+        resourceId: entry.resourceId,
+        effectiveDateMs: safeDateToMs(entry.effectiveDate),
+        maxUnits: entry.maxUnits,
+      }))
+      .sort((a, b) => {
+        const byResource = a.resourceId.localeCompare(b.resourceId);
+        if (byResource) return byResource;
+        const at = Number.isFinite(a.effectiveDateMs) ? a.effectiveDateMs : 0;
+        const bt = Number.isFinite(b.effectiveDateMs) ? b.effectiveDateMs : 0;
+        if (at !== bt) return at - bt;
+        return a.id.localeCompare(b.id);
+      }),
+    resourceCalendars: [...context.resourceCalendars]
+      .map(cal => ({
+        resourceId: cal.resourceId,
+        workingDays: [...cal.workingDays].sort((a, b) => a - b),
+        workingHoursPerDay: cal.workingHoursPerDay,
+        exceptions: [...cal.exceptions]
+          .map(ex => ({
+            id: ex.id,
+            startMs: safeDateToMs(ex.startDate),
+            endMs: safeDateToMs(ex.endDate),
+            type: ex.type,
+            description: ex.description ?? null,
+          }))
+          .sort((a, b) => {
+            const byId = a.id.localeCompare(b.id);
+            if (byId) return byId;
+            const at = Number.isFinite(a.startMs) ? a.startMs : 0;
+            const bt = Number.isFinite(b.startMs) ? b.startMs : 0;
+            return at - bt;
+          }),
+      }))
+      .sort((a, b) => a.resourceId.localeCompare(b.resourceId)),
+  };
+
+  return `scenario-context|${hashStringFNV1a32(JSON.stringify(canonical))}`;
+};
 
 type TimeDoctorImportItem = {
   key: string;
@@ -546,10 +652,25 @@ function HomeClient() {
     return map;
   }, [initialSnapshot]);
   const searchParams = useSearchParams();
+  const pathname = usePathname();
   const projectId = useMemo(() => {
     const value = searchParams.get("projectId");
-    return value && value.trim().length > 0 ? value.trim() : "default";
-  }, [searchParams]);
+    if (value && value.trim().length > 0) return value.trim();
+
+    const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+    const normalizedPath =
+      basePath && pathname.startsWith(basePath) ? pathname.slice(basePath.length) : pathname;
+    const segments = normalizedPath.split("/").filter(Boolean);
+    if (segments[0] === "p" && segments[1]) {
+      try {
+        return decodeURIComponent(segments[1]);
+      } catch {
+        return segments[1];
+      }
+    }
+
+    return "default";
+  }, [pathname, searchParams]);
   const isNewProject = searchParams.get("new") === "1";
   const newProjectNameParam = useMemo(() => {
     const value = searchParams.get("name");
@@ -1828,11 +1949,13 @@ function HomeClient() {
   const normalizeScenarioLines = useCallback((lines: ScenarioLine[]) => {
     return lines.map((line, index) => {
       const prev = index > 0 ? lines[index - 1] : null;
-      const dependencies: ScenarioDependency[] = Array.isArray(line.dependencies)
+      const dependenciesRaw: ScenarioDependency[] = Array.isArray(line.dependencies)
         ? (line.dependencies as ScenarioDependency[])
         : prev
         ? [{ predecessorLineId: prev.id, type: "FS", lag: 0 }]
         : [];
+      // Scenario lag is not editable and must always be 0.
+      const dependencies = dependenciesRaw.map(dep => ({ ...dep, lag: 0 }));
       return {
         ...line,
         dependencies,
@@ -1840,20 +1963,49 @@ function HomeClient() {
     });
   }, []);
 
+  const DEFAULT_SCENARIO_LOAD_HOURS = 40;
+
+  const migrateScenarioAssignmentsToLoadHours = useCallback(
+    (lines: ScenarioLine[]) => {
+      return lines.map(line => {
+        const assignment = line.assignments?.[0] ?? null;
+        if (!assignment?.resourceId) return line;
+        const loadHours = (assignment as any).loadHours;
+        if (typeof loadHours === "number" && Number.isFinite(loadHours)) return line;
+
+        const legacyPercent = (assignment as any).units;
+        const resource = resources.find(r => r.id === assignment.resourceId) ?? null;
+        const weeklyHours = resource?.maxUnits ?? DEFAULT_SCENARIO_LOAD_HOURS;
+        const nextLoadHours =
+          typeof legacyPercent === "number" && Number.isFinite(legacyPercent)
+            ? (legacyPercent / 100) * weeklyHours
+            : DEFAULT_SCENARIO_LOAD_HOURS;
+
+        return {
+          ...line,
+          assignments: [{ resourceId: assignment.resourceId, loadHours: Math.max(0, roundScenarioNumber(nextLoadHours)) }],
+        };
+      });
+    },
+    [resources]
+  );
+
   const handleCreateNewScenario = () => {
     setEditingScenario(null);
     setScenarioNameDraft("Новый сценарий");
-    // Initialize with all task types (even without norms — user can use overrides)
     const createdAt = Date.now();
-    const initialLines: ScenarioLine[] = taskTypes.map((tt, index) => ({
-      id: `line-${createdAt}-${index}`,
-      taskTypeId: tt.id,
-      units: tt.defaultUnits ?? 0,
-      hoursOverride: undefined,
-      rateOverride: undefined,
-      dependencies: index > 0 ? [{ predecessorLineId: `line-${createdAt}-${index - 1}`, type: "FS", lag: 0 }] : [],
-      assignments: [],
-    }));
+    const initialLines: ScenarioLine[] = [
+      {
+        id: `line-${createdAt}-0`,
+        taskTypeId: "",
+        title: "",
+        units: 0,
+        hoursOverride: undefined,
+        rateOverride: undefined,
+        dependencies: [],
+        assignments: [],
+      },
+    ];
     setScenarioLines(initialLines);
     setScenarioError(null);
   };
@@ -1866,7 +2018,8 @@ function HomeClient() {
     }
     setEditingScenario(scenario);
     setScenarioNameDraft(scenario.name);
-    setScenarioLines(normalizeScenarioLines(scenario.lines));
+    const normalized = normalizeScenarioLines(scenario.lines);
+    setScenarioLines(migrateScenarioAssignmentsToLoadHours(normalized));
     setScenarioError(null);
   };
 
@@ -1881,11 +2034,16 @@ function HomeClient() {
       setScenarioError("Добавьте хотя бы одну строку с данными");
       return;
     }
+    // Scenario lag is not editable and must always be 0.
+    const sanitizedLines: ScenarioLine[] = filteredLines.map(line => ({
+      ...line,
+      dependencies: (Array.isArray(line.dependencies) ? line.dependencies : []).map(dep => ({ ...dep, lag: 0 })),
+    }));
     let result: Scenario | null = null;
     if (editingScenario) {
-      result = await updateScenario(editingScenario.id, name, filteredLines, projectId);
+      result = await updateScenario(editingScenario.id, name, sanitizedLines, projectId);
     } else {
-      result = await createScenario(name, filteredLines, projectId);
+      result = await createScenario(name, sanitizedLines, projectId);
     }
     if (result) {
       await refreshScenarios();
@@ -1926,6 +2084,34 @@ function HomeClient() {
     );
   };
 
+  const deleteScenarioLine = (lineId: string) => {
+    setScenarioLines(prev => {
+      const remaining = prev.filter(line => line.id !== lineId);
+      // Clean dependencies referencing deleted line
+      return remaining.map(line => {
+        const deps = Array.isArray(line.dependencies) ? line.dependencies : [];
+        const cleaned = deps.filter(dep => dep.predecessorLineId !== lineId);
+        return cleaned.length === deps.length ? line : { ...line, dependencies: cleaned };
+      });
+    });
+  };
+
+  const addScenarioLine = () => {
+    const createdAt = Date.now();
+    const last = scenarioLines.length > 0 ? scenarioLines[scenarioLines.length - 1] : null;
+    const newLine: ScenarioLine = {
+      id: `line-${createdAt}-${Math.random().toString(36).slice(2, 8)}`,
+      taskTypeId: "",
+      title: "",
+      units: 0,
+      hoursOverride: undefined,
+      rateOverride: undefined,
+      dependencies: last ? [{ predecessorLineId: last.id, type: "FS", lag: 0 }] : [],
+      assignments: [],
+    };
+    setScenarioLines(prev => [...prev, newLine]);
+  };
+
   const toggleScenarioSelection = (scenarioId: string) => {
     setSelectedScenarioIds(ids =>
       ids.includes(scenarioId)
@@ -1964,6 +2150,10 @@ function HomeClient() {
       resourceCalendars,
     };
   }, [groups, projectStartDate, resources, resourceCalendars, resourceLoads, taskTypes, workNorms]);
+
+  const scenarioCalcContextFingerprint = useMemo(() => {
+    return createScenarioCalcContextFingerprint(buildScenarioCalcContext());
+  }, [buildScenarioCalcContext]);
 
   const runScenarioMetrics = useCallback(
     async (
@@ -2041,14 +2231,9 @@ function HomeClient() {
       forecastDurationDays: 1,
     };
 
-    const contextFingerprint = [
-      projectStartDate.getTime(),
-      taskTypes.length,
-      workNorms.length,
-      resources.length,
-      resourceLoads.length,
-      resourceCalendars.length,
-    ].join("|");
+    // IMPORTANT: Must depend on actual context content, not just array lengths,
+    // otherwise cache can return stale hours/cost when rates/norms/calendars change.
+    const contextFingerprint = scenarioCalcContextFingerprint;
 
     const itemsToCompute: Array<{ key: string; lines: ScenarioLine[]; hash: string }> = [];
     const cachedMetricsById = new Map<string, ScenarioMetrics>();
@@ -2089,13 +2274,9 @@ function HomeClient() {
     normalizeScenarioLines,
     projectId,
     projectStartDate,
-    resourceCalendars.length,
-    resourceLoads.length,
-    resources.length,
     runScenarioMetrics,
+    scenarioCalcContextFingerprint,
     selectedScenarioIds,
-    taskTypes.length,
-    workNorms.length,
   ]);
 
   useEffect(() => {
@@ -2148,17 +2329,12 @@ function HomeClient() {
 
     // Process each scenario line
     for (const [index, line] of linesToConvert.entries()) {
-      const taskType = taskTypes.find(tt => tt.id === line.taskTypeId);
-      if (!taskType) continue;
+      const taskType = taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
 
       // Calculate work hours
-      const norm = workNorms.find(wn => wn.taskTypeId === line.taskTypeId);
-      let hours = 0;
-      if (line.hoursOverride !== undefined && line.hoursOverride > 0) {
-        hours = line.hoursOverride;
-      } else if (norm && line.units > 0) {
-        hours = (norm.minutesPerUnit * line.units) / 60;
-      }
+      const norm = taskType ? workNorms.find(wn => wn.taskTypeId === taskType.id) ?? null : null;
+      const effectiveUnits = getScenarioLineUnits(line);
+      const hours = getScenarioLineTotalHours(line, norm ?? null);
       if (hours <= 0) continue;
 
       // Resolve assignee (explicit from scenario, or auto by preferred role)
@@ -2166,7 +2342,7 @@ function HomeClient() {
       const explicitResourceId = explicitAssignment?.resourceId ?? null;
       const explicitUnits = typeof explicitAssignment?.units === "number" ? explicitAssignment.units : 100;
       const defaultResourceId =
-        taskType.preferredRoleIds.length > 0
+        taskType && taskType.preferredRoleIds.length > 0
           ? resources.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? null
           : null;
       const resolvedResourceId = explicitResourceId || defaultResourceId;
@@ -2184,7 +2360,8 @@ function HomeClient() {
 
       // Create task
       const taskId = taskIdByLineId.get(line.id) || `task-scenario-${baseId}-${index}`;
-      const taskName = `${taskType.name}${line.units > 1 ? " (" + line.units + " ед.)" : ""}`;
+      const baseName = (line.title || "").trim() || taskType?.name || "Задача";
+      const taskName = `${baseName}${effectiveUnits > 1 ? " (" + effectiveUnits + " ед.)" : ""}`;
       const mappedDependencies = (line.dependencies || [])
         .filter(dep => dep.predecessorLineId && taskIdByLineId.has(dep.predecessorLineId))
         .map(dep => ({
@@ -2206,8 +2383,8 @@ function HomeClient() {
         isCollapsed: false,
         level: 0,
         order: nextOrder + index,
-        taskTypeId: taskType.id,
-        workUnits: line.units,
+        taskTypeId: taskType?.id ?? null,
+        workUnits: effectiveUnits,
         work: hours,
         assignedResources: resolvedResourceId ? [resolvedResourceId] : [],
         constraintType: "ASAP",
@@ -2849,8 +3026,8 @@ function HomeClient() {
     const trimmed = newProjectNameDraft.trim();
     if (!trimmed) return;
     const newProjectId = `project-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const url = new URL(window.location.href);
-    url.searchParams.set("projectId", newProjectId);
+    const projectPath = withBasePath(`/p/${encodeURIComponent(newProjectId)}/`);
+    const url = new URL(projectPath, window.location.origin);
     url.searchParams.set("new", "1");
     url.searchParams.set("name", trimmed);
     window.open(url.toString(), "_blank", "noopener,noreferrer");
@@ -3173,11 +3350,16 @@ function HomeClient() {
         .filter(match => match.isExact || match.score >= HIGH_CONFIDENCE_MATCH_SCORE);
 
       const exactMatches = matches.filter(match => match.isExact);
-      if (exactMatches.length === 1) return exactMatches[0].resource;
-      if (exactMatches.length > 1) return null;
+      const resolved =
+        exactMatches.length === 1
+          ? exactMatches[0].resource
+          : exactMatches.length > 1
+          ? null
+          : matches.length === 1
+          ? matches[0].resource
+          : null;
 
-      if (matches.length === 1) return matches[0].resource;
-      return null;
+      return resolved;
     };
 
     const getOrCreateNewResource = (userName: string) => {
@@ -8243,8 +8425,11 @@ function HomeClient() {
   const getResourceLoadForDate = (resourceId: string, date: Date) => {
     const calendar = getResourceCalendar(resourceId, date);
     if (calendar.workingHoursPerDay <= 0) return { totalHours: 0, percent: 0 };
-    const load = resourceActualDailyMap.get(resourceId) || {};
-    const totalHours = load[formatDateKey(date)] || 0;
+    const dateKey = formatDateKey(date);
+    const actualLoad = resourceActualDailyMap.get(resourceId) || {};
+    const plannedLoad = resourceLoadMap.get(resourceId) || {};
+    const hasAnyActual = Object.keys(actualLoad).length > 0;
+    const totalHours = (hasAnyActual ? actualLoad[dateKey] : plannedLoad[dateKey]) || 0;
     return {
       totalHours,
       percent: (totalHours / calendar.workingHoursPerDay) * 100,
@@ -8270,12 +8455,17 @@ function HomeClient() {
     return Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(2);
   };
 
-  const formatMoney = (value: number) =>
-    new Intl.NumberFormat("en-US", {
+  const roundScenarioNumber = (value: number) => roundHoursValue(value, 1);
+
+  const formatMoney = (value: number) => {
+    const rounded = Math.round((value || 0) * 10) / 10;
+    return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
-      maximumFractionDigits: 0,
-    }).format(Math.round(value || 0));
+      minimumFractionDigits: rounded % 1 === 0 ? 0 : 1,
+      maximumFractionDigits: 1,
+    }).format(rounded);
+  };
 
   const formatRate = (value: number) => {
     const rounded = Math.round((value || 0) * 10) / 10;
@@ -13174,7 +13364,7 @@ function HomeClient() {
                     <th className="px-2 py-1.5 text-left">Фамилия</th>
                     <th className="px-2 py-1.5 text-left">TD ник</th>
                     <th className="px-2 py-1.5 text-left">Роль</th>
-                    <th className="px-2 py-1.5 text-left">Недельная загрузка</th>
+                    <th className="px-2 py-1.5 text-left">Загрузка (ч/нед)</th>
                     <th className="px-2 py-1.5 text-left">Ставка</th>
                     <th className="px-2 py-1.5 text-right">Часы всего</th>
                     <th className="px-2 py-1.5 text-right">Начислено всего</th>
@@ -15587,31 +15777,29 @@ function HomeClient() {
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-brand-gray">
-                        <th className="text-left py-2 px-2 text-brand-black/60 font-medium">Тип работы</th>
+                        <th className="text-left py-2 px-2 text-brand-black/60 font-medium">Задача</th>
                         <th className="text-left py-2 px-2 text-brand-black/60 font-medium w-56">Исполнитель</th>
-                        <th className="text-left py-2 px-2 text-brand-black/60 font-medium w-72">Зависимости</th>
-                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Единиц</th>
-                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Часы (override)</th>
-                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Ставка (override)</th>
-                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Итого ч.</th>
-                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Итого ₽</th>
+                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Загрузка</th>
+                        <th className="text-left py-2 px-2 text-brand-black/60 font-medium w-56">Предшественник</th>
+                        <th className="text-left py-2 px-2 text-brand-black/60 font-medium w-20">Тип</th>
+                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-20">Единиц</th>
+                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-20">Часы/ед</th>
+                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Ставка (override)</th>
+                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-20">Итого ч.</th>
+                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Итого $</th>
+                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-16">Действия</th>
                       </tr>
                     </thead>
                     <tbody>
                       {scenarioLines.map(line => {
                         const taskType = taskTypes.find(tt => tt.id === line.taskTypeId);
-                        const norm = workNorms.find(wn => wn.taskTypeId === line.taskTypeId);
-                        const hoursFromNorm = norm && line.units > 0 ? (norm.minutesPerUnit * line.units) / 60 : 0;
-                        const hours = line.hoursOverride !== undefined && line.hoursOverride > 0 ? line.hoursOverride : hoursFromNorm;
-                        let defaultRate = 0;
-                        if (taskType?.preferredRoleIds[0]) {
-                          const roleResources = resources.filter(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive);
-                          if (roleResources.length > 0) {
-                            defaultRate = roleResources.reduce((sum, r) => sum + r.hourlyRate, 0) / roleResources.length;
-                          }
-                        }
-                        const rate = line.rateOverride !== undefined && line.rateOverride > 0 ? line.rateOverride : defaultRate;
-                        const cost = hours * rate;
+                        const norm = workNorms.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
+                        const effectiveUnits = getScenarioLineUnits(line);
+                        const hoursPerUnitFromNorm = norm ? getScenarioLineHoursPerUnit({ ...line, hoursOverride: undefined }, norm) : 0;
+                        const totalHours = getScenarioLineTotalHours(line, norm);
+                        const defaultRate = getScenarioLineDefaultRate(line, taskType ?? null, resources);
+                        const rate = getScenarioLineRate(line, taskType ?? null, resources);
+                        const cost = totalHours > 0 && rate > 0 ? totalHours * rate : 0;
 
                         const defaultResourceId = taskType?.preferredRoleIds[0]
                           ? resources.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? ""
@@ -15622,136 +15810,152 @@ function HomeClient() {
                         const defaultAssigneeLabel = defaultResource ? getResourceDisplayName(defaultResource) : "";
                         const assignment = line.assignments?.[0] ?? null;
                         const explicitAssigneeId = assignment?.resourceId ?? "";
-                        const explicitAssigneeUnits = assignment?.units ?? 100;
+                        const explicitAssigneeLoadHours =
+                          typeof assignment?.loadHours === "number" && Number.isFinite(assignment.loadHours)
+                            ? assignment.loadHours
+                            : DEFAULT_SCENARIO_LOAD_HOURS;
 
                         const dependency = line.dependencies?.[0] ?? null;
                         const predecessorLineId = dependency?.predecessorLineId ?? "";
                         const dependencyType = dependency?.type ?? "FS";
-                        const dependencyLag = typeof dependency?.lag === "number" ? dependency.lag : 0;
+                        const dependencyLag = 0;
 
                         return (
                           <tr key={line.id} className="border-b border-brand-gray/50 hover:bg-brand-gray/20">
-                            <td className="py-2 px-2 text-brand-black">{taskType?.name || line.taskTypeId}</td>
-                            <td className="py-2 px-2">
-                              <div className="flex items-center gap-2">
-                                <select
-                                  value={explicitAssigneeId}
-                                  onChange={(e) => {
-                                    const nextResourceId = e.target.value;
-                                    if (!nextResourceId) {
-                                      updateScenarioLine(line.id, { assignments: [] });
-                                      return;
-                                    }
-                                    updateScenarioLine(line.id, {
-                                      assignments: [{ resourceId: nextResourceId, units: explicitAssigneeUnits || 100 }],
-                                    });
-                                  }}
-                                  className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                  disabled={resources.length === 0}
-                                  title="Исполнитель (переопределяет авто-назначение по роли)"
-                                >
-                                  <option value="">
-                                    Авто{defaultAssigneeLabel ? ` (${defaultAssigneeLabel})` : ""}
-                                  </option>
-                                  {resources
-                                    .filter(r => r.isActive !== false)
-                                    .slice()
-                                    .sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"))
-                                    .map(resource => (
-                                      <option key={resource.id} value={resource.id}>
-                                        {getResourceDisplayName(resource)}
-                                      </option>
-                                    ))}
-                                </select>
-                                <input
-                                  type="number"
-                                  min="1"
-                                  max="100"
-                                  step="5"
-                                  value={explicitAssigneeId ? explicitAssigneeUnits : 100}
-                                  onChange={(e) => {
-                                    if (!explicitAssigneeId) return;
-                                    const nextUnits = Math.max(1, Math.min(100, parseFloat(e.target.value) || 100));
-                                    updateScenarioLine(line.id, {
-                                      assignments: [{ resourceId: explicitAssigneeId, units: nextUnits }],
-                                    });
-                                  }}
-                                  className="w-16 text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
-                                  disabled={!explicitAssigneeId}
-                                  title="Процент занятости (units)"
-                                />
-                              </div>
+                            <td className="py-2 px-2 text-brand-black">
+                              <input
+                                type="text"
+                                list="scenario-tasktype-names"
+                                value={(line.title ?? taskType?.name ?? "").trimStart()}
+                                onChange={(e) => {
+                                  const nextTitle = e.target.value;
+                                  const matched = taskTypes.find(tt => tt.name === nextTitle) ?? null;
+                                  if (matched) {
+                                    const nextUnits =
+                                      (line.units > 0 || (line.hoursOverride ?? 0) > 0)
+                                        ? line.units
+                                        : (matched.defaultUnits ?? 0);
+                                    updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });
+                                  } else {
+                                    updateScenarioLine(line.id, { title: nextTitle, taskTypeId: "" });
+                                  }
+                                }}
+                                className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                placeholder="Введите название задачи (можно выбрать из списка)"
+                                title="Название задачи (можно произвольное)"
+                              />
                             </td>
                             <td className="py-2 px-2">
-                              <div className="grid grid-cols-[1fr_72px_64px] gap-2 items-center">
-                                <select
-                                  value={predecessorLineId}
-                                  onChange={(e) => {
-                                    const nextPred = e.target.value;
-                                    if (!nextPred) {
-                                      updateScenarioLine(line.id, { dependencies: [] });
-                                      return;
-                                    }
-                                    updateScenarioLine(line.id, {
-                                      dependencies: [{ predecessorLineId: nextPred, type: dependencyType, lag: dependencyLag }],
-                                    });
-                                  }}
-                                  className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                  title="Предшественник"
-                                >
-                                  <option value="">Нет</option>
-                                  {scenarioLines
-                                    .filter(other => other.id !== line.id)
-                                    .map(other => {
-                                      const otherType = taskTypes.find(tt => tt.id === other.taskTypeId);
-                                      return (
-                                        <option key={other.id} value={other.id}>
-                                          {otherType?.name || other.taskTypeId}
-                                        </option>
-                                      );
-                                    })}
-                                </select>
-                                <select
-                                  value={dependencyType}
-                                  onChange={(e) => {
-                                    if (!predecessorLineId) return;
-                                    updateScenarioLine(line.id, {
-                                      dependencies: [{ predecessorLineId, type: e.target.value as DependencyType, lag: dependencyLag }],
-                                    });
-                                  }}
-                                  className="text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                  disabled={!predecessorLineId}
-                                  title="Тип связи"
-                                >
-                                  <option value="FS">FS</option>
-                                  <option value="SS">SS</option>
-                                  <option value="FF">FF</option>
-                                  <option value="SF">SF</option>
-                                </select>
-                                <input
-                                  type="number"
-                                  step="1"
-                                  value={predecessorLineId ? dependencyLag : 0}
-                                  onChange={(e) => {
-                                    if (!predecessorLineId) return;
-                                    const nextLag = parseInt(e.target.value || "0", 10) || 0;
-                                    updateScenarioLine(line.id, {
-                                      dependencies: [{ predecessorLineId, type: dependencyType, lag: nextLag }],
-                                    });
-                                  }}
-                                  className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
-                                  disabled={!predecessorLineId}
-                                  title="Lag (дней)"
-                                />
-                              </div>
+                              <select
+                                value={explicitAssigneeId}
+                                onChange={(e) => {
+                                  const nextResourceId = e.target.value;
+                                  if (!nextResourceId) {
+                                    updateScenarioLine(line.id, { assignments: [] });
+                                    return;
+                                  }
+                                  updateScenarioLine(line.id, {
+                                    assignments: [{ resourceId: nextResourceId, loadHours: DEFAULT_SCENARIO_LOAD_HOURS }],
+                                  });
+                                }}
+                                className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                disabled={resources.length === 0}
+                                title="Исполнитель"
+                              >
+                                <option value="">
+                                  {defaultAssigneeLabel ? `${defaultAssigneeLabel}` : "—"}
+                                </option>
+                                {resources
+                                  .filter(r => r.isActive !== false)
+                                  .slice()
+                                  .sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"))
+                                  .map(resource => (
+                                    <option key={resource.id} value={resource.id}>
+                                      {getResourceDisplayName(resource)}
+                                    </option>
+                                  ))}
+                              </select>
                             </td>
                             <td className="py-2 px-2">
                               <input
                                 type="number"
                                 min="0"
                                 step="1"
+                                value={explicitAssigneeId ? explicitAssigneeLoadHours : ""}
+                                onChange={(e) => {
+                                  if (!explicitAssigneeId) return;
+                                  const parsed = parseFloat(e.target.value);
+                                  const nextLoad = Number.isFinite(parsed) ? Math.max(0, roundScenarioNumber(parsed)) : DEFAULT_SCENARIO_LOAD_HOURS;
+                                  updateScenarioLine(line.id, {
+                                    assignments: [{ resourceId: explicitAssigneeId, loadHours: nextLoad }],
+                                  });
+                                }}
+                                className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                disabled={!explicitAssigneeId}
+                                title="Загрузка (ч/нед)"
+                              />
+                            </td>
+                            <td className="py-2 px-2">
+                              <select
+                                value={predecessorLineId}
+                                onChange={(e) => {
+                                  const nextPred = e.target.value;
+                                  if (!nextPred) {
+                                    updateScenarioLine(line.id, { dependencies: [] });
+                                    return;
+                                  }
+                                  updateScenarioLine(line.id, {
+                                    dependencies: [{ predecessorLineId: nextPred, type: dependencyType, lag: dependencyLag }],
+                                  });
+                                }}
+                                className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                title="Предшественник"
+                              >
+                                <option value="">Нет</option>
+                                {scenarioLines
+                                  .filter(other => other.id !== line.id)
+                                  .map((other, optionIndex) => {
+                                    const otherType = taskTypes.find(tt => tt.id === other.taskTypeId) ?? null;
+                                    const title = (other.title || "").trim();
+                                    const label = title || otherType?.name || other.taskTypeId || `Строка ${optionIndex + 1}`;
+                                    return (
+                                      <option key={other.id} value={other.id}>
+                                        {label}
+                                      </option>
+                                    );
+                                  })}
+                              </select>
+                            </td>
+                            <td className="py-2 px-2">
+                              <select
+                                value={dependencyType}
+                                onChange={(e) => {
+                                  if (!predecessorLineId) return;
+                                  updateScenarioLine(line.id, {
+                                    dependencies: [{ predecessorLineId, type: e.target.value as DependencyType, lag: dependencyLag }],
+                                  });
+                                }}
+                                className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                disabled={!predecessorLineId}
+                                title="Тип связи"
+                              >
+                                <option value="FS">FS</option>
+                                <option value="SS">SS</option>
+                                <option value="FF">FF</option>
+                                <option value="SF">SF</option>
+                              </select>
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.1"
                                 value={line.units || ""}
-                                onChange={(e) => updateScenarioLine(line.id, { units: parseFloat(e.target.value) || 0 })}
+                                onChange={(e) => {
+                                  const parsed = parseFloat(e.target.value);
+                                  const units = Number.isFinite(parsed) ? Math.max(0, roundScenarioNumber(parsed)) : 0;
+                                  updateScenarioLine(line.id, { units });
+                                }}
                                 className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
                               />
                             </td>
@@ -15759,49 +15963,100 @@ function HomeClient() {
                               <input
                                 type="number"
                                 min="0"
-                                step="0.5"
+                                step="0.1"
                                 value={line.hoursOverride ?? ""}
-                                onChange={(e) => updateScenarioLine(line.id, { hoursOverride: e.target.value ? parseFloat(e.target.value) : undefined })}
+                                onChange={(e) => {
+                                  const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
+                                  if (!parsed) {
+                                    updateScenarioLine(line.id, { hoursOverride: undefined });
+                                    return;
+                                  }
+                                  const nextUnits = line.units > 0 ? line.units : 1;
+                                  updateScenarioLine(line.id, { hoursOverride: roundScenarioNumber(parsed), units: nextUnits });
+                                }}
                                 className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
-                                placeholder={hoursFromNorm > 0 ? hoursFromNorm.toFixed(1) : "-"}
+                                placeholder={hoursPerUnitFromNorm > 0 ? hoursPerUnitFromNorm.toFixed(1) : "-"}
+                                title="Часы на 1 единицу (override)"
                               />
                             </td>
                             <td className="py-2 px-2">
                               <input
                                 type="number"
                                 min="0"
-                                step="50"
+                                step="0.1"
                                 value={line.rateOverride ?? ""}
-                                onChange={(e) => updateScenarioLine(line.id, { rateOverride: e.target.value ? parseFloat(e.target.value) : undefined })}
+                                onChange={(e) => {
+                                  const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
+                                  updateScenarioLine(line.id, {
+                                    rateOverride: parsed ? roundScenarioNumber(parsed) : undefined,
+                                  });
+                                }}
                                 className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
-                                placeholder={defaultRate > 0 ? defaultRate.toFixed(0) : "-"}
+                                placeholder={defaultRate > 0 ? roundScenarioNumber(defaultRate).toFixed(1) : "-"}
+                                title="Ставка за час (override)"
                               />
                             </td>
-                            <td className="py-2 px-2 text-right text-brand-black">{hours > 0 ? hours.toFixed(1) : "-"}</td>
-                            <td className="py-2 px-2 text-right text-brand-black font-medium">{cost > 0 ? cost.toLocaleString("ru-RU") : "-"}</td>
+                            <td className="py-2 px-2 text-right text-brand-black">{totalHours > 0 ? totalHours.toFixed(1) : "-"}</td>
+                            <td className="py-2 px-2 text-right text-brand-black font-medium">
+                              {cost > 0 ? formatMoney(cost) : "-"}
+                            </td>
+                            <td className="py-2 px-2 text-right">
+                              <button
+                                type="button"
+                                onClick={() => deleteScenarioLine(line.id)}
+                                className="inline-flex items-center justify-center w-8 h-8 rounded border border-brand-gray bg-white text-brand-black/60 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
+                                title="Удалить строку"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
                           </tr>
                         );
                       })}
                     </tbody>
                     <tfoot>
                       <tr className="border-t-2 border-brand-black">
-                        <td colSpan={6} className="py-2 px-2 text-right font-semibold text-brand-black">ИТОГО:</td>
+                        <td colSpan={8} className="py-2 px-2 text-right font-semibold text-brand-black">ИТОГО:</td>
                         <td className="py-2 px-2 text-right font-semibold text-brand-black">
                           {scenarioDraftMetrics.totalHours.toFixed(1)} ч
                         </td>
                         <td className="py-2 px-2 text-right font-semibold text-brand-black">
-                          {scenarioDraftMetrics.totalCost.toLocaleString("ru-RU")} ₽
+                          {formatMoney(scenarioDraftMetrics.totalCost)}
                         </td>
+                        <td className="py-2 px-2" />
                       </tr>
                       <tr>
-                        <td colSpan={6} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Прогноз по графику:</td>
-                        <td colSpan={2} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">
+                        <td colSpan={8} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Прогноз по графику:</td>
+                        <td colSpan={3} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">
                           {scenarioDraftMetrics.forecastDurationDays} дней • до{" "}
                           {formatShortDateWithYear(scenarioDraftMetrics.forecastFinish)}
                         </td>
                       </tr>
                     </tfoot>
                   </table>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <datalist id="scenario-tasktype-names">
+                    {taskTypes
+                      .slice()
+                      .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                      .map(tt => (
+                        <option key={`scenario-tt-${tt.id}`} value={tt.name} />
+                      ))}
+                  </datalist>
+                  <button
+                    type="button"
+                    onClick={addScenarioLine}
+                    className="inline-flex items-center gap-1 px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
+                    title="Добавить строку"
+                  >
+                    <Plus className="w-3 h-3" />
+                    Строка
+                  </button>
+                  <div className="text-[10px] text-brand-black/60">
+                    Часы считаются как <span className="font-medium">Единиц × Часы/ед</span>
+                  </div>
                 </div>
 
                 <div className="flex justify-end gap-2">
@@ -15925,7 +16180,7 @@ function HomeClient() {
                             <tr className="border-b border-brand-gray">
                               <th className="text-left py-2 px-2 text-brand-black/60 font-medium">Сценарий</th>
                               <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Часы</th>
-                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Стоимость</th>
+                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Стоимость, $</th>
                               <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Дней</th>
                               <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Финиш</th>
                             </tr>
@@ -15938,7 +16193,7 @@ function HomeClient() {
                                   {metrics.totalHours.toFixed(1)}
                                 </td>
                                 <td className="py-2 px-2 text-right text-brand-black">
-                                  {metrics.totalCost.toLocaleString("ru-RU")}
+                                  {formatMoney(metrics.totalCost)}
                                 </td>
                                 <td className="py-2 px-2 text-right text-brand-black">
                                   {metrics.forecastDurationDays}

@@ -89,5 +89,29 @@ rsync -avz --delete ./out/ user@server:/srv/gant/frontend/
 
 Любой статика‑сервер подойдёт (например nginx). Node.js на сервере **не нужен**.
 
+#### Важно для “проект в подпапке”
+
+Фронт поддерживает URL вида `.../gant/p/<projectId>/` (это нужно, чтобы каждый проект открывался по своему “пути/подпапке”).
+Так как сборка — **static export**, nginx должен отдавать один и тот же `index.html` для этих подпутей (SPA fallback).
+
+Пример (идея `try_files`, адаптируй под свой `root/alias`):
+
+```nginx
+# API проксируем отдельно (как и раньше)
+location ^~ /gant/api/ {
+  proxy_pass http://127.0.0.1:4000/gant/api/;
+}
+
+# Любые подпапки проектов должны возвращать /gant/index.html
+location ^~ /gant/p/ {
+  try_files $uri $uri/ /gant/index.html;
+}
+
+# (опционально) общий fallback под /gant/
+location /gant/ {
+  try_files $uri $uri/ /gant/index.html;
+}
+```
+
 
 
