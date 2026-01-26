@@ -241,6 +241,17 @@ export interface ScenarioLine {
   dependencies?: ScenarioDependency[];
 }
 
+export type ScenarioCatalog = {
+  roles: Role[];
+  taskTypes: TaskType[];
+  workNorms: WorkNorm[];
+  resources: Resource[];
+  resourceRates: ResourceRateEntry[];
+  resourceLoads: ResourceLoadEntry[];
+  resourcePayments: ResourcePayment[];
+  resourceCalendars: ResourceCalendar[];
+};
+
 export interface Scenario {
   id: string;
   name: string;
@@ -250,5 +261,6 @@ export interface Scenario {
    */
   startDate: Date | null;
   lines: ScenarioLine[];
+  catalog?: ScenarioCatalog;
   createdAt: Date;
 }

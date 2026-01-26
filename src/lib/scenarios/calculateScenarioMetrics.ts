@@ -47,6 +47,7 @@ type ScenarioPreviewAssignment = {
 type ScenarioCalcBuilt = {
   tasks: Task[];
   assignments: ScenarioPreviewAssignment[];
+  taskIdsByLineId: Map<string, string[]>;
 };
 
 const HOURS_PER_DAY_DEFAULT = 8;
@@ -94,9 +95,12 @@ const buildScenarioPreview = (lines: ScenarioLine[], context: ScenarioCalcContex
   const assignments: ScenarioPreviewAssignment[] = [];
   const tasks: Task[] = [];
 
-  const taskIdByLineId = new Map<string, string>();
+  const taskIdsByLineId = new Map<string, string[]>();
   lines.forEach(line => {
-    taskIdByLineId.set(line.id, `scenario-task-${line.id}`);
+    const unitsRaw = getScenarioLineUnits(line);
+    const unitCount = Number.isFinite(unitsRaw) ? Math.max(0, Math.round(unitsRaw)) : 0;
+    const ids = unitCount > 0 ? Array.from({ length: unitCount }, (_, idx) => `scenario-task-${line.id}-${idx + 1}`) : [];
+    taskIdsByLineId.set(line.id, ids);
   });
 
   const getDefaultResourceId = (taskType: TaskType | null): string | null => {
@@ -108,63 +112,26 @@ const buildScenarioPreview = (lines: ScenarioLine[], context: ScenarioCalcContex
 
   const groupId = groups[0]?.id || "group-scenario-preview";
 
-  lines.forEach((line, index) => {
+  lines.forEach((line, lineIndex) => {
     const taskType = taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
     const norm = taskType ? workNorms.find(wn => wn.taskTypeId === taskType.id) || null : null;
 
-    const units = getScenarioLineUnits(line);
+    const unitTaskIds = taskIdsByLineId.get(line.id) || [];
+    if (unitTaskIds.length === 0) return;
+
+    const unitsRaw = getScenarioLineUnits(line);
+    const unitCount = Number.isFinite(unitsRaw) ? Math.max(0, Math.round(unitsRaw)) : 0;
     const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm);
-    const totalHours = units > 0 && hoursPerUnit > 0 ? units * hoursPerUnit : 0;
+    const totalHours = unitCount > 0 && hoursPerUnit > 0 ? unitCount * hoursPerUnit : 0;
     if (totalHours <= 0) return;
-
-    const taskId = taskIdByLineId.get(line.id) || `scenario-task-${index}`;
-
-    // Dependencies
-    const deps = (line.dependencies || [])
-      .filter(dep => dep.predecessorLineId && taskIdByLineId.has(dep.predecessorLineId))
-      .map(dep => ({
-        predecessorId: taskIdByLineId.get(dep.predecessorLineId)!,
-        type: dep.type as DependencyType,
-        lag: 0,
-      }));
 
     // Assignments
     const explicitAssignment = line.assignments?.[0] ?? null;
     const explicitResourceId = explicitAssignment?.resourceId ?? null;
-    const explicitUnits = typeof explicitAssignment?.units === "number" ? explicitAssignment.units : 100;
     const defaultResourceId = getDefaultResourceId(taskType);
     const resolvedResourceId = explicitResourceId || defaultResourceId;
-    const resolvedUnits = explicitResourceId ? explicitUnits : 100;
 
-    const title = (line.title || "").trim();
-    const name = title || taskType?.name || line.taskTypeId || "Задача";
-
-    tasks.push({
-      id: taskId,
-      name,
-      startDate: new Date(projectStartDate),
-      duration: 1,
-      dependencies: deps,
-      status: "todo",
-      groupId,
-      parentId: null,
-      isParent: false,
-      isCollapsed: false,
-      level: 0,
-      order: index,
-      taskTypeId: taskType?.id ?? null,
-      workUnits: units,
-      work: totalHours,
-      assignedResources: resolvedResourceId ? [resolvedResourceId] : [],
-      constraintType: "ASAP",
-      constraintDate: null,
-      progress: 0,
-      actualStart: null,
-      actualFinish: null,
-      breakDates: [],
-      manualWorkingDates: [],
-    });
-
+    let resolvedLoadHoursPerWeek = DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK;
     if (resolvedResourceId) {
       const calendar = getResourceCalendarForCalc(resolvedResourceId, projectStartDate, context);
       const weeklyCapacity = Math.max(0, calendar.workingHoursPerDay) * (calendar.workingDays?.length ?? 0);
@@ -178,7 +145,7 @@ const buildScenarioPreview = (lines: ScenarioLine[], context: ScenarioCalcContex
       const loadHoursFromLegacy =
         legacyPercent !== null && weeklyCapacity > 0 ? (legacyPercent / 100) * weeklyCapacity : null;
 
-      const resolvedLoadHoursPerWeek = explicitResourceId
+      resolvedLoadHoursPerWeek = explicitResourceId
         ? clampNonNegative(
             explicitLoadHours ?? loadHoursFromLegacy ?? DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK,
             DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK
@@ -187,16 +154,76 @@ const buildScenarioPreview = (lines: ScenarioLine[], context: ScenarioCalcContex
           weeklyCapacity > 0
           ? weeklyCapacity
           : DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK;
-
-      assignments.push({
-        taskId,
-        resourceId: resolvedResourceId,
-        loadHoursPerWeek: resolvedLoadHoursPerWeek,
-      });
     }
+
+    const title = (line.title || "").trim();
+    const baseName = title || taskType?.name || line.taskTypeId || "Задача";
+
+    unitTaskIds.forEach((taskId, unitIndex) => {
+      const lineDeps = (line.dependencies || [])
+        .filter(dep => dep.predecessorLineId && taskIdsByLineId.has(dep.predecessorLineId))
+        .map(dep => {
+          const predecessorTasks = taskIdsByLineId.get(dep.predecessorLineId) || [];
+          if (predecessorTasks.length === 0) return null;
+          const predIndex = Math.min(unitIndex, predecessorTasks.length - 1);
+          return {
+            predecessorId: predecessorTasks[predIndex],
+            type: dep.type as DependencyType,
+            lag: 0,
+          };
+        })
+        .filter(Boolean) as Array<{ predecessorId: string; type: DependencyType; lag: number }>;
+
+      const deps = [
+        ...(unitIndex > 0
+          ? [
+              {
+                predecessorId: unitTaskIds[unitIndex - 1],
+                type: "FS" as DependencyType,
+                lag: 0,
+              },
+            ]
+          : []),
+        ...lineDeps,
+      ];
+
+      tasks.push({
+        id: taskId,
+        name: unitTaskIds.length > 1 ? `${baseName} #${unitIndex + 1}` : baseName,
+        startDate: new Date(projectStartDate),
+        duration: 1,
+        dependencies: deps,
+        status: "todo",
+        groupId,
+        parentId: null,
+        isParent: false,
+        isCollapsed: false,
+        level: 0,
+        order: lineIndex + unitIndex / 1000,
+        taskTypeId: taskType?.id ?? null,
+        workUnits: 1,
+        work: hoursPerUnit,
+        assignedResources: resolvedResourceId ? [resolvedResourceId] : [],
+        constraintType: "ASAP",
+        constraintDate: null,
+        progress: 0,
+        actualStart: null,
+        actualFinish: null,
+        breakDates: [],
+        manualWorkingDates: [],
+      });
+
+      if (resolvedResourceId) {
+        assignments.push({
+          taskId,
+          resourceId: resolvedResourceId,
+          loadHoursPerWeek: resolvedLoadHoursPerWeek,
+        });
+      }
+    });
   });
 
-  return { tasks, assignments };
+  return { tasks, assignments, taskIdsByLineId };
 };
 
 export const calculateScenarioMetrics = (lines: ScenarioLine[], context: ScenarioCalcContext): ScenarioMetrics => {
@@ -242,10 +269,35 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
     }, 0);
   };
 
+  const durationsByTaskId = new Map<string, number>();
+  lines.forEach(line => {
+    const taskIds = built.taskIdsByLineId.get(line.id) || [];
+    if (taskIds.length === 0) return;
+    const taskType = taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
+    const norm = taskType ? workNorms.find(wn => wn.taskTypeId === taskType.id) || null : null;
+    const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm);
+    const totalHoursForLine = hoursPerUnit > 0 ? taskIds.length * hoursPerUnit : 0;
+    if (totalHoursForLine <= 0) return;
+    const dailyCapacity = getScenarioTaskDailyCapacityHours(taskIds[0], projectStartDate);
+    const totalDuration =
+      dailyCapacity > 0
+        ? Math.max(1, Math.ceil(totalHoursForLine / dailyCapacity))
+        : Math.max(1, Math.ceil(totalHoursForLine / HOURS_PER_DAY_DEFAULT));
+    const baseDuration = Math.floor(totalDuration / taskIds.length);
+    const remainder = totalDuration % taskIds.length;
+    taskIds.forEach((taskId, index) => {
+      durationsByTaskId.set(taskId, baseDuration + (index < remainder ? 1 : 0));
+    });
+  });
+
   const tasksWithDurations = built.tasks.map(task => {
     if (task.isParent) return task;
     const workHours = typeof task.work === "number" ? task.work : 0;
     if (workHours <= 0) return task;
+    const forcedDuration = durationsByTaskId.get(task.id);
+    if (typeof forcedDuration === "number") {
+      return { ...task, duration: forcedDuration, work: workHours };
+    }
     const dailyCapacity = getScenarioTaskDailyCapacityHours(task.id, task.startDate);
     if (dailyCapacity <= 0) {
       return { ...task, duration: Math.max(1, task.duration || 1), work: workHours };

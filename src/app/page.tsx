@@ -43,6 +43,7 @@ import type {
   TaskViolation,
   WorkNorm,
   Scenario,
+  ScenarioCatalog,
   ScenarioDependency,
   ScenarioLine,
 } from "@/lib/types";
@@ -775,6 +776,16 @@ function ProjectApp() {
   const [scenarioNameDraft, setScenarioNameDraft] = useState("");
   const [scenarioLines, setScenarioLines] = useState<ScenarioLine[]>([]);
   const [scenarioStartDateDraft, setScenarioStartDateDraft] = useState<Date>(initialSnapshot.projectStartDate);
+  const [scenarioSectionTab, setScenarioSectionTab] = useState<"lines" | "catalog" | "crew">("lines");
+  const [scenarioDictTab, setScenarioDictTab] = useState<"roles" | "taskTypes" | "norms">("roles");
+  const [scenarioRoles, setScenarioRoles] = useState<Role[]>([]);
+  const [scenarioTaskTypes, setScenarioTaskTypes] = useState<TaskType[]>([]);
+  const [scenarioWorkNorms, setScenarioWorkNorms] = useState<WorkNorm[]>([]);
+  const [scenarioResources, setScenarioResources] = useState<Resource[]>([]);
+  const [scenarioResourceRates, setScenarioResourceRates] = useState<ResourceRateEntry[]>([]);
+  const [scenarioResourceLoads, setScenarioResourceLoads] = useState<ResourceLoadEntry[]>([]);
+  const [scenarioResourcePayments, setScenarioResourcePayments] = useState<ResourcePayment[]>([]);
+  const [scenarioResourceCalendars, setScenarioResourceCalendars] = useState<ResourceCalendar[]>([]);
   const [selectedScenarioIds, setSelectedScenarioIds] = useState<string[]>([]);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
   const [scenarioDraftMetrics, setScenarioDraftMetrics] = useState<ScenarioMetrics>(() => ({
@@ -835,6 +846,14 @@ function ProjectApp() {
     resourceId: string;
     exceptionId: string;
   } | null>(null);
+  const [scenarioCrewHistoryConfirm, setScenarioCrewHistoryConfirm] = useState<CrewHistoryConfirm | null>(null);
+  const [scenarioResourceDeletePrompt, setScenarioResourceDeletePrompt] = useState<{ resourceId: string } | null>(
+    null
+  );
+  const [scenarioCalendarExceptionDeletePrompt, setScenarioCalendarExceptionDeletePrompt] = useState<{
+    resourceId: string;
+    exceptionId: string;
+  } | null>(null);
 
   // Состояние для отслеживания редактируемой длительности
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -865,6 +884,11 @@ function ProjectApp() {
   const [rateDrafts, setRateDrafts] = useState<Record<string, { rate: string; date: string }>>({});
   const [loadDrafts, setLoadDrafts] = useState<Record<string, { load: string; date: string }>>({});
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, { amount: string; date: string }>>({});
+  const [scenarioRateDrafts, setScenarioRateDrafts] = useState<Record<string, { rate: string; date: string }>>({});
+  const [scenarioLoadDrafts, setScenarioLoadDrafts] = useState<Record<string, { load: string; date: string }>>({});
+  const [scenarioPaymentDrafts, setScenarioPaymentDrafts] = useState<Record<string, { amount: string; date: string }>>(
+    {}
+  );
 
   // State для popup удаления
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
@@ -917,6 +941,11 @@ function ProjectApp() {
     taskId: string | null;
     position: 'before' | 'after' | 'child' | 'group';
     groupId?: string;
+  } | null>(null);
+  const [draggedScenarioLineId, setDraggedScenarioLineId] = useState<string | null>(null);
+  const [scenarioDropTarget, setScenarioDropTarget] = useState<{
+    lineId: string;
+    position: "before" | "after";
   } | null>(null);
   const [ganttDragState, setGanttDragState] = useState<{
     taskId: string;
@@ -990,6 +1019,10 @@ function ProjectApp() {
   const [resourceHistoryOpen, setResourceHistoryOpen] = useState<{
     resourceId: string;
     type: "load" | "rate" | "payment";
+  } | null>(null);
+  const [scenarioResourceHistoryOpen, setScenarioResourceHistoryOpen] = useState<{
+    resourceId: string;
+    type: CrewHistoryKind;
   } | null>(null);
   const [showHeatmap, setShowHeatmap] = useState(false);
   const [analyticsRoleIds, setAnalyticsRoleIds] = useState<string[]>([]);
@@ -1911,6 +1944,7 @@ function ProjectApp() {
   const getRoleName = (roleId: string | null) => getRoleById(roleId)?.name || "Без роли";
   const getRoleColor = (roleId: string | null) => getRoleById(roleId)?.color || "#E5E7EB";
 
+
   const getTaskTypeById = (taskTypeId: string | null | undefined) =>
     taskTypes.find(taskType => taskType.id === taskTypeId) || null;
 
@@ -1982,6 +2016,7 @@ function ProjectApp() {
       const dependencies = dependenciesRaw.map(dep => ({ ...dep, lag: 0 }));
       return {
         ...line,
+        units: Number.isFinite(line.units) ? Math.max(0, Math.round(line.units)) : 0,
         dependencies,
       };
     });
@@ -1990,7 +2025,7 @@ function ProjectApp() {
   const DEFAULT_SCENARIO_LOAD_HOURS = 40;
 
   const migrateScenarioAssignmentsToLoadHours = useCallback(
-    (lines: ScenarioLine[]) => {
+    (lines: ScenarioLine[], resourceList: Resource[]) => {
       return lines.map(line => {
         const assignment = line.assignments?.[0] ?? null;
         if (!assignment?.resourceId) return line;
@@ -1998,7 +2033,7 @@ function ProjectApp() {
         if (typeof loadHours === "number" && Number.isFinite(loadHours)) return line;
 
         const legacyPercent = (assignment as any).units;
-        const resource = resources.find(r => r.id === assignment.resourceId) ?? null;
+        const resource = resourceList.find(r => r.id === assignment.resourceId) ?? null;
         const weeklyHours = resource?.maxUnits ?? DEFAULT_SCENARIO_LOAD_HOURS;
         const nextLoadHours =
           typeof legacyPercent === "number" && Number.isFinite(legacyPercent)
@@ -2011,13 +2046,143 @@ function ProjectApp() {
         };
       });
     },
-    [resources]
+    []
   );
+
+  const cloneScenarioCatalog = useCallback((catalog: ScenarioCatalog): ScenarioCatalog => {
+    return {
+      roles: catalog.roles.map(role => ({ ...role })),
+      taskTypes: catalog.taskTypes.map(taskType => ({
+        ...taskType,
+        preferredRoleIds: [...taskType.preferredRoleIds],
+      })),
+      workNorms: catalog.workNorms.map(norm => ({ ...norm })),
+      resources: catalog.resources.map(resource => ({ ...resource })),
+      resourceRates: (catalog.resourceRates || []).map(rate => ({
+        ...rate,
+        effectiveDate: new Date(rate.effectiveDate),
+      })),
+      resourceLoads: (catalog.resourceLoads || []).map(load => ({
+        ...load,
+        effectiveDate: new Date(load.effectiveDate),
+      })),
+      resourcePayments: (catalog.resourcePayments || []).map(payment => ({
+        ...payment,
+        date: new Date(payment.date),
+      })),
+      resourceCalendars: (catalog.resourceCalendars || []).map(calendar => ({
+        ...calendar,
+        workingDays: [...calendar.workingDays],
+        exceptions: (calendar.exceptions || []).map(exception => ({
+          ...exception,
+          startDate: new Date(exception.startDate),
+          endDate: new Date(exception.endDate),
+        })),
+      })),
+    };
+  }, []);
+
+  const buildScenarioCatalogSnapshot = useCallback((): ScenarioCatalog => {
+    return {
+      roles: roles.map(role => ({ ...role })),
+      taskTypes: taskTypes.map(taskType => ({
+        ...taskType,
+        preferredRoleIds: [...taskType.preferredRoleIds],
+      })),
+      workNorms: workNorms.map(norm => ({ ...norm })),
+      resources: resources.map(resource => ({ ...resource })),
+      resourceRates: resourceRates.map(rate => ({ ...rate })),
+      resourceLoads: (resourceLoads || []).map(load => ({ ...load })),
+      resourcePayments: (resourcePayments || []).map(payment => ({ ...payment })),
+      resourceCalendars: resourceCalendars.map(calendar => ({
+        ...calendar,
+        workingDays: [...calendar.workingDays],
+        exceptions: calendar.exceptions.map(exception => ({
+          ...exception,
+          startDate: new Date(exception.startDate),
+          endDate: new Date(exception.endDate),
+        })),
+      })),
+    };
+  }, [resourceCalendars, resourceLoads, resourcePayments, resourceRates, resources, roles, taskTypes, workNorms]);
+
+  const applyScenarioCatalog = useCallback((catalog: ScenarioCatalog) => {
+    const cloned = cloneScenarioCatalog(catalog);
+    setScenarioRoles(cloned.roles);
+    setScenarioTaskTypes(cloned.taskTypes);
+    setScenarioWorkNorms(cloned.workNorms);
+    setScenarioResources(cloned.resources);
+    setScenarioResourceRates(cloned.resourceRates);
+    setScenarioResourceLoads(cloned.resourceLoads);
+    setScenarioResourcePayments(cloned.resourcePayments);
+    setScenarioResourceCalendars(cloned.resourceCalendars);
+  }, [cloneScenarioCatalog]);
+
+  const resetScenarioCatalog = useCallback(() => {
+    setScenarioRoles([]);
+    setScenarioTaskTypes([]);
+    setScenarioWorkNorms([]);
+    setScenarioResources([]);
+    setScenarioResourceRates([]);
+    setScenarioResourceLoads([]);
+    setScenarioResourcePayments([]);
+    setScenarioResourceCalendars([]);
+  }, []);
+
+  const scenarioCatalogReady = useMemo(
+    () =>
+      scenarioRoles.length > 0 ||
+      scenarioTaskTypes.length > 0 ||
+      scenarioWorkNorms.length > 0 ||
+      scenarioResources.length > 0,
+    [scenarioResources.length, scenarioRoles.length, scenarioTaskTypes.length, scenarioWorkNorms.length]
+  );
+
+  const scenarioCatalogDraft = useMemo<ScenarioCatalog>(() => {
+    return {
+      roles: scenarioRoles,
+      taskTypes: scenarioTaskTypes,
+      workNorms: scenarioWorkNorms,
+      resources: scenarioResources,
+      resourceRates: scenarioResourceRates,
+      resourceLoads: scenarioResourceLoads,
+      resourcePayments: scenarioResourcePayments,
+      resourceCalendars: scenarioResourceCalendars,
+    };
+  }, [
+    scenarioResourceCalendars,
+    scenarioResourceLoads,
+    scenarioResourcePayments,
+    scenarioResourceRates,
+    scenarioResources,
+    scenarioRoles,
+    scenarioTaskTypes,
+    scenarioWorkNorms,
+  ]);
+
+  const scenarioCatalogView = useMemo(
+    () => (scenarioCatalogReady ? scenarioCatalogDraft : buildScenarioCatalogSnapshot()),
+    [buildScenarioCatalogSnapshot, scenarioCatalogDraft, scenarioCatalogReady]
+  );
+
+  const {
+    roles: scenarioRolesView,
+    taskTypes: scenarioTaskTypesView,
+    workNorms: scenarioWorkNormsView,
+    resources: scenarioResourcesView,
+    resourceRates: scenarioResourceRatesView,
+    resourceLoads: scenarioResourceLoadsView,
+    resourcePayments: scenarioResourcePaymentsView,
+    resourceCalendars: scenarioResourceCalendarsView,
+  } = scenarioCatalogView;
 
   const handleCreateNewScenario = () => {
     setEditingScenario(null);
     setScenarioNameDraft("Новый сценарий");
     setScenarioStartDateDraft(new Date(projectStartDate));
+    setScenarioSectionTab("lines");
+    setScenarioDictTab("roles");
+    applyScenarioCatalog(buildScenarioCatalogSnapshot());
     const createdAt = Date.now();
     const initialLines: ScenarioLine[] = [
       {
@@ -2045,7 +2210,11 @@ function ProjectApp() {
     setScenarioNameDraft(scenario.name);
     setScenarioStartDateDraft(new Date(scenario.startDate ?? projectStartDate));
     const normalized = normalizeScenarioLines(scenario.lines);
-    setScenarioLines(migrateScenarioAssignmentsToLoadHours(normalized));
+    setScenarioSectionTab("lines");
+    setScenarioDictTab("roles");
+    const catalog = scenario.catalog ?? buildScenarioCatalogSnapshot();
+    applyScenarioCatalog(catalog);
+    setScenarioLines(migrateScenarioAssignmentsToLoadHours(normalized, catalog.resources));
     setScenarioError(null);
   };
 
@@ -2065,17 +2234,32 @@ function ProjectApp() {
       ...line,
       dependencies: (Array.isArray(line.dependencies) ? line.dependencies : []).map(dep => ({ ...dep, lag: 0 })),
     }));
+    const catalogToSave = scenarioCatalogReady ? scenarioCatalogDraft : buildScenarioCatalogSnapshot();
     let result: Scenario | null = null;
     if (editingScenario) {
-      result = await updateScenario(editingScenario.id, name, sanitizedLines, scenarioStartDateDraft, projectId);
+      result = await updateScenario(
+        editingScenario.id,
+        name,
+        sanitizedLines,
+        scenarioStartDateDraft,
+        catalogToSave,
+        projectId
+      );
     } else {
-      result = await createScenario(name, sanitizedLines, scenarioStartDateDraft, projectId);
+      result = await createScenario(
+        name,
+        sanitizedLines,
+        scenarioStartDateDraft,
+        catalogToSave,
+        projectId
+      );
     }
     if (result) {
       await refreshScenarios();
       setEditingScenario(null);
       setScenarioNameDraft("");
       setScenarioLines([]);
+      resetScenarioCatalog();
       setScenarioError(null);
     } else {
       setScenarioError("Не удалось сохранить сценарий");
@@ -2101,13 +2285,32 @@ function ProjectApp() {
     setEditingScenario(null);
     setScenarioNameDraft("");
     setScenarioLines([]);
+    resetScenarioCatalog();
     setScenarioError(null);
   };
 
   const updateScenarioLine = (lineId: string, updates: Partial<ScenarioLine>) => {
+    const nextUpdates = { ...updates };
+    if (typeof updates.units === "number" && Number.isFinite(updates.units)) {
+      nextUpdates.units = Math.max(0, Math.round(updates.units));
+    }
     setScenarioLines(lines =>
-      lines.map(line => (line.id === lineId ? { ...line, ...updates } : line))
+      lines.map(line => (line.id === lineId ? { ...line, ...nextUpdates } : line))
     );
+  };
+
+  const createScenarioLine = (predecessorLineId: string | null): ScenarioLine => {
+    const createdAt = Date.now();
+    return {
+      id: `line-${createdAt}-${Math.random().toString(36).slice(2, 8)}`,
+      taskTypeId: "",
+      title: "",
+      units: 0,
+      hoursOverride: undefined,
+      rateOverride: undefined,
+      dependencies: predecessorLineId ? [{ predecessorLineId, type: "FS", lag: 0 }] : [],
+      assignments: [],
+    };
   };
 
   const deleteScenarioLine = (lineId: string) => {
@@ -2122,20 +2325,62 @@ function ProjectApp() {
     });
   };
 
+  const insertScenarioLineAt = (afterLineId: string | null) => {
+    setScenarioLines(prev => {
+      const newLine = createScenarioLine(afterLineId);
+      if (!afterLineId) return [newLine, ...prev];
+      const index = prev.findIndex(line => line.id === afterLineId);
+      if (index === -1) return [...prev, newLine];
+      const next = [...prev];
+      next.splice(index + 1, 0, newLine);
+      return next;
+    });
+  };
+
   const addScenarioLine = () => {
-    const createdAt = Date.now();
     const last = scenarioLines.length > 0 ? scenarioLines[scenarioLines.length - 1] : null;
-    const newLine: ScenarioLine = {
-      id: `line-${createdAt}-${Math.random().toString(36).slice(2, 8)}`,
-      taskTypeId: "",
-      title: "",
-      units: 0,
-      hoursOverride: undefined,
-      rateOverride: undefined,
-      dependencies: last ? [{ predecessorLineId: last.id, type: "FS", lag: 0 }] : [],
-      assignments: [],
-    };
-    setScenarioLines(prev => [...prev, newLine]);
+    insertScenarioLineAt(last?.id ?? null);
+  };
+
+  const moveScenarioLine = (lineId: string, targetLineId: string, position: "before" | "after") => {
+    setScenarioLines(prev => {
+      const fromIndex = prev.findIndex(line => line.id === lineId);
+      const targetIndex = prev.findIndex(line => line.id === targetLineId);
+      if (fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      let insertIndex = position === "before" ? targetIndex : targetIndex + 1;
+      if (fromIndex < targetIndex) insertIndex -= 1;
+      next.splice(insertIndex, 0, moved);
+      return next;
+    });
+  };
+
+  const handleScenarioDragStart = (event: React.DragEvent, lineId: string) => {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", lineId);
+    setDraggedScenarioLineId(lineId);
+  };
+
+  const handleScenarioDragOver = (event: React.DragEvent, lineId: string) => {
+    event.preventDefault();
+    if (!draggedScenarioLineId || draggedScenarioLineId === lineId) return;
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const position = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+    setScenarioDropTarget({ lineId, position });
+  };
+
+  const handleScenarioDrop = (event: React.DragEvent) => {
+    event.preventDefault();
+    if (!draggedScenarioLineId || !scenarioDropTarget) return;
+    moveScenarioLine(draggedScenarioLineId, scenarioDropTarget.lineId, scenarioDropTarget.position);
+    setDraggedScenarioLineId(null);
+    setScenarioDropTarget(null);
+  };
+
+  const handleScenarioDragEnd = () => {
+    setDraggedScenarioLineId(null);
+    setScenarioDropTarget(null);
   };
 
   const toggleScenarioSelection = (scenarioId: string) => {
@@ -2166,20 +2411,25 @@ function ProjectApp() {
   }, []);
 
   const buildScenarioCalcContext = useCallback(
-    (startDate: Date) => ({
-      projectStartDate: startDate,
-      groups: groups.map(group => ({ id: group.id })),
-      taskTypes,
-      workNorms,
-      resources,
-      resourceLoads,
-      resourceCalendars,
-    }),
-    [groups, resources, resourceCalendars, resourceLoads, taskTypes, workNorms]
+    (startDate: Date, catalogOverride?: ScenarioCatalog | null) => {
+      const catalog =
+        catalogOverride ?? (scenarioCatalogReady ? scenarioCatalogDraft : buildScenarioCatalogSnapshot());
+      return {
+        projectStartDate: startDate,
+        groups: groups.map(group => ({ id: group.id })),
+        taskTypes: catalog.taskTypes,
+        workNorms: catalog.workNorms,
+        resources: catalog.resources,
+        resourceLoads: catalog.resourceLoads,
+        resourceCalendars: catalog.resourceCalendars,
+      };
+    },
+    [buildScenarioCatalogSnapshot, groups, scenarioCatalogDraft, scenarioCatalogReady]
   );
 
   const getScenarioCalcContextFingerprint = useCallback(
-    (startDate: Date) => createScenarioCalcContextFingerprint(buildScenarioCalcContext(startDate)),
+    (startDate: Date, catalogOverride?: ScenarioCatalog | null) =>
+      createScenarioCalcContextFingerprint(buildScenarioCalcContext(startDate, catalogOverride)),
     [buildScenarioCalcContext]
   );
 
@@ -2187,9 +2437,10 @@ function ProjectApp() {
     async (
       items: Array<{ key: string; lines: ScenarioLine[] }>,
       startDate: Date,
-      requestIdOverride?: string
+      requestIdOverride?: string,
+      catalogOverride?: ScenarioCatalog | null
     ): Promise<Record<string, ScenarioMetrics>> => {
-      const context = buildScenarioCalcContext(startDate);
+      const context = buildScenarioCalcContext(startDate, catalogOverride);
       const worker = scenarioMetricsWorkerRef.current;
       const requestId =
         requestIdOverride ?? `scenario-metrics-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -2215,7 +2466,8 @@ function ProjectApp() {
     scenarioMetricsLatestDraftRequestRef.current = requestId;
     setScenarioMetricsLoading(true);
     const timer = setTimeout(() => {
-      runScenarioMetrics([{ key: "draft", lines: scenarioLines }], scenarioStartDateDraft, requestId)
+      const draftCatalog = scenarioCatalogReady ? scenarioCatalogDraft : buildScenarioCatalogSnapshot();
+      runScenarioMetrics([{ key: "draft", lines: scenarioLines }], scenarioStartDateDraft, requestId, draftCatalog)
         .then(results => {
           if (scenarioMetricsLatestDraftRequestRef.current !== requestId) return;
           if (results.draft) {
@@ -2239,7 +2491,14 @@ function ProjectApp() {
         });
     }, 150);
     return () => clearTimeout(timer);
-  }, [runScenarioMetrics, scenarioLines, scenarioStartDateDraft]);
+  }, [
+    buildScenarioCatalogSnapshot,
+    runScenarioMetrics,
+    scenarioCatalogDraft,
+    scenarioCatalogReady,
+    scenarioLines,
+    scenarioStartDateDraft,
+  ]);
 
   const loadScenariosForComparison = useCallback(async () => {
     if (selectedScenarioIds.length === 0) {
@@ -2264,21 +2523,26 @@ function ProjectApp() {
 
     const groupsByContext = new Map<
       string,
-      { startDate: Date; items: Array<{ key: string; lines: ScenarioLine[]; hash: string }> }
+      { startDate: Date; catalog: ScenarioCatalog; items: Array<{ key: string; lines: ScenarioLine[]; hash: string }> }
     >();
     const cachedMetricsById = new Map<string, ScenarioMetrics>();
 
     scenariosLoaded.forEach(scenario => {
       const scenarioStartDate = new Date(scenario.startDate ?? projectStartDate);
       const normalizedLines = normalizeScenarioLines(scenario.lines);
-      const contextFingerprint = getScenarioCalcContextFingerprint(scenarioStartDate);
+      const scenarioCatalog = scenario.catalog ?? buildScenarioCatalogSnapshot();
+      const contextFingerprint = getScenarioCalcContextFingerprint(scenarioStartDate, scenarioCatalog);
       const hash = `${contextFingerprint}|${JSON.stringify(normalizedLines)}`;
       const cached = scenarioMetricsCacheRef.current.get(scenario.id) || null;
       if (cached && cached.hash === hash) {
         cachedMetricsById.set(scenario.id, cached.metrics);
         return;
       }
-      const bucket = groupsByContext.get(contextFingerprint) || { startDate: scenarioStartDate, items: [] };
+      const bucket = groupsByContext.get(contextFingerprint) || {
+        startDate: scenarioStartDate,
+        catalog: scenarioCatalog,
+        items: [],
+      };
       bucket.items.push({ key: scenario.id, lines: normalizedLines, hash });
       groupsByContext.set(contextFingerprint, bucket);
     });
@@ -2289,7 +2553,8 @@ function ProjectApp() {
       const computed = await runScenarioMetrics(
         bucket.items.map(item => ({ key: item.key, lines: item.lines })),
         bucket.startDate,
-        requestId
+        requestId,
+        bucket.catalog
       );
       bucket.items.forEach(item => {
         const metrics = computed[item.key];
@@ -2307,6 +2572,7 @@ function ProjectApp() {
     setComparisonData(loaded);
     setComparisonLoading(false);
   }, [
+    buildScenarioCatalogSnapshot,
     getScenarioCalcContextFingerprint,
     normalizeScenarioLines,
     projectId,
@@ -2333,6 +2599,59 @@ function ProjectApp() {
       return;
     }
 
+    const scenarioCatalog = scenario.catalog ?? buildScenarioCatalogSnapshot();
+    const getCatalogResourceCalendar = (resourceId: string) => {
+      const existing = scenarioCatalog.resourceCalendars.find(calendar => calendar.resourceId === resourceId);
+      const resource = scenarioCatalog.resources.find(item => item.id === resourceId);
+      const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
+      const targetTime = normalizeDate(projectStartDate).getTime();
+      let weeklyHours = resource?.maxUnits ?? HOURS_PER_DAY * workingDays.length;
+      let matchedTime = -Infinity;
+      scenarioCatalog.resourceLoads.forEach(entry => {
+        if (entry.resourceId !== resourceId) return;
+        const entryTime = normalizeDate(new Date(entry.effectiveDate)).getTime();
+        if (entryTime <= targetTime && entryTime >= matchedTime) {
+          matchedTime = entryTime;
+          weeklyHours = entry.maxUnits ?? weeklyHours;
+        }
+      });
+      const workingHoursPerDay = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
+      return {
+        workingDays,
+        workingHoursPerDay,
+      };
+    };
+    const validTaskTypeIds = new Set(scenarioCatalog.taskTypes.map(tt => tt.id));
+    const validResourceIds = new Set(scenarioCatalog.resources.map(resource => resource.id));
+
+    // Replace project catalog with scenario catalog
+    setRoles(scenarioCatalog.roles);
+    setTaskTypes(scenarioCatalog.taskTypes);
+    setWorkNorms(scenarioCatalog.workNorms);
+    setResources(scenarioCatalog.resources);
+    setResourceRates(scenarioCatalog.resourceRates);
+    setResourceLoads(scenarioCatalog.resourceLoads);
+    setResourcePayments(scenarioCatalog.resourcePayments);
+    setResourceCalendars(scenarioCatalog.resourceCalendars);
+
+    // Normalize existing tasks/assignments to avoid broken references
+    const normalizedTasks = tasksData.map(task => {
+      const nextTaskTypeId = task.taskTypeId && validTaskTypeIds.has(task.taskTypeId) ? task.taskTypeId : null;
+      const nextAssigned = (task.assignedResources || []).filter(id => validResourceIds.has(id));
+      if (nextTaskTypeId === task.taskTypeId && nextAssigned.length === (task.assignedResources || []).length) {
+        return task;
+      }
+      return {
+        ...task,
+        taskTypeId: nextTaskTypeId,
+        workUnits: nextTaskTypeId ? task.workUnits : undefined,
+        work: nextTaskTypeId ? task.work : undefined,
+        assignedResources: nextAssigned,
+      };
+    });
+
+    const normalizedAssignments = assignments.filter(assignment => validResourceIds.has(assignment.resourceId));
+
     // Find or create a group for the new tasks
     const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
     let targetGroup = sortedGroups[0];
@@ -2350,79 +2669,210 @@ function ProjectApp() {
       setGroups(groupsNext);
     }
 
-    const rootTasks = tasksData.filter(task => task.groupId === targetGroup.id && task.parentId === null);
+    const rootTasks = normalizedTasks.filter(task => task.groupId === targetGroup.id && task.parentId === null);
     let nextOrder = rootTasks.length > 0 ? Math.max(...rootTasks.map(task => task.order)) + 1 : 0;
 
     const baseId = Date.now();
     const newTasks: Task[] = [];
     const newAssignments: TaskAssignment[] = [];
+
     const normalizedLines = normalizeScenarioLines(scenario.lines);
     const linesToConvert = normalizedLines.filter(line => line.units > 0 || line.hoursOverride);
-    const taskIdByLineId = new Map<string, string>();
+    const unitTaskIdsByLineId = new Map<string, string[]>();
+    const unitCountByLineId = new Map<string, number>();
+
     linesToConvert.forEach((line, index) => {
-      taskIdByLineId.set(line.id, `task-scenario-${baseId}-${index}`);
+      const unitsRaw = getScenarioLineUnits(line);
+      const unitCount = Math.max(1, Math.round(unitsRaw));
+      unitCountByLineId.set(line.id, unitCount);
+      const ids = Array.from({ length: unitCount }, (_, unitIdx) => `task-scenario-${baseId}-${index}-${unitIdx + 1}`);
+      unitTaskIdsByLineId.set(line.id, ids);
     });
 
-    // Process each scenario line
-    for (const [index, line] of linesToConvert.entries()) {
-      const taskType = taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
+    const unitIndexes = Array.from(unitCountByLineId.values()).filter(count => count > 1);
+    const maxUnitIndex = unitIndexes.length ? Math.max(...unitIndexes) : 0;
+    const epicIdsByIndex = new Map<number, string>();
 
-      // Calculate work hours
-      const norm = taskType ? workNorms.find(wn => wn.taskTypeId === taskType.id) ?? null : null;
-      const effectiveUnits = getScenarioLineUnits(line);
-      const hours = getScenarioLineTotalHours(line, norm ?? null);
-      if (hours <= 0) continue;
-
-      // Resolve assignee (explicit from scenario, or auto by preferred role)
-      const explicitAssignment = line.assignments?.[0] ?? null;
-      const explicitResourceId = explicitAssignment?.resourceId ?? null;
-      const explicitUnits = typeof explicitAssignment?.units === "number" ? explicitAssignment.units : 100;
-      const defaultResourceId =
-        taskType && taskType.preferredRoleIds.length > 0
-          ? resources.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? null
-          : null;
-      const resolvedResourceId = explicitResourceId || defaultResourceId;
-      const resolvedUnits = explicitResourceId ? explicitUnits : 100;
-
-      // Calculate duration in days with calendar/load and assignment units
-      let duration = Math.max(1, Math.ceil(hours / 8));
-      if (resolvedResourceId) {
-        const calendar = getResourceCalendar(resolvedResourceId, projectStartDate);
-        const dailyCapacity = Math.max(0, (resolvedUnits / 100) * (calendar.workingHoursPerDay || 0));
-        if (dailyCapacity > 0) {
-          duration = Math.max(1, Math.ceil(hours / dailyCapacity));
-        }
-      }
-
-      // Create task
-      const taskId = taskIdByLineId.get(line.id) || `task-scenario-${baseId}-${index}`;
-      const baseName = (line.title || "").trim() || taskType?.name || "Задача";
-      const taskName = `${baseName}${effectiveUnits > 1 ? " (" + effectiveUnits + " ед.)" : ""}`;
-      const mappedDependencies = (line.dependencies || [])
-        .filter(dep => dep.predecessorLineId && taskIdByLineId.has(dep.predecessorLineId))
-        .map(dep => ({
-          predecessorId: taskIdByLineId.get(dep.predecessorLineId)!,
-          type: dep.type as DependencyType,
-          lag: dep.lag || 0,
-        }));
-
-      const newTask: Task = {
-        id: taskId,
-        name: taskName,
+    const epicParentTasks: Task[] = [];
+    for (let unitIndex = 1; unitIndex <= maxUnitIndex; unitIndex += 1) {
+      const epicId = `epic-${baseId}-${unitIndex}`;
+      epicIdsByIndex.set(unitIndex, epicId);
+      epicParentTasks.push({
+        id: epicId,
+        name: `Эпик ${unitIndex}`,
         startDate: new Date(projectStartDate),
-        duration,
-        dependencies: mappedDependencies,
+        duration: 1,
+        dependencies: [],
         status: "todo",
         groupId: targetGroup.id,
         parentId: null,
-        isParent: false,
+        isParent: true,
         isCollapsed: false,
         level: 0,
-        order: nextOrder + index,
-        taskTypeId: taskType?.id ?? null,
-        workUnits: effectiveUnits,
-        work: hours,
-        assignedResources: resolvedResourceId ? [resolvedResourceId] : [],
+        order: 0,
+        taskTypeId: null,
+        workUnits: undefined,
+        work: undefined,
+        assignedResources: [],
+        constraintType: "ASAP",
+        constraintDate: null,
+        progress: 0,
+        actualStart: null,
+        actualFinish: null,
+        breakDates: [],
+        manualWorkingDates: [],
+      });
+    }
+
+    const epicChildrenByIndex = new Map<number, Task[]>();
+    const nonEpicTasks: Task[] = [];
+
+    linesToConvert.forEach(line => {
+      const taskType = scenarioCatalog.taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
+      const norm = taskType ? scenarioCatalog.workNorms.find(wn => wn.taskTypeId === taskType.id) ?? null : null;
+      const unitCount = unitCountByLineId.get(line.id) ?? 1;
+      const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm);
+      if (hoursPerUnit <= 0) return;
+
+      const explicitAssignment = line.assignments?.[0] ?? null;
+      const explicitResourceId = explicitAssignment?.resourceId ?? null;
+      const defaultResourceId =
+        taskType && taskType.preferredRoleIds.length > 0
+          ? scenarioCatalog.resources.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? null
+          : null;
+      const resolvedResourceId = explicitResourceId || defaultResourceId;
+      const scenarioCalendar = resolvedResourceId ? getCatalogResourceCalendar(resolvedResourceId) : null;
+      const weeklyCapacity =
+        scenarioCalendar ? scenarioCalendar.workingHoursPerDay * (scenarioCalendar.workingDays?.length ?? 0) : 0;
+
+      const explicitUnits =
+        typeof explicitAssignment?.units === "number"
+          ? explicitAssignment.units
+          : typeof explicitAssignment?.loadHours === "number" && weeklyCapacity > 0
+          ? Math.round((explicitAssignment.loadHours / weeklyCapacity) * 100)
+          : 100;
+      const resolvedUnits = Math.max(10, Math.min(200, explicitUnits));
+
+      const baseName = (line.title || "").trim() || taskType?.name || "Задача";
+      const unitTaskIds = unitTaskIdsByLineId.get(line.id) || [];
+
+      unitTaskIds.forEach((taskId, unitIndex) => {
+        const lineDeps = (line.dependencies || [])
+          .filter(dep => dep.predecessorLineId && unitTaskIdsByLineId.has(dep.predecessorLineId))
+          .map(dep => {
+            const predecessorTasks = unitTaskIdsByLineId.get(dep.predecessorLineId) || [];
+            if (predecessorTasks.length === 0) return null;
+            const predIndex = Math.min(unitIndex + 1, predecessorTasks.length) - 1;
+            return {
+              predecessorId: predecessorTasks[predIndex],
+              type: dep.type as DependencyType,
+              lag: 0,
+            };
+          })
+          .filter(Boolean) as Array<{ predecessorId: string; type: DependencyType; lag: number }>;
+
+        const deps = [
+          ...(unitIndex > 0
+            ? [
+                {
+                  predecessorId: unitTaskIds[unitIndex - 1],
+                  type: "FS" as DependencyType,
+                  lag: 0,
+                },
+              ]
+            : []),
+          ...lineDeps,
+        ];
+
+        let duration = Math.max(1, Math.ceil(hoursPerUnit / HOURS_PER_DAY));
+        if (resolvedResourceId && scenarioCalendar) {
+          const dailyCapacity = Math.max(0, (resolvedUnits / 100) * (scenarioCalendar.workingHoursPerDay || 0));
+          if (dailyCapacity > 0) {
+            duration = Math.max(1, Math.ceil(hoursPerUnit / dailyCapacity));
+          }
+        }
+
+        const childTask: Task = {
+          id: taskId,
+          name: unitCount > 1 ? `${baseName}${unitIndex + 1}` : baseName,
+          startDate: new Date(projectStartDate),
+          duration,
+          dependencies: deps,
+          status: "todo",
+          groupId: targetGroup.id,
+          parentId: null,
+          isParent: false,
+          isCollapsed: false,
+          level: 1,
+          order: 0,
+          taskTypeId: taskType?.id ?? null,
+          workUnits: 1,
+          work: hoursPerUnit,
+          assignedResources: resolvedResourceId ? [resolvedResourceId] : [],
+          constraintType: "ASAP",
+          constraintDate: null,
+          progress: 0,
+          actualStart: null,
+          actualFinish: null,
+          breakDates: [],
+          manualWorkingDates: [],
+        };
+
+        if (unitCount > 1) {
+          const epicId = epicIdsByIndex.get(unitIndex + 1);
+          if (epicId) {
+            childTask.parentId = epicId;
+            const list = epicChildrenByIndex.get(unitIndex + 1) || [];
+            list.push(childTask);
+            epicChildrenByIndex.set(unitIndex + 1, list);
+          }
+        } else {
+          nonEpicTasks.push(childTask);
+        }
+
+        if (resolvedResourceId) {
+          newAssignments.push({
+            taskId,
+            resourceId: resolvedResourceId,
+            units: resolvedUnits,
+            actualHours: 0,
+          });
+        }
+      });
+    });
+
+    if (epicParentTasks.length > 0) {
+      epicParentTasks.forEach(parent => {
+        parent.order = nextOrder++;
+        newTasks.push(parent);
+        const unitIndex = Number(parent.name.replace("Эпик ", "")) || null;
+        const children = unitIndex ? epicChildrenByIndex.get(unitIndex) || [] : [];
+        children.forEach(child => {
+          child.order = nextOrder++;
+          newTasks.push(child);
+        });
+      });
+    }
+
+    if (nonEpicTasks.length > 0) {
+      const nonEpicParentId = `epic-${baseId}-no-epic`;
+      const parentTask: Task = {
+        id: nonEpicParentId,
+        name: "Без эпиков",
+        startDate: new Date(projectStartDate),
+        duration: 1,
+        dependencies: [],
+        status: "todo",
+        groupId: targetGroup.id,
+        parentId: null,
+        isParent: true,
+        isCollapsed: false,
+        level: 0,
+        order: 0,
+        taskTypeId: null,
+        workUnits: undefined,
+        work: undefined,
+        assignedResources: [],
         constraintType: "ASAP",
         constraintDate: null,
         progress: 0,
@@ -2431,18 +2881,13 @@ function ProjectApp() {
         breakDates: [],
         manualWorkingDates: [],
       };
-
-      newTasks.push(newTask);
-
-      // Create assignment if resource is assigned
-      if (resolvedResourceId) {
-        newAssignments.push({
-          taskId,
-          resourceId: resolvedResourceId,
-          units: resolvedUnits,
-          actualHours: 0,
-        });
-      }
+      parentTask.order = nextOrder++;
+      newTasks.push(parentTask);
+      nonEpicTasks.forEach(child => {
+        child.parentId = nonEpicParentId;
+        child.order = nextOrder++;
+        newTasks.push(child);
+      });
     }
 
     if (newTasks.length === 0) {
@@ -2450,25 +2895,25 @@ function ProjectApp() {
       return;
     }
 
-    const tasksNext = [...tasksData, ...newTasks];
-    const assignmentsNext = [...assignments, ...newAssignments];
+    const tasksNext = [...normalizedTasks, ...newTasks];
+    const assignmentsNext = [...normalizedAssignments, ...newAssignments];
 
     if (options?.saveAsPlan) {
       const baselineName = `Plan (Scenario) ${scenario.name} ${formatDateTimeStamp(new Date())}`;
       const baselineSnapshot: ProjectSnapshot = {
         tasksData: tasksNext,
         groups: groupsNext,
-        roles,
-        taskTypes,
-        workNorms,
+        roles: scenarioCatalog.roles,
+        taskTypes: scenarioCatalog.taskTypes,
+        workNorms: scenarioCatalog.workNorms,
         epicTemplates,
-        resources,
-        resourceRates,
-        resourceLoads,
-        resourcePayments,
+        resources: scenarioCatalog.resources,
+        resourceRates: scenarioCatalog.resourceRates,
+        resourceLoads: scenarioCatalog.resourceLoads,
+        resourcePayments: scenarioCatalog.resourcePayments,
         serviceExpenses,
         assignments: assignmentsNext,
-        resourceCalendars,
+        resourceCalendars: scenarioCatalog.resourceCalendars,
         reportingPeriods,
         projectStartDate,
         projectName,
@@ -2477,11 +2922,8 @@ function ProjectApp() {
       await refreshPlanBaselines();
     }
 
-    // Update state
     setTasksData(tasksNext);
     setAssignments(assignmentsNext);
-
-    // Switch to Gantt view
     setActiveTab("gantt");
     setScenarioError(null);
   };
@@ -3139,6 +3581,7 @@ function ProjectApp() {
     };
   }
 
+
   const normalizeDate = (date: Date) =>
     new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
@@ -3177,6 +3620,7 @@ function ProjectApp() {
     return !calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
   };
 
+
   const isResourceWorkingOnDate = (resourceId: string, date: Date) => {
     const calendar = getResourceCalendar(resourceId, date);
     const dayOfWeek = date.getDay();
@@ -3184,6 +3628,7 @@ function ProjectApp() {
     if (!isWorkingDay) return false;
     return !calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
   };
+
 
   const formatDateInput = (date: Date) => {
     const year = date.getFullYear();
@@ -4714,8 +5159,23 @@ function ProjectApp() {
     return [...resources].sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"));
   }, [resources]);
 
+  const scenarioResourceById = useMemo(
+    () => new Map(scenarioResourcesView.map(resource => [resource.id, resource])),
+    [scenarioResourcesView]
+  );
+  const scenarioSortedResources = useMemo(() => {
+    return [...scenarioResourcesView].sort((a, b) =>
+      getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru")
+    );
+  }, [scenarioResourcesView]);
+
   const getResourceNameById = (resourceId: string) => {
     const resource = resourceById.get(resourceId);
+    return resource ? getResourceDisplayName(resource) : "—";
+  };
+
+  const getScenarioResourceNameById = (resourceId: string) => {
+    const resource = scenarioResourceById.get(resourceId);
     return resource ? getResourceDisplayName(resource) : "—";
   };
 
@@ -4817,6 +5277,48 @@ function ProjectApp() {
     return map;
   }, [resourcePayments]);
 
+  const scenarioResourceRatesByResource = useMemo(() => {
+    const map = new Map<string, ResourceRateEntry[]>();
+    scenarioResourceRatesView.forEach(entry => {
+      if (!map.has(entry.resourceId)) {
+        map.set(entry.resourceId, []);
+      }
+      map.get(entry.resourceId)!.push(entry);
+    });
+    map.forEach(entries => {
+      entries.sort((a, b) => normalizeDate(a.effectiveDate).getTime() - normalizeDate(b.effectiveDate).getTime());
+    });
+    return map;
+  }, [scenarioResourceRatesView]);
+
+  const scenarioResourceLoadsByResource = useMemo(() => {
+    const map = new Map<string, ResourceLoadEntry[]>();
+    scenarioResourceLoadsView.forEach(entry => {
+      if (!map.has(entry.resourceId)) {
+        map.set(entry.resourceId, []);
+      }
+      map.get(entry.resourceId)!.push(entry);
+    });
+    map.forEach(entries => {
+      entries.sort((a, b) => normalizeDate(a.effectiveDate).getTime() - normalizeDate(b.effectiveDate).getTime());
+    });
+    return map;
+  }, [scenarioResourceLoadsView]);
+
+  const scenarioResourcePaymentsByResource = useMemo(() => {
+    const map = new Map<string, ResourcePayment[]>();
+    scenarioResourcePaymentsView.forEach(entry => {
+      if (!map.has(entry.resourceId)) {
+        map.set(entry.resourceId, []);
+      }
+      map.get(entry.resourceId)!.push(entry);
+    });
+    map.forEach(entries => {
+      entries.sort((a, b) => normalizeDate(a.date).getTime() - normalizeDate(b.date).getTime());
+    });
+    return map;
+  }, [scenarioResourcePaymentsView]);
+
   useEffect(() => {
     const today = new Date();
     const targetTime = normalizeDate(today).getTime();
@@ -4848,6 +5350,38 @@ function ProjectApp() {
       return changed ? next : prev;
     });
   }, [resourceLoadsByResource, resourceRatesByResource]);
+
+  useEffect(() => {
+    const today = new Date();
+    const targetTime = normalizeDate(today).getTime();
+    setScenarioResources(prev => {
+      let changed = false;
+      const next = prev.map(resource => {
+        let nextRate = resource.hourlyRate ?? 0;
+        const rateEntries = scenarioResourceRatesByResource.get(resource.id) || [];
+        rateEntries.forEach(entry => {
+          if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
+            nextRate = entry.hourlyRate ?? nextRate;
+          }
+        });
+
+        let nextLoad = resource.maxUnits ?? HOURS_PER_DAY * 5;
+        const loadEntries = scenarioResourceLoadsByResource.get(resource.id) || [];
+        loadEntries.forEach(entry => {
+          if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
+            nextLoad = entry.maxUnits ?? nextLoad;
+          }
+        });
+
+        if (resource.hourlyRate === nextRate && resource.maxUnits === nextLoad) {
+          return resource;
+        }
+        changed = true;
+        return { ...resource, hourlyRate: nextRate, maxUnits: nextLoad };
+      });
+      return changed ? next : prev;
+    });
+  }, [scenarioResourceLoadsByResource, scenarioResourceRatesByResource]);
 
   const groupResourcesMap = useMemo(() => {
     const resourceIdsByGroup = new Map<string, Set<string>>();
@@ -5963,6 +6497,80 @@ function ProjectApp() {
     setWorkNorms(prev => prev.filter(norm => norm.taskTypeId !== taskTypeId));
   };
 
+  const addScenarioRole = () => {
+    const newRole: Role = {
+      id: `role-${Date.now()}`,
+      name: "Новая роль",
+      color: "#E5E7EB",
+    };
+    setScenarioRoles(prev => [...prev, newRole]);
+  };
+
+  const updateScenarioRole = (roleId: string, updates: Partial<Role>) => {
+    setScenarioRoles(prev => prev.map(role => (role.id === roleId ? { ...role, ...updates } : role)));
+  };
+
+  const deleteScenarioRole = (roleId: string) => {
+    setScenarioRoles(prev => prev.filter(role => role.id !== roleId));
+    setScenarioResources(prev =>
+      prev.map(resource => (resource.roleId === roleId ? { ...resource, roleId: null } : resource))
+    );
+    setScenarioTaskTypes(prev =>
+      prev.map(taskType => ({
+        ...taskType,
+        preferredRoleIds: taskType.preferredRoleIds.filter(id => id !== roleId),
+      }))
+    );
+  };
+
+  const addScenarioTaskType = () => {
+    const newTaskType: TaskType = {
+      id: `type-${Date.now()}`,
+      name: "Новый тип",
+      preferredRoleIds: [],
+      defaultUnits: 1,
+    };
+    setScenarioTaskTypes(prev => [...prev, newTaskType]);
+  };
+
+  const updateScenarioTaskTypeEntry = (taskTypeId: string, updates: Partial<TaskType>) => {
+    setScenarioTaskTypes(prev =>
+      prev.map(taskType => (taskType.id === taskTypeId ? { ...taskType, ...updates } : taskType))
+    );
+  };
+
+  const deleteScenarioTaskType = (taskTypeId: string) => {
+    setScenarioTaskTypes(prev => prev.filter(taskType => taskType.id !== taskTypeId));
+    setScenarioWorkNorms(prev => prev.filter(norm => norm.taskTypeId !== taskTypeId));
+    setScenarioLines(prev =>
+      prev.map(line => (line.taskTypeId === taskTypeId ? { ...line, taskTypeId: "" } : line))
+    );
+  };
+
+  const upsertScenarioWorkNorm = (taskTypeId: string, updates: Partial<WorkNorm>) => {
+    setScenarioWorkNorms(prev => {
+      const existing = prev.find(norm => norm.taskTypeId === taskTypeId);
+      if (!existing) {
+        return [
+          ...prev,
+          {
+            id: `norm-${Date.now()}`,
+            taskTypeId,
+            unitLabel: updates.unitLabel || "",
+            minutesPerUnit: updates.minutesPerUnit || 0,
+          },
+        ];
+      }
+      return prev.map(norm =>
+        norm.taskTypeId === taskTypeId ? { ...norm, ...updates } : norm
+      );
+    });
+  };
+
+  const deleteScenarioWorkNorm = (taskTypeId: string) => {
+    setScenarioWorkNorms(prev => prev.filter(norm => norm.taskTypeId !== taskTypeId));
+  };
+
   const addEpicTemplate = () => {
     const newTemplate: EpicTemplate = {
       id: `epic-template-${Date.now()}`,
@@ -6195,8 +6803,56 @@ function ProjectApp() {
     ]);
   };
 
+  const addScenarioResource = () => {
+    const newResource: Resource = {
+      id: `res-${Date.now()}`,
+      firstName: "Новый",
+      lastName: "Сотрудник",
+      nickname: "",
+      roleId: null,
+      color: "#E5E7EB",
+      maxUnits: 40,
+      hourlyRate: 1000,
+      isActive: true,
+    };
+    setScenarioResources(prev => [...prev, newResource]);
+    setScenarioResourceRates(prev => [
+      ...prev,
+      {
+        id: `rate-${Date.now()}`,
+        resourceId: newResource.id,
+        effectiveDate: new Date(),
+        hourlyRate: newResource.hourlyRate ?? 0,
+      },
+    ]);
+    setScenarioResourceLoads(prev => [
+      ...prev,
+      {
+        id: `load-${Date.now()}`,
+        resourceId: newResource.id,
+        effectiveDate: new Date(),
+        maxUnits: newResource.maxUnits ?? HOURS_PER_DAY * 5,
+      },
+    ]);
+    setScenarioResourceCalendars(prev => [
+      ...prev,
+      {
+        resourceId: newResource.id,
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: HOURS_PER_DAY,
+        exceptions: [],
+      },
+    ]);
+  };
+
   const updateResource = (resourceId: string, updates: Partial<Resource>) => {
     setResources(prev =>
+      prev.map(resource => (resource.id === resourceId ? { ...resource, ...updates } : resource))
+    );
+  };
+
+  const updateScenarioResource = (resourceId: string, updates: Partial<Resource>) => {
+    setScenarioResources(prev =>
       prev.map(resource => (resource.id === resourceId ? { ...resource, ...updates } : resource))
     );
   };
@@ -6204,6 +6860,26 @@ function ProjectApp() {
   const upsertResourceRate = (resourceId: string, hourlyRate: number, effectiveDate: Date) => {
     const normalizedDate = normalizeDate(effectiveDate);
     setResourceRates(prev => {
+      const next = prev.filter(
+        entry =>
+          entry.resourceId !== resourceId ||
+          normalizeDate(entry.effectiveDate).getTime() !== normalizedDate.getTime()
+      );
+      return [
+        ...next,
+        {
+          id: `rate-${Date.now()}`,
+          resourceId,
+          effectiveDate: normalizedDate,
+          hourlyRate,
+        },
+      ];
+    });
+  };
+
+  const upsertScenarioResourceRate = (resourceId: string, hourlyRate: number, effectiveDate: Date) => {
+    const normalizedDate = normalizeDate(effectiveDate);
+    setScenarioResourceRates(prev => {
       const next = prev.filter(
         entry =>
           entry.resourceId !== resourceId ||
@@ -6242,10 +6918,46 @@ function ProjectApp() {
     });
   };
 
+  const upsertScenarioResourceLoad = (resourceId: string, maxUnits: number, effectiveDate: Date) => {
+    if (!Number.isFinite(maxUnits) || maxUnits < 0) return;
+    const normalizedDate = normalizeDate(effectiveDate);
+    setScenarioResourceLoads(prev => {
+      const next = prev.filter(
+        entry =>
+          entry.resourceId !== resourceId ||
+          normalizeDate(entry.effectiveDate).getTime() !== normalizedDate.getTime()
+      );
+      return [
+        ...next,
+        {
+          id: `load-${Date.now()}`,
+          resourceId,
+          effectiveDate: normalizedDate,
+          maxUnits,
+        },
+      ];
+    });
+  };
+
   const addResourcePayment = (resourceId: string, amount: number, date: Date, note?: string) => {
     if (!Number.isFinite(amount) || amount <= 0) return;
     const normalizedDate = normalizeDate(date);
     setResourcePayments(prev => [
+      ...prev,
+      {
+        id: `payment-${Date.now()}`,
+        resourceId,
+        date: normalizedDate,
+        amount,
+        note,
+      },
+    ]);
+  };
+
+  const addScenarioResourcePayment = (resourceId: string, amount: number, date: Date, note?: string) => {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const normalizedDate = normalizeDate(date);
+    setScenarioResourcePayments(prev => [
       ...prev,
       {
         id: `payment-${Date.now()}`,
@@ -6304,6 +7016,27 @@ function ProjectApp() {
 
   const updatePaymentDraft = (resourceId: string, updates: Partial<{ amount: string; date: string }>) => {
     setPaymentDrafts(prev => {
+      const base = prev[resourceId] || { amount: "", date: formatShortDateWithYear(new Date()) };
+      return { ...prev, [resourceId]: { ...base, ...updates } };
+    });
+  };
+
+  const updateScenarioRateDraft = (resourceId: string, updates: Partial<{ rate: string; date: string }>) => {
+    setScenarioRateDrafts(prev => {
+      const base = prev[resourceId] || { rate: "", date: formatShortDateWithYear(new Date()) };
+      return { ...prev, [resourceId]: { ...base, ...updates } };
+    });
+  };
+
+  const updateScenarioLoadDraft = (resourceId: string, updates: Partial<{ load: string; date: string }>) => {
+    setScenarioLoadDrafts(prev => {
+      const base = prev[resourceId] || { load: "", date: formatShortDateWithYear(new Date()) };
+      return { ...prev, [resourceId]: { ...base, ...updates } };
+    });
+  };
+
+  const updateScenarioPaymentDraft = (resourceId: string, updates: Partial<{ amount: string; date: string }>) => {
+    setScenarioPaymentDrafts(prev => {
       const base = prev[resourceId] || { amount: "", date: formatShortDateWithYear(new Date()) };
       return { ...prev, [resourceId]: { ...base, ...updates } };
     });
@@ -6372,8 +7105,81 @@ function ProjectApp() {
     updatePaymentDraft(resourceId, { amount: "" });
   };
 
+  const applyScenarioRateDraft = (resourceId: string) => {
+    const draft = scenarioRateDrafts[resourceId];
+    if (!draft) return;
+    const rate = parseFloat(draft.rate);
+    if (!Number.isFinite(rate)) return;
+    const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
+    if (isScenarioCrewEntryBackdatedForNew(resourceId, "rate", effectiveDate)) {
+      setScenarioCrewHistoryConfirm({
+        kind: "rate",
+        mode: "create",
+        resourceId,
+        updates: { hourlyRate: rate, effectiveDate },
+        isBackdated: true,
+      });
+      return;
+    }
+    upsertScenarioResourceRate(resourceId, rate, effectiveDate);
+    updateScenarioResource(resourceId, { hourlyRate: rate });
+    updateScenarioRateDraft(resourceId, { rate: "" });
+  };
+
+  const applyScenarioLoadDraft = (resourceId: string) => {
+    const draft = scenarioLoadDrafts[resourceId];
+    if (!draft) return;
+    const parsed = parseLocaleNumber(draft.load);
+    if (parsed === null) return;
+    const maxUnits = roundUpTo(parsed, 2);
+    const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
+    if (isScenarioCrewEntryBackdatedForNew(resourceId, "load", effectiveDate)) {
+      setScenarioCrewHistoryConfirm({
+        kind: "load",
+        mode: "create",
+        resourceId,
+        updates: { maxUnits, effectiveDate },
+        isBackdated: true,
+      });
+      return;
+    }
+    upsertScenarioResourceLoad(resourceId, maxUnits, effectiveDate);
+    updateScenarioResource(resourceId, { maxUnits });
+    updateScenarioLoadDraft(resourceId, { load: "" });
+  };
+
+  const applyScenarioPaymentDraft = (resourceId: string) => {
+    const draft = scenarioPaymentDrafts[resourceId];
+    if (!draft) return;
+    const amount = parseFloat(draft.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const paymentDate = draft.date ? parseDateInput(draft.date) : new Date();
+    if (isScenarioCrewEntryBackdatedForNew(resourceId, "payment", paymentDate)) {
+      setScenarioCrewHistoryConfirm({
+        kind: "payment",
+        mode: "create",
+        resourceId,
+        updates: { amount, date: paymentDate },
+        isBackdated: true,
+      });
+      return;
+    }
+    addScenarioResourcePayment(resourceId, amount, paymentDate);
+    updateScenarioPaymentDraft(resourceId, { amount: "" });
+  };
+
   const updateResourceRateEntry = (entryId: string, updates: Partial<ResourceRateEntry>) => {
     setResourceRates(prev =>
+      prev.map(entry => {
+        if (entry.id !== entryId) return entry;
+        const nextDate = updates.effectiveDate ? normalizeDate(updates.effectiveDate) : entry.effectiveDate;
+        return { ...entry, ...updates, effectiveDate: nextDate };
+      })
+    );
+  };
+
+  const updateScenarioResourceRateEntry = (entryId: string, updates: Partial<ResourceRateEntry>) => {
+    setScenarioResourceRates(prev =>
       prev.map(entry => {
         if (entry.id !== entryId) return entry;
         const nextDate = updates.effectiveDate ? normalizeDate(updates.effectiveDate) : entry.effectiveDate;
@@ -6392,8 +7198,28 @@ function ProjectApp() {
     );
   };
 
+  const updateScenarioResourceLoadEntry = (entryId: string, updates: Partial<ResourceLoadEntry>) => {
+    setScenarioResourceLoads(prev =>
+      prev.map(entry => {
+        if (entry.id !== entryId) return entry;
+        const nextDate = updates.effectiveDate ? normalizeDate(updates.effectiveDate) : entry.effectiveDate;
+        return { ...entry, ...updates, effectiveDate: nextDate };
+      })
+    );
+  };
+
   const updateResourcePaymentEntry = (entryId: string, updates: Partial<ResourcePayment>) => {
     setResourcePayments(prev =>
+      prev.map(entry => {
+        if (entry.id !== entryId) return entry;
+        const nextDate = updates.date ? normalizeDate(updates.date) : entry.date;
+        return { ...entry, ...updates, date: nextDate };
+      })
+    );
+  };
+
+  const updateScenarioResourcePaymentEntry = (entryId: string, updates: Partial<ResourcePayment>) => {
+    setScenarioResourcePayments(prev =>
       prev.map(entry => {
         if (entry.id !== entryId) return entry;
         const nextDate = updates.date ? normalizeDate(updates.date) : entry.date;
@@ -6406,12 +7232,24 @@ function ProjectApp() {
     setResourceRates(prev => prev.filter(entry => entry.id !== entryId));
   };
 
+  const deleteScenarioResourceRateEntry = (entryId: string) => {
+    setScenarioResourceRates(prev => prev.filter(entry => entry.id !== entryId));
+  };
+
   const deleteResourceLoadEntry = (entryId: string) => {
     setResourceLoads(prev => prev.filter(entry => entry.id !== entryId));
   };
 
+  const deleteScenarioResourceLoadEntry = (entryId: string) => {
+    setScenarioResourceLoads(prev => prev.filter(entry => entry.id !== entryId));
+  };
+
   const deleteResourcePaymentEntry = (entryId: string) => {
     setResourcePayments(prev => prev.filter(entry => entry.id !== entryId));
+  };
+
+  const deleteScenarioResourcePaymentEntry = (entryId: string) => {
+    setScenarioResourcePayments(prev => prev.filter(entry => entry.id !== entryId));
   };
 
   const getCrewEntriesForResource = (resourceId: string, kind: CrewHistoryKind) => {
@@ -6541,6 +7379,133 @@ function ProjectApp() {
     setCrewHistoryConfirm(null);
   };
 
+  const getScenarioCrewEntriesForResource = (resourceId: string, kind: CrewHistoryKind) => {
+    if (kind === "rate") return scenarioResourceRatesView.filter(entry => entry.resourceId === resourceId);
+    if (kind === "load") return scenarioResourceLoadsView.filter(entry => entry.resourceId === resourceId);
+    return scenarioResourcePaymentsView.filter(entry => entry.resourceId === resourceId);
+  };
+
+  const getScenarioCrewEntryDate = (
+    entry: ResourceRateEntry | ResourceLoadEntry | ResourcePayment,
+    kind: CrewHistoryKind
+  ) => {
+    if (kind === "payment") {
+      return (entry as ResourcePayment).date;
+    }
+    return (entry as ResourceRateEntry | ResourceLoadEntry).effectiveDate;
+  };
+
+  const isScenarioCrewEntryBackdated = (
+    resourceId: string,
+    kind: CrewHistoryKind,
+    entryId: string,
+    nextDate: Date
+  ) => {
+    const entries = getScenarioCrewEntriesForResource(resourceId, kind);
+    const today = normalizeDate(new Date()).getTime();
+    const nextTime = normalizeDate(nextDate).getTime();
+    const latestTime = Math.max(
+      ...entries.map(entry => {
+        if (entry.id === entryId) return nextTime;
+        return normalizeDate(getScenarioCrewEntryDate(entry, kind)).getTime();
+      })
+    );
+    return nextTime < today || nextTime < latestTime;
+  };
+
+  const isScenarioCrewEntryBackdatedForNew = (
+    resourceId: string,
+    kind: CrewHistoryKind,
+    nextDate: Date
+  ) => {
+    const entries = getScenarioCrewEntriesForResource(resourceId, kind);
+    const today = normalizeDate(new Date()).getTime();
+    const nextTime = normalizeDate(nextDate).getTime();
+    const latestTime = entries.length
+      ? Math.max(...entries.map(entry => normalizeDate(getScenarioCrewEntryDate(entry, kind)).getTime()))
+      : -Infinity;
+    return nextTime < today || nextTime < latestTime;
+  };
+
+  const requestScenarioCrewEntryUpdate = (
+    kind: CrewHistoryKind,
+    resourceId: string,
+    entryId: string,
+    updates: Partial<ResourceRateEntry | ResourceLoadEntry | ResourcePayment>
+  ) => {
+    const entries = getScenarioCrewEntriesForResource(resourceId, kind);
+    const entry = entries.find(item => item.id === entryId);
+    if (!entry) return;
+    const nextDate =
+      kind === "payment"
+        ? (updates as Partial<ResourcePayment>).date ?? (entry as ResourcePayment).date
+        : (updates as Partial<ResourceRateEntry | ResourceLoadEntry>).effectiveDate ??
+          (entry as ResourceRateEntry | ResourceLoadEntry).effectiveDate;
+    const isBackdated = isScenarioCrewEntryBackdated(resourceId, kind, entryId, nextDate);
+    if (isBackdated) {
+      setScenarioCrewHistoryConfirm({ kind, mode: "update", resourceId, entryId, updates, isBackdated });
+      return;
+    }
+    if (kind === "rate") {
+      updateScenarioResourceRateEntry(entryId, updates as Partial<ResourceRateEntry>);
+    } else if (kind === "load") {
+      updateScenarioResourceLoadEntry(entryId, updates as Partial<ResourceLoadEntry>);
+    } else {
+      updateScenarioResourcePaymentEntry(entryId, updates as Partial<ResourcePayment>);
+    }
+  };
+
+  const requestScenarioCrewEntryDelete = (kind: CrewHistoryKind, resourceId: string, entryId: string) => {
+    setScenarioCrewHistoryConfirm({ kind, mode: "delete", resourceId, entryId, isBackdated: false });
+  };
+
+  const confirmScenarioCrewHistoryChange = () => {
+    if (!scenarioCrewHistoryConfirm) return;
+    const { kind, mode, entryId, updates, resourceId } = scenarioCrewHistoryConfirm;
+    if (mode === "update" && updates) {
+      if (kind === "rate") {
+        updateScenarioResourceRateEntry(entryId as string, updates as Partial<ResourceRateEntry>);
+      } else if (kind === "load") {
+        updateScenarioResourceLoadEntry(entryId as string, updates as Partial<ResourceLoadEntry>);
+      } else {
+        updateScenarioResourcePaymentEntry(entryId as string, updates as Partial<ResourcePayment>);
+      }
+    }
+    if (mode === "delete") {
+      if (kind === "rate") {
+        deleteScenarioResourceRateEntry(entryId as string);
+      } else if (kind === "load") {
+        deleteScenarioResourceLoadEntry(entryId as string);
+      } else {
+        deleteScenarioResourcePaymentEntry(entryId as string);
+      }
+    }
+    if (mode === "create" && updates) {
+      if (kind === "rate") {
+        const next = updates as Partial<ResourceRateEntry>;
+        if (next.hourlyRate !== undefined && next.effectiveDate) {
+          upsertScenarioResourceRate(resourceId, next.hourlyRate, next.effectiveDate);
+          updateScenarioResource(resourceId, { hourlyRate: next.hourlyRate });
+          updateScenarioRateDraft(resourceId, { rate: "" });
+        }
+      } else if (kind === "load") {
+        const next = updates as Partial<ResourceLoadEntry>;
+        if (next.maxUnits !== undefined && next.effectiveDate) {
+          upsertScenarioResourceLoad(resourceId, next.maxUnits, next.effectiveDate);
+          updateScenarioResource(resourceId, { maxUnits: next.maxUnits });
+          updateScenarioLoadDraft(resourceId, { load: "" });
+        }
+      } else {
+        const next = updates as Partial<ResourcePayment>;
+        if (next.amount !== undefined && next.date) {
+          addScenarioResourcePayment(resourceId, next.amount, next.date);
+          updateScenarioPaymentDraft(resourceId, { amount: "" });
+        }
+      }
+    }
+    setScenarioCrewHistoryConfirm(null);
+  };
+
   const deleteResource = (resourceId: string) => {
     setResources(prev => prev.filter(resource => resource.id !== resourceId));
     setResourceRates(prev => prev.filter(entry => entry.resourceId !== resourceId));
@@ -6592,8 +7557,49 @@ function ProjectApp() {
     setResourceDeletePrompt(null);
   };
 
+  const confirmScenarioResourceDeletion = (resourceId: string) => {
+    setScenarioResources(prev => prev.filter(resource => resource.id !== resourceId));
+    setScenarioResourceRates(prev => prev.filter(entry => entry.resourceId !== resourceId));
+    setScenarioResourceLoads(prev => prev.filter(entry => entry.resourceId !== resourceId));
+    setScenarioResourcePayments(prev => prev.filter(entry => entry.resourceId !== resourceId));
+    setScenarioResourceCalendars(prev => prev.filter(entry => entry.resourceId !== resourceId));
+    setScenarioLines(prev =>
+      prev.map(line => {
+        const assignments = line.assignments?.filter(a => a.resourceId !== resourceId) ?? [];
+        return assignments.length === (line.assignments?.length ?? 0) ? line : { ...line, assignments };
+      })
+    );
+    setScenarioResourceDeletePrompt(null);
+  };
+
+  const deactivateScenarioResource = (resourceId: string) => {
+    updateScenarioResource(resourceId, { isActive: false });
+    setScenarioResourceDeletePrompt(null);
+  };
+
   const updateResourceCalendar = (resourceId: string, updates: Partial<ResourceCalendar>) => {
     setResourceCalendars(prev => {
+      const existing = prev.find(calendar => calendar.resourceId === resourceId);
+      if (!existing) {
+        return [
+          ...prev,
+          {
+            resourceId,
+            workingDays: [1, 2, 3, 4, 5],
+            workingHoursPerDay: HOURS_PER_DAY,
+            exceptions: [],
+            ...updates,
+          },
+        ];
+      }
+      return prev.map(calendar =>
+        calendar.resourceId === resourceId ? { ...calendar, ...updates } : calendar
+      );
+    });
+  };
+
+  const updateScenarioResourceCalendar = (resourceId: string, updates: Partial<ResourceCalendar>) => {
+    setScenarioResourceCalendars(prev => {
       const existing = prev.find(calendar => calendar.resourceId === resourceId);
       if (!existing) {
         return [
@@ -6643,6 +7649,44 @@ function ProjectApp() {
     const calendar = getResourceCalendar(resourceId, new Date());
     updateResourceCalendar(resourceId, {
       exceptions: calendar.exceptions.filter(exception => exception.id !== exceptionId),
+    });
+  };
+
+  const addScenarioCalendarException = (resourceId: string) => {
+    const newException: CalendarException = {
+      id: `ex-${Date.now()}`,
+      startDate: new Date(),
+      endDate: new Date(),
+      type: "vacation",
+      description: "",
+    };
+    const calendar = scenarioResourceCalendarsView.find(item => item.resourceId === resourceId) || {
+      resourceId,
+      workingDays: [1, 2, 3, 4, 5],
+      workingHoursPerDay: HOURS_PER_DAY,
+      exceptions: [],
+    };
+    updateScenarioResourceCalendar(resourceId, {
+      exceptions: [...calendar.exceptions, newException],
+    });
+  };
+
+  const updateScenarioCalendarException = (
+    resourceId: string,
+    exceptionId: string,
+    updates: Partial<CalendarException>
+  ) => {
+    const calendar = scenarioResourceCalendarsView.find(item => item.resourceId === resourceId);
+    const nextExceptions = (calendar?.exceptions || []).map(exception =>
+      exception.id === exceptionId ? { ...exception, ...updates } : exception
+    );
+    updateScenarioResourceCalendar(resourceId, { exceptions: nextExceptions });
+  };
+
+  const deleteScenarioCalendarException = (resourceId: string, exceptionId: string) => {
+    const calendar = scenarioResourceCalendarsView.find(item => item.resourceId === resourceId);
+    updateScenarioResourceCalendar(resourceId, {
+      exceptions: (calendar?.exceptions || []).filter(exception => exception.id !== exceptionId),
     });
   };
 
@@ -8710,10 +9754,34 @@ function ProjectApp() {
     return matchedUnits;
   };
 
+  const getScenarioResourceMaxUnitsForDate = (resourceId: string, date: Date) => {
+    const entries = scenarioResourceLoadsByResource.get(resourceId) || [];
+    const targetTime = normalizeDate(date).getTime();
+    let matchedUnits = scenarioResourceById.get(resourceId)?.maxUnits ?? HOURS_PER_DAY * 5;
+    entries.forEach(entry => {
+      if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
+        matchedUnits = entry.maxUnits ?? matchedUnits;
+      }
+    });
+    return matchedUnits;
+  };
+
   const getResourceRateForDate = (resourceId: string, date: Date) => {
     const entries = resourceRatesByResource.get(resourceId) || [];
     const targetTime = normalizeDate(date).getTime();
     let matchedRate = resourceById.get(resourceId)?.hourlyRate ?? 0;
+    entries.forEach((entry: { effectiveDate: Date; hourlyRate?: number }) => {
+      if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
+        matchedRate = entry.hourlyRate ?? matchedRate;
+      }
+    });
+    return matchedRate;
+  };
+
+  const getScenarioResourceRateForDate = (resourceId: string, date: Date) => {
+    const entries = scenarioResourceRatesByResource.get(resourceId) || [];
+    const targetTime = normalizeDate(date).getTime();
+    let matchedRate = scenarioResourceById.get(resourceId)?.hourlyRate ?? 0;
     entries.forEach((entry: { effectiveDate: Date; hourlyRate?: number }) => {
       if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
         matchedRate = entry.hourlyRate ?? matchedRate;
@@ -9229,6 +10297,77 @@ function ProjectApp() {
 
     return metrics;
   }, [resourceActualDailyMap, resourcePayments, resourceRatesByResource, resources, teamIntervalRange]);
+
+  const scenarioResourceMetrics = useMemo(() => {
+    const metrics = new Map<
+      string,
+      {
+        totalHours: number;
+        totalCost: number;
+        intervalHours: number;
+        intervalCost: number;
+        intervalPaid: number;
+        intervalDelta: number;
+      }
+    >();
+    const { start, end } = teamIntervalRange;
+
+    scenarioResourcesView.forEach(resource => {
+      metrics.set(resource.id, {
+        totalHours: 0,
+        totalCost: 0,
+        intervalHours: 0,
+        intervalCost: 0,
+        intervalPaid: 0,
+        intervalDelta: 0,
+      });
+    });
+
+    scenarioLines.forEach(line => {
+      const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId) ?? null;
+      const norm = taskType ? scenarioWorkNormsView.find(wn => wn.taskTypeId === taskType.id) || null : null;
+      const hours = getScenarioLineTotalHours(line, norm);
+      if (hours <= 0) return;
+      const explicitAssigneeId = line.assignments?.[0]?.resourceId ?? null;
+      const preferredRoleId = taskType?.preferredRoleIds?.[0] ?? null;
+      const defaultResourceId = preferredRoleId
+        ? scenarioResourcesView.find(r => r.roleId === preferredRoleId && r.isActive)?.id ?? null
+        : null;
+      const resolvedResourceId = explicitAssigneeId || defaultResourceId;
+      if (!resolvedResourceId) return;
+      const resource = scenarioResourcesView.find(r => r.id === resolvedResourceId) || null;
+      if (!resource) return;
+      const rate = line.rateOverride ?? resource.hourlyRate ?? 0;
+      const cost = hours * rate;
+      const entry = metrics.get(resource.id);
+      if (!entry) return;
+      entry.totalHours += hours;
+      entry.totalCost += cost;
+      entry.intervalHours += hours;
+      entry.intervalCost += cost;
+    });
+
+    scenarioResourcePaymentsView.forEach(payment => {
+      const entry = metrics.get(payment.resourceId);
+      if (!entry) return;
+      if (isDateInRange(payment.date, start, end)) {
+        entry.intervalPaid += payment.amount || 0;
+      }
+    });
+
+    metrics.forEach(entry => {
+      entry.intervalDelta = entry.intervalCost - entry.intervalPaid;
+    });
+
+    return metrics;
+  }, [
+    scenarioLines,
+    scenarioResourcePaymentsView,
+    scenarioResourcesView,
+    scenarioTaskTypesView,
+    scenarioWorkNormsView,
+    teamIntervalRange,
+  ]);
 
   // Функция для получения даты дня на таймлайне (День 0 = projectStartDate)
   const getTimelineDate = (dayIndex: number): string => {
@@ -11421,6 +12560,22 @@ function ProjectApp() {
         : resourcePaymentsByResource.get(crewHistoryConfirm.resourceId) || [];
     return entries.find(entry => entry.id === crewHistoryConfirm.entryId) || null;
   }, [crewHistoryConfirm, resourceLoadsByResource, resourcePaymentsByResource, resourceRatesByResource]);
+
+  const scenarioCrewHistoryEntry = useMemo(() => {
+    if (!scenarioCrewHistoryConfirm) return null;
+    const entries =
+      scenarioCrewHistoryConfirm.kind === "rate"
+        ? scenarioResourceRatesByResource.get(scenarioCrewHistoryConfirm.resourceId) || []
+        : scenarioCrewHistoryConfirm.kind === "load"
+        ? scenarioResourceLoadsByResource.get(scenarioCrewHistoryConfirm.resourceId) || []
+        : scenarioResourcePaymentsByResource.get(scenarioCrewHistoryConfirm.resourceId) || [];
+    return entries.find(entry => entry.id === scenarioCrewHistoryConfirm.entryId) || null;
+  }, [
+    scenarioCrewHistoryConfirm,
+    scenarioResourceLoadsByResource,
+    scenarioResourcePaymentsByResource,
+    scenarioResourceRatesByResource,
+  ]);
   const isTaskDeleteBackdated = useMemo(() => {
     if (!taskToDelete) return false;
     return isDateBeforeToday(taskToDelete.startDate);
@@ -11805,6 +12960,88 @@ function ProjectApp() {
         );
       })()}
 
+      {scenarioCrewHistoryConfirm && (() => {
+        const deleteEntryDate = scenarioCrewHistoryEntry
+          ? getScenarioCrewEntryDate(scenarioCrewHistoryEntry, scenarioCrewHistoryConfirm.kind)
+          : null;
+        const isDeleteBackdated = deleteEntryDate ? isDateBeforeToday(deleteEntryDate) : false;
+        return (
+          <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+            <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
+              <h3 className="text-lg font-semibold text-brand-black mb-2">
+                {scenarioCrewHistoryConfirm.mode === "delete"
+                  ? "Удаление записи"
+                  : scenarioCrewHistoryConfirm.mode === "create"
+                  ? "Подтверждение добавления"
+                  : "Подтверждение изменения"}
+              </h3>
+              <p className="text-sm text-brand-black/70 mb-3">
+                {(() => {
+                  const kindLabel =
+                    scenarioCrewHistoryConfirm.kind === "rate"
+                      ? "ставки"
+                      : scenarioCrewHistoryConfirm.kind === "load"
+                      ? "загрузки"
+                      : "выплаты";
+                  const resourceName = getScenarioResourceNameById(scenarioCrewHistoryConfirm.resourceId);
+                  const entryDate = scenarioCrewHistoryEntry
+                    ? formatShortDateWithYear(
+                        scenarioCrewHistoryConfirm.kind === "payment"
+                          ? (scenarioCrewHistoryEntry as ResourcePayment).date
+                          : (scenarioCrewHistoryEntry as ResourceRateEntry | ResourceLoadEntry).effectiveDate
+                      )
+                    : scenarioCrewHistoryConfirm.updates
+                    ? formatShortDateWithYear(
+                        scenarioCrewHistoryConfirm.kind === "payment"
+                          ? (scenarioCrewHistoryConfirm.updates as Partial<ResourcePayment>).date || new Date()
+                          : (scenarioCrewHistoryConfirm.updates as Partial<ResourceRateEntry | ResourceLoadEntry>)
+                              .effectiveDate || new Date()
+                      )
+                    : "—";
+                  return `${scenarioCrewHistoryConfirm.mode === "create" ? "Новая запись" : "Запись"} ${kindLabel}: ${resourceName}, дата ${entryDate}.`;
+                })()}
+              </p>
+              {scenarioCrewHistoryConfirm.mode !== "delete" && scenarioCrewHistoryConfirm.isBackdated && (
+                <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+                  {scenarioCrewHistoryConfirm.mode === "create"
+                    ? "Добавление задним числом повлияет на расчёты. Подтверждаете добавление?"
+                    : "Изменение задним числом повлияет на расчёты. Подтверждаете изменение?"}
+                </div>
+              )}
+              {scenarioCrewHistoryConfirm.mode === "delete" && (
+                isDeleteBackdated ? (
+                  <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+                    Удаление данных НЕОБРАТИМО. Подтверждаете удаление?
+                  </div>
+                ) : (
+                  <div className="text-sm text-brand-black/70 mb-4">
+                    Подтверждаете удаление?
+                  </div>
+                )
+              )}
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => setScenarioCrewHistoryConfirm(null)}
+                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                >
+                  Отменить
+                </button>
+                <button
+                  onClick={confirmScenarioCrewHistoryChange}
+                  className={`px-4 py-2 rounded text-sm ${
+                    scenarioCrewHistoryConfirm.mode === "delete" || scenarioCrewHistoryConfirm.isBackdated
+                      ? "bg-red-500 text-white hover:bg-red-600"
+                      : "bg-brand-yellow text-brand-black hover:bg-brand-yellow/80"
+                  }`}
+                >
+                  Подтвердить
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {resourceDeletePrompt && (() => {
         const resource = resources.find(item => item.id === resourceDeletePrompt.resourceId);
         if (!resource) return null;
@@ -11911,6 +13148,49 @@ function ProjectApp() {
         );
       })()}
 
+      {scenarioResourceDeletePrompt && (() => {
+        const resource = scenarioResourcesView.find(item => item.id === scenarioResourceDeletePrompt.resourceId);
+        if (!resource) return null;
+        const isActive = resource.isActive !== false;
+        return (
+          <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+            <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
+              <h3 className="text-lg font-semibold text-brand-black mb-2">
+                Удаление сотрудника
+              </h3>
+              <p className="text-sm text-brand-black/70 mb-4">
+                {resource.firstName} {resource.lastName}
+              </p>
+              <div className="text-sm text-brand-black/70 mb-4">
+                Подтверждаете удаление сотрудника из сценария?
+              </div>
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => setScenarioResourceDeletePrompt(null)}
+                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                >
+                  Отмена
+                </button>
+                {isActive && (
+                  <button
+                    onClick={() => deactivateScenarioResource(resource.id)}
+                    className="px-4 py-2 bg-white text-brand-black rounded border border-brand-gray hover:bg-brand-gray/20 transition-colors text-sm"
+                  >
+                    Отключить
+                  </button>
+                )}
+                <button
+                  onClick={() => confirmScenarioResourceDeletion(resource.id)}
+                  className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors text-sm"
+                >
+                  Удалить
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {serviceExpenseDeletePrompt && (() => {
         const expense = serviceExpenses.find(item => item.id === serviceExpenseDeletePrompt.expenseId);
         if (!expense) return null;
@@ -12010,6 +13290,70 @@ function ProjectApp() {
                       calendarExceptionDeletePrompt.exceptionId
                     );
                     setCalendarExceptionDeletePrompt(null);
+                  }}
+                  className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors text-sm"
+                >
+                  Удалить
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {scenarioCalendarExceptionDeletePrompt && (() => {
+        const calendar = scenarioResourceCalendarsView.find(
+          item => item.resourceId === scenarioCalendarExceptionDeletePrompt.resourceId
+        );
+        const exception = calendar?.exceptions.find(
+          item => item.id === scenarioCalendarExceptionDeletePrompt.exceptionId
+        );
+        if (!exception) return null;
+        const startTime = normalizeDate(exception.startDate).getTime();
+        const endTime = normalizeDate(exception.endDate).getTime();
+        const earliestDate = startTime <= endTime ? exception.startDate : exception.endDate;
+        const isBackdated = isDateBeforeToday(earliestDate);
+        const typeLabel =
+          exception.type === "vacation"
+            ? "Отпуск"
+            : exception.type === "sick"
+            ? "Больничный"
+            : "Отгул";
+        const resourceName = getScenarioResourceNameById(scenarioCalendarExceptionDeletePrompt.resourceId);
+        return (
+          <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+            <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
+              <h3 className="text-lg font-semibold text-brand-black mb-2">
+                Удаление отсутствия
+              </h3>
+              <p className="text-sm text-brand-black/70 mb-1">{resourceName}</p>
+              <p className="text-xs text-brand-black/50 mb-4">
+                {typeLabel} · {formatShortDateWithYear(exception.startDate)} —{" "}
+                {formatShortDateWithYear(exception.endDate)}
+              </p>
+              {isBackdated ? (
+                <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+                  Удаление данных НЕОБРАТИМО. Подтверждаете удаление?
+                </div>
+              ) : (
+                <div className="text-sm text-brand-black/70 mb-4">
+                  Подтверждаете удаление?
+                </div>
+              )}
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => setScenarioCalendarExceptionDeletePrompt(null)}
+                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+                >
+                  Отмена
+                </button>
+                <button
+                  onClick={() => {
+                    deleteScenarioCalendarException(
+                      scenarioCalendarExceptionDeletePrompt.resourceId,
+                      scenarioCalendarExceptionDeletePrompt.exceptionId
+                    );
+                    setScenarioCalendarExceptionDeletePrompt(null);
                   }}
                   className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors text-sm"
                 >
@@ -15999,7 +17343,28 @@ function ProjectApp() {
                   </div>
                 </div>
 
-                {taskTypes.length === 0 && (
+                <div className="flex items-center gap-2">
+                  {[
+                    { id: "lines", label: "Задачи" },
+                    { id: "catalog", label: "Catalog" },
+                    { id: "crew", label: "Crew" },
+                  ].map(tab => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setScenarioSectionTab(tab.id as "lines" | "catalog" | "crew")}
+                      className={`px-2 py-1 text-xs rounded-md border transition-colors ${
+                        scenarioSectionTab === tab.id
+                          ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
+                          : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {scenarioSectionTab === "lines" && scenarioTaskTypesView.length === 0 && (
                   <div className="flex items-start justify-between gap-4 rounded-md border border-brand-gray/70 bg-surface-muted p-3">
                     <div className="text-[11px] text-brand-black/70">
                       <div className="font-medium text-brand-black/80">Нет типов работ для строк сценария.</div>
@@ -16010,8 +17375,8 @@ function ProjectApp() {
                     <button
                       type="button"
                       onClick={() => {
-                        setActiveTab("dict");
-                        setDictTab("taskTypes");
+                        setScenarioSectionTab("catalog");
+                        setScenarioDictTab("taskTypes");
                       }}
                       className="shrink-0 px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
                     >
@@ -16020,7 +17385,7 @@ function ProjectApp() {
                   </div>
                 )}
 
-                {resources.length === 0 && (
+                {scenarioSectionTab === "lines" && scenarioResourcesView.length === 0 && (
                   <div className="flex items-start justify-between gap-4 rounded-md border border-brand-gray/70 bg-surface-muted p-3">
                     <div className="text-[11px] text-brand-black/70">
                       <div className="font-medium text-brand-black/80">Нет сотрудников для назначения.</div>
@@ -16030,7 +17395,7 @@ function ProjectApp() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setActiveTab("team")}
+                      onClick={() => setScenarioSectionTab("crew")}
                       className="shrink-0 px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
                     >
                       Перейти в Crew
@@ -16038,39 +17403,41 @@ function ProjectApp() {
                   </div>
                 )}
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-brand-gray">
-                        <th className="text-left py-2 px-2 text-brand-black/60 font-medium">Задача</th>
-                        <th className="text-left py-2 px-2 text-brand-black/60 font-medium w-56">Исполнитель</th>
-                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Загрузка</th>
-                        <th className="text-left py-2 px-2 text-brand-black/60 font-medium w-56">Предшественник</th>
-                        <th className="text-left py-2 px-2 text-brand-black/60 font-medium w-20">Тип</th>
-                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-20">Единиц</th>
-                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-20">Часы/ед</th>
-                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Ставка (override)</th>
-                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-20">Итого ч.</th>
-                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Итого $</th>
-                        <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-16">Действия</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {scenarioLines.map(line => {
-                        const taskType = taskTypes.find(tt => tt.id === line.taskTypeId);
-                        const norm = workNorms.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
+                {scenarioSectionTab === "lines" && (
+                  <div className="space-y-2">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-brand-gray">
+                          <th className="text-left py-2 px-2 text-brand-black/60 font-medium">Задача</th>
+                          <th className="text-left py-2 px-2 text-brand-black/60 font-medium w-56">Исполнитель</th>
+                          <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Загрузка</th>
+                          <th className="text-left py-2 px-2 text-brand-black/60 font-medium w-56">Зависимость</th>
+                          <th className="text-left py-2 px-2 text-brand-black/60 font-medium w-20">Тип</th>
+                          <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-20">Единиц</th>
+                          <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-20">Часы/ед</th>
+                          <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Ставка (override)</th>
+                          <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-20">Итого ч.</th>
+                          <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Итого $</th>
+                          <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-16">Действия</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {scenarioLines.map(line => {
+                        const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId);
+                        const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
                         const effectiveUnits = getScenarioLineUnits(line);
                         const hoursPerUnitFromNorm = norm ? getScenarioLineHoursPerUnit({ ...line, hoursOverride: undefined }, norm) : 0;
                         const totalHours = getScenarioLineTotalHours(line, norm);
-                        const defaultRate = getScenarioLineDefaultRate(line, taskType ?? null, resources);
-                        const rate = getScenarioLineRate(line, taskType ?? null, resources);
+                        const defaultRate = getScenarioLineDefaultRate(line, taskType ?? null, scenarioResourcesView);
+                        const rate = getScenarioLineRate(line, taskType ?? null, scenarioResourcesView);
                         const cost = totalHours > 0 && rate > 0 ? totalHours * rate : 0;
 
                         const defaultResourceId = taskType?.preferredRoleIds[0]
-                          ? resources.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? ""
+                          ? scenarioResourcesView.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? ""
                           : "";
                         const defaultResource = defaultResourceId
-                          ? resources.find(r => r.id === defaultResourceId) ?? null
+                          ? scenarioResourcesView.find(r => r.id === defaultResourceId) ?? null
                           : null;
                         const defaultAssigneeLabel = defaultResource ? getResourceDisplayName(defaultResource) : "";
                         const assignment = line.assignments?.[0] ?? null;
@@ -16085,8 +17452,22 @@ function ProjectApp() {
                         const dependencyType = dependency?.type ?? "FS";
                         const dependencyLag = 0;
 
+                        const dropPosition =
+                          scenarioDropTarget?.lineId === line.id ? scenarioDropTarget.position : null;
                         return (
-                          <tr key={line.id} className="border-b border-brand-gray/50 hover:bg-brand-gray/20">
+                          <tr
+                            key={line.id}
+                            className={`border-b border-brand-gray/50 hover:bg-brand-gray/20 ${
+                              dropPosition === "before"
+                                ? "border-t-2 border-brand-yellow"
+                                : dropPosition === "after"
+                                ? "border-b-2 border-brand-yellow"
+                                : ""
+                            }`}
+                            onDragOver={(event) => handleScenarioDragOver(event, line.id)}
+                            onDrop={handleScenarioDrop}
+                            onDragEnd={handleScenarioDragEnd}
+                          >
                             <td className="py-2 px-2 text-brand-black">
                               <input
                                 type="text"
@@ -16094,12 +17475,12 @@ function ProjectApp() {
                                 value={(line.title ?? taskType?.name ?? "").trimStart()}
                                 onChange={(e) => {
                                   const nextTitle = e.target.value;
-                                  const matched = taskTypes.find(tt => tt.name === nextTitle) ?? null;
+                                  const matched = scenarioTaskTypesView.find(tt => tt.name === nextTitle) ?? null;
                                   if (matched) {
                                     const nextUnits =
                                       (line.units > 0 || (line.hoursOverride ?? 0) > 0)
                                         ? line.units
-                                        : (matched.defaultUnits ?? 0);
+                                        : Math.max(0, Math.round(matched.defaultUnits ?? 0));
                                     updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });
                                   } else {
                                     updateScenarioLine(line.id, { title: nextTitle, taskTypeId: "" });
@@ -16124,13 +17505,13 @@ function ProjectApp() {
                                   });
                                 }}
                                 className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                disabled={resources.length === 0}
+                                disabled={scenarioResourcesView.length === 0}
                                 title="Исполнитель"
                               >
                                 <option value="">
                                   {defaultAssigneeLabel ? `${defaultAssigneeLabel}` : "—"}
                                 </option>
-                                {resources
+                                {scenarioResourcesView
                                   .filter(r => r.isActive !== false)
                                   .slice()
                                   .sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"))
@@ -16174,13 +17555,13 @@ function ProjectApp() {
                                   });
                                 }}
                                 className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                title="Предшественник"
+                                title="Зависимость"
                               >
                                 <option value="">Нет</option>
                                 {scenarioLines
                                   .filter(other => other.id !== line.id)
                                   .map((other, optionIndex) => {
-                                    const otherType = taskTypes.find(tt => tt.id === other.taskTypeId) ?? null;
+                                    const otherType = scenarioTaskTypesView.find(tt => tt.id === other.taskTypeId) ?? null;
                                     const title = (other.title || "").trim();
                                     const label = title || otherType?.name || other.taskTypeId || `Строка ${optionIndex + 1}`;
                                     return (
@@ -16214,11 +17595,11 @@ function ProjectApp() {
                               <input
                                 type="number"
                                 min="0"
-                                step="0.1"
+                                step="1"
                                 value={line.units || ""}
                                 onChange={(e) => {
                                   const parsed = parseFloat(e.target.value);
-                                  const units = Number.isFinite(parsed) ? Math.max(0, roundScenarioNumber(parsed)) : 0;
+                                  const units = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
                                   updateScenarioLine(line.id, { units });
                                 }}
                                 className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
@@ -16236,7 +17617,7 @@ function ProjectApp() {
                                     updateScenarioLine(line.id, { hoursOverride: undefined });
                                     return;
                                   }
-                                  const nextUnits = line.units > 0 ? line.units : 1;
+                                  const nextUnits = line.units > 0 ? Math.max(1, Math.round(line.units)) : 1;
                                   updateScenarioLine(line.id, { hoursOverride: roundScenarioNumber(parsed), units: nextUnits });
                                 }}
                                 className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
@@ -16268,8 +17649,26 @@ function ProjectApp() {
                             <td className="py-2 px-2 text-right">
                               <button
                                 type="button"
+                                draggable
+                                onDragStart={(event) => handleScenarioDragStart(event, line.id)}
+                                onDragEnd={handleScenarioDragEnd}
+                                className="inline-flex items-center justify-center w-8 h-8 rounded border border-brand-gray bg-white text-brand-black/60 hover:text-brand-black hover:border-brand-gray/80 transition-colors"
+                                title="Перетащить строку"
+                              >
+                                <GripVertical className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => insertScenarioLineAt(line.id)}
+                                className="ml-1 inline-flex items-center justify-center w-8 h-8 rounded border border-brand-gray bg-white text-brand-black/60 hover:text-brand-black hover:border-brand-gray/80 transition-colors"
+                                title="Вставить строку ниже"
+                              >
+                                <Plus className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => deleteScenarioLine(line.id)}
-                                className="inline-flex items-center justify-center w-8 h-8 rounded border border-brand-gray bg-white text-brand-black/60 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
+                                className="ml-1 inline-flex items-center justify-center w-8 h-8 rounded border border-brand-gray bg-white text-brand-black/60 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
                                 title="Удалить строку"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -16277,52 +17676,709 @@ function ProjectApp() {
                             </td>
                           </tr>
                         );
-                      })}
-                    </tbody>
-                    <tfoot>
-                      <tr className="border-t-2 border-brand-black">
-                        <td colSpan={8} className="py-2 px-2 text-right font-semibold text-brand-black">ИТОГО:</td>
-                        <td className="py-2 px-2 text-right font-semibold text-brand-black">
-                          {scenarioDraftMetrics.totalHours.toFixed(1)} ч
-                        </td>
-                        <td className="py-2 px-2 text-right font-semibold text-brand-black">
-                          {formatMoney(scenarioDraftMetrics.totalCost)}
-                        </td>
-                        <td className="py-2 px-2" />
-                      </tr>
-                      <tr>
-                        <td colSpan={8} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Прогноз по графику:</td>
-                        <td colSpan={3} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">
-                          {scenarioDraftMetrics.forecastDurationDays} раб. дней • до{" "}
-                          {formatShortDateWithYear(scenarioDraftMetrics.forecastFinish)}
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
+                        })}
+                      </tbody>
+                      <tfoot>
+                        <tr className="border-t-2 border-brand-black">
+                          <td colSpan={8} className="py-2 px-2 text-right font-semibold text-brand-black">ИТОГО:</td>
+                          <td className="py-2 px-2 text-right font-semibold text-brand-black">
+                            {scenarioDraftMetrics.totalHours.toFixed(1)} ч
+                          </td>
+                          <td className="py-2 px-2 text-right font-semibold text-brand-black">
+                            {formatMoney(scenarioDraftMetrics.totalCost)}
+                          </td>
+                          <td className="py-2 px-2" />
+                        </tr>
+                        <tr>
+                          <td colSpan={8} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Прогноз по графику:</td>
+                          <td colSpan={3} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">
+                            {scenarioDraftMetrics.forecastDurationDays} раб. дней • до{" "}
+                            {formatShortDateWithYear(scenarioDraftMetrics.forecastFinish)}
+                          </td>
+                        </tr>
+                      </tfoot>
+                      </table>
+                    </div>
 
-                <div className="flex items-center justify-between gap-2">
-                  <datalist id="scenario-tasktype-names">
-                    {taskTypes
-                      .slice()
-                      .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                      .map(tt => (
-                        <option key={`scenario-tt-${tt.id}`} value={tt.name} />
-                      ))}
-                  </datalist>
-                  <button
-                    type="button"
-                    onClick={addScenarioLine}
-                    className="inline-flex items-center gap-1 px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
-                    title="Добавить строку"
-                  >
-                    <Plus className="w-3 h-3" />
-                    Строка
-                  </button>
-                  <div className="text-[10px] text-brand-black/60">
-                    Часы считаются как <span className="font-medium">Единиц × Часы/ед</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <datalist id="scenario-tasktype-names">
+                        {scenarioTaskTypesView
+                          .slice()
+                          .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                          .map(tt => (
+                            <option key={`scenario-tt-${tt.id}`} value={tt.name} />
+                          ))}
+                      </datalist>
+                      <button
+                        type="button"
+                        onClick={addScenarioLine}
+                        className="inline-flex items-center gap-1 px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
+                        title="Добавить строку"
+                      >
+                        <Plus className="w-3 h-3" />
+                        Строка
+                      </button>
+                      <div className="text-[10px] text-brand-black/60">
+                        Часы считаются как <span className="font-medium">Единиц × Часы/ед</span>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                )}
+
+                {scenarioSectionTab === "catalog" && (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      {[
+                        { id: "roles", label: "Роли" },
+                        { id: "taskTypes", label: "Типы задач" },
+                        { id: "norms", label: "Нормативы" },
+                      ].map(tab => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setScenarioDictTab(tab.id as "roles" | "taskTypes" | "norms")}
+                          className={`px-2 py-1 text-xs rounded-md border transition-colors ${
+                            scenarioDictTab === tab.id
+                              ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
+                              : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {scenarioDictTab === "roles" && (
+                      <div>
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="text-xs font-semibold text-brand-black">Роли</span>
+                          <button
+                            type="button"
+                            onClick={addScenarioRole}
+                            className="text-xs text-brand-black hover:text-brand-yellow"
+                          >
+                            + Роль
+                          </button>
+                        </div>
+                        {scenarioRoles
+                          .slice()
+                          .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                          .map(role => (
+                            <div key={role.id} className="flex items-center gap-2 mb-2">
+                              <input
+                                type="color"
+                                value={role.color}
+                                onChange={(e) => updateScenarioRole(role.id, { color: e.target.value })}
+                                className="w-6 h-6 rounded cursor-pointer border border-brand-gray"
+                                title="Цвет"
+                              />
+                              <input
+                                type="text"
+                                value={role.name}
+                                onChange={(e) => updateScenarioRole(role.id, { name: e.target.value })}
+                                className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => deleteScenarioRole(role.id)}
+                                className="text-[10px] text-red-500 hover:text-red-600"
+                              >
+                                Удалить
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
+                    {scenarioDictTab === "taskTypes" && (
+                      <div>
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="text-xs font-semibold text-brand-black">Типы задач</span>
+                          <button
+                            type="button"
+                            onClick={addScenarioTaskType}
+                            className="text-xs text-brand-black hover:text-brand-yellow"
+                          >
+                            + Тип
+                          </button>
+                        </div>
+                        {scenarioTaskTypes
+                          .slice()
+                          .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                          .map(taskType => (
+                            <div key={taskType.id} className="grid grid-cols-[minmax(160px,1fr)_140px_1fr_90px_80px] gap-2 items-center mb-2">
+                              <input
+                                type="text"
+                                value={taskType.name}
+                                onChange={(e) => updateScenarioTaskTypeEntry(taskType.id, { name: e.target.value })}
+                                className="text-xs border border-brand-gray rounded px-2 py-1"
+                              />
+                              <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={taskType.defaultUnits ?? 0}
+                                onChange={(e) => {
+                                  const value = parseFloat(e.target.value);
+                                  updateScenarioTaskTypeEntry(taskType.id, {
+                                    defaultUnits: Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0,
+                                  });
+                                }}
+                                className="text-xs border border-brand-gray rounded px-2 py-1 text-right"
+                                title="Единиц по умолчанию"
+                              />
+                              <select
+                                multiple
+                                value={taskType.preferredRoleIds}
+                                onChange={(e) => {
+                                  const selected = Array.from(e.target.selectedOptions).map(option => option.value);
+                                  updateScenarioTaskTypeEntry(taskType.id, { preferredRoleIds: selected });
+                                }}
+                                className="text-[10px] border border-brand-gray rounded px-2 py-1 h-14"
+                                title="Предпочитаемые роли"
+                              >
+                                {scenarioRoles
+                                  .slice()
+                                  .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                                  .map(role => (
+                                    <option key={role.id} value={role.id}>
+                                      {role.name}
+                                    </option>
+                                  ))}
+                              </select>
+                              <span className="text-[10px] text-brand-black/40">Роли</span>
+                              <button
+                                type="button"
+                                onClick={() => deleteScenarioTaskType(taskType.id)}
+                                className="text-[10px] text-red-500 hover:text-red-600"
+                              >
+                                Удалить
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
+                    {scenarioDictTab === "norms" && (
+                      <div>
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="text-xs font-semibold text-brand-black">Нормативы</span>
+                        </div>
+                        {scenarioTaskTypes
+                          .slice()
+                          .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                          .map(taskType => {
+                            const norm = scenarioWorkNorms.find(wn => wn.taskTypeId === taskType.id);
+                            return (
+                              <div key={taskType.id} className="grid grid-cols-[minmax(160px,1fr)_120px_120px_80px] gap-2 items-center mb-2">
+                                <span className="text-xs text-brand-black">{taskType.name}</span>
+                                <input
+                                  type="text"
+                                  value={norm?.unitLabel || ""}
+                                  onChange={(e) => upsertScenarioWorkNorm(taskType.id, { unitLabel: e.target.value })}
+                                  className="text-xs border border-brand-gray rounded px-2 py-1"
+                                  placeholder="Ед."
+                                />
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.1"
+                                  value={norm?.minutesPerUnit ?? ""}
+                                  onChange={(e) => {
+                                    const value = parseFloat(e.target.value);
+                                    upsertScenarioWorkNorm(taskType.id, {
+                                      minutesPerUnit: Number.isFinite(value) ? Math.max(0, value) : 0,
+                                    });
+                                  }}
+                                  className="text-xs border border-brand-gray rounded px-2 py-1 text-right"
+                                  placeholder="Мин/ед"
+                                />
+                                {norm ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteScenarioWorkNorm(taskType.id)}
+                                    className="text-[10px] text-red-500 hover:text-red-600"
+                                  >
+                                    Удалить
+                                  </button>
+                                ) : (
+                                  <span className="text-[10px] text-brand-black/40">—</span>
+                                )}
+                              </div>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {scenarioSectionTab === "crew" && (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-brand-black">Crew</span>
+                      <button
+                        type="button"
+                        onClick={addScenarioResource}
+                        className="text-xs text-brand-black hover:text-brand-yellow"
+                      >
+                        + Сотрудник
+                      </button>
+                    </div>
+
+                    <div className="overflow-x-auto border border-brand-gray rounded-md">
+                      <table className="w-full text-[11px]">
+                        <thead className="bg-surface-muted">
+                          <tr>
+                            <th className="py-2 px-2 text-left">Цвет</th>
+                            <th className="py-2 px-2 text-left">Активен</th>
+                            <th className="py-2 px-2 text-left">Имя</th>
+                            <th className="py-2 px-2 text-left">Фамилия</th>
+                            <th className="py-2 px-2 text-left">TD ник</th>
+                            <th className="py-2 px-2 text-left">Роль</th>
+                            <th className="py-2 px-2 text-right">Загрузка (ч/нед)</th>
+                            <th className="py-2 px-2 text-right">Ставка</th>
+                            <th className="py-2 px-2 text-right">Часы всего</th>
+                            <th className="py-2 px-2 text-right">Начислено всего</th>
+                            <th className="py-2 px-2 text-right">Часы интервал</th>
+                            <th className="py-2 px-2 text-right">Начислено интервал</th>
+                            <th className="py-2 px-2 text-right">Выплачено интервал</th>
+                            <th className="py-2 px-2 text-right">Разница</th>
+                            <th className="py-2 px-2 text-right">Выплата (ввод)</th>
+                            <th className="py-2 px-2 text-right">Действия</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {scenarioSortedResources.map(resource => {
+                            const metrics = scenarioResourceMetrics.get(resource.id) || {
+                              totalHours: 0,
+                              totalCost: 0,
+                              intervalHours: 0,
+                              intervalCost: 0,
+                              intervalPaid: 0,
+                              intervalDelta: 0,
+                            };
+                            const rateDraft = scenarioRateDrafts[resource.id] || { rate: "", date: "" };
+                            const loadDraft = scenarioLoadDrafts[resource.id] || { load: "", date: "" };
+                            const paymentDraft = scenarioPaymentDrafts[resource.id] || { amount: "", date: "" };
+                            const currentRate = getScenarioResourceRateForDate(resource.id, new Date());
+                            const currentLoad = getScenarioResourceMaxUnitsForDate(resource.id, new Date());
+                            const historyType =
+                              scenarioResourceHistoryOpen?.resourceId === resource.id
+                                ? scenarioResourceHistoryOpen.type
+                                : null;
+                            const deltaClass =
+                              metrics.intervalDelta < 0
+                                ? "text-red-500"
+                                : metrics.intervalDelta > 0
+                                ? "text-brand-black"
+                                : "text-brand-black/60";
+
+                            return (
+                              <React.Fragment key={resource.id}>
+                                <tr className="border-b border-brand-gray/60">
+                                  <td className="py-2 px-2">
+                                    <input
+                                      type="color"
+                                      value={resource.color}
+                                      onChange={(e) => updateScenarioResource(resource.id, { color: e.target.value })}
+                                      className="w-6 h-6 rounded cursor-pointer border border-brand-gray"
+                                    />
+                                  </td>
+                                  <td className="py-2 px-2">
+                                    <input
+                                      type="checkbox"
+                                      checked={resource.isActive !== false}
+                                      onChange={(e) => updateScenarioResource(resource.id, { isActive: e.target.checked })}
+                                    />
+                                  </td>
+                                  <td className="py-2 px-2">
+                                    <input
+                                      type="text"
+                                      value={resource.firstName || ""}
+                                      onChange={(e) => updateScenarioResource(resource.id, { firstName: e.target.value })}
+                                      className="w-full text-[11px] border border-brand-gray rounded px-2 py-1"
+                                    />
+                                  </td>
+                                  <td className="py-2 px-2">
+                                    <input
+                                      type="text"
+                                      value={resource.lastName || ""}
+                                      onChange={(e) => updateScenarioResource(resource.id, { lastName: e.target.value })}
+                                      className="w-full text-[11px] border border-brand-gray rounded px-2 py-1"
+                                    />
+                                  </td>
+                                  <td className="py-2 px-2">
+                                    <input
+                                      type="text"
+                                      value={resource.nickname || ""}
+                                      onChange={(e) => updateScenarioResource(resource.id, { nickname: e.target.value })}
+                                      className="w-full text-[11px] border border-brand-gray rounded px-2 py-1"
+                                    />
+                                  </td>
+                                  <td className="py-2 px-2">
+                                    <select
+                                      value={resource.roleId ?? ""}
+                                      onChange={(e) =>
+                                        updateScenarioResource(resource.id, { roleId: e.target.value || null })
+                                      }
+                                      className="w-full text-[11px] border border-brand-gray rounded px-2 py-1"
+                                    >
+                                      <option value="">Без роли</option>
+                                      {scenarioRolesView
+                                        .slice()
+                                        .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                                        .map(role => (
+                                          <option key={role.id} value={role.id}>
+                                            {role.name}
+                                          </option>
+                                        ))}
+                                    </select>
+                                  </td>
+                                  <td className="py-2 px-2 text-right">
+                                    <div className="flex items-center justify-end gap-1">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="0.1"
+                                        value={loadDraft.load}
+                                        onChange={(e) => updateScenarioLoadDraft(resource.id, { load: e.target.value })}
+                                        className="w-16 text-[11px] border border-brand-gray rounded px-1 py-0.5 text-right"
+                                        placeholder={currentLoad.toFixed(1)}
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => applyScenarioLoadDraft(resource.id)}
+                                        className="text-[10px] text-brand-black/60 hover:text-brand-black"
+                                      >
+                                        OK
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setScenarioResourceHistoryOpen(prev =>
+                                            prev?.resourceId === resource.id && prev.type === "load"
+                                              ? null
+                                              : { resourceId: resource.id, type: "load" }
+                                          )
+                                        }
+                                        className="text-[10px] text-brand-black/40 hover:text-brand-black"
+                                      >
+                                        История
+                                      </button>
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-2 text-right">
+                                    <div className="flex items-center justify-end gap-1">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        value={rateDraft.rate}
+                                        onChange={(e) => updateScenarioRateDraft(resource.id, { rate: e.target.value })}
+                                        className="w-16 text-[11px] border border-brand-gray rounded px-1 py-0.5 text-right"
+                                        placeholder={currentRate.toFixed(0)}
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => applyScenarioRateDraft(resource.id)}
+                                        className="text-[10px] text-brand-black/60 hover:text-brand-black"
+                                      >
+                                        OK
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setScenarioResourceHistoryOpen(prev =>
+                                            prev?.resourceId === resource.id && prev.type === "rate"
+                                              ? null
+                                              : { resourceId: resource.id, type: "rate" }
+                                          )
+                                        }
+                                        className="text-[10px] text-brand-black/40 hover:text-brand-black"
+                                      >
+                                        История
+                                      </button>
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-2 text-right">{metrics.totalHours.toFixed(1)}</td>
+                                  <td className="py-2 px-2 text-right">{formatMoney(metrics.totalCost)}</td>
+                                  <td className="py-2 px-2 text-right">{metrics.intervalHours.toFixed(1)}</td>
+                                  <td className="py-2 px-2 text-right">{formatMoney(metrics.intervalCost)}</td>
+                                  <td className="py-2 px-2 text-right">{formatMoney(metrics.intervalPaid)}</td>
+                                  <td className={`py-2 px-2 text-right ${deltaClass}`}>{formatMoney(metrics.intervalDelta)}</td>
+                                  <td className="py-2 px-2 text-right">
+                                    <div className="flex items-center justify-end gap-1">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        value={paymentDraft.amount}
+                                        onChange={(e) => updateScenarioPaymentDraft(resource.id, { amount: e.target.value })}
+                                        className="w-16 text-[11px] border border-brand-gray rounded px-1 py-0.5 text-right"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => applyScenarioPaymentDraft(resource.id)}
+                                        className="text-[10px] text-brand-black/60 hover:text-brand-black"
+                                      >
+                                        OK
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setScenarioResourceHistoryOpen(prev =>
+                                            prev?.resourceId === resource.id && prev.type === "payment"
+                                              ? null
+                                              : { resourceId: resource.id, type: "payment" }
+                                          )
+                                        }
+                                        className="text-[10px] text-brand-black/40 hover:text-brand-black"
+                                      >
+                                        История
+                                      </button>
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-2 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() => setScenarioResourceDeletePrompt({ resourceId: resource.id })}
+                                      className="text-[10px] text-red-500 hover:text-red-600"
+                                    >
+                                      Удалить
+                                    </button>
+                                  </td>
+                                </tr>
+
+                                {historyType && (
+                                  <tr className="bg-surface-muted border-b border-brand-gray/40">
+                                    <td colSpan={16} className="py-2 px-3">
+                                      {historyType === "load" && (
+                                        <div className="space-y-2">
+                                          <div className="text-[11px] font-semibold text-brand-black">История загрузки</div>
+                                          {(scenarioResourceLoadsByResource.get(resource.id) || []).map(entry => (
+                                            <div key={entry.id} className="grid grid-cols-[140px_120px_100px] gap-2 items-center text-[10px]">
+                                              <input
+                                                type="date"
+                                                value={formatDateInput(entry.effectiveDate)}
+                                                onChange={(e) =>
+                                                  requestScenarioCrewEntryUpdate("load", resource.id, entry.id, {
+                                                    effectiveDate: parseDateInput(e.target.value),
+                                                  })
+                                                }
+                                                className="text-[10px] border border-brand-gray rounded px-2 py-1"
+                                              />
+                                              <input
+                                                type="number"
+                                                min="0"
+                                                step="0.1"
+                                                value={entry.maxUnits ?? 0}
+                                                onChange={(e) =>
+                                                  requestScenarioCrewEntryUpdate("load", resource.id, entry.id, {
+                                                    maxUnits: parseLocaleNumber(e.target.value) ?? 0,
+                                                  })
+                                                }
+                                                className="text-[10px] border border-brand-gray rounded px-2 py-1 text-right"
+                                              />
+                                              <button
+                                                type="button"
+                                                onClick={() => requestScenarioCrewEntryDelete("load", resource.id, entry.id)}
+                                                className="text-[10px] text-red-500 hover:text-red-600"
+                                              >
+                                                Удалить
+                                              </button>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )}
+
+                                      {historyType === "rate" && (
+                                        <div className="space-y-2">
+                                          <div className="text-[11px] font-semibold text-brand-black">История ставок</div>
+                                          {(scenarioResourceRatesByResource.get(resource.id) || []).map(entry => (
+                                            <div key={entry.id} className="grid grid-cols-[140px_120px_100px] gap-2 items-center text-[10px]">
+                                              <input
+                                                type="date"
+                                                value={formatDateInput(entry.effectiveDate)}
+                                                onChange={(e) =>
+                                                  requestScenarioCrewEntryUpdate("rate", resource.id, entry.id, {
+                                                    effectiveDate: parseDateInput(e.target.value),
+                                                  })
+                                                }
+                                                className="text-[10px] border border-brand-gray rounded px-2 py-1"
+                                              />
+                                              <input
+                                                type="number"
+                                                min="0"
+                                                step="1"
+                                                value={entry.hourlyRate ?? 0}
+                                                onChange={(e) =>
+                                                  requestScenarioCrewEntryUpdate("rate", resource.id, entry.id, {
+                                                    hourlyRate: parseFloat(e.target.value) || 0,
+                                                  })
+                                                }
+                                                className="text-[10px] border border-brand-gray rounded px-2 py-1 text-right"
+                                              />
+                                              <button
+                                                type="button"
+                                                onClick={() => requestScenarioCrewEntryDelete("rate", resource.id, entry.id)}
+                                                className="text-[10px] text-red-500 hover:text-red-600"
+                                              >
+                                                Удалить
+                                              </button>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )}
+
+                                      {historyType === "payment" && (
+                                        <div className="space-y-2">
+                                          <div className="text-[11px] font-semibold text-brand-black">История выплат</div>
+                                          {(scenarioResourcePaymentsByResource.get(resource.id) || []).map(entry => (
+                                            <div key={entry.id} className="grid grid-cols-[140px_120px_100px] gap-2 items-center text-[10px]">
+                                              <input
+                                                type="date"
+                                                value={formatDateInput(entry.date)}
+                                                onChange={(e) =>
+                                                  requestScenarioCrewEntryUpdate("payment", resource.id, entry.id, {
+                                                    date: parseDateInput(e.target.value),
+                                                  })
+                                                }
+                                                className="text-[10px] border border-brand-gray rounded px-2 py-1"
+                                              />
+                                              <input
+                                                type="number"
+                                                min="0"
+                                                step="1"
+                                                value={entry.amount ?? 0}
+                                                onChange={(e) =>
+                                                  requestScenarioCrewEntryUpdate("payment", resource.id, entry.id, {
+                                                    amount: parseFloat(e.target.value) || 0,
+                                                  })
+                                                }
+                                                className="text-[10px] border border-brand-gray rounded px-2 py-1 text-right"
+                                              />
+                                              <button
+                                                type="button"
+                                                onClick={() => requestScenarioCrewEntryDelete("payment", resource.id, entry.id)}
+                                                className="text-[10px] text-red-500 hover:text-red-600"
+                                              >
+                                                Удалить
+                                              </button>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )}
+
+                                      {historyType === "payment" && (
+                                        <div className="mt-3">
+                                          <div className="text-[11px] font-semibold text-brand-black mb-2">Календарь</div>
+                                          <div className="flex flex-wrap items-center gap-2 mb-2">
+                                            {CALENDAR_WEEK_DAYS.map((day, idx) => {
+                                              const isActive =
+                                                (scenarioResourceCalendarsView.find(item => item.resourceId === resource.id)
+                                                  ?.workingDays || [1, 2, 3, 4, 5]
+                                                ).includes(idx);
+                                              return (
+                                                <button
+                                                  key={`scenario-day-${resource.id}-${day}`}
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const calendar =
+                                                      scenarioResourceCalendarsView.find(item => item.resourceId === resource.id) || {
+                                                        resourceId: resource.id,
+                                                        workingDays: [1, 2, 3, 4, 5],
+                                                        workingHoursPerDay: HOURS_PER_DAY,
+                                                        exceptions: [],
+                                                      };
+                                                    const nextDays = isActive
+                                                      ? calendar.workingDays.filter(d => d !== idx)
+                                                      : [...calendar.workingDays, idx];
+                                                    updateScenarioResourceCalendar(resource.id, { workingDays: nextDays });
+                                                  }}
+                                                  className={`px-2 py-0.5 rounded border text-[10px] ${
+                                                    isActive
+                                                      ? "border-brand-yellow/70 bg-accent-soft text-brand-black"
+                                                      : "border-brand-gray/70 text-brand-black/60 hover:bg-white"
+                                                  }`}
+                                                >
+                                                  {day}
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                          <button
+                                            type="button"
+                                            onClick={() => addScenarioCalendarException(resource.id)}
+                                            className="text-[10px] text-brand-black/60 hover:text-brand-black"
+                                          >
+                                            + Исключение
+                                          </button>
+                                          <div className="mt-2 space-y-2">
+                                            {(scenarioResourceCalendarsView.find(item => item.resourceId === resource.id)?.exceptions ||
+                                              []).map(exception => (
+                                                <div key={exception.id} className="grid grid-cols-[140px_140px_120px_100px] gap-2 items-center text-[10px]">
+                                                  <input
+                                                    type="date"
+                                                    value={formatDateInput(exception.startDate)}
+                                                    onChange={(e) =>
+                                                      updateScenarioCalendarException(resource.id, exception.id, {
+                                                        startDate: parseDateInput(e.target.value),
+                                                      })
+                                                    }
+                                                    className="text-[10px] border border-brand-gray rounded px-2 py-1"
+                                                  />
+                                                  <input
+                                                    type="date"
+                                                    value={formatDateInput(exception.endDate)}
+                                                    onChange={(e) =>
+                                                      updateScenarioCalendarException(resource.id, exception.id, {
+                                                        endDate: parseDateInput(e.target.value),
+                                                      })
+                                                    }
+                                                    className="text-[10px] border border-brand-gray rounded px-2 py-1"
+                                                  />
+                                                  <select
+                                                    value={exception.type}
+                                                    onChange={(e) =>
+                                                      updateScenarioCalendarException(resource.id, exception.id, {
+                                                        type: e.target.value as CalendarException["type"],
+                                                      })
+                                                    }
+                                                    className="text-[10px] border border-brand-gray rounded px-2 py-1"
+                                                  >
+                                                    <option value="vacation">Отпуск</option>
+                                                    <option value="sick">Больничный</option>
+                                                    <option value="holiday">Праздник</option>
+                                                    <option value="custom">Другое</option>
+                                                  </select>
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      setScenarioCalendarExceptionDeletePrompt({
+                                                        resourceId: resource.id,
+                                                        exceptionId: exception.id,
+                                                      })
+                                                    }
+                                                    className="text-[10px] text-red-500 hover:text-red-600"
+                                                  >
+                                                    Удалить
+                                                  </button>
+                                                </div>
+                                              ))}
+                                          </div>
+                                        </div>
+                                      )}
+                                    </td>
+                                  </tr>
+                                )}
+                              </React.Fragment>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex justify-end gap-2">
                   <button
