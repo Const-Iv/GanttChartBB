@@ -36,7 +36,9 @@ router.post("/", (req, res) => {
     const scenario = createScenario(name, lines, startDate, projectId);
     res.status(201).json({ scenario });
   } catch (error) {
-    res.status(400).json({ error: error.message || "Failed to create scenario." });
+    const message = error?.message || "Failed to create scenario.";
+    const status = message === "Project is archived." ? 409 : 400;
+    res.status(status).json({ error: message });
   }
 });
 
@@ -48,19 +50,27 @@ router.put("/:id", (req, res) => {
     const scenario = updateScenario(req.params.id, name, lines, startDate, projectId);
     res.json({ scenario });
   } catch (error) {
-    res.status(400).json({ error: error.message || "Failed to update scenario." });
+    const message = error?.message || "Failed to update scenario.";
+    const status = message === "Project is archived." ? 409 : 400;
+    res.status(status).json({ error: message });
   }
 });
 
 // DELETE /api/scenarios/:id - delete a scenario
 router.delete("/:id", (req, res) => {
-  const projectId = req.query.projectId;
-  const deleted = deleteScenario(req.params.id, projectId);
-  if (!deleted) {
-    res.status(404).json({ error: "Scenario not found." });
-    return;
+  try {
+    const projectId = req.query.projectId;
+    const deleted = deleteScenario(req.params.id, projectId);
+    if (!deleted) {
+      res.status(404).json({ error: "Scenario not found." });
+      return;
+    }
+    res.json({ success: true });
+  } catch (error) {
+    const message = error?.message || "Failed to delete scenario.";
+    const status = message === "Project is archived." ? 409 : 500;
+    res.status(status).json({ error: message });
   }
-  res.json({ success: true });
 });
 
 // POST /api/scenarios/:id/clone - clone a scenario
@@ -71,7 +81,9 @@ router.post("/:id/clone", (req, res) => {
     const scenario = cloneScenario(req.params.id, name, projectId);
     res.status(201).json({ scenario });
   } catch (error) {
-    res.status(400).json({ error: error.message || "Failed to clone scenario." });
+    const message = error?.message || "Failed to clone scenario.";
+    const status = message === "Project is archived." ? 409 : 400;
+    res.status(status).json({ error: message });
   }
 });
 

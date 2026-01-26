@@ -20,7 +20,9 @@ router.put("/", (req, res) => {
     saveProjectState(payload, projectId);
     res.json({ ok: true });
   } catch (error) {
-    res.status(500).json({ error: error.message || "Failed to save state." });
+    const message = error?.message || "Failed to save state.";
+    const status = message === "Project is archived." ? 409 : 500;
+    res.status(status).json({ error: message });
   }
 });
 
@@ -35,7 +37,9 @@ router.patch("/", (req, res) => {
     applyProjectChanges(payload, projectId);
     res.json({ ok: true });
   } catch (error) {
-    res.status(500).json({ error: error.message || "Failed to save changes." });
+    const message = error?.message || "Failed to save changes.";
+    const status = message === "Project is archived." ? 409 : 500;
+    res.status(status).json({ error: message });
   }
 });
 

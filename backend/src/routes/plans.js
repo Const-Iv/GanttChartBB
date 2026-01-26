@@ -27,7 +27,9 @@ router.post("/", (req, res) => {
     const item = createPlanBaseline(name, state, projectId);
     res.status(201).json({ item });
   } catch (error) {
-    res.status(400).json({ error: error.message || "Failed to create plan baseline." });
+    const message = error?.message || "Failed to create plan baseline.";
+    const status = message === "Project is archived." ? 409 : 400;
+    res.status(status).json({ error: message });
   }
 });
 
@@ -44,13 +46,19 @@ router.get("/:id", (req, res) => {
 
 // DELETE /api/plans/:id - delete a plan baseline
 router.delete("/:id", (req, res) => {
-  const projectId = req.query.projectId;
-  const ok = deletePlanBaseline(req.params.id, projectId);
-  if (!ok) {
-    res.status(404).json({ error: "Plan baseline not found." });
-    return;
+  try {
+    const projectId = req.query.projectId;
+    const ok = deletePlanBaseline(req.params.id, projectId);
+    if (!ok) {
+      res.status(404).json({ error: "Plan baseline not found." });
+      return;
+    }
+    res.json({ success: true });
+  } catch (error) {
+    const message = error?.message || "Failed to delete plan baseline.";
+    const status = message === "Project is archived." ? 409 : 500;
+    res.status(status).json({ error: message });
   }
-  res.json({ success: true });
 });
 
 module.exports = router;

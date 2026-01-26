@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronUp,
   FolderOpen,
+  Folders,
   GripVertical,
   Filter,
 } from "lucide-react";
@@ -71,12 +72,14 @@ import {
   updateScenario,
   deleteScenario,
   cloneScenario,
+  listProjects,
 } from "@/lib/api";
 import type {
   AssignmentKey,
   PlanBaselineSummary,
   PastPeriodDataset,
   ProjectChangesInput,
+  ProjectSummary,
   SavedStateSummary,
   ScenarioSummary,
 } from "@/lib/api";
@@ -726,6 +729,7 @@ function HomeClient() {
   const [projectName, setProjectName] = useState<string>(initialSnapshot.projectName);
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [isStateReady, setIsStateReady] = useState(false);
+  const [isProjectArchived, setIsProjectArchived] = useState(false);
 
   const hasLoadedRemoteStateRef = useRef(false);
   const autosaveSessionRef = useRef(0);
@@ -791,6 +795,20 @@ function HomeClient() {
   );
   const scenarioMetricsLatestDraftRequestRef = useRef<string | null>(null);
   const scenarioMetricsCacheRef = useRef(new Map<string, { hash: string; metrics: ScenarioMetrics }>());
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      const items: ProjectSummary[] = await listProjects();
+      if (cancelled) return;
+      const current = items.find(item => item.id === projectId) || null;
+      setIsProjectArchived(Boolean(current?.archivedAt));
+    };
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
 
 
   const [loadFileError, setLoadFileError] = useState<string | null>(null);
@@ -1639,9 +1657,9 @@ function HomeClient() {
       previous.reportingPeriods.clear();
       prevProjectMetaRef.current = null;
     }
-    autosaveEnabledRef.current = true;
+    autosaveEnabledRef.current = !isProjectArchived;
     autosaveSeededRef.current = autosaveSessionRef.current;
-  }, [isStateReady, projectName, projectStartDate, seedPreviousEntities]);
+  }, [isProjectArchived, isStateReady, projectName, projectStartDate, seedPreviousEntities]);
 
   useEffect(() => {
     return () => {
@@ -15521,6 +15539,19 @@ function HomeClient() {
             height={100}
             className="object-contain"
           />
+
+          <button
+            type="button"
+            onMouseDown={stopMouseDown}
+            onClick={() => {
+              window.location.href = withBasePath("/projects");
+            }}
+            className="flex-shrink-0 p-2 rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
+            title="Все проекты"
+            aria-label="Все проекты"
+          >
+            <Folders className="w-5 h-5" />
+          </button>
           
           <div className="flex min-w-0 flex-nowrap items-center gap-6 overflow-hidden">
             {/* Editable Project Name */}
@@ -15529,6 +15560,7 @@ function HomeClient() {
                 type="text"
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
+                disabled={isProjectArchived}
                 onBlur={() => {
                   if (projectName.trim().length === 0) {
                     setProjectName("Разработка нового ББ");
@@ -15549,11 +15581,24 @@ function HomeClient() {
             ) : (
               <button
                 onClick={() => setEditingProjectName(true)}
-                title={projectName}
-                className="min-w-0 max-w-[360px] text-2xl font-semibold text-brand-black hover:text-brand-yellow transition-colors truncate"
+                disabled={isProjectArchived}
+                title={
+                  isProjectArchived
+                    ? "Проект в архиве (режим просмотра). Для редактирования верните в активные."
+                    : projectName
+                }
+                className="min-w-0 max-w-[360px] text-2xl font-semibold text-brand-black hover:text-brand-yellow transition-colors truncate disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:text-brand-black"
               >
                 {projectName}
               </button>
+            )}
+
+            {isProjectArchived && (
+              <div className="flex items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md">
+                <span className="text-[11px] font-semibold text-red-700">
+                  Проект в архиве (только просмотр)
+                </span>
+              </div>
             )}
 
             <div className="flex items-center gap-2">
@@ -15561,7 +15606,8 @@ function HomeClient() {
                 type="button"
                 onMouseDown={stopMouseDown}
                 onClick={openSaveDialog}
-                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
+                disabled={isProjectArchived}
+                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
               >
                 Save
               </button>
@@ -15569,7 +15615,8 @@ function HomeClient() {
                 type="button"
                 onMouseDown={stopMouseDown}
                 onClick={openLoadDialog}
-                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
+                disabled={isProjectArchived}
+                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
               >
                 Load
               </button>
@@ -15577,7 +15624,8 @@ function HomeClient() {
                 type="button"
                 onMouseDown={stopMouseDown}
                 onClick={openNewDialog}
-                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
+                disabled={isProjectArchived}
+                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
               >
                 New
               </button>
@@ -15598,8 +15646,10 @@ function HomeClient() {
                 onMouseDown={stopMouseDown}
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (isProjectArchived) return;
                   setShowDatePicker(!showDatePicker);
                 }}
+                disabled={isProjectArchived}
                 className="flex items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-yellow/40 rounded-md hover:bg-brand-yellow/15 transition-colors"
               >
                 <Calendar className="w-4 h-4 text-brand-black/60" />
@@ -15748,6 +15798,11 @@ function HomeClient() {
           ))}
         </div>
       </header>
+      <div
+        className={`order-40 flex-1 flex flex-col ${
+          isProjectArchived ? "pointer-events-none select-none" : ""
+        }`}
+      >
       {activeTab === "scenarios" && (
         <div className="order-40 flex-1 overflow-auto bg-white">
           <div className="p-6 space-y-6">
@@ -15758,7 +15813,8 @@ function HomeClient() {
                   refreshScenarios();
                   handleCreateNewScenario();
                 }}
-                className="inline-flex items-center gap-1 px-3 py-1 bg-accent text-brand-black rounded text-xs hover:bg-accent-strong transition-colors"
+                disabled={isProjectArchived}
+                className="inline-flex items-center gap-1 px-3 py-1 bg-accent text-brand-black rounded text-xs hover:bg-accent-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-accent"
               >
                 <Plus className="w-3 h-3" />
                 Новый сценарий
@@ -16276,7 +16332,8 @@ function HomeClient() {
                   </button>
                   <button
                     onClick={handleSaveScenario}
-                    className="px-3 py-1 bg-accent text-brand-black rounded text-xs hover:bg-accent-strong transition-colors"
+                    disabled={isProjectArchived}
+                    className="px-3 py-1 bg-accent text-brand-black rounded text-xs hover:bg-accent-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-accent"
                   >
                     {editingScenario ? "Сохранить" : "Создать"}
                   </button>
@@ -16312,16 +16369,9 @@ function HomeClient() {
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => convertScenarioToProject(scenario.id)}
-                            className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
-                            title="Сделать сценарий рабочим (добавить задачи в проект)"
-                          >
-                            В проект
-                          </button>
-                          <button
-                            type="button"
                             onClick={() => convertScenarioToProject(scenario.id, { saveAsPlan: true })}
-                            className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                            disabled={isProjectArchived}
+                            className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
                             title="Сделать сценарий рабочим и сохранить baseline-план"
                           >
                             В проект + план
@@ -16935,6 +16985,7 @@ function HomeClient() {
             <div className="h-8" />
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

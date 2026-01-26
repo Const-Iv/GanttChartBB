@@ -315,6 +315,14 @@ export type PlanBaselineSummary = {
   createdAt: string;
 };
 
+export type ProjectSummary = {
+  id: string;
+  name: string;
+  startDate: string | null;
+  archivedAt: string | null;
+  updatedAt: string | null;
+};
+
 export type PastPeriodDataset = {
   analysisMarkdown: string;
   techWorksCsv: string;
@@ -330,6 +338,8 @@ const buildProjectUrl = (path: string, projectId?: string) => {
   const query = new URLSearchParams({ projectId }).toString();
   return `${API_URL}${path}?${query}`;
 };
+
+const buildGlobalUrl = (path: string) => `${API_URL}${path}`;
 
 const canUseLocalScenarioStore = () =>
   process.env.NODE_ENV === "development" && typeof window !== "undefined";
@@ -476,6 +486,40 @@ export const saveProjectState = async (snapshot: ProjectSnapshot, projectId?: st
   } catch (error) {
     // eslint-disable-next-line no-console
     console.warn("Не удалось сохранить состояние проекта.", error);
+  }
+};
+
+export const listProjects = async (): Promise<ProjectSummary[]> => {
+  try {
+    const response = await fetch(buildGlobalUrl("/api/projects"));
+    if (!response.ok) return [];
+    const payload = await response.json();
+    return Array.isArray(payload?.items) ? (payload.items as ProjectSummary[]) : [];
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось загрузить список проектов.", error);
+    return [];
+  }
+};
+
+export const setProjectArchived = async (
+  id: string,
+  archived: boolean
+): Promise<ProjectSummary | null> => {
+  try {
+    const url = buildGlobalUrl(`/api/projects/${encodeURIComponent(id)}`);
+    const response = await fetch(url, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ archived }),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    return (payload?.item as ProjectSummary) ?? null;
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось обновить статус проекта.", error);
+    return null;
   }
 };
 

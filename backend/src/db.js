@@ -17,6 +17,14 @@ const resolveProjectId = (projectId) => {
   return normalized || DEFAULT_PROJECT_ID;
 };
 
+const normalizeProjectIdStrict = (projectId) => {
+  const normalized = typeof projectId === "string" ? projectId.trim() : "";
+  if (!normalized) {
+    throw new Error("Project id is required.");
+  }
+  return normalized;
+};
+
 const normalizeDateString = (value) => {
   if (!value) return null;
   if (value instanceof Date) return value.toISOString();
@@ -41,7 +49,9 @@ const initDb = () => {
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
-      start_date TEXT
+      start_date TEXT,
+      archived_at TEXT,
+      updated_at TEXT
     );
 
     CREATE TABLE IF NOT EXISTS groups (
@@ -226,6 +236,17 @@ const initDb = () => {
 
   `);
 
+  // Migrations (SQLite)
+  const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
+  const hasArchivedAt = projectColumns.some((column) => column.name === "archived_at");
+  if (!hasArchivedAt) {
+    db.prepare("ALTER TABLE projects ADD COLUMN archived_at TEXT").run();
+  }
+  const hasUpdatedAt = projectColumns.some((column) => column.name === "updated_at");
+  if (!hasUpdatedAt) {
+    db.prepare("ALTER TABLE projects ADD COLUMN updated_at TEXT").run();
+  }
+
   const resourceColumns = db.prepare("PRAGMA table_info(resources)").all();
   const hasIsActive = resourceColumns.some((column) => column.name === "is_active");
   if (!hasIsActive) {
@@ -284,10 +305,79 @@ const clearProjectData = (projectId) => {
   });
 };
 
+const isProjectArchived = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db
+    .prepare("SELECT archived_at FROM projects WHERE id = ?")
+    .get(resolvedProjectId);
+  return Boolean(row && row.archived_at);
+};
+
+const assertProjectWritable = (projectId) => {
+  if (isProjectArchived(projectId)) {
+    throw new Error("Project is archived.");
+  }
+};
+
+const touchProjectUpdatedAt = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const now = new Date().toISOString();
+  db.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").run(now, resolvedProjectId);
+};
+
+const listProjects = () => {
+  const rows = db
+    .prepare(
+      `
+      SELECT id, name, start_date, archived_at, updated_at
+      FROM projects
+      ORDER BY
+        CASE WHEN archived_at IS NULL THEN 0 ELSE 1 END,
+        COALESCE(updated_at, '') DESC,
+        name ASC
+    `
+    )
+    .all();
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    startDate: row.start_date ?? null,
+    archivedAt: row.archived_at ?? null,
+    updatedAt: row.updated_at ?? null,
+  }));
+};
+
+const setProjectArchived = (projectId, archived) => {
+  const resolvedProjectId = normalizeProjectIdStrict(projectId);
+  const existing = db
+    .prepare("SELECT id FROM projects WHERE id = ?")
+    .get(resolvedProjectId);
+  if (!existing) {
+    throw new Error("Project not found.");
+  }
+  const now = new Date().toISOString();
+  const nextArchivedAt = archived ? now : null;
+  db
+    .prepare("UPDATE projects SET archived_at = ?, updated_at = ? WHERE id = ?")
+    .run(nextArchivedAt, now, resolvedProjectId);
+  const updated = db
+    .prepare("SELECT id, name, start_date, archived_at, updated_at FROM projects WHERE id = ?")
+    .get(resolvedProjectId);
+  return {
+    id: updated.id,
+    name: updated.name,
+    startDate: updated.start_date ?? null,
+    archivedAt: updated.archived_at ?? null,
+    updatedAt: updated.updated_at ?? null,
+  };
+};
+
 const saveProjectState = (state, projectId) => {
   if (!state || typeof state !== "object") {
     throw new Error("Invalid state payload.");
   }
+
+  assertProjectWritable(projectId);
 
   const resolvedProjectId = resolveProjectId(projectId);
   const now = new Date().toISOString();
@@ -310,12 +400,13 @@ const saveProjectState = (state, projectId) => {
 
   const transaction = db.transaction(() => {
     db.prepare(`
-      INSERT INTO projects (id, name, start_date)
-      VALUES (?, ?, ?)
+      INSERT INTO projects (id, name, start_date, updated_at)
+      VALUES (?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
-        start_date = excluded.start_date
-    `).run(resolvedProjectId, projectName, projectStartDate);
+        start_date = excluded.start_date,
+        updated_at = excluded.updated_at
+    `).run(resolvedProjectId, projectName, projectStartDate, now);
 
     clearProjectData(resolvedProjectId);
 
@@ -632,6 +723,7 @@ const applyProjectChanges = (payload, projectId) => {
   if (!payload || typeof payload !== "object") {
     throw new Error("Invalid changes payload.");
   }
+  assertProjectWritable(projectId);
   const { project, changes } = payload;
   if (!project || typeof project !== "object") {
     throw new Error("Missing project payload.");
@@ -641,17 +733,19 @@ const applyProjectChanges = (payload, projectId) => {
   }
 
   const resolvedProjectId = resolveProjectId(projectId);
+  const now = new Date().toISOString();
   const projectName = String(project.name || "Untitled project");
   const projectStartDate = normalizeDateString(project.startDate);
 
   const transaction = db.transaction(() => {
     db.prepare(`
-      INSERT INTO projects (id, name, start_date)
-      VALUES (?, ?, ?)
+      INSERT INTO projects (id, name, start_date, updated_at)
+      VALUES (?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
-        start_date = excluded.start_date
-    `).run(resolvedProjectId, projectName, projectStartDate);
+        start_date = excluded.start_date,
+        updated_at = excluded.updated_at
+    `).run(resolvedProjectId, projectName, projectStartDate, now);
 
     const groupsPatch = changes.groups || {};
     const deleteGroup = db.prepare("DELETE FROM groups WHERE project_id = ? AND id = ?");
@@ -1336,6 +1430,8 @@ const saveNamedState = (name, state, projectId) => {
   if (!name || !state) {
     throw new Error("Missing name or state payload.");
   }
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
   const id = `save-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const createdAt = new Date().toISOString();
   const resolvedProjectId = resolveProjectId(projectId);
@@ -1378,6 +1474,8 @@ const createPlanBaseline = (name, state, projectId) => {
   if (!name || !state) {
     throw new Error("Missing name or state payload.");
   }
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
   const id = `plan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const createdAt = new Date().toISOString();
   const resolvedProjectId = resolveProjectId(projectId);
@@ -1402,6 +1500,8 @@ const loadPlanBaseline = (id, projectId) => {
 
 const deletePlanBaseline = (id, projectId) => {
   if (!id) return false;
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
   const resolvedProjectId = resolveProjectId(projectId);
   const result = db
     .prepare("DELETE FROM plan_baselines WHERE project_id = ? AND id = ?")
@@ -1448,6 +1548,8 @@ const createScenario = (name, lines, startDate, projectId) => {
   if (!name) {
     throw new Error('Missing scenario name.');
   }
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
   const id = `scenario-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const createdAt = new Date().toISOString();
   const resolvedProjectId = resolveProjectId(projectId);
@@ -1475,6 +1577,8 @@ const updateScenario = (id, name, lines, startDate, projectId) => {
   if (!id) {
     throw new Error('Missing scenario id.');
   }
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
   const resolvedProjectId = resolveProjectId(projectId);
   const existing = getScenario(id, projectId);
   if (!existing) {
@@ -1495,6 +1599,8 @@ const updateScenario = (id, name, lines, startDate, projectId) => {
 
 const deleteScenario = (id, projectId) => {
   if (!id) return false;
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
   const resolvedProjectId = resolveProjectId(projectId);
   const result = db
     .prepare('DELETE FROM scenarios WHERE project_id = ? AND id = ?')
@@ -1503,6 +1609,8 @@ const deleteScenario = (id, projectId) => {
 };
 
 const cloneScenario = (id, newName, projectId) => {
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
   const existing = getScenario(id, projectId);
   if (!existing) {
     throw new Error('Scenario not found.');
@@ -1520,6 +1628,9 @@ module.exports = {
   loadProjectState,
   applyProjectChanges,
   saveProjectState,
+  listProjects,
+  setProjectArchived,
+  isProjectArchived,
   listSavedStates,
   saveNamedState,
   loadSavedState,
