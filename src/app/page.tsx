@@ -87,7 +87,7 @@ import type {
 import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
 import taskGroupMap from "@/lib/taskGroupMap.json";
 import { withBasePath } from "@/lib/assetPath";
-import { reconcilePlanVsFact } from "@/lib/reconciliation";
+import { buildPlanFactByPeriods, reconcilePlanVsFact, type PlanFactDimension } from "@/lib/reconciliation";
 import { buildAnalysisPlanDailyMap, comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
@@ -777,8 +777,14 @@ function ProjectApp() {
   const [scenarioNameDraft, setScenarioNameDraft] = useState("");
   const [scenarioLines, setScenarioLines] = useState<ScenarioLine[]>([]);
   const [scenarioStartDateDraft, setScenarioStartDateDraft] = useState<Date>(initialSnapshot.projectStartDate);
-  const [scenarioSectionTab, setScenarioSectionTab] = useState<"lines" | "catalog" | "crew">("lines");
-  const [scenarioDictTab, setScenarioDictTab] = useState<"roles" | "taskTypes" | "norms">("roles");
+  const [scenarioCatalogTab, setScenarioCatalogTab] = useState<
+    "roles" | "team" | "taskTypes" | "norms" | "tasks" | "epicTypes" | "services"
+  >("tasks");
+  const [scenarioTaskTypeRolePopup, setScenarioTaskTypeRolePopup] = useState<{
+    taskTypeId: string;
+    draftRoleIds: string[];
+    search: string;
+  } | null>(null);
   const [scenarioRoles, setScenarioRoles] = useState<Role[]>([]);
   const [scenarioTaskTypes, setScenarioTaskTypes] = useState<TaskType[]>([]);
   const [scenarioWorkNorms, setScenarioWorkNorms] = useState<WorkNorm[]>([]);
@@ -1020,7 +1026,9 @@ function ProjectApp() {
   const [activeTab, setActiveTab] = useState<
     "gantt" | "team" | "services" | "dict" | "budget" | "analytics" | "scenarios"
   >("gantt");
-  const [dictTab, setDictTab] = useState<"roles" | "taskTypes" | "norms" | "epicTypes">("roles");
+  const [dictTab, setDictTab] = useState<
+    "roles" | "team" | "taskTypes" | "norms" | "tasks" | "epicTypes" | "services"
+  >("roles");
   const [epicTemplateToCreateId, setEpicTemplateToCreateId] = useState<string>(
     initialSnapshot.epicTemplates?.[0]?.id ?? ""
   );
@@ -1071,13 +1079,16 @@ function ProjectApp() {
     budgetAssignments: {},
   });
 
+  const [planFactPeriodKind, setPlanFactPeriodKind] = useState<"week" | "cycle" | "quarter" | "year">("cycle");
+  const [planFactDimension, setPlanFactDimension] = useState<PlanFactDimension>("resource");
+  const [planFactMetric, setPlanFactMetric] = useState<"progress" | "load" | "budget">("budget");
+
   const mainTabs = [
-    { id: "gantt", label: "Gantt" },
-    { id: "team", label: "Crew" },
-    { id: "services", label: "Services" },
-    { id: "dict", label: "Catalog" },
-    { id: "budget", label: "Budget" },
-    { id: "analytics", label: "Analytics" },
+    { id: "gantt", label: "Гант" },
+    { id: "dict", label: "Каталог" },
+    { id: "budget", label: "Бюджет" },
+    { id: "analytics", label: "Аналитика" },
+    { id: "scenarios", label: "Сценарии" },
   ] as const;
 
   useEffect(() => {
@@ -2191,8 +2202,7 @@ function ProjectApp() {
     setEditingScenario(null);
     setScenarioNameDraft("Новый сценарий");
     setScenarioStartDateDraft(new Date(projectStartDate));
-    setScenarioSectionTab("lines");
-    setScenarioDictTab("roles");
+    setScenarioCatalogTab("tasks");
     applyScenarioCatalog(buildScenarioCatalogSnapshot());
     const createdAt = Date.now();
     const initialLines: ScenarioLine[] = [
@@ -2221,8 +2231,7 @@ function ProjectApp() {
     setScenarioNameDraft(scenario.name);
     setScenarioStartDateDraft(new Date(scenario.startDate ?? projectStartDate));
     const normalized = normalizeScenarioLines(scenario.lines);
-    setScenarioSectionTab("lines");
-    setScenarioDictTab("roles");
+    setScenarioCatalogTab("tasks");
     const catalog = scenario.catalog ?? buildScenarioCatalogSnapshot();
     applyScenarioCatalog(catalog);
     setScenarioLines(migrateScenarioAssignmentsToLoadHours(normalized, catalog.resources));
@@ -6552,6 +6561,34 @@ function ProjectApp() {
     );
   };
 
+  const openScenarioTaskTypeRolePopup = (taskTypeId: string) => {
+    const taskType = scenarioTaskTypes.find(item => item.id === taskTypeId) || null;
+    setScenarioTaskTypeRolePopup({
+      taskTypeId,
+      draftRoleIds: taskType ? [...taskType.preferredRoleIds] : [],
+      search: "",
+    });
+  };
+
+  const closeScenarioTaskTypeRolePopup = () => setScenarioTaskTypeRolePopup(null);
+
+  const toggleScenarioTaskTypeRoleDraft = (roleId: string) => {
+    setScenarioTaskTypeRolePopup(prev => {
+      if (!prev) return prev;
+      const has = prev.draftRoleIds.includes(roleId);
+      const nextIds = has ? prev.draftRoleIds.filter(id => id !== roleId) : [...prev.draftRoleIds, roleId];
+      return { ...prev, draftRoleIds: nextIds };
+    });
+  };
+
+  const applyScenarioTaskTypeRolePopup = () => {
+    setScenarioTaskTypeRolePopup(prev => {
+      if (!prev) return prev;
+      updateScenarioTaskTypeEntry(prev.taskTypeId, { preferredRoleIds: prev.draftRoleIds.slice().sort() });
+      return null;
+    });
+  };
+
   const upsertScenarioWorkNorm = (taskTypeId: string, updates: Partial<WorkNorm>) => {
     setScenarioWorkNorms(prev => {
       const existing = prev.find(norm => norm.taskTypeId === taskTypeId);
@@ -10161,10 +10198,8 @@ function ProjectApp() {
     [analyticsResourceIds, reportingCyclePeriods, resourceActualEntries, resourcePlannedEntries, lastActualDate]
   );
 
-  const reconciliationData = useMemo(() => {
-    if (!selectedPlanBaseline) return null;
-    if (!analyticsIntervalStart || !analyticsIntervalEnd) return null;
-    const currentSnapshot: ProjectSnapshot = {
+  const currentSnapshotForAnalytics = useMemo<ProjectSnapshot>(() => {
+    return {
       tasksData,
       groups,
       roles,
@@ -10182,19 +10217,10 @@ function ProjectApp() {
       projectStartDate,
       projectName,
     };
-    return reconcilePlanVsFact({
-      baseline: selectedPlanBaseline,
-      current: currentSnapshot,
-      intervalStart: analyticsIntervalStart,
-      intervalEnd: analyticsIntervalEnd,
-    });
   }, [
-    analyticsIntervalEnd,
-    analyticsIntervalStart,
     assignments,
     epicTemplates,
     groups,
-    planBaselines,
     projectName,
     projectStartDate,
     reportingPeriods,
@@ -10204,12 +10230,72 @@ function ProjectApp() {
     resourceRates,
     resources,
     roles,
-    selectedPlanBaseline,
     serviceExpenses,
     taskTypes,
     tasksData,
     workNorms,
   ]);
+
+  const reconciliationData = useMemo(() => {
+    if (!selectedPlanBaseline) return null;
+    if (!analyticsIntervalStart || !analyticsIntervalEnd) return null;
+    return reconcilePlanVsFact({
+      baseline: selectedPlanBaseline,
+      current: currentSnapshotForAnalytics,
+      intervalStart: analyticsIntervalStart,
+      intervalEnd: analyticsIntervalEnd,
+    });
+  }, [
+    analyticsIntervalEnd,
+    analyticsIntervalStart,
+    currentSnapshotForAnalytics,
+    selectedPlanBaseline,
+  ]);
+
+  const planFactPeriodRows = useMemo(() => {
+    if (!selectedPlanBaseline) return [];
+    const periods = (reportingPeriods || [])
+      .filter(p => p.kind === planFactPeriodKind)
+      .slice()
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    return buildPlanFactByPeriods({
+      baseline: selectedPlanBaseline,
+      current: currentSnapshotForAnalytics,
+      periods,
+      dimension: planFactDimension,
+    });
+  }, [currentSnapshotForAnalytics, planFactDimension, planFactPeriodKind, reportingPeriods, selectedPlanBaseline]);
+
+  const planFactServicePeriodRows = useMemo(() => {
+    if (!selectedPlanBaseline) return [];
+    const periods = (reportingPeriods || [])
+      .filter(p => p.kind === planFactPeriodKind)
+      .slice()
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    return periods.map(period => {
+      const start = new Date(period.startDate);
+      const end = new Date(period.endDate);
+      const planned = (selectedPlanBaseline.serviceExpenses || []).reduce((sum, e) => {
+        const d = e?.date ? new Date(e.date) : null;
+        if (!d) return sum;
+        return d.getTime() >= start.getTime() && d.getTime() <= end.getTime() ? sum + (e.amount || 0) : sum;
+      }, 0);
+      const actual = (currentSnapshotForAnalytics.serviceExpenses || [])
+        .filter(e => (e?.kind as any) === "actual")
+        .reduce((sum, e) => {
+          const d = e?.date ? new Date(e.date) : null;
+          if (!d) return sum;
+          return d.getTime() >= start.getTime() && d.getTime() <= end.getTime() ? sum + (e.amount || 0) : sum;
+        }, 0);
+      return {
+        periodId: period.id,
+        periodLabel: period.label,
+        planned,
+        actual,
+        delta: actual - planned,
+      };
+    });
+  }, [currentSnapshotForAnalytics.serviceExpenses, planFactPeriodKind, reportingPeriods, selectedPlanBaseline]);
 
   const pastPeriodReport = useMemo(() => {
     if (!pastPeriodDataset?.analysisMarkdown) {
@@ -14488,19 +14574,34 @@ function ProjectApp() {
         <div className="order-30 flex-1 overflow-auto bg-white">
           <div className="p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-brand-black">Catalog</h3>
+              <h3 className="text-sm font-semibold text-brand-black">Каталог</h3>
             </div>
 
             <div className="flex items-center gap-2 mb-4">
               {[
                 { id: "roles", label: "Роли" },
+                { id: "team", label: "Команда" },
                 { id: "taskTypes", label: "Типы задач" },
                 { id: "norms", label: "Нормативы" },
-                { id: "epicTypes", label: "Типы Эпиков" },
+                { id: "tasks", label: "Задачи" },
+                { id: "epicTypes", label: "Типы эпиков" },
+                { id: "services", label: "Сервисы" },
               ].map(tab => (
                 <button
                   key={tab.id}
-                  onClick={() => setDictTab(tab.id as "roles" | "taskTypes" | "norms" | "epicTypes")}
+                  onClick={() => {
+                    const next = tab.id as "roles" | "team" | "taskTypes" | "norms" | "tasks" | "epicTypes" | "services";
+                    setDictTab(next);
+                    if (next === "team") {
+                      setActiveTab("team");
+                      return;
+                    }
+                    if (next === "services") {
+                      setActiveTab("services");
+                      return;
+                    }
+                    setActiveTab("dict");
+                  }}
                   className={`px-2 py-1 text-xs rounded-md border transition-colors ${
                     dictTab === tab.id
                       ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
@@ -14823,6 +14924,151 @@ function ProjectApp() {
                 )}
               </div>
             )}
+
+            {dictTab === "tasks" && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-xs font-semibold text-brand-black">Задачи</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("gantt")}
+                    className="text-xs text-brand-black hover:text-brand-yellow"
+                    title="Открыть задачи в Ганте"
+                  >
+                    Открыть в Ганте
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto border border-brand-gray rounded-md">
+                  <table className="min-w-[1100px] w-full text-xs">
+                    <thead className="bg-surface-muted">
+                      <tr className="text-[10px] text-brand-black/60">
+                        <th className="px-2 py-1.5 text-left">Задача</th>
+                        <th className="px-2 py-1.5 text-left">Группа</th>
+                        <th className="px-2 py-1.5 text-left">Старт</th>
+                        <th className="px-2 py-1.5 text-right">Дни</th>
+                        <th className="px-2 py-1.5 text-left">Статус</th>
+                        <th className="px-2 py-1.5 text-right">Прогресс, %</th>
+                        <th className="px-2 py-1.5 text-left">Действия</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {tasksData
+                        .slice()
+                        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+                        .map(task => (
+                          <tr key={task.id} className="border-b border-brand-gray/60">
+                            <td className="px-2 py-1.5">
+                              <input
+                                type="text"
+                                value={task.name}
+                                onChange={(e) => updateTaskName(task.id, e.target.value)}
+                                className="w-full text-xs border border-brand-gray rounded px-2 py-1"
+                              />
+                            </td>
+                            <td className="px-2 py-1.5">
+                              <select
+                                value={task.groupId}
+                                onChange={(e) => {
+                                  const nextGroupId = e.target.value;
+                                  setTasksData(prev =>
+                                    prev.map(t => (t.id === task.id ? { ...t, groupId: nextGroupId } : t))
+                                  );
+                                }}
+                                className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                              >
+                                {groups
+                                  .slice()
+                                  .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                                  .map(group => (
+                                    <option key={group.id} value={group.id}>
+                                      {group.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            </td>
+                            <td className="px-2 py-1.5">
+                              <input
+                                type="date"
+                                value={formatDateKey(task.startDate)}
+                                onChange={(e) => {
+                                  if (!e.target.value) return;
+                                  updateTaskTiming(task.id, { startDate: parseDateKey(e.target.value) });
+                                }}
+                                className="text-xs border border-brand-gray rounded px-2 py-1"
+                              />
+                            </td>
+                            <td className="px-2 py-1.5 text-right">
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={task.duration}
+                                onChange={(e) => {
+                                  const parsed = parseFloat(e.target.value);
+                                  updateTaskTiming(task.id, {
+                                    duration: Number.isFinite(parsed) ? Math.max(1, Math.floor(parsed)) : 1,
+                                  });
+                                }}
+                                className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
+                              />
+                            </td>
+                            <td className="px-2 py-1.5">
+                              <select
+                                value={task.status}
+                                onChange={(e) => {
+                                  const nextStatus = e.target.value as Task["status"];
+                                  setTasksData(prev =>
+                                    prev.map(t => (t.id === task.id ? { ...t, status: nextStatus } : t))
+                                  );
+                                }}
+                                className="w-32 text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                              >
+                                <option value="todo">To Do</option>
+                                <option value="in-progress">In Progress</option>
+                                <option value="done">Done</option>
+                              </select>
+                            </td>
+                            <td className="px-2 py-1.5 text-right">
+                              <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="1"
+                                value={task.progress}
+                                onChange={(e) => {
+                                  const parsed = parseFloat(e.target.value);
+                                  const safe = Number.isFinite(parsed) ? Math.max(0, Math.min(100, Math.round(parsed))) : 0;
+                                  setTasksData(prev =>
+                                    prev.map(t => (t.id === task.id ? { ...t, progress: safe } : t))
+                                  );
+                                }}
+                                className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
+                              />
+                            </td>
+                            <td className="px-2 py-1.5">
+                              <button
+                                type="button"
+                                onClick={() => deleteTask(task.id, true)}
+                                className="text-[10px] text-red-500 hover:text-red-600"
+                              >
+                                Удалить
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      {tasksData.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="px-3 py-4 text-center text-brand-black/40">
+                            Нет задач
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -14831,7 +15077,49 @@ function ProjectApp() {
         <div className="order-30 flex-1 overflow-auto bg-white">
           <div className="p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-brand-black">Crew</h3>
+              <h3 className="text-sm font-semibold text-brand-black">Каталог</h3>
+            </div>
+
+            <div className="flex items-center gap-2 mb-6">
+              {[
+                { id: "roles", label: "Роли" },
+                { id: "team", label: "Команда" },
+                { id: "taskTypes", label: "Типы задач" },
+                { id: "norms", label: "Нормативы" },
+                { id: "tasks", label: "Задачи" },
+                { id: "epicTypes", label: "Типы эпиков" },
+                { id: "services", label: "Сервисы" },
+              ].map(tab => (
+                <button
+                  key={`dict-team-${tab.id}`}
+                  type="button"
+                  onClick={() => {
+                    const next =
+                      tab.id as "roles" | "team" | "taskTypes" | "norms" | "tasks" | "epicTypes" | "services";
+                    setDictTab(next);
+                    if (next === "team") {
+                      setActiveTab("team");
+                      return;
+                    }
+                    if (next === "services") {
+                      setActiveTab("services");
+                      return;
+                    }
+                    setActiveTab("dict");
+                  }}
+                  className={`px-2 py-1 text-xs rounded-md border transition-colors ${
+                    dictTab === tab.id
+                      ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
+                      : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-brand-black">Команда</h3>
               <button
                 onClick={addResource}
                 className="text-xs text-brand-black hover:text-brand-yellow"
@@ -15735,7 +16023,49 @@ function ProjectApp() {
         <div className="order-30 flex-1 overflow-auto bg-white">
           <div className="p-6 space-y-6">
             <div className="flex items-center justify-between gap-4">
-              <h3 className="text-sm font-semibold text-brand-black">Services</h3>
+              <h3 className="text-sm font-semibold text-brand-black">Каталог</h3>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {[
+                { id: "roles", label: "Роли" },
+                { id: "team", label: "Команда" },
+                { id: "taskTypes", label: "Типы задач" },
+                { id: "norms", label: "Нормативы" },
+                { id: "tasks", label: "Задачи" },
+                { id: "epicTypes", label: "Типы эпиков" },
+                { id: "services", label: "Сервисы" },
+              ].map(tab => (
+                <button
+                  key={`dict-services-${tab.id}`}
+                  type="button"
+                  onClick={() => {
+                    const next =
+                      tab.id as "roles" | "team" | "taskTypes" | "norms" | "tasks" | "epicTypes" | "services";
+                    setDictTab(next);
+                    if (next === "team") {
+                      setActiveTab("team");
+                      return;
+                    }
+                    if (next === "services") {
+                      setActiveTab("services");
+                      return;
+                    }
+                    setActiveTab("dict");
+                  }}
+                  className={`px-2 py-1 text-xs rounded-md border transition-colors ${
+                    dictTab === tab.id
+                      ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
+                      : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between gap-4">
+              <h3 className="text-sm font-semibold text-brand-black">Сервисы</h3>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -16268,6 +16598,208 @@ function ProjectApp() {
                       </div>
                     </div>
 
+                    <div className="border border-brand-gray rounded-md overflow-hidden">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                        <span>План/факт по периодам</span>
+                        <div className="flex flex-wrap items-center gap-2 text-[10px] font-normal">
+                          <label className="flex items-center gap-1">
+                            <span className="text-brand-black/60">Период</span>
+                            <select
+                              value={planFactPeriodKind}
+                              onChange={(e) => setPlanFactPeriodKind(e.target.value as any)}
+                              className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                            >
+                              <option value="week">Недели</option>
+                              <option value="cycle">Циклы</option>
+                              <option value="quarter">Кварталы</option>
+                              <option value="year">Годы</option>
+                            </select>
+                          </label>
+
+                          <label className="flex items-center gap-1">
+                            <span className="text-brand-black/60">Разрез</span>
+                            <select
+                              value={planFactDimension}
+                              onChange={(e) => setPlanFactDimension(e.target.value as PlanFactDimension)}
+                              className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                            >
+                              <option value="resource">Сотрудники</option>
+                              <option value="group">Группы</option>
+                              <option value="epic">Эпики</option>
+                              <option value="task">Задачи</option>
+                            </select>
+                          </label>
+
+                          <label className="flex items-center gap-1">
+                            <span className="text-brand-black/60">Метрика</span>
+                            <select
+                              value={planFactMetric}
+                              onChange={(e) => setPlanFactMetric(e.target.value as any)}
+                              className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                            >
+                              <option value="progress">Прогресс</option>
+                              <option value="load">Загрузка</option>
+                              <option value="budget">Бюджет</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="p-4 space-y-3">
+                        <div className="overflow-x-auto">
+                          <table className="min-w-[900px] w-full text-xs">
+                            <thead>
+                              <tr className="border-b border-brand-gray/60 bg-white">
+                                <th className="px-3 py-2 text-left">Период</th>
+                                <th className="px-3 py-2 text-left">
+                                  {planFactDimension === "resource"
+                                    ? "Сотрудник"
+                                    : planFactDimension === "group"
+                                    ? "Группа"
+                                    : planFactDimension === "epic"
+                                    ? "Эпик"
+                                    : "Задача"}
+                                </th>
+
+                                {planFactMetric === "load" && (
+                                  <>
+                                    <th className="px-3 py-2 text-right">План, ч</th>
+                                    <th className="px-3 py-2 text-right">Факт, ч</th>
+                                    <th className="px-3 py-2 text-right">Δ, ч</th>
+                                  </>
+                                )}
+
+                                {planFactMetric === "budget" && (
+                                  <>
+                                    <th className="px-3 py-2 text-right">План, $</th>
+                                    <th className="px-3 py-2 text-right">Факт, $</th>
+                                    <th className="px-3 py-2 text-right">Δ, $</th>
+                                  </>
+                                )}
+
+                                {planFactMetric === "progress" && (
+                                  <>
+                                    <th className="px-3 py-2 text-right">План, %</th>
+                                    <th className="px-3 py-2 text-right">Факт, %</th>
+                                    <th className="px-3 py-2 text-right">Δ, %</th>
+                                  </>
+                                )}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {planFactPeriodRows.slice(0, 300).map((row, idx) => (
+                                <tr key={`${row.periodId}::${row.entityId}::${idx}`} className="border-b border-brand-gray/60">
+                                  <td className="px-3 py-2 text-brand-black">{row.periodLabel}</td>
+                                  <td className="px-3 py-2 text-brand-black/80">{row.entityLabel}</td>
+
+                                  {planFactMetric === "load" && (
+                                    <>
+                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                        {formatLoadValue(row.plannedHours)}
+                                      </td>
+                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                        {formatLoadValue(row.actualHours)}
+                                      </td>
+                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                        {formatLoadValue(row.deltaHours)}
+                                      </td>
+                                    </>
+                                  )}
+
+                                  {planFactMetric === "budget" && (
+                                    <>
+                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                        {formatMoney(row.plannedCost)}
+                                      </td>
+                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                        {formatMoney(row.actualCost)}
+                                      </td>
+                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                        {formatMoney(row.deltaCost)}
+                                      </td>
+                                    </>
+                                  )}
+
+                                  {planFactMetric === "progress" && (
+                                    <>
+                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                        {row.plannedProgressPercent === null
+                                          ? "—"
+                                          : `${row.plannedProgressPercent.toFixed(1)}%`}
+                                      </td>
+                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                        {row.actualProgressPercent === null
+                                          ? "—"
+                                          : `${row.actualProgressPercent.toFixed(1)}%`}
+                                      </td>
+                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                        {row.deltaProgressPercent === null
+                                          ? "—"
+                                          : `${row.deltaProgressPercent.toFixed(1)}%`}
+                                      </td>
+                                    </>
+                                  )}
+                                </tr>
+                              ))}
+                              {planFactPeriodRows.length === 0 && (
+                                <tr>
+                                  <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
+                                    Нет данных для выбранного периода/разреза
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        {planFactPeriodRows.length > 300 && (
+                          <div className="text-[10px] text-brand-black/50">
+                            Показаны первые 300 строк (всего: {planFactPeriodRows.length}).
+                          </div>
+                        )}
+
+                        <div className="border border-brand-gray rounded-md overflow-hidden">
+                          <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                            Сервисы по периодам
+                          </div>
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-xs">
+                              <thead>
+                                <tr className="border-b border-brand-gray/60 bg-white">
+                                  <th className="px-3 py-2 text-left">Период</th>
+                                  <th className="px-3 py-2 text-right">План, $</th>
+                                  <th className="px-3 py-2 text-right">Факт, $</th>
+                                  <th className="px-3 py-2 text-right">Δ, $</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {planFactServicePeriodRows.map(row => (
+                                  <tr key={row.periodId} className="border-b border-brand-gray/60">
+                                    <td className="px-3 py-2 text-brand-black">{row.periodLabel}</td>
+                                    <td className="px-3 py-2 text-right text-brand-black/70">{formatMoney(row.planned)}</td>
+                                    <td className="px-3 py-2 text-right text-brand-black/70">{formatMoney(row.actual)}</td>
+                                    <td className="px-3 py-2 text-right text-brand-black/70">{formatMoney(row.delta)}</td>
+                                  </tr>
+                                ))}
+                                {planFactServicePeriodRows.length === 0 && (
+                                  <tr>
+                                    <td colSpan={4} className="px-3 py-4 text-center text-brand-black/40">
+                                      Нет сервисов в выбранном периоде
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+
+                        <div className="text-[10px] text-brand-black/50">
+                          Прогресс по периодам считается через накопленные часы относительно baseline (MS Project style
+                          baseline/variance).
+                        </div>
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="border border-brand-gray rounded-md overflow-hidden">
                         <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
@@ -16500,6 +17032,93 @@ function ProjectApp() {
                         onClick={applyAnalyticsRoleSelection}
                         disabled={analyticsRoleDraftIds.length === 0}
                         className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50"
+                      >
+                        Сохранить
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {scenarioTaskTypeRolePopup && (
+              <div
+                className="fixed inset-0 z-[1500] flex items-center justify-center bg-black/40"
+                onClick={closeScenarioTaskTypeRolePopup}
+              >
+                <div
+                  className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
+                  onClick={(event) => event.stopPropagation()}
+                  onMouseDown={stopMouseDown}
+                >
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="text-sm font-semibold text-brand-black">
+                      Роли для типа:{" "}
+                      <span className="text-brand-black/70">
+                        {scenarioTaskTypes.find(item => item.id === scenarioTaskTypeRolePopup.taskTypeId)?.name ||
+                          "—"}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={closeScenarioTaskTypeRolePopup}
+                      className="text-xs text-brand-black/60 hover:text-brand-black"
+                    >
+                      Закрыть
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={scenarioTaskTypeRolePopup.search}
+                    onChange={(e) =>
+                      setScenarioTaskTypeRolePopup(prev => (prev ? { ...prev, search: e.target.value } : prev))
+                    }
+                    placeholder="Поиск роли…"
+                    className="mb-3 w-full rounded border border-brand-gray px-3 py-2 text-xs"
+                  />
+
+                  <div className="max-h-64 overflow-y-auto rounded border border-brand-gray/60 px-3 py-2">
+                    {scenarioRoles
+                      .slice()
+                      .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                      .filter(role => {
+                        const q = scenarioTaskTypeRolePopup.search.trim().toLowerCase();
+                        if (!q) return true;
+                        return role.name.toLowerCase().includes(q);
+                      })
+                      .map(role => (
+                        <label key={role.id} className="flex items-center gap-2 py-1 text-xs text-brand-black">
+                          <input
+                            type="checkbox"
+                            checked={scenarioTaskTypeRolePopup.draftRoleIds.includes(role.id)}
+                            onChange={() => toggleScenarioTaskTypeRoleDraft(role.id)}
+                            className="h-4 w-4 accent-brand-yellow"
+                          />
+                          <span>{role.name}</span>
+                        </label>
+                      ))}
+                    {scenarioRoles.length === 0 && (
+                      <div className="py-2 text-[10px] text-brand-black/40">Нет ролей для выбора</div>
+                    )}
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between">
+                    <span className="text-[10px] text-brand-black/60">
+                      Выбрано: {scenarioTaskTypeRolePopup.draftRoleIds.length}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={closeScenarioTaskTypeRolePopup}
+                        className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+                      >
+                        Отмена
+                      </button>
+                      <button
+                        type="button"
+                        onClick={applyScenarioTaskTypeRolePopup}
+                        className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold"
                       >
                         Сохранить
                       </button>
@@ -17388,7 +18007,9 @@ function ProjectApp() {
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
-                activeTab === tab.id
+                (tab.id === "dict"
+                  ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
+                  : activeTab === tab.id)
                   ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
                   : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
               }`}
@@ -17598,18 +18219,26 @@ function ProjectApp() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   {[
-                    { id: "lines", label: "Задачи" },
-                    { id: "catalog", label: "Catalog" },
-                    { id: "crew", label: "Crew" },
+                    { id: "roles", label: "Роли" },
+                    { id: "team", label: "Команда" },
+                    { id: "taskTypes", label: "Типы задач" },
+                    { id: "norms", label: "Нормативы" },
+                    { id: "tasks", label: "Задачи" },
+                    { id: "epicTypes", label: "Типы эпиков" },
+                    { id: "services", label: "Сервисы" },
                   ].map(tab => (
                     <button
-                      key={tab.id}
+                      key={`scenario-catalog-${tab.id}`}
                       type="button"
-                      onClick={() => setScenarioSectionTab(tab.id as "lines" | "catalog" | "crew")}
+                      onClick={() =>
+                        setScenarioCatalogTab(
+                          tab.id as "roles" | "team" | "taskTypes" | "norms" | "tasks" | "epicTypes" | "services"
+                        )
+                      }
                       className={`px-2 py-1 text-xs rounded-md border transition-colors ${
-                        scenarioSectionTab === tab.id
+                        scenarioCatalogTab === tab.id
                           ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
                           : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
                       }`}
@@ -17619,46 +18248,43 @@ function ProjectApp() {
                   ))}
                 </div>
 
-                {scenarioSectionTab === "lines" && scenarioTaskTypesView.length === 0 && (
+                {scenarioCatalogTab === "tasks" && scenarioTaskTypesView.length === 0 && (
                   <div className="flex items-start justify-between gap-4 rounded-md border border-brand-gray/70 bg-surface-muted p-3">
                     <div className="text-[11px] text-brand-black/70">
                       <div className="font-medium text-brand-black/80">Нет типов работ для строк сценария.</div>
                       <div className="mt-0.5">
-                        Добавьте типы работ в <span className="font-medium">Catalog</span>, затем вернитесь и создайте сценарий.
+                        Добавьте типы работ в <span className="font-medium">Каталог → Типы задач</span>, затем вернитесь и создайте сценарий.
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        setScenarioSectionTab("catalog");
-                        setScenarioDictTab("taskTypes");
-                      }}
+                      onClick={() => setScenarioCatalogTab("taskTypes")}
                       className="shrink-0 px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
                     >
-                      Перейти в Catalog
+                      Перейти в Каталог
                     </button>
                   </div>
                 )}
 
-                {scenarioSectionTab === "lines" && scenarioResourcesView.length === 0 && (
+                {scenarioCatalogTab === "tasks" && scenarioResourcesView.length === 0 && (
                   <div className="flex items-start justify-between gap-4 rounded-md border border-brand-gray/70 bg-surface-muted p-3">
                     <div className="text-[11px] text-brand-black/70">
                       <div className="font-medium text-brand-black/80">Нет сотрудников для назначения.</div>
                       <div className="mt-0.5">
-                        Добавьте сотрудников в <span className="font-medium">Crew</span>, затем вернитесь к сценарию.
+                        Добавьте сотрудников в <span className="font-medium">Каталог → Команда</span>, затем вернитесь к сценарию.
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setScenarioSectionTab("crew")}
+                      onClick={() => setScenarioCatalogTab("team")}
                       className="shrink-0 px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
                     >
-                      Перейти в Crew
+                      Перейти в Команду
                     </button>
                   </div>
                 )}
 
-                {scenarioSectionTab === "lines" && (
+                {scenarioCatalogTab === "tasks" && (
                   <div className="space-y-2">
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs">
@@ -17701,6 +18327,10 @@ function ProjectApp() {
                           typeof assignment?.loadHours === "number" && Number.isFinite(assignment.loadHours)
                             ? assignment.loadHours
                             : DEFAULT_SCENARIO_LOAD_HOURS;
+                        const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
+                        const effectiveAssigneeLoadHours = explicitAssigneeId
+                          ? explicitAssigneeLoadHours
+                          : DEFAULT_SCENARIO_LOAD_HOURS;
 
                         const dependency = line.dependencies?.[0] ?? null;
                         const predecessorLineId = dependency?.predecessorLineId ?? "";
@@ -17782,17 +18412,17 @@ function ProjectApp() {
                                 type="number"
                                 min="0"
                                 step="1"
-                                value={explicitAssigneeId ? explicitAssigneeLoadHours : ""}
+                                value={effectiveAssigneeId ? effectiveAssigneeLoadHours : ""}
                                 onChange={(e) => {
-                                  if (!explicitAssigneeId) return;
+                                  if (!effectiveAssigneeId) return;
                                   const parsed = parseFloat(e.target.value);
                                   const nextLoad = Number.isFinite(parsed) ? Math.max(0, roundScenarioNumber(parsed)) : DEFAULT_SCENARIO_LOAD_HOURS;
                                   updateScenarioLine(line.id, {
-                                    assignments: [{ resourceId: explicitAssigneeId, loadHours: nextLoad }],
+                                    assignments: [{ resourceId: effectiveAssigneeId, loadHours: nextLoad }],
                                   });
                                 }}
                                 className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
-                                disabled={!explicitAssigneeId}
+                                disabled={!effectiveAssigneeId}
                                 title="Загрузка (ч/нед)"
                               />
                             </td>
@@ -17980,30 +18610,11 @@ function ProjectApp() {
                   </div>
                 )}
 
-                {scenarioSectionTab === "catalog" && (
+                {(scenarioCatalogTab === "roles" ||
+                  scenarioCatalogTab === "taskTypes" ||
+                  scenarioCatalogTab === "norms") && (
                   <div className="space-y-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      {[
-                        { id: "roles", label: "Роли" },
-                        { id: "taskTypes", label: "Типы задач" },
-                        { id: "norms", label: "Нормативы" },
-                      ].map(tab => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setScenarioDictTab(tab.id as "roles" | "taskTypes" | "norms")}
-                          className={`px-2 py-1 text-xs rounded-md border transition-colors ${
-                            scenarioDictTab === tab.id
-                              ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
-                              : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {scenarioDictTab === "roles" && (
+                    {scenarioCatalogTab === "roles" && (
                       <div>
                         <div className="flex items-center justify-between mb-3">
                           <span className="text-xs font-semibold text-brand-black">Роли</span>
@@ -18045,7 +18656,7 @@ function ProjectApp() {
                       </div>
                     )}
 
-                    {scenarioDictTab === "taskTypes" && (
+                    {scenarioCatalogTab === "taskTypes" && (
                       <div>
                         <div className="flex items-center justify-between mb-3">
                           <span className="text-xs font-semibold text-brand-black">Типы задач</span>
@@ -18082,26 +18693,30 @@ function ProjectApp() {
                                 className="text-xs border border-brand-gray rounded px-2 py-1 text-right"
                                 title="Единиц по умолчанию"
                               />
-                              <select
-                                multiple
-                                value={taskType.preferredRoleIds}
-                                onChange={(e) => {
-                                  const selected = Array.from(e.target.selectedOptions).map(option => option.value);
-                                  updateScenarioTaskTypeEntry(taskType.id, { preferredRoleIds: selected });
-                                }}
-                                className="text-[10px] border border-brand-gray rounded px-2 py-1 h-14"
-                                title="Предпочитаемые роли"
-                              >
-                                {scenarioRoles
-                                  .slice()
-                                  .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                                  .map(role => (
-                                    <option key={role.id} value={role.id}>
-                                      {role.name}
-                                    </option>
-                                  ))}
-                              </select>
-                              <span className="text-[10px] text-brand-black/40">Роли</span>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openScenarioTaskTypeRolePopup(taskType.id)}
+                                  className="h-9 px-2 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-surface-muted"
+                                  title="Выбрать роли"
+                                >
+                                  Роли ({taskType.preferredRoleIds.length})
+                                </button>
+                                <div
+                                  className="text-[10px] text-brand-black/50 max-w-[260px] truncate"
+                                  title={taskType.preferredRoleIds
+                                    .map(id => scenarioRoles.find(r => r.id === id)?.name)
+                                    .filter(Boolean)
+                                    .join(", ")}
+                                >
+                                  {taskType.preferredRoleIds.length === 0
+                                    ? "—"
+                                    : taskType.preferredRoleIds
+                                        .map(id => scenarioRoles.find(r => r.id === id)?.name)
+                                        .filter(Boolean)
+                                        .join(", ")}
+                                </div>
+                              </div>
                               <button
                                 type="button"
                                 onClick={() => deleteScenarioTaskType(taskType.id)}
@@ -18114,7 +18729,7 @@ function ProjectApp() {
                       </div>
                     )}
 
-                    {scenarioDictTab === "norms" && (
+                    {scenarioCatalogTab === "norms" && (
                       <div>
                         <div className="flex items-center justify-between mb-3">
                           <span className="text-xs font-semibold text-brand-black">Нормативы</span>
@@ -18180,10 +18795,49 @@ function ProjectApp() {
                   </div>
                 )}
 
-                {scenarioSectionTab === "crew" && (
+                {scenarioCatalogTab === "epicTypes" && (
+                  <div className="rounded-md border border-brand-gray/70 bg-surface-muted p-3 text-[11px] text-brand-black/70">
+                    <div className="font-medium text-brand-black/80">Типы эпиков доступны только в проекте.</div>
+                    <div className="mt-1 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab("dict");
+                          setDictTab("epicTypes");
+                        }}
+                        className="px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                      >
+                        Открыть в проекте
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {scenarioCatalogTab === "services" && (
+                  <div className="rounded-md border border-brand-gray/70 bg-surface-muted p-3 text-[11px] text-brand-black/70">
+                    <div className="font-medium text-brand-black/80">Сервисы сейчас редактируются на уровне проекта.</div>
+                    <div className="mt-0.5">
+                      Откройте <span className="font-medium">Каталог → Сервисы</span>, чтобы увидеть план/факт сервисных расходов.
+                    </div>
+                    <div className="mt-2 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDictTab("services");
+                          setActiveTab("services");
+                        }}
+                        className="px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                      >
+                        Открыть сервисы проекта
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {scenarioCatalogTab === "team" && (
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-brand-black">Crew</span>
+                      <span className="text-xs font-semibold text-brand-black">Команда</span>
                       <button
                         type="button"
                         onClick={addScenarioResource}

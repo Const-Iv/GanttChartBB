@@ -1,4 +1,4 @@
-import type { ProjectSnapshot, ServiceExpenseKind, Task, TaskAssignment } from "@/lib/types";
+import type { ProjectSnapshot, ReportingPeriod, ServiceExpenseKind, Task, TaskAssignment } from "@/lib/types";
 
 const formatDateKey = (date: Date) => {
   const year = date.getFullYear();
@@ -327,5 +327,224 @@ export const reconcilePlanVsFact = (params: {
     taskDeadlineRows,
     taskProgressRows,
   };
+};
+
+// ===================== Plan-vs-Fact by Reporting Periods =====================
+
+export type PlanFactDimension = "resource" | "group" | "epic" | "task";
+
+export type PlanFactPeriodRow = {
+  periodId: string;
+  periodLabel: string;
+  dimension: PlanFactDimension;
+  entityId: string;
+  entityLabel: string;
+  plannedHours: number;
+  actualHours: number;
+  deltaHours: number;
+  plannedCost: number;
+  actualCost: number;
+  deltaCost: number;
+  plannedProgressPercent: number | null;
+  actualProgressPercent: number | null;
+  deltaProgressPercent: number | null;
+};
+
+type DailyValueMap = Map<string, number>; // dateKey -> value
+
+const normalizeDate = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+const isDateInRange = (date: Date, start: Date, end: Date) => {
+  const t = normalizeDate(date).getTime();
+  const a = normalizeDate(start).getTime();
+  const b = normalizeDate(end).getTime();
+  return t >= a && t <= b;
+};
+
+const addToDailyMap = (map: DailyValueMap, dateKey: string, value: number) => {
+  map.set(dateKey, (map.get(dateKey) || 0) + value);
+};
+
+const getEpicIdForTask = (taskId: string, taskById: Map<string, Task>) => {
+  let cursor = taskById.get(taskId) || null;
+  let safety = 0;
+  while (cursor?.parentId && safety < 1000) {
+    const parent = taskById.get(cursor.parentId) || null;
+    if (!parent) break;
+    cursor = parent;
+    safety += 1;
+  }
+  return cursor?.id || taskId;
+};
+
+const buildDimensionDailyMaps = (snapshot: ProjectSnapshot, dimension: PlanFactDimension) => {
+  const taskById = new Map(snapshot.tasksData.map(task => [task.id, task]));
+  const hoursByEntity = new Map<string, DailyValueMap>();
+  const costByEntity = new Map<string, DailyValueMap>();
+  const totalPlannedHoursByEntity = new Map<string, number>();
+
+  snapshot.assignments.forEach(assignment => {
+    const dailyHours = buildDailyHoursForAssignment(assignment, taskById);
+    if (dailyHours.size === 0) return;
+    const task = taskById.get(assignment.taskId);
+    if (!task) return;
+
+    let entityId = "";
+    if (dimension === "resource") {
+      entityId = assignment.resourceId;
+    } else if (dimension === "task") {
+      entityId = assignment.taskId;
+    } else if (dimension === "group") {
+      entityId = task.groupId || "—";
+    } else if (dimension === "epic") {
+      entityId = getEpicIdForTask(assignment.taskId, taskById);
+    }
+    if (!entityId) return;
+
+    const hoursMap = hoursByEntity.get(entityId) || new Map<string, number>();
+    const costMap = costByEntity.get(entityId) || new Map<string, number>();
+
+    dailyHours.forEach((hours, dateKey) => {
+      if (hours <= 0) return;
+      addToDailyMap(hoursMap, dateKey, hours);
+      totalPlannedHoursByEntity.set(entityId, (totalPlannedHoursByEntity.get(entityId) || 0) + hours);
+
+      const date = parseDateKey(dateKey);
+      const cost = hours * getHourlyRateForDate(snapshot, assignment.resourceId, date);
+      addToDailyMap(costMap, dateKey, cost);
+    });
+
+    hoursByEntity.set(entityId, hoursMap);
+    costByEntity.set(entityId, costMap);
+  });
+
+  return { taskById, hoursByEntity, costByEntity, totalPlannedHoursByEntity };
+};
+
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+export const buildPlanFactByPeriods = (params: {
+  baseline: ProjectSnapshot;
+  current: ProjectSnapshot;
+  periods: ReportingPeriod[];
+  dimension: PlanFactDimension;
+}): PlanFactPeriodRow[] => {
+  const baselineMaps = buildDimensionDailyMaps(params.baseline, params.dimension);
+  const currentMaps = buildDimensionDailyMaps(params.current, params.dimension);
+
+  const entityIdSet = new Set<string>([
+    ...Array.from(baselineMaps.hoursByEntity.keys()),
+    ...Array.from(currentMaps.hoursByEntity.keys()),
+  ]);
+
+  const labelByEntityId = new Map<string, string>();
+  if (params.dimension === "resource") {
+    params.current.resources.forEach(r => labelByEntityId.set(r.id, getResourceDisplayNameFallback(r)));
+    params.baseline.resources.forEach(r => {
+      if (!labelByEntityId.has(r.id)) labelByEntityId.set(r.id, getResourceDisplayNameFallback(r));
+    });
+  }
+  if (params.dimension === "group") {
+    params.current.groups.forEach(g => labelByEntityId.set(g.id, g.name));
+    params.baseline.groups.forEach(g => {
+      if (!labelByEntityId.has(g.id)) labelByEntityId.set(g.id, g.name);
+    });
+  }
+  if (params.dimension === "task" || params.dimension === "epic") {
+    params.current.tasksData.forEach(t => labelByEntityId.set(t.id, t.name));
+    params.baseline.tasksData.forEach(t => {
+      if (!labelByEntityId.has(t.id)) labelByEntityId.set(t.id, t.name);
+    });
+  }
+
+  const rows: PlanFactPeriodRow[] = [];
+  params.periods.forEach(period => {
+    const start = new Date(period.startDate);
+    const end = new Date(period.endDate);
+
+    entityIdSet.forEach(entityId => {
+      const plannedHoursMap = baselineMaps.hoursByEntity.get(entityId);
+      const actualHoursMap = currentMaps.hoursByEntity.get(entityId);
+      const plannedCostMap = baselineMaps.costByEntity.get(entityId);
+      const actualCostMap = currentMaps.costByEntity.get(entityId);
+
+      let plannedHours = 0;
+      let actualHours = 0;
+      let plannedCost = 0;
+      let actualCost = 0;
+
+      plannedHoursMap?.forEach((h, dateKey) => {
+        if (h <= 0) return;
+        const d = parseDateKey(dateKey);
+        if (!isDateInRange(d, start, end)) return;
+        plannedHours += h;
+      });
+      actualHoursMap?.forEach((h, dateKey) => {
+        if (h <= 0) return;
+        const d = parseDateKey(dateKey);
+        if (!isDateInRange(d, start, end)) return;
+        actualHours += h;
+      });
+      plannedCostMap?.forEach((c, dateKey) => {
+        if (c <= 0) return;
+        const d = parseDateKey(dateKey);
+        if (!isDateInRange(d, start, end)) return;
+        plannedCost += c;
+      });
+      actualCostMap?.forEach((c, dateKey) => {
+        if (c <= 0) return;
+        const d = parseDateKey(dateKey);
+        if (!isDateInRange(d, start, end)) return;
+        actualCost += c;
+      });
+
+      const baselineTotal = baselineMaps.totalPlannedHoursByEntity.get(entityId) || 0;
+      let plannedToEnd = 0;
+      let actualToEnd = 0;
+      baselineMaps.hoursByEntity.get(entityId)?.forEach((h, dateKey) => {
+        if (h <= 0) return;
+        const d = parseDateKey(dateKey);
+        if (normalizeDate(d).getTime() <= normalizeDate(end).getTime()) plannedToEnd += h;
+      });
+      currentMaps.hoursByEntity.get(entityId)?.forEach((h, dateKey) => {
+        if (h <= 0) return;
+        const d = parseDateKey(dateKey);
+        if (normalizeDate(d).getTime() <= normalizeDate(end).getTime()) actualToEnd += h;
+      });
+
+      const plannedProgressPercent =
+        baselineTotal > 0 ? Math.max(0, Math.min(100, (plannedToEnd / baselineTotal) * 100)) : null;
+      const actualProgressPercent =
+        baselineTotal > 0 ? Math.max(0, Math.min(100, (actualToEnd / baselineTotal) * 100)) : null;
+      const deltaProgressPercent =
+        plannedProgressPercent !== null && actualProgressPercent !== null ? actualProgressPercent - plannedProgressPercent : null;
+
+      if (plannedHours === 0 && actualHours === 0 && plannedCost === 0 && actualCost === 0) return;
+
+      rows.push({
+        periodId: period.id,
+        periodLabel: period.label,
+        dimension: params.dimension,
+        entityId,
+        entityLabel: labelByEntityId.get(entityId) || "—",
+        plannedHours: round2(plannedHours),
+        actualHours: round2(actualHours),
+        deltaHours: round2(actualHours - plannedHours),
+        plannedCost: round2(plannedCost),
+        actualCost: round2(actualCost),
+        deltaCost: round2(actualCost - plannedCost),
+        plannedProgressPercent: plannedProgressPercent !== null ? round2(plannedProgressPercent) : null,
+        actualProgressPercent: actualProgressPercent !== null ? round2(actualProgressPercent) : null,
+        deltaProgressPercent: deltaProgressPercent !== null ? round2(deltaProgressPercent) : null,
+      });
+    });
+  });
+
+  rows.sort((a, b) => {
+    const p = a.periodLabel.localeCompare(b.periodLabel, "ru");
+    if (p) return p;
+    return a.entityLabel.localeCompare(b.entityLabel, "ru");
+  });
+  return rows;
 };
 
