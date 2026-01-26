@@ -42,6 +42,7 @@ import type {
   TaskViolation,
   WorkNorm,
   Scenario,
+  ScenarioDependency,
   ScenarioLine,
 } from "@/lib/types";
 import {
@@ -83,7 +84,27 @@ import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } fr
 import taskGroupMap from "@/lib/taskGroupMap.json";
 import { withBasePath } from "@/lib/assetPath";
 import { reconcilePlanVsFact } from "@/lib/reconciliation";
-import { comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
+import { buildAnalysisPlanDailyMap, comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
+import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
+import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
+import {
+  addCalendarDays,
+  alignToTaskWorkingDayBackward,
+  alignToTaskWorkingDayForward,
+  alignToWorkingDayBackward,
+  alignToWorkingDayForward,
+  countTaskWorkingDaysBetween,
+  formatDateKey,
+  getTaskBreakDateSet,
+  getTaskFinishDateByDuration,
+  getTaskManualWorkingDateSet,
+  getTaskWorkingDates,
+  isTaskWorkingDate,
+  isWorkingDay,
+  parseDateKey,
+  shiftTaskWorkingDaysWithBreaks,
+  shiftWorkingDays,
+} from "@/lib/schedule/dates";
 
 type TimeDoctorImportItem = {
   key: string;
@@ -304,16 +325,7 @@ const normalizeSingleAssignments = (nextAssignments: TaskAssignment[]) => {
     (assignment, index) => lastIndexByTask.get(assignment.taskId) === index
   );
 };
-const formatDateKey = (date: Date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-const parseDateKey = (value: string) => {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, (month || 1) - 1, day || 1);
-};
+// formatDateKey / parseDateKey are imported from "@/lib/schedule/dates"
 const normalizeTextValue = (value: string) => value.trim().replace(/\s+/g, " ");
 const normalizeLookupKey = (value: string) => normalizeTextValue(value).toLowerCase();
 const TASK_GROUP_MAP_SOURCE = taskGroupMap as Record<string, string>;
@@ -513,533 +525,7 @@ const isBudgetCsv = (rows: string[][]) => {
   const score = markers.filter(marker => header.some(cell => cell.includes(marker))).length;
   return score >= 3;
 };
-const isWorkingDay = (date: Date) => ![0, 6].includes(date.getDay());
-const alignToWorkingDayForward = (date: Date) => {
-  const result = new Date(date);
-  while (!isWorkingDay(result)) {
-    result.setDate(result.getDate() + 1);
-  }
-  return result;
-};
-const alignToWorkingDayBackward = (date: Date) => {
-  const result = new Date(date);
-  while (!isWorkingDay(result)) {
-    result.setDate(result.getDate() - 1);
-  }
-  return result;
-};
-const addCalendarDays = (date: Date, days: number) => {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
-};
-const shiftWorkingDays = (date: Date, days: number) => {
-  const result = new Date(date);
-  if (days === 0) return result;
-  const step = days > 0 ? 1 : -1;
-  let remaining = Math.abs(days);
-  while (remaining > 0) {
-    result.setDate(result.getDate() + step);
-    if (isWorkingDay(result)) {
-      remaining -= 1;
-    }
-  }
-  return result;
-};
-const getTaskBreakDateSet = (task: Task) => new Set(task.breakDates || []);
-const getTaskManualWorkingDateSet = (task: Task) => new Set(task.manualWorkingDates || []);
-
-const isTaskWorkingDate = (date: Date, breakSet: Set<string>, manualSet: Set<string>) => {
-  const key = formatDateKey(date);
-  if (breakSet.has(key)) return false;
-  return isWorkingDay(date) || manualSet.has(key);
-};
-
-const alignToTaskWorkingDayForward = (
-  date: Date,
-  breakSet: Set<string>,
-  manualSet: Set<string>
-) => {
-  const result = new Date(date);
-  let safety = 0;
-  while (!isTaskWorkingDate(result, breakSet, manualSet) && safety < 10000) {
-    result.setDate(result.getDate() + 1);
-    safety += 1;
-  }
-  return result;
-};
-
-const alignToTaskWorkingDayBackward = (
-  date: Date,
-  breakSet: Set<string>,
-  manualSet: Set<string>
-) => {
-  const result = new Date(date);
-  let safety = 0;
-  while (!isTaskWorkingDate(result, breakSet, manualSet) && safety < 10000) {
-    result.setDate(result.getDate() - 1);
-    safety += 1;
-  }
-  return result;
-};
-
-const shiftTaskWorkingDaysWithBreaks = (
-  date: Date,
-  days: number,
-  breakSet: Set<string>,
-  manualSet: Set<string>
-) => {
-  const result = new Date(date);
-  if (days === 0) return result;
-  const step = days > 0 ? 1 : -1;
-  let remaining = Math.abs(days);
-  let safety = 0;
-  while (remaining > 0 && safety < 10000) {
-    safety += 1;
-    result.setDate(result.getDate() + step);
-    if (!isTaskWorkingDate(result, breakSet, manualSet)) continue;
-    remaining -= 1;
-  }
-  return result;
-};
-
-const countTaskWorkingDaysBetween = (
-  start: Date,
-  end: Date,
-  breakSet: Set<string>,
-  manualSet: Set<string>
-) => {
-  const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-  const endDate = new Date(end.getFullYear(), end.getMonth(), end.getDate());
-  let count = 0;
-  let safety = 0;
-  while (cursor < endDate && safety < 10000) {
-    safety += 1;
-    if (isTaskWorkingDate(cursor, breakSet, manualSet)) {
-      count += 1;
-    }
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  return count;
-};
-
-const getTaskWorkingDates = (task: Task): Date[] => {
-  const dates: Date[] = [];
-  if (!task.startDate || isNaN(task.startDate.getTime()) || task.duration <= 0) return dates;
-  const breakSet = getTaskBreakDateSet(task);
-  const manualSet = getTaskManualWorkingDateSet(task);
-  const startDate = alignToTaskWorkingDayForward(task.startDate, breakSet, manualSet);
-  let cursor = new Date(startDate);
-  while (dates.length < task.duration) {
-    if (isTaskWorkingDate(cursor, breakSet, manualSet)) {
-      dates.push(new Date(cursor));
-    }
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  return dates;
-};
-
-const getTaskFinishDateByDuration = (task: Task) => {
-  const breakSet = getTaskBreakDateSet(task);
-  const manualSet = getTaskManualWorkingDateSet(task);
-  return shiftTaskWorkingDaysWithBreaks(task.startDate, task.duration, breakSet, manualSet);
-};
-
-// Функция расчета расписания на основе CPM (Critical Path Method) из research/
-// Implements Forward Pass + Backward Pass + Critical Path Detection
-// Поддерживает все типы зависимостей: FS, SS, FF, SF с Lag/Lead
-// Поддерживает ограничения дат: ASAP, ALAP, SNET, SNLT, FNET, FNLT, MSO, MFO
-function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
-  const taskMap = new Map<string, Task>();
-  const calculated = new Map<string, Task>();
-  const projectStart = alignToWorkingDayForward(projectStartDate);
-  
-  // Создаем копии задач и сбрасываем расчетные поля CPM
-  tasks.forEach(task => {
-    taskMap.set(task.id, {
-      ...task,
-      earlyStart: undefined,
-      earlyFinish: undefined,
-      lateStart: undefined,
-      lateFinish: undefined,
-      float: undefined,
-      isCritical: false,
-    });
-  });
-  
-  // === FORWARD PASS: Вычисление Early Start (ES) и Early Finish (EF) ===
-  function calculateTaskDate(taskId: string): Task {
-    if (calculated.has(taskId)) {
-      return calculated.get(taskId)!;
-    }
-    
-    const task = taskMap.get(taskId);
-    if (!task) throw new Error(`Task ${taskId} not found`);
-    const breakSet = getTaskBreakDateSet(task);
-    const manualSet = getTaskManualWorkingDateSet(task);
-    
-    // Начинаем от начала проекта (ASAP - As Soon As Possible по умолчанию)
-    let earliestStartDate = new Date(projectStart);
-    
-    // Если есть зависимости - вычисляем с учетом типа и Lag
-    if (task.dependencies && task.dependencies.length > 0) {
-      for (const dep of task.dependencies) {
-        const depTask = calculateTaskDate(dep.predecessorId);
-        const depES = new Date(depTask.earlyStart!);
-        const depEF = new Date(depTask.earlyFinish!);
-        const lagDays = dep.lag || 0;
-        
-        // Вычисляем ограничение в зависимости от типа связи (рабочие дни)
-        let constraintStartDate: Date;
-        
-        switch (dep.type) {
-          case 'FS': // Finish-to-Start: ES_succ >= EF_pred + Lag
-            constraintStartDate = shiftWorkingDays(depEF, lagDays);
-            break;
-          case 'SS': // Start-to-Start: ES_succ >= ES_pred + Lag
-            constraintStartDate = shiftWorkingDays(depES, lagDays);
-            break;
-          case 'FF': // Finish-to-Finish: EF_succ >= EF_pred + Lag
-            {
-              const finishConstraint = shiftWorkingDays(depEF, lagDays);
-              constraintStartDate = shiftTaskWorkingDaysWithBreaks(
-                finishConstraint,
-                -task.duration,
-                breakSet,
-                manualSet
-              );
-            }
-            break;
-          case 'SF': // Start-to-Finish: EF_succ >= ES_pred + Lag
-            {
-              const finishConstraint = shiftWorkingDays(depES, lagDays);
-              constraintStartDate = shiftTaskWorkingDaysWithBreaks(
-                finishConstraint,
-                -task.duration,
-                breakSet,
-                manualSet
-              );
-            }
-            break;
-          default:
-            constraintStartDate = shiftWorkingDays(depEF, lagDays);
-        }
-        
-        // Берем максимальный Start среди всех зависимостей
-        if (constraintStartDate.getTime() > earliestStartDate.getTime()) {
-          earliestStartDate = constraintStartDate;
-        }
-      }
-    }
-    
-    // === Применение ограничений дат (Date Constraints) ===
-    const constraintType = task.constraintType || 'ASAP';
-    const constraintDate = task.constraintDate ? new Date(task.constraintDate) : null;
-    
-    switch (constraintType) {
-      case 'ASAP':
-        // По умолчанию - как можно раньше (уже вычислено)
-        break;
-        
-      case 'SNET': // Start No Earlier Than
-        if (constraintDate) {
-          const limit = constraintDate.getTime();
-          if (limit > earliestStartDate.getTime()) {
-            earliestStartDate = constraintDate;
-          }
-        }
-        break;
-        
-      case 'MSO': // Must Start On - жёсткое ограничение
-        if (constraintDate) {
-          earliestStartDate = constraintDate;
-        }
-        break;
-        
-      case 'FNET': // Finish No Earlier Than
-        if (constraintDate) {
-          // Finish >= constraintDate => Start >= constraintDate - duration
-          const minStart = shiftTaskWorkingDaysWithBreaks(
-            constraintDate,
-            -task.duration,
-            breakSet,
-            manualSet
-          );
-          if (minStart.getTime() > earliestStartDate.getTime()) {
-            earliestStartDate = minStart;
-          }
-        }
-        break;
-        
-      case 'MFO': // Must Finish On - жёсткое ограничение
-        if (constraintDate) {
-          // Finish = constraintDate => Start = constraintDate - duration
-          earliestStartDate = shiftTaskWorkingDaysWithBreaks(
-            constraintDate,
-            -task.duration,
-            breakSet,
-            manualSet
-          );
-        }
-        break;
-        
-      // SNLT, FNLT, ALAP будут обработаны в Backward Pass
-      case 'SNLT':
-      case 'FNLT':
-      case 'ALAP':
-        // Forward pass: как можно раньше, ограничения применятся позже
-        break;
-    }
-    
-    // ES не может быть раньше начала проекта
-    if (projectStart.getTime() > earliestStartDate.getTime()) {
-      earliestStartDate = new Date(projectStart);
-    }
-
-    const originalStart = task.startDate ? new Date(task.startDate) : null;
-    if (originalStart && originalStart.getTime() > earliestStartDate.getTime()) {
-      earliestStartDate = new Date(originalStart);
-    }
-
-    earliestStartDate = alignToTaskWorkingDayForward(earliestStartDate, breakSet, manualSet);
-    
-    task.startDate = new Date(earliestStartDate);
-    task.earlyStart = new Date(earliestStartDate);
-    task.earlyFinish = shiftTaskWorkingDaysWithBreaks(
-      task.earlyStart,
-      task.duration,
-      breakSet,
-      manualSet
-    );
-    calculated.set(taskId, task);
-    return task;
-  }
-  
-  // Вычисляем ES/EF для всех задач
-  const result: Task[] = [];
-  tasks.forEach(task => {
-    result.push(calculateTaskDate(task.id));
-  });
-  
-  // === BACKWARD PASS: Вычисление Late Start (LS) и Late Finish (LF) ===
-  
-  // Находим максимальную EF (конец проекта)
-  const projectEndTime = Math.max(
-    ...result.map(t => t.earlyFinish!.getTime())
-  );
-  
-  // Строим граф зависимостей (обратный) с сохранением типа и Lag
-  const successors = new Map<string, { succId: string; type: DependencyType; lag: number }[]>();
-  result.forEach(task => {
-    if (!successors.has(task.id)) {
-      successors.set(task.id, []);
-    }
-    
-    task.dependencies.forEach(dep => {
-      if (!successors.has(dep.predecessorId)) {
-        successors.set(dep.predecessorId, []);
-      }
-      successors.get(dep.predecessorId)!.push({ 
-        succId: task.id, 
-        type: dep.type, 
-        lag: dep.lag || 0 
-      });
-    });
-  });
-  
-  const lateCalculated = new Map<string, boolean>();
-  
-  // Рекурсивная функция для вычисления Late Start (LS) и Late Finish (LF)
-  function calculateLateDates(taskId: string) {
-    if (lateCalculated.has(taskId)) {
-      return;
-    }
-    
-    const task = taskMap.get(taskId);
-    if (!task) return;
-    const breakSet = getTaskBreakDateSet(task);
-    const manualSet = getTaskManualWorkingDateSet(task);
-    
-    const taskSuccessors = successors.get(taskId) || [];
-    
-    // Если нет последователей - это конечная задача (LF = ProjectEnd)
-    let latestFinish = new Date(projectEndTime);
-    
-    if (taskSuccessors.length > 0) {
-      // Если есть последователи - вычисляем с учетом типа связи
-      let minFinish: Date | null = null;
-      
-      for (const succ of taskSuccessors) {
-        calculateLateDates(succ.succId);
-        const succTask = taskMap.get(succ.succId);
-        if (!succTask || !succTask.lateStart || !succTask.lateFinish) continue;
-        
-        const succLS = new Date(succTask.lateStart);
-        const succLF = new Date(succTask.lateFinish);
-        const lagDays = succ.lag || 0;
-        
-        let constraintLF: Date;
-        
-        switch (succ.type) {
-          case 'FS': // Finish-to-Start: LF_pred <= LS_succ - Lag
-            constraintLF = shiftWorkingDays(succLS, -lagDays);
-            break;
-          case 'SS': // Start-to-Start: LS_pred <= LS_succ - Lag
-            // LS_pred <= succLS - Lag, так что LF_pred = LS_pred + duration
-            constraintLF = shiftTaskWorkingDaysWithBreaks(
-              shiftWorkingDays(succLS, -lagDays),
-              task.duration,
-              breakSet,
-              manualSet
-            );
-            break;
-          case 'FF': // Finish-to-Finish: LF_pred <= LF_succ - Lag
-            constraintLF = shiftWorkingDays(succLF, -lagDays);
-            break;
-          case 'SF': // Start-to-Finish: LS_pred <= LF_succ - Lag
-            constraintLF = shiftTaskWorkingDaysWithBreaks(
-              shiftWorkingDays(succLF, -lagDays),
-              task.duration,
-              breakSet,
-              manualSet
-            );
-            break;
-          default:
-            constraintLF = shiftWorkingDays(succLS, -lagDays);
-        }
-        
-        if (!minFinish || constraintLF.getTime() < minFinish.getTime()) {
-          minFinish = constraintLF;
-        }
-      }
-
-      if (minFinish) {
-        latestFinish = minFinish;
-      }
-    }
-    
-    // === Применение ограничений дат в Backward Pass ===
-    const constraintType = task.constraintType || 'ASAP';
-    const constraintDate = task.constraintDate ? new Date(task.constraintDate) : null;
-    
-    switch (constraintType) {
-      case 'SNLT': // Start No Later Than
-        if (constraintDate) {
-          // LS <= constraintDate => LF <= constraintDate + duration
-          const maxLF = shiftTaskWorkingDaysWithBreaks(
-            constraintDate,
-            task.duration,
-            breakSet,
-            manualSet
-          );
-          if (maxLF.getTime() < latestFinish.getTime()) {
-            latestFinish = maxLF;
-          }
-        }
-        break;
-        
-      case 'FNLT': // Finish No Later Than
-        if (constraintDate) {
-          if (constraintDate.getTime() < latestFinish.getTime()) {
-            latestFinish = constraintDate;
-          }
-        }
-        break;
-        
-      case 'ALAP': // As Late As Possible
-        // LS = LF - duration (уже вычислено, максимально поздно)
-        // Для ALAP задач: startDate = lateStart (двигаем к концу)
-        break;
-        
-      case 'MSO': // Must Start On - жёсткое ограничение
-        if (constraintDate) {
-          latestFinish = shiftTaskWorkingDaysWithBreaks(
-            constraintDate,
-            task.duration,
-            breakSet,
-            manualSet
-          );
-        }
-        break;
-        
-      case 'MFO': // Must Finish On - жёсткое ограничение
-        if (constraintDate) {
-          latestFinish = constraintDate;
-        }
-        break;
-    }
-    
-    task.lateFinish = new Date(latestFinish);
-    task.lateStart = shiftTaskWorkingDaysWithBreaks(
-      task.lateFinish,
-      -task.duration,
-      breakSet,
-      manualSet
-    );
-    
-    // Для ALAP задач: используем Late Start как фактический старт
-    if (constraintType === 'ALAP') {
-      task.earlyStart = new Date(task.lateStart);
-      task.earlyFinish = new Date(task.lateFinish);
-    }
-    
-    lateCalculated.set(taskId, true);
-  }
-  
-  // Вычисляем LS/LF для всех задач
-  result.forEach(task => {
-    calculateLateDates(task.id);
-  });
-  
-  // === CRITICAL PATH: Вычисление Float и определение критических задач ===
-  result.forEach(task => {
-    if (task.earlyStart && task.lateStart) {
-      const breakSet = getTaskBreakDateSet(task);
-      const manualSet = getTaskManualWorkingDateSet(task);
-      // Float = LS - ES (в рабочих днях)
-      const floatDays = countTaskWorkingDaysBetween(
-        task.earlyStart,
-        task.lateStart,
-        breakSet,
-        manualSet
-      );
-      task.float = floatDays;
-      
-      // Критическая задача = Float = 0
-      task.isCritical = task.float === 0;
-    }
-  });
-
-  // === PARENT TASKS: Автоматический расчет длительности родительских задач ===
-  result.forEach(task => {
-    if (task.isParent) {
-      const children = result.filter(t => t.parentId === task.id);
-      if (children.length > 0) {
-        // Находим самую раннюю ES и самую позднюю EF среди детей
-        const minStart = Math.min(...children.map(c => c.startDate.getTime()));
-        const maxEnd = Math.max(...children.map(c => getTaskFinishDateByDuration(c).getTime()));
-        const minEarlyStart = Math.min(...children.map(c => c.earlyStart!.getTime()));
-        const maxEarlyEnd = Math.max(...children.map(c => c.earlyFinish!.getTime()));
-
-        task.startDate = new Date(minStart);
-        task.earlyStart = new Date(minEarlyStart);
-        task.earlyFinish = new Date(maxEarlyEnd);
-        
-        const breakSet = getTaskBreakDateSet(task);
-        const manualSet = getTaskManualWorkingDateSet(task);
-        const durationWorkingDays = Math.max(
-          1,
-          countTaskWorkingDaysBetween(new Date(minStart), new Date(maxEnd), breakSet, manualSet)
-        );
-        const durationCalendarDays = Math.ceil((maxEnd - minStart) / (24 * 60 * 60 * 1000));
-        task.duration = durationWorkingDays;
-
-      }
-    }
-  });
-  
-  return result;
-}
+// Scheduling helpers + calculateSchedule moved to "@/lib/schedule/*"
 
 function HomeClient() {
   const initialSnapshotRef = useRef<ProjectSnapshot | null>(null);
@@ -1164,7 +650,24 @@ function HomeClient() {
   const [scenarioLines, setScenarioLines] = useState<ScenarioLine[]>([]);
   const [selectedScenarioIds, setSelectedScenarioIds] = useState<string[]>([]);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
-  const [comparisonData, setComparisonData] = useState<Array<{ scenario: Scenario; metrics: ReturnType<typeof calculateScenarioMetrics> }>>([]);
+  const [scenarioDraftMetrics, setScenarioDraftMetrics] = useState<ScenarioMetrics>(() => ({
+    totalHours: 0,
+    totalCost: 0,
+    hoursByRole: {},
+    costByRole: {},
+    forecastStart: new Date(initialSnapshot.projectStartDate),
+    forecastFinish: new Date(initialSnapshot.projectStartDate),
+    forecastDurationDays: 1,
+  }));
+  const [scenarioMetricsLoading, setScenarioMetricsLoading] = useState(false);
+  const [comparisonLoading, setComparisonLoading] = useState(false);
+  const [comparisonData, setComparisonData] = useState<Array<{ scenario: Scenario; metrics: ScenarioMetrics }>>([]);
+  const scenarioMetricsWorkerRef = useRef<Worker | null>(null);
+  const scenarioMetricsResolversRef = useRef(
+    new Map<string, (results: Record<string, ScenarioMetrics>) => void>()
+  );
+  const scenarioMetricsLatestDraftRequestRef = useRef<string | null>(null);
+  const scenarioMetricsCacheRef = useRef(new Map<string, { hash: string; metrics: ScenarioMetrics }>());
 
 
   const [loadFileError, setLoadFileError] = useState<string | null>(null);
@@ -1386,7 +889,6 @@ function HomeClient() {
     { id: "dict", label: "Catalog" },
     { id: "budget", label: "Budget" },
     { id: "analytics", label: "Analytics" },
-    { id: "scenarios", label: "Scenarios" },
   ] as const;
 
   useEffect(() => {
@@ -2323,18 +1825,35 @@ function HomeClient() {
     refreshScenarios();
   }, [activeTab, refreshScenarios]);
 
+  const normalizeScenarioLines = useCallback((lines: ScenarioLine[]) => {
+    return lines.map((line, index) => {
+      const prev = index > 0 ? lines[index - 1] : null;
+      const dependencies: ScenarioDependency[] = Array.isArray(line.dependencies)
+        ? (line.dependencies as ScenarioDependency[])
+        : prev
+        ? [{ predecessorLineId: prev.id, type: "FS", lag: 0 }]
+        : [];
+      return {
+        ...line,
+        dependencies,
+      };
+    });
+  }, []);
+
   const handleCreateNewScenario = () => {
     setEditingScenario(null);
     setScenarioNameDraft("Новый сценарий");
     // Initialize with all task types (even without norms — user can use overrides)
-    const initialLines: ScenarioLine[] = taskTypes
-      .map((tt, index) => ({
-        id: `line-${Date.now()}-${index}`,
-        taskTypeId: tt.id,
-        units: 0,
-        hoursOverride: undefined,
-        rateOverride: undefined,
-      }));
+    const createdAt = Date.now();
+    const initialLines: ScenarioLine[] = taskTypes.map((tt, index) => ({
+      id: `line-${createdAt}-${index}`,
+      taskTypeId: tt.id,
+      units: tt.defaultUnits ?? 0,
+      hoursOverride: undefined,
+      rateOverride: undefined,
+      dependencies: index > 0 ? [{ predecessorLineId: `line-${createdAt}-${index - 1}`, type: "FS", lag: 0 }] : [],
+      assignments: [],
+    }));
     setScenarioLines(initialLines);
     setScenarioError(null);
   };
@@ -2347,7 +1866,7 @@ function HomeClient() {
     }
     setEditingScenario(scenario);
     setScenarioNameDraft(scenario.name);
-    setScenarioLines(scenario.lines);
+    setScenarioLines(normalizeScenarioLines(scenario.lines));
     setScenarioError(null);
   };
 
@@ -2417,175 +1936,175 @@ function HomeClient() {
     );
   };
 
-  // Calculate scenario metrics
-  const calculateScenarioMetrics = useCallback((lines: ScenarioLine[]) => {
-    let totalHours = 0;
-    let totalCost = 0;
-    const hoursByRole: Record<string, number> = {};
-    const costByRole: Record<string, number> = {};
-
-    const scenarioTasks: Task[] = [];
-    const scenarioAssignments: TaskAssignment[] = [];
-    const baseId = Date.now();
-    let scenarioIndex = 0;
-
-    const getScenarioTaskDailyCapacityHours = (taskId: string, date: Date) => {
-      const taskAssignments = scenarioAssignments.filter(a => a.taskId === taskId);
-      if (taskAssignments.length === 0) return 0;
-      return taskAssignments.reduce((sum, assignment) => {
-        const resource = resources.find(item => item.id === assignment.resourceId);
-        if (!resource || resource.isActive === false) return sum;
-        const calendar = getResourceCalendar(resource.id, date);
-        return sum + (assignment.units / 100) * calendar.workingHoursPerDay;
-      }, 0);
+  useEffect(() => {
+    if (scenarioMetricsWorkerRef.current) return;
+    const worker = new Worker(new URL("../workers/scenarioMetrics.worker.ts", import.meta.url));
+    scenarioMetricsWorkerRef.current = worker;
+    worker.onmessage = (event: MessageEvent<{ requestId: string; results: Record<string, ScenarioMetrics> }>) => {
+      const resolver = scenarioMetricsResolversRef.current.get(event.data.requestId);
+      if (!resolver) return;
+      scenarioMetricsResolversRef.current.delete(event.data.requestId);
+      resolver(event.data.results);
     };
+    return () => {
+      worker.terminate();
+      scenarioMetricsWorkerRef.current = null;
+      scenarioMetricsResolversRef.current.clear();
+    };
+  }, []);
 
-    const applyAutoDurationsForScenario = (taskList: Task[]) =>
-      taskList.map(task => {
-        if (task.isParent) return task;
-        const workHours = typeof task.work === "number" ? task.work : 0;
-        if (workHours <= 0) return task;
-        const dailyCapacity = getScenarioTaskDailyCapacityHours(task.id, task.startDate);
-        if (dailyCapacity <= 0) {
-          return { ...task, duration: Math.max(1, task.duration || 1), work: workHours };
-        }
-        const computedDuration = Math.max(1, Math.ceil(workHours / dailyCapacity));
-        return { ...task, duration: computedDuration, work: workHours };
-      });
-
-    lines.forEach(line => {
-      const taskType = taskTypes.find(tt => tt.id === line.taskTypeId);
-      const norm = workNorms.find(wn => wn.taskTypeId === line.taskTypeId);
-      if (!taskType) return;
-
-      // Calculate hours
-      let hours = 0;
-      if (line.hoursOverride !== undefined && line.hoursOverride > 0) {
-        hours = line.hoursOverride;
-      } else if (norm && line.units > 0) {
-        hours = (norm.minutesPerUnit * line.units) / 60;
-      }
-      if (hours <= 0) return;
-
-      // Calculate rate (use override, or find from preferred role)
-      let rate = 0;
-      if (line.rateOverride !== undefined && line.rateOverride > 0) {
-        rate = line.rateOverride;
-      } else if (taskType.preferredRoleIds.length > 0) {
-        const roleId = taskType.preferredRoleIds[0];
-        const resourcesWithRole = resources.filter(r => r.roleId === roleId && r.isActive);
-        if (resourcesWithRole.length > 0) {
-          rate = resourcesWithRole.reduce((sum, r) => sum + r.hourlyRate, 0) / resourcesWithRole.length;
-        }
-      }
-
-      const cost = hours * rate;
-      totalHours += hours;
-      totalCost += cost;
-
-      // Group by preferred role
-      const roleId = taskType.preferredRoleIds[0] || "unassigned";
-      hoursByRole[roleId] = (hoursByRole[roleId] || 0) + hours;
-      costByRole[roleId] = (costByRole[roleId] || 0) + cost;
-
-      // Build temporary task for schedule forecast (FS + ASAP by default)
-      let defaultResourceId: string | null = null;
-      if (taskType.preferredRoleIds.length > 0) {
-        const preferredRole = taskType.preferredRoleIds[0];
-        const candidates = resources.filter(r => r.roleId === preferredRole && r.isActive);
-        defaultResourceId = candidates[0]?.id ?? null;
-      }
-
-      const taskId = `task-scenario-preview-${baseId}-${scenarioIndex}`;
-      const dependencies =
-        scenarioIndex > 0
-          ? [{ predecessorId: scenarioTasks[scenarioTasks.length - 1]?.id || "", type: "FS" as DependencyType, lag: 0 }]
-          : [];
-      scenarioTasks.push({
-        id: taskId,
-        name: taskType.name,
-        startDate: new Date(projectStartDate),
-        duration: 1,
-        dependencies,
-        status: "todo",
-        groupId: groups[0]?.id || "group-scenario-preview",
-        parentId: null,
-        isParent: false,
-        isCollapsed: false,
-        level: 0,
-        order: scenarioIndex,
-        taskTypeId: taskType.id,
-        workUnits: line.units,
-        work: hours,
-        assignedResources: defaultResourceId ? [defaultResourceId] : [],
-        constraintType: "ASAP",
-        constraintDate: null,
-        progress: 0,
-        actualStart: null,
-        actualFinish: null,
-        breakDates: [],
-        manualWorkingDates: [],
-      });
-      if (defaultResourceId) {
-        scenarioAssignments.push({
-          taskId,
-          resourceId: defaultResourceId,
-          units: 100,
-          actualHours: 0,
-          actualDaily: undefined,
-        });
-      }
-      scenarioIndex += 1;
-    });
-
-    // Полноценный прогноз сроков: зависимости + календарь/нагрузка (без отрисовки Ганта)
-    const tasksWithDurations = applyAutoDurationsForScenario(scenarioTasks);
-    const scheduled = tasksWithDurations.length > 0 ? calculateSchedule(tasksWithDurations, projectStartDate) : [];
-    const forecastFinish =
-      scheduled.length > 0
-        ? scheduled
-            .map(task => task.earlyFinish || new Date(task.startDate))
-            .reduce((max, date) => (date.getTime() > max.getTime() ? date : max), new Date(projectStartDate))
-        : new Date(projectStartDate);
-    const forecastStart = new Date(projectStartDate);
-    const normalize = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
-    const dayMs = 24 * 60 * 60 * 1000;
-    const forecastDurationDays = Math.max(
-      1,
-      Math.round((normalize(forecastFinish).getTime() - normalize(forecastStart).getTime()) / dayMs) + 1
-    );
-
+  const buildScenarioCalcContext = useCallback(() => {
     return {
-      totalHours,
-      totalCost,
-      hoursByRole,
-      costByRole,
-      forecastStart,
-      forecastFinish,
-      forecastDurationDays,
+      projectStartDate,
+      groups: groups.map(group => ({ id: group.id })),
+      taskTypes,
+      workNorms,
+      resources,
+      resourceLoads,
+      resourceCalendars,
     };
-  }, [getResourceCalendar, groups, projectStartDate, resources, taskTypes, workNorms]);
+  }, [groups, projectStartDate, resources, resourceCalendars, resourceLoads, taskTypes, workNorms]);
 
-  const scenarioDraftMetrics = useMemo(
-    () => calculateScenarioMetrics(scenarioLines),
-    [calculateScenarioMetrics, scenarioLines]
+  const runScenarioMetrics = useCallback(
+    async (
+      items: Array<{ key: string; lines: ScenarioLine[] }>,
+      requestIdOverride?: string
+    ): Promise<Record<string, ScenarioMetrics>> => {
+      const context = buildScenarioCalcContext();
+      const worker = scenarioMetricsWorkerRef.current;
+      const requestId =
+        requestIdOverride ?? `scenario-metrics-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+      if (!worker) {
+        const fallback: Record<string, ScenarioMetrics> = {};
+        items.forEach(item => {
+          fallback[item.key] = calculateScenarioMetrics(item.lines, context);
+        });
+        return fallback;
+      }
+
+      return await new Promise(resolve => {
+        scenarioMetricsResolversRef.current.set(requestId, resolve);
+        worker.postMessage({ requestId, context, items });
+      });
+    },
+    [buildScenarioCalcContext]
   );
+
+  useEffect(() => {
+    const requestId = `draft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    scenarioMetricsLatestDraftRequestRef.current = requestId;
+    setScenarioMetricsLoading(true);
+    const timer = setTimeout(() => {
+      runScenarioMetrics([{ key: "draft", lines: scenarioLines }], requestId)
+        .then(results => {
+          if (scenarioMetricsLatestDraftRequestRef.current !== requestId) return;
+          if (results.draft) {
+            setScenarioDraftMetrics(results.draft);
+          } else {
+            setScenarioDraftMetrics({
+              totalHours: 0,
+              totalCost: 0,
+              hoursByRole: {},
+              costByRole: {},
+              forecastStart: new Date(projectStartDate),
+              forecastFinish: new Date(projectStartDate),
+              forecastDurationDays: 1,
+            });
+          }
+        })
+        .finally(() => {
+          if (scenarioMetricsLatestDraftRequestRef.current !== requestId) return;
+          setScenarioMetricsLoading(false);
+        });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [projectStartDate, runScenarioMetrics, scenarioLines]);
 
   const loadScenariosForComparison = useCallback(async () => {
     if (selectedScenarioIds.length === 0) {
       setComparisonData([]);
+      setComparisonLoading(false);
       return;
     }
-    const loaded: Array<{ scenario: Scenario; metrics: ReturnType<typeof calculateScenarioMetrics> }> = [];
-    for (const id of selectedScenarioIds) {
-      const scenario = await getScenario(id, projectId);
-      if (scenario) {
-        const metrics = calculateScenarioMetrics(scenario.lines);
-        loaded.push({ scenario, metrics });
+    setComparisonLoading(true);
+    const fetched = await Promise.all(selectedScenarioIds.map(id => getScenario(id, projectId)));
+    const scenariosLoaded = fetched.filter(Boolean) as Scenario[];
+
+    const emptyMetrics: ScenarioMetrics = {
+      totalHours: 0,
+      totalCost: 0,
+      hoursByRole: {},
+      costByRole: {},
+      forecastStart: new Date(projectStartDate),
+      forecastFinish: new Date(projectStartDate),
+      forecastDurationDays: 1,
+    };
+
+    const contextFingerprint = [
+      projectStartDate.getTime(),
+      taskTypes.length,
+      workNorms.length,
+      resources.length,
+      resourceLoads.length,
+      resourceCalendars.length,
+    ].join("|");
+
+    const itemsToCompute: Array<{ key: string; lines: ScenarioLine[]; hash: string }> = [];
+    const cachedMetricsById = new Map<string, ScenarioMetrics>();
+
+    scenariosLoaded.forEach(scenario => {
+      const normalizedLines = normalizeScenarioLines(scenario.lines);
+      const hash = `${contextFingerprint}|${JSON.stringify(normalizedLines)}`;
+      const cached = scenarioMetricsCacheRef.current.get(scenario.id) || null;
+      if (cached && cached.hash === hash) {
+        cachedMetricsById.set(scenario.id, cached.metrics);
+      } else {
+        itemsToCompute.push({ key: scenario.id, lines: normalizedLines, hash });
       }
+    });
+
+    let computed: Record<string, ScenarioMetrics> = {};
+    if (itemsToCompute.length > 0) {
+      const requestId = `compare-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      computed = await runScenarioMetrics(
+        itemsToCompute.map(item => ({ key: item.key, lines: item.lines })),
+        requestId
+      );
+      itemsToCompute.forEach(item => {
+        const metrics = computed[item.key];
+        if (metrics) {
+          scenarioMetricsCacheRef.current.set(item.key, { hash: item.hash, metrics });
+        }
+      });
     }
+
+    const loaded: Array<{ scenario: Scenario; metrics: ScenarioMetrics }> = scenariosLoaded.map(scenario => {
+      const metrics = cachedMetricsById.get(scenario.id) || computed[scenario.id] || emptyMetrics;
+      return { scenario, metrics };
+    });
     setComparisonData(loaded);
-  }, [selectedScenarioIds, projectId, calculateScenarioMetrics]);
+    setComparisonLoading(false);
+  }, [
+    normalizeScenarioLines,
+    projectId,
+    projectStartDate,
+    resourceCalendars.length,
+    resourceLoads.length,
+    resources.length,
+    runScenarioMetrics,
+    selectedScenarioIds,
+    taskTypes.length,
+    workNorms.length,
+  ]);
+
+  useEffect(() => {
+    if (activeTab !== "scenarios") return;
+    const timer = setTimeout(() => {
+      loadScenariosForComparison();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [activeTab, loadScenariosForComparison, selectedScenarioIds]);
 
   const convertScenarioToProject = async (
     scenarioId: string,
@@ -2620,12 +2139,15 @@ function HomeClient() {
     const baseId = Date.now();
     const newTasks: Task[] = [];
     const newAssignments: TaskAssignment[] = [];
-    let epicIndex = 0;
+    const normalizedLines = normalizeScenarioLines(scenario.lines);
+    const linesToConvert = normalizedLines.filter(line => line.units > 0 || line.hoursOverride);
+    const taskIdByLineId = new Map<string, string>();
+    linesToConvert.forEach((line, index) => {
+      taskIdByLineId.set(line.id, `task-scenario-${baseId}-${index}`);
+    });
 
     // Process each scenario line
-    for (const line of scenario.lines) {
-      if (line.units <= 0 && !line.hoursOverride) continue;
-
+    for (const [index, line] of linesToConvert.entries()) {
       const taskType = taskTypes.find(tt => tt.id === line.taskTypeId);
       if (!taskType) continue;
 
@@ -2639,47 +2161,55 @@ function HomeClient() {
       }
       if (hours <= 0) continue;
 
-      // Find default resource for this task type
-      let defaultResourceId: string | null = null;
-      if (taskType.preferredRoleIds.length > 0) {
-        const roleId = taskType.preferredRoleIds[0];
-        const resourcesWithRole = resources.filter(r => r.roleId === roleId && r.isActive);
-        if (resourcesWithRole.length > 0) {
-          defaultResourceId = resourcesWithRole[0].id;
-        }
-      }
+      // Resolve assignee (explicit from scenario, or auto by preferred role)
+      const explicitAssignment = line.assignments?.[0] ?? null;
+      const explicitResourceId = explicitAssignment?.resourceId ?? null;
+      const explicitUnits = typeof explicitAssignment?.units === "number" ? explicitAssignment.units : 100;
+      const defaultResourceId =
+        taskType.preferredRoleIds.length > 0
+          ? resources.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? null
+          : null;
+      const resolvedResourceId = explicitResourceId || defaultResourceId;
+      const resolvedUnits = explicitResourceId ? explicitUnits : 100;
 
-      // Calculate duration in days with calendar/load (ASAP, FS default)
+      // Calculate duration in days with calendar/load and assignment units
       let duration = Math.max(1, Math.ceil(hours / 8));
-      if (defaultResourceId) {
-        const calendar = getResourceCalendar(defaultResourceId, projectStartDate);
-        const dailyCapacity = calendar.workingHoursPerDay > 0 ? calendar.workingHoursPerDay : 0;
+      if (resolvedResourceId) {
+        const calendar = getResourceCalendar(resolvedResourceId, projectStartDate);
+        const dailyCapacity = Math.max(0, (resolvedUnits / 100) * (calendar.workingHoursPerDay || 0));
         if (dailyCapacity > 0) {
           duration = Math.max(1, Math.ceil(hours / dailyCapacity));
         }
       }
 
       // Create task
-      const taskId = `task-scenario-${baseId}-${epicIndex}`;
+      const taskId = taskIdByLineId.get(line.id) || `task-scenario-${baseId}-${index}`;
       const taskName = `${taskType.name}${line.units > 1 ? " (" + line.units + " ед.)" : ""}`;
+      const mappedDependencies = (line.dependencies || [])
+        .filter(dep => dep.predecessorLineId && taskIdByLineId.has(dep.predecessorLineId))
+        .map(dep => ({
+          predecessorId: taskIdByLineId.get(dep.predecessorLineId)!,
+          type: dep.type as DependencyType,
+          lag: dep.lag || 0,
+        }));
 
       const newTask: Task = {
         id: taskId,
         name: taskName,
         startDate: new Date(projectStartDate),
         duration,
-        dependencies: epicIndex > 0 ? [{ predecessorId: newTasks[newTasks.length - 1]?.id || "", type: "FS" as DependencyType, lag: 0 }] : [],
+        dependencies: mappedDependencies,
         status: "todo",
         groupId: targetGroup.id,
         parentId: null,
         isParent: false,
         isCollapsed: false,
         level: 0,
-        order: nextOrder + epicIndex,
+        order: nextOrder + index,
         taskTypeId: taskType.id,
         workUnits: line.units,
         work: hours,
-        assignedResources: defaultResourceId ? [defaultResourceId] : [],
+        assignedResources: resolvedResourceId ? [resolvedResourceId] : [],
         constraintType: "ASAP",
         constraintDate: null,
         progress: 0,
@@ -2692,16 +2222,14 @@ function HomeClient() {
       newTasks.push(newTask);
 
       // Create assignment if resource is assigned
-      if (defaultResourceId) {
+      if (resolvedResourceId) {
         newAssignments.push({
           taskId,
-          resourceId: defaultResourceId,
-          units: 100,
+          resourceId: resolvedResourceId,
+          units: resolvedUnits,
           actualHours: 0,
         });
       }
-
-      epicIndex++;
     }
 
     if (newTasks.length === 0) {
@@ -9737,6 +9265,16 @@ function HomeClient() {
     });
   }, [assignments, resources, tasksById, groups, taskTypes, workNorms]);
 
+  const analysisPlanDaily = useMemo(() => {
+    if (!pastPeriodDataset?.analysisMarkdown) {
+      return null;
+    }
+    return buildAnalysisPlanDailyMap({
+      analysisMarkdown: pastPeriodDataset.analysisMarkdown,
+      reportingPeriods,
+    });
+  }, [pastPeriodDataset?.analysisMarkdown, reportingPeriods]);
+
   const budgetSummary = useMemo(() => {
     const totalsByGroup = new Map<string, { plan: number; actual: number; planHours: number; actualHours: number }>();
     let totalPlan = 0;
@@ -9762,6 +9300,16 @@ function HomeClient() {
     totalPlan += serviceTotals.plan;
     totalActual += serviceTotals.actual;
 
+    // План из анализа (если в проекте нет норм/оценок, план может быть 0).
+    // В анализе план часто задан на уровне цикла — мы распределяем его по дням цикла для возможности
+    // рассчитывать любой интервал времени, но не “угадываем” задачи/ответственных.
+    const analysisPlanTotals =
+      analysisPlanDaily && analysisPlanDaily.hasAnyPlan ? analysisPlanDaily.totals : { hours: 0, cost: 0 };
+    if (analysisPlanTotals.hours > 0 || analysisPlanTotals.cost > 0) {
+      totalPlanHours += analysisPlanTotals.hours;
+      totalPlan += analysisPlanTotals.cost;
+    }
+
     const groupRows = groups
       .slice()
       .sort((a, b) => a.order - b.order)
@@ -9777,6 +9325,25 @@ function HomeClient() {
         };
       })
       .filter(row => row.plan > 0 || row.actual > 0);
+
+    // Если план взят из анализа — показываем отдельной строкой, чтобы не “размазывать” по группам без исходных данных.
+    if (analysisPlanTotals.hours > 0 || analysisPlanTotals.cost > 0) {
+      const maxOrder = groups.reduce((max, group) => Math.max(max, group.order), 0);
+      groupRows.push({
+        group: {
+          id: "group-analysis-plan",
+          name: "План (из анализа)",
+          color: "#111827",
+          isCollapsed: false,
+          order: maxOrder + 1,
+        },
+        plan: analysisPlanTotals.cost,
+        actual: 0,
+        planHours: analysisPlanTotals.hours,
+        actualHours: 0,
+        variance: -analysisPlanTotals.cost,
+      });
+    }
 
     if (serviceTotals.plan > 0 || serviceTotals.actual > 0) {
       const maxOrder = groups.reduce((max, group) => Math.max(max, group.order), 0);
@@ -9803,8 +9370,9 @@ function HomeClient() {
       totalActualHours,
       totalVariance: totalActual - totalPlan,
       groupRows,
+      analysisPlanNote: analysisPlanDaily?.note ?? "",
     };
-  }, [budgetRows, groups, serviceTotals]);
+  }, [analysisPlanDaily, budgetRows, groups, serviceTotals]);
 
   const budgetDetailColumns: TableColumn<BudgetDetailRow>[] = [
     {
@@ -14598,6 +14166,17 @@ function HomeClient() {
               </div>
             </div>
 
+            {budgetSummary.analysisPlanNote && (
+              <div className="text-[10px] text-brand-black/50">
+                {budgetSummary.analysisPlanNote}
+              </div>
+            )}
+            {!budgetSummary.analysisPlanNote && pastPeriodDatasetError && (
+              <div className="text-[10px] text-red-600">
+                {pastPeriodDatasetError}
+              </div>
+            )}
+
             {budgetSummary.groupRows.length > 0 && (
               <div className="border border-brand-gray rounded-md overflow-hidden">
                 <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
@@ -15761,6 +15340,14 @@ function HomeClient() {
               >
                 New
               </button>
+              <button
+                type="button"
+                onMouseDown={stopMouseDown}
+                onClick={() => setActiveTab("scenarios")}
+                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
+              >
+                Scenarios
+              </button>
             </div>
             
             {/* Project Start Date - Editable */}
@@ -15978,11 +15565,31 @@ function HomeClient() {
                   </div>
                 )}
 
+                {resources.length === 0 && (
+                  <div className="flex items-start justify-between gap-4 rounded-md border border-brand-gray/70 bg-surface-muted p-3">
+                    <div className="text-[11px] text-brand-black/70">
+                      <div className="font-medium text-brand-black/80">Нет сотрудников для назначения.</div>
+                      <div className="mt-0.5">
+                        Добавьте сотрудников в <span className="font-medium">Crew</span>, затем вернитесь к сценарию.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("team")}
+                      className="shrink-0 px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                    >
+                      Перейти в Crew
+                    </button>
+                  </div>
+                )}
+
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-brand-gray">
                         <th className="text-left py-2 px-2 text-brand-black/60 font-medium">Тип работы</th>
+                        <th className="text-left py-2 px-2 text-brand-black/60 font-medium w-56">Исполнитель</th>
+                        <th className="text-left py-2 px-2 text-brand-black/60 font-medium w-72">Зависимости</th>
                         <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Единиц</th>
                         <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Часы (override)</th>
                         <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Ставка (override)</th>
@@ -16006,9 +15613,138 @@ function HomeClient() {
                         const rate = line.rateOverride !== undefined && line.rateOverride > 0 ? line.rateOverride : defaultRate;
                         const cost = hours * rate;
 
+                        const defaultResourceId = taskType?.preferredRoleIds[0]
+                          ? resources.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? ""
+                          : "";
+                        const defaultResource = defaultResourceId
+                          ? resources.find(r => r.id === defaultResourceId) ?? null
+                          : null;
+                        const defaultAssigneeLabel = defaultResource ? getResourceDisplayName(defaultResource) : "";
+                        const assignment = line.assignments?.[0] ?? null;
+                        const explicitAssigneeId = assignment?.resourceId ?? "";
+                        const explicitAssigneeUnits = assignment?.units ?? 100;
+
+                        const dependency = line.dependencies?.[0] ?? null;
+                        const predecessorLineId = dependency?.predecessorLineId ?? "";
+                        const dependencyType = dependency?.type ?? "FS";
+                        const dependencyLag = typeof dependency?.lag === "number" ? dependency.lag : 0;
+
                         return (
                           <tr key={line.id} className="border-b border-brand-gray/50 hover:bg-brand-gray/20">
                             <td className="py-2 px-2 text-brand-black">{taskType?.name || line.taskTypeId}</td>
+                            <td className="py-2 px-2">
+                              <div className="flex items-center gap-2">
+                                <select
+                                  value={explicitAssigneeId}
+                                  onChange={(e) => {
+                                    const nextResourceId = e.target.value;
+                                    if (!nextResourceId) {
+                                      updateScenarioLine(line.id, { assignments: [] });
+                                      return;
+                                    }
+                                    updateScenarioLine(line.id, {
+                                      assignments: [{ resourceId: nextResourceId, units: explicitAssigneeUnits || 100 }],
+                                    });
+                                  }}
+                                  className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                  disabled={resources.length === 0}
+                                  title="Исполнитель (переопределяет авто-назначение по роли)"
+                                >
+                                  <option value="">
+                                    Авто{defaultAssigneeLabel ? ` (${defaultAssigneeLabel})` : ""}
+                                  </option>
+                                  {resources
+                                    .filter(r => r.isActive !== false)
+                                    .slice()
+                                    .sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"))
+                                    .map(resource => (
+                                      <option key={resource.id} value={resource.id}>
+                                        {getResourceDisplayName(resource)}
+                                      </option>
+                                    ))}
+                                </select>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max="100"
+                                  step="5"
+                                  value={explicitAssigneeId ? explicitAssigneeUnits : 100}
+                                  onChange={(e) => {
+                                    if (!explicitAssigneeId) return;
+                                    const nextUnits = Math.max(1, Math.min(100, parseFloat(e.target.value) || 100));
+                                    updateScenarioLine(line.id, {
+                                      assignments: [{ resourceId: explicitAssigneeId, units: nextUnits }],
+                                    });
+                                  }}
+                                  className="w-16 text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                  disabled={!explicitAssigneeId}
+                                  title="Процент занятости (units)"
+                                />
+                              </div>
+                            </td>
+                            <td className="py-2 px-2">
+                              <div className="grid grid-cols-[1fr_72px_64px] gap-2 items-center">
+                                <select
+                                  value={predecessorLineId}
+                                  onChange={(e) => {
+                                    const nextPred = e.target.value;
+                                    if (!nextPred) {
+                                      updateScenarioLine(line.id, { dependencies: [] });
+                                      return;
+                                    }
+                                    updateScenarioLine(line.id, {
+                                      dependencies: [{ predecessorLineId: nextPred, type: dependencyType, lag: dependencyLag }],
+                                    });
+                                  }}
+                                  className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                  title="Предшественник"
+                                >
+                                  <option value="">Нет</option>
+                                  {scenarioLines
+                                    .filter(other => other.id !== line.id)
+                                    .map(other => {
+                                      const otherType = taskTypes.find(tt => tt.id === other.taskTypeId);
+                                      return (
+                                        <option key={other.id} value={other.id}>
+                                          {otherType?.name || other.taskTypeId}
+                                        </option>
+                                      );
+                                    })}
+                                </select>
+                                <select
+                                  value={dependencyType}
+                                  onChange={(e) => {
+                                    if (!predecessorLineId) return;
+                                    updateScenarioLine(line.id, {
+                                      dependencies: [{ predecessorLineId, type: e.target.value as DependencyType, lag: dependencyLag }],
+                                    });
+                                  }}
+                                  className="text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                  disabled={!predecessorLineId}
+                                  title="Тип связи"
+                                >
+                                  <option value="FS">FS</option>
+                                  <option value="SS">SS</option>
+                                  <option value="FF">FF</option>
+                                  <option value="SF">SF</option>
+                                </select>
+                                <input
+                                  type="number"
+                                  step="1"
+                                  value={predecessorLineId ? dependencyLag : 0}
+                                  onChange={(e) => {
+                                    if (!predecessorLineId) return;
+                                    const nextLag = parseInt(e.target.value || "0", 10) || 0;
+                                    updateScenarioLine(line.id, {
+                                      dependencies: [{ predecessorLineId, type: dependencyType, lag: nextLag }],
+                                    });
+                                  }}
+                                  className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                  disabled={!predecessorLineId}
+                                  title="Lag (дней)"
+                                />
+                              </div>
+                            </td>
                             <td className="py-2 px-2">
                               <input
                                 type="number"
@@ -16049,7 +15785,7 @@ function HomeClient() {
                     </tbody>
                     <tfoot>
                       <tr className="border-t-2 border-brand-black">
-                        <td colSpan={4} className="py-2 px-2 text-right font-semibold text-brand-black">ИТОГО:</td>
+                        <td colSpan={6} className="py-2 px-2 text-right font-semibold text-brand-black">ИТОГО:</td>
                         <td className="py-2 px-2 text-right font-semibold text-brand-black">
                           {scenarioDraftMetrics.totalHours.toFixed(1)} ч
                         </td>
@@ -16058,7 +15794,7 @@ function HomeClient() {
                         </td>
                       </tr>
                       <tr>
-                        <td colSpan={4} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Прогноз по графику:</td>
+                        <td colSpan={6} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Прогноз по графику:</td>
                         <td colSpan={2} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">
                           {scenarioDraftMetrics.forecastDurationDays} дней • до{" "}
                           {formatShortDateWithYear(scenarioDraftMetrics.forecastFinish)}
@@ -16153,6 +15889,71 @@ function HomeClient() {
                     </div>
                   ))}
                 </div>
+
+                {selectedScenarioIds.length > 0 && (
+                  <div className="border border-brand-gray rounded-lg p-4 bg-white">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold text-brand-black">Сравнение</h4>
+                      <button
+                        type="button"
+                        onClick={loadScenariosForComparison}
+                        className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                      >
+                        Обновить
+                      </button>
+                    </div>
+                    <div className="mt-2 text-[10px] text-brand-black/60">
+                      Выбрано: {selectedScenarioIds.length} / 4
+                    </div>
+
+                    {comparisonLoading && (
+                      <div className="mt-3 text-[11px] text-brand-black/60">
+                        Считаю метрики сценариев…
+                      </div>
+                    )}
+
+                    {!comparisonLoading && comparisonData.length === 0 && (
+                      <div className="mt-3 text-[11px] text-brand-black/60">
+                        Нет данных для сравнения (попробуйте нажать «Обновить»).
+                      </div>
+                    )}
+
+                    {!comparisonLoading && comparisonData.length > 0 && (
+                      <div className="mt-3 overflow-x-auto">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="border-b border-brand-gray">
+                              <th className="text-left py-2 px-2 text-brand-black/60 font-medium">Сценарий</th>
+                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Часы</th>
+                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Стоимость</th>
+                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Дней</th>
+                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Финиш</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {comparisonData.map(({ scenario, metrics }) => (
+                              <tr key={`cmp-${scenario.id}`} className="border-b border-brand-gray/50">
+                                <td className="py-2 px-2 text-brand-black">{scenario.name}</td>
+                                <td className="py-2 px-2 text-right text-brand-black">
+                                  {metrics.totalHours.toFixed(1)}
+                                </td>
+                                <td className="py-2 px-2 text-right text-brand-black">
+                                  {metrics.totalCost.toLocaleString("ru-RU")}
+                                </td>
+                                <td className="py-2 px-2 text-right text-brand-black">
+                                  {metrics.forecastDurationDays}
+                                </td>
+                                <td className="py-2 px-2 text-right text-brand-black">
+                                  {formatShortDateWithYear(metrics.forecastFinish)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 

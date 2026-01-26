@@ -77,6 +77,14 @@ export type PastPeriodCompareReport = {
   rows: PastPeriodCompareRow[];
 };
 
+export type AnalysisPlanDailyMap = {
+  hoursByDateKey: Record<string, number>;
+  costByDateKey: Record<string, number>;
+  totals: { hours: number; cost: number };
+  hasAnyPlan: boolean;
+  note: string;
+};
+
 const normalizeText = (value: string) => value.trim().replace(/\s+/g, " ");
 const normalizeKey = (value: string) => normalizeText(value).toLowerCase();
 
@@ -145,8 +153,10 @@ const parseAnalysisCycles = (markdown: string): AnalysisCycle[] => {
     if (!line.startsWith("#")) continue;
     const header = line.replace(/^#+\s*/, "").trim();
     const headerKey = normalizeKey(header);
+    // В JS `\b` работает по ASCII-словам и не подходит для кириллицы.
+    // Поэтому используем простую проверку на подстроку + паттерн номера цикла.
     const isCycleHeader =
-      /\bцикл\b/.test(headerKey) && /(^|\s)(план|факт)?\s*\d+\s*цикл\b/.test(headerKey);
+      headerKey.includes("цикл") && /(^|\s)(план|факт)?\s*\d+\s*цикл/.test(headerKey);
     if (!isCycleHeader) continue;
     sections.push({ header, start: i, end: lines.length - 1 });
   }
@@ -166,25 +176,37 @@ const parseAnalysisCycles = (markdown: string): AnalysisCycle[] => {
     const dateRangeText = extractFirstMatch(block, /\*\*(\d{1,2}\.\d{1,2}-\d{1,2}\.\d{1,2})\*\*/);
     const calculatedAtText = extractFirstMatch(block, /Дата расчета\s+([0-9]{1,2}\.[0-9]{1,2})/i);
 
-    const progressStartRaw = extractFirstMatch(block, /Стартовая точка[\s\S]*?-\s*([0-9.,]+%)/i);
-    const progressEndRaw = extractFirstMatch(block, /Финальная точка[\s\S]*?-\s*([0-9.,]+%)/i);
+    // В документе часто используется экранированный дефис "\\-" (literal backslash before "-")
+    // В RegExp literal это: /\\\\?-/  (optional backslash, then "-")
+    // Разделитель в документе может быть: "\\-" (literal backslash-hyphen) или разные тире.
+    const progressStartRaw = extractFirstMatch(
+      block,
+      /Стартовая точка[\s\S]*?(?:\\-|[-–—])\s*([0-9.,]+%)/i
+    );
+    const progressEndRaw = extractFirstMatch(
+      block,
+      /Финальная точка[\s\S]*?(?:\\-|[-–—])\s*([0-9.,]+%)/i
+    );
     const progressStartPercent = progressStartRaw ? parsePercent(progressStartRaw) : null;
     const progressEndPercent = progressEndRaw ? parsePercent(progressEndRaw) : null;
     const progressDeltaPercent =
       progressStartPercent !== null && progressEndPercent !== null ? progressEndPercent - progressStartPercent : null;
 
-    const totalHoursRaw = extractFirstMatch(block, /Общее затраченное время за цикл\s*-\s*([^\n]+)/i);
-    const totalCostRaw = extractFirstMatch(block, /Общий затраченный бюджет за цикл\s*-\s*([^\n]+)/i);
-    const averageRateRaw = extractFirstMatch(block, /Средняя ставка за цикл\s*-\s*([^\n]+)/i);
+    const totalHoursRaw = extractFirstMatch(block, /Общее затраченное время за цикл\s*(?:\\-|[-–—])\s*([^\n]+)/i);
+    const totalCostRaw = extractFirstMatch(block, /Общий затраченный бюджет за цикл\s*(?:\\-|[-–—])\s*([^\n]+)/i);
+    const averageRateRaw = extractFirstMatch(block, /Средняя ставка за цикл\s*(?:\\-|[-–—])\s*([^\n]+)/i);
 
     const totalHours = totalHoursRaw ? parseHoursText(totalHoursRaw) : null;
     const totalCost = totalCostRaw ? parseMoneyUsd(totalCostRaw) : null;
     const averageRate =
       averageRateRaw ? parseMoneyUsd(averageRateRaw) : totalHours && totalCost ? totalCost / totalHours : null;
 
-    const costPer1PercentRaw = extractFirstMatch(block, /Средняя стоимость 1%\s*за цикл\s*-\s*([^\n]+)/i);
+    const costPer1PercentRaw = extractFirstMatch(block, /Средняя стоимость 1%\s*за цикл\s*(?:\\-|[-–—])\s*([^\n]+)/i);
     const costPer1Percent = costPer1PercentRaw ? parseMoneyUsd(costPer1PercentRaw) : null;
-    const hoursPer1PercentRaw = extractFirstMatch(block, /Средняя стоимость 1%\s*за цикл\s*-\s*\$[^\n]*?\s+и\s+([^\n]+)/i);
+    const hoursPer1PercentRaw = extractFirstMatch(
+      block,
+      /Средняя стоимость 1%\s*за цикл\s*(?:\\-|[-–—])\s*\$[^\n]*?\s+и\s+([^\n]+)/i
+    );
     const hoursPer1Percent = hoursPer1PercentRaw ? parseHoursText(hoursPer1PercentRaw) : null;
 
     const roles: AnalysisRoleHoursRow[] = [];
@@ -263,6 +285,86 @@ const parseAnalysisCycles = (markdown: string): AnalysisCycle[] => {
   return cycles.sort((a, b) => a.cycleNumber - b.cycleNumber || a.kind.localeCompare(b.kind));
 };
 
+// For tests/debug only (not part of public API)
+export const __internal = {
+  parseAnalysisCycles,
+};
+
+const round4 = (v: number) => Math.round(v * 10000) / 10000;
+
+const formatDateKey = (date: Date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
+
+export const buildAnalysisPlanDailyMap = (params: {
+  analysisMarkdown: string;
+  reportingPeriods: ReportingPeriod[];
+}): AnalysisPlanDailyMap => {
+  const cycles = parseAnalysisCycles(params.analysisMarkdown);
+  const planByCycle = new Map<number, AnalysisCycle>();
+  cycles.forEach(cycle => {
+    if (cycle.kind !== "plan") return;
+    planByCycle.set(cycle.cycleNumber, cycle);
+  });
+
+  const hoursByDateKey: Record<string, number> = {};
+  const costByDateKey: Record<string, number> = {};
+  let totalHours = 0;
+  let totalCost = 0;
+  let hasAnyPlan = false;
+
+  const cyclePeriods = params.reportingPeriods.filter(p => p.kind === "cycle");
+  cyclePeriods.forEach(period => {
+    const cycleNumber = period.order;
+    const plan = planByCycle.get(cycleNumber);
+    const hours = plan?.totals.totalHours ?? null;
+    const cost = plan?.totals.totalCost ?? null;
+    if (hours === null && cost === null) return;
+
+    // Для “любой нарезки времени” нужна дневная карта плана.
+    // В анализе план часто есть только на уровне цикла → распределяем равномерно по календарным дням цикла.
+    // Это НЕ попытка угадать конкретные задачи/ответственных, а техническая раскладка итога цикла по датам.
+    const start = new Date(period.startDate);
+    const end = new Date(period.endDate);
+    const days: Date[] = [];
+    const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    const endT = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
+    while (cursor.getTime() <= endT) {
+      days.push(new Date(cursor));
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    if (days.length === 0) return;
+
+    const perDayHours = hours !== null ? hours / days.length : 0;
+    const perDayCost = cost !== null ? cost / days.length : 0;
+
+    days.forEach((date, idx) => {
+      const key = formatDateKey(date);
+      // To keep totals consistent, put remainder into the last day.
+      const isLast = idx === days.length - 1;
+      const addH = hours === null ? 0 : isLast ? hours - perDayHours * (days.length - 1) : perDayHours;
+      const addC = cost === null ? 0 : isLast ? cost - perDayCost * (days.length - 1) : perDayCost;
+      if (addH !== 0) hoursByDateKey[key] = round4((hoursByDateKey[key] || 0) + addH);
+      if (addC !== 0) costByDateKey[key] = round2((costByDateKey[key] || 0) + addC);
+    });
+
+    if (hours !== null) totalHours += hours;
+    if (cost !== null) totalCost += cost;
+    hasAnyPlan = true;
+  });
+
+  return {
+    hoursByDateKey,
+    costByDateKey,
+    totals: { hours: round4(totalHours), cost: round2(totalCost) },
+    hasAnyPlan,
+    note: "План из анализа часто задан только на уровне цикла; распределен равномерно по календарным дням цикла для расчета в любом интервале.",
+  };
+};
+
 const getHourlyRateForDate = (snapshot: ProjectSnapshot, resourceId: string, date: Date) => {
   const entries = (snapshot.resourceRates || []).filter(entry => entry.resourceId === resourceId);
   if (entries.length > 0) {
@@ -273,13 +375,6 @@ const getHourlyRateForDate = (snapshot: ProjectSnapshot, resourceId: string, dat
   }
   const resource = snapshot.resources.find(item => item.id === resourceId);
   return resource?.hourlyRate ?? 0;
-};
-
-const formatDateKey = (date: Date) => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
 };
 
 const parseDateKey = (value: string) => {

@@ -331,20 +331,76 @@ const buildProjectUrl = (path: string, projectId?: string) => {
   return `${API_URL}${path}?${query}`;
 };
 
+const canUseLocalScenarioStore = () =>
+  process.env.NODE_ENV === "development" && typeof window !== "undefined";
+
+type ScenarioStored = {
+  id: string;
+  name: string;
+  createdAt: string;
+  lines: unknown[];
+};
+
+const getScenarioStoreKey = (projectId?: string) => {
+  const resolved = typeof projectId === "string" && projectId.trim().length > 0 ? projectId.trim() : "default";
+  return `gantt-bb:scenarios:${resolved}`;
+};
+
+const readScenarioStore = (projectId?: string): ScenarioStored[] => {
+  if (!canUseLocalScenarioStore()) return [];
+  try {
+    const raw = window.localStorage.getItem(getScenarioStoreKey(projectId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ScenarioStored[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeScenarioStore = (items: ScenarioStored[], projectId?: string) => {
+  if (!canUseLocalScenarioStore()) return;
+  window.localStorage.setItem(getScenarioStoreKey(projectId), JSON.stringify(items));
+};
+
+const summarizeScenarioStore = (items: ScenarioStored[]) =>
+  items
+    .slice()
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    .map(item => ({ id: item.id, name: item.name, createdAt: item.createdAt }));
+
 export const loadPastPeriodDataset = async (): Promise<PastPeriodDataset | null> => {
   try {
-    const response = await fetch(buildProjectUrl("/api/past-period"));
-    if (!response.ok) return null;
-    const payload = (await response.json()) as unknown;
-    if (!payload || typeof payload !== "object") return null;
-    const record = payload as Record<string, unknown>;
-    if (typeof record.analysisMarkdown !== "string") return null;
-    if (typeof record.techWorksCsv !== "string") return null;
-    return {
-      analysisMarkdown: record.analysisMarkdown,
-      techWorksCsv: record.techWorksCsv,
-      meta: (record.meta as PastPeriodDataset["meta"]) ?? undefined,
+    const parsePayload = (payload: unknown): PastPeriodDataset | null => {
+      if (!payload || typeof payload !== "object") return null;
+      const record = payload as Record<string, unknown>;
+      if (typeof record.analysisMarkdown !== "string") return null;
+      if (typeof record.techWorksCsv !== "string") return null;
+      return {
+        analysisMarkdown: record.analysisMarkdown,
+        techWorksCsv: record.techWorksCsv,
+        meta: (record.meta as PastPeriodDataset["meta"]) ?? undefined,
+      };
     };
+
+    // 1) Prefer backend (dev/prod default).
+    try {
+      const response = await fetch(buildProjectUrl("/api/past-period"));
+      if (response.ok) {
+        const payload = (await response.json()) as unknown;
+        const parsed = parsePayload(payload);
+        if (parsed) return parsed;
+      }
+    } catch {
+      // ignore and fallback
+    }
+
+    // 2) Fallback to Next.js API route (works even when backend isn't running).
+    const fallbackUrl = `${BASE_PATH}/api/past-period`;
+    const fallbackResponse = await fetch(fallbackUrl);
+    if (!fallbackResponse.ok) return null;
+    const fallbackPayload = (await fallbackResponse.json()) as unknown;
+    return parsePayload(fallbackPayload);
   } catch (error) {
     // eslint-disable-next-line no-console
     console.warn("Не удалось загрузить Dataset прошлых циклов.", error);
@@ -559,10 +615,15 @@ const deserializeScenario = (dto: ScenarioDto): Scenario => ({
 export const listScenarios = async (projectId?: string): Promise<ScenarioSummary[]> => {
   try {
     const response = await fetch(buildProjectUrl("/api/scenarios", projectId));
-    if (!response.ok) return [];
+    if (!response.ok) {
+      return canUseLocalScenarioStore() ? summarizeScenarioStore(readScenarioStore(projectId)) : [];
+    }
     const payload = await response.json();
     return Array.isArray(payload?.items) ? payload.items : [];
   } catch (error) {
+    if (canUseLocalScenarioStore()) {
+      return summarizeScenarioStore(readScenarioStore(projectId));
+    }
     // eslint-disable-next-line no-console
     console.warn("Не удалось загрузить список сценариев.", error);
     return [];
@@ -572,11 +633,31 @@ export const listScenarios = async (projectId?: string): Promise<ScenarioSummary
 export const getScenario = async (id: string, projectId?: string): Promise<Scenario | null> => {
   try {
     const response = await fetch(buildProjectUrl(`/api/scenarios/${id}`, projectId));
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (!canUseLocalScenarioStore()) return null;
+      const stored = readScenarioStore(projectId).find(item => item.id === id) || null;
+      if (!stored) return null;
+      return deserializeScenario({
+        id: stored.id,
+        name: stored.name,
+        createdAt: stored.createdAt,
+        lines: stored.lines as any,
+      } as ScenarioDto);
+    }
     const payload = await response.json();
     if (!payload?.scenario) return null;
     return deserializeScenario(payload.scenario as ScenarioDto);
   } catch (error) {
+    if (canUseLocalScenarioStore()) {
+      const stored = readScenarioStore(projectId).find(item => item.id === id) || null;
+      if (!stored) return null;
+      return deserializeScenario({
+        id: stored.id,
+        name: stored.name,
+        createdAt: stored.createdAt,
+        lines: stored.lines as any,
+      } as ScenarioDto);
+    }
     // eslint-disable-next-line no-console
     console.warn("Не удалось загрузить сценарий.", error);
     return null;
@@ -595,11 +676,27 @@ export const createScenario = async (
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, lines }),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (!canUseLocalScenarioStore()) return null;
+      const createdAt = new Date().toISOString();
+      const id = `local-scenario-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const items = readScenarioStore(projectId);
+      const stored: ScenarioStored = { id, name, createdAt, lines };
+      writeScenarioStore([stored, ...items], projectId);
+      return deserializeScenario({ id, name, createdAt, lines } as ScenarioDto);
+    }
     const payload = await response.json();
     if (!payload?.scenario) return null;
     return deserializeScenario(payload.scenario as ScenarioDto);
   } catch (error) {
+    if (canUseLocalScenarioStore()) {
+      const createdAt = new Date().toISOString();
+      const id = `local-scenario-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const items = readScenarioStore(projectId);
+      const stored: ScenarioStored = { id, name, createdAt, lines };
+      writeScenarioStore([stored, ...items], projectId);
+      return deserializeScenario({ id, name, createdAt, lines } as ScenarioDto);
+    }
     // eslint-disable-next-line no-console
     console.warn("Не удалось создать сценарий.", error);
     return null;
@@ -619,11 +716,37 @@ export const updateScenario = async (
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, lines }),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (!canUseLocalScenarioStore()) return null;
+      const items = readScenarioStore(projectId);
+      const existing = items.find(item => item.id === id) || null;
+      if (!existing) return null;
+      const updated: ScenarioStored = { ...existing, name, lines };
+      writeScenarioStore(items.map(item => (item.id === id ? updated : item)), projectId);
+      return deserializeScenario({
+        id,
+        name,
+        createdAt: updated.createdAt,
+        lines: updated.lines as any,
+      } as ScenarioDto);
+    }
     const payload = await response.json();
     if (!payload?.scenario) return null;
     return deserializeScenario(payload.scenario as ScenarioDto);
   } catch (error) {
+    if (canUseLocalScenarioStore()) {
+      const items = readScenarioStore(projectId);
+      const existing = items.find(item => item.id === id) || null;
+      if (!existing) return null;
+      const updated: ScenarioStored = { ...existing, name, lines };
+      writeScenarioStore(items.map(item => (item.id === id ? updated : item)), projectId);
+      return deserializeScenario({
+        id,
+        name,
+        createdAt: updated.createdAt,
+        lines: updated.lines as any,
+      } as ScenarioDto);
+    }
     // eslint-disable-next-line no-console
     console.warn("Не удалось обновить сценарий.", error);
     return null;
@@ -632,10 +755,22 @@ export const updateScenario = async (
 
 export const deleteScenario = async (id: string, projectId?: string): Promise<boolean> => {
   try {
-    const url = buildProjectUrl(`/api/scenarios/${id}`, projectId);
-    const response = await fetch(url, { method: "DELETE" });
-    return response.ok;
+    const response = await fetch(buildProjectUrl(`/api/scenarios/${id}`, projectId), { method: "DELETE" });
+    if (!response.ok) {
+      if (!canUseLocalScenarioStore()) return false;
+      const items = readScenarioStore(projectId);
+      const next = items.filter(item => item.id !== id);
+      writeScenarioStore(next, projectId);
+      return next.length !== items.length;
+    }
+    return true;
   } catch (error) {
+    if (canUseLocalScenarioStore()) {
+      const items = readScenarioStore(projectId);
+      const next = items.filter(item => item.id !== id);
+      writeScenarioStore(next, projectId);
+      return next.length !== items.length;
+    }
     // eslint-disable-next-line no-console
     console.warn("Не удалось удалить сценарий.", error);
     return false;
@@ -654,11 +789,33 @@ export const cloneScenario = async (
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: newName }),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (!canUseLocalScenarioStore()) return null;
+      const items = readScenarioStore(projectId);
+      const existing = items.find(item => item.id === id) || null;
+      if (!existing) return null;
+      const createdAt = new Date().toISOString();
+      const cloneId = `local-scenario-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const name = newName || `${existing.name} (копия)`;
+      const stored: ScenarioStored = { id: cloneId, name, createdAt, lines: existing.lines };
+      writeScenarioStore([stored, ...items], projectId);
+      return deserializeScenario({ id: cloneId, name, createdAt, lines: stored.lines } as ScenarioDto);
+    }
     const payload = await response.json();
     if (!payload?.scenario) return null;
     return deserializeScenario(payload.scenario as ScenarioDto);
   } catch (error) {
+    if (canUseLocalScenarioStore()) {
+      const items = readScenarioStore(projectId);
+      const existing = items.find(item => item.id === id) || null;
+      if (!existing) return null;
+      const createdAt = new Date().toISOString();
+      const cloneId = `local-scenario-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const name = newName || `${existing.name} (копия)`;
+      const stored: ScenarioStored = { id: cloneId, name, createdAt, lines: existing.lines };
+      writeScenarioStore([stored, ...items], projectId);
+      return deserializeScenario({ id: cloneId, name, createdAt, lines: stored.lines } as ScenarioDto);
+    }
     // eslint-disable-next-line no-console
     console.warn("Не удалось клонировать сценарий.", error);
     return null;

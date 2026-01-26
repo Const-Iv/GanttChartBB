@@ -1,0 +1,353 @@
+import type { DependencyType, Task } from "@/lib/types";
+import {
+  alignToTaskWorkingDayForward,
+  alignToWorkingDayForward,
+  countTaskWorkingDaysBetween,
+  getTaskBreakDateSet,
+  getTaskFinishDateByDuration,
+  getTaskManualWorkingDateSet,
+  shiftTaskWorkingDaysWithBreaks,
+  shiftWorkingDays,
+} from "@/lib/schedule/dates";
+
+// CPM schedule calculator (Forward + Backward pass + Critical path)
+// Ported from previous inlined implementation in src/app/page.tsx
+export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
+  const taskMap = new Map<string, Task>();
+  const calculated = new Map<string, Task>();
+  const projectStart = alignToWorkingDayForward(projectStartDate);
+
+  // Clone tasks and reset CPM fields
+  tasks.forEach(task => {
+    taskMap.set(task.id, {
+      ...task,
+      earlyStart: undefined,
+      earlyFinish: undefined,
+      lateStart: undefined,
+      lateFinish: undefined,
+      float: undefined,
+      isCritical: false,
+    });
+  });
+
+  // === FORWARD PASS ===
+  function calculateTaskDate(taskId: string): Task {
+    if (calculated.has(taskId)) {
+      return calculated.get(taskId)!;
+    }
+
+    const task = taskMap.get(taskId);
+    if (!task) throw new Error(`Task ${taskId} not found`);
+    const breakSet = getTaskBreakDateSet(task);
+    const manualSet = getTaskManualWorkingDateSet(task);
+
+    let earliestStartDate = new Date(projectStart);
+
+    if (task.dependencies && task.dependencies.length > 0) {
+      for (const dep of task.dependencies) {
+        const depTask = calculateTaskDate(dep.predecessorId);
+        const depES = new Date(depTask.earlyStart!);
+        const depEF = new Date(depTask.earlyFinish!);
+        const lagDays = dep.lag || 0;
+
+        let constraintStartDate: Date;
+
+        switch (dep.type) {
+          case "FS":
+            constraintStartDate = shiftWorkingDays(depEF, lagDays);
+            break;
+          case "SS":
+            constraintStartDate = shiftWorkingDays(depES, lagDays);
+            break;
+          case "FF": {
+            const finishConstraint = shiftWorkingDays(depEF, lagDays);
+            constraintStartDate = shiftTaskWorkingDaysWithBreaks(
+              finishConstraint,
+              -task.duration,
+              breakSet,
+              manualSet
+            );
+            break;
+          }
+          case "SF": {
+            const finishConstraint = shiftWorkingDays(depES, lagDays);
+            constraintStartDate = shiftTaskWorkingDaysWithBreaks(
+              finishConstraint,
+              -task.duration,
+              breakSet,
+              manualSet
+            );
+            break;
+          }
+          default:
+            constraintStartDate = shiftWorkingDays(depEF, lagDays);
+        }
+
+        if (constraintStartDate.getTime() > earliestStartDate.getTime()) {
+          earliestStartDate = constraintStartDate;
+        }
+      }
+    }
+
+    // Apply date constraints (forward)
+    const constraintType = task.constraintType || "ASAP";
+    const constraintDate = task.constraintDate ? new Date(task.constraintDate) : null;
+
+    switch (constraintType) {
+      case "ASAP":
+        break;
+      case "SNET":
+        if (constraintDate && constraintDate.getTime() > earliestStartDate.getTime()) {
+          earliestStartDate = constraintDate;
+        }
+        break;
+      case "MSO":
+        if (constraintDate) {
+          earliestStartDate = constraintDate;
+        }
+        break;
+      case "FNET":
+        if (constraintDate) {
+          const minStart = shiftTaskWorkingDaysWithBreaks(
+            constraintDate,
+            -task.duration,
+            breakSet,
+            manualSet
+          );
+          if (minStart.getTime() > earliestStartDate.getTime()) {
+            earliestStartDate = minStart;
+          }
+        }
+        break;
+      case "MFO":
+        if (constraintDate) {
+          earliestStartDate = shiftTaskWorkingDaysWithBreaks(
+            constraintDate,
+            -task.duration,
+            breakSet,
+            manualSet
+          );
+        }
+        break;
+      case "SNLT":
+      case "FNLT":
+      case "ALAP":
+        break;
+    }
+
+    if (projectStart.getTime() > earliestStartDate.getTime()) {
+      earliestStartDate = new Date(projectStart);
+    }
+
+    const originalStart = task.startDate ? new Date(task.startDate) : null;
+    if (originalStart && originalStart.getTime() > earliestStartDate.getTime()) {
+      earliestStartDate = new Date(originalStart);
+    }
+
+    earliestStartDate = alignToTaskWorkingDayForward(earliestStartDate, breakSet, manualSet);
+
+    task.startDate = new Date(earliestStartDate);
+    task.earlyStart = new Date(earliestStartDate);
+    task.earlyFinish = shiftTaskWorkingDaysWithBreaks(
+      task.earlyStart,
+      task.duration,
+      breakSet,
+      manualSet
+    );
+    calculated.set(taskId, task);
+    return task;
+  }
+
+  const result: Task[] = [];
+  tasks.forEach(task => {
+    result.push(calculateTaskDate(task.id));
+  });
+
+  // === BACKWARD PASS ===
+  const projectEndTime = Math.max(...result.map(t => t.earlyFinish!.getTime()));
+
+  const successors = new Map<string, { succId: string; type: DependencyType; lag: number }[]>();
+  result.forEach(task => {
+    if (!successors.has(task.id)) {
+      successors.set(task.id, []);
+    }
+
+    task.dependencies.forEach(dep => {
+      if (!successors.has(dep.predecessorId)) {
+        successors.set(dep.predecessorId, []);
+      }
+      successors.get(dep.predecessorId)!.push({
+        succId: task.id,
+        type: dep.type,
+        lag: dep.lag || 0,
+      });
+    });
+  });
+
+  const lateCalculated = new Map<string, boolean>();
+
+  function calculateLateDates(taskId: string) {
+    if (lateCalculated.has(taskId)) {
+      return;
+    }
+
+    const task = taskMap.get(taskId);
+    if (!task) return;
+    const breakSet = getTaskBreakDateSet(task);
+    const manualSet = getTaskManualWorkingDateSet(task);
+
+    const taskSuccessors = successors.get(taskId) || [];
+    let latestFinish = new Date(projectEndTime);
+
+    if (taskSuccessors.length > 0) {
+      let minFinish: Date | null = null;
+
+      for (const succ of taskSuccessors) {
+        calculateLateDates(succ.succId);
+        const succTask = taskMap.get(succ.succId);
+        if (!succTask || !succTask.lateStart || !succTask.lateFinish) continue;
+
+        const succLS = new Date(succTask.lateStart);
+        const succLF = new Date(succTask.lateFinish);
+        const lagDays = succ.lag || 0;
+
+        let constraintLF: Date;
+
+        switch (succ.type) {
+          case "FS":
+            constraintLF = shiftWorkingDays(succLS, -lagDays);
+            break;
+          case "SS":
+            constraintLF = shiftTaskWorkingDaysWithBreaks(
+              shiftWorkingDays(succLS, -lagDays),
+              task.duration,
+              breakSet,
+              manualSet
+            );
+            break;
+          case "FF":
+            constraintLF = shiftWorkingDays(succLF, -lagDays);
+            break;
+          case "SF":
+            constraintLF = shiftTaskWorkingDaysWithBreaks(
+              shiftWorkingDays(succLF, -lagDays),
+              task.duration,
+              breakSet,
+              manualSet
+            );
+            break;
+          default:
+            constraintLF = shiftWorkingDays(succLS, -lagDays);
+        }
+
+        if (!minFinish || constraintLF.getTime() < minFinish.getTime()) {
+          minFinish = constraintLF;
+        }
+      }
+
+      if (minFinish) {
+        latestFinish = minFinish;
+      }
+    }
+
+    // Apply date constraints (backward)
+    const constraintType = task.constraintType || "ASAP";
+    const constraintDate = task.constraintDate ? new Date(task.constraintDate) : null;
+
+    switch (constraintType) {
+      case "SNLT":
+        if (constraintDate) {
+          const maxLF = shiftTaskWorkingDaysWithBreaks(
+            constraintDate,
+            task.duration,
+            breakSet,
+            manualSet
+          );
+          if (maxLF.getTime() < latestFinish.getTime()) {
+            latestFinish = maxLF;
+          }
+        }
+        break;
+      case "FNLT":
+        if (constraintDate && constraintDate.getTime() < latestFinish.getTime()) {
+          latestFinish = constraintDate;
+        }
+        break;
+      case "ALAP":
+        break;
+      case "MSO":
+        if (constraintDate) {
+          latestFinish = shiftTaskWorkingDaysWithBreaks(
+            constraintDate,
+            task.duration,
+            breakSet,
+            manualSet
+          );
+        }
+        break;
+      case "MFO":
+        if (constraintDate) {
+          latestFinish = constraintDate;
+        }
+        break;
+    }
+
+    task.lateFinish = new Date(latestFinish);
+    task.lateStart = shiftTaskWorkingDaysWithBreaks(
+      task.lateFinish,
+      -task.duration,
+      breakSet,
+      manualSet
+    );
+
+    if (constraintType === "ALAP") {
+      task.earlyStart = new Date(task.lateStart);
+      task.earlyFinish = new Date(task.lateFinish);
+    }
+
+    lateCalculated.set(taskId, true);
+  }
+
+  result.forEach(task => {
+    calculateLateDates(task.id);
+  });
+
+  // === CRITICAL PATH ===
+  result.forEach(task => {
+    if (task.earlyStart && task.lateStart) {
+      const breakSet = getTaskBreakDateSet(task);
+      const manualSet = getTaskManualWorkingDateSet(task);
+      const floatDays = countTaskWorkingDaysBetween(task.earlyStart, task.lateStart, breakSet, manualSet);
+      task.float = floatDays;
+      task.isCritical = task.float === 0;
+    }
+  });
+
+  // === PARENT TASKS ===
+  result.forEach(task => {
+    if (task.isParent) {
+      const children = result.filter(t => t.parentId === task.id);
+      if (children.length > 0) {
+        const minStart = Math.min(...children.map(c => c.startDate.getTime()));
+        const maxEnd = Math.max(...children.map(c => getTaskFinishDateByDuration(c).getTime()));
+        const minEarlyStart = Math.min(...children.map(c => c.earlyStart!.getTime()));
+        const maxEarlyEnd = Math.max(...children.map(c => c.earlyFinish!.getTime()));
+
+        task.startDate = new Date(minStart);
+        task.earlyStart = new Date(minEarlyStart);
+        task.earlyFinish = new Date(maxEarlyEnd);
+
+        const breakSet = getTaskBreakDateSet(task);
+        const manualSet = getTaskManualWorkingDateSet(task);
+        const durationWorkingDays = Math.max(
+          1,
+          countTaskWorkingDaysBetween(new Date(minStart), new Date(maxEnd), breakSet, manualSet)
+        );
+        task.duration = durationWorkingDays;
+      }
+    }
+  });
+
+  return result;
+}
+

@@ -206,12 +206,26 @@ export type ProjectSnapshot = {
 
 // ============ Scenario Estimation Module ============
 
+export interface ScenarioAssignment {
+  resourceId: string;
+  // Percentage allocation for the task (0-100)
+  units: number;
+}
+
+export interface ScenarioDependency {
+  predecessorLineId: string;
+  type: DependencyType;
+  lag: number;
+}
+
 export interface ScenarioLine {
   id: string;
   taskTypeId: string;
   units: number;
   hoursOverride?: number;
   rateOverride?: number;
+  assignments?: ScenarioAssignment[];
+  dependencies?: ScenarioDependency[];
 }
 
 export interface Scenario {
