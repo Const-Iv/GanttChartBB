@@ -36,6 +36,46 @@ const fromJson = (value, fallback) => {
   }
 };
 
+const parseUnitLabelFallback = (value) => {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return { unitCount: 1, unitName: "" };
+  const normalized = raw.replace(",", ".");
+  const parsed = Number(normalized);
+  if (Number.isFinite(parsed) && /^-?\d+(\.\d+)?$/.test(normalized)) {
+    return { unitCount: parsed > 0 ? parsed : 1, unitName: "" };
+  }
+  return { unitCount: 1, unitName: raw.slice(0, 15) };
+};
+
+const normalizeUnitCount = (value) => {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value > 0 ? value : 1;
+  }
+  const parsed = Number(String(value ?? "").replace(",", "."));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+};
+
+const normalizeUnitName = (value) => {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, 15);
+};
+
+const resolveWorkNormUnits = (row) => {
+  const fallback = parseUnitLabelFallback(row.unit_label);
+  const unitCount = normalizeUnitCount(
+    row.unit_count === null || row.unit_count === undefined ? fallback.unitCount : row.unit_count
+  );
+  const unitName = normalizeUnitName(row.unit_name);
+  return { unitCount, unitName: unitName || fallback.unitName };
+};
+
+const prepareWorkNormUnitsForSave = (norm) => {
+  const unitCount = normalizeUnitCount(norm.unitCount);
+  const unitName = normalizeUnitName(norm.unitName);
+  const unitLabel = unitName || String(unitCount);
+  return { unitCount, unitName, unitLabel };
+};
+
 const initDb = () => {
   db.exec(`
     CREATE TABLE IF NOT EXISTS projects (
@@ -77,6 +117,8 @@ const initDb = () => {
       project_id TEXT NOT NULL,
       task_type_id TEXT NOT NULL,
       unit_label TEXT NOT NULL,
+      unit_count REAL NOT NULL DEFAULT 1,
+      unit_name TEXT NOT NULL DEFAULT '',
       minutes_per_unit REAL NOT NULL,
       PRIMARY KEY (project_id, id)
     );
@@ -249,6 +291,28 @@ const initDb = () => {
     db.prepare("ALTER TABLE tasks ADD COLUMN manual_working_dates TEXT NOT NULL DEFAULT '[]'").run();
   }
 
+  const workNormColumns = db.prepare("PRAGMA table_info(work_norms)").all();
+  const hasUnitCount = workNormColumns.some((column) => column.name === "unit_count");
+  if (!hasUnitCount) {
+    db.prepare("ALTER TABLE work_norms ADD COLUMN unit_count REAL NOT NULL DEFAULT 1").run();
+  }
+  const hasUnitName = workNormColumns.some((column) => column.name === "unit_name");
+  if (!hasUnitName) {
+    db.prepare("ALTER TABLE work_norms ADD COLUMN unit_name TEXT NOT NULL DEFAULT ''").run();
+  }
+  if (!hasUnitCount || !hasUnitName) {
+    const rows = db.prepare("SELECT project_id, id, unit_label FROM work_norms").all();
+    const update = db.prepare(`
+      UPDATE work_norms
+      SET unit_count = ?, unit_name = ?
+      WHERE project_id = ? AND id = ?
+    `);
+    rows.forEach((row) => {
+      const fallback = parseUnitLabelFallback(row.unit_label);
+      update.run(fallback.unitCount, fallback.unitName, row.project_id, row.id);
+    });
+  }
+
   const scenarioColumns = db.prepare("PRAGMA table_info(scenarios)").all();
   const hasScenarioStartDate = scenarioColumns.some((column) => column.name === "start_date");
   if (!hasScenarioStartDate) {
@@ -360,15 +424,26 @@ const saveProjectState = (state, projectId) => {
     });
 
     const insertWorkNorm = db.prepare(`
-      INSERT INTO work_norms (project_id, id, task_type_id, unit_label, minutes_per_unit)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO work_norms (
+        project_id,
+        id,
+        task_type_id,
+        unit_label,
+        unit_count,
+        unit_name,
+        minutes_per_unit
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
     workNorms.forEach((norm) => {
+      const { unitCount, unitName, unitLabel } = prepareWorkNormUnitsForSave(norm);
       insertWorkNorm.run(
         resolvedProjectId,
         norm.id,
         norm.taskTypeId,
-        norm.unitLabel,
+        unitLabel,
+        unitCount,
+        unitName,
         norm.minutesPerUnit
       );
     });
@@ -724,22 +799,27 @@ const applyProjectChanges = (payload, projectId) => {
     const workNormsPatch = changes.workNorms || {};
     const deleteWorkNorm = db.prepare("DELETE FROM work_norms WHERE project_id = ? AND id = ?");
     const upsertWorkNorm = db.prepare(`
-      INSERT INTO work_norms (project_id, id, task_type_id, unit_label, minutes_per_unit)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO work_norms (project_id, id, task_type_id, unit_label, unit_count, unit_name, minutes_per_unit)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(project_id, id) DO UPDATE SET
         task_type_id = excluded.task_type_id,
         unit_label = excluded.unit_label,
+        unit_count = excluded.unit_count,
+        unit_name = excluded.unit_name,
         minutes_per_unit = excluded.minutes_per_unit
     `);
     (Array.isArray(workNormsPatch.delete) ? workNormsPatch.delete : []).forEach((id) => {
       deleteWorkNorm.run(resolvedProjectId, id);
     });
     (Array.isArray(workNormsPatch.upsert) ? workNormsPatch.upsert : []).forEach((norm) => {
+      const { unitCount, unitName, unitLabel } = prepareWorkNormUnitsForSave(norm);
       upsertWorkNorm.run(
         resolvedProjectId,
         norm.id,
         norm.taskTypeId,
-        norm.unitLabel,
+        unitLabel,
+        unitCount,
+        unitName,
         norm.minutesPerUnit
       );
     });
@@ -1163,9 +1243,9 @@ const loadProjectState = (projectId) => {
     .prepare("SELECT * FROM work_norms WHERE project_id = ?")
     .all(resolvedProjectId)
     .map((row) => ({
+      ...resolveWorkNormUnits(row),
       id: row.id,
       taskTypeId: row.task_type_id,
-      unitLabel: row.unit_label,
       minutesPerUnit: row.minutes_per_unit,
     }));
 

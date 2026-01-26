@@ -162,7 +162,8 @@ const createScenarioCalcContextFingerprint = (context: {
       .map(wn => ({
         id: wn.id,
         taskTypeId: wn.taskTypeId,
-        unitLabel: wn.unitLabel,
+        unitCount: wn.unitCount,
+        unitName: wn.unitName,
         minutesPerUnit: wn.minutesPerUnit,
       }))
       .sort((a, b) => a.id.localeCompare(b.id)),
@@ -918,6 +919,16 @@ function ProjectApp() {
   const [violationsPopupOpenId, setViolationsPopupOpenId] = useState<string | null>(null);
   const violationsPopupRef = useRef<HTMLDivElement>(null);
   const violationsTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
+
+  const [epicInsertPrompt, setEpicInsertPrompt] = useState<{
+    position: { top: number; left: number };
+    groupId: string;
+    afterTaskId: string | null;
+    templateId: string;
+    lessonNumberDraft: string;
+    error: string | null;
+  } | null>(null);
+  const epicInsertPromptRef = useRef<HTMLDivElement>(null);
 
   // State для dropdown зависимостей
   const [dependencyDropdownOpen, setDependencyDropdownOpen] = useState<string | null>(null);
@@ -5116,13 +5127,6 @@ function ProjectApp() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const isEditable =
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable);
-      if (isEditable) return;
       if (!event.ctrlKey && !event.metaKey) return;
       if (event.key.toLowerCase() !== "z") return;
       event.preventDefault();
@@ -6482,7 +6486,8 @@ function ProjectApp() {
           {
             id: `norm-${Date.now()}`,
             taskTypeId,
-            unitLabel: updates.unitLabel || "",
+            unitCount: typeof updates.unitCount === "number" ? Math.max(0, updates.unitCount) : 1,
+            unitName: (updates.unitName || "").slice(0, 15),
             minutesPerUnit: updates.minutesPerUnit || 0,
           },
         ];
@@ -6556,7 +6561,8 @@ function ProjectApp() {
           {
             id: `norm-${Date.now()}`,
             taskTypeId,
-            unitLabel: updates.unitLabel || "",
+            unitCount: typeof updates.unitCount === "number" ? Math.max(0, updates.unitCount) : 1,
+            unitName: (updates.unitName || "").slice(0, 15),
             minutesPerUnit: updates.minutesPerUnit || 0,
           },
         ];
@@ -6641,6 +6647,140 @@ function ProjectApp() {
     const norm = getWorkNormForTaskType(taskTypeId);
     if (!norm) return undefined;
     return taskType?.defaultUnits ?? 1;
+  };
+
+  const createEpicFromTemplateAtPosition = (
+    templateId: string,
+    lessonNumberInput: string,
+    groupId: string,
+    afterTaskId: string | null
+  ) => {
+    const lessonNumber = normalizeTextValue(lessonNumberInput);
+    if (!lessonNumber) {
+      setEpicInsertPrompt(prev => (prev ? { ...prev, error: "Введите номер урока." } : prev));
+      return;
+    }
+    const template = epicTemplates.find(item => item.id === templateId);
+    if (!template) {
+      setEpicInsertPrompt(prev => (prev ? { ...prev, error: "Выберите тип эпика." } : prev));
+      return;
+    }
+
+    const getRootTaskId = (taskId: string | null): string | null => {
+      if (!taskId) return null;
+      let current = tasksById.get(taskId) || null;
+      while (current && current.parentId) {
+        current = tasksById.get(current.parentId) || null;
+      }
+      return current ? current.id : taskId;
+    };
+
+    const resolvedAfterId = getRootTaskId(afterTaskId);
+    const siblings = tasksData
+      .filter(t => t.groupId === groupId && t.parentId === null)
+      .slice()
+      .sort((a, b) => a.order - b.order);
+
+    let newOrder = 0;
+    if (resolvedAfterId === null) {
+      newOrder = siblings.length > 0 ? siblings[0].order - 1 : 0;
+    } else {
+      const index = siblings.findIndex(t => t.id === resolvedAfterId);
+      if (index >= 0) {
+        const afterTask = siblings[index];
+        const nextTask = siblings[index + 1];
+        newOrder = nextTask ? (afterTask.order + nextTask.order) / 2 : afterTask.order + 1;
+      } else {
+        newOrder = siblings.length > 0 ? Math.max(...siblings.map(t => t.order)) + 1 : 0;
+      }
+    }
+
+    const baseId = Date.now();
+    const epicId = `epic-${baseId}`;
+    const epicName = normalizeTextValue(`${template.name} ${lessonNumber}`);
+
+    const epicTask: Task = {
+      id: epicId,
+      name: epicName,
+      startDate: new Date(projectStartDate),
+      duration: 1,
+      dependencies: [],
+      status: "todo",
+      groupId,
+      parentId: null,
+      isParent: true,
+      isCollapsed: false,
+      level: 0,
+      order: newOrder,
+      taskTypeId: null,
+      workUnits: undefined,
+      work: undefined,
+      assignedResources: [],
+      constraintType: "ASAP",
+      constraintDate: null,
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+      breakDates: [],
+    };
+
+    const createdTasks: Task[] = [];
+    const createdAssignments: TaskAssignment[] = [];
+    let previousTaskId: string | null = null;
+
+    template.tasks.forEach((templateTask, index) => {
+      const taskId = `task-${baseId}-${index}`;
+      const taskTypeId = templateTask.taskTypeId ?? null;
+      const defaultResource = getDefaultResourceForTaskType(taskTypeId);
+      const workUnits = getDefaultWorkUnitsForTaskType(taskTypeId);
+      const dependencies: Dependency[] = previousTaskId
+        ? [{ predecessorId: previousTaskId, type: "FS", lag: 0 }]
+        : [];
+      const taskName = normalizeTextValue(`${lessonNumber} ${templateTask.title}`);
+
+      createdTasks.push({
+        id: taskId,
+        name: taskName,
+        startDate: new Date(projectStartDate),
+        duration: 1,
+        dependencies,
+        status: "todo",
+        groupId,
+        parentId: epicId,
+        isParent: false,
+        isCollapsed: false,
+        level: 1,
+        order: index,
+        taskTypeId,
+        workUnits,
+        work: undefined,
+        assignedResources: defaultResource ? [defaultResource.id] : [],
+        constraintType: "ASAP",
+        constraintDate: null,
+        progress: 0,
+        actualStart: null,
+        actualFinish: null,
+        breakDates: [],
+      });
+
+      if (defaultResource) {
+        createdAssignments.push({
+          taskId,
+          resourceId: defaultResource.id,
+          units: 100,
+          actualHours: 0,
+        });
+      }
+
+      previousTaskId = taskId;
+    });
+
+    setTasksData(prev => [...prev, epicTask, ...createdTasks]);
+    if (createdAssignments.length > 0) {
+      setAssignments(prev => [...prev, ...createdAssignments]);
+    }
+    setEpicInsertPrompt(null);
+    setTimeout(() => setEditingNameId(epicId), 0);
   };
 
   const createEpicFromTemplate = () => {
@@ -8881,6 +9021,24 @@ function ProjectApp() {
   }, [violationsPopupOpenId]);
 
   useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (epicInsertPromptRef.current && epicInsertPromptRef.current.contains(target)) return;
+      if (epicInsertPrompt) {
+        setEpicInsertPrompt(null);
+      }
+    };
+
+    if (epicInsertPrompt) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [epicInsertPrompt]);
+
+  useEffect(() => {
     if (!ganttDragState) return;
 
     const handleMouseUp = (event: MouseEvent) => {
@@ -10937,8 +11095,24 @@ function ProjectApp() {
           <button
             type="button"
             className="absolute left-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center bg-brand-yellow text-brand-black opacity-0 group-hover/insert:opacity-100 transition-all hover:bg-brand-black hover:text-brand-yellow"
-            title={isFirst ? 'Добавить задачу' : 'Вставить'}
-              onClick={() => insertTaskAt(afterTaskId, groupId, parentId, level, false)}
+            title={isFirst ? "Добавить задачу (Alt — эпик)" : "Вставить (Alt — эпик)"}
+            onClick={(event) => {
+              if (event.altKey) {
+                const pos = getPopupPosition(event.currentTarget as HTMLElement, 6) ?? null;
+                if (!pos) return;
+                const defaultTemplateId = epicTemplates[0]?.id ?? "";
+                setEpicInsertPrompt({
+                  position: pos,
+                  groupId,
+                  afterTaskId,
+                  templateId: defaultTemplateId,
+                  lessonNumberDraft: "",
+                  error: null,
+                });
+                return;
+              }
+              insertTaskAt(afterTaskId, groupId, parentId, level, false);
+            }}
           >
             <Plus className="w-3 h-3" />
             </button>
@@ -11262,7 +11436,7 @@ function ProjectApp() {
                       }}
                         className="h-5 w-10 text-[9px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
                     />
-                      <span className="text-[8px] text-brand-black/50">{taskNorm.unitLabel}</span>
+                      <span className="text-[8px] text-brand-black/50">{taskNorm.unitName || "ед"}</span>
                     </div>
                 ) : (
                     <div className="flex items-center gap-1">
@@ -12598,6 +12772,82 @@ function ProjectApp() {
 
   return (
     <div className="flex h-screen flex-col bg-white overflow-x-[clip]">
+      {epicInsertPrompt &&
+        createPortal(
+          <div
+            ref={epicInsertPromptRef}
+            className="absolute z-[1300] pointer-events-auto w-[320px] bg-white border border-brand-gray rounded-lg shadow-lg p-3"
+            style={{
+              top: epicInsertPrompt.position.top,
+              left: epicInsertPrompt.position.left,
+            }}
+          >
+            <div className="text-xs font-semibold text-brand-black mb-2">Создать эпик</div>
+            <div className="space-y-2">
+              <div>
+                <div className="text-[10px] text-brand-black/60 mb-1">Тип эпика</div>
+                <select
+                  value={epicInsertPrompt.templateId}
+                  onChange={(e) =>
+                    setEpicInsertPrompt(prev => (prev ? { ...prev, templateId: e.target.value, error: null } : prev))
+                  }
+                  className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
+                  disabled={epicTemplates.length === 0}
+                >
+                  {epicTemplates.length === 0 && <option value="">Нет шаблонов</option>}
+                  {epicTemplates.map(template => (
+                    <option key={template.id} value={template.id}>
+                      {template.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <div className="text-[10px] text-brand-black/60 mb-1">Номер</div>
+                <input
+                  type="text"
+                  value={epicInsertPrompt.lessonNumberDraft}
+                  onChange={(e) =>
+                    setEpicInsertPrompt(prev =>
+                      prev ? { ...prev, lessonNumberDraft: e.target.value, error: null } : prev
+                    )
+                  }
+                  placeholder="1.1"
+                  className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] text-red-600">{epicInsertPrompt.error || ""}</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEpicInsertPrompt(null)}
+                    className="px-2 py-1 text-[11px] border border-brand-gray rounded text-brand-black hover:bg-surface-muted"
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      createEpicFromTemplateAtPosition(
+                        epicInsertPrompt.templateId,
+                        epicInsertPrompt.lessonNumberDraft,
+                        epicInsertPrompt.groupId,
+                        epicInsertPrompt.afterTaskId
+                      )
+                    }
+                    className="px-2 py-1 text-[11px] bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 disabled:opacity-60"
+                    disabled={!epicInsertPrompt.templateId}
+                  >
+                    Создать
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
       {/* Popup подтверждения удаления */}
       {taskToDelete && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center">
@@ -14327,20 +14577,6 @@ function ProjectApp() {
                         onChange={(e) => updateTaskTypeEntry(taskType.id, { name: e.target.value })}
                         className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
                       />
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={formatDecimalInput(taskType.defaultUnits ?? null, 1)}
-                        onChange={(e) => {
-                          const parsed = parseLocaleNumber(e.target.value);
-                          if (parsed === null) return;
-                          updateTaskTypeEntry(taskType.id, {
-                            defaultUnits: Math.max(0.1, roundTo(parsed, 1)),
-                          });
-                        }}
-                        className="w-16 text-xs border border-brand-gray rounded px-1 py-1"
-                        title="Единицы по умолчанию"
-                      />
                       <button
                         onClick={() => deleteTaskType(taskType.id)}
                         className="text-[10px] text-red-500 hover:text-red-600"
@@ -14399,10 +14635,27 @@ function ProjectApp() {
                       <div className="flex items-center gap-2 mt-2">
                         <input
                           type="text"
-                          value={norm?.unitLabel || ""}
-                          onChange={(e) => upsertWorkNorm(taskType.id, { unitLabel: e.target.value })}
+                          inputMode="decimal"
+                          value={formatDecimalInput(norm ? norm.unitCount : null, 1)}
+                          onChange={(e) => {
+                            const parsed = parseLocaleNumber(e.target.value);
+                            if (parsed === null) return;
+                            upsertWorkNorm(taskType.id, { unitCount: Math.max(0, roundTo(parsed, 1)) });
+                          }}
                           className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
-                          placeholder="Ед. измерения"
+                          placeholder="Кол-во единиц"
+                          title="Количество единиц измерения"
+                        />
+                        <input
+                          type="text"
+                          value={norm?.unitName || ""}
+                          maxLength={15}
+                          onChange={(e) =>
+                            upsertWorkNorm(taskType.id, { unitName: e.target.value.slice(0, 15) })
+                          }
+                          className="w-28 text-xs border border-brand-gray rounded px-2 py-1"
+                          placeholder="Единица"
+                          title="Единица измерения (до 15 символов)"
                         />
                         <input
                         type="text"
@@ -14416,7 +14669,9 @@ function ProjectApp() {
                           className="w-16 text-xs border border-brand-gray rounded px-2 py-1"
                           placeholder="Мин"
                         />
-                        <span className="text-[10px] text-brand-black/40">мин/ед</span>
+                        <span className="text-[10px] text-brand-black/40">
+                          мин/{norm?.unitName || "ед"}
+                        </span>
                         {norm && (
                           <button
                             onClick={() => deleteWorkNorm(taskType.id)}
@@ -17870,12 +18125,25 @@ function ProjectApp() {
                           .map(taskType => {
                             const norm = scenarioWorkNorms.find(wn => wn.taskTypeId === taskType.id);
                             return (
-                              <div key={taskType.id} className="grid grid-cols-[minmax(160px,1fr)_120px_120px_80px] gap-2 items-center mb-2">
+                              <div key={taskType.id} className="grid grid-cols-[minmax(160px,1fr)_120px_120px_120px_80px] gap-2 items-center mb-2">
                                 <span className="text-xs text-brand-black">{taskType.name}</span>
                                 <input
                                   type="text"
-                                  value={norm?.unitLabel || ""}
-                                  onChange={(e) => upsertScenarioWorkNorm(taskType.id, { unitLabel: e.target.value })}
+                                  inputMode="decimal"
+                                  value={formatDecimalInput(norm ? norm.unitCount : null, 1)}
+                                  onChange={(e) => {
+                                    const parsed = parseLocaleNumber(e.target.value);
+                                    if (parsed === null) return;
+                                    upsertScenarioWorkNorm(taskType.id, { unitCount: Math.max(0, roundTo(parsed, 1)) });
+                                  }}
+                                  className="text-xs border border-brand-gray rounded px-2 py-1"
+                                  placeholder="Кол-во"
+                                />
+                                <input
+                                  type="text"
+                                  value={norm?.unitName || ""}
+                                  maxLength={15}
+                                  onChange={(e) => upsertScenarioWorkNorm(taskType.id, { unitName: e.target.value.slice(0, 15) })}
                                   className="text-xs border border-brand-gray rounded px-2 py-1"
                                   placeholder="Ед."
                                 />
@@ -17891,7 +18159,7 @@ function ProjectApp() {
                                     });
                                   }}
                                   className="text-xs border border-brand-gray rounded px-2 py-1 text-right"
-                                  placeholder="Мин/ед"
+                                  placeholder={`Мин/${norm?.unitName || "ед"}`}
                                 />
                                 {norm ? (
                                   <button

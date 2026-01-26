@@ -115,22 +115,22 @@ export const DEFAULT_TASK_TYPES: TaskType[] = [
 ];
 
 export const DEFAULT_WORK_NORMS: WorkNorm[] = [
-  { id: "norm-course-structure", taskTypeId: "type-course-structure", unitLabel: "час", minutesPerUnit: 60 },
-  { id: "norm-course-structure-edits", taskTypeId: "type-course-structure-edits", unitLabel: "час", minutesPerUnit: 60 },
-  { id: "norm-theses", taskTypeId: "type-theses", unitLabel: "час", minutesPerUnit: 60 },
-  { id: "norm-slides-spec", taskTypeId: "type-slides-spec", unitLabel: "слайд", minutesPerUnit: 6 },
-  { id: "norm-slides", taskTypeId: "type-slides", unitLabel: "слайд", minutesPerUnit: 22 },
-  { id: "norm-slides-review", taskTypeId: "type-slides-review", unitLabel: "слайд", minutesPerUnit: 6 },
-  { id: "norm-slides-revision", taskTypeId: "type-slides-revision", unitLabel: "слайд", minutesPerUnit: 7 },
-  { id: "norm-editing", taskTypeId: "type-editing", unitLabel: "минута видео", minutesPerUnit: 10 },
-  { id: "norm-video-review", taskTypeId: "type-video-review", unitLabel: "минута видео", minutesPerUnit: 6 },
-  { id: "norm-video-editing-revision", taskTypeId: "type-video-editing-revision", unitLabel: "слайд", minutesPerUnit: 3 },
-  { id: "norm-idea-authorship", taskTypeId: "type-idea-authorship", unitLabel: "идея", minutesPerUnit: 90 },
-  { id: "norm-tech-illustrations", taskTypeId: "type-tech-illustrations", unitLabel: "час", minutesPerUnit: 60 },
-  { id: "norm-document", taskTypeId: "type-document", unitLabel: "час", minutesPerUnit: 60 },
-  { id: "norm-assignments", taskTypeId: "type-assignments", unitLabel: "час", minutesPerUnit: 60 },
-  { id: "norm-assignments-revision", taskTypeId: "type-assignments-revision", unitLabel: "час", minutesPerUnit: 60 },
-  { id: "norm-lesson-naming", taskTypeId: "type-lesson-naming", unitLabel: "час", minutesPerUnit: 60 },
+  { id: "norm-course-structure", taskTypeId: "type-course-structure", unitCount: 1, unitName: "час", minutesPerUnit: 60 },
+  { id: "norm-course-structure-edits", taskTypeId: "type-course-structure-edits", unitCount: 1, unitName: "час", minutesPerUnit: 60 },
+  { id: "norm-theses", taskTypeId: "type-theses", unitCount: 1, unitName: "час", minutesPerUnit: 60 },
+  { id: "norm-slides-spec", taskTypeId: "type-slides-spec", unitCount: 1, unitName: "слайд", minutesPerUnit: 6 },
+  { id: "norm-slides", taskTypeId: "type-slides", unitCount: 1, unitName: "слайд", minutesPerUnit: 22 },
+  { id: "norm-slides-review", taskTypeId: "type-slides-review", unitCount: 1, unitName: "слайд", minutesPerUnit: 6 },
+  { id: "norm-slides-revision", taskTypeId: "type-slides-revision", unitCount: 1, unitName: "слайд", minutesPerUnit: 7 },
+  { id: "norm-editing", taskTypeId: "type-editing", unitCount: 1, unitName: "минута видео", minutesPerUnit: 10 },
+  { id: "norm-video-review", taskTypeId: "type-video-review", unitCount: 1, unitName: "минута видео", minutesPerUnit: 6 },
+  { id: "norm-video-editing-revision", taskTypeId: "type-video-editing-revision", unitCount: 1, unitName: "слайд", minutesPerUnit: 3 },
+  { id: "norm-idea-authorship", taskTypeId: "type-idea-authorship", unitCount: 1, unitName: "идея", minutesPerUnit: 90 },
+  { id: "norm-tech-illustrations", taskTypeId: "type-tech-illustrations", unitCount: 1, unitName: "час", minutesPerUnit: 60 },
+  { id: "norm-document", taskTypeId: "type-document", unitCount: 1, unitName: "час", minutesPerUnit: 60 },
+  { id: "norm-assignments", taskTypeId: "type-assignments", unitCount: 1, unitName: "час", minutesPerUnit: 60 },
+  { id: "norm-assignments-revision", taskTypeId: "type-assignments-revision", unitCount: 1, unitName: "час", minutesPerUnit: 60 },
+  { id: "norm-lesson-naming", taskTypeId: "type-lesson-naming", unitCount: 1, unitName: "час", minutesPerUnit: 60 },
 ];
 
 export const DEFAULT_EPIC_TEMPLATES: EpicTemplate[] = [

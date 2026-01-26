@@ -40,7 +40,8 @@ export interface TaskType {
 export interface WorkNorm {
   id: string;
   taskTypeId: string;
-  unitLabel: string;
+  unitCount: number;
+  unitName: string;
   minutesPerUnit: number;
 }
 

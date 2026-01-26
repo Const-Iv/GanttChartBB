@@ -11,7 +11,7 @@ describe("calculateScenarioMetrics (Scenario Estimation)", () => {
   ];
 
   const workNorms: WorkNorm[] = [
-    { id: "wn-1", taskTypeId: "tt-1", unitLabel: "unit", minutesPerUnit: 60 },
+    { id: "wn-1", taskTypeId: "tt-1", unitCount: 1, unitName: "unit", minutesPerUnit: 60 },
   ];
 
   const resources: Resource[] = [
