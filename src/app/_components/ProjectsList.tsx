@@ -1,0 +1,370 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { FolderOpen, Plus, RefreshCw } from "lucide-react";
+
+import { listProjects, setProjectArchived, type ProjectSummary } from "@/lib/api";
+
+type ProjectArchiveIntent = {
+  project: ProjectSummary;
+  nextArchived: boolean;
+};
+
+type StatusFilter = "all" | "active" | "archived";
+
+const formatStartDate = (value: string | null) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("ru-RU");
+};
+
+export default function ProjectsList() {
+  const router = useRouter();
+
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [projectFilter, setProjectFilter] = useState("");
+  const [startFilter, setStartFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [newDialogOpen, setNewDialogOpen] = useState(false);
+  const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
+
+  const [confirmIntent, setConfirmIntent] = useState<ProjectArchiveIntent | null>(null);
+  const [confirmAcknowledged, setConfirmAcknowledged] = useState(false);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const items = await listProjects();
+    setProjects(items);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const normalizedProjectFilter = projectFilter.trim().toLowerCase();
+  const normalizedStartFilter = startFilter.trim().toLowerCase();
+
+  const filteredProjects = useMemo(() => {
+    return projects.filter(project => {
+      const isArchived = Boolean(project.archivedAt);
+      if (statusFilter === "active" && isArchived) return false;
+      if (statusFilter === "archived" && !isArchived) return false;
+
+      if (normalizedProjectFilter) {
+        const haystack = `${project.name} ${project.id}`.toLowerCase();
+        if (!haystack.includes(normalizedProjectFilter)) return false;
+      }
+
+      if (normalizedStartFilter) {
+        const formatted = formatStartDate(project.startDate).toLowerCase();
+        if (!formatted.includes(normalizedStartFilter)) return false;
+      }
+
+      return true;
+    });
+  }, [normalizedProjectFilter, normalizedStartFilter, projects, statusFilter]);
+
+  const openProject = useCallback(
+    (projectId: string) => {
+      router.push(`/p/${encodeURIComponent(projectId)}/`);
+    },
+    [router]
+  );
+
+  const openNewDialog = useCallback(() => {
+    setNewProjectNameDraft("");
+    setNewDialogOpen(true);
+  }, []);
+
+  const handleCreateNewProject = useCallback(() => {
+    const trimmed = newProjectNameDraft.trim();
+    if (!trimmed) return;
+    const newProjectId = `project-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const projectPath = `/p/${encodeURIComponent(newProjectId)}/`;
+    const params = new URLSearchParams({ new: "1", name: trimmed });
+    router.push(`${projectPath}?${params.toString()}`);
+    setNewDialogOpen(false);
+    setNewProjectNameDraft("");
+  }, [newProjectNameDraft, router]);
+
+  const requestToggleArchived = useCallback((project: ProjectSummary) => {
+    const nextArchived = !project.archivedAt;
+    setConfirmIntent({ project, nextArchived });
+    setConfirmAcknowledged(false);
+  }, []);
+
+  const cancelConfirm = useCallback(() => {
+    setConfirmIntent(null);
+    setConfirmAcknowledged(false);
+    setConfirmBusy(false);
+  }, []);
+
+  const confirmToggle = useCallback(async () => {
+    if (!confirmIntent) return;
+    if (!confirmAcknowledged) return;
+    setConfirmBusy(true);
+    const updated = await setProjectArchived(confirmIntent.project.id, confirmIntent.nextArchived);
+    if (!updated) {
+      setError("Не удалось обновить статус проекта.");
+      setConfirmBusy(false);
+      return;
+    }
+    await refresh();
+    cancelConfirm();
+  }, [cancelConfirm, confirmAcknowledged, confirmIntent, refresh]);
+
+  const emptyMessage = useMemo(() => {
+    if (loading) return "Загружаю…";
+    if (projects.length === 0) return "Нет проектов.";
+    return "Ничего не найдено.";
+  }, [loading, projects.length]);
+
+  return (
+    <div className="min-h-screen bg-white">
+      <div className="mx-auto max-w-5xl p-6 space-y-6">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-lg font-semibold text-brand-black">Проекты</h1>
+            <div className="text-[11px] text-brand-black/60">
+              Всего: {projects.length} · После фильтра: {filteredProjects.length}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={openNewDialog}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-brand-yellow/70 bg-brand-yellow/10 text-brand-black text-xs hover:bg-brand-yellow/20"
+              title="Новый проект"
+            >
+              <Plus className="w-4 h-4" />
+              Новый проект
+            </button>
+            <button
+              type="button"
+              onClick={refresh}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-brand-gray bg-white text-brand-black text-xs hover:bg-brand-yellow/10"
+              title="Обновить список"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+              Обновить
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="p-3 bg-red-50 border border-red-200 rounded text-xs text-red-600">
+            {error}
+          </div>
+        )}
+
+        <div className="border border-brand-gray rounded-lg overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-brand-gray bg-white">
+                  <th scope="col" className="text-left py-2 px-3 text-brand-black/60 font-medium">
+                    Проект
+                  </th>
+                  <th scope="col" className="text-left py-2 px-3 text-brand-black/60 font-medium">
+                    Старт
+                  </th>
+                  <th scope="col" className="text-left py-2 px-3 text-brand-black/60 font-medium">
+                    Статус
+                  </th>
+                </tr>
+                <tr className="border-b border-brand-gray bg-white">
+                  <th className="py-2 px-3">
+                    <input
+                      type="text"
+                      value={projectFilter}
+                      onChange={(event) => setProjectFilter(event.target.value)}
+                      placeholder="Название или ID"
+                      className="w-full rounded-md border border-brand-gray px-2 py-1 text-[11px] text-brand-black placeholder:text-brand-black/40 focus:outline-none focus:ring-1 focus:ring-brand-yellow/70"
+                      aria-label="Фильтр по названию или ID"
+                    />
+                  </th>
+                  <th className="py-2 px-3">
+                    <input
+                      type="text"
+                      value={startFilter}
+                      onChange={(event) => setStartFilter(event.target.value)}
+                      placeholder="Дата старта"
+                      className="w-full rounded-md border border-brand-gray px-2 py-1 text-[11px] text-brand-black placeholder:text-brand-black/40 focus:outline-none focus:ring-1 focus:ring-brand-yellow/70"
+                      aria-label="Фильтр по дате старта"
+                    />
+                  </th>
+                  <th className="py-2 px-3">
+                    <select
+                      value={statusFilter}
+                      onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+                      className="w-full rounded-md border border-brand-gray px-2 py-1 text-[11px] text-brand-black focus:outline-none focus:ring-1 focus:ring-brand-yellow/70"
+                      aria-label="Фильтр по статусу"
+                    >
+                      <option value="all">Все статусы</option>
+                      <option value="active">Активные</option>
+                      <option value="archived">Архив</option>
+                    </select>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredProjects.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="py-8 px-3 text-center text-brand-black/50 text-sm">
+                      {emptyMessage}
+                    </td>
+                  </tr>
+                )}
+                {filteredProjects.map(project => {
+                  const isActive = !project.archivedAt;
+                  return (
+                    <tr key={project.id} className="border-b border-brand-gray last:border-b-0">
+                      <td className="py-3 px-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <div className="font-medium text-brand-black">{project.name}</div>
+                            <div className="text-[10px] text-brand-black/50">{project.id}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openProject(project.id)}
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                            title="Открыть проект"
+                          >
+                            <FolderOpen className="w-4 h-4" />
+                            Открыть
+                          </button>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-brand-black">
+                        {formatStartDate(project.startDate)}
+                      </td>
+                      <td className="py-3 px-3">
+                        <label className="inline-flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={isActive}
+                            onChange={() => requestToggleArchived(project)}
+                            className="w-4 h-4 accent-brand-yellow"
+                            aria-label="Статус проекта"
+                          />
+                          <span className="text-[11px] text-brand-black/70">
+                            {isActive ? "Активный" : "Архив"}
+                          </span>
+                        </label>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {confirmIntent && (
+        <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+          <div className="bg-white rounded-lg p-6 shadow-xl max-w-md w-full mx-4">
+            <h3 className="text-lg font-semibold text-brand-black mb-2">
+              {confirmIntent.nextArchived ? "Архивировать проект?" : "Вернуть проект в активные?"}
+            </h3>
+            <p className="text-sm text-brand-black/70 mb-3">
+              Проект: <span className="font-semibold text-brand-black">{confirmIntent.project.name}</span>
+            </p>
+
+            {confirmIntent.nextArchived ? (
+              <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+                После архивирования любые изменения будут запрещены. Проект останется доступен для просмотра.
+              </div>
+            ) : (
+              <div className="bg-brand-yellow/10 border border-brand-yellow/30 rounded p-3 mb-4 text-xs text-brand-black/70">
+                После возврата в активные проект снова станет доступен для редактирования.
+              </div>
+            )}
+
+            <label className="flex items-start gap-2 text-xs text-brand-black mb-4">
+              <input
+                type="checkbox"
+                checked={confirmAcknowledged}
+                onChange={(e) => setConfirmAcknowledged(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-brand-yellow"
+              />
+              <span>Понимаю последствия и хочу продолжить.</span>
+            </label>
+
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={cancelConfirm}
+                className="px-4 py-2 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+                disabled={confirmBusy}
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={confirmToggle}
+                disabled={!confirmAcknowledged || confirmBusy}
+                className={`px-4 py-2 text-xs rounded-md font-semibold ${
+                  confirmIntent.nextArchived
+                    ? "bg-red-500 text-white hover:bg-red-600 disabled:opacity-50"
+                    : "bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 disabled:opacity-50"
+                }`}
+              >
+                {confirmBusy ? "Обновляю…" : "Подтвердить"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {newDialogOpen && (
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
+          <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-semibold text-brand-black">Новый проект</span>
+              <button
+                onClick={() => setNewDialogOpen(false)}
+                className="text-xs text-brand-black/60 hover:text-brand-black"
+              >
+                Закрыть
+              </button>
+            </div>
+            <label className="text-[10px] text-brand-black/60">Название проекта</label>
+            <input
+              value={newProjectNameDraft}
+              onChange={(e) => setNewProjectNameDraft(e.target.value)}
+              autoFocus
+              className="mt-2 w-full rounded border border-brand-gray px-3 py-2 text-xs"
+              placeholder="Введите название"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                onClick={() => setNewDialogOpen(false)}
+                className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+              >
+                Отмена
+              </button>
+              <button
+                onClick={handleCreateNewProject}
+                disabled={!newProjectNameDraft.trim()}
+                className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50"
+              >
+                Создать
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -90,6 +90,7 @@ import { reconcilePlanVsFact } from "@/lib/reconciliation";
 import { buildAnalysisPlanDailyMap, comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
+import ProjectsList from "@/app/_components/ProjectsList";
 import {
   getScenarioLineDefaultRate,
   getScenarioLineHoursPerUnit,
@@ -636,7 +637,7 @@ const isBudgetCsv = (rows: string[][]) => {
 };
 // Scheduling helpers + calculateSchedule moved to "@/lib/schedule/*"
 
-function HomeClient() {
+function ProjectApp() {
   const initialSnapshotRef = useRef<ProjectSnapshot | null>(null);
   if (!initialSnapshotRef.current) {
     initialSnapshotRef.current = createInitialSnapshot();
@@ -15544,7 +15545,7 @@ function HomeClient() {
             type="button"
             onMouseDown={stopMouseDown}
             onClick={() => {
-              window.location.href = withBasePath("/projects");
+              window.location.href = withBasePath("/");
             }}
             className="flex-shrink-0 p-2 rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
             title="Все проекты"
@@ -16991,6 +16992,27 @@ function HomeClient() {
   );
 }
 
+const hasProjectPath = (pathname: string) => {
+  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  const normalizedPath = basePath && pathname.startsWith(basePath) ? pathname.slice(basePath.length) : pathname;
+  const segments = normalizedPath.split("/").filter(Boolean);
+  return segments[0] === "p" && Boolean(segments[1]);
+};
+
+function PageRouter() {
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+
+  const shouldShowProject = useMemo(() => {
+    const projectId = searchParams.get("projectId");
+    if (projectId && projectId.trim().length > 0) return true;
+    if (searchParams.get("new") === "1") return true;
+    return hasProjectPath(pathname);
+  }, [pathname, searchParams]);
+
+  return shouldShowProject ? <ProjectApp /> : <ProjectsList />;
+}
+
 export default function Page() {
   return (
     <Suspense
@@ -17000,7 +17022,7 @@ export default function Page() {
         </div>
       }
     >
-      <HomeClient />
+      <PageRouter />
     </Suspense>
   );
 }

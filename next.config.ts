@@ -20,6 +20,18 @@ const nextConfig: NextConfig = {
     // Required for static export when using `next/image`
     unoptimized: true,
   },
+  async rewrites() {
+    if (process.env.NODE_ENV !== "development") {
+      return [];
+    }
+
+    return [
+      {
+        source: "/p/:path*",
+        destination: "/",
+      },
+    ];
+  },
 };
 
 export default nextConfig;
