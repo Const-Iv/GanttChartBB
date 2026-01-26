@@ -769,6 +769,7 @@ function HomeClient() {
   const [editingScenario, setEditingScenario] = useState<Scenario | null>(null);
   const [scenarioNameDraft, setScenarioNameDraft] = useState("");
   const [scenarioLines, setScenarioLines] = useState<ScenarioLine[]>([]);
+  const [scenarioStartDateDraft, setScenarioStartDateDraft] = useState<Date>(initialSnapshot.projectStartDate);
   const [selectedScenarioIds, setSelectedScenarioIds] = useState<string[]>([]);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
   const [scenarioDraftMetrics, setScenarioDraftMetrics] = useState<ScenarioMetrics>(() => ({
@@ -779,6 +780,7 @@ function HomeClient() {
     forecastStart: new Date(initialSnapshot.projectStartDate),
     forecastFinish: new Date(initialSnapshot.projectStartDate),
     forecastDurationDays: 1,
+    forecastCalendarDurationDays: 1,
   }));
   const [scenarioMetricsLoading, setScenarioMetricsLoading] = useState(false);
   const [comparisonLoading, setComparisonLoading] = useState(false);
@@ -826,9 +828,12 @@ function HomeClient() {
   
   // Состояние для отображения календаря
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [scenarioShowDatePicker, setScenarioShowDatePicker] = useState(false);
   const [taskDatePickerOpenId, setTaskDatePickerOpenId] = useState<string | null>(null);
   const datePickerRef = useRef<HTMLDivElement>(null);
   const datePickerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const scenarioDatePickerRef = useRef<HTMLDivElement>(null);
+  const scenarioDatePickerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const taskDatePickerRef = useRef<HTMLDivElement>(null);
   const taskDateTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
@@ -1993,6 +1998,7 @@ function HomeClient() {
   const handleCreateNewScenario = () => {
     setEditingScenario(null);
     setScenarioNameDraft("Новый сценарий");
+    setScenarioStartDateDraft(new Date(projectStartDate));
     const createdAt = Date.now();
     const initialLines: ScenarioLine[] = [
       {
@@ -2018,6 +2024,7 @@ function HomeClient() {
     }
     setEditingScenario(scenario);
     setScenarioNameDraft(scenario.name);
+    setScenarioStartDateDraft(new Date(scenario.startDate ?? projectStartDate));
     const normalized = normalizeScenarioLines(scenario.lines);
     setScenarioLines(migrateScenarioAssignmentsToLoadHours(normalized));
     setScenarioError(null);
@@ -2041,9 +2048,9 @@ function HomeClient() {
     }));
     let result: Scenario | null = null;
     if (editingScenario) {
-      result = await updateScenario(editingScenario.id, name, sanitizedLines, projectId);
+      result = await updateScenario(editingScenario.id, name, sanitizedLines, scenarioStartDateDraft, projectId);
     } else {
-      result = await createScenario(name, sanitizedLines, projectId);
+      result = await createScenario(name, sanitizedLines, scenarioStartDateDraft, projectId);
     }
     if (result) {
       await refreshScenarios();
@@ -2139,28 +2146,31 @@ function HomeClient() {
     };
   }, []);
 
-  const buildScenarioCalcContext = useCallback(() => {
-    return {
-      projectStartDate,
+  const buildScenarioCalcContext = useCallback(
+    (startDate: Date) => ({
+      projectStartDate: startDate,
       groups: groups.map(group => ({ id: group.id })),
       taskTypes,
       workNorms,
       resources,
       resourceLoads,
       resourceCalendars,
-    };
-  }, [groups, projectStartDate, resources, resourceCalendars, resourceLoads, taskTypes, workNorms]);
+    }),
+    [groups, resources, resourceCalendars, resourceLoads, taskTypes, workNorms]
+  );
 
-  const scenarioCalcContextFingerprint = useMemo(() => {
-    return createScenarioCalcContextFingerprint(buildScenarioCalcContext());
-  }, [buildScenarioCalcContext]);
+  const getScenarioCalcContextFingerprint = useCallback(
+    (startDate: Date) => createScenarioCalcContextFingerprint(buildScenarioCalcContext(startDate)),
+    [buildScenarioCalcContext]
+  );
 
   const runScenarioMetrics = useCallback(
     async (
       items: Array<{ key: string; lines: ScenarioLine[] }>,
+      startDate: Date,
       requestIdOverride?: string
     ): Promise<Record<string, ScenarioMetrics>> => {
-      const context = buildScenarioCalcContext();
+      const context = buildScenarioCalcContext(startDate);
       const worker = scenarioMetricsWorkerRef.current;
       const requestId =
         requestIdOverride ?? `scenario-metrics-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -2186,7 +2196,7 @@ function HomeClient() {
     scenarioMetricsLatestDraftRequestRef.current = requestId;
     setScenarioMetricsLoading(true);
     const timer = setTimeout(() => {
-      runScenarioMetrics([{ key: "draft", lines: scenarioLines }], requestId)
+      runScenarioMetrics([{ key: "draft", lines: scenarioLines }], scenarioStartDateDraft, requestId)
         .then(results => {
           if (scenarioMetricsLatestDraftRequestRef.current !== requestId) return;
           if (results.draft) {
@@ -2197,9 +2207,10 @@ function HomeClient() {
               totalCost: 0,
               hoursByRole: {},
               costByRole: {},
-              forecastStart: new Date(projectStartDate),
-              forecastFinish: new Date(projectStartDate),
+              forecastStart: new Date(scenarioStartDateDraft),
+              forecastFinish: new Date(scenarioStartDateDraft),
               forecastDurationDays: 1,
+              forecastCalendarDurationDays: 1,
             });
           }
         })
@@ -2209,7 +2220,7 @@ function HomeClient() {
         });
     }, 150);
     return () => clearTimeout(timer);
-  }, [projectStartDate, runScenarioMetrics, scenarioLines]);
+  }, [runScenarioMetrics, scenarioLines, scenarioStartDateDraft]);
 
   const loadScenariosForComparison = useCallback(async () => {
     if (selectedScenarioIds.length === 0) {
@@ -2229,53 +2240,59 @@ function HomeClient() {
       forecastStart: new Date(projectStartDate),
       forecastFinish: new Date(projectStartDate),
       forecastDurationDays: 1,
+      forecastCalendarDurationDays: 1,
     };
 
-    // IMPORTANT: Must depend on actual context content, not just array lengths,
-    // otherwise cache can return stale hours/cost when rates/norms/calendars change.
-    const contextFingerprint = scenarioCalcContextFingerprint;
-
-    const itemsToCompute: Array<{ key: string; lines: ScenarioLine[]; hash: string }> = [];
+    const groupsByContext = new Map<
+      string,
+      { startDate: Date; items: Array<{ key: string; lines: ScenarioLine[]; hash: string }> }
+    >();
     const cachedMetricsById = new Map<string, ScenarioMetrics>();
 
     scenariosLoaded.forEach(scenario => {
+      const scenarioStartDate = new Date(scenario.startDate ?? projectStartDate);
       const normalizedLines = normalizeScenarioLines(scenario.lines);
+      const contextFingerprint = getScenarioCalcContextFingerprint(scenarioStartDate);
       const hash = `${contextFingerprint}|${JSON.stringify(normalizedLines)}`;
       const cached = scenarioMetricsCacheRef.current.get(scenario.id) || null;
       if (cached && cached.hash === hash) {
         cachedMetricsById.set(scenario.id, cached.metrics);
-      } else {
-        itemsToCompute.push({ key: scenario.id, lines: normalizedLines, hash });
+        return;
       }
+      const bucket = groupsByContext.get(contextFingerprint) || { startDate: scenarioStartDate, items: [] };
+      bucket.items.push({ key: scenario.id, lines: normalizedLines, hash });
+      groupsByContext.set(contextFingerprint, bucket);
     });
 
-    let computed: Record<string, ScenarioMetrics> = {};
-    if (itemsToCompute.length > 0) {
+    const computedById: Record<string, ScenarioMetrics> = {};
+    for (const bucket of groupsByContext.values()) {
       const requestId = `compare-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      computed = await runScenarioMetrics(
-        itemsToCompute.map(item => ({ key: item.key, lines: item.lines })),
+      const computed = await runScenarioMetrics(
+        bucket.items.map(item => ({ key: item.key, lines: item.lines })),
+        bucket.startDate,
         requestId
       );
-      itemsToCompute.forEach(item => {
+      bucket.items.forEach(item => {
         const metrics = computed[item.key];
         if (metrics) {
           scenarioMetricsCacheRef.current.set(item.key, { hash: item.hash, metrics });
+          computedById[item.key] = metrics;
         }
       });
     }
 
     const loaded: Array<{ scenario: Scenario; metrics: ScenarioMetrics }> = scenariosLoaded.map(scenario => {
-      const metrics = cachedMetricsById.get(scenario.id) || computed[scenario.id] || emptyMetrics;
+      const metrics = cachedMetricsById.get(scenario.id) || computedById[scenario.id] || emptyMetrics;
       return { scenario, metrics };
     });
     setComparisonData(loaded);
     setComparisonLoading(false);
   }, [
+    getScenarioCalcContextFingerprint,
     normalizeScenarioLines,
     projectId,
     projectStartDate,
     runScenarioMetrics,
-    scenarioCalcContextFingerprint,
     selectedScenarioIds,
   ]);
 
@@ -7644,6 +7661,24 @@ function HomeClient() {
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
+      const trigger = scenarioDatePickerTriggerRef.current;
+      if (trigger && trigger.contains(target)) return;
+      if (scenarioDatePickerRef.current && scenarioDatePickerRef.current.contains(target)) return;
+      setScenarioShowDatePicker(false);
+    };
+
+    if (scenarioShowDatePicker) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [scenarioShowDatePicker]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
       const trigger =
         teamDatePickerOpen ? teamDateTriggerRefs.current.get(teamDatePickerOpen) : null;
       if (trigger && trigger.contains(target)) return;
@@ -8051,6 +8086,18 @@ function HomeClient() {
     );
     setProjectStartDate(newDate);
     setShowDatePicker(false);
+  };
+
+  const openScenarioStartDatePicker = () => {
+    setCalendarDate(new Date(scenarioStartDateDraft || new Date()));
+    setScenarioShowDatePicker(true);
+  };
+
+  const selectScenarioStartDate = (day: number) => {
+    const newDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth(), day);
+    setScenarioStartDateDraft(newDate);
+    setCalendarDate(newDate);
+    setScenarioShowDatePicker(false);
   };
 
   const openTeamDatePicker = (target: "start" | "end") => {
@@ -11198,6 +11245,10 @@ function HomeClient() {
 
   const projectDateMenuPosition = showDatePicker
     ? getPopupPosition(datePickerTriggerRef.current, 6)
+    : null;
+
+  const scenarioDateMenuPosition = scenarioShowDatePicker
+    ? getPopupPosition(scenarioDatePickerTriggerRef.current, 6)
     : null;
 
   const teamDateMenuPosition = teamDatePickerOpen
@@ -15723,15 +15774,172 @@ function HomeClient() {
             {/* Scenario Editor */}
             {(editingScenario !== null || scenarioNameDraft.trim().length > 0) && (
               <div className="border border-brand-gray rounded-lg p-4 space-y-4">
-                <div className="flex items-center gap-4">
-                  <label className="text-xs text-brand-black/60">Название:</label>
-                  <input
-                    type="text"
-                    value={scenarioNameDraft}
-                    onChange={(e) => setScenarioNameDraft(e.target.value)}
-                    className="flex-1 px-2 py-1 border border-brand-gray rounded text-xs focus:outline-none focus:ring-1 focus:ring-accent-strong"
-                    placeholder="Введите название сценария"
-                  />
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <label className="text-xs text-brand-black/60">Название:</label>
+                    <input
+                      type="text"
+                      value={scenarioNameDraft}
+                      onChange={(e) => setScenarioNameDraft(e.target.value)}
+                      className="w-full max-w-[420px] px-2 py-1 border border-brand-gray rounded text-xs focus:outline-none focus:ring-1 focus:ring-accent-strong"
+                      placeholder="Введите название сценария"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <div className="relative">
+                      <button
+                        ref={scenarioDatePickerTriggerRef}
+                        onMouseDown={stopMouseDown}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (scenarioShowDatePicker) {
+                            setScenarioShowDatePicker(false);
+                            return;
+                          }
+                          openScenarioStartDatePicker();
+                        }}
+                        className="flex items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-yellow/40 rounded-md hover:bg-brand-yellow/15 transition-colors"
+                        title="Старт сценария"
+                      >
+                        <Calendar className="w-4 h-4 text-brand-black/60" />
+                        <span className="text-xs font-medium text-brand-black/60">Старт:</span>
+                        <span className="text-sm font-semibold text-brand-black">
+                          {formatLongDate(scenarioStartDateDraft)}
+                        </span>
+                      </button>
+
+                      {scenarioShowDatePicker && scenarioDateMenuPosition && createPortal(
+                        <div
+                          ref={scenarioDatePickerRef}
+                          onMouseDown={stopMouseDown}
+                          className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
+                          style={{ top: scenarioDateMenuPosition.top, left: scenarioDateMenuPosition.left }}
+                        >
+                          <div className="flex items-center justify-between mb-3">
+                            <button
+                              onClick={prevMonth}
+                              onMouseDown={stopMouseDown}
+                              className="p-1 hover:bg-brand-gray rounded transition-colors"
+                            >
+                              <ChevronLeft className="w-4 h-4 text-brand-black" />
+                            </button>
+                            <span className="text-xs font-semibold text-brand-black">
+                              {calendarDate.toLocaleString("ru-RU", { month: "long", year: "numeric" })}
+                            </span>
+                            <button
+                              onClick={nextMonth}
+                              onMouseDown={stopMouseDown}
+                              className="p-1 hover:bg-brand-gray rounded transition-colors"
+                            >
+                              <ChevronRight className="w-4 h-4 text-brand-black" />
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1 mb-2">
+                            <div className="text-[9px] font-medium text-brand-black/50 text-center py-1">Н/ЦЦ</div>
+                            {CALENDAR_WEEK_DAYS.map(day => (
+                              <div
+                                key={`scenario-weekday-${day}`}
+                                className="text-[10px] font-medium text-brand-black/60 text-center py-1"
+                              >
+                                {day}
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
+                            {calendarRows.map((row, rowIndex) => (
+                              <React.Fragment key={`row-scenario-${rowIndex}`}>
+                                <div className="text-[9px] text-brand-black/50 text-center py-1">
+                                  {row.label || "—"}
+                                </div>
+                                {row.cells.map((day, index) => {
+                                  if (day === null) {
+                                    return <div key={`empty-scenario-${rowIndex}-${index}`} />;
+                                  }
+
+                                  const isSelected =
+                                    day === scenarioStartDateDraft.getDate() &&
+                                    calendarDate.getMonth() === scenarioStartDateDraft.getMonth() &&
+                                    calendarDate.getFullYear() === scenarioStartDateDraft.getFullYear();
+
+                                  const isToday =
+                                    day === new Date().getDate() &&
+                                    calendarDate.getMonth() === new Date().getMonth() &&
+                                    calendarDate.getFullYear() === new Date().getFullYear();
+
+                                  return (
+                                    <button
+                                      key={`day-scenario-${rowIndex}-${index}`}
+                                      onClick={() => selectScenarioStartDate(day)}
+                                      onMouseDown={stopMouseDown}
+                                      className={`
+                                        py-1 text-[10px] rounded transition-colors
+                                        ${isSelected
+                                          ? "bg-brand-yellow text-brand-black font-semibold"
+                                          : isToday
+                                          ? "bg-brand-yellow/20 text-brand-black font-medium"
+                                          : "hover:bg-brand-gray text-brand-black"
+                                        }
+                                      `}
+                                    >
+                                      {day}
+                                    </button>
+                                  );
+                                })}
+                              </React.Fragment>
+                            ))}
+                          </div>
+
+                          <button
+                            onClick={() => {
+                              const today = new Date();
+                              setScenarioStartDateDraft(today);
+                              setCalendarDate(today);
+                              setScenarioShowDatePicker(false);
+                            }}
+                            onMouseDown={stopMouseDown}
+                            className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
+                          >
+                            Сегодня
+                          </button>
+                        </div>,
+                        document.body
+                      )}
+                    </div>
+
+                    <div
+                      className="flex items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md"
+                      title="Дедлайн сценария"
+                    >
+                      <Calendar className="w-4 h-4 text-red-600" />
+                      <span className="text-xs font-medium text-red-600">Дедлайн:</span>
+                      <span className="text-sm font-semibold text-red-700">
+                        {formatLongDate(scenarioDraftMetrics.forecastFinish)}
+                      </span>
+                    </div>
+
+                    <div
+                      className="flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-brand-gray rounded-md"
+                      title="Длительность сценария в календарных днях"
+                    >
+                      <span className="text-xs font-medium text-brand-black/60">Календ. дни:</span>
+                      <span className="text-sm font-semibold text-brand-black">
+                        {scenarioDraftMetrics.forecastCalendarDurationDays}
+                      </span>
+                    </div>
+
+                    <div
+                      className="flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-brand-gray rounded-md"
+                      title="Общий бюджет сценария"
+                    >
+                      <span className="text-xs font-medium text-brand-black/60">Бюджет:</span>
+                      <span className="text-sm font-semibold text-brand-black">
+                        {formatMoney(scenarioDraftMetrics.totalCost)}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
                 {taskTypes.length === 0 && (
@@ -16028,7 +16236,7 @@ function HomeClient() {
                       <tr>
                         <td colSpan={8} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Прогноз по графику:</td>
                         <td colSpan={3} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">
-                          {scenarioDraftMetrics.forecastDurationDays} дней • до{" "}
+                          {scenarioDraftMetrics.forecastDurationDays} раб. дней • до{" "}
                           {formatShortDateWithYear(scenarioDraftMetrics.forecastFinish)}
                         </td>
                       </tr>
@@ -16179,10 +16387,12 @@ function HomeClient() {
                           <thead>
                             <tr className="border-b border-brand-gray">
                               <th className="text-left py-2 px-2 text-brand-black/60 font-medium">Сценарий</th>
+                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Старт</th>
+                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Дедлайн</th>
+                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Календ. дни</th>
+                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Раб. дни</th>
                               <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Часы</th>
-                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Стоимость, $</th>
-                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Дней</th>
-                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Финиш</th>
+                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Бюджет, $</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -16190,16 +16400,22 @@ function HomeClient() {
                               <tr key={`cmp-${scenario.id}`} className="border-b border-brand-gray/50">
                                 <td className="py-2 px-2 text-brand-black">{scenario.name}</td>
                                 <td className="py-2 px-2 text-right text-brand-black">
-                                  {metrics.totalHours.toFixed(1)}
+                                  {formatShortDateWithYear(new Date(scenario.startDate ?? projectStartDate))}
                                 </td>
                                 <td className="py-2 px-2 text-right text-brand-black">
-                                  {formatMoney(metrics.totalCost)}
+                                  {formatShortDateWithYear(metrics.forecastFinish)}
+                                </td>
+                                <td className="py-2 px-2 text-right text-brand-black">
+                                  {metrics.forecastCalendarDurationDays}
                                 </td>
                                 <td className="py-2 px-2 text-right text-brand-black">
                                   {metrics.forecastDurationDays}
                                 </td>
                                 <td className="py-2 px-2 text-right text-brand-black">
-                                  {formatShortDateWithYear(metrics.forecastFinish)}
+                                  {metrics.totalHours.toFixed(1)}
+                                </td>
+                                <td className="py-2 px-2 text-right text-brand-black">
+                                  {formatMoney(metrics.totalCost)}
                                 </td>
                               </tr>
                             ))}

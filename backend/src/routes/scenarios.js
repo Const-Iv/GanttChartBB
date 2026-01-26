@@ -32,8 +32,8 @@ router.get("/:id", (req, res) => {
 router.post("/", (req, res) => {
   try {
     const projectId = req.query.projectId;
-    const { name, lines } = req.body;
-    const scenario = createScenario(name, lines, projectId);
+    const { name, lines, startDate } = req.body;
+    const scenario = createScenario(name, lines, startDate, projectId);
     res.status(201).json({ scenario });
   } catch (error) {
     res.status(400).json({ error: error.message || "Failed to create scenario." });
@@ -44,8 +44,8 @@ router.post("/", (req, res) => {
 router.put("/:id", (req, res) => {
   try {
     const projectId = req.query.projectId;
-    const { name, lines } = req.body;
-    const scenario = updateScenario(req.params.id, name, lines, projectId);
+    const { name, lines, startDate } = req.body;
+    const scenario = updateScenario(req.params.id, name, lines, startDate, projectId);
     res.json({ scenario });
   } catch (error) {
     res.status(400).json({ error: error.message || "Failed to update scenario." });

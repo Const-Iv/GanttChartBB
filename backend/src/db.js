@@ -218,6 +218,7 @@ const initDb = () => {
       id TEXT NOT NULL,
       project_id TEXT NOT NULL,
       name TEXT NOT NULL,
+      start_date TEXT,
       lines TEXT NOT NULL,
       created_at TEXT NOT NULL,
       PRIMARY KEY (project_id, id)
@@ -253,6 +254,12 @@ const initDb = () => {
   const hasManualWorkingDates = taskColumns.some((column) => column.name === "manual_working_dates");
   if (!hasManualWorkingDates) {
     db.prepare("ALTER TABLE tasks ADD COLUMN manual_working_dates TEXT NOT NULL DEFAULT '[]'").run();
+  }
+
+  const scenarioColumns = db.prepare("PRAGMA table_info(scenarios)").all();
+  const hasScenarioStartDate = scenarioColumns.some((column) => column.name === "start_date");
+  if (!hasScenarioStartDate) {
+    db.prepare("ALTER TABLE scenarios ADD COLUMN start_date TEXT").run();
   }
 };
 
@@ -1408,11 +1415,14 @@ const deletePlanBaseline = (id, projectId) => {
 const listScenarios = (projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   return db
-    .prepare('SELECT id, name, lines, created_at FROM scenarios WHERE project_id = ? ORDER BY created_at DESC')
+    .prepare(
+      "SELECT id, name, start_date, lines, created_at FROM scenarios WHERE project_id = ? ORDER BY created_at DESC"
+    )
     .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       name: row.name,
+      startDate: row.start_date ?? null,
       lines: fromJson(row.lines, []),
       createdAt: row.created_at,
     }));
@@ -1422,18 +1432,19 @@ const getScenario = (id, projectId) => {
   if (!id) return null;
   const resolvedProjectId = resolveProjectId(projectId);
   const row = db
-    .prepare('SELECT id, name, lines, created_at FROM scenarios WHERE project_id = ? AND id = ?')
+    .prepare("SELECT id, name, start_date, lines, created_at FROM scenarios WHERE project_id = ? AND id = ?")
     .get(resolvedProjectId, id);
   if (!row) return null;
   return {
     id: row.id,
     name: row.name,
+    startDate: row.start_date ?? null,
     lines: fromJson(row.lines, []),
     createdAt: row.created_at,
   };
 };
 
-const createScenario = (name, lines, projectId) => {
+const createScenario = (name, lines, startDate, projectId) => {
   if (!name) {
     throw new Error('Missing scenario name.');
   }
@@ -1441,13 +1452,26 @@ const createScenario = (name, lines, projectId) => {
   const createdAt = new Date().toISOString();
   const resolvedProjectId = resolveProjectId(projectId);
   db.prepare(`
-    INSERT INTO scenarios (id, project_id, name, lines, created_at)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(id, resolvedProjectId, String(name), toJson(lines || [], []), createdAt);
-  return { id, name: String(name), lines: lines || [], createdAt };
+    INSERT INTO scenarios (id, project_id, name, start_date, lines, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    resolvedProjectId,
+    String(name),
+    normalizeDateString(startDate),
+    toJson(lines || [], []),
+    createdAt
+  );
+  return {
+    id,
+    name: String(name),
+    startDate: normalizeDateString(startDate),
+    lines: lines || [],
+    createdAt,
+  };
 };
 
-const updateScenario = (id, name, lines, projectId) => {
+const updateScenario = (id, name, lines, startDate, projectId) => {
   if (!id) {
     throw new Error('Missing scenario id.');
   }
@@ -1457,9 +1481,15 @@ const updateScenario = (id, name, lines, projectId) => {
     throw new Error('Scenario not found.');
   }
   db.prepare(`
-    UPDATE scenarios SET name = ?, lines = ?
+    UPDATE scenarios SET name = ?, start_date = ?, lines = ?
     WHERE project_id = ? AND id = ?
-  `).run(String(name || existing.name), toJson(lines || existing.lines, []), resolvedProjectId, id);
+  `).run(
+    String(name || existing.name),
+    normalizeDateString(startDate ?? existing.startDate),
+    toJson(lines || existing.lines, []),
+    resolvedProjectId,
+    id
+  );
   return getScenario(id, projectId);
 };
 
@@ -1477,7 +1507,12 @@ const cloneScenario = (id, newName, projectId) => {
   if (!existing) {
     throw new Error('Scenario not found.');
   }
-  return createScenario(newName || `${existing.name} (копия)`, existing.lines, projectId);
+  return createScenario(
+    newName || `${existing.name} (копия)`,
+    existing.lines,
+    existing.startDate ?? null,
+    projectId
+  );
 };
 
 module.exports = {

@@ -15,6 +15,7 @@ import {
   getScenarioLineUnits,
   getScenarioLineRate,
 } from "@/lib/scenarios/lineMath";
+import { countWorkingDaysBetween, shiftWorkingDays } from "@/lib/schedule/dates";
 
 export type ScenarioMetrics = {
   totalHours: number;
@@ -24,6 +25,7 @@ export type ScenarioMetrics = {
   forecastStart: Date;
   forecastFinish: Date;
   forecastDurationDays: number;
+  forecastCalendarDurationDays: number;
 };
 
 export type ScenarioCalcContext = {
@@ -253,7 +255,7 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
   });
 
   const scheduled = tasksWithDurations.length > 0 ? calculateSchedule(tasksWithDurations, projectStartDate) : [];
-  const forecastFinish =
+  const finishExclusive =
     scheduled.length > 0
       ? scheduled
           .map(task => task.earlyFinish || new Date(task.startDate))
@@ -261,10 +263,21 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
       : new Date(projectStartDate);
 
   const forecastStart = new Date(projectStartDate);
+
+  // earlyFinish in our CPM model is an end boundary (exclusive).
+  // For UI we need "deadline" as the last working day (inclusive).
+  const hasWork = scheduled.length > 0;
+  const forecastFinish = hasWork ? shiftWorkingDays(finishExclusive, -1) : new Date(projectStartDate);
+
+  // Workdays in [start, finishExclusive) (end-exclusive) — matches the expectation:
+  // 40h at 40h/week => 5 working days, not 8 calendar days.
+  const forecastDurationDays = Math.max(1, countWorkingDaysBetween(forecastStart, finishExclusive));
+
+  // Calendar span between start and deadline, inclusive.
   const dayMs = 24 * 60 * 60 * 1000;
   const normalizedFinish = normalizeDate(forecastFinish).getTime();
   const normalizedStart = normalizeDate(forecastStart).getTime();
-  const forecastDurationDays = Math.max(1, Math.round((normalizedFinish - normalizedStart) / dayMs) + 1);
+  const forecastCalendarDurationDays = Math.max(1, Math.round((normalizedFinish - normalizedStart) / dayMs) + 1);
 
   return {
     totalHours,
@@ -274,6 +287,7 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
     forecastStart,
     forecastFinish,
     forecastDurationDays,
+    forecastCalendarDurationDays,
   };
 };
 

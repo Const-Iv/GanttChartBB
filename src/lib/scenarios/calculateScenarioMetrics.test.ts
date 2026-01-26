@@ -72,7 +72,8 @@ describe("calculateScenarioMetrics (Scenario Estimation)", () => {
       [{ id: "l-1", taskTypeId: "tt-1", units: 80, assignments: [], dependencies: [] }],
       context
     );
-    const expectedFinish = shiftWorkingDays(projectStartDate, 10);
+    expect(metrics.forecastDurationDays).toBe(10);
+    const expectedFinish = shiftWorkingDays(projectStartDate, 9);
     expect(formatDateKey(metrics.forecastFinish)).toBe(formatDateKey(expectedFinish));
   });
 
@@ -89,8 +90,38 @@ describe("calculateScenarioMetrics (Scenario Estimation)", () => {
       ],
       context
     );
-    const expectedFinish = shiftWorkingDays(projectStartDate, 20);
+    expect(metrics.forecastDurationDays).toBe(20);
+    const expectedFinish = shiftWorkingDays(projectStartDate, 19);
     expect(formatDateKey(metrics.forecastFinish)).toBe(formatDateKey(expectedFinish));
+  });
+
+  it("показывает 40ч при 40ч/нед как 5 рабочих дней (дедлайн — пятница)", () => {
+    const metrics = calculateScenarioMetrics(
+      [{ id: "l-1", taskTypeId: "tt-1", units: 40, assignments: [], dependencies: [] }],
+      context
+    );
+    expect(metrics.forecastDurationDays).toBe(5);
+    expect(formatDateKey(metrics.forecastFinish)).toBe(formatDateKey(shiftWorkingDays(projectStartDate, 4)));
+    expect(metrics.forecastCalendarDurationDays).toBe(5);
+  });
+
+  it("показывает 32ч при 40ч/нед как 4 рабочих дня (дедлайн — четверг)", () => {
+    const metrics = calculateScenarioMetrics(
+      [{ id: "l-1", taskTypeId: "tt-1", units: 32, assignments: [], dependencies: [] }],
+      context
+    );
+    expect(metrics.forecastDurationDays).toBe(4);
+    expect(formatDateKey(metrics.forecastFinish)).toBe(formatDateKey(shiftWorkingDays(projectStartDate, 3)));
+    expect(metrics.forecastCalendarDurationDays).toBe(4);
+  });
+
+  it("календарная длительность учитывает выходные (10 рабочих дней от Пн = 12 календарных)", () => {
+    const metrics = calculateScenarioMetrics(
+      [{ id: "l-1", taskTypeId: "tt-1", units: 80, assignments: [], dependencies: [] }],
+      context
+    );
+    expect(metrics.forecastDurationDays).toBe(10);
+    expect(metrics.forecastCalendarDurationDays).toBe(12);
   });
 
   it("поддерживает произвольные названия задач (без taskTypeId) при наличии hoursOverride", () => {

@@ -52,6 +52,25 @@ export const shiftWorkingDays = (date: Date, days: number) => {
   return result;
 };
 
+/**
+ * Counts working days in [start, end) (end-exclusive).
+ * Start day is included if it's a working day.
+ */
+export const countWorkingDaysBetween = (start: Date, end: Date) => {
+  const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const endDate = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+  let count = 0;
+  let safety = 0;
+  while (cursor < endDate && safety < 10000) {
+    safety += 1;
+    if (isWorkingDay(cursor)) {
+      count += 1;
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return count;
+};
+
 export const getTaskBreakDateSet = (task: Task) => new Set(task.breakDates || []);
 export const getTaskManualWorkingDateSet = (task: Task) => new Set(task.manualWorkingDates || []);
 

@@ -244,6 +244,11 @@ export interface ScenarioLine {
 export interface Scenario {
   id: string;
   name: string;
+  /**
+   * Scenario-specific start date (may be null for legacy scenarios).
+   * UI should fallback to projectStartDate when missing.
+   */
+  startDate: Date | null;
   lines: ScenarioLine[];
   createdAt: Date;
 }
