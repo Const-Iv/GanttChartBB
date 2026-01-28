@@ -240,6 +240,14 @@ export interface ScenarioLine {
   title?: string;
   assignments?: ScenarioAssignment[];
   dependencies?: ScenarioDependency[];
+  epicId?: string; // ID эпика, к которому принадлежит строка (если есть)
+}
+
+export interface ScenarioEpic {
+  id: string;
+  name: string;
+  templateId?: string; // ID шаблона эпика из каталога (если создан из шаблона)
+  isCollapsed?: boolean;
 }
 
 export interface Scenario {

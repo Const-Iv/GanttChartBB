@@ -46,6 +46,7 @@ import type {
   ScenarioCatalog,
   ScenarioDependency,
   ScenarioLine,
+  ScenarioEpic,
 } from "@/lib/types";
 import {
   DEFAULT_EPIC_TEMPLATES,
@@ -776,9 +777,11 @@ function ProjectApp() {
   const [editingScenario, setEditingScenario] = useState<Scenario | null>(null);
   const [scenarioNameDraft, setScenarioNameDraft] = useState("");
   const [scenarioLines, setScenarioLines] = useState<ScenarioLine[]>([]);
+  const [scenarioEpics, setScenarioEpics] = useState<ScenarioEpic[]>([]);
   const [scenarioStartDateDraft, setScenarioStartDateDraft] = useState<Date>(initialSnapshot.projectStartDate);
   const [selectedScenarioIds, setSelectedScenarioIds] = useState<string[]>([]);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
+  const [scenarioEpicTemplateId, setScenarioEpicTemplateId] = useState<string>("");
   const [scenarioDraftMetrics, setScenarioDraftMetrics] = useState<ScenarioMetrics>(() => ({
     totalHours: 0,
     totalCost: 0,
@@ -1008,11 +1011,18 @@ function ProjectApp() {
 
   // Панели управления
   const [activeTab, setActiveTab] = useState<
-    "gantt" | "team" | "services" | "dict" | "budget" | "analytics" | "scenarios"
+    "gantt" | "tasks" | "team" | "services" | "dict" | "budget" | "analytics" | "scenarios"
   >("gantt");
   const [dictTab, setDictTab] = useState<
-    "roles" | "team" | "taskTypes" | "norms" | "tasks" | "epicTypes" | "services"
+    "roles" | "team" | "taskTypes" | "norms" | "epicTypes" | "services"
   >("roles");
+  // Фильтры для вкладки "Задачи"
+  const [taskFilters, setTaskFilters] = useState<{
+    name: string;
+    groupId: string;
+    status: string;
+    taskTypeId: string;
+  }>({ name: "", groupId: "", status: "", taskTypeId: "" });
   const [epicTemplateToCreateId, setEpicTemplateToCreateId] = useState<string>(
     initialSnapshot.epicTemplates?.[0]?.id ?? ""
   );
@@ -1069,6 +1079,7 @@ function ProjectApp() {
 
   const mainTabs = [
     { id: "gantt", label: "Гант" },
+    { id: "tasks", label: "Задачи" },
     { id: "dict", label: "Каталог" },
     { id: "budget", label: "Бюджет" },
     { id: "analytics", label: "Аналитика" },
@@ -2146,6 +2157,7 @@ function ProjectApp() {
       },
     ];
     setScenarioLines(initialLines);
+    setScenarioEpics([]);
     setScenarioError(null);
   };
 
@@ -2161,7 +2173,16 @@ function ProjectApp() {
     const normalized = normalizeScenarioLines(scenario.lines);
     // Сценарии теперь используют каталог проекта (игнорируем scenario.catalog)
     const projectCatalog = buildScenarioCatalogSnapshot();
-    setScenarioLines(migrateScenarioAssignmentsToLoadHours(normalized, projectCatalog.resources));
+    const migratedLines = migrateScenarioAssignmentsToLoadHours(normalized, projectCatalog.resources);
+    setScenarioLines(migratedLines);
+    // Реконструируем эпики из строк, если есть epicId
+    const epicIdsInLines = new Set(migratedLines.filter(l => l.epicId).map(l => l.epicId!));
+    const reconstructedEpics: ScenarioEpic[] = Array.from(epicIdsInLines).map(epicId => ({
+      id: epicId,
+      name: `Эпик`,
+      isCollapsed: false,
+    }));
+    setScenarioEpics(reconstructedEpics);
     setScenarioError(null);
   };
 
@@ -2206,6 +2227,7 @@ function ProjectApp() {
       setEditingScenario(null);
       setScenarioNameDraft("");
       setScenarioLines([]);
+      setScenarioEpics([]);
       setScenarioError(null);
     } else {
       setScenarioError("Не удалось сохранить сценарий");
@@ -2231,6 +2253,7 @@ function ProjectApp() {
     setEditingScenario(null);
     setScenarioNameDraft("");
     setScenarioLines([]);
+    setScenarioEpics([]);
     setScenarioError(null);
   };
 
@@ -2285,6 +2308,77 @@ function ProjectApp() {
   const addScenarioLine = () => {
     const last = scenarioLines.length > 0 ? scenarioLines[scenarioLines.length - 1] : null;
     insertScenarioLineAt(last?.id ?? null);
+  };
+
+  const addEpicTemplateToScenario = () => {
+    if (!scenarioEpicTemplateId) return;
+    const template = epicTemplates.find(t => t.id === scenarioEpicTemplateId);
+    if (!template || template.tasks.length === 0) return;
+
+    const epicId = `epic-${Date.now()}`;
+    const baseTime = Date.now();
+
+    // Создаём эпик
+    const newEpic: ScenarioEpic = {
+      id: epicId,
+      name: template.name,
+      templateId: template.id,
+      isCollapsed: false,
+    };
+
+    // Создаём строки для эпика
+    const newLines: ScenarioLine[] = [];
+    let prevLineId: string | null = null;
+
+    template.tasks.forEach((templateTask, index) => {
+      const lineId = `line-${baseTime}-${index}`;
+      const taskType = taskTypes.find(tt => tt.id === templateTask.taskTypeId);
+      newLines.push({
+        id: lineId,
+        taskTypeId: templateTask.taskTypeId || "",
+        title: templateTask.title || taskType?.name || "",
+        units: 1,
+        hoursOverride: undefined,
+        rateOverride: undefined,
+        epicId, // Привязка к эпику
+        dependencies: prevLineId ? [{ predecessorLineId: prevLineId, type: "FS", lag: 0 }] : [],
+        assignments: [],
+      });
+      prevLineId = lineId;
+    });
+
+    setScenarioEpics(prev => [...prev, newEpic]);
+    setScenarioLines(prev => [...prev, ...newLines]);
+    setScenarioEpicTemplateId("");
+  };
+
+  const toggleScenarioEpicCollapse = (epicId: string) => {
+    setScenarioEpics(prev =>
+      prev.map(epic =>
+        epic.id === epicId ? { ...epic, isCollapsed: !epic.isCollapsed } : epic
+      )
+    );
+  };
+
+  const deleteScenarioEpic = (epicId: string) => {
+    // Удаляем эпик и все его строки
+    setScenarioEpics(prev => prev.filter(epic => epic.id !== epicId));
+    setScenarioLines(prev => {
+      const remaining = prev.filter(line => line.epicId !== epicId);
+      // Очищаем зависимости на удалённые строки
+      const deletedIds = new Set(prev.filter(line => line.epicId === epicId).map(line => line.id));
+      return remaining.map(line => {
+        const deps = Array.isArray(line.dependencies) ? line.dependencies : [];
+        const cleaned = deps.filter(dep => !deletedIds.has(dep.predecessorLineId));
+        return cleaned.length === deps.length ? line : { ...line, dependencies: cleaned };
+      });
+    });
+  };
+
+  const renameScenarioEpic = (epicId: string, name: string) => {
+    setScenarioEpics(prev =>
+      prev.map(epic => (epic.id === epicId ? { ...epic, name } : epic))
+    );
   };
 
   const moveScenarioLine = (lineId: string, targetLineId: string, position: "before" | "after") => {
@@ -2681,6 +2775,9 @@ function ProjectApp() {
       const unitTaskIds = unitTaskIdsByLineId.get(line.id) || [];
 
       unitTaskIds.forEach((taskId, unitIndex) => {
+        // Зависимости только внутри эпика (между разными типами задач)
+        // Между одинаковыми типами задач из разных эпиков - нет зависимостей (ASAP)
+        // Это позволяет сотруднику выполнять однотипные задачи из разных эпиков в один день
         const lineDeps = (line.dependencies || [])
           .filter(dep => dep.predecessorLineId && unitTaskIdsByLineId.has(dep.predecessorLineId))
           .map(dep => {
@@ -2695,18 +2792,8 @@ function ProjectApp() {
           })
           .filter(Boolean) as Array<{ predecessorId: string; type: DependencyType; lag: number }>;
 
-        const deps = [
-          ...(unitIndex > 0
-            ? [
-                {
-                  predecessorId: unitTaskIds[unitIndex - 1],
-                  type: "FS" as DependencyType,
-                  lag: 0,
-                },
-              ]
-            : []),
-          ...lineDeps,
-        ];
+        // FS зависимости только внутри эпика (lineDeps), НЕ между эпиками
+        const deps = [...lineDeps];
 
         let duration = Math.max(1, Math.ceil(hoursPerUnit / HOURS_PER_DAY));
         if (resolvedResourceId && scenarioCalendar) {
@@ -2819,8 +2906,9 @@ function ProjectApp() {
       return;
     }
 
-    const tasksNext = [...normalizedTasks, ...newTasks];
-    const assignmentsNext = [...normalizedAssignments, ...newAssignments];
+    // Заменяем все задачи на новые из сценария (а не добавляем к существующим)
+    const tasksNext = newTasks;
+    const assignmentsNext = newAssignments;
 
     if (options?.saveAsPlan) {
       const baselineName = `Plan (Scenario) ${scenario.name} ${formatDateTimeStamp(new Date())}`;
@@ -13806,6 +13894,232 @@ function ProjectApp() {
         </div>
       )}
 
+      {activeTab === "tasks" && (
+        <div className="order-30 flex-1 overflow-auto bg-white">
+          <div className="p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-brand-black">Задачи</h3>
+              <button
+                type="button"
+                onClick={() => setActiveTab("gantt")}
+                className="text-xs text-brand-black hover:text-brand-yellow"
+                title="Открыть задачи в Ганте"
+              >
+                Открыть в Ганте
+              </button>
+            </div>
+
+            <div className="overflow-x-auto border border-brand-gray rounded-md">
+              <table className="min-w-[1200px] w-full text-xs">
+                <thead className="bg-surface-muted">
+                  <tr className="text-[10px] text-brand-black/60">
+                    <th className="px-2 py-1.5 text-left">Задача</th>
+                    <th className="px-2 py-1.5 text-left">Тип задачи</th>
+                    <th className="px-2 py-1.5 text-left">Группа</th>
+                    <th className="px-2 py-1.5 text-left">Старт</th>
+                    <th className="px-2 py-1.5 text-right">Дни</th>
+                    <th className="px-2 py-1.5 text-left">Статус</th>
+                    <th className="px-2 py-1.5 text-right">Прогресс, %</th>
+                    <th className="px-2 py-1.5 text-left">Действия</th>
+                  </tr>
+                  <tr className="bg-surface-muted border-t border-brand-gray/30">
+                    <th className="px-2 py-1">
+                      <input
+                        type="text"
+                        value={taskFilters.name}
+                        onChange={(e) => setTaskFilters(prev => ({ ...prev, name: e.target.value }))}
+                        placeholder="Фильтр по названию"
+                        className="w-full text-xs border border-brand-gray rounded px-2 py-0.5"
+                      />
+                    </th>
+                    <th className="px-2 py-1">
+                      <select
+                        value={taskFilters.taskTypeId}
+                        onChange={(e) => setTaskFilters(prev => ({ ...prev, taskTypeId: e.target.value }))}
+                        className="w-full text-xs border border-brand-gray rounded px-2 py-0.5 bg-white"
+                      >
+                        <option value="">Все типы</option>
+                        {taskTypes
+                          .slice()
+                          .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                          .map(tt => (
+                            <option key={tt.id} value={tt.id}>{tt.name}</option>
+                          ))}
+                      </select>
+                    </th>
+                    <th className="px-2 py-1">
+                      <select
+                        value={taskFilters.groupId}
+                        onChange={(e) => setTaskFilters(prev => ({ ...prev, groupId: e.target.value }))}
+                        className="w-full text-xs border border-brand-gray rounded px-2 py-0.5 bg-white"
+                      >
+                        <option value="">Все группы</option>
+                        {groups
+                          .slice()
+                          .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                          .map(group => (
+                            <option key={group.id} value={group.id}>{group.name}</option>
+                          ))}
+                      </select>
+                    </th>
+                    <th className="px-2 py-1"></th>
+                    <th className="px-2 py-1"></th>
+                    <th className="px-2 py-1">
+                      <select
+                        value={taskFilters.status}
+                        onChange={(e) => setTaskFilters(prev => ({ ...prev, status: e.target.value }))}
+                        className="w-full text-xs border border-brand-gray rounded px-2 py-0.5 bg-white"
+                      >
+                        <option value="">Все статусы</option>
+                        <option value="todo">To Do</option>
+                        <option value="in-progress">In Progress</option>
+                        <option value="done">Done</option>
+                      </select>
+                    </th>
+                    <th className="px-2 py-1"></th>
+                    <th className="px-2 py-1">
+                      <button
+                        type="button"
+                        onClick={() => setTaskFilters({ name: "", groupId: "", status: "", taskTypeId: "" })}
+                        className="text-[10px] text-brand-black/60 hover:text-brand-black"
+                      >
+                        Сбросить
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tasksData
+                    .slice()
+                    .filter(task => {
+                      if (taskFilters.name && !task.name.toLowerCase().includes(taskFilters.name.toLowerCase())) return false;
+                      if (taskFilters.groupId && task.groupId !== taskFilters.groupId) return false;
+                      if (taskFilters.status && task.status !== taskFilters.status) return false;
+                      if (taskFilters.taskTypeId && task.taskTypeId !== taskFilters.taskTypeId) return false;
+                      return true;
+                    })
+                    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+                    .map(task => {
+                      const taskType = taskTypes.find(tt => tt.id === task.taskTypeId);
+                      return (
+                        <tr key={task.id} className="border-b border-brand-gray/60">
+                          <td className="px-2 py-1.5">
+                            <input
+                              type="text"
+                              value={task.name}
+                              onChange={(e) => updateTaskName(task.id, e.target.value)}
+                              className="w-full text-xs border border-brand-gray rounded px-2 py-1"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5 text-xs text-brand-black/60">
+                            {taskType?.name ?? "—"}
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <select
+                              value={task.groupId}
+                              onChange={(e) => {
+                                const nextGroupId = e.target.value;
+                                setTasksData(prev =>
+                                  prev.map(t => (t.id === task.id ? { ...t, groupId: nextGroupId } : t))
+                                );
+                              }}
+                              className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                            >
+                              {groups
+                                .slice()
+                                .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                                .map(group => (
+                                  <option key={group.id} value={group.id}>
+                                    {group.name}
+                                  </option>
+                                ))}
+                            </select>
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <input
+                              type="date"
+                              value={formatDateKey(task.startDate)}
+                              onChange={(e) => {
+                                if (!e.target.value) return;
+                                updateTaskTiming(task.id, { startDate: parseDateKey(e.target.value) });
+                              }}
+                              className="text-xs border border-brand-gray rounded px-2 py-1"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5 text-right">
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={task.duration}
+                              onChange={(e) => {
+                                const parsed = parseFloat(e.target.value);
+                                updateTaskTiming(task.id, {
+                                  duration: Number.isFinite(parsed) ? Math.max(1, Math.floor(parsed)) : 1,
+                                });
+                              }}
+                              className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <select
+                              value={task.status}
+                              onChange={(e) => {
+                                const nextStatus = e.target.value as Task["status"];
+                                setTasksData(prev =>
+                                  prev.map(t => (t.id === task.id ? { ...t, status: nextStatus } : t))
+                                );
+                              }}
+                              className="w-32 text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                            >
+                              <option value="todo">To Do</option>
+                              <option value="in-progress">In Progress</option>
+                              <option value="done">Done</option>
+                            </select>
+                          </td>
+                          <td className="px-2 py-1.5 text-right">
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="1"
+                              value={task.progress}
+                              onChange={(e) => {
+                                const parsed = parseFloat(e.target.value);
+                                const safe = Number.isFinite(parsed) ? Math.max(0, Math.min(100, Math.round(parsed))) : 0;
+                                setTasksData(prev =>
+                                  prev.map(t => (t.id === task.id ? { ...t, progress: safe } : t))
+                                );
+                              }}
+                              className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <button
+                              type="button"
+                              onClick={() => deleteTask(task.id, true)}
+                              className="text-[10px] text-red-500 hover:text-red-600"
+                            >
+                              Удалить
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  {tasksData.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="px-3 py-4 text-center text-brand-black/40">
+                        Нет задач
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
       {activeTab === "dict" && (
         <div className="order-30 flex-1 overflow-auto bg-white">
           <div className="p-6">
@@ -13818,15 +14132,14 @@ function ProjectApp() {
                 { id: "roles", label: "Роли" },
                 { id: "team", label: "Команда" },
                 { id: "taskTypes", label: "Типы задач" },
-                { id: "norms", label: "Нормативы" },
-                { id: "tasks", label: "Задачи" },
                 { id: "epicTypes", label: "Типы эпиков" },
+                { id: "norms", label: "Нормативы" },
                 { id: "services", label: "Сервисы" },
               ].map(tab => (
                 <button
                   key={tab.id}
                   onClick={() => {
-                    const next = tab.id as "roles" | "team" | "taskTypes" | "norms" | "tasks" | "epicTypes" | "services";
+                    const next = tab.id as "roles" | "team" | "taskTypes" | "norms" | "epicTypes" | "services";
                     setDictTab(next);
                     if (next === "team") {
                       setActiveTab("team");
@@ -14101,16 +14414,35 @@ function ProjectApp() {
                         Удалить
                       </button>
                     </div>
+                    <datalist id={`epic-tasktype-names-${template.id}`}>
+                      {taskTypes
+                        .slice()
+                        .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                        .map(tt => (
+                          <option key={tt.id} value={tt.name} />
+                        ))}
+                    </datalist>
                     <div className="space-y-2">
                       {template.tasks.map(task => (
                         <div key={task.id} className="flex items-center gap-2">
                           <input
                             type="text"
+                            list={`epic-tasktype-names-${template.id}`}
                             value={task.title}
-                            onChange={(e) =>
-                              updateEpicTemplateTask(template.id, task.id, { title: e.target.value })
-                            }
+                            onChange={(e) => {
+                              const nextTitle = e.target.value;
+                              const matched = taskTypes.find(tt => tt.name === nextTitle) ?? null;
+                              if (matched) {
+                                updateEpicTemplateTask(template.id, task.id, {
+                                  title: matched.name,
+                                  taskTypeId: matched.id,
+                                });
+                              } else {
+                                updateEpicTemplateTask(template.id, task.id, { title: nextTitle });
+                              }
+                            }}
                             className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
+                            placeholder="Введите название (можно выбрать из списка)"
                           />
                           <select
                             value={task.taskTypeId ?? ""}
@@ -14161,150 +14493,6 @@ function ProjectApp() {
               </div>
             )}
 
-            {dictTab === "tasks" && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-semibold text-brand-black">Задачи</span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("gantt")}
-                    className="text-xs text-brand-black hover:text-brand-yellow"
-                    title="Открыть задачи в Ганте"
-                  >
-                    Открыть в Ганте
-                  </button>
-                </div>
-
-                <div className="overflow-x-auto border border-brand-gray rounded-md">
-                  <table className="min-w-[1100px] w-full text-xs">
-                    <thead className="bg-surface-muted">
-                      <tr className="text-[10px] text-brand-black/60">
-                        <th className="px-2 py-1.5 text-left">Задача</th>
-                        <th className="px-2 py-1.5 text-left">Группа</th>
-                        <th className="px-2 py-1.5 text-left">Старт</th>
-                        <th className="px-2 py-1.5 text-right">Дни</th>
-                        <th className="px-2 py-1.5 text-left">Статус</th>
-                        <th className="px-2 py-1.5 text-right">Прогресс, %</th>
-                        <th className="px-2 py-1.5 text-left">Действия</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tasksData
-                        .slice()
-                        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-                        .map(task => (
-                          <tr key={task.id} className="border-b border-brand-gray/60">
-                            <td className="px-2 py-1.5">
-                              <input
-                                type="text"
-                                value={task.name}
-                                onChange={(e) => updateTaskName(task.id, e.target.value)}
-                                className="w-full text-xs border border-brand-gray rounded px-2 py-1"
-                              />
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <select
-                                value={task.groupId}
-                                onChange={(e) => {
-                                  const nextGroupId = e.target.value;
-                                  setTasksData(prev =>
-                                    prev.map(t => (t.id === task.id ? { ...t, groupId: nextGroupId } : t))
-                                  );
-                                }}
-                                className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                              >
-                                {groups
-                                  .slice()
-                                  .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                                  .map(group => (
-                                    <option key={group.id} value={group.id}>
-                                      {group.name}
-                                    </option>
-                                  ))}
-                              </select>
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <input
-                                type="date"
-                                value={formatDateKey(task.startDate)}
-                                onChange={(e) => {
-                                  if (!e.target.value) return;
-                                  updateTaskTiming(task.id, { startDate: parseDateKey(e.target.value) });
-                                }}
-                                className="text-xs border border-brand-gray rounded px-2 py-1"
-                              />
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                              <input
-                                type="number"
-                                min="1"
-                                step="1"
-                                value={task.duration}
-                                onChange={(e) => {
-                                  const parsed = parseFloat(e.target.value);
-                                  updateTaskTiming(task.id, {
-                                    duration: Number.isFinite(parsed) ? Math.max(1, Math.floor(parsed)) : 1,
-                                  });
-                                }}
-                                className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
-                              />
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <select
-                                value={task.status}
-                                onChange={(e) => {
-                                  const nextStatus = e.target.value as Task["status"];
-                                  setTasksData(prev =>
-                                    prev.map(t => (t.id === task.id ? { ...t, status: nextStatus } : t))
-                                  );
-                                }}
-                                className="w-32 text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                              >
-                                <option value="todo">To Do</option>
-                                <option value="in-progress">In Progress</option>
-                                <option value="done">Done</option>
-                              </select>
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                              <input
-                                type="number"
-                                min="0"
-                                max="100"
-                                step="1"
-                                value={task.progress}
-                                onChange={(e) => {
-                                  const parsed = parseFloat(e.target.value);
-                                  const safe = Number.isFinite(parsed) ? Math.max(0, Math.min(100, Math.round(parsed))) : 0;
-                                  setTasksData(prev =>
-                                    prev.map(t => (t.id === task.id ? { ...t, progress: safe } : t))
-                                  );
-                                }}
-                                className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
-                              />
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <button
-                                type="button"
-                                onClick={() => deleteTask(task.id, true)}
-                                className="text-[10px] text-red-500 hover:text-red-600"
-                              >
-                                Удалить
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      {tasksData.length === 0 && (
-                        <tr>
-                          <td colSpan={7} className="px-3 py-4 text-center text-brand-black/40">
-                            Нет задач
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -14321,9 +14509,8 @@ function ProjectApp() {
                 { id: "roles", label: "Роли" },
                 { id: "team", label: "Команда" },
                 { id: "taskTypes", label: "Типы задач" },
-                { id: "norms", label: "Нормативы" },
-                { id: "tasks", label: "Задачи" },
                 { id: "epicTypes", label: "Типы эпиков" },
+                { id: "norms", label: "Нормативы" },
                 { id: "services", label: "Сервисы" },
               ].map(tab => (
                 <button
@@ -14331,7 +14518,7 @@ function ProjectApp() {
                   type="button"
                   onClick={() => {
                     const next =
-                      tab.id as "roles" | "team" | "taskTypes" | "norms" | "tasks" | "epicTypes" | "services";
+                      tab.id as "roles" | "team" | "taskTypes" | "norms" | "epicTypes" | "services";
                     setDictTab(next);
                     if (next === "team") {
                       setActiveTab("team");
@@ -14364,11 +14551,17 @@ function ProjectApp() {
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 mb-4">
+            <div className="grid grid-cols-4 gap-3 mb-4">
               <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
-                <div className="text-[10px] text-brand-black/60">Сотрудники</div>
+                <div className="text-[10px] text-brand-black/60">Активных сотрудников</div>
                 <div className="text-lg font-semibold text-brand-black">
                   {resourceOverview.totalResources}
+                </div>
+              </div>
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">Сотрудников всего</div>
+                <div className="text-lg font-semibold text-brand-black">
+                  {resources.length}
                 </div>
               </div>
               <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
@@ -15267,9 +15460,8 @@ function ProjectApp() {
                 { id: "roles", label: "Роли" },
                 { id: "team", label: "Команда" },
                 { id: "taskTypes", label: "Типы задач" },
-                { id: "norms", label: "Нормативы" },
-                { id: "tasks", label: "Задачи" },
                 { id: "epicTypes", label: "Типы эпиков" },
+                { id: "norms", label: "Нормативы" },
                 { id: "services", label: "Сервисы" },
               ].map(tab => (
                 <button
@@ -15277,7 +15469,7 @@ function ProjectApp() {
                   type="button"
                   onClick={() => {
                     const next =
-                      tab.id as "roles" | "team" | "taskTypes" | "norms" | "tasks" | "epicTypes" | "services";
+                      tab.id as "roles" | "team" | "taskTypes" | "norms" | "epicTypes" | "services";
                     setDictTab(next);
                     if (next === "team") {
                       setActiveTab("team");
@@ -17443,7 +17635,8 @@ function ProjectApp() {
                         </tr>
                       </thead>
                       <tbody>
-                        {scenarioLines.map(line => {
+                        {/* Отдельные задачи (без эпика) */}
+                        {scenarioLines.filter(line => !line.epicId).map(line => {
                         const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId);
                         const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
                         const effectiveUnits = getScenarioLineUnits(line);
@@ -17462,13 +17655,11 @@ function ProjectApp() {
                         const defaultAssigneeLabel = defaultResource ? getResourceDisplayName(defaultResource) : "";
                         const assignment = line.assignments?.[0] ?? null;
                         const explicitAssigneeId = assignment?.resourceId ?? "";
-                        // Загрузка из назначения или из каталога проекта для сотрудника
                         const explicitAssigneeLoadHours =
                           typeof assignment?.loadHours === "number" && Number.isFinite(assignment.loadHours)
                             ? assignment.loadHours
                             : getScenarioResourceEffectiveLoad(explicitAssigneeId, scenarioStartDateDraft);
                         const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
-                        // Загрузка из каталога проекта для эффективного исполнителя
                         const effectiveAssigneeLoadHours = explicitAssigneeId
                           ? explicitAssigneeLoadHours
                           : getScenarioResourceEffectiveLoad(defaultResourceId, scenarioStartDateDraft);
@@ -17513,8 +17704,8 @@ function ProjectApp() {
                                   }
                                 }}
                                 className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                placeholder="Введите название задачи (можно выбрать из списка)"
-                                title="Название задачи (можно произвольное)"
+                                placeholder="Введите название задачи"
+                                title="Название задачи"
                               />
                             </td>
                             <td className="py-2 px-2">
@@ -17526,7 +17717,6 @@ function ProjectApp() {
                                     updateScenarioLine(line.id, { assignments: [] });
                                     return;
                                   }
-                                  // Загрузка из каталога проекта для выбранного сотрудника
                                   const loadFromCatalog = getScenarioResourceEffectiveLoad(nextResourceId, scenarioStartDateDraft);
                                   updateScenarioLine(line.id, {
                                     assignments: [{ resourceId: nextResourceId, loadHours: loadFromCatalog }],
@@ -17559,7 +17749,6 @@ function ProjectApp() {
                                 onChange={(e) => {
                                   if (!effectiveAssigneeId) return;
                                   const parsed = parseFloat(e.target.value);
-                                  // Загрузка из каталога как fallback при невалидном вводе
                                   const catalogLoad = getScenarioResourceEffectiveLoad(effectiveAssigneeId, scenarioStartDateDraft);
                                   const nextLoad = Number.isFinite(parsed) ? Math.max(0, roundScenarioNumber(parsed)) : catalogLoad;
                                   updateScenarioLine(line.id, {
@@ -17707,6 +17896,306 @@ function ProjectApp() {
                           </tr>
                         );
                         })}
+
+                        {/* Эпики с их задачами */}
+                        {scenarioEpics.map(epic => {
+                          const epicLines = scenarioLines.filter(line => line.epicId === epic.id);
+                          const epicTotalHours = epicLines.reduce((sum, line) => {
+                            const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
+                            return sum + getScenarioLineTotalHours(line, norm);
+                          }, 0);
+                          const epicTotalCost = epicLines.reduce((sum, line) => {
+                            const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId) ?? null;
+                            const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
+                            const totalHours = getScenarioLineTotalHours(line, norm);
+                            const rate = getScenarioLineRate(line, taskType, scenarioResourcesView);
+                            return sum + (totalHours > 0 && rate > 0 ? totalHours * rate : 0);
+                          }, 0);
+
+                          return (
+                            <React.Fragment key={epic.id}>
+                              {/* Заголовок эпика */}
+                              <tr className="bg-accent-soft/50 border-b-2 border-brand-yellow/50">
+                                <td colSpan={8} className="py-2 px-2">
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleScenarioEpicCollapse(epic.id)}
+                                      className="p-1 hover:bg-brand-gray/30 rounded"
+                                      title={epic.isCollapsed ? "Развернуть" : "Свернуть"}
+                                    >
+                                      {epic.isCollapsed ? (
+                                        <ChevronRight className="w-4 h-4 text-brand-black" />
+                                      ) : (
+                                        <ChevronDown className="w-4 h-4 text-brand-black" />
+                                      )}
+                                    </button>
+                                    <Folders className="w-4 h-4 text-brand-yellow" />
+                                    <input
+                                      type="text"
+                                      value={epic.name}
+                                      onChange={(e) => renameScenarioEpic(epic.id, e.target.value)}
+                                      className="flex-1 text-xs font-semibold border border-transparent hover:border-brand-gray rounded px-2 py-1 bg-transparent focus:bg-white focus:border-brand-gray"
+                                      title="Название эпика"
+                                    />
+                                    <span className="text-[10px] text-brand-black/60">
+                                      {epicLines.length} задач
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="py-2 px-2 text-right text-xs font-medium text-brand-black">
+                                  {epicTotalHours > 0 ? epicTotalHours.toFixed(1) : "-"}
+                                </td>
+                                <td className="py-2 px-2 text-right text-xs font-semibold text-brand-black">
+                                  {epicTotalCost > 0 ? formatMoney(epicTotalCost) : "-"}
+                                </td>
+                                <td className="py-2 px-2 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteScenarioEpic(epic.id)}
+                                    className="inline-flex items-center justify-center w-8 h-8 rounded border border-brand-gray bg-white text-brand-black/60 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
+                                    title="Удалить эпик со всеми задачами"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </td>
+                              </tr>
+
+                              {/* Задачи эпика (если не свёрнут) */}
+                              {!epic.isCollapsed && epicLines.map(line => {
+                                const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId);
+                                const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
+                                const effectiveUnits = getScenarioLineUnits(line);
+                                const hoursPerUnitFromNorm = norm ? getScenarioLineHoursPerUnit({ ...line, hoursOverride: undefined }, norm) : 0;
+                                const totalHours = getScenarioLineTotalHours(line, norm);
+                                const defaultRate = getScenarioLineDefaultRate(line, taskType ?? null, scenarioResourcesView);
+                                const rate = getScenarioLineRate(line, taskType ?? null, scenarioResourcesView);
+                                const cost = totalHours > 0 && rate > 0 ? totalHours * rate : 0;
+
+                                const defaultResourceId = taskType?.preferredRoleIds[0]
+                                  ? scenarioResourcesView.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? ""
+                                  : "";
+                                const defaultResource = defaultResourceId
+                                  ? scenarioResourcesView.find(r => r.id === defaultResourceId) ?? null
+                                  : null;
+                                const defaultAssigneeLabel = defaultResource ? getResourceDisplayName(defaultResource) : "";
+                                const assignment = line.assignments?.[0] ?? null;
+                                const explicitAssigneeId = assignment?.resourceId ?? "";
+                                const explicitAssigneeLoadHours =
+                                  typeof assignment?.loadHours === "number" && Number.isFinite(assignment.loadHours)
+                                    ? assignment.loadHours
+                                    : getScenarioResourceEffectiveLoad(explicitAssigneeId, scenarioStartDateDraft);
+                                const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
+                                const effectiveAssigneeLoadHours = explicitAssigneeId
+                                  ? explicitAssigneeLoadHours
+                                  : getScenarioResourceEffectiveLoad(defaultResourceId, scenarioStartDateDraft);
+
+                                const dependency = line.dependencies?.[0] ?? null;
+                                const predecessorLineId = dependency?.predecessorLineId ?? "";
+                                const dependencyType = dependency?.type ?? "FS";
+                                const dependencyLag = 0;
+
+                                return (
+                                  <tr
+                                    key={line.id}
+                                    className="border-b border-brand-gray/50 hover:bg-brand-gray/20 bg-white/50"
+                                  >
+                                    <td className="py-2 px-2 pl-8 text-brand-black">
+                                      <input
+                                        type="text"
+                                        list="scenario-tasktype-names"
+                                        value={(line.title ?? taskType?.name ?? "").trimStart()}
+                                        onChange={(e) => {
+                                          const nextTitle = e.target.value;
+                                          const matched = scenarioTaskTypesView.find(tt => tt.name === nextTitle) ?? null;
+                                          if (matched) {
+                                            const nextUnits =
+                                              (line.units > 0 || (line.hoursOverride ?? 0) > 0)
+                                                ? line.units
+                                                : Math.max(0, Math.round(matched.defaultUnits ?? 0));
+                                            updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });
+                                          } else {
+                                            updateScenarioLine(line.id, { title: nextTitle, taskTypeId: "" });
+                                          }
+                                        }}
+                                        className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                        placeholder="Название задачи"
+                                        title="Название задачи"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <select
+                                        value={explicitAssigneeId}
+                                        onChange={(e) => {
+                                          const nextResourceId = e.target.value;
+                                          if (!nextResourceId) {
+                                            updateScenarioLine(line.id, { assignments: [] });
+                                            return;
+                                          }
+                                          const loadFromCatalog = getScenarioResourceEffectiveLoad(nextResourceId, scenarioStartDateDraft);
+                                          updateScenarioLine(line.id, {
+                                            assignments: [{ resourceId: nextResourceId, loadHours: loadFromCatalog }],
+                                          });
+                                        }}
+                                        className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                        disabled={scenarioResourcesView.length === 0}
+                                        title="Исполнитель"
+                                      >
+                                        <option value="">
+                                          {defaultAssigneeLabel ? `${defaultAssigneeLabel}` : "—"}
+                                        </option>
+                                        {scenarioResourcesView
+                                          .filter(r => r.isActive !== false)
+                                          .slice()
+                                          .sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"))
+                                          .map(resource => (
+                                            <option key={resource.id} value={resource.id}>
+                                              {getResourceDisplayName(resource)}
+                                            </option>
+                                          ))}
+                                      </select>
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        value={effectiveAssigneeId ? effectiveAssigneeLoadHours : ""}
+                                        onChange={(e) => {
+                                          if (!effectiveAssigneeId) return;
+                                          const parsed = parseFloat(e.target.value);
+                                          const catalogLoad = getScenarioResourceEffectiveLoad(effectiveAssigneeId, scenarioStartDateDraft);
+                                          const nextLoad = Number.isFinite(parsed) ? Math.max(0, roundScenarioNumber(parsed)) : catalogLoad;
+                                          updateScenarioLine(line.id, {
+                                            assignments: [{ resourceId: effectiveAssigneeId, loadHours: nextLoad }],
+                                          });
+                                        }}
+                                        className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                        disabled={!effectiveAssigneeId}
+                                        title="Загрузка (ч/нед)"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <select
+                                        value={predecessorLineId}
+                                        onChange={(e) => {
+                                          const nextPred = e.target.value;
+                                          if (!nextPred) {
+                                            updateScenarioLine(line.id, { dependencies: [] });
+                                            return;
+                                          }
+                                          updateScenarioLine(line.id, {
+                                            dependencies: [{ predecessorLineId: nextPred, type: dependencyType, lag: dependencyLag }],
+                                          });
+                                        }}
+                                        className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                        title="Зависимость"
+                                      >
+                                        <option value="">Нет</option>
+                                        {scenarioLines
+                                          .filter(other => other.id !== line.id)
+                                          .map((other, optionIndex) => {
+                                            const otherType = scenarioTaskTypesView.find(tt => tt.id === other.taskTypeId) ?? null;
+                                            const title = (other.title || "").trim();
+                                            const label = title || otherType?.name || other.taskTypeId || `Строка ${optionIndex + 1}`;
+                                            return (
+                                              <option key={other.id} value={other.id}>
+                                                {label}
+                                              </option>
+                                            );
+                                          })}
+                                      </select>
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <select
+                                        value={dependencyType}
+                                        onChange={(e) => {
+                                          if (!predecessorLineId) return;
+                                          updateScenarioLine(line.id, {
+                                            dependencies: [{ predecessorLineId, type: e.target.value as DependencyType, lag: dependencyLag }],
+                                          });
+                                        }}
+                                        className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                        disabled={!predecessorLineId}
+                                        title="Тип связи"
+                                      >
+                                        <option value="FS">FS</option>
+                                        <option value="SS">SS</option>
+                                        <option value="FF">FF</option>
+                                        <option value="SF">SF</option>
+                                      </select>
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        value={line.units || ""}
+                                        onChange={(e) => {
+                                          const parsed = parseFloat(e.target.value);
+                                          const units = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+                                          updateScenarioLine(line.id, { units });
+                                        }}
+                                        className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="0.1"
+                                        value={line.hoursOverride ?? ""}
+                                        onChange={(e) => {
+                                          const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
+                                          if (!parsed) {
+                                            updateScenarioLine(line.id, { hoursOverride: undefined });
+                                            return;
+                                          }
+                                          const nextUnits = line.units > 0 ? Math.max(1, Math.round(line.units)) : 1;
+                                          updateScenarioLine(line.id, { hoursOverride: roundScenarioNumber(parsed), units: nextUnits });
+                                        }}
+                                        className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                        placeholder={hoursPerUnitFromNorm > 0 ? hoursPerUnitFromNorm.toFixed(1) : "-"}
+                                        title="Часы на 1 единицу"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="0.1"
+                                        value={line.rateOverride ?? ""}
+                                        onChange={(e) => {
+                                          const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
+                                          updateScenarioLine(line.id, {
+                                            rateOverride: parsed ? roundScenarioNumber(parsed) : undefined,
+                                          });
+                                        }}
+                                        className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                        placeholder={defaultRate > 0 ? roundScenarioNumber(defaultRate).toFixed(1) : "-"}
+                                        title="Ставка за час"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-2 text-right text-brand-black">{totalHours > 0 ? totalHours.toFixed(1) : "-"}</td>
+                                    <td className="py-2 px-2 text-right text-brand-black font-medium">
+                                      {cost > 0 ? formatMoney(cost) : "-"}
+                                    </td>
+                                    <td className="py-2 px-2 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => deleteScenarioLine(line.id)}
+                                        className="inline-flex items-center justify-center w-8 h-8 rounded border border-brand-gray bg-white text-brand-black/60 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
+                                        title="Удалить задачу из эпика"
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </React.Fragment>
+                          );
+                        })}
                       </tbody>
                       <tfoot>
                         <tr className="border-t-2 border-brand-black">
@@ -17739,15 +18228,42 @@ function ProjectApp() {
                             <option key={`scenario-tt-${tt.id}`} value={tt.name} />
                           ))}
                       </datalist>
-                      <button
-                        type="button"
-                        onClick={addScenarioLine}
-                        className="inline-flex items-center gap-1 px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
-                        title="Добавить строку"
-                      >
-                        <Plus className="w-3 h-3" />
-                        Строка
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={addScenarioLine}
+                          className="inline-flex items-center gap-1 px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
+                          title="Добавить строку"
+                        >
+                          <Plus className="w-3 h-3" />
+                          Строка
+                        </button>
+                        <div className="flex items-center gap-1">
+                          <select
+                            value={scenarioEpicTemplateId}
+                            onChange={(e) => setScenarioEpicTemplateId(e.target.value)}
+                            className="text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                            title="Выберите тип эпика"
+                          >
+                            <option value="">Тип эпика...</option>
+                            {epicTemplates.map(template => (
+                              <option key={template.id} value={template.id}>
+                                {template.name}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={addEpicTemplateToScenario}
+                            disabled={!scenarioEpicTemplateId}
+                            className="inline-flex items-center gap-1 px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            title="Добавить задачи из типа эпика"
+                          >
+                            <Plus className="w-3 h-3" />
+                            Добавить эпик
+                          </button>
+                        </div>
+                      </div>
                       <div className="text-[10px] text-brand-black/60">
                         Часы считаются как <span className="font-medium">Единиц × Часы/ед</span>
                       </div>
