@@ -63,7 +63,7 @@ const getResourceCalendarForDate = (
   resourceId: string,
   date: Date,
   context: Pick<ResourceBasedScheduleContext, "resourceCalendars" | "resources" | "resourceLoads">
-): { workingDays: number[]; workingHoursPerDay: number; weeklyHours: number } => {
+): { workingDays: number[]; workingHoursPerDay: number; weeklyHours: number; exceptions: Array<{ startDate: Date; endDate: Date }> } => {
   const { resourceCalendars, resources, resourceLoads } = context;
   const existing = resourceCalendars.find(calendar => calendar.resourceId === resourceId);
   const resource = resources.find(item => item.id === resourceId);
@@ -84,7 +84,12 @@ const getResourceCalendarForDate = (
   
   const workingHoursPerDay = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
   
-  return { workingDays, workingHoursPerDay, weeklyHours };
+  return {
+    workingDays,
+    workingHoursPerDay,
+    weeklyHours,
+    exceptions: existing?.exceptions || [],
+  };
 };
 
 const getDefaultResourceId = (
@@ -105,13 +110,28 @@ const isWorkingDayForResource = (
   return workingDays.includes(dayOfWeek);
 };
 
+const isDateInRange = (date: Date, start: Date, end: Date) => {
+  const t = normalizeDate(date).getTime();
+  return t >= normalizeDate(start).getTime() && t <= normalizeDate(end).getTime();
+};
+
+const isWorkingDateForResource = (
+  date: Date,
+  calendar: { workingDays: number[]; exceptions: Array<{ startDate: Date; endDate: Date }> }
+): boolean => {
+  if (!isWorkingDayForResource(date, calendar.workingDays)) return false;
+  return !calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
+};
+
 const getNextWorkingDay = (
   date: Date,
-  workingDays: number[]
+  calendar: { workingDays: number[]; exceptions: Array<{ startDate: Date; endDate: Date }> }
 ): Date => {
   let current = normalizeDate(date);
-  let maxIterations = 14;
-  while (!isWorkingDayForResource(current, workingDays) && maxIterations > 0) {
+  let maxIterations = 370;
+  const startDayOfWeek = current.getDay();
+  const wasWorking = isWorkingDateForResource(current, calendar);
+  while (!isWorkingDateForResource(current, calendar) && maxIterations > 0) {
     current = addDays(current, 1);
     maxIterations--;
   }
@@ -257,13 +277,11 @@ export const calculateResourceBasedSchedule = (
   for (const unit of sortedUnits) {
     const resourceKey = unit.resourceId || NO_RESOURCE_KEY;
     
-    // Получаем календарь ресурса
-    const calendar = unit.resourceId
-      ? getResourceCalendarForDate(unit.resourceId, projectStartDate, context)
-      : { workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, weeklyHours: 40 };
-    
-    const dailyCapacity = calendar.workingHoursPerDay;
-    if (dailyCapacity <= 0) continue;
+    const getCalendarAt = (date: Date) => {
+      return unit.resourceId
+        ? getResourceCalendarForDate(unit.resourceId, date, context)
+        : { workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, weeklyHours: 40, exceptions: [] as Array<{ startDate: Date; endDate: Date }> };
+    };
     
     // Определяем earliest start date с учётом:
     // 1. FS-зависимостей от других задач
@@ -279,8 +297,12 @@ export const calculateResourceBasedSchedule = (
       const predKey = getUnitKey(dep.predecessorLineId, predUnitIndex);
       const predFinish = unitFinishDates.get(predKey);
       
-      if (predFinish && predFinish.getTime() > earliestStartFromDeps.getTime()) {
-        earliestStartFromDeps = new Date(predFinish);
+      if (predFinish) {
+        // Для FS-зависимости: successor начинается на СЛЕДУЮЩИЙ день после завершения predecessor
+        const nextDayAfterPred = addDays(predFinish, 1);
+        if (nextDayAfterPred.getTime() > earliestStartFromDeps.getTime()) {
+          earliestStartFromDeps = nextDayAfterPred;
+        }
       }
     }
     
@@ -299,10 +321,11 @@ export const calculateResourceBasedSchedule = (
     
     if (!state) {
       // Ресурс ещё не работал - начинаем с даты старта или earliest от зависимостей
-      const startDay = getNextWorkingDay(earliestStartFromDeps, calendar.workingDays);
+      const startCalendar = getCalendarAt(earliestStartFromDeps);
+      const startDay = getNextWorkingDay(earliestStartFromDeps, startCalendar);
       state = {
         currentDate: startDay,
-        remainingHoursInDay: dailyCapacity,
+        remainingHoursInDay: Math.max(0, startCalendar.workingHoursPerDay),
         currentTaskKey: null,
       };
       resourceStates.set(resourceKey, state);
@@ -314,52 +337,83 @@ export const calculateResourceBasedSchedule = (
     if (state.currentTaskKey !== null && state.currentTaskKey !== taskKey) {
       // Ресурс работает над другой задачей
       // Нужно начать новую задачу с нового дня
-      const nextDay = getNextWorkingDay(addDays(state.currentDate, 1), calendar.workingDays);
+      const baseNext = addDays(state.currentDate, 1);
+      const nextDay = getNextWorkingDay(baseNext, getCalendarAt(baseNext));
       state.currentDate = nextDay;
-      state.remainingHoursInDay = dailyCapacity;
+      state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
       state.currentTaskKey = null;
     }
     
     // Учитываем earliest start от зависимостей
     if (earliestStartFromDeps.getTime() > state.currentDate.getTime()) {
       // Зависимость требует более позднего старта
-      const newDay = getNextWorkingDay(earliestStartFromDeps, calendar.workingDays);
+      const newDay = getNextWorkingDay(earliestStartFromDeps, getCalendarAt(earliestStartFromDeps));
       state.currentDate = newDay;
-      state.remainingHoursInDay = dailyCapacity;
+      state.remainingHoursInDay = Math.max(0, getCalendarAt(newDay).workingHoursPerDay);
       state.currentTaskKey = null;
     }
     
-    // Если текущий день - не рабочий, переходим на следующий рабочий
-    if (!isWorkingDayForResource(state.currentDate, calendar.workingDays)) {
-      state.currentDate = getNextWorkingDay(state.currentDate, calendar.workingDays);
-      state.remainingHoursInDay = dailyCapacity;
+    // Если текущий день - не рабочий/исключение, переходим на следующий рабочий
+    {
+      const calendarAtCurrent = getCalendarAt(state.currentDate);
+      if (!isWorkingDateForResource(state.currentDate, calendarAtCurrent)) {
+        const nextDay = getNextWorkingDay(state.currentDate, calendarAtCurrent);
+        state.currentDate = nextDay;
+        state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
+      }
     }
     
     // Распределяем часы задачи по дням
     const hoursPerDay: Record<string, number> = {};
     let remainingTaskHours = unit.totalHours;
-    const taskStartDate = state.currentDate;
-    let taskEndDate = state.currentDate;
     
     // Если задача НЕ помещается в остаток текущего дня И у нас уже есть другие задачи сегодня,
     // начинаем с нового дня (чтобы не разбивать задачу)
     // ИСКЛЮЧЕНИЕ: если задача сама по себе больше дневной загрузки - её придётся разбивать
+    const currentDayCapacity = Math.max(0, getCalendarAt(state.currentDate).workingHoursPerDay);
+    if (currentDayCapacity <= 0) continue;
+    if (state.remainingHoursInDay > currentDayCapacity) {
+      state.remainingHoursInDay = currentDayCapacity;
+    }
     const taskFitsInRemainingTime = remainingTaskHours <= state.remainingHoursInDay;
-    const taskBiggerThanDay = remainingTaskHours > dailyCapacity;
-    const dayAlreadyUsed = state.remainingHoursInDay < dailyCapacity;
+    const taskBiggerThanDay = remainingTaskHours > currentDayCapacity;
+    const dayAlreadyUsed = state.remainingHoursInDay < currentDayCapacity;
     
-    if (!taskFitsInRemainingTime && !taskBiggerThanDay && dayAlreadyUsed) {
+    // КРИТИЧЕСКОЕ ИСПРАВЛЕНИЕ: Если осталось 0 часов в дне, переходим на следующий день
+    if (state.remainingHoursInDay <= 0.001 && remainingTaskHours > 0.001) {
+      const baseNext = addDays(state.currentDate, 1);
+      const nextDay = getNextWorkingDay(baseNext, getCalendarAt(baseNext));
+      state.currentDate = nextDay;
+      state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
+    } else if (!taskFitsInRemainingTime && !taskBiggerThanDay && dayAlreadyUsed) {
       // Задача не помещается в остаток дня, но могла бы поместиться в полный день
       // Начинаем с нового дня
-      state.currentDate = getNextWorkingDay(addDays(state.currentDate, 1), calendar.workingDays);
-      state.remainingHoursInDay = dailyCapacity;
+      const baseNext = addDays(state.currentDate, 1);
+      const nextDay = getNextWorkingDay(baseNext, getCalendarAt(baseNext));
+      state.currentDate = nextDay;
+      state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
     }
+    
+    // Захватываем дату начала ПОСЛЕ возможного переноса на следующий день
+    const taskStartDate = state.currentDate;
+    let taskEndDate = state.currentDate;
     
     // Теперь распределяем часы
     while (remainingTaskHours > 0.001) {
-      if (!isWorkingDayForResource(state.currentDate, calendar.workingDays)) {
-        state.currentDate = getNextWorkingDay(state.currentDate, calendar.workingDays);
-        state.remainingHoursInDay = dailyCapacity;
+      const calendarAtCurrent = getCalendarAt(state.currentDate);
+      const dailyCapacityAtCurrent = Math.max(0, calendarAtCurrent.workingHoursPerDay);
+      if (dailyCapacityAtCurrent <= 0) {
+        const baseNext = addDays(state.currentDate, 1);
+        state.currentDate = getNextWorkingDay(baseNext, getCalendarAt(baseNext));
+        state.remainingHoursInDay = Math.max(0, getCalendarAt(state.currentDate).workingHoursPerDay);
+        continue;
+      }
+      if (state.remainingHoursInDay > dailyCapacityAtCurrent) {
+        state.remainingHoursInDay = dailyCapacityAtCurrent;
+      }
+      if (!isWorkingDateForResource(state.currentDate, calendarAtCurrent)) {
+        state.currentDate = getNextWorkingDay(state.currentDate, calendarAtCurrent);
+        state.remainingHoursInDay = Math.max(0, getCalendarAt(state.currentDate).workingHoursPerDay);
       }
       
       const hoursToAssign = Math.min(remainingTaskHours, state.remainingHoursInDay);
@@ -374,8 +428,10 @@ export const calculateResourceBasedSchedule = (
       
       // Если день заполнен и ещё есть часы - переходим на следующий день
       if (state.remainingHoursInDay <= 0.001 && remainingTaskHours > 0.001) {
-        state.currentDate = getNextWorkingDay(addDays(state.currentDate, 1), calendar.workingDays);
-        state.remainingHoursInDay = dailyCapacity;
+        const baseNext = addDays(state.currentDate, 1);
+        const nextDay = getNextWorkingDay(baseNext, getCalendarAt(baseNext));
+        state.currentDate = nextDay;
+        state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
       }
     }
     
@@ -391,21 +447,27 @@ export const calculateResourceBasedSchedule = (
       state.currentTaskKey = null;
     }
     
+    // Вычисляем реальную дату начала из первого дня работы
+    const sortedDateKeys = Object.keys(hoursPerDay).sort();
+    const actualStartDate = sortedDateKeys.length > 0 ? sortedDateKeys[0] : formatDateKey(taskStartDate);
+    const actualEndDate = sortedDateKeys.length > 0 ? sortedDateKeys[sortedDateKeys.length - 1] : formatDateKey(taskEndDate);
+    
     // Записываем результат
     slots.push({
       lineId: unit.lineId,
       unitIndex: unit.unitIndex,
       resourceId: unit.resourceId,
-      startDate: formatDateKey(taskStartDate),
-      endDate: formatDateKey(taskEndDate),
+      startDate: actualStartDate,
+      endDate: actualEndDate,
       hoursPerDay,
       totalHours: unit.totalHours,
     });
     
     // Сохраняем дату завершения для зависимостей
-    // ВАЖНО: для FS-зависимости successor может начать в тот же день, 
-    // если predecessor закончился в этот день
-    unitFinishDates.set(taskKey, taskEndDate);
+    // ВАЖНО: для FS-зависимости successor должен начать ПОСЛЕ predecessor
+    // Используем последний день работы из hoursPerDay
+    const finishDateForDeps = sortedDateKeys.length > 0 ? parseDateKey(sortedDateKeys[sortedDateKeys.length - 1]) : taskEndDate;
+    unitFinishDates.set(taskKey, finishDateForDeps);
   }
   
   // 5. Вычисляем итоговые метрики

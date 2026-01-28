@@ -2313,10 +2313,12 @@ function ProjectApp() {
         resourceCalendars: projectCatalog.resourceCalendars,
       };
       
-      const MAX_FIX_ITERATIONS = 10;
+      const MAX_FIX_ITERATIONS = 50;
       let iteration = 0;
       let currentSlots = initialSchedule.slots;
       let unfixableErrors: import("@/lib/types").ScheduleValidationError[] = [];
+      let lastValidationErrorsJson = "";
+      let lastSlotsJson = "";
       
       while (iteration < MAX_FIX_ITERATIONS) {
         iteration++;
@@ -2335,6 +2337,17 @@ function ProjectApp() {
           unfixableErrors = [];
           break;
         }
+
+        // Если мы не продвигаемся (ошибки и слоты не меняются), прекращаем итерации
+        // и считаем оставшиеся ошибки нерешаемыми в рамках автофикса.
+        const currentErrorsJson = JSON.stringify(validationResult.errors);
+        const currentSlotsJson = JSON.stringify(currentSlots);
+        if (currentErrorsJson === lastValidationErrorsJson && currentSlotsJson === lastSlotsJson) {
+          unfixableErrors = validationResult.errors;
+          break;
+        }
+        lastValidationErrorsJson = currentErrorsJson;
+        lastSlotsJson = currentSlotsJson;
         
         // Есть ошибки - пробуем исправить
         if (validationResult.fixableErrors.length > 0) {
@@ -2355,6 +2368,19 @@ function ProjectApp() {
           // Все ошибки неисправимые
           unfixableErrors = validationResult.unfixableErrors;
           break;
+        }
+      }
+
+      // Если лимит итераций исчерпан, но расписание всё ещё некорректно —
+      // показываем оставшиеся ошибки как нерешаемые в рамках автофикса.
+      if (iteration >= MAX_FIX_ITERATIONS) {
+        const tempSchedule = {
+          ...initialSchedule,
+          slots: currentSlots,
+        };
+        const validationResult = validateSchedule(tempSchedule, filteredLines, validationContext);
+        if (!validationResult.isValid) {
+          unfixableErrors = validationResult.errors;
         }
       }
       
@@ -2800,6 +2826,12 @@ function ProjectApp() {
       setScenarioError("Не удалось загрузить сценарий для конвертации");
       return;
     }
+    
+    // Если конвертируется текущий редактируемый сценарий, используем свежий расчёт из React state
+    // Это важно, потому что расчёт может быть выполнен, но ещё не сохранён в базу
+    if (editingScenario?.id === scenarioId && scenarioCalculatedSchedule) {
+      scenario.calculatedSchedule = scenarioCalculatedSchedule;
+    }
 
     // Сценарии всегда используют каталог проекта (не заменяем каталог проекта)
     const projectCatalog = buildScenarioCatalogSnapshot();
@@ -2980,21 +3012,31 @@ function ProjectApp() {
         const calculatedSlot = slotsByLineAndUnit.get(slotKey);
         let taskStartDate = new Date(projectStartDate);
         const durationBeforeSlot = duration;
+        let breakDates: string[] = [];
         if (calculatedSlot) {
           taskStartDate = new Date(calculatedSlot.startDate);
-          // Пересчитываем длительность на основе hoursPerDay из расчёта
-          const hoursPerDayEntries = Object.entries(calculatedSlot.hoursPerDay);
-          if (hoursPerDayEntries.length > 0) {
-            duration = hoursPerDayEntries.length;
+          // Пересчитываем длительность/разрывы по фактическим дням работ из hoursPerDay
+          const dateKeys = Object.keys(calculatedSlot.hoursPerDay);
+          if (dateKeys.length > 0) {
+            const scheduleFromDates = buildTaskScheduleFromDates(dateKeys);
+            taskStartDate = scheduleFromDates.startDate;
+            duration = scheduleFromDates.duration;
+            breakDates = scheduleFromDates.breakDates;
           }
         }
         // FIX: Выравниваем startDate на рабочий день по общему календарю проекта
         // Это предотвращает создание задач на выходные дни, даже если ресурс работает в выходные
         taskStartDate = alignToWorkingDayForward(taskStartDate);
-        // #region agent log
-        fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:convertScenarioToProject',message:'Task from scenario slot',data:{taskName:baseName,unitIndex,slotStartDate:calculatedSlot?.startDate,taskStartDate:taskStartDate.toISOString(),dayOfWeek:taskStartDate.getDay(),isWeekend:[0,6].includes(taskStartDate.getDay()),duration,deps:deps.length,constraintType:'ASAP'},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'B-slot-date'})}).catch(()=>{});
-        // #endregion
 
+        // Используем ASAP для автоматического планирования
+        // Если есть рассчитанная дата из слота, передаём её через constraintDate
+        // CPM будет использовать constraintDate как минимальную дату для ASAP задач (resource leveling)
+        const useCalculatedDate = calculatedSlot && calculatedSlot.startDate;
+        // #region agent log
+        if (baseName.includes('Монтаж') && unitIndex < 3) {
+          fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:convertScenarioToProject:taskCreation',message:'Creating task with constraintDate',data:{taskName:`${baseName}${unitIndex + 1}`,unitIndex,slotKey:`${line.id}-${unitIndex}`,hasCalculatedSlot:!!calculatedSlot,slotStartDate:calculatedSlot?.startDate,taskStartDate:taskStartDate.toISOString(),useCalculatedDate,constraintDate:useCalculatedDate ? taskStartDate.toISOString() : null,duration},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'N-constraint-date'})}).catch(()=>{});
+        }
+        // #endregion
         const childTask: Task = {
           id: taskId,
           name: unitCount > 1 ? `${baseName}${unitIndex + 1}` : baseName,
@@ -3013,11 +3055,11 @@ function ProjectApp() {
           work: hoursPerUnit,
           assignedResources: resolvedResourceId ? [resolvedResourceId] : [],
           constraintType: "ASAP",
-          constraintDate: null,
+          constraintDate: useCalculatedDate ? taskStartDate : null,
           progress: 0,
           actualStart: null,
           actualFinish: null,
-          breakDates: [],
+          breakDates,
           manualWorkingDates: [],
         };
 
@@ -3820,10 +3862,17 @@ function ProjectApp() {
     normalizeDate(date).getTime() < normalizeDate(new Date()).getTime();
 
   const getDayIndexFromDate = (date: Date) => {
-    const diff =
-      normalizeDate(date).getTime() -
-      normalizeDate(projectStartDate).getTime();
-    return Math.max(0, Math.floor(diff / DAY_MS));
+    const normalizedDate = normalizeDate(date);
+    const normalizedStart = normalizeDate(projectStartDate);
+    const diff = normalizedDate.getTime() - normalizedStart.getTime();
+    const dayIndex = Math.max(0, Math.floor(diff / DAY_MS));
+    // #region agent log
+    // Логируем только для отладки первых дней
+    if (dayIndex <= 2) {
+      fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:getDayIndexFromDate',message:'Computing day index',data:{inputDate:date.toISOString(),inputDateLocal:`${date.getFullYear()}-${date.getMonth()+1}-${date.getDate()}`,normalizedDate:normalizedDate.toISOString(),projectStartDate:projectStartDate.toISOString(),normalizedStart:normalizedStart.toISOString(),diff,dayIndex},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'Q-day-index'})}).catch(()=>{});
+    }
+    // #endregion
+    return dayIndex;
   };
 
   const scrollToDayIndex = (dayIndex: number, behavior: ScrollBehavior = 'smooth') => {
@@ -5212,8 +5261,130 @@ function ProjectApp() {
     });
 
   const tasksForSchedule = useMemo(() => {
-    return applyAutoDurations(tasksData);
-  }, [tasksData, assignments, taskTypes, workNorms, resources, resourceCalendars, resourceLoads]);
+    const base = applyAutoDurations(tasksData);
+
+    const computePlannedSpilloverByTaskId = (scheduledTasks: Task[]) => {
+      const spillover = new Map<string, number>();
+      const load = new Map<string, Record<string, number>>();
+      resources.filter(r => r.isActive).forEach(resource => load.set(resource.id, {}));
+
+      const groupOrder = new Map(groups.map(group => [group.id, group.order]));
+      const taskOrderIndex = new Map(
+        [...scheduledTasks]
+          .sort((a, b) => {
+            const groupDiff = (groupOrder.get(a.groupId) ?? 0) - (groupOrder.get(b.groupId) ?? 0);
+            if (groupDiff !== 0) return groupDiff;
+            if (a.order !== b.order) return a.order - b.order;
+            return a.level - b.level;
+          })
+          .map((task, index) => [task.id, index])
+      );
+
+      const tasksById = new Map(scheduledTasks.map(task => [task.id, task]));
+
+      resources
+        .filter(r => r.isActive)
+        .forEach(resource => {
+          const resourceAssignments = assignments
+            .filter(assignment => assignment.resourceId === resource.id)
+            .map(assignment => ({
+              assignment,
+              task: tasksById.get(assignment.taskId),
+            }))
+            .filter(item => item.task);
+
+          resourceAssignments.sort((a, b) => {
+            const aIndex = taskOrderIndex.get(a.task!.id) ?? 0;
+            const bIndex = taskOrderIndex.get(b.task!.id) ?? 0;
+            return aIndex - bIndex;
+          });
+
+          const resourceLoad = load.get(resource.id) ?? {};
+
+          resourceAssignments.forEach(({ assignment, task }) => {
+            if (!task) return;
+            if (task.isParent) return;
+
+            const taskAssignments = getTaskAssignments(task.id);
+            if (taskAssignments.length === 0) return;
+
+            const taskWorkHours = getTaskWorkHours(task);
+            const taskDailyCapacities = taskAssignments.map(item => {
+              const taskResource = resources.find(res => res.id === item.resourceId);
+              if (!taskResource || taskResource.isActive === false) return 0;
+              const taskCalendar = getResourceCalendar(taskResource.id, task.startDate);
+              return (item.units / 100) * taskCalendar.workingHoursPerDay;
+            });
+            const totalDailyCapacity = taskDailyCapacities.reduce((sum, value) => sum + value, 0);
+            const baseResourceCalendar = getResourceCalendar(resource.id, task.startDate);
+            const baseResourceDailyCapacity = baseResourceCalendar.workingHoursPerDay;
+            const taskDailyCapacity = (assignment.units / 100) * baseResourceDailyCapacity;
+            if (taskDailyCapacity <= 0) return;
+
+            let totalHours = 0;
+            if (taskWorkHours > 0 && totalDailyCapacity > 0) {
+              totalHours = taskWorkHours * (taskDailyCapacity / totalDailyCapacity);
+            } else if (taskWorkHours <= 0) {
+              totalHours = task.duration * taskDailyCapacity;
+            }
+            if (totalHours <= 0) return;
+
+            const taskWorkingDates = getTaskWorkingDates(task);
+            let remainingHours = totalHours;
+
+            for (const workDate of taskWorkingDates) {
+              if (remainingHours <= 0) break;
+              if (!isResourceAvailableOnDate(resource.id, workDate)) continue;
+              const dateKey = formatDateKey(workDate);
+              const usedHours = resourceLoad[dateKey] || 0;
+              const resourceDailyCapacity = getResourceCalendar(resource.id, workDate).workingHoursPerDay;
+              if (resourceDailyCapacity <= 0) continue;
+              const taskDailyCapacityForDate = (assignment.units / 100) * resourceDailyCapacity;
+              const remainingCapacity = Math.max(0, resourceDailyCapacity - usedHours);
+              const availableForTask = Math.min(remainingCapacity, taskDailyCapacityForDate);
+              if (availableForTask <= 0) continue;
+              const allocation = Math.min(remainingHours, availableForTask);
+              resourceLoad[dateKey] = usedHours + allocation;
+              remainingHours -= allocation;
+            }
+
+            if (remainingHours > 0) {
+              spillover.set(task.id, (spillover.get(task.id) || 0) + remainingHours);
+            }
+          });
+
+          load.set(resource.id, resourceLoad);
+        });
+
+      return spillover;
+    };
+
+    const MAX_LEVELING_ITERATIONS = 50;
+    let current = base;
+    let lastSpillJson = "";
+
+    for (let iteration = 0; iteration < MAX_LEVELING_ITERATIONS; iteration += 1) {
+      const scheduled = calculateSchedule(current, projectStartDate);
+      const spillover = computePlannedSpilloverByTaskId(scheduled);
+      if (spillover.size === 0) break;
+
+      const spillJson = JSON.stringify([...spillover.entries()].sort(([a], [b]) => a.localeCompare(b)));
+      if (spillJson === lastSpillJson) break;
+      lastSpillJson = spillJson;
+
+      current = current.map(task => {
+        if (task.isParent) return task;
+        const spillHours = spillover.get(task.id) || 0;
+        if (spillHours <= 0.001) return task;
+        const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
+        const safeCapacity = dailyCapacity > 0 ? dailyCapacity : HOURS_PER_DAY;
+        const extraDays = Math.max(1, Math.ceil(spillHours / safeCapacity));
+        return { ...task, duration: Math.max(1, task.duration + extraDays) };
+      });
+    }
+
+    return current;
+  }, [assignments, groups, projectStartDate, resources, resourceCalendars, resourceLoads, tasksData]);
 
   // Автоматический пересчет расписания при изменении задач (Forward Pass algorithm)
   const tasks = useMemo(() => {
@@ -8487,7 +8658,11 @@ function ProjectApp() {
     if (!taskStartDate || isNaN(taskStartDate.getTime())) return 0;
     if (!projectStartDate || isNaN(projectStartDate.getTime())) return 0;
 
-    const diffTime = taskStartDate.getTime() - projectStartDate.getTime();
+    // Нормализуем даты до полуночи для корректного вычисления разницы в днях
+    const normalizedTaskDate = new Date(taskStartDate.getFullYear(), taskStartDate.getMonth(), taskStartDate.getDate());
+    const normalizedProjectStart = new Date(projectStartDate.getFullYear(), projectStartDate.getMonth(), projectStartDate.getDate());
+    
+    const diffTime = normalizedTaskDate.getTime() - normalizedProjectStart.getTime();
     const days = Math.max(0, Math.floor(diffTime / (24 * 60 * 60 * 1000)));
     const clampedDayIndex = Math.min(totalProjectDays - 1, days);
     return dayIndexToColumnIndexForPositions[clampedDayIndex] ?? clampedDayIndex;
@@ -9299,9 +9474,10 @@ function ProjectApp() {
     };
   }, [tasks, projectDeadline, projectStartDate]);
 
-  const resourceLoadMap = useMemo(() => {
+  const plannedResourceLoad = useMemo(() => {
     const load = new Map<string, Record<string, number>>();
     activeResources.forEach(resource => load.set(resource.id, {}));
+    const spilloverByTaskId = new Map<string, number>();
 
     const groupOrder = new Map(groups.map(group => [group.id, group.order]));
     const taskOrderIndex = new Map(
@@ -9360,43 +9536,64 @@ function ProjectApp() {
         }
         if (totalHours <= 0) return;
 
-        const breakSet = getTaskBreakDateSet(task);
-        const manualSet = getTaskManualWorkingDateSet(task);
-        let currentDate = alignToTaskWorkingDayForward(task.startDate, breakSet, manualSet);
+        const taskWorkingDates = getTaskWorkingDates(task);
         let remainingHours = totalHours;
-        let safety = 0;
-        const maxIterations = 10000;
 
-        while (remainingHours > 0 && safety < maxIterations) {
-          safety += 1;
-          const dateKey = formatDateKey(currentDate);
-          const isTaskDay = isTaskWorkingDate(currentDate, breakSet, manualSet);
-          const isAvailable = isResourceAvailableOnDate(resource.id, currentDate);
-          if (isTaskDay && isAvailable) {
-            const usedHours = resourceLoad[dateKey] || 0;
-            const resourceDailyCapacity = getResourceCalendar(resource.id, currentDate).workingHoursPerDay;
-            if (resourceDailyCapacity <= 0) {
-              currentDate.setDate(currentDate.getDate() + 1);
-              continue;
-            }
-            const taskDailyCapacityForDate = (assignment.units / 100) * resourceDailyCapacity;
-            const remainingCapacity = Math.max(0, resourceDailyCapacity - usedHours);
-            const availableForTask = Math.min(remainingCapacity, taskDailyCapacityForDate);
-            if (availableForTask > 0) {
-              const allocation = Math.min(remainingHours, availableForTask);
-              resourceLoad[dateKey] = usedHours + allocation;
-              remainingHours -= allocation;
-            }
+        // #region agent log
+        const isDebugTask = task.name && task.name.includes('Монтаж');
+        const isDebugResource = resource.name && resource.name.includes('Илья');
+        if (isDebugTask && isDebugResource) {
+          fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:plannedResourceLoad:taskStart',message:'Starting task allocation',data:{taskName:task.name,taskId:task.id,resourceName:resource.name,resourceId:resource.id,taskWorkHours,totalHours,taskDuration:task.duration,taskStartDate:task.startDate?.toISOString(),taskWorkingDatesCount:taskWorkingDates.length,taskWorkingDatesStr:taskWorkingDates.map(d=>d.toISOString().split('T')[0]).join(','),baseResourceDailyCapacity,taskDailyCapacity,assignmentUnits:assignment.units},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'H1-working-dates'})}).catch(()=>{});
+        }
+        // #endregion
+
+        // КЛЮЧЕВОЕ ПРАВИЛО: плановая аллокация НЕ может выходить за окно задачи (start + duration)
+        // Если часов не хватает (из-за перегруза ресурса), фиксируем spillover.
+        for (const workDate of taskWorkingDates) {
+          if (remainingHours <= 0) break;
+          if (!isResourceAvailableOnDate(resource.id, workDate)) continue;
+          const dateKey = formatDateKey(workDate);
+          const usedHours = resourceLoad[dateKey] || 0;
+          const resourceDailyCapacity = getResourceCalendar(resource.id, workDate).workingHoursPerDay;
+          if (resourceDailyCapacity <= 0) continue;
+          const taskDailyCapacityForDate = (assignment.units / 100) * resourceDailyCapacity;
+          const remainingCapacity = Math.max(0, resourceDailyCapacity - usedHours);
+          const availableForTask = Math.min(remainingCapacity, taskDailyCapacityForDate);
+          // #region agent log
+          if (isDebugTask && isDebugResource) {
+            fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:plannedResourceLoad:dateAllocation',message:'Processing date allocation',data:{taskName:task.name,dateKey,workDateStr:workDate.toISOString().split('T')[0],usedHours,resourceDailyCapacity,taskDailyCapacityForDate,remainingCapacity,availableForTask,remainingHoursBefore:remainingHours,willAllocate:availableForTask>0?Math.min(remainingHours,availableForTask):0},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'H4-available-capacity'})}).catch(()=>{});
           }
-          currentDate.setDate(currentDate.getDate() + 1);
+          // #endregion
+          if (availableForTask <= 0) continue;
+          const allocation = Math.min(remainingHours, availableForTask);
+          resourceLoad[dateKey] = usedHours + allocation;
+          remainingHours -= allocation;
+        }
+
+        // #region agent log
+        if (isDebugTask && isDebugResource) {
+          fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:plannedResourceLoad:taskEnd',message:'Finished task allocation',data:{taskName:task.name,remainingHoursAfter:remainingHours,spillover:remainingHours>0,resourceLoadSnapshot:Object.fromEntries(Object.entries(resourceLoad).slice(-5))},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'H1-spillover'})}).catch(()=>{});
+        }
+        // #endregion
+
+        if (remainingHours > 0) {
+          spilloverByTaskId.set(task.id, (spilloverByTaskId.get(task.id) || 0) + remainingHours);
         }
       });
 
       load.set(resource.id, resourceLoad);
+      // #region agent log
+      if (resource.name && resource.name.includes('Илья')) {
+        fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:plannedResourceLoad:resourceComplete',message:'Completed resource load calculation',data:{resourceName:resource.name,resourceId:resource.id,finalLoadMap:Object.fromEntries(Object.entries(resourceLoad)),totalDates:Object.keys(resourceLoad).length},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'H1-final-load'})}).catch(()=>{});
+      }
+      // #endregion
     });
 
-    return load;
+    return { resourceLoadMap: load, spilloverByTaskId };
   }, [activeResources, assignments, groups, resourceCalendars, resourceLoads, resources, tasks]);
+
+  const resourceLoadMap = plannedResourceLoad.resourceLoadMap;
+  const plannedSpilloverByTaskId = plannedResourceLoad.spilloverByTaskId;
 
   const resourceActualDailyMap = useMemo(() => {
     const load = new Map<string, Record<string, number>>();
@@ -17855,7 +18052,7 @@ function ProjectApp() {
                       <span className="text-xs font-medium text-red-600">Дедлайн:</span>
                       <span className="text-sm font-semibold text-red-700">
                         {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
-                          ? scenarioCalculatedSchedule.forecastFinish
+                          ? formatLongDate(parseDateKey(scenarioCalculatedSchedule.forecastFinish))
                           : formatLongDate(scenarioDraftMetrics.forecastFinish)}
                       </span>
                     </div>
@@ -17927,7 +18124,7 @@ function ProjectApp() {
                           Рабочих дней: <span className="font-semibold text-brand-black">{scenarioCalculatedSchedule.totalDurationDays}</span>
                         </span>
                         <span className="text-brand-black/60">
-                          Дедлайн: <span className="font-semibold text-brand-black">{scenarioCalculatedSchedule.forecastFinish}</span>
+                          Дедлайн: <span className="font-semibold text-brand-black">{formatLongDate(parseDateKey(scenarioCalculatedSchedule.forecastFinish))}</span>
                         </span>
                       </div>
                     )}
@@ -18601,7 +18798,7 @@ function ProjectApp() {
                           <td colSpan={8} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Прогноз по графику:</td>
                           <td colSpan={3} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">
                             {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
-                              ? `${scenarioCalculatedSchedule.totalDurationDays} раб. дней • до ${scenarioCalculatedSchedule.forecastFinish}`
+                              ? `${scenarioCalculatedSchedule.totalDurationDays} раб. дней • до ${formatShortDateWithYear(parseDateKey(scenarioCalculatedSchedule.forecastFinish))}`
                               : `${scenarioDraftMetrics.forecastDurationDays} раб. дней • до ${formatShortDateWithYear(scenarioDraftMetrics.forecastFinish)}`}
                           </td>
                         </tr>

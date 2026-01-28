@@ -15,7 +15,13 @@ import {
 export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[] {
   const taskMap = new Map<string, Task>();
   const calculated = new Map<string, Task>();
-  const projectStart = alignToWorkingDayForward(projectStartDate);
+  // Нормализуем projectStart до полуночи, чтобы корректно сравнивать с constraintDate
+  const normalizedProjectStart = new Date(
+    projectStartDate.getFullYear(),
+    projectStartDate.getMonth(),
+    projectStartDate.getDate()
+  );
+  const projectStart = alignToWorkingDayForward(normalizedProjectStart);
 
   // Clone tasks and reset CPM fields
   tasks.forEach(task => {
@@ -93,8 +99,18 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
     const constraintType = task.constraintType || "ASAP";
     const constraintDate = task.constraintDate ? new Date(task.constraintDate) : null;
 
+    // #region agent log
+    if (task.name.includes('Монтаж') && task.name.match(/\d$/)) {
+      fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateSchedule.ts:forwardPass:beforeConstraint',message:'CPM processing task',data:{taskName:task.name,taskId:task.id,constraintType,hasConstraintDate:!!constraintDate,constraintDate:constraintDate?.toISOString(),earliestStartDateBefore:earliestStartDate.toISOString(),projectStart:projectStart.toISOString()},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'O-cpm-constraint'})}).catch(()=>{});
+    }
+    // #endregion
     switch (constraintType) {
       case "ASAP":
+        // Для ASAP с constraintDate используем её как минимальную дату (resource leveling)
+        // Это позволяет учитывать результаты resource-based расчёта
+        if (constraintDate && constraintDate.getTime() > earliestStartDate.getTime()) {
+          earliestStartDate = constraintDate;
+        }
         break;
       case "SNET":
         if (constraintDate && constraintDate.getTime() > earliestStartDate.getTime()) {
@@ -151,11 +167,10 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
     earliestStartDate = alignToTaskWorkingDayForward(earliestStartDate, breakSet, manualSet);
 
     // #region agent log
-    if (task.name.includes('Правки') || task.name.includes('Эпик 5')) {
-      fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateSchedule.ts:forwardPass',message:'Date calculation',data:{taskName:task.name,taskId:task.id,originalStart:originalStart?.toISOString(),originalDayOfWeek:originalStart?.getDay(),earliestBeforeOriginal:earliestBeforeOriginal.toISOString(),earliestBeforeAlign:earliestBeforeAlign.toISOString(),finalEarliest:earliestStartDate.toISOString(),finalDayOfWeek:earliestStartDate.getDay(),constraintType,depsCount:task.dependencies?.length||0},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'C-schedule-calc'})}).catch(()=>{});
+    if (task.name.includes('Монтаж') && task.name.match(/\d$/)) {
+      fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateSchedule.ts:forwardPass:afterConstraint',message:'CPM final date for task',data:{taskName:task.name,finalStartDate:earliestStartDate.toISOString(),constraintType,constraintDateUsed:constraintDate?.toISOString()},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'O-cpm-constraint'})}).catch(()=>{});
     }
     // #endregion
-
     task.startDate = new Date(earliestStartDate);
     task.earlyStart = new Date(earliestStartDate);
     task.earlyFinish = shiftTaskWorkingDaysWithBreaks(
@@ -354,12 +369,6 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
           countTaskWorkingDaysBetween(new Date(minStart), new Date(maxEnd), breakSet, manualSet)
         );
         task.duration = durationWorkingDays;
-
-        // #region agent log
-        if (task.name.includes('Эпик 5')) {
-          fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateSchedule.ts:parentTasks',message:'Epic dates from children',data:{epicName:task.name,minStart:new Date(minStart).toISOString(),maxEnd:new Date(maxEnd).toISOString(),earlyStart:task.earlyStart?.toISOString(),earlyFinish:task.earlyFinish?.toISOString(),duration:durationWorkingDays,childrenCount:children.length,childrenDates:children.map(c=>({name:c.name,start:c.startDate.toISOString(),earlyFinish:c.earlyFinish?.toISOString()}))},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'D-epic-calc'})}).catch(()=>{});
-        }
-        // #endregion
       }
     }
   });

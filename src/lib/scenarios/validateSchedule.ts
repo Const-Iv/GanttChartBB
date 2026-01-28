@@ -61,64 +61,65 @@ const getResourceDailyCapacity = (
 
 /**
  * Validates that all dependencies are respected (predecessor finishes before successor starts)
+ * 
+ * ВАЖНО: В сценариях с эпиками зависимости проверяются МЕЖДУ СООТВЕТСТВУЮЩИМИ юнитами.
+ * Т.е. если Проверка (линия 1) зависит от Монтаж (линия 0), то:
+ * - Проверка unit 0 должна начаться после Монтаж unit 0
+ * - Проверка unit 1 должна начаться после Монтаж unit 1
+ * - и т.д.
+ * 
+ * Это уже учтено в calculateResourceBasedSchedule, поэтому здесь мы проверяем
+ * зависимости ПО ЮНИТАМ, а не по всей линии целиком.
  */
 function validateDependencies(
   slots: ScenarioCalculatedSlot[],
   lines: ScenarioLine[]
 ): ScheduleValidationError[] {
   const errors: ScheduleValidationError[] = [];
-  const slotsByLineId = new Map<string, ScenarioCalculatedSlot[]>();
-
-  // Group slots by line ID
+  
+  // Group slots by line ID and unit index
+  const slotsByLineAndUnit = new Map<string, ScenarioCalculatedSlot>();
   for (const slot of slots) {
-    const existing = slotsByLineId.get(slot.lineId) || [];
-    existing.push(slot);
-    slotsByLineId.set(slot.lineId, existing);
+    const key = `${slot.lineId}-${slot.unitIndex}`;
+    slotsByLineAndUnit.set(key, slot);
   }
 
-  // Build a map of line finish dates (last unit's end date)
-  const lineFinishDates = new Map<string, string>();
-  for (const [lineId, lineSlots] of slotsByLineId) {
-    const sortedSlots = [...lineSlots].sort((a, b) => b.unitIndex - a.unitIndex);
-    if (sortedSlots.length > 0) {
-      lineFinishDates.set(lineId, sortedSlots[0].endDate);
-    }
-  }
-
-  // Check each line's dependencies
+  // Check each slot's dependencies by matching unit indices
   for (const line of lines) {
     if (!line.dependencies || line.dependencies.length === 0) continue;
 
-    const lineSlots = slotsByLineId.get(line.id);
-    if (!lineSlots || lineSlots.length === 0) continue;
+    // Get all slots for this line
+    const lineSlots = slots.filter(s => s.lineId === line.id);
+    if (lineSlots.length === 0) continue;
 
-    // Get the earliest start date for this line
-    const sortedByStart = [...lineSlots].sort((a, b) =>
-      a.startDate.localeCompare(b.startDate)
-    );
-    const lineStartDate = sortedByStart[0].startDate;
+    for (const slot of lineSlots) {
+      for (const dep of line.dependencies) {
+        // Для сценариев с эпиками: проверяем зависимость между юнитами с ОДИНАКОВЫМ индексом
+        const predecessorKey = `${dep.predecessorLineId}-${slot.unitIndex}`;
+        const predecessorSlot = slotsByLineAndUnit.get(predecessorKey);
+        
+        if (!predecessorSlot) continue;
 
-    for (const dep of line.dependencies) {
-      const predecessorFinish = lineFinishDates.get(dep.predecessorLineId);
-      if (!predecessorFinish) continue;
-
-      // For FS dependency: successor should start on or after predecessor finishes
-      // Allow same-day start (FS within same day is acceptable)
-      if (dep.type === "FS" && lineStartDate < predecessorFinish) {
-        errors.push({
-          type: "dependency_violation",
-          lineId: line.id,
-          resourceId: lineSlots[0].resourceId,
-          message: `Задача начинается ${lineStartDate} раньше, чем завершается предшественник (${predecessorFinish})`,
-          fixable: true, // Can be fixed by moving the task
-          details: {
-            expectedDate: predecessorFinish,
-            actualDate: lineStartDate,
-            predecessorLineId: dep.predecessorLineId,
-            dependencyType: dep.type,
-            lag: dep.lag,
-          },
-        });
+        // For FS dependency: successor should start AFTER predecessor finishes (next day)
+        // В calculateResourceBasedSchedule мы уже добавляем +1 день для FS
+        // Здесь проверяем что successor.startDate > predecessor.endDate
+        if (dep.type === "FS" && slot.startDate <= predecessorSlot.endDate) {
+          errors.push({
+            type: "dependency_violation",
+            lineId: line.id,
+            resourceId: slot.resourceId,
+            message: `Задача unit ${slot.unitIndex} начинается ${slot.startDate}, но предшественник завершается ${predecessorSlot.endDate}`,
+            fixable: true,
+            details: {
+              expectedDate: predecessorSlot.endDate, // Минимальная дата - день после endDate
+              actualDate: slot.startDate,
+              predecessorLineId: dep.predecessorLineId,
+              dependencyType: dep.type,
+              lag: dep.lag,
+              unitIndex: slot.unitIndex,
+            },
+          });
+        }
       }
     }
   }
