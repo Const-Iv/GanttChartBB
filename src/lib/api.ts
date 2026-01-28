@@ -407,6 +407,7 @@ type ScenarioStored = {
   startDate?: string | null;
   lines: unknown[];
   catalog?: ScenarioCatalogDto | null;
+  calculatedSchedule?: Scenario["calculatedSchedule"];
 };
 
 const getScenarioStoreKey = (projectId?: string) => {
@@ -699,10 +700,11 @@ export const deletePlanBaseline = async (id: string, projectId?: string): Promis
 
 import type { Scenario, ScenarioLine } from "@/lib/types";
 
-export type ScenarioDto = Omit<Scenario, "createdAt" | "startDate" | "catalog"> & {
+export type ScenarioDto = Omit<Scenario, "createdAt" | "startDate" | "catalog" | "calculatedSchedule"> & {
   createdAt: string;
   startDate: string | null;
   catalog?: ScenarioCatalogDto | null;
+  calculatedSchedule?: Scenario["calculatedSchedule"];
 };
 
 export type ScenarioSummary = {
@@ -716,6 +718,7 @@ const deserializeScenario = (dto: ScenarioDto): Scenario => ({
   startDate: fromIso(dto.startDate),
   createdAt: new Date(dto.createdAt),
   catalog: deserializeScenarioCatalog(dto.catalog ?? null),
+  calculatedSchedule: dto.calculatedSchedule ?? null,
 });
 
 export const listScenarios = async (projectId?: string): Promise<ScenarioSummary[]> => {
@@ -750,6 +753,7 @@ export const getScenario = async (id: string, projectId?: string): Promise<Scena
         startDate: stored.startDate ?? null,
         lines: stored.lines as any,
         catalog: stored.catalog ?? null,
+        calculatedSchedule: stored.calculatedSchedule,
       } as ScenarioDto);
     }
     const payload = await response.json();
@@ -766,6 +770,7 @@ export const getScenario = async (id: string, projectId?: string): Promise<Scena
         startDate: stored.startDate ?? null,
         lines: stored.lines as any,
         catalog: stored.catalog ?? null,
+        calculatedSchedule: stored.calculatedSchedule,
       } as ScenarioDto);
     }
     // eslint-disable-next-line no-console
@@ -779,14 +784,15 @@ export const createScenario = async (
   lines: ScenarioLine[],
   startDate: Date | null,
   catalog?: ScenarioCatalog | null,
-  projectId?: string
+  projectId?: string,
+  calculatedSchedule?: Scenario["calculatedSchedule"]
 ): Promise<Scenario | null> => {
   try {
     const url = buildProjectUrl("/api/scenarios", projectId);
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, lines, startDate: toIso(startDate), catalog: serializeScenarioCatalog(catalog) }),
+      body: JSON.stringify({ name, lines, startDate: toIso(startDate), catalog: serializeScenarioCatalog(catalog), calculatedSchedule }),
     });
     if (!response.ok) {
       if (!canUseLocalScenarioStore()) return null;
@@ -800,6 +806,7 @@ export const createScenario = async (
         startDate: toIso(startDate),
         lines,
         catalog: serializeScenarioCatalog(catalog),
+        calculatedSchedule,
       };
       writeScenarioStore([stored, ...items], projectId);
       return deserializeScenario({
@@ -809,6 +816,7 @@ export const createScenario = async (
         startDate: toIso(startDate),
         lines,
         catalog: stored.catalog ?? null,
+        calculatedSchedule,
       } as ScenarioDto);
     }
     const payload = await response.json();
@@ -826,6 +834,7 @@ export const createScenario = async (
         startDate: toIso(startDate),
         lines,
         catalog: serializeScenarioCatalog(catalog),
+        calculatedSchedule,
       };
       writeScenarioStore([stored, ...items], projectId);
       return deserializeScenario({
@@ -835,6 +844,7 @@ export const createScenario = async (
         startDate: toIso(startDate),
         lines,
         catalog: stored.catalog ?? null,
+        calculatedSchedule,
       } as ScenarioDto);
     }
     // eslint-disable-next-line no-console
@@ -849,14 +859,21 @@ export const updateScenario = async (
   lines: ScenarioLine[],
   startDate: Date | null,
   catalog?: ScenarioCatalog | null,
-  projectId?: string
+  projectId?: string,
+  calculatedSchedule?: Scenario["calculatedSchedule"]
 ): Promise<Scenario | null> => {
   try {
     const url = buildProjectUrl(`/api/scenarios/${id}`, projectId);
     const response = await fetch(url, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, lines, startDate: toIso(startDate), catalog: serializeScenarioCatalog(catalog) }),
+      body: JSON.stringify({
+        name,
+        lines,
+        startDate: toIso(startDate),
+        catalog: serializeScenarioCatalog(catalog),
+        calculatedSchedule,
+      }),
     });
     if (!response.ok) {
       if (!canUseLocalScenarioStore()) return null;
@@ -870,6 +887,7 @@ export const updateScenario = async (
         startDate: toIso(startDate),
         lines,
         catalog: nextCatalog,
+        calculatedSchedule: calculatedSchedule !== undefined ? calculatedSchedule : existing.calculatedSchedule,
       };
       writeScenarioStore(items.map(item => (item.id === id ? updated : item)), projectId);
       return deserializeScenario({
@@ -879,6 +897,7 @@ export const updateScenario = async (
         startDate: updated.startDate ?? null,
         lines: updated.lines as any,
         catalog: updated.catalog ?? null,
+        calculatedSchedule: updated.calculatedSchedule,
       } as ScenarioDto);
     }
     const payload = await response.json();
@@ -896,6 +915,7 @@ export const updateScenario = async (
         startDate: toIso(startDate),
         lines,
         catalog: nextCatalog,
+        calculatedSchedule: calculatedSchedule !== undefined ? calculatedSchedule : existing.calculatedSchedule,
       };
       writeScenarioStore(items.map(item => (item.id === id ? updated : item)), projectId);
       return deserializeScenario({
@@ -905,10 +925,38 @@ export const updateScenario = async (
         startDate: updated.startDate ?? null,
         lines: updated.lines as any,
         catalog: updated.catalog ?? null,
+        calculatedSchedule: updated.calculatedSchedule,
       } as ScenarioDto);
     }
     // eslint-disable-next-line no-console
     console.warn("Не удалось обновить сценарий.", error);
+    return null;
+  }
+};
+
+export const updateScenarioSchedule = async (
+  id: string,
+  calculatedSchedule: Scenario["calculatedSchedule"],
+  projectId?: string
+): Promise<Scenario | null> => {
+  try {
+    const url = buildProjectUrl(`/api/scenarios/${id}/schedule`, projectId);
+    const response = await fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ calculatedSchedule }),
+    });
+    if (!response.ok) {
+      // eslint-disable-next-line no-console
+      console.warn("Не удалось обновить расчёт сценария. HTTP", response.status);
+      return null;
+    }
+    const payload = await response.json();
+    if (!payload?.scenario) return null;
+    return deserializeScenario(payload.scenario as ScenarioDto);
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось обновить расчёт сценария.", error);
     return null;
   }
 };

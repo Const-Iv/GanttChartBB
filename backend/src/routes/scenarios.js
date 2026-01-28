@@ -4,6 +4,7 @@ const {
   getScenario,
   createScenario,
   updateScenario,
+  updateScenarioSchedule,
   deleteScenario,
   cloneScenario,
 } = require("../db");
@@ -46,11 +47,25 @@ router.post("/", (req, res) => {
 router.put("/:id", (req, res) => {
   try {
     const projectId = req.query.projectId;
-    const { name, lines, startDate, catalog } = req.body;
-    const scenario = updateScenario(req.params.id, name, lines, startDate, catalog ?? null, projectId);
+    const { name, lines, startDate, catalog, calculatedSchedule } = req.body;
+    const scenario = updateScenario(req.params.id, name, lines, startDate, catalog ?? null, projectId, calculatedSchedule);
     res.json({ scenario });
   } catch (error) {
     const message = error?.message || "Failed to update scenario.";
+    const status = message === "Project is archived." ? 409 : 400;
+    res.status(status).json({ error: message });
+  }
+});
+
+// PUT /api/scenarios/:id/schedule - update only the calculated schedule
+router.put("/:id/schedule", (req, res) => {
+  try {
+    const projectId = req.query.projectId;
+    const { calculatedSchedule } = req.body;
+    const scenario = updateScenarioSchedule(req.params.id, calculatedSchedule, projectId);
+    res.json({ scenario });
+  } catch (error) {
+    const message = error?.message || "Failed to update scenario schedule.";
     const status = message === "Project is archived." ? 409 : 400;
     res.status(status).json({ error: message });
   }

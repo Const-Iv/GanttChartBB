@@ -257,4 +257,26 @@ export interface Scenario {
   createdAt: Date;
   startDate?: Date | string | null;
   catalog?: ScenarioCatalog; // Для обратной совместимости со старыми сценариями (игнорируется)
+  calculatedSchedule?: ScenarioCalculatedSchedule | null;
+}
+
+// Результат расчёта распределения задач по дням с учётом загрузки сотрудников
+export interface ScenarioCalculatedSlot {
+  lineId: string;
+  unitIndex: number; // Индекс юнита в линии (0-based)
+  resourceId: string | null;
+  startDate: string; // ISO date string
+  endDate: string; // ISO date string
+  hoursPerDay: Record<string, number>; // "2026-01-28" -> 0.5 (часы работы в этот день)
+  totalHours: number;
+}
+
+export interface ScenarioCalculatedSchedule {
+  calculatedAt: string; // ISO timestamp
+  inputHash: string; // Hash от lines + startDate для определения устаревания
+  slots: ScenarioCalculatedSlot[];
+  totalDurationDays: number; // Рабочих дней
+  totalCalendarDays: number; // Календарных дней
+  forecastStart: string; // ISO date
+  forecastFinish: string; // ISO date
 }

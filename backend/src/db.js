@@ -322,6 +322,10 @@ const initDb = () => {
   if (!hasScenarioCatalog) {
     db.prepare("ALTER TABLE scenarios ADD COLUMN catalog TEXT").run();
   }
+  const hasCalculatedSchedule = scenarioColumns.some((column) => column.name === "calculated_schedule");
+  if (!hasCalculatedSchedule) {
+    db.prepare("ALTER TABLE scenarios ADD COLUMN calculated_schedule TEXT").run();
+  }
 
   // Migration: Add archived_at and updated_at columns to projects
   const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
@@ -1590,7 +1594,7 @@ const getScenario = (id, projectId) => {
   if (!id) return null;
   const resolvedProjectId = resolveProjectId(projectId);
   const row = db
-    .prepare('SELECT id, name, start_date, catalog, lines, created_at FROM scenarios WHERE project_id = ? AND id = ?')
+    .prepare('SELECT id, name, start_date, catalog, lines, created_at, calculated_schedule FROM scenarios WHERE project_id = ? AND id = ?')
     .get(resolvedProjectId, id);
   if (!row) return null;
   return {
@@ -1600,6 +1604,7 @@ const getScenario = (id, projectId) => {
     catalog: fromJson(row.catalog, null),
     lines: fromJson(row.lines, []),
     createdAt: row.created_at,
+    calculatedSchedule: fromJson(row.calculated_schedule, null),
   };
 };
 
@@ -1627,7 +1632,7 @@ const createScenario = (name, lines, startDate, catalog, projectId) => {
   return { id, name: String(name), startDate: normalizeDateString(startDate), catalog: catalog ?? null, lines: lines || [], createdAt };
 };
 
-const updateScenario = (id, name, lines, startDate, catalog, projectId) => {
+const updateScenario = (id, name, lines, startDate, catalog, projectId, calculatedSchedule) => {
   if (!id) {
     throw new Error('Missing scenario id.');
   }
@@ -1639,13 +1644,36 @@ const updateScenario = (id, name, lines, startDate, catalog, projectId) => {
     throw new Error('Scenario not found.');
   }
   db.prepare(`
-    UPDATE scenarios SET name = ?, start_date = ?, catalog = ?, lines = ?
+    UPDATE scenarios SET name = ?, start_date = ?, catalog = ?, lines = ?, calculated_schedule = ?
     WHERE project_id = ? AND id = ?
   `).run(
     String(name || existing.name),
     normalizeDateString(startDate ?? existing.startDate),
     toJson(catalog ?? existing.catalog ?? null, null),
     toJson(lines || existing.lines, []),
+    toJson(calculatedSchedule !== undefined ? calculatedSchedule : existing.calculatedSchedule, null),
+    resolvedProjectId,
+    id
+  );
+  return getScenario(id, projectId);
+};
+
+const updateScenarioSchedule = (id, calculatedSchedule, projectId) => {
+  if (!id) {
+    throw new Error('Missing scenario id.');
+  }
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
+  const resolvedProjectId = resolveProjectId(projectId);
+  const existing = getScenario(id, projectId);
+  if (!existing) {
+    throw new Error('Scenario not found.');
+  }
+  db.prepare(`
+    UPDATE scenarios SET calculated_schedule = ?
+    WHERE project_id = ? AND id = ?
+  `).run(
+    toJson(calculatedSchedule, null),
     resolvedProjectId,
     id
   );
@@ -1691,6 +1719,7 @@ module.exports = {
   getScenario,
   createScenario,
   updateScenario,
+  updateScenarioSchedule,
   deleteScenario,
   cloneScenario,
   // Project management
