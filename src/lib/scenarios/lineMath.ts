@@ -36,9 +36,9 @@ export const getScenarioLineDefaultRate = (
   const preferredRoleId = taskType?.preferredRoleIds?.[0] ?? null;
   if (!preferredRoleId) return 0;
 
-  const roleResources = resources.filter(r => r.roleId === preferredRoleId && r.isActive);
-  if (roleResources.length === 0) return 0;
-  return roleResources.reduce((sum, r) => sum + (r.hourlyRate || 0), 0) / roleResources.length;
+  // Use the first active resource with the preferred role (consistent with UI display)
+  const defaultResource = resources.find(r => r.roleId === preferredRoleId && r.isActive);
+  return defaultResource?.hourlyRate ?? 0;
 };
 
 export const getScenarioLineRate = (line: ScenarioLine, taskType: TaskType | null, resources: Resource[]): number => {

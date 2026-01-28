@@ -93,7 +93,7 @@ import { buildPlanFactByPeriods, reconcilePlanVsFact, type PlanFactDimension } f
 import { buildAnalysisPlanDailyMap, comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
-import { calculateResourceBasedSchedule, isScheduleOutdated, optimizeSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
+import { calculateResourceBasedSchedule, isScheduleOutdated } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import { validateSchedule, autoFixScheduleErrors } from "@/lib/scenarios/validateSchedule";
 import ProjectsList from "@/app/_components/ProjectsList";
 import {
@@ -2299,16 +2299,12 @@ function ProjectApp() {
         resources: projectCatalog.resources,
         resourceLoads: projectCatalog.resourceLoads,
         resourceCalendars: projectCatalog.resourceCalendars,
-        epics: scenarioEpics,
       };
       
-      // 1. Расчёт расписания с приоритизацией по эпикам
+      // 1. Расчёт расписания (уже включает правильное распределение)
       const initialSchedule = calculateResourceBasedSchedule(filteredLines, scheduleContext);
       
-      // 2. Оптимизация загрузки (подтягивание задач на ранние даты)
-      let optimizedSlots = optimizeSchedule(initialSchedule.slots, filteredLines, scheduleContext);
-      
-      // 3. Итерационная валидация и автоисправление
+      // 2. Итерационная валидация и автоисправление
       const validationContext = {
         projectStartDate: scenarioStartDateDraft,
         projectDeadline: null as Date | null, // TODO: добавить поддержку дедлайна проекта
@@ -2319,7 +2315,7 @@ function ProjectApp() {
       
       const MAX_FIX_ITERATIONS = 10;
       let iteration = 0;
-      let currentSlots = optimizedSlots;
+      let currentSlots = initialSchedule.slots;
       let unfixableErrors: import("@/lib/types").ScheduleValidationError[] = [];
       
       while (iteration < MAX_FIX_ITERATIONS) {
@@ -17852,7 +17848,9 @@ function ProjectApp() {
                       <Calendar className="w-4 h-4 text-red-600" />
                       <span className="text-xs font-medium text-red-600">Дедлайн:</span>
                       <span className="text-sm font-semibold text-red-700">
-                        {formatLongDate(scenarioDraftMetrics.forecastFinish)}
+                        {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
+                          ? scenarioCalculatedSchedule.forecastFinish
+                          : formatLongDate(scenarioDraftMetrics.forecastFinish)}
                       </span>
                     </div>
 
@@ -17862,7 +17860,9 @@ function ProjectApp() {
                     >
                       <span className="text-xs font-medium text-brand-black/60">Календ. дни:</span>
                       <span className="text-sm font-semibold text-brand-black">
-                        {scenarioDraftMetrics.forecastCalendarDurationDays}
+                        {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
+                          ? scenarioCalculatedSchedule.totalCalendarDays
+                          : scenarioDraftMetrics.forecastCalendarDurationDays}
                       </span>
                     </div>
 
@@ -18594,8 +18594,9 @@ function ProjectApp() {
                         <tr>
                           <td colSpan={8} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Прогноз по графику:</td>
                           <td colSpan={3} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">
-                            {scenarioDraftMetrics.forecastDurationDays} раб. дней • до{" "}
-                            {formatShortDateWithYear(scenarioDraftMetrics.forecastFinish)}
+                            {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
+                              ? `${scenarioCalculatedSchedule.totalDurationDays} раб. дней • до ${scenarioCalculatedSchedule.forecastFinish}`
+                              : `${scenarioDraftMetrics.forecastDurationDays} раб. дней • до ${formatShortDateWithYear(scenarioDraftMetrics.forecastFinish)}`}
                           </td>
                         </tr>
                       </tfoot>
