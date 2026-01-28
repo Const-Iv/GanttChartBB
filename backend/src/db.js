@@ -357,8 +357,8 @@ const initDb = () => {
 
 const assertProjectWritable = (projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
-  const row = db.prepare("SELECT is_archived FROM projects WHERE id = ?").get(resolvedProjectId);
-  if (row && row.is_archived === 1) {
+  const row = db.prepare("SELECT archived_at FROM projects WHERE id = ?").get(resolvedProjectId);
+  if (row && row.archived_at !== null) {
     throw new Error("Project is archived.");
   }
 };
