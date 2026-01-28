@@ -381,9 +381,7 @@ const buildDimensionDailyMaps = (snapshot: ProjectSnapshot, dimension: PlanFactD
   const taskById = new Map(snapshot.tasksData.map(task => [task.id, task]));
   const hoursByEntity = new Map<string, DailyValueMap>();
   const costByEntity = new Map<string, DailyValueMap>();
-  const totalPlannedHoursByEntity = new Map<string, number>();
-
-  snapshot.assignments.forEach(assignment => {
+  const totalPlannedHoursByEntity = new Map<string, number>();  snapshot.assignments.forEach(assignment => {
     const dailyHours = buildDailyHoursForAssignment(assignment, taskById);
     if (dailyHours.size === 0) return;
     const task = taskById.get(assignment.taskId);
@@ -435,9 +433,7 @@ export const buildPlanFactByPeriods = (params: {
   const entityIdSet = new Set<string>([
     ...Array.from(baselineMaps.hoursByEntity.keys()),
     ...Array.from(currentMaps.hoursByEntity.keys()),
-  ]);
-
-  const labelByEntityId = new Map<string, string>();
+  ]);  const labelByEntityId = new Map<string, string>();
   if (params.dimension === "resource") {
     params.current.resources.forEach(r => labelByEntityId.set(r.id, getResourceDisplayNameFallback(r)));
     params.baseline.resources.forEach(r => {
@@ -547,4 +543,3 @@ export const buildPlanFactByPeriods = (params: {
   });
   return rows;
 };
-

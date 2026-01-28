@@ -322,6 +322,137 @@ const initDb = () => {
   if (!hasScenarioCatalog) {
     db.prepare("ALTER TABLE scenarios ADD COLUMN catalog TEXT").run();
   }
+
+  // Migration: Add archived_at and updated_at columns to projects
+  const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
+  const hasArchivedAt = projectColumns.some((column) => column.name === "archived_at");
+  if (!hasArchivedAt) {
+    db.prepare("ALTER TABLE projects ADD COLUMN archived_at TEXT").run();
+    // Migrate from old is_archived column if it exists
+    const hasOldIsArchived = projectColumns.some((column) => column.name === "is_archived");
+    if (hasOldIsArchived) {
+      const now = new Date().toISOString();
+      db.prepare("UPDATE projects SET archived_at = ? WHERE is_archived = 1").run(now);
+    }
+  }
+  const hasUpdatedAt = projectColumns.some((column) => column.name === "updated_at");
+  if (!hasUpdatedAt) {
+    db.prepare("ALTER TABLE projects ADD COLUMN updated_at TEXT").run();
+  }
+
+  // Migration: Create plan_baselines table
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS plan_baselines (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+  `);
+};
+
+// ============ Project Archive & Timestamp Helpers ============
+
+const assertProjectWritable = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db.prepare("SELECT is_archived FROM projects WHERE id = ?").get(resolvedProjectId);
+  if (row && row.is_archived === 1) {
+    throw new Error("Project is archived.");
+  }
+};
+
+const touchProjectUpdatedAt = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const now = new Date().toISOString();
+  db.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").run(now, resolvedProjectId);
+};
+
+// ============ Project Management ============
+
+const listProjects = () => {
+  return db
+    .prepare("SELECT id, name, start_date, archived_at, updated_at FROM projects ORDER BY updated_at DESC, name ASC")
+    .all()
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      startDate: row.start_date ?? null,
+      archivedAt: row.archived_at ?? null,
+      updatedAt: row.updated_at ?? null,
+    }));
+};
+
+const setProjectArchived = (id, archived) => {
+  if (!id) {
+    throw new Error("Missing project id.");
+  }
+  const row = db.prepare("SELECT id, name, start_date, archived_at, updated_at FROM projects WHERE id = ?").get(id);
+  if (!row) {
+    throw new Error("Project not found.");
+  }
+  const now = new Date().toISOString();
+  const archivedAt = archived ? now : null;
+  db.prepare("UPDATE projects SET archived_at = ?, updated_at = ? WHERE id = ?").run(archivedAt, now, id);
+  return {
+    id: row.id,
+    name: row.name,
+    startDate: row.start_date ?? null,
+    archivedAt,
+    updatedAt: now,
+  };
+};
+
+// ============ Plan Baselines ============
+
+const listPlanBaselines = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  return db
+    .prepare("SELECT id, name, created_at FROM plan_baselines WHERE project_id = ? ORDER BY created_at DESC")
+    .all(resolvedProjectId)
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      createdAt: row.created_at,
+    }));
+};
+
+const createPlanBaseline = (name, state, projectId) => {
+  if (!name || !state) {
+    throw new Error("Missing name or state payload.");
+  }
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
+  const id = `plan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const createdAt = new Date().toISOString();
+  const resolvedProjectId = resolveProjectId(projectId);
+  db.prepare(`
+    INSERT INTO plan_baselines (id, project_id, name, created_at, payload)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(id, resolvedProjectId, String(name), createdAt, toJson(state, {}));
+  return { id, name: String(name), createdAt };
+};
+
+const loadPlanBaseline = (id, projectId) => {
+  if (!id) return null;
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db
+    .prepare("SELECT payload FROM plan_baselines WHERE project_id = ? AND id = ?")
+    .get(resolvedProjectId, id);
+  if (!row) return null;
+  return fromJson(row.payload, null);
+};
+
+const deletePlanBaseline = (id, projectId) => {
+  if (!id) return false;
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
+  const resolvedProjectId = resolveProjectId(projectId);
+  const result = db
+    .prepare("DELETE FROM plan_baselines WHERE project_id = ? AND id = ?")
+    .run(resolvedProjectId, id);
+  return result.changes > 0;
 };
 
 const clearProjectData = (projectId) => {
@@ -1562,4 +1693,12 @@ module.exports = {
   updateScenario,
   deleteScenario,
   cloneScenario,
+  // Project management
+  listProjects,
+  setProjectArchived,
+  // Plan baselines
+  listPlanBaselines,
+  createPlanBaseline,
+  loadPlanBaseline,
+  deletePlanBaseline,
 };
