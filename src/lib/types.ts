@@ -40,8 +40,9 @@ export interface TaskType {
 export interface WorkNorm {
   id: string;
   taskTypeId: string;
-  unitCount: number;
-  unitName: string;
+  unitLabel?: string;
+  unitName?: string;
+  unitCount?: number;
   minutesPerUnit: number;
 }
 
@@ -207,42 +208,7 @@ export type ProjectSnapshot = {
 
 // ============ Scenario Estimation Module ============
 
-export interface ScenarioAssignment {
-  resourceId: string;
-  /**
-   * Weekly load in hours for this scenario line assignment.
-   * Example: 40 = full-time week (default).
-   */
-  loadHours?: number;
-  /**
-   * Legacy field (pre-2026): percentage allocation for the task (0-100).
-   * Kept for backward compatibility with stored scenarios.
-   */
-  units?: number;
-}
-
-export interface ScenarioDependency {
-  predecessorLineId: string;
-  type: DependencyType;
-  lag: number;
-}
-
-export interface ScenarioLine {
-  id: string;
-  taskTypeId: string;
-  /**
-   * Optional custom task title for scenarios.
-   * If omitted, UI can fall back to the task type name.
-   */
-  title?: string;
-  units: number;
-  hoursOverride?: number;
-  rateOverride?: number;
-  assignments?: ScenarioAssignment[];
-  dependencies?: ScenarioDependency[];
-}
-
-export type ScenarioCatalog = {
+export interface ScenarioCatalog {
   roles: Role[];
   taskTypes: TaskType[];
   workNorms: WorkNorm[];
@@ -251,17 +217,36 @@ export type ScenarioCatalog = {
   resourceLoads: ResourceLoadEntry[];
   resourcePayments: ResourcePayment[];
   resourceCalendars: ResourceCalendar[];
-};
+}
+
+export interface ScenarioDependency {
+  predecessorLineId: string;
+  type: DependencyType;
+  lag: number;
+}
+
+export interface ScenarioAssignment {
+  resourceId: string;
+  loadHours?: number;
+  units?: number; // Для обратной совместимости со старыми сценариями (deprecated)
+}
+
+export interface ScenarioLine {
+  id: string;
+  taskTypeId: string;
+  units: number;
+  hoursOverride?: number;
+  rateOverride?: number;
+  title?: string;
+  assignments?: ScenarioAssignment[];
+  dependencies?: ScenarioDependency[];
+}
 
 export interface Scenario {
   id: string;
   name: string;
-  /**
-   * Scenario-specific start date (may be null for legacy scenarios).
-   * UI should fallback to projectStartDate when missing.
-   */
-  startDate: Date | null;
   lines: ScenarioLine[];
-  catalog?: ScenarioCatalog;
   createdAt: Date;
+  startDate?: Date | string | null;
+  catalog?: ScenarioCatalog; // Для обратной совместимости со старыми сценариями (игнорируется)
 }

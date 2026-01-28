@@ -20,9 +20,7 @@ router.post("/", (req, res) => {
     const item = saveNamedState(name, state, projectId);
     res.json({ item });
   } catch (error) {
-    const message = error?.message || "Failed to save state.";
-    const status = message === "Project is archived." ? 409 : 500;
-    res.status(status).json({ error: message });
+    res.status(500).json({ error: error.message || "Failed to save state." });
   }
 });
 

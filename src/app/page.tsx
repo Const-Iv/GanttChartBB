@@ -777,22 +777,6 @@ function ProjectApp() {
   const [scenarioNameDraft, setScenarioNameDraft] = useState("");
   const [scenarioLines, setScenarioLines] = useState<ScenarioLine[]>([]);
   const [scenarioStartDateDraft, setScenarioStartDateDraft] = useState<Date>(initialSnapshot.projectStartDate);
-  const [scenarioCatalogTab, setScenarioCatalogTab] = useState<
-    "roles" | "team" | "taskTypes" | "norms" | "tasks" | "epicTypes" | "services"
-  >("tasks");
-  const [scenarioTaskTypeRolePopup, setScenarioTaskTypeRolePopup] = useState<{
-    taskTypeId: string;
-    draftRoleIds: string[];
-    search: string;
-  } | null>(null);
-  const [scenarioRoles, setScenarioRoles] = useState<Role[]>([]);
-  const [scenarioTaskTypes, setScenarioTaskTypes] = useState<TaskType[]>([]);
-  const [scenarioWorkNorms, setScenarioWorkNorms] = useState<WorkNorm[]>([]);
-  const [scenarioResources, setScenarioResources] = useState<Resource[]>([]);
-  const [scenarioResourceRates, setScenarioResourceRates] = useState<ResourceRateEntry[]>([]);
-  const [scenarioResourceLoads, setScenarioResourceLoads] = useState<ResourceLoadEntry[]>([]);
-  const [scenarioResourcePayments, setScenarioResourcePayments] = useState<ResourcePayment[]>([]);
-  const [scenarioResourceCalendars, setScenarioResourceCalendars] = useState<ResourceCalendar[]>([]);
   const [selectedScenarioIds, setSelectedScenarioIds] = useState<string[]>([]);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
   const [scenarioDraftMetrics, setScenarioDraftMetrics] = useState<ScenarioMetrics>(() => ({
@@ -1088,7 +1072,6 @@ function ProjectApp() {
     { id: "dict", label: "Каталог" },
     { id: "budget", label: "Бюджет" },
     { id: "analytics", label: "Аналитика" },
-    { id: "scenarios", label: "Сценарии" },
   ] as const;
 
   useEffect(() => {
@@ -2128,63 +2111,10 @@ function ProjectApp() {
     };
   }, [resourceCalendars, resourceLoads, resourcePayments, resourceRates, resources, roles, taskTypes, workNorms]);
 
-  const applyScenarioCatalog = useCallback((catalog: ScenarioCatalog) => {
-    const cloned = cloneScenarioCatalog(catalog);
-    setScenarioRoles(cloned.roles);
-    setScenarioTaskTypes(cloned.taskTypes);
-    setScenarioWorkNorms(cloned.workNorms);
-    setScenarioResources(cloned.resources);
-    setScenarioResourceRates(cloned.resourceRates);
-    setScenarioResourceLoads(cloned.resourceLoads);
-    setScenarioResourcePayments(cloned.resourcePayments);
-    setScenarioResourceCalendars(cloned.resourceCalendars);
-  }, [cloneScenarioCatalog]);
-
-  const resetScenarioCatalog = useCallback(() => {
-    setScenarioRoles([]);
-    setScenarioTaskTypes([]);
-    setScenarioWorkNorms([]);
-    setScenarioResources([]);
-    setScenarioResourceRates([]);
-    setScenarioResourceLoads([]);
-    setScenarioResourcePayments([]);
-    setScenarioResourceCalendars([]);
-  }, []);
-
-  const scenarioCatalogReady = useMemo(
-    () =>
-      scenarioRoles.length > 0 ||
-      scenarioTaskTypes.length > 0 ||
-      scenarioWorkNorms.length > 0 ||
-      scenarioResources.length > 0,
-    [scenarioResources.length, scenarioRoles.length, scenarioTaskTypes.length, scenarioWorkNorms.length]
-  );
-
-  const scenarioCatalogDraft = useMemo<ScenarioCatalog>(() => {
-    return {
-      roles: scenarioRoles,
-      taskTypes: scenarioTaskTypes,
-      workNorms: scenarioWorkNorms,
-      resources: scenarioResources,
-      resourceRates: scenarioResourceRates,
-      resourceLoads: scenarioResourceLoads,
-      resourcePayments: scenarioResourcePayments,
-      resourceCalendars: scenarioResourceCalendars,
-    };
-  }, [
-    scenarioResourceCalendars,
-    scenarioResourceLoads,
-    scenarioResourcePayments,
-    scenarioResourceRates,
-    scenarioResources,
-    scenarioRoles,
-    scenarioTaskTypes,
-    scenarioWorkNorms,
-  ]);
-
+  // Сценарии теперь всегда используют каталог проекта (без собственного каталога)
   const scenarioCatalogView = useMemo(
-    () => (scenarioCatalogReady ? scenarioCatalogDraft : buildScenarioCatalogSnapshot()),
-    [buildScenarioCatalogSnapshot, scenarioCatalogDraft, scenarioCatalogReady]
+    () => buildScenarioCatalogSnapshot(),
+    [buildScenarioCatalogSnapshot]
   );
 
   const {
@@ -2202,8 +2132,6 @@ function ProjectApp() {
     setEditingScenario(null);
     setScenarioNameDraft("Новый сценарий");
     setScenarioStartDateDraft(new Date(projectStartDate));
-    setScenarioCatalogTab("tasks");
-    applyScenarioCatalog(buildScenarioCatalogSnapshot());
     const createdAt = Date.now();
     const initialLines: ScenarioLine[] = [
       {
@@ -2231,10 +2159,9 @@ function ProjectApp() {
     setScenarioNameDraft(scenario.name);
     setScenarioStartDateDraft(new Date(scenario.startDate ?? projectStartDate));
     const normalized = normalizeScenarioLines(scenario.lines);
-    setScenarioCatalogTab("tasks");
-    const catalog = scenario.catalog ?? buildScenarioCatalogSnapshot();
-    applyScenarioCatalog(catalog);
-    setScenarioLines(migrateScenarioAssignmentsToLoadHours(normalized, catalog.resources));
+    // Сценарии теперь используют каталог проекта (игнорируем scenario.catalog)
+    const projectCatalog = buildScenarioCatalogSnapshot();
+    setScenarioLines(migrateScenarioAssignmentsToLoadHours(normalized, projectCatalog.resources));
     setScenarioError(null);
   };
 
@@ -2254,7 +2181,7 @@ function ProjectApp() {
       ...line,
       dependencies: (Array.isArray(line.dependencies) ? line.dependencies : []).map(dep => ({ ...dep, lag: 0 })),
     }));
-    const catalogToSave = scenarioCatalogReady ? scenarioCatalogDraft : buildScenarioCatalogSnapshot();
+    // Каталог больше не сохраняется в сценарий - сценарии используют каталог проекта
     let result: Scenario | null = null;
     if (editingScenario) {
       result = await updateScenario(
@@ -2262,7 +2189,7 @@ function ProjectApp() {
         name,
         sanitizedLines,
         scenarioStartDateDraft,
-        catalogToSave,
+        undefined, // каталог не сохраняется
         projectId
       );
     } else {
@@ -2270,7 +2197,7 @@ function ProjectApp() {
         name,
         sanitizedLines,
         scenarioStartDateDraft,
-        catalogToSave,
+        undefined, // каталог не сохраняется
         projectId
       );
     }
@@ -2279,7 +2206,6 @@ function ProjectApp() {
       setEditingScenario(null);
       setScenarioNameDraft("");
       setScenarioLines([]);
-      resetScenarioCatalog();
       setScenarioError(null);
     } else {
       setScenarioError("Не удалось сохранить сценарий");
@@ -2305,7 +2231,6 @@ function ProjectApp() {
     setEditingScenario(null);
     setScenarioNameDraft("");
     setScenarioLines([]);
-    resetScenarioCatalog();
     setScenarioError(null);
   };
 
@@ -2404,12 +2329,11 @@ function ProjectApp() {
   };
 
   const toggleScenarioSelection = (scenarioId: string) => {
+    // Без ограничения на количество сценариев для сравнения
     setSelectedScenarioIds(ids =>
       ids.includes(scenarioId)
         ? ids.filter(id => id !== scenarioId)
-        : ids.length < 4
-        ? [...ids, scenarioId]
-        : ids
+        : [...ids, scenarioId]
     );
   };
 
@@ -2432,8 +2356,8 @@ function ProjectApp() {
 
   const buildScenarioCalcContext = useCallback(
     (startDate: Date, catalogOverride?: ScenarioCatalog | null) => {
-      const catalog =
-        catalogOverride ?? (scenarioCatalogReady ? scenarioCatalogDraft : buildScenarioCatalogSnapshot());
+      // Сценарии всегда используют каталог проекта (catalogOverride игнорируется для совместимости)
+      const catalog = buildScenarioCatalogSnapshot();
       return {
         projectStartDate: startDate,
         groups: groups.map(group => ({ id: group.id })),
@@ -2444,7 +2368,7 @@ function ProjectApp() {
         resourceCalendars: catalog.resourceCalendars,
       };
     },
-    [buildScenarioCatalogSnapshot, groups, scenarioCatalogDraft, scenarioCatalogReady]
+    [buildScenarioCatalogSnapshot, groups]
   );
 
   const getScenarioCalcContextFingerprint = useCallback(
@@ -2486,8 +2410,9 @@ function ProjectApp() {
     scenarioMetricsLatestDraftRequestRef.current = requestId;
     setScenarioMetricsLoading(true);
     const timer = setTimeout(() => {
-      const draftCatalog = scenarioCatalogReady ? scenarioCatalogDraft : buildScenarioCatalogSnapshot();
-      runScenarioMetrics([{ key: "draft", lines: scenarioLines }], scenarioStartDateDraft, requestId, draftCatalog)
+      // Сценарии всегда используют каталог проекта
+      const projectCatalog = buildScenarioCatalogSnapshot();
+      runScenarioMetrics([{ key: "draft", lines: scenarioLines }], scenarioStartDateDraft, requestId, projectCatalog)
         .then(results => {
           if (scenarioMetricsLatestDraftRequestRef.current !== requestId) return;
           if (results.draft) {
@@ -2514,8 +2439,6 @@ function ProjectApp() {
   }, [
     buildScenarioCatalogSnapshot,
     runScenarioMetrics,
-    scenarioCatalogDraft,
-    scenarioCatalogReady,
     scenarioLines,
     scenarioStartDateDraft,
   ]);
@@ -2547,11 +2470,14 @@ function ProjectApp() {
     >();
     const cachedMetricsById = new Map<string, ScenarioMetrics>();
 
+    // Все сценарии используют каталог проекта
+    const projectCatalog = buildScenarioCatalogSnapshot();
+
     scenariosLoaded.forEach(scenario => {
       const scenarioStartDate = new Date(scenario.startDate ?? projectStartDate);
       const normalizedLines = normalizeScenarioLines(scenario.lines);
-      const scenarioCatalog = scenario.catalog ?? buildScenarioCatalogSnapshot();
-      const contextFingerprint = getScenarioCalcContextFingerprint(scenarioStartDate, scenarioCatalog);
+      // Сценарии всегда используют каталог проекта (игнорируем scenario.catalog)
+      const contextFingerprint = getScenarioCalcContextFingerprint(scenarioStartDate, projectCatalog);
       const hash = `${contextFingerprint}|${JSON.stringify(normalizedLines)}`;
       const cached = scenarioMetricsCacheRef.current.get(scenario.id) || null;
       if (cached && cached.hash === hash) {
@@ -2560,7 +2486,7 @@ function ProjectApp() {
       }
       const bucket = groupsByContext.get(contextFingerprint) || {
         startDate: scenarioStartDate,
-        catalog: scenarioCatalog,
+        catalog: projectCatalog,
         items: [],
       };
       bucket.items.push({ key: scenario.id, lines: normalizedLines, hash });
@@ -2619,15 +2545,16 @@ function ProjectApp() {
       return;
     }
 
-    const scenarioCatalog = scenario.catalog ?? buildScenarioCatalogSnapshot();
+    // Сценарии всегда используют каталог проекта (не заменяем каталог проекта)
+    const projectCatalog = buildScenarioCatalogSnapshot();
     const getCatalogResourceCalendar = (resourceId: string) => {
-      const existing = scenarioCatalog.resourceCalendars.find(calendar => calendar.resourceId === resourceId);
-      const resource = scenarioCatalog.resources.find(item => item.id === resourceId);
+      const existing = projectCatalog.resourceCalendars.find(calendar => calendar.resourceId === resourceId);
+      const resource = projectCatalog.resources.find(item => item.id === resourceId);
       const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
       const targetTime = normalizeDate(projectStartDate).getTime();
       let weeklyHours = resource?.maxUnits ?? HOURS_PER_DAY * workingDays.length;
       let matchedTime = -Infinity;
-      scenarioCatalog.resourceLoads.forEach(entry => {
+      projectCatalog.resourceLoads.forEach(entry => {
         if (entry.resourceId !== resourceId) return;
         const entryTime = normalizeDate(new Date(entry.effectiveDate)).getTime();
         if (entryTime <= targetTime && entryTime >= matchedTime) {
@@ -2641,36 +2568,13 @@ function ProjectApp() {
         workingHoursPerDay,
       };
     };
-    const validTaskTypeIds = new Set(scenarioCatalog.taskTypes.map(tt => tt.id));
-    const validResourceIds = new Set(scenarioCatalog.resources.map(resource => resource.id));
+    const validTaskTypeIds = new Set(projectCatalog.taskTypes.map(tt => tt.id));
+    const validResourceIds = new Set(projectCatalog.resources.map(resource => resource.id));
 
-    // Replace project catalog with scenario catalog
-    setRoles(scenarioCatalog.roles);
-    setTaskTypes(scenarioCatalog.taskTypes);
-    setWorkNorms(scenarioCatalog.workNorms);
-    setResources(scenarioCatalog.resources);
-    setResourceRates(scenarioCatalog.resourceRates);
-    setResourceLoads(scenarioCatalog.resourceLoads);
-    setResourcePayments(scenarioCatalog.resourcePayments);
-    setResourceCalendars(scenarioCatalog.resourceCalendars);
-
-    // Normalize existing tasks/assignments to avoid broken references
-    const normalizedTasks = tasksData.map(task => {
-      const nextTaskTypeId = task.taskTypeId && validTaskTypeIds.has(task.taskTypeId) ? task.taskTypeId : null;
-      const nextAssigned = (task.assignedResources || []).filter(id => validResourceIds.has(id));
-      if (nextTaskTypeId === task.taskTypeId && nextAssigned.length === (task.assignedResources || []).length) {
-        return task;
-      }
-      return {
-        ...task,
-        taskTypeId: nextTaskTypeId,
-        workUnits: nextTaskTypeId ? task.workUnits : undefined,
-        work: nextTaskTypeId ? task.work : undefined,
-        assignedResources: nextAssigned,
-      };
-    });
-
-    const normalizedAssignments = assignments.filter(assignment => validResourceIds.has(assignment.resourceId));
+    // Каталог проекта не заменяется - сценарии используют текущий каталог проекта
+    // Нормализация задач не требуется, т.к. каталог не меняется
+    const normalizedTasks = tasksData;
+    const normalizedAssignments = assignments;
 
     // Find or create a group for the new tasks
     const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
@@ -2748,8 +2652,8 @@ function ProjectApp() {
     const nonEpicTasks: Task[] = [];
 
     linesToConvert.forEach(line => {
-      const taskType = scenarioCatalog.taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
-      const norm = taskType ? scenarioCatalog.workNorms.find(wn => wn.taskTypeId === taskType.id) ?? null : null;
+      const taskType = projectCatalog.taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
+      const norm = taskType ? projectCatalog.workNorms.find(wn => wn.taskTypeId === taskType.id) ?? null : null;
       const unitCount = unitCountByLineId.get(line.id) ?? 1;
       const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm);
       if (hoursPerUnit <= 0) return;
@@ -2758,7 +2662,7 @@ function ProjectApp() {
       const explicitResourceId = explicitAssignment?.resourceId ?? null;
       const defaultResourceId =
         taskType && taskType.preferredRoleIds.length > 0
-          ? scenarioCatalog.resources.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? null
+          ? projectCatalog.resources.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? null
           : null;
       const resolvedResourceId = explicitResourceId || defaultResourceId;
       const scenarioCalendar = resolvedResourceId ? getCatalogResourceCalendar(resolvedResourceId) : null;
@@ -2923,17 +2827,17 @@ function ProjectApp() {
       const baselineSnapshot: ProjectSnapshot = {
         tasksData: tasksNext,
         groups: groupsNext,
-        roles: scenarioCatalog.roles,
-        taskTypes: scenarioCatalog.taskTypes,
-        workNorms: scenarioCatalog.workNorms,
+        roles: projectCatalog.roles,
+        taskTypes: projectCatalog.taskTypes,
+        workNorms: projectCatalog.workNorms,
         epicTemplates,
-        resources: scenarioCatalog.resources,
-        resourceRates: scenarioCatalog.resourceRates,
-        resourceLoads: scenarioCatalog.resourceLoads,
-        resourcePayments: scenarioCatalog.resourcePayments,
+        resources: projectCatalog.resources,
+        resourceRates: projectCatalog.resourceRates,
+        resourceLoads: projectCatalog.resourceLoads,
+        resourcePayments: projectCatalog.resourcePayments,
         serviceExpenses,
         assignments: assignmentsNext,
-        resourceCalendars: scenarioCatalog.resourceCalendars,
+        resourceCalendars: projectCatalog.resourceCalendars,
         reportingPeriods,
         projectStartDate,
         projectName,
@@ -5332,6 +5236,31 @@ function ProjectApp() {
     return map;
   }, [scenarioResourcePaymentsView]);
 
+  // Получить эффективную загрузку (ч/нед) сотрудника из каталога проекта на заданную дату
+  const getScenarioResourceEffectiveLoad = useCallback(
+    (resourceId: string, referenceDate?: Date) => {
+      const resource = scenarioResourcesView.find(r => r.id === resourceId);
+      if (!resource) return DEFAULT_SCENARIO_LOAD_HOURS;
+
+      // Начинаем с maxUnits сотрудника или дефолта
+      let effectiveLoad = resource.maxUnits ?? DEFAULT_SCENARIO_LOAD_HOURS;
+
+      // Ищем записи загрузки из каталога проекта
+      const loadEntries = scenarioResourceLoadsByResource.get(resourceId) || [];
+      if (loadEntries.length > 0) {
+        const targetTime = normalizeDate(referenceDate ?? new Date()).getTime();
+        loadEntries.forEach(entry => {
+          if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
+            effectiveLoad = entry.maxUnits ?? effectiveLoad;
+          }
+        });
+      }
+
+      return effectiveLoad;
+    },
+    [scenarioResourcesView, scenarioResourceLoadsByResource]
+  );
+
   useEffect(() => {
     const today = new Date();
     const targetTime = normalizeDate(today).getTime();
@@ -5364,37 +5293,7 @@ function ProjectApp() {
     });
   }, [resourceLoadsByResource, resourceRatesByResource]);
 
-  useEffect(() => {
-    const today = new Date();
-    const targetTime = normalizeDate(today).getTime();
-    setScenarioResources(prev => {
-      let changed = false;
-      const next = prev.map(resource => {
-        let nextRate = resource.hourlyRate ?? 0;
-        const rateEntries = scenarioResourceRatesByResource.get(resource.id) || [];
-        rateEntries.forEach(entry => {
-          if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
-            nextRate = entry.hourlyRate ?? nextRate;
-          }
-        });
-
-        let nextLoad = resource.maxUnits ?? HOURS_PER_DAY * 5;
-        const loadEntries = scenarioResourceLoadsByResource.get(resource.id) || [];
-        loadEntries.forEach(entry => {
-          if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
-            nextLoad = entry.maxUnits ?? nextLoad;
-          }
-        });
-
-        if (resource.hourlyRate === nextRate && resource.maxUnits === nextLoad) {
-          return resource;
-        }
-        changed = true;
-        return { ...resource, hourlyRate: nextRate, maxUnits: nextLoad };
-      });
-      return changed ? next : prev;
-    });
-  }, [scenarioResourceLoadsByResource, scenarioResourceRatesByResource]);
+  // Удалён useEffect для scenarioResources - сценарии теперь используют каталог проекта
 
   const groupResourcesMap = useMemo(() => {
     const resourceIdsByGroup = new Map<string, Set<string>>();
@@ -6511,108 +6410,7 @@ function ProjectApp() {
     setWorkNorms(prev => prev.filter(norm => norm.taskTypeId !== taskTypeId));
   };
 
-  const addScenarioRole = () => {
-    const newRole: Role = {
-      id: `role-${Date.now()}`,
-      name: "Новая роль",
-      color: "#E5E7EB",
-    };
-    setScenarioRoles(prev => [...prev, newRole]);
-  };
-
-  const updateScenarioRole = (roleId: string, updates: Partial<Role>) => {
-    setScenarioRoles(prev => prev.map(role => (role.id === roleId ? { ...role, ...updates } : role)));
-  };
-
-  const deleteScenarioRole = (roleId: string) => {
-    setScenarioRoles(prev => prev.filter(role => role.id !== roleId));
-    setScenarioResources(prev =>
-      prev.map(resource => (resource.roleId === roleId ? { ...resource, roleId: null } : resource))
-    );
-    setScenarioTaskTypes(prev =>
-      prev.map(taskType => ({
-        ...taskType,
-        preferredRoleIds: taskType.preferredRoleIds.filter(id => id !== roleId),
-      }))
-    );
-  };
-
-  const addScenarioTaskType = () => {
-    const newTaskType: TaskType = {
-      id: `type-${Date.now()}`,
-      name: "Новый тип",
-      preferredRoleIds: [],
-      defaultUnits: 1,
-    };
-    setScenarioTaskTypes(prev => [...prev, newTaskType]);
-  };
-
-  const updateScenarioTaskTypeEntry = (taskTypeId: string, updates: Partial<TaskType>) => {
-    setScenarioTaskTypes(prev =>
-      prev.map(taskType => (taskType.id === taskTypeId ? { ...taskType, ...updates } : taskType))
-    );
-  };
-
-  const deleteScenarioTaskType = (taskTypeId: string) => {
-    setScenarioTaskTypes(prev => prev.filter(taskType => taskType.id !== taskTypeId));
-    setScenarioWorkNorms(prev => prev.filter(norm => norm.taskTypeId !== taskTypeId));
-    setScenarioLines(prev =>
-      prev.map(line => (line.taskTypeId === taskTypeId ? { ...line, taskTypeId: "" } : line))
-    );
-  };
-
-  const openScenarioTaskTypeRolePopup = (taskTypeId: string) => {
-    const taskType = scenarioTaskTypes.find(item => item.id === taskTypeId) || null;
-    setScenarioTaskTypeRolePopup({
-      taskTypeId,
-      draftRoleIds: taskType ? [...taskType.preferredRoleIds] : [],
-      search: "",
-    });
-  };
-
-  const closeScenarioTaskTypeRolePopup = () => setScenarioTaskTypeRolePopup(null);
-
-  const toggleScenarioTaskTypeRoleDraft = (roleId: string) => {
-    setScenarioTaskTypeRolePopup(prev => {
-      if (!prev) return prev;
-      const has = prev.draftRoleIds.includes(roleId);
-      const nextIds = has ? prev.draftRoleIds.filter(id => id !== roleId) : [...prev.draftRoleIds, roleId];
-      return { ...prev, draftRoleIds: nextIds };
-    });
-  };
-
-  const applyScenarioTaskTypeRolePopup = () => {
-    setScenarioTaskTypeRolePopup(prev => {
-      if (!prev) return prev;
-      updateScenarioTaskTypeEntry(prev.taskTypeId, { preferredRoleIds: prev.draftRoleIds.slice().sort() });
-      return null;
-    });
-  };
-
-  const upsertScenarioWorkNorm = (taskTypeId: string, updates: Partial<WorkNorm>) => {
-    setScenarioWorkNorms(prev => {
-      const existing = prev.find(norm => norm.taskTypeId === taskTypeId);
-      if (!existing) {
-        return [
-          ...prev,
-          {
-            id: `norm-${Date.now()}`,
-            taskTypeId,
-            unitCount: typeof updates.unitCount === "number" ? Math.max(0, updates.unitCount) : 1,
-            unitName: (updates.unitName || "").slice(0, 15),
-            minutesPerUnit: updates.minutesPerUnit || 0,
-          },
-        ];
-      }
-      return prev.map(norm =>
-        norm.taskTypeId === taskTypeId ? { ...norm, ...updates } : norm
-      );
-    });
-  };
-
-  const deleteScenarioWorkNorm = (taskTypeId: string) => {
-    setScenarioWorkNorms(prev => prev.filter(norm => norm.taskTypeId !== taskTypeId));
-  };
+  // Функции управления каталогом сценария удалены - сценарии теперь используют каталог проекта
 
   const addEpicTemplate = () => {
     const newTemplate: EpicTemplate = {
@@ -6992,44 +6790,11 @@ function ProjectApp() {
       hourlyRate: 1000,
       isActive: true,
     };
-    setScenarioResources(prev => [...prev, newResource]);
-    setScenarioResourceRates(prev => [
-      ...prev,
-      {
-        id: `rate-${Date.now()}`,
-        resourceId: newResource.id,
-        effectiveDate: new Date(),
-        hourlyRate: newResource.hourlyRate ?? 0,
-      },
-    ]);
-    setScenarioResourceLoads(prev => [
-      ...prev,
-      {
-        id: `load-${Date.now()}`,
-        resourceId: newResource.id,
-        effectiveDate: new Date(),
-        maxUnits: newResource.maxUnits ?? HOURS_PER_DAY * 5,
-      },
-    ]);
-    setScenarioResourceCalendars(prev => [
-      ...prev,
-      {
-        resourceId: newResource.id,
-        workingDays: [1, 2, 3, 4, 5],
-        workingHoursPerDay: HOURS_PER_DAY,
-        exceptions: [],
-      },
-    ]);
+    // Функция addScenarioResource удалена - сценарии используют каталог проекта
   };
 
   const updateResource = (resourceId: string, updates: Partial<Resource>) => {
     setResources(prev =>
-      prev.map(resource => (resource.id === resourceId ? { ...resource, ...updates } : resource))
-    );
-  };
-
-  const updateScenarioResource = (resourceId: string, updates: Partial<Resource>) => {
-    setScenarioResources(prev =>
       prev.map(resource => (resource.id === resourceId ? { ...resource, ...updates } : resource))
     );
   };
@@ -7054,25 +6819,6 @@ function ProjectApp() {
     });
   };
 
-  const upsertScenarioResourceRate = (resourceId: string, hourlyRate: number, effectiveDate: Date) => {
-    const normalizedDate = normalizeDate(effectiveDate);
-    setScenarioResourceRates(prev => {
-      const next = prev.filter(
-        entry =>
-          entry.resourceId !== resourceId ||
-          normalizeDate(entry.effectiveDate).getTime() !== normalizedDate.getTime()
-      );
-      return [
-        ...next,
-        {
-          id: `rate-${Date.now()}`,
-          resourceId,
-          effectiveDate: normalizedDate,
-          hourlyRate,
-        },
-      ];
-    });
-  };
 
   const upsertResourceLoad = (resourceId: string, maxUnits: number, effectiveDate: Date) => {
     if (!Number.isFinite(maxUnits) || maxUnits < 0) return;
@@ -7095,26 +6841,6 @@ function ProjectApp() {
     });
   };
 
-  const upsertScenarioResourceLoad = (resourceId: string, maxUnits: number, effectiveDate: Date) => {
-    if (!Number.isFinite(maxUnits) || maxUnits < 0) return;
-    const normalizedDate = normalizeDate(effectiveDate);
-    setScenarioResourceLoads(prev => {
-      const next = prev.filter(
-        entry =>
-          entry.resourceId !== resourceId ||
-          normalizeDate(entry.effectiveDate).getTime() !== normalizedDate.getTime()
-      );
-      return [
-        ...next,
-        {
-          id: `load-${Date.now()}`,
-          resourceId,
-          effectiveDate: normalizedDate,
-          maxUnits,
-        },
-      ];
-    });
-  };
 
   const addResourcePayment = (resourceId: string, amount: number, date: Date, note?: string) => {
     if (!Number.isFinite(amount) || amount <= 0) return;
@@ -7131,20 +6857,6 @@ function ProjectApp() {
     ]);
   };
 
-  const addScenarioResourcePayment = (resourceId: string, amount: number, date: Date, note?: string) => {
-    if (!Number.isFinite(amount) || amount <= 0) return;
-    const normalizedDate = normalizeDate(date);
-    setScenarioResourcePayments(prev => [
-      ...prev,
-      {
-        id: `payment-${Date.now()}`,
-        resourceId,
-        date: normalizedDate,
-        amount,
-        note,
-      },
-    ]);
-  };
 
   const addServiceExpense = (kind: ServiceExpenseKind) => {
     const createdAt = Date.now();
@@ -7282,68 +6994,8 @@ function ProjectApp() {
     updatePaymentDraft(resourceId, { amount: "" });
   };
 
-  const applyScenarioRateDraft = (resourceId: string) => {
-    const draft = scenarioRateDrafts[resourceId];
-    if (!draft) return;
-    const rate = parseFloat(draft.rate);
-    if (!Number.isFinite(rate)) return;
-    const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
-    if (isScenarioCrewEntryBackdatedForNew(resourceId, "rate", effectiveDate)) {
-      setScenarioCrewHistoryConfirm({
-        kind: "rate",
-        mode: "create",
-        resourceId,
-        updates: { hourlyRate: rate, effectiveDate },
-        isBackdated: true,
-      });
-      return;
-    }
-    upsertScenarioResourceRate(resourceId, rate, effectiveDate);
-    updateScenarioResource(resourceId, { hourlyRate: rate });
-    updateScenarioRateDraft(resourceId, { rate: "" });
-  };
-
-  const applyScenarioLoadDraft = (resourceId: string) => {
-    const draft = scenarioLoadDrafts[resourceId];
-    if (!draft) return;
-    const parsed = parseLocaleNumber(draft.load);
-    if (parsed === null) return;
-    const maxUnits = roundUpTo(parsed, 2);
-    const effectiveDate = draft.date ? parseDateInput(draft.date) : new Date();
-    if (isScenarioCrewEntryBackdatedForNew(resourceId, "load", effectiveDate)) {
-      setScenarioCrewHistoryConfirm({
-        kind: "load",
-        mode: "create",
-        resourceId,
-        updates: { maxUnits, effectiveDate },
-        isBackdated: true,
-      });
-      return;
-    }
-    upsertScenarioResourceLoad(resourceId, maxUnits, effectiveDate);
-    updateScenarioResource(resourceId, { maxUnits });
-    updateScenarioLoadDraft(resourceId, { load: "" });
-  };
-
-  const applyScenarioPaymentDraft = (resourceId: string) => {
-    const draft = scenarioPaymentDrafts[resourceId];
-    if (!draft) return;
-    const amount = parseFloat(draft.amount);
-    if (!Number.isFinite(amount) || amount <= 0) return;
-    const paymentDate = draft.date ? parseDateInput(draft.date) : new Date();
-    if (isScenarioCrewEntryBackdatedForNew(resourceId, "payment", paymentDate)) {
-      setScenarioCrewHistoryConfirm({
-        kind: "payment",
-        mode: "create",
-        resourceId,
-        updates: { amount, date: paymentDate },
-        isBackdated: true,
-      });
-      return;
-    }
-    addScenarioResourcePayment(resourceId, amount, paymentDate);
-    updateScenarioPaymentDraft(resourceId, { amount: "" });
-  };
+  // Функции applyScenarioRateDraft, applyScenarioLoadDraft, applyScenarioPaymentDraft удалены
+  // Сценарии теперь используют каталог проекта
 
   const updateResourceRateEntry = (entryId: string, updates: Partial<ResourceRateEntry>) => {
     setResourceRates(prev =>
@@ -7355,15 +7007,6 @@ function ProjectApp() {
     );
   };
 
-  const updateScenarioResourceRateEntry = (entryId: string, updates: Partial<ResourceRateEntry>) => {
-    setScenarioResourceRates(prev =>
-      prev.map(entry => {
-        if (entry.id !== entryId) return entry;
-        const nextDate = updates.effectiveDate ? normalizeDate(updates.effectiveDate) : entry.effectiveDate;
-        return { ...entry, ...updates, effectiveDate: nextDate };
-      })
-    );
-  };
 
   const updateResourceLoadEntry = (entryId: string, updates: Partial<ResourceLoadEntry>) => {
     setResourceLoads(prev =>
@@ -7375,15 +7018,6 @@ function ProjectApp() {
     );
   };
 
-  const updateScenarioResourceLoadEntry = (entryId: string, updates: Partial<ResourceLoadEntry>) => {
-    setScenarioResourceLoads(prev =>
-      prev.map(entry => {
-        if (entry.id !== entryId) return entry;
-        const nextDate = updates.effectiveDate ? normalizeDate(updates.effectiveDate) : entry.effectiveDate;
-        return { ...entry, ...updates, effectiveDate: nextDate };
-      })
-    );
-  };
 
   const updateResourcePaymentEntry = (entryId: string, updates: Partial<ResourcePayment>) => {
     setResourcePayments(prev =>
@@ -7395,38 +7029,17 @@ function ProjectApp() {
     );
   };
 
-  const updateScenarioResourcePaymentEntry = (entryId: string, updates: Partial<ResourcePayment>) => {
-    setScenarioResourcePayments(prev =>
-      prev.map(entry => {
-        if (entry.id !== entryId) return entry;
-        const nextDate = updates.date ? normalizeDate(updates.date) : entry.date;
-        return { ...entry, ...updates, date: nextDate };
-      })
-    );
-  };
 
   const deleteResourceRateEntry = (entryId: string) => {
     setResourceRates(prev => prev.filter(entry => entry.id !== entryId));
-  };
-
-  const deleteScenarioResourceRateEntry = (entryId: string) => {
-    setScenarioResourceRates(prev => prev.filter(entry => entry.id !== entryId));
   };
 
   const deleteResourceLoadEntry = (entryId: string) => {
     setResourceLoads(prev => prev.filter(entry => entry.id !== entryId));
   };
 
-  const deleteScenarioResourceLoadEntry = (entryId: string) => {
-    setScenarioResourceLoads(prev => prev.filter(entry => entry.id !== entryId));
-  };
-
   const deleteResourcePaymentEntry = (entryId: string) => {
     setResourcePayments(prev => prev.filter(entry => entry.id !== entryId));
-  };
-
-  const deleteScenarioResourcePaymentEntry = (entryId: string) => {
-    setScenarioResourcePayments(prev => prev.filter(entry => entry.id !== entryId));
   };
 
   const getCrewEntriesForResource = (resourceId: string, kind: CrewHistoryKind) => {
@@ -7556,132 +7169,7 @@ function ProjectApp() {
     setCrewHistoryConfirm(null);
   };
 
-  const getScenarioCrewEntriesForResource = (resourceId: string, kind: CrewHistoryKind) => {
-    if (kind === "rate") return scenarioResourceRatesView.filter(entry => entry.resourceId === resourceId);
-    if (kind === "load") return scenarioResourceLoadsView.filter(entry => entry.resourceId === resourceId);
-    return scenarioResourcePaymentsView.filter(entry => entry.resourceId === resourceId);
-  };
-
-  const getScenarioCrewEntryDate = (
-    entry: ResourceRateEntry | ResourceLoadEntry | ResourcePayment,
-    kind: CrewHistoryKind
-  ) => {
-    if (kind === "payment") {
-      return (entry as ResourcePayment).date;
-    }
-    return (entry as ResourceRateEntry | ResourceLoadEntry).effectiveDate;
-  };
-
-  const isScenarioCrewEntryBackdated = (
-    resourceId: string,
-    kind: CrewHistoryKind,
-    entryId: string,
-    nextDate: Date
-  ) => {
-    const entries = getScenarioCrewEntriesForResource(resourceId, kind);
-    const today = normalizeDate(new Date()).getTime();
-    const nextTime = normalizeDate(nextDate).getTime();
-    const latestTime = Math.max(
-      ...entries.map(entry => {
-        if (entry.id === entryId) return nextTime;
-        return normalizeDate(getScenarioCrewEntryDate(entry, kind)).getTime();
-      })
-    );
-    return nextTime < today || nextTime < latestTime;
-  };
-
-  const isScenarioCrewEntryBackdatedForNew = (
-    resourceId: string,
-    kind: CrewHistoryKind,
-    nextDate: Date
-  ) => {
-    const entries = getScenarioCrewEntriesForResource(resourceId, kind);
-    const today = normalizeDate(new Date()).getTime();
-    const nextTime = normalizeDate(nextDate).getTime();
-    const latestTime = entries.length
-      ? Math.max(...entries.map(entry => normalizeDate(getScenarioCrewEntryDate(entry, kind)).getTime()))
-      : -Infinity;
-    return nextTime < today || nextTime < latestTime;
-  };
-
-  const requestScenarioCrewEntryUpdate = (
-    kind: CrewHistoryKind,
-    resourceId: string,
-    entryId: string,
-    updates: Partial<ResourceRateEntry | ResourceLoadEntry | ResourcePayment>
-  ) => {
-    const entries = getScenarioCrewEntriesForResource(resourceId, kind);
-    const entry = entries.find(item => item.id === entryId);
-    if (!entry) return;
-    const nextDate =
-      kind === "payment"
-        ? (updates as Partial<ResourcePayment>).date ?? (entry as ResourcePayment).date
-        : (updates as Partial<ResourceRateEntry | ResourceLoadEntry>).effectiveDate ??
-          (entry as ResourceRateEntry | ResourceLoadEntry).effectiveDate;
-    const isBackdated = isScenarioCrewEntryBackdated(resourceId, kind, entryId, nextDate);
-    if (isBackdated) {
-      setScenarioCrewHistoryConfirm({ kind, mode: "update", resourceId, entryId, updates, isBackdated });
-      return;
-    }
-    if (kind === "rate") {
-      updateScenarioResourceRateEntry(entryId, updates as Partial<ResourceRateEntry>);
-    } else if (kind === "load") {
-      updateScenarioResourceLoadEntry(entryId, updates as Partial<ResourceLoadEntry>);
-    } else {
-      updateScenarioResourcePaymentEntry(entryId, updates as Partial<ResourcePayment>);
-    }
-  };
-
-  const requestScenarioCrewEntryDelete = (kind: CrewHistoryKind, resourceId: string, entryId: string) => {
-    setScenarioCrewHistoryConfirm({ kind, mode: "delete", resourceId, entryId, isBackdated: false });
-  };
-
-  const confirmScenarioCrewHistoryChange = () => {
-    if (!scenarioCrewHistoryConfirm) return;
-    const { kind, mode, entryId, updates, resourceId } = scenarioCrewHistoryConfirm;
-    if (mode === "update" && updates) {
-      if (kind === "rate") {
-        updateScenarioResourceRateEntry(entryId as string, updates as Partial<ResourceRateEntry>);
-      } else if (kind === "load") {
-        updateScenarioResourceLoadEntry(entryId as string, updates as Partial<ResourceLoadEntry>);
-      } else {
-        updateScenarioResourcePaymentEntry(entryId as string, updates as Partial<ResourcePayment>);
-      }
-    }
-    if (mode === "delete") {
-      if (kind === "rate") {
-        deleteScenarioResourceRateEntry(entryId as string);
-      } else if (kind === "load") {
-        deleteScenarioResourceLoadEntry(entryId as string);
-      } else {
-        deleteScenarioResourcePaymentEntry(entryId as string);
-      }
-    }
-    if (mode === "create" && updates) {
-      if (kind === "rate") {
-        const next = updates as Partial<ResourceRateEntry>;
-        if (next.hourlyRate !== undefined && next.effectiveDate) {
-          upsertScenarioResourceRate(resourceId, next.hourlyRate, next.effectiveDate);
-          updateScenarioResource(resourceId, { hourlyRate: next.hourlyRate });
-          updateScenarioRateDraft(resourceId, { rate: "" });
-        }
-      } else if (kind === "load") {
-        const next = updates as Partial<ResourceLoadEntry>;
-        if (next.maxUnits !== undefined && next.effectiveDate) {
-          upsertScenarioResourceLoad(resourceId, next.maxUnits, next.effectiveDate);
-          updateScenarioResource(resourceId, { maxUnits: next.maxUnits });
-          updateScenarioLoadDraft(resourceId, { load: "" });
-        }
-      } else {
-        const next = updates as Partial<ResourcePayment>;
-        if (next.amount !== undefined && next.date) {
-          addScenarioResourcePayment(resourceId, next.amount, next.date);
-          updateScenarioPaymentDraft(resourceId, { amount: "" });
-        }
-      }
-    }
-    setScenarioCrewHistoryConfirm(null);
-  };
+  // Функции управления историей сотрудников сценария удалены - сценарии используют каталог проекта
 
   const deleteResource = (resourceId: string) => {
     setResources(prev => prev.filter(resource => resource.id !== resourceId));
@@ -7734,25 +7222,7 @@ function ProjectApp() {
     setResourceDeletePrompt(null);
   };
 
-  const confirmScenarioResourceDeletion = (resourceId: string) => {
-    setScenarioResources(prev => prev.filter(resource => resource.id !== resourceId));
-    setScenarioResourceRates(prev => prev.filter(entry => entry.resourceId !== resourceId));
-    setScenarioResourceLoads(prev => prev.filter(entry => entry.resourceId !== resourceId));
-    setScenarioResourcePayments(prev => prev.filter(entry => entry.resourceId !== resourceId));
-    setScenarioResourceCalendars(prev => prev.filter(entry => entry.resourceId !== resourceId));
-    setScenarioLines(prev =>
-      prev.map(line => {
-        const assignments = line.assignments?.filter(a => a.resourceId !== resourceId) ?? [];
-        return assignments.length === (line.assignments?.length ?? 0) ? line : { ...line, assignments };
-      })
-    );
-    setScenarioResourceDeletePrompt(null);
-  };
-
-  const deactivateScenarioResource = (resourceId: string) => {
-    updateScenarioResource(resourceId, { isActive: false });
-    setScenarioResourceDeletePrompt(null);
-  };
+  // Функции confirmScenarioResourceDeletion и deactivateScenarioResource удалены - сценарии используют каталог проекта
 
   const updateResourceCalendar = (resourceId: string, updates: Partial<ResourceCalendar>) => {
     setResourceCalendars(prev => {
@@ -7775,26 +7245,6 @@ function ProjectApp() {
     });
   };
 
-  const updateScenarioResourceCalendar = (resourceId: string, updates: Partial<ResourceCalendar>) => {
-    setScenarioResourceCalendars(prev => {
-      const existing = prev.find(calendar => calendar.resourceId === resourceId);
-      if (!existing) {
-        return [
-          ...prev,
-          {
-            resourceId,
-            workingDays: [1, 2, 3, 4, 5],
-            workingHoursPerDay: HOURS_PER_DAY,
-            exceptions: [],
-            ...updates,
-          },
-        ];
-      }
-      return prev.map(calendar =>
-        calendar.resourceId === resourceId ? { ...calendar, ...updates } : calendar
-      );
-    });
-  };
 
   const addCalendarException = (resourceId: string) => {
     const newException: CalendarException = {
@@ -7829,43 +7279,8 @@ function ProjectApp() {
     });
   };
 
-  const addScenarioCalendarException = (resourceId: string) => {
-    const newException: CalendarException = {
-      id: `ex-${Date.now()}`,
-      startDate: new Date(),
-      endDate: new Date(),
-      type: "vacation",
-      description: "",
-    };
-    const calendar = scenarioResourceCalendarsView.find(item => item.resourceId === resourceId) || {
-      resourceId,
-      workingDays: [1, 2, 3, 4, 5],
-      workingHoursPerDay: HOURS_PER_DAY,
-      exceptions: [],
-    };
-    updateScenarioResourceCalendar(resourceId, {
-      exceptions: [...calendar.exceptions, newException],
-    });
-  };
-
-  const updateScenarioCalendarException = (
-    resourceId: string,
-    exceptionId: string,
-    updates: Partial<CalendarException>
-  ) => {
-    const calendar = scenarioResourceCalendarsView.find(item => item.resourceId === resourceId);
-    const nextExceptions = (calendar?.exceptions || []).map(exception =>
-      exception.id === exceptionId ? { ...exception, ...updates } : exception
-    );
-    updateScenarioResourceCalendar(resourceId, { exceptions: nextExceptions });
-  };
-
-  const deleteScenarioCalendarException = (resourceId: string, exceptionId: string) => {
-    const calendar = scenarioResourceCalendarsView.find(item => item.resourceId === resourceId);
-    updateScenarioResourceCalendar(resourceId, {
-      exceptions: (calendar?.exceptions || []).filter(exception => exception.id !== exceptionId),
-    });
-  };
+  // Функции addScenarioCalendarException, updateScenarioCalendarException, deleteScenarioCalendarException удалены
+  // Сценарии теперь используют каталог проекта
 
   // Функция для добавления новой задачи (в конец первой группы)
   const addTask = () => {
@@ -9746,38 +9161,42 @@ function ProjectApp() {
 
   const formatHoursLabel = (hours: number) => {
     const rounded = Math.round(hours * 10) / 10;
-    const value = Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1);
-    return `${value}ч`;
+    // Всегда показываем десятые (1 знак после запятой)
+    return `${rounded.toFixed(1)}ч`;
   };
 
   const formatHoursValue = (hours: number) => {
     const rounded = Math.round(hours * 10) / 10;
-    return Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1);
+    // Всегда показываем десятые (1 знак после запятой)
+    return rounded.toFixed(1);
   };
 
   const formatLoadValue = (hours: number) => {
-    const rounded = Math.round(hours * 100) / 100;
-    return Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(2);
+    const rounded = Math.round(hours * 10) / 10;
+    // Загрузка ч/нед - всегда с десятыми (1 знак после запятой)
+    return rounded.toFixed(1);
   };
 
   const roundScenarioNumber = (value: number) => roundHoursValue(value, 1);
 
   const formatMoney = (value: number) => {
     const rounded = Math.round((value || 0) * 10) / 10;
+    // Всегда показываем десятые (1 знак после запятой)
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
-      minimumFractionDigits: rounded % 1 === 0 ? 0 : 1,
+      minimumFractionDigits: 1,
       maximumFractionDigits: 1,
     }).format(rounded);
   };
 
   const formatRate = (value: number) => {
     const rounded = Math.round((value || 0) * 10) / 10;
+    // Всегда показываем десятые (1 знак после запятой)
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
-      minimumFractionDigits: rounded % 1 === 0 ? 0 : 1,
+      minimumFractionDigits: 1,
       maximumFractionDigits: 1,
     }).format(rounded);
   };
@@ -13296,87 +12715,7 @@ function ProjectApp() {
         );
       })()}
 
-      {scenarioCrewHistoryConfirm && (() => {
-        const deleteEntryDate = scenarioCrewHistoryEntry
-          ? getScenarioCrewEntryDate(scenarioCrewHistoryEntry, scenarioCrewHistoryConfirm.kind)
-          : null;
-        const isDeleteBackdated = deleteEntryDate ? isDateBeforeToday(deleteEntryDate) : false;
-        return (
-          <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
-            <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
-              <h3 className="text-lg font-semibold text-brand-black mb-2">
-                {scenarioCrewHistoryConfirm.mode === "delete"
-                  ? "Удаление записи"
-                  : scenarioCrewHistoryConfirm.mode === "create"
-                  ? "Подтверждение добавления"
-                  : "Подтверждение изменения"}
-              </h3>
-              <p className="text-sm text-brand-black/70 mb-3">
-                {(() => {
-                  const kindLabel =
-                    scenarioCrewHistoryConfirm.kind === "rate"
-                      ? "ставки"
-                      : scenarioCrewHistoryConfirm.kind === "load"
-                      ? "загрузки"
-                      : "выплаты";
-                  const resourceName = getScenarioResourceNameById(scenarioCrewHistoryConfirm.resourceId);
-                  const entryDate = scenarioCrewHistoryEntry
-                    ? formatShortDateWithYear(
-                        scenarioCrewHistoryConfirm.kind === "payment"
-                          ? (scenarioCrewHistoryEntry as ResourcePayment).date
-                          : (scenarioCrewHistoryEntry as ResourceRateEntry | ResourceLoadEntry).effectiveDate
-                      )
-                    : scenarioCrewHistoryConfirm.updates
-                    ? formatShortDateWithYear(
-                        scenarioCrewHistoryConfirm.kind === "payment"
-                          ? (scenarioCrewHistoryConfirm.updates as Partial<ResourcePayment>).date || new Date()
-                          : (scenarioCrewHistoryConfirm.updates as Partial<ResourceRateEntry | ResourceLoadEntry>)
-                              .effectiveDate || new Date()
-                      )
-                    : "—";
-                  return `${scenarioCrewHistoryConfirm.mode === "create" ? "Новая запись" : "Запись"} ${kindLabel}: ${resourceName}, дата ${entryDate}.`;
-                })()}
-              </p>
-              {scenarioCrewHistoryConfirm.mode !== "delete" && scenarioCrewHistoryConfirm.isBackdated && (
-                <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
-                  {scenarioCrewHistoryConfirm.mode === "create"
-                    ? "Добавление задним числом повлияет на расчёты. Подтверждаете добавление?"
-                    : "Изменение задним числом повлияет на расчёты. Подтверждаете изменение?"}
-                </div>
-              )}
-              {scenarioCrewHistoryConfirm.mode === "delete" && (
-                isDeleteBackdated ? (
-                  <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
-                    Удаление данных НЕОБРАТИМО. Подтверждаете удаление?
-                  </div>
-                ) : (
-                  <div className="text-sm text-brand-black/70 mb-4">
-                    Подтверждаете удаление?
-                  </div>
-                )
-              )}
-              <div className="flex justify-end gap-3">
-                <button
-                  onClick={() => setScenarioCrewHistoryConfirm(null)}
-                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
-                >
-                  Отменить
-                </button>
-                <button
-                  onClick={confirmScenarioCrewHistoryChange}
-                  className={`px-4 py-2 rounded text-sm ${
-                    scenarioCrewHistoryConfirm.mode === "delete" || scenarioCrewHistoryConfirm.isBackdated
-                      ? "bg-red-500 text-white hover:bg-red-600"
-                      : "bg-brand-yellow text-brand-black hover:bg-brand-yellow/80"
-                  }`}
-                >
-                  Подтвердить
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {/* Модальное окно подтверждения для сценариев удалено - сценарии используют каталог проекта */}
 
       {resourceDeletePrompt && (() => {
         const resource = resources.find(item => item.id === resourceDeletePrompt.resourceId);
@@ -13484,48 +12823,7 @@ function ProjectApp() {
         );
       })()}
 
-      {scenarioResourceDeletePrompt && (() => {
-        const resource = scenarioResourcesView.find(item => item.id === scenarioResourceDeletePrompt.resourceId);
-        if (!resource) return null;
-        const isActive = resource.isActive !== false;
-        return (
-          <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
-            <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
-              <h3 className="text-lg font-semibold text-brand-black mb-2">
-                Удаление сотрудника
-              </h3>
-              <p className="text-sm text-brand-black/70 mb-4">
-                {resource.firstName} {resource.lastName}
-              </p>
-              <div className="text-sm text-brand-black/70 mb-4">
-                Подтверждаете удаление сотрудника из сценария?
-              </div>
-              <div className="flex justify-end gap-3">
-                <button
-                  onClick={() => setScenarioResourceDeletePrompt(null)}
-                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
-                >
-                  Отмена
-                </button>
-                {isActive && (
-                  <button
-                    onClick={() => deactivateScenarioResource(resource.id)}
-                    className="px-4 py-2 bg-white text-brand-black rounded border border-brand-gray hover:bg-brand-gray/20 transition-colors text-sm"
-                  >
-                    Отключить
-                  </button>
-                )}
-                <button
-                  onClick={() => confirmScenarioResourceDeletion(resource.id)}
-                  className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors text-sm"
-                >
-                  Удалить
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {/* Модальное окно удаления сотрудника из сценария удалено - сценарии используют каталог проекта */}
 
       {serviceExpenseDeletePrompt && (() => {
         const expense = serviceExpenses.find(item => item.id === serviceExpenseDeletePrompt.expenseId);
@@ -13637,69 +12935,7 @@ function ProjectApp() {
         );
       })()}
 
-      {scenarioCalendarExceptionDeletePrompt && (() => {
-        const calendar = scenarioResourceCalendarsView.find(
-          item => item.resourceId === scenarioCalendarExceptionDeletePrompt.resourceId
-        );
-        const exception = calendar?.exceptions.find(
-          item => item.id === scenarioCalendarExceptionDeletePrompt.exceptionId
-        );
-        if (!exception) return null;
-        const startTime = normalizeDate(exception.startDate).getTime();
-        const endTime = normalizeDate(exception.endDate).getTime();
-        const earliestDate = startTime <= endTime ? exception.startDate : exception.endDate;
-        const isBackdated = isDateBeforeToday(earliestDate);
-        const typeLabel =
-          exception.type === "vacation"
-            ? "Отпуск"
-            : exception.type === "sick"
-            ? "Больничный"
-            : "Отгул";
-        const resourceName = getScenarioResourceNameById(scenarioCalendarExceptionDeletePrompt.resourceId);
-        return (
-          <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
-            <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
-              <h3 className="text-lg font-semibold text-brand-black mb-2">
-                Удаление отсутствия
-              </h3>
-              <p className="text-sm text-brand-black/70 mb-1">{resourceName}</p>
-              <p className="text-xs text-brand-black/50 mb-4">
-                {typeLabel} · {formatShortDateWithYear(exception.startDate)} —{" "}
-                {formatShortDateWithYear(exception.endDate)}
-              </p>
-              {isBackdated ? (
-                <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
-                  Удаление данных НЕОБРАТИМО. Подтверждаете удаление?
-                </div>
-              ) : (
-                <div className="text-sm text-brand-black/70 mb-4">
-                  Подтверждаете удаление?
-                </div>
-              )}
-              <div className="flex justify-end gap-3">
-                <button
-                  onClick={() => setScenarioCalendarExceptionDeletePrompt(null)}
-                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
-                >
-                  Отмена
-                </button>
-                <button
-                  onClick={() => {
-                    deleteScenarioCalendarException(
-                      scenarioCalendarExceptionDeletePrompt.resourceId,
-                      scenarioCalendarExceptionDeletePrompt.exceptionId
-                    );
-                    setScenarioCalendarExceptionDeletePrompt(null);
-                  }}
-                  className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors text-sm"
-                >
-                  Удалить
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {/* Модальное окно удаления исключения календаря сценария удалено - сценарии используют каталог проекта */}
 
       {timeDoctorPreview && (
         <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
@@ -17041,92 +16277,7 @@ function ProjectApp() {
               </div>
             )}
 
-            {scenarioTaskTypeRolePopup && (
-              <div
-                className="fixed inset-0 z-[1500] flex items-center justify-center bg-black/40"
-                onClick={closeScenarioTaskTypeRolePopup}
-              >
-                <div
-                  className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
-                  onClick={(event) => event.stopPropagation()}
-                  onMouseDown={stopMouseDown}
-                >
-                  <div className="mb-3 flex items-center justify-between">
-                    <span className="text-sm font-semibold text-brand-black">
-                      Роли для типа:{" "}
-                      <span className="text-brand-black/70">
-                        {scenarioTaskTypes.find(item => item.id === scenarioTaskTypeRolePopup.taskTypeId)?.name ||
-                          "—"}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={closeScenarioTaskTypeRolePopup}
-                      className="text-xs text-brand-black/60 hover:text-brand-black"
-                    >
-                      Закрыть
-                    </button>
-                  </div>
-
-                  <input
-                    type="text"
-                    value={scenarioTaskTypeRolePopup.search}
-                    onChange={(e) =>
-                      setScenarioTaskTypeRolePopup(prev => (prev ? { ...prev, search: e.target.value } : prev))
-                    }
-                    placeholder="Поиск роли…"
-                    className="mb-3 w-full rounded border border-brand-gray px-3 py-2 text-xs"
-                  />
-
-                  <div className="max-h-64 overflow-y-auto rounded border border-brand-gray/60 px-3 py-2">
-                    {scenarioRoles
-                      .slice()
-                      .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                      .filter(role => {
-                        const q = scenarioTaskTypeRolePopup.search.trim().toLowerCase();
-                        if (!q) return true;
-                        return role.name.toLowerCase().includes(q);
-                      })
-                      .map(role => (
-                        <label key={role.id} className="flex items-center gap-2 py-1 text-xs text-brand-black">
-                          <input
-                            type="checkbox"
-                            checked={scenarioTaskTypeRolePopup.draftRoleIds.includes(role.id)}
-                            onChange={() => toggleScenarioTaskTypeRoleDraft(role.id)}
-                            className="h-4 w-4 accent-brand-yellow"
-                          />
-                          <span>{role.name}</span>
-                        </label>
-                      ))}
-                    {scenarioRoles.length === 0 && (
-                      <div className="py-2 text-[10px] text-brand-black/40">Нет ролей для выбора</div>
-                    )}
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between">
-                    <span className="text-[10px] text-brand-black/60">
-                      Выбрано: {scenarioTaskTypeRolePopup.draftRoleIds.length}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={closeScenarioTaskTypeRolePopup}
-                        className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
-                      >
-                        Отмена
-                      </button>
-                      <button
-                        type="button"
-                        onClick={applyScenarioTaskTypeRolePopup}
-                        className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold"
-                      >
-                        Сохранить
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
+            {/* Попап выбора ролей для типа задачи сценария удалён - сценарии используют каталог проекта */}
 
             {analyticsResourcePopupOpen && (
               <div
@@ -18219,72 +17370,60 @@ function ProjectApp() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
-                  {[
-                    { id: "roles", label: "Роли" },
-                    { id: "team", label: "Команда" },
-                    { id: "taskTypes", label: "Типы задач" },
-                    { id: "norms", label: "Нормативы" },
-                    { id: "tasks", label: "Задачи" },
-                    { id: "epicTypes", label: "Типы эпиков" },
-                    { id: "services", label: "Сервисы" },
-                  ].map(tab => (
-                    <button
-                      key={`scenario-catalog-${tab.id}`}
-                      type="button"
-                      onClick={() =>
-                        setScenarioCatalogTab(
-                          tab.id as "roles" | "team" | "taskTypes" | "norms" | "tasks" | "epicTypes" | "services"
-                        )
-                      }
-                      className={`px-2 py-1 text-xs rounded-md border transition-colors ${
-                        scenarioCatalogTab === tab.id
-                          ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
-                          : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
+                {/* Подсказка: каталог редактируется в проекте */}
+                <div className="flex items-start justify-between gap-4 rounded-md border border-brand-gray/70 bg-surface-muted p-3">
+                  <div className="text-[11px] text-brand-black/70">
+                    <div className="font-medium text-brand-black/80">Сценарии используют каталог проекта</div>
+                    <div className="mt-0.5">
+                      Для изменения типов задач, ролей и сотрудников перейдите в <span className="font-medium">Каталог</span> проекта.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("dict")}
+                    className="shrink-0 px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                  >
+                    Открыть Каталог
+                  </button>
                 </div>
 
-                {scenarioCatalogTab === "tasks" && scenarioTaskTypesView.length === 0 && (
-                  <div className="flex items-start justify-between gap-4 rounded-md border border-brand-gray/70 bg-surface-muted p-3">
-                    <div className="text-[11px] text-brand-black/70">
-                      <div className="font-medium text-brand-black/80">Нет типов работ для строк сценария.</div>
+                {scenarioTaskTypesView.length === 0 && (
+                  <div className="flex items-start justify-between gap-4 rounded-md border border-red-200 bg-red-50 p-3">
+                    <div className="text-[11px] text-red-700">
+                      <div className="font-medium">Нет типов работ для строк сценария.</div>
                       <div className="mt-0.5">
                         Добавьте типы работ в <span className="font-medium">Каталог → Типы задач</span>, затем вернитесь и создайте сценарий.
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setScenarioCatalogTab("taskTypes")}
-                      className="shrink-0 px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                      onClick={() => setActiveTab("dict")}
+                      className="shrink-0 px-3 py-1 text-[11px] rounded border border-red-300 bg-white text-red-700 hover:bg-red-100"
                     >
                       Перейти в Каталог
                     </button>
                   </div>
                 )}
 
-                {scenarioCatalogTab === "tasks" && scenarioResourcesView.length === 0 && (
-                  <div className="flex items-start justify-between gap-4 rounded-md border border-brand-gray/70 bg-surface-muted p-3">
-                    <div className="text-[11px] text-brand-black/70">
-                      <div className="font-medium text-brand-black/80">Нет сотрудников для назначения.</div>
+                {scenarioResourcesView.length === 0 && (
+                  <div className="flex items-start justify-between gap-4 rounded-md border border-red-200 bg-red-50 p-3">
+                    <div className="text-[11px] text-red-700">
+                      <div className="font-medium">Нет сотрудников для назначения.</div>
                       <div className="mt-0.5">
                         Добавьте сотрудников в <span className="font-medium">Каталог → Команда</span>, затем вернитесь к сценарию.
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setScenarioCatalogTab("team")}
-                      className="shrink-0 px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                      onClick={() => setActiveTab("team")}
+                      className="shrink-0 px-3 py-1 text-[11px] rounded border border-red-300 bg-white text-red-700 hover:bg-red-100"
                     >
                       Перейти в Команду
                     </button>
                   </div>
                 )}
 
-                {scenarioCatalogTab === "tasks" && (
+                {(
                   <div className="space-y-2">
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs">
@@ -18323,14 +17462,16 @@ function ProjectApp() {
                         const defaultAssigneeLabel = defaultResource ? getResourceDisplayName(defaultResource) : "";
                         const assignment = line.assignments?.[0] ?? null;
                         const explicitAssigneeId = assignment?.resourceId ?? "";
+                        // Загрузка из назначения или из каталога проекта для сотрудника
                         const explicitAssigneeLoadHours =
                           typeof assignment?.loadHours === "number" && Number.isFinite(assignment.loadHours)
                             ? assignment.loadHours
-                            : DEFAULT_SCENARIO_LOAD_HOURS;
+                            : getScenarioResourceEffectiveLoad(explicitAssigneeId, scenarioStartDateDraft);
                         const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
+                        // Загрузка из каталога проекта для эффективного исполнителя
                         const effectiveAssigneeLoadHours = explicitAssigneeId
                           ? explicitAssigneeLoadHours
-                          : DEFAULT_SCENARIO_LOAD_HOURS;
+                          : getScenarioResourceEffectiveLoad(defaultResourceId, scenarioStartDateDraft);
 
                         const dependency = line.dependencies?.[0] ?? null;
                         const predecessorLineId = dependency?.predecessorLineId ?? "";
@@ -18385,8 +17526,10 @@ function ProjectApp() {
                                     updateScenarioLine(line.id, { assignments: [] });
                                     return;
                                   }
+                                  // Загрузка из каталога проекта для выбранного сотрудника
+                                  const loadFromCatalog = getScenarioResourceEffectiveLoad(nextResourceId, scenarioStartDateDraft);
                                   updateScenarioLine(line.id, {
-                                    assignments: [{ resourceId: nextResourceId, loadHours: DEFAULT_SCENARIO_LOAD_HOURS }],
+                                    assignments: [{ resourceId: nextResourceId, loadHours: loadFromCatalog }],
                                   });
                                 }}
                                 className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
@@ -18416,7 +17559,9 @@ function ProjectApp() {
                                 onChange={(e) => {
                                   if (!effectiveAssigneeId) return;
                                   const parsed = parseFloat(e.target.value);
-                                  const nextLoad = Number.isFinite(parsed) ? Math.max(0, roundScenarioNumber(parsed)) : DEFAULT_SCENARIO_LOAD_HOURS;
+                                  // Загрузка из каталога как fallback при невалидном вводе
+                                  const catalogLoad = getScenarioResourceEffectiveLoad(effectiveAssigneeId, scenarioStartDateDraft);
+                                  const nextLoad = Number.isFinite(parsed) ? Math.max(0, roundScenarioNumber(parsed)) : catalogLoad;
                                   updateScenarioLine(line.id, {
                                     assignments: [{ resourceId: effectiveAssigneeId, loadHours: nextLoad }],
                                   });
@@ -18610,698 +17755,6 @@ function ProjectApp() {
                   </div>
                 )}
 
-                {(scenarioCatalogTab === "roles" ||
-                  scenarioCatalogTab === "taskTypes" ||
-                  scenarioCatalogTab === "norms") && (
-                  <div className="space-y-4">
-                    {scenarioCatalogTab === "roles" && (
-                      <div>
-                        <div className="flex items-center justify-between mb-3">
-                          <span className="text-xs font-semibold text-brand-black">Роли</span>
-                          <button
-                            type="button"
-                            onClick={addScenarioRole}
-                            className="text-xs text-brand-black hover:text-brand-yellow"
-                          >
-                            + Роль
-                          </button>
-                        </div>
-                        {scenarioRoles
-                          .slice()
-                          .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                          .map(role => (
-                            <div key={role.id} className="flex items-center gap-2 mb-2">
-                              <input
-                                type="color"
-                                value={role.color}
-                                onChange={(e) => updateScenarioRole(role.id, { color: e.target.value })}
-                                className="w-6 h-6 rounded cursor-pointer border border-brand-gray"
-                                title="Цвет"
-                              />
-                              <input
-                                type="text"
-                                value={role.name}
-                                onChange={(e) => updateScenarioRole(role.id, { name: e.target.value })}
-                                className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => deleteScenarioRole(role.id)}
-                                className="text-[10px] text-red-500 hover:text-red-600"
-                              >
-                                Удалить
-                              </button>
-                            </div>
-                          ))}
-                      </div>
-                    )}
-
-                    {scenarioCatalogTab === "taskTypes" && (
-                      <div>
-                        <div className="flex items-center justify-between mb-3">
-                          <span className="text-xs font-semibold text-brand-black">Типы задач</span>
-                          <button
-                            type="button"
-                            onClick={addScenarioTaskType}
-                            className="text-xs text-brand-black hover:text-brand-yellow"
-                          >
-                            + Тип
-                          </button>
-                        </div>
-                        {scenarioTaskTypes
-                          .slice()
-                          .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                          .map(taskType => (
-                            <div key={taskType.id} className="grid grid-cols-[minmax(160px,1fr)_140px_1fr_90px_80px] gap-2 items-center mb-2">
-                              <input
-                                type="text"
-                                value={taskType.name}
-                                onChange={(e) => updateScenarioTaskTypeEntry(taskType.id, { name: e.target.value })}
-                                className="text-xs border border-brand-gray rounded px-2 py-1"
-                              />
-                              <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                value={taskType.defaultUnits ?? 0}
-                                onChange={(e) => {
-                                  const value = parseFloat(e.target.value);
-                                  updateScenarioTaskTypeEntry(taskType.id, {
-                                    defaultUnits: Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0,
-                                  });
-                                }}
-                                className="text-xs border border-brand-gray rounded px-2 py-1 text-right"
-                                title="Единиц по умолчанию"
-                              />
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => openScenarioTaskTypeRolePopup(taskType.id)}
-                                  className="h-9 px-2 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-surface-muted"
-                                  title="Выбрать роли"
-                                >
-                                  Роли ({taskType.preferredRoleIds.length})
-                                </button>
-                                <div
-                                  className="text-[10px] text-brand-black/50 max-w-[260px] truncate"
-                                  title={taskType.preferredRoleIds
-                                    .map(id => scenarioRoles.find(r => r.id === id)?.name)
-                                    .filter(Boolean)
-                                    .join(", ")}
-                                >
-                                  {taskType.preferredRoleIds.length === 0
-                                    ? "—"
-                                    : taskType.preferredRoleIds
-                                        .map(id => scenarioRoles.find(r => r.id === id)?.name)
-                                        .filter(Boolean)
-                                        .join(", ")}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => deleteScenarioTaskType(taskType.id)}
-                                className="text-[10px] text-red-500 hover:text-red-600"
-                              >
-                                Удалить
-                              </button>
-                            </div>
-                          ))}
-                      </div>
-                    )}
-
-                    {scenarioCatalogTab === "norms" && (
-                      <div>
-                        <div className="flex items-center justify-between mb-3">
-                          <span className="text-xs font-semibold text-brand-black">Нормативы</span>
-                        </div>
-                        {scenarioTaskTypes
-                          .slice()
-                          .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                          .map(taskType => {
-                            const norm = scenarioWorkNorms.find(wn => wn.taskTypeId === taskType.id);
-                            return (
-                              <div key={taskType.id} className="grid grid-cols-[minmax(160px,1fr)_120px_120px_120px_80px] gap-2 items-center mb-2">
-                                <span className="text-xs text-brand-black">{taskType.name}</span>
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  value={formatDecimalInput(norm ? norm.unitCount : null, 1)}
-                                  onChange={(e) => {
-                                    const parsed = parseLocaleNumber(e.target.value);
-                                    if (parsed === null) return;
-                                    upsertScenarioWorkNorm(taskType.id, { unitCount: Math.max(0, roundTo(parsed, 1)) });
-                                  }}
-                                  className="text-xs border border-brand-gray rounded px-2 py-1"
-                                  placeholder="Кол-во"
-                                />
-                                <input
-                                  type="text"
-                                  value={norm?.unitName || ""}
-                                  maxLength={15}
-                                  onChange={(e) => upsertScenarioWorkNorm(taskType.id, { unitName: e.target.value.slice(0, 15) })}
-                                  className="text-xs border border-brand-gray rounded px-2 py-1"
-                                  placeholder="Ед."
-                                />
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="0.1"
-                                  value={norm?.minutesPerUnit ?? ""}
-                                  onChange={(e) => {
-                                    const value = parseFloat(e.target.value);
-                                    upsertScenarioWorkNorm(taskType.id, {
-                                      minutesPerUnit: Number.isFinite(value) ? Math.max(0, value) : 0,
-                                    });
-                                  }}
-                                  className="text-xs border border-brand-gray rounded px-2 py-1 text-right"
-                                  placeholder={`Мин/${norm?.unitName || "ед"}`}
-                                />
-                                {norm ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => deleteScenarioWorkNorm(taskType.id)}
-                                    className="text-[10px] text-red-500 hover:text-red-600"
-                                  >
-                                    Удалить
-                                  </button>
-                                ) : (
-                                  <span className="text-[10px] text-brand-black/40">—</span>
-                                )}
-                              </div>
-                            );
-                          })}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {scenarioCatalogTab === "epicTypes" && (
-                  <div className="rounded-md border border-brand-gray/70 bg-surface-muted p-3 text-[11px] text-brand-black/70">
-                    <div className="font-medium text-brand-black/80">Типы эпиков доступны только в проекте.</div>
-                    <div className="mt-1 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab("dict");
-                          setDictTab("epicTypes");
-                        }}
-                        className="px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
-                      >
-                        Открыть в проекте
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {scenarioCatalogTab === "services" && (
-                  <div className="rounded-md border border-brand-gray/70 bg-surface-muted p-3 text-[11px] text-brand-black/70">
-                    <div className="font-medium text-brand-black/80">Сервисы сейчас редактируются на уровне проекта.</div>
-                    <div className="mt-0.5">
-                      Откройте <span className="font-medium">Каталог → Сервисы</span>, чтобы увидеть план/факт сервисных расходов.
-                    </div>
-                    <div className="mt-2 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDictTab("services");
-                          setActiveTab("services");
-                        }}
-                        className="px-3 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
-                      >
-                        Открыть сервисы проекта
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {scenarioCatalogTab === "team" && (
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-brand-black">Команда</span>
-                      <button
-                        type="button"
-                        onClick={addScenarioResource}
-                        className="text-xs text-brand-black hover:text-brand-yellow"
-                      >
-                        + Сотрудник
-                      </button>
-                    </div>
-
-                    <div className="overflow-x-auto border border-brand-gray rounded-md">
-                      <table className="w-full text-[11px]">
-                        <thead className="bg-surface-muted">
-                          <tr>
-                            <th className="py-2 px-2 text-left">Цвет</th>
-                            <th className="py-2 px-2 text-left">Активен</th>
-                            <th className="py-2 px-2 text-left">Имя</th>
-                            <th className="py-2 px-2 text-left">Фамилия</th>
-                            <th className="py-2 px-2 text-left">TD ник</th>
-                            <th className="py-2 px-2 text-left">Роль</th>
-                            <th className="py-2 px-2 text-right">Загрузка (ч/нед)</th>
-                            <th className="py-2 px-2 text-right">Ставка</th>
-                            <th className="py-2 px-2 text-right">Часы всего</th>
-                            <th className="py-2 px-2 text-right">Начислено всего</th>
-                            <th className="py-2 px-2 text-right">Часы интервал</th>
-                            <th className="py-2 px-2 text-right">Начислено интервал</th>
-                            <th className="py-2 px-2 text-right">Выплачено интервал</th>
-                            <th className="py-2 px-2 text-right">Разница</th>
-                            <th className="py-2 px-2 text-right">Выплата (ввод)</th>
-                            <th className="py-2 px-2 text-right">Действия</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {scenarioSortedResources.map(resource => {
-                            const metrics = scenarioResourceMetrics.get(resource.id) || {
-                              totalHours: 0,
-                              totalCost: 0,
-                              intervalHours: 0,
-                              intervalCost: 0,
-                              intervalPaid: 0,
-                              intervalDelta: 0,
-                            };
-                            const rateDraft = scenarioRateDrafts[resource.id] || { rate: "", date: "" };
-                            const loadDraft = scenarioLoadDrafts[resource.id] || { load: "", date: "" };
-                            const paymentDraft = scenarioPaymentDrafts[resource.id] || { amount: "", date: "" };
-                            const currentRate = getScenarioResourceRateForDate(resource.id, new Date());
-                            const currentLoad = getScenarioResourceMaxUnitsForDate(resource.id, new Date());
-                            const historyType =
-                              scenarioResourceHistoryOpen?.resourceId === resource.id
-                                ? scenarioResourceHistoryOpen.type
-                                : null;
-                            const deltaClass =
-                              metrics.intervalDelta < 0
-                                ? "text-red-500"
-                                : metrics.intervalDelta > 0
-                                ? "text-brand-black"
-                                : "text-brand-black/60";
-
-                            return (
-                              <React.Fragment key={resource.id}>
-                                <tr className="border-b border-brand-gray/60">
-                                  <td className="py-2 px-2">
-                                    <input
-                                      type="color"
-                                      value={resource.color}
-                                      onChange={(e) => updateScenarioResource(resource.id, { color: e.target.value })}
-                                      className="w-6 h-6 rounded cursor-pointer border border-brand-gray"
-                                    />
-                                  </td>
-                                  <td className="py-2 px-2">
-                                    <input
-                                      type="checkbox"
-                                      checked={resource.isActive !== false}
-                                      onChange={(e) => updateScenarioResource(resource.id, { isActive: e.target.checked })}
-                                    />
-                                  </td>
-                                  <td className="py-2 px-2">
-                                    <input
-                                      type="text"
-                                      value={resource.firstName || ""}
-                                      onChange={(e) => updateScenarioResource(resource.id, { firstName: e.target.value })}
-                                      className="w-full text-[11px] border border-brand-gray rounded px-2 py-1"
-                                    />
-                                  </td>
-                                  <td className="py-2 px-2">
-                                    <input
-                                      type="text"
-                                      value={resource.lastName || ""}
-                                      onChange={(e) => updateScenarioResource(resource.id, { lastName: e.target.value })}
-                                      className="w-full text-[11px] border border-brand-gray rounded px-2 py-1"
-                                    />
-                                  </td>
-                                  <td className="py-2 px-2">
-                                    <input
-                                      type="text"
-                                      value={resource.nickname || ""}
-                                      onChange={(e) => updateScenarioResource(resource.id, { nickname: e.target.value })}
-                                      className="w-full text-[11px] border border-brand-gray rounded px-2 py-1"
-                                    />
-                                  </td>
-                                  <td className="py-2 px-2">
-                                    <select
-                                      value={resource.roleId ?? ""}
-                                      onChange={(e) =>
-                                        updateScenarioResource(resource.id, { roleId: e.target.value || null })
-                                      }
-                                      className="w-full text-[11px] border border-brand-gray rounded px-2 py-1"
-                                    >
-                                      <option value="">Без роли</option>
-                                      {scenarioRolesView
-                                        .slice()
-                                        .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                                        .map(role => (
-                                          <option key={role.id} value={role.id}>
-                                            {role.name}
-                                          </option>
-                                        ))}
-                                    </select>
-                                  </td>
-                                  <td className="py-2 px-2 text-right">
-                                    <div className="flex items-center justify-end gap-1">
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        step="0.1"
-                                        value={loadDraft.load}
-                                        onChange={(e) => updateScenarioLoadDraft(resource.id, { load: e.target.value })}
-                                        className="w-16 text-[11px] border border-brand-gray rounded px-1 py-0.5 text-right"
-                                        placeholder={currentLoad.toFixed(1)}
-                                      />
-                                      <button
-                                        type="button"
-                                        onClick={() => applyScenarioLoadDraft(resource.id)}
-                                        className="text-[10px] text-brand-black/60 hover:text-brand-black"
-                                      >
-                                        OK
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setScenarioResourceHistoryOpen(prev =>
-                                            prev?.resourceId === resource.id && prev.type === "load"
-                                              ? null
-                                              : { resourceId: resource.id, type: "load" }
-                                          )
-                                        }
-                                        className="text-[10px] text-brand-black/40 hover:text-brand-black"
-                                      >
-                                        История
-                                      </button>
-                                    </div>
-                                  </td>
-                                  <td className="py-2 px-2 text-right">
-                                    <div className="flex items-center justify-end gap-1">
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        value={rateDraft.rate}
-                                        onChange={(e) => updateScenarioRateDraft(resource.id, { rate: e.target.value })}
-                                        className="w-16 text-[11px] border border-brand-gray rounded px-1 py-0.5 text-right"
-                                        placeholder={currentRate.toFixed(0)}
-                                      />
-                                      <button
-                                        type="button"
-                                        onClick={() => applyScenarioRateDraft(resource.id)}
-                                        className="text-[10px] text-brand-black/60 hover:text-brand-black"
-                                      >
-                                        OK
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setScenarioResourceHistoryOpen(prev =>
-                                            prev?.resourceId === resource.id && prev.type === "rate"
-                                              ? null
-                                              : { resourceId: resource.id, type: "rate" }
-                                          )
-                                        }
-                                        className="text-[10px] text-brand-black/40 hover:text-brand-black"
-                                      >
-                                        История
-                                      </button>
-                                    </div>
-                                  </td>
-                                  <td className="py-2 px-2 text-right">{metrics.totalHours.toFixed(1)}</td>
-                                  <td className="py-2 px-2 text-right">{formatMoney(metrics.totalCost)}</td>
-                                  <td className="py-2 px-2 text-right">{metrics.intervalHours.toFixed(1)}</td>
-                                  <td className="py-2 px-2 text-right">{formatMoney(metrics.intervalCost)}</td>
-                                  <td className="py-2 px-2 text-right">{formatMoney(metrics.intervalPaid)}</td>
-                                  <td className={`py-2 px-2 text-right ${deltaClass}`}>{formatMoney(metrics.intervalDelta)}</td>
-                                  <td className="py-2 px-2 text-right">
-                                    <div className="flex items-center justify-end gap-1">
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        value={paymentDraft.amount}
-                                        onChange={(e) => updateScenarioPaymentDraft(resource.id, { amount: e.target.value })}
-                                        className="w-16 text-[11px] border border-brand-gray rounded px-1 py-0.5 text-right"
-                                      />
-                                      <button
-                                        type="button"
-                                        onClick={() => applyScenarioPaymentDraft(resource.id)}
-                                        className="text-[10px] text-brand-black/60 hover:text-brand-black"
-                                      >
-                                        OK
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setScenarioResourceHistoryOpen(prev =>
-                                            prev?.resourceId === resource.id && prev.type === "payment"
-                                              ? null
-                                              : { resourceId: resource.id, type: "payment" }
-                                          )
-                                        }
-                                        className="text-[10px] text-brand-black/40 hover:text-brand-black"
-                                      >
-                                        История
-                                      </button>
-                                    </div>
-                                  </td>
-                                  <td className="py-2 px-2 text-right">
-                                    <button
-                                      type="button"
-                                      onClick={() => setScenarioResourceDeletePrompt({ resourceId: resource.id })}
-                                      className="text-[10px] text-red-500 hover:text-red-600"
-                                    >
-                                      Удалить
-                                    </button>
-                                  </td>
-                                </tr>
-
-                                {historyType && (
-                                  <tr className="bg-surface-muted border-b border-brand-gray/40">
-                                    <td colSpan={16} className="py-2 px-3">
-                                      {historyType === "load" && (
-                                        <div className="space-y-2">
-                                          <div className="text-[11px] font-semibold text-brand-black">История загрузки</div>
-                                          {(scenarioResourceLoadsByResource.get(resource.id) || []).map(entry => (
-                                            <div key={entry.id} className="grid grid-cols-[140px_120px_100px] gap-2 items-center text-[10px]">
-                                              <input
-                                                type="date"
-                                                value={formatDateInput(entry.effectiveDate)}
-                                                onChange={(e) =>
-                                                  requestScenarioCrewEntryUpdate("load", resource.id, entry.id, {
-                                                    effectiveDate: parseDateInput(e.target.value),
-                                                  })
-                                                }
-                                                className="text-[10px] border border-brand-gray rounded px-2 py-1"
-                                              />
-                                              <input
-                                                type="number"
-                                                min="0"
-                                                step="0.1"
-                                                value={entry.maxUnits ?? 0}
-                                                onChange={(e) =>
-                                                  requestScenarioCrewEntryUpdate("load", resource.id, entry.id, {
-                                                    maxUnits: parseLocaleNumber(e.target.value) ?? 0,
-                                                  })
-                                                }
-                                                className="text-[10px] border border-brand-gray rounded px-2 py-1 text-right"
-                                              />
-                                              <button
-                                                type="button"
-                                                onClick={() => requestScenarioCrewEntryDelete("load", resource.id, entry.id)}
-                                                className="text-[10px] text-red-500 hover:text-red-600"
-                                              >
-                                                Удалить
-                                              </button>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      )}
-
-                                      {historyType === "rate" && (
-                                        <div className="space-y-2">
-                                          <div className="text-[11px] font-semibold text-brand-black">История ставок</div>
-                                          {(scenarioResourceRatesByResource.get(resource.id) || []).map(entry => (
-                                            <div key={entry.id} className="grid grid-cols-[140px_120px_100px] gap-2 items-center text-[10px]">
-                                              <input
-                                                type="date"
-                                                value={formatDateInput(entry.effectiveDate)}
-                                                onChange={(e) =>
-                                                  requestScenarioCrewEntryUpdate("rate", resource.id, entry.id, {
-                                                    effectiveDate: parseDateInput(e.target.value),
-                                                  })
-                                                }
-                                                className="text-[10px] border border-brand-gray rounded px-2 py-1"
-                                              />
-                                              <input
-                                                type="number"
-                                                min="0"
-                                                step="1"
-                                                value={entry.hourlyRate ?? 0}
-                                                onChange={(e) =>
-                                                  requestScenarioCrewEntryUpdate("rate", resource.id, entry.id, {
-                                                    hourlyRate: parseFloat(e.target.value) || 0,
-                                                  })
-                                                }
-                                                className="text-[10px] border border-brand-gray rounded px-2 py-1 text-right"
-                                              />
-                                              <button
-                                                type="button"
-                                                onClick={() => requestScenarioCrewEntryDelete("rate", resource.id, entry.id)}
-                                                className="text-[10px] text-red-500 hover:text-red-600"
-                                              >
-                                                Удалить
-                                              </button>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      )}
-
-                                      {historyType === "payment" && (
-                                        <div className="space-y-2">
-                                          <div className="text-[11px] font-semibold text-brand-black">История выплат</div>
-                                          {(scenarioResourcePaymentsByResource.get(resource.id) || []).map(entry => (
-                                            <div key={entry.id} className="grid grid-cols-[140px_120px_100px] gap-2 items-center text-[10px]">
-                                              <input
-                                                type="date"
-                                                value={formatDateInput(entry.date)}
-                                                onChange={(e) =>
-                                                  requestScenarioCrewEntryUpdate("payment", resource.id, entry.id, {
-                                                    date: parseDateInput(e.target.value),
-                                                  })
-                                                }
-                                                className="text-[10px] border border-brand-gray rounded px-2 py-1"
-                                              />
-                                              <input
-                                                type="number"
-                                                min="0"
-                                                step="1"
-                                                value={entry.amount ?? 0}
-                                                onChange={(e) =>
-                                                  requestScenarioCrewEntryUpdate("payment", resource.id, entry.id, {
-                                                    amount: parseFloat(e.target.value) || 0,
-                                                  })
-                                                }
-                                                className="text-[10px] border border-brand-gray rounded px-2 py-1 text-right"
-                                              />
-                                              <button
-                                                type="button"
-                                                onClick={() => requestScenarioCrewEntryDelete("payment", resource.id, entry.id)}
-                                                className="text-[10px] text-red-500 hover:text-red-600"
-                                              >
-                                                Удалить
-                                              </button>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      )}
-
-                                      {historyType === "payment" && (
-                                        <div className="mt-3">
-                                          <div className="text-[11px] font-semibold text-brand-black mb-2">Календарь</div>
-                                          <div className="flex flex-wrap items-center gap-2 mb-2">
-                                            {CALENDAR_WEEK_DAYS.map((day, idx) => {
-                                              const isActive =
-                                                (scenarioResourceCalendarsView.find(item => item.resourceId === resource.id)
-                                                  ?.workingDays || [1, 2, 3, 4, 5]
-                                                ).includes(idx);
-                                              return (
-                                                <button
-                                                  key={`scenario-day-${resource.id}-${day}`}
-                                                  type="button"
-                                                  onClick={() => {
-                                                    const calendar =
-                                                      scenarioResourceCalendarsView.find(item => item.resourceId === resource.id) || {
-                                                        resourceId: resource.id,
-                                                        workingDays: [1, 2, 3, 4, 5],
-                                                        workingHoursPerDay: HOURS_PER_DAY,
-                                                        exceptions: [],
-                                                      };
-                                                    const nextDays = isActive
-                                                      ? calendar.workingDays.filter(d => d !== idx)
-                                                      : [...calendar.workingDays, idx];
-                                                    updateScenarioResourceCalendar(resource.id, { workingDays: nextDays });
-                                                  }}
-                                                  className={`px-2 py-0.5 rounded border text-[10px] ${
-                                                    isActive
-                                                      ? "border-brand-yellow/70 bg-accent-soft text-brand-black"
-                                                      : "border-brand-gray/70 text-brand-black/60 hover:bg-white"
-                                                  }`}
-                                                >
-                                                  {day}
-                                                </button>
-                                              );
-                                            })}
-                                          </div>
-                                          <button
-                                            type="button"
-                                            onClick={() => addScenarioCalendarException(resource.id)}
-                                            className="text-[10px] text-brand-black/60 hover:text-brand-black"
-                                          >
-                                            + Исключение
-                                          </button>
-                                          <div className="mt-2 space-y-2">
-                                            {(scenarioResourceCalendarsView.find(item => item.resourceId === resource.id)?.exceptions ||
-                                              []).map(exception => (
-                                                <div key={exception.id} className="grid grid-cols-[140px_140px_120px_100px] gap-2 items-center text-[10px]">
-                                                  <input
-                                                    type="date"
-                                                    value={formatDateInput(exception.startDate)}
-                                                    onChange={(e) =>
-                                                      updateScenarioCalendarException(resource.id, exception.id, {
-                                                        startDate: parseDateInput(e.target.value),
-                                                      })
-                                                    }
-                                                    className="text-[10px] border border-brand-gray rounded px-2 py-1"
-                                                  />
-                                                  <input
-                                                    type="date"
-                                                    value={formatDateInput(exception.endDate)}
-                                                    onChange={(e) =>
-                                                      updateScenarioCalendarException(resource.id, exception.id, {
-                                                        endDate: parseDateInput(e.target.value),
-                                                      })
-                                                    }
-                                                    className="text-[10px] border border-brand-gray rounded px-2 py-1"
-                                                  />
-                                                  <select
-                                                    value={exception.type}
-                                                    onChange={(e) =>
-                                                      updateScenarioCalendarException(resource.id, exception.id, {
-                                                        type: e.target.value as CalendarException["type"],
-                                                      })
-                                                    }
-                                                    className="text-[10px] border border-brand-gray rounded px-2 py-1"
-                                                  >
-                                                    <option value="vacation">Отпуск</option>
-                                                    <option value="sick">Больничный</option>
-                                                    <option value="holiday">Праздник</option>
-                                                    <option value="custom">Другое</option>
-                                                  </select>
-                                                  <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                      setScenarioCalendarExceptionDeletePrompt({
-                                                        resourceId: resource.id,
-                                                        exceptionId: exception.id,
-                                                      })
-                                                    }
-                                                    className="text-[10px] text-red-500 hover:text-red-600"
-                                                  >
-                                                    Удалить
-                                                  </button>
-                                                </div>
-                                              ))}
-                                          </div>
-                                        </div>
-                                      )}
-                                    </td>
-                                  </tr>
-                                )}
-                              </React.Fragment>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-
                 <div className="flex justify-end gap-2">
                   <button
                     onClick={handleCancelScenarioEdit}
@@ -19323,7 +17776,7 @@ function ProjectApp() {
             {/* Scenarios List */}
             {scenarios.length > 0 && editingScenario === null && scenarioLines.length === 0 && (
               <div className="space-y-4">
-                <h4 className="text-xs font-medium text-brand-black/60">Сохранённые сценарии (выберите до 4 для сравнения)</h4>
+                <h4 className="text-xs font-medium text-brand-black/60">Сохранённые сценарии (выберите для сравнения)</h4>
                 <div className="grid gap-3">
                   {scenarios.map(scenario => (
                     <div
