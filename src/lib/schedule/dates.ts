@@ -154,11 +154,6 @@ export const getTaskWorkingDates = (task: Task): Date[] => {
   const breakSet = getTaskBreakDateSet(task);
   const manualSet = getTaskManualWorkingDateSet(task);
   const startDate = alignToTaskWorkingDayForward(task.startDate, breakSet, manualSet);
-  // #region agent log
-  if (task.name && task.name.includes('Монтаж') && task.name.match(/видео[12]$/)) {
-    fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'dates.ts:getTaskWorkingDates',message:'Computing working dates',data:{taskName:task.name,taskId:task.id,taskStartDate:task.startDate.toISOString(),alignedStartDate:startDate.toISOString(),duration:task.duration},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'P-render-dates'})}).catch(()=>{});
-  }
-  // #endregion
   let cursor = new Date(startDate);
   while (dates.length < task.duration) {
     if (isTaskWorkingDate(cursor, breakSet, manualSet)) {

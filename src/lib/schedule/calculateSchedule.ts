@@ -99,11 +99,6 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
     const constraintType = task.constraintType || "ASAP";
     const constraintDate = task.constraintDate ? new Date(task.constraintDate) : null;
 
-    // #region agent log
-    if (task.name.includes('Монтаж') && task.name.match(/\d$/)) {
-      fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateSchedule.ts:forwardPass:beforeConstraint',message:'CPM processing task',data:{taskName:task.name,taskId:task.id,constraintType,hasConstraintDate:!!constraintDate,constraintDate:constraintDate?.toISOString(),earliestStartDateBefore:earliestStartDate.toISOString(),projectStart:projectStart.toISOString()},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'O-cpm-constraint'})}).catch(()=>{});
-    }
-    // #endregion
     switch (constraintType) {
       case "ASAP":
         // Для ASAP с constraintDate используем её как минимальную дату (resource leveling)
@@ -166,11 +161,6 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
 
     earliestStartDate = alignToTaskWorkingDayForward(earliestStartDate, breakSet, manualSet);
 
-    // #region agent log
-    if (task.name.includes('Монтаж') && task.name.match(/\d$/)) {
-      fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateSchedule.ts:forwardPass:afterConstraint',message:'CPM final date for task',data:{taskName:task.name,finalStartDate:earliestStartDate.toISOString(),constraintType,constraintDateUsed:constraintDate?.toISOString()},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'O-cpm-constraint'})}).catch(()=>{});
-    }
-    // #endregion
     task.startDate = new Date(earliestStartDate);
     task.earlyStart = new Date(earliestStartDate);
     task.earlyFinish = shiftTaskWorkingDaysWithBreaks(

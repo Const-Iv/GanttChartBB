@@ -3032,11 +3032,6 @@ function ProjectApp() {
         // Если есть рассчитанная дата из слота, передаём её через constraintDate
         // CPM будет использовать constraintDate как минимальную дату для ASAP задач (resource leveling)
         const useCalculatedDate = calculatedSlot && calculatedSlot.startDate;
-        // #region agent log
-        if (baseName.includes('Монтаж') && unitIndex < 3) {
-          fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:convertScenarioToProject:taskCreation',message:'Creating task with constraintDate',data:{taskName:`${baseName}${unitIndex + 1}`,unitIndex,slotKey:`${line.id}-${unitIndex}`,hasCalculatedSlot:!!calculatedSlot,slotStartDate:calculatedSlot?.startDate,taskStartDate:taskStartDate.toISOString(),useCalculatedDate,constraintDate:useCalculatedDate ? taskStartDate.toISOString() : null,duration},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'N-constraint-date'})}).catch(()=>{});
-        }
-        // #endregion
         const childTask: Task = {
           id: taskId,
           name: unitCount > 1 ? `${baseName}${unitIndex + 1}` : baseName,
@@ -3866,12 +3861,6 @@ function ProjectApp() {
     const normalizedStart = normalizeDate(projectStartDate);
     const diff = normalizedDate.getTime() - normalizedStart.getTime();
     const dayIndex = Math.max(0, Math.floor(diff / DAY_MS));
-    // #region agent log
-    // Логируем только для отладки первых дней
-    if (dayIndex <= 2) {
-      fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:getDayIndexFromDate',message:'Computing day index',data:{inputDate:date.toISOString(),inputDateLocal:`${date.getFullYear()}-${date.getMonth()+1}-${date.getDate()}`,normalizedDate:normalizedDate.toISOString(),projectStartDate:projectStartDate.toISOString(),normalizedStart:normalizedStart.toISOString(),diff,dayIndex},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'Q-day-index'})}).catch(()=>{});
-    }
-    // #endregion
     return dayIndex;
   };
 
@@ -3897,7 +3886,9 @@ function ProjectApp() {
     const dayOfWeek = date.getDay();
     const isWorkingDay = calendar.workingDays.includes(dayOfWeek);
     if (!isWorkingDay) return false;
-    return !calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
+    const hasException = calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
+    const result = !hasException;
+    return result;
   };
 
 
@@ -5222,7 +5213,10 @@ function ProjectApp() {
   };
 
   const getTaskWorkHours = (task: Task) => {
-    if (task.status === "done" && typeof task.work === "number" && task.work > 0) {
+    // FIX: Если task.work явно установлен - используем его (включая импорт из сценария с hoursOverride)
+    // Раньше проверялось только для завершённых задач, что приводило к рассинхронизации
+    // между Gantt (использовал hoursOverride) и загрузкой (использовала каталог)
+    if (typeof task.work === "number" && task.work > 0) {
       return task.work;
     }
     const norm = getWorkNormForTaskType(task.taskTypeId);
@@ -9539,14 +9533,6 @@ function ProjectApp() {
         const taskWorkingDates = getTaskWorkingDates(task);
         let remainingHours = totalHours;
 
-        // #region agent log
-        const isDebugTask = task.name && task.name.includes('Монтаж');
-        const isDebugResource = resource.name && resource.name.includes('Илья');
-        if (isDebugTask && isDebugResource) {
-          fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:plannedResourceLoad:taskStart',message:'Starting task allocation',data:{taskName:task.name,taskId:task.id,resourceName:resource.name,resourceId:resource.id,taskWorkHours,totalHours,taskDuration:task.duration,taskStartDate:task.startDate?.toISOString(),taskWorkingDatesCount:taskWorkingDates.length,taskWorkingDatesStr:taskWorkingDates.map(d=>d.toISOString().split('T')[0]).join(','),baseResourceDailyCapacity,taskDailyCapacity,assignmentUnits:assignment.units},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'H1-working-dates'})}).catch(()=>{});
-        }
-        // #endregion
-
         // КЛЮЧЕВОЕ ПРАВИЛО: плановая аллокация НЕ может выходить за окно задачи (start + duration)
         // Если часов не хватает (из-за перегруза ресурса), фиксируем spillover.
         for (const workDate of taskWorkingDates) {
@@ -9559,22 +9545,11 @@ function ProjectApp() {
           const taskDailyCapacityForDate = (assignment.units / 100) * resourceDailyCapacity;
           const remainingCapacity = Math.max(0, resourceDailyCapacity - usedHours);
           const availableForTask = Math.min(remainingCapacity, taskDailyCapacityForDate);
-          // #region agent log
-          if (isDebugTask && isDebugResource) {
-            fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:plannedResourceLoad:dateAllocation',message:'Processing date allocation',data:{taskName:task.name,dateKey,workDateStr:workDate.toISOString().split('T')[0],usedHours,resourceDailyCapacity,taskDailyCapacityForDate,remainingCapacity,availableForTask,remainingHoursBefore:remainingHours,willAllocate:availableForTask>0?Math.min(remainingHours,availableForTask):0},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'H4-available-capacity'})}).catch(()=>{});
-          }
-          // #endregion
           if (availableForTask <= 0) continue;
           const allocation = Math.min(remainingHours, availableForTask);
           resourceLoad[dateKey] = usedHours + allocation;
           remainingHours -= allocation;
         }
-
-        // #region agent log
-        if (isDebugTask && isDebugResource) {
-          fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:plannedResourceLoad:taskEnd',message:'Finished task allocation',data:{taskName:task.name,remainingHoursAfter:remainingHours,spillover:remainingHours>0,resourceLoadSnapshot:Object.fromEntries(Object.entries(resourceLoad).slice(-5))},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'H1-spillover'})}).catch(()=>{});
-        }
-        // #endregion
 
         if (remainingHours > 0) {
           spilloverByTaskId.set(task.id, (spilloverByTaskId.get(task.id) || 0) + remainingHours);
@@ -9582,11 +9557,6 @@ function ProjectApp() {
       });
 
       load.set(resource.id, resourceLoad);
-      // #region agent log
-      if (resource.name && resource.name.includes('Илья')) {
-        fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:plannedResourceLoad:resourceComplete',message:'Completed resource load calculation',data:{resourceName:resource.name,resourceId:resource.id,finalLoadMap:Object.fromEntries(Object.entries(resourceLoad)),totalDates:Object.keys(resourceLoad).length},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'H1-final-load'})}).catch(()=>{});
-      }
-      // #endregion
     });
 
     return { resourceLoadMap: load, spilloverByTaskId };

@@ -428,9 +428,7 @@ export const buildPlanFactByPeriods = (params: {
   dimension: PlanFactDimension;
 }): PlanFactPeriodRow[] => {
   const baselineMaps = buildDimensionDailyMaps(params.baseline, params.dimension);
-  const currentMaps = buildDimensionDailyMaps(params.current, params.dimension);
-
-  const entityIdSet = new Set<string>([
+  const currentMaps = buildDimensionDailyMaps(params.current, params.dimension);  const entityIdSet = new Set<string>([
     ...Array.from(baselineMaps.hoursByEntity.keys()),
     ...Array.from(currentMaps.hoursByEntity.keys()),
   ]);  const labelByEntityId = new Map<string, string>();
