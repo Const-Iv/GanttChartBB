@@ -12364,7 +12364,7 @@ function ProjectApp() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-white overflow-x-[clip]">
+    <div className="flex h-screen flex-col bg-white overflow-hidden">
       {epicInsertPrompt &&
         createPortal(
           <div
