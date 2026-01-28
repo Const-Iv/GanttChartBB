@@ -142,10 +142,6 @@ export const calculateResourceBasedSchedule = (
   const { taskTypes, workNorms, resources, projectStartDate } = context;
   const slots: ScenarioCalculatedSlot[] = [];
 
-  // #region agent log
-  fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateResourceBasedSchedule.ts:START',message:'Schedule calculation started',data:{linesCount:lines.length,projectStartDate:formatDateKey(projectStartDate),resourcesCount:resources.length},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A'})}).catch(()=>{});
-  // #endregion
-  
   // 1. Создаём список всех task units из линий
   const taskUnits: TaskUnit[] = [];
   const taskUnitsByLineId = new Map<string, TaskUnit[]>();
@@ -181,10 +177,6 @@ export const calculateResourceBasedSchedule = (
       };
       taskUnits.push(unit);
       lineUnits.push(unit);
-
-      // #region agent log
-      fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateResourceBasedSchedule.ts:UNIT_CREATED',message:'Task unit created',data:{lineId:line.id,lineTitle:line.title,unitIndex,resourceId:resolvedResourceId,totalHours:hoursPerUnit,depsCount:unit.dependencies.length,epicId:line.epicId},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A'})}).catch(()=>{});
-      // #endregion
     }
     
     taskUnitsByLineId.set(line.id, lineUnits);
@@ -225,11 +217,6 @@ export const calculateResourceBasedSchedule = (
       : { workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, weeklyHours: 40 };
     
     const dailyCapacity = calendar.workingHoursPerDay;
-
-    // #region agent log
-    const existingDayState = resourceDayStates.get(resourceKey);
-    fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateResourceBasedSchedule.ts:UNIT_PROCESSING_START',message:'Processing unit',data:{lineId:unit.lineId,unitIndex:unit.unitIndex,resourceKey,dailyCapacity,weeklyHours:calendar.weeklyHours,totalHours:unit.totalHours,existingDayStateDate:existingDayState?formatDateKey(existingDayState.date):null,existingDayStateRemainingHours:existingDayState?.remainingHours},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,B,C'})}).catch(()=>{});
-    // #endregion
 
     if (dailyCapacity <= 0) {
       // Ресурс без загрузки - пропускаем
@@ -291,10 +278,6 @@ export const calculateResourceBasedSchedule = (
       dayStateAction = 'moved_to_new_day';
     }
 
-    // #region agent log
-    fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateResourceBasedSchedule.ts:DAY_STATE_RESOLVED',message:'Day state resolved for unit',data:{lineId:unit.lineId,unitIndex:unit.unitIndex,resourceKey,dayStateAction,dayStateDate:formatDateKey(dayState.date),dayStateRemainingHours:dayState.remainingHours,earliestStart:formatDateKey(earliestStart),dailyCapacity},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,B,C'})}).catch(()=>{});
-    // #endregion
-    
     // Распределяем часы задачи по дням
     const hoursPerDay: Record<string, number> = {};
     let remainingTaskHours = unit.totalHours;
@@ -312,10 +295,6 @@ export const calculateResourceBasedSchedule = (
       
       const hoursToAssign = Math.min(remainingTaskHours, dayState.remainingHours);
       
-      // #region agent log
-      fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateResourceBasedSchedule.ts:HOURS_ASSIGNMENT',message:'Assigning hours in loop',data:{lineId:unit.lineId,unitIndex:unit.unitIndex,loopIteration,dateKey:formatDateKey(dayState.date),hoursToAssign,remainingTaskHours,dayStateRemainingHours:dayState.remainingHours,dailyCapacity},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'B'})}).catch(()=>{});
-      // #endregion
-      
       if (hoursToAssign > 0) {
         const dateKey = formatDateKey(dayState.date);
         hoursPerDay[dateKey] = (hoursPerDay[dateKey] || 0) + hoursToAssign;
@@ -329,9 +308,6 @@ export const calculateResourceBasedSchedule = (
         const nextDay = new Date(dayState.date.getTime() + 24 * 60 * 60 * 1000);
         dayState.date = getNextWorkingDay(nextDay, calendar.workingDays);
         dayState.remainingHours = dailyCapacity;
-        // #region agent log
-        fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateResourceBasedSchedule.ts:MOVED_TO_NEXT_DAY',message:'Moved to next day in loop',data:{lineId:unit.lineId,unitIndex:unit.unitIndex,newDate:formatDateKey(dayState.date),remainingTaskHours,newRemainingHours:dayState.remainingHours},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'B'})}).catch(()=>{});
-        // #endregion
       }
     }
     
@@ -346,10 +322,6 @@ export const calculateResourceBasedSchedule = (
       totalHours: unit.totalHours,
     };
     slots.push(slot);
-    
-    // #region agent log
-    fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateResourceBasedSchedule.ts:SLOT_CREATED',message:'Slot created for unit',data:{lineId:unit.lineId,unitIndex:unit.unitIndex,resourceId:unit.resourceId,startDate:slot.startDate,endDate:slot.endDate,hoursPerDay:slot.hoursPerDay,totalHours:slot.totalHours,dayStateAfter:{date:formatDateKey(dayState.date),remainingHours:dayState.remainingHours}},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,B,C'})}).catch(()=>{});
-    // #endregion
     
     // Сохраняем дату завершения для зависимостей
     unitFinishDates.set(getUnitKey(unit.lineId, unit.unitIndex), taskEndDate);
@@ -388,10 +360,6 @@ export const calculateResourceBasedSchedule = (
     forecastStart: formatDateKey(startDate),
     forecastFinish: formatDateKey(finishDate),
   };
-
-  // #region agent log
-  fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'calculateResourceBasedSchedule.ts:SCHEDULE_COMPLETE',message:'Schedule calculation complete',data:{slotsCount:slots.length,totalDurationDays:result.totalDurationDays,totalCalendarDays:result.totalCalendarDays,forecastStart:result.forecastStart,forecastFinish:result.forecastFinish},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,B,C'})}).catch(()=>{});
-  // #endregion
 
   return result;
 };
