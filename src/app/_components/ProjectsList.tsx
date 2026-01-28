@@ -2,13 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FolderOpen, Plus, RefreshCw } from "lucide-react";
+import { FolderOpen, Plus, RefreshCw, Trash2 } from "lucide-react";
 
-import { listProjects, setProjectArchived, type ProjectSummary } from "@/lib/api";
+import { listProjects, setProjectArchived, deleteProject, type ProjectSummary } from "@/lib/api";
 
 type ProjectArchiveIntent = {
   project: ProjectSummary;
   nextArchived: boolean;
+};
+
+type ProjectDeleteIntent = {
+  project: ProjectSummary;
 };
 
 type StatusFilter = "all" | "active" | "archived";
@@ -36,6 +40,10 @@ export default function ProjectsList() {
   const [confirmIntent, setConfirmIntent] = useState<ProjectArchiveIntent | null>(null);
   const [confirmAcknowledged, setConfirmAcknowledged] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
+
+  const [deleteIntent, setDeleteIntent] = useState<ProjectDeleteIntent | null>(null);
+  const [deleteAcknowledged, setDeleteAcknowledged] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -121,6 +129,31 @@ export default function ProjectsList() {
     cancelConfirm();
   }, [cancelConfirm, confirmAcknowledged, confirmIntent, refresh]);
 
+  const requestDeleteProject = useCallback((project: ProjectSummary) => {
+    setDeleteIntent({ project });
+    setDeleteAcknowledged(false);
+  }, []);
+
+  const cancelDelete = useCallback(() => {
+    setDeleteIntent(null);
+    setDeleteAcknowledged(false);
+    setDeleteBusy(false);
+  }, []);
+
+  const confirmDelete = useCallback(async () => {
+    if (!deleteIntent) return;
+    if (!deleteAcknowledged) return;
+    setDeleteBusy(true);
+    const deleted = await deleteProject(deleteIntent.project.id);
+    if (!deleted) {
+      setError("Не удалось удалить проект.");
+      setDeleteBusy(false);
+      return;
+    }
+    await refresh();
+    cancelDelete();
+  }, [cancelDelete, deleteAcknowledged, deleteIntent, refresh]);
+
   const emptyMessage = useMemo(() => {
     if (loading) return "Загружаю…";
     if (projects.length === 0) return "Нет проектов.";
@@ -180,6 +213,9 @@ export default function ProjectsList() {
                   <th scope="col" className="text-left py-2 px-3 text-brand-black/60 font-medium">
                     Статус
                   </th>
+                  <th scope="col" className="text-left py-2 px-3 text-brand-black/60 font-medium w-20">
+                    Действия
+                  </th>
                 </tr>
                 <tr className="border-b border-brand-gray bg-white">
                   <th className="py-2 px-3">
@@ -214,12 +250,13 @@ export default function ProjectsList() {
                       <option value="archived">Архив</option>
                     </select>
                   </th>
+                  <th className="py-2 px-3"></th>
                 </tr>
               </thead>
               <tbody>
                 {filteredProjects.length === 0 && (
                   <tr>
-                    <td colSpan={3} className="py-8 px-3 text-center text-brand-black/50 text-sm">
+                    <td colSpan={4} className="py-8 px-3 text-center text-brand-black/50 text-sm">
                       {emptyMessage}
                     </td>
                   </tr>
@@ -261,6 +298,16 @@ export default function ProjectsList() {
                             {isActive ? "Активный" : "Архив"}
                           </span>
                         </label>
+                      </td>
+                      <td className="py-3 px-3">
+                        <button
+                          type="button"
+                          onClick={() => requestDeleteProject(project)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-red-300 bg-white text-red-600 hover:bg-red-50"
+                          title="Удалить проект"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </td>
                     </tr>
                   );
@@ -321,6 +368,59 @@ export default function ProjectsList() {
                 }`}
               >
                 {confirmBusy ? "Обновляю…" : "Подтвердить"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteIntent && (
+        <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+          <div className="bg-white rounded-lg p-6 shadow-xl max-w-md w-full mx-4">
+            <h3 className="text-lg font-semibold text-red-600 mb-2">
+              Удалить проект?
+            </h3>
+            <p className="text-sm text-brand-black/70 mb-3">
+              Проект: <span className="font-semibold text-brand-black">{deleteIntent.project.name}</span>
+            </p>
+
+            <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
+              <strong>Внимание!</strong> Это действие необратимо. Будут удалены все данные проекта:
+              <ul className="mt-2 ml-4 list-disc space-y-1">
+                <li>Задачи и группы</li>
+                <li>Ресурсы и назначения</li>
+                <li>Справочники (роли, типы задач, нормы)</li>
+                <li>Сценарии и планы</li>
+                <li>Все сохранённые состояния</li>
+              </ul>
+            </div>
+
+            <label className="flex items-start gap-2 text-xs text-brand-black mb-4">
+              <input
+                type="checkbox"
+                checked={deleteAcknowledged}
+                onChange={(e) => setDeleteAcknowledged(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-red-500"
+              />
+              <span>Понимаю, что все данные будут удалены безвозвратно.</span>
+            </label>
+
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={cancelDelete}
+                className="px-4 py-2 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+                disabled={deleteBusy}
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                disabled={!deleteAcknowledged || deleteBusy}
+                className="px-4 py-2 text-xs rounded-md font-semibold bg-red-500 text-white hover:bg-red-600 disabled:opacity-50"
+              >
+                {deleteBusy ? "Удаляю…" : "Удалить проект"}
               </button>
             </div>
           </div>

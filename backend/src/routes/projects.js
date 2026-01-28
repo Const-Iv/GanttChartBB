@@ -1,5 +1,5 @@
 const express = require("express");
-const { listProjects, setProjectArchived } = require("../db");
+const { listProjects, setProjectArchived, deleteProject } = require("../db");
 
 const router = express.Router();
 
@@ -21,6 +21,17 @@ router.patch("/:id", (req, res) => {
     res.json({ item });
   } catch (error) {
     const message = error?.message || "Failed to update project.";
+    res.status(400).json({ error: message });
+  }
+});
+
+// DELETE /api/projects/:id - delete project and all its data
+router.delete("/:id", (req, res) => {
+  try {
+    deleteProject(req.params.id);
+    res.json({ success: true });
+  } catch (error) {
+    const message = error?.message || "Failed to delete project.";
     res.status(400).json({ error: message });
   }
 });

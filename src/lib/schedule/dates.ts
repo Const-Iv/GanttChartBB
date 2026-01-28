@@ -161,6 +161,11 @@ export const getTaskWorkingDates = (task: Task): Date[] => {
     }
     cursor.setDate(cursor.getDate() + 1);
   }
+  // #region agent log
+  if (task.name && (task.name.includes('Правки') || task.name.includes('Эпик 5') || task.name.includes('BB5') || task.name.includes('ВВ5'))) {
+    fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'dates.ts:getTaskWorkingDates',message:'Working dates for task',data:{taskName:task.name,originalStartDate:task.startDate.toISOString(),originalDayOfWeek:task.startDate.getDay(),isOriginalWeekend:[0,6].includes(task.startDate.getDay()),alignedStartDate:startDate.toISOString(),alignedDayOfWeek:startDate.getDay(),isAlignedWeekend:[0,6].includes(startDate.getDay()),duration:task.duration,workingDatesCount:dates.length,firstWorkingDate:dates[0]?.toISOString(),firstDayOfWeek:dates[0]?.getDay(),lastWorkingDate:dates[dates.length-1]?.toISOString(),lastDayOfWeek:dates[dates.length-1]?.getDay(),breakDates:Array.from(breakSet),manualWorkingDates:Array.from(manualSet)},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'E-working-dates'})}).catch(()=>{});
+  }
+  // #endregion
   return dates;
 };
 

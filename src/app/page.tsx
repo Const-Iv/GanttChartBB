@@ -2988,6 +2988,12 @@ function ProjectApp() {
             duration = hoursPerDayEntries.length;
           }
         }
+        // FIX: Выравниваем startDate на рабочий день по общему календарю проекта
+        // Это предотвращает создание задач на выходные дни, даже если ресурс работает в выходные
+        taskStartDate = alignToWorkingDayForward(taskStartDate);
+        // #region agent log
+        fetch('http://127.0.0.1:7244/ingest/4e50fb07-a3b1-4293-bb29-84974ed02901',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'page.tsx:convertScenarioToProject',message:'Task from scenario slot',data:{taskName:baseName,unitIndex,slotStartDate:calculatedSlot?.startDate,taskStartDate:taskStartDate.toISOString(),dayOfWeek:taskStartDate.getDay(),isWeekend:[0,6].includes(taskStartDate.getDay()),duration,deps:deps.length,constraintType:'ASAP'},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'B-slot-date'})}).catch(()=>{});
+        // #endregion
 
         const childTask: Task = {
           id: taskId,
@@ -18748,7 +18754,7 @@ function ProjectApp() {
                       </button>
                     </div>
                     <div className="mt-2 text-[10px] text-brand-black/60">
-                      Выбрано: {selectedScenarioIds.length} / 4
+                      Выбрано: {selectedScenarioIds.length}
                     </div>
 
                     {comparisonLoading && (

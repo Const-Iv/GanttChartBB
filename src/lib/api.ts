@@ -581,6 +581,18 @@ export const setProjectArchived = async (
   }
 };
 
+export const deleteProject = async (id: string): Promise<boolean> => {
+  try {
+    const url = buildGlobalUrl(`/api/projects/${encodeURIComponent(id)}`);
+    const response = await fetch(url, { method: "DELETE" });
+    return response.ok;
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Не удалось удалить проект.", error);
+    return false;
+  }
+};
+
 export const listSavedStates = async (projectId?: string): Promise<SavedStateSummary[]> => {
   try {
     const response = await fetch(buildProjectUrl("/api/saves", projectId));

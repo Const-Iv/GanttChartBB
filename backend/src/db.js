@@ -408,6 +408,32 @@ const setProjectArchived = (id, archived) => {
   };
 };
 
+const deleteProject = (id) => {
+  if (!id) {
+    throw new Error("Missing project id.");
+  }
+  const row = db.prepare("SELECT id FROM projects WHERE id = ?").get(id);
+  if (!row) {
+    throw new Error("Project not found.");
+  }
+
+  const transaction = db.transaction(() => {
+    // Delete all project-related data
+    clearProjectData(id);
+    // Delete scenarios
+    db.prepare("DELETE FROM scenarios WHERE project_id = ?").run(id);
+    // Delete saved states
+    db.prepare("DELETE FROM saved_states WHERE project_id = ?").run(id);
+    // Delete plan baselines
+    db.prepare("DELETE FROM plan_baselines WHERE project_id = ?").run(id);
+    // Delete the project itself
+    db.prepare("DELETE FROM projects WHERE id = ?").run(id);
+  });
+
+  transaction();
+  return true;
+};
+
 // ============ Plan Baselines ============
 
 const listPlanBaselines = (projectId) => {
@@ -1727,6 +1753,7 @@ module.exports = {
   // Project management
   listProjects,
   setProjectArchived,
+  deleteProject,
   // Plan baselines
   listPlanBaselines,
   createPlanBaseline,
