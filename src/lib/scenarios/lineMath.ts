@@ -58,6 +58,23 @@ export const getScenarioLineTotalHours = (
 };
 
 /**
+ * Получает ставку по умолчанию для строки сценария (ресурс роли, игнорируя назначения).
+ * Используется для сравнения с фактической ставкой назначенного ресурса.
+ */
+export const getScenarioLineDefaultRate = (
+  line: ScenarioLine,
+  taskType: TaskType | null,
+  resources: Resource[]
+): number => {
+  // Всегда используем ресурс по умолчанию для роли (игнорируем назначения)
+  const preferredRoleId = taskType?.preferredRoleIds?.[0] ?? null;
+  if (!preferredRoleId) return 0;
+
+  const defaultResource = resources.find(r => r.roleId === preferredRoleId && r.isActive);
+  return defaultResource?.hourlyRate ?? 0;
+};
+
+/**
  * Получает ставку для строки сценария из каталога.
  * Ставка берется для назначенного ресурса или ресурса по умолчанию для роли.
  */
