@@ -1634,7 +1634,8 @@ const getScenario = (id, projectId) => {
   };
 };
 
-const createScenario = (name, lines, startDate, catalog, projectId, calculatedSchedule) => {
+// catalog больше не сохраняется - сценарии используют каталог проекта
+const createScenario = (name, lines, startDate, _catalog, projectId, calculatedSchedule) => {
   if (!name) {
     throw new Error('Missing scenario name.');
   }
@@ -1651,15 +1652,16 @@ const createScenario = (name, lines, startDate, catalog, projectId, calculatedSc
     resolvedProjectId,
     String(name),
     normalizeDateString(startDate),
-    toJson(catalog ?? null, null),
+    toJson(null, null), // catalog не сохраняется
     toJson(lines || [], []),
     createdAt,
     toJson(calculatedSchedule ?? null, null)
   );
-  return { id, name: String(name), startDate: normalizeDateString(startDate), catalog: catalog ?? null, lines: lines || [], createdAt, calculatedSchedule: calculatedSchedule ?? null };
+  return { id, name: String(name), startDate: normalizeDateString(startDate), catalog: null, lines: lines || [], createdAt, calculatedSchedule: calculatedSchedule ?? null };
 };
 
-const updateScenario = (id, name, lines, startDate, catalog, projectId, calculatedSchedule) => {
+// catalog больше не сохраняется - сценарии используют каталог проекта
+const updateScenario = (id, name, lines, startDate, _catalog, projectId, calculatedSchedule) => {
   if (!id) {
     throw new Error('Missing scenario id.');
   }
@@ -1676,7 +1678,7 @@ const updateScenario = (id, name, lines, startDate, catalog, projectId, calculat
   `).run(
     String(name || existing.name),
     normalizeDateString(startDate ?? existing.startDate),
-    toJson(catalog ?? existing.catalog ?? null, null),
+    toJson(null, null), // catalog не сохраняется
     toJson(lines || existing.lines, []),
     toJson(calculatedSchedule !== undefined ? calculatedSchedule : existing.calculatedSchedule, null),
     resolvedProjectId,
@@ -1729,7 +1731,7 @@ const cloneScenario = (id, newName, projectId) => {
     newName || `${existing.name} (копия)`,
     existing.lines,
     existing.startDate ?? null,
-    existing.catalog ?? null,
+    null, // catalog не копируется - сценарии используют каталог проекта
     projectId,
     existing.calculatedSchedule ?? null
   );

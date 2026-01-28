@@ -227,20 +227,20 @@ export interface ScenarioDependency {
 
 export interface ScenarioAssignment {
   resourceId: string;
-  loadHours?: number;
-  units?: number; // Для обратной совместимости со старыми сценариями (deprecated)
+  // loadHours и units удалены - загрузка берется из ResourceLoadEntry в каталоге
 }
 
 export interface ScenarioLine {
   id: string;
   taskTypeId: string;
   units: number;
-  hoursOverride?: number;
-  rateOverride?: number;
+  workNormId?: string; // ID конкретной нормы из каталога (если нужно выбрать не по taskTypeId)
+  customHoursPerUnit?: number; // Часы на единицу для этой строки (если не хотим создавать норму)
   title?: string;
   assignments?: ScenarioAssignment[];
   dependencies?: ScenarioDependency[];
   epicId?: string; // ID эпика, к которому принадлежит строка (если есть)
+  // hoursOverride и rateOverride удалены - данные берутся из каталога
 }
 
 export interface ScenarioEpic {
@@ -256,8 +256,8 @@ export interface Scenario {
   lines: ScenarioLine[];
   createdAt: Date;
   startDate?: Date | string | null;
-  catalog?: ScenarioCatalog; // Для обратной совместимости со старыми сценариями (игнорируется)
   calculatedSchedule?: ScenarioCalculatedSchedule | null;
+  // catalog удален - сценарии используют данные напрямую из каталога проекта
 }
 
 // Результат расчёта распределения задач по дням с учётом загрузки сотрудников

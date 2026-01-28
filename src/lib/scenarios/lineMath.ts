@@ -1,55 +1,115 @@
-import type { Resource, ScenarioLine, TaskType, WorkNorm } from "@/lib/types";
+/**
+ * Математические функции для расчета метрик строк сценария.
+ * Все данные берутся из каталога проекта (единый источник истины).
+ */
 
-const isPositiveNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
+import type { Resource, ResourceRateEntry, ScenarioLine, TaskType, WorkNorm } from "@/lib/types";
+import { getEffectiveRateForDate, getHoursPerUnitForLine, getWorkNormForLine } from "./catalogSync";
 
+const isPositiveNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0;
+
+/**
+ * Получает количество единиц для строки сценария.
+ */
 export const getScenarioLineUnits = (line: ScenarioLine): number => {
   if (isPositiveNumber(line.units)) return line.units;
-  // Compatibility: allow saving lines with override hours but empty units.
-  if (isPositiveNumber(line.hoursOverride)) return 1;
+  // Если units не задано, но задано customHoursPerUnit - считаем как 1 единицу
+  if (isPositiveNumber(line.customHoursPerUnit)) return 1;
   return 0;
 };
 
-export const getScenarioLineHoursPerUnit = (line: ScenarioLine, norm: WorkNorm | null): number => {
-  // hoursOverride semantics (per user decision): hours per 1 unit.
-  if (isPositiveNumber(line.hoursOverride)) return line.hoursOverride;
+/**
+ * Получает часы на единицу для строки сценария.
+ * Использует customHoursPerUnit если задано, иначе берет из нормы каталога.
+ */
+export const getScenarioLineHoursPerUnit = (
+  line: ScenarioLine,
+  norm: WorkNorm | null,
+  workNorms?: WorkNorm[]
+): number => {
+  // Если есть customHoursPerUnit - используем его
+  if (isPositiveNumber(line.customHoursPerUnit)) return line.customHoursPerUnit;
+  
+  // Если передан массив workNorms и есть workNormId - ищем норму по ID
+  if (workNorms && line.workNormId) {
+    const specificNorm = workNorms.find(n => n.id === line.workNormId);
+    if (specificNorm && isPositiveNumber(specificNorm.minutesPerUnit)) {
+      return specificNorm.minutesPerUnit / 60;
+    }
+  }
+  
+  // Иначе используем переданную норму (найденную по taskTypeId)
   if (norm && isPositiveNumber(norm.minutesPerUnit)) return norm.minutesPerUnit / 60;
   return 0;
 };
 
-export const getScenarioLineTotalHours = (line: ScenarioLine, norm: WorkNorm | null): number => {
+/**
+ * Получает общее количество часов для строки сценария.
+ */
+export const getScenarioLineTotalHours = (
+  line: ScenarioLine,
+  norm: WorkNorm | null,
+  workNorms?: WorkNorm[]
+): number => {
   const units = getScenarioLineUnits(line);
-  const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm);
+  const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm, workNorms);
   return units > 0 && hoursPerUnit > 0 ? units * hoursPerUnit : 0;
 };
 
-export const getScenarioLineDefaultRate = (
+/**
+ * Получает ставку для строки сценария из каталога.
+ * Ставка берется для назначенного ресурса или ресурса по умолчанию для роли.
+ */
+export const getScenarioLineRate = (
   line: ScenarioLine,
   taskType: TaskType | null,
-  resources: Resource[]
+  resources: Resource[],
+  resourceRates?: ResourceRateEntry[],
+  date?: Date
 ): number => {
-  const assignmentResourceId = line.assignments?.[0]?.resourceId;
-  if (assignmentResourceId) {
-    const resource = resources.find(r => r.id === assignmentResourceId && r.isActive);
-    return resource?.hourlyRate ?? 0;
+  // Находим ID ресурса (назначенный или по умолчанию для роли)
+  let resourceId = line.assignments?.[0]?.resourceId;
+  
+  if (!resourceId) {
+    // Находим ресурс по умолчанию для роли типа задачи
+    const preferredRoleId = taskType?.preferredRoleIds?.[0] ?? null;
+    if (preferredRoleId) {
+      const defaultResource = resources.find(r => r.roleId === preferredRoleId && r.isActive);
+      resourceId = defaultResource?.id;
+    }
   }
 
-  const preferredRoleId = taskType?.preferredRoleIds?.[0] ?? null;
-  if (!preferredRoleId) return 0;
+  if (!resourceId) return 0;
 
-  // Use the first active resource with the preferred role (consistent with UI display)
-  const defaultResource = resources.find(r => r.roleId === preferredRoleId && r.isActive);
-  return defaultResource?.hourlyRate ?? 0;
+  // Если передана дата и история ставок - получаем эффективную ставку на дату
+  if (date && resourceRates) {
+    return getEffectiveRateForDate(resourceId, date, resourceRates, resources);
+  }
+
+  // Иначе берем текущую ставку из ресурса
+  const resource = resources.find(r => r.id === resourceId && r.isActive);
+  return resource?.hourlyRate ?? 0;
 };
 
-export const getScenarioLineRate = (line: ScenarioLine, taskType: TaskType | null, resources: Resource[]): number => {
-  if (isPositiveNumber(line.rateOverride)) return line.rateOverride;
-  return getScenarioLineDefaultRate(line, taskType, resources);
-};
-
-export const getScenarioLineTotalCost = (line: ScenarioLine, taskType: TaskType | null, norm: WorkNorm | null, resources: Resource[]): number => {
-  const hours = getScenarioLineTotalHours(line, norm);
+/**
+ * Получает общую стоимость строки сценария.
+ */
+export const getScenarioLineTotalCost = (
+  line: ScenarioLine,
+  taskType: TaskType | null,
+  norm: WorkNorm | null,
+  resources: Resource[],
+  resourceRates?: ResourceRateEntry[],
+  date?: Date,
+  workNorms?: WorkNorm[]
+): number => {
+  const hours = getScenarioLineTotalHours(line, norm, workNorms);
   if (hours <= 0) return 0;
-  const rate = getScenarioLineRate(line, taskType, resources);
+  const rate = getScenarioLineRate(line, taskType, resources, resourceRates, date);
   return rate > 0 ? hours * rate : 0;
 };
+
+// Re-export функции из catalogSync для удобства
+export { getEffectiveRateForDate, getHoursPerUnitForLine, getWorkNormForLine } from "./catalogSync";
 

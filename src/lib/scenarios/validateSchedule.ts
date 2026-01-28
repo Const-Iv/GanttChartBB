@@ -108,6 +108,7 @@ function validateDependencies(
             type: "dependency_violation",
             lineId: line.id,
             resourceId: slot.resourceId,
+            unitIndex: slot.unitIndex,
             message: `Задача unit ${slot.unitIndex} начинается ${slot.startDate}, но предшественник завершается ${predecessorSlot.endDate}`,
             fixable: true,
             details: {
@@ -116,7 +117,6 @@ function validateDependencies(
               predecessorLineId: dep.predecessorLineId,
               dependencyType: dep.type,
               lag: dep.lag,
-              unitIndex: slot.unitIndex,
             },
           });
         }

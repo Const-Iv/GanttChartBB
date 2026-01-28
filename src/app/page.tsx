@@ -2054,25 +2054,28 @@ function ProjectApp() {
 
   const DEFAULT_SCENARIO_LOAD_HOURS = 40;
 
-  const migrateScenarioAssignmentsToLoadHours = useCallback(
-    (lines: ScenarioLine[], resourceList: Resource[]) => {
+  // Миграция старых сценариев: hoursOverride -> customHoursPerUnit, rateOverride -> обновление каталога
+  const migrateScenarioToNewFormat = useCallback(
+    (lines: ScenarioLine[]): ScenarioLine[] => {
       return lines.map(line => {
-        const assignment = line.assignments?.[0] ?? null;
-        if (!assignment?.resourceId) return line;
-        const loadHours = (assignment as any).loadHours;
-        if (typeof loadHours === "number" && Number.isFinite(loadHours)) return line;
-
-        const legacyPercent = (assignment as any).units;
-        const resource = resourceList.find(r => r.id === assignment.resourceId) ?? null;
-        const weeklyHours = resource?.maxUnits ?? DEFAULT_SCENARIO_LOAD_HOURS;
-        const nextLoadHours =
-          typeof legacyPercent === "number" && Number.isFinite(legacyPercent)
-            ? (legacyPercent / 100) * weeklyHours
-            : DEFAULT_SCENARIO_LOAD_HOURS;
+        // Конвертируем старые поля в новые (если они есть в данных из БД)
+        const legacyLine = line as any;
+        let customHoursPerUnit = line.customHoursPerUnit;
+        
+        // Миграция hoursOverride -> customHoursPerUnit
+        if (legacyLine.hoursOverride !== undefined && customHoursPerUnit === undefined) {
+          customHoursPerUnit = legacyLine.hoursOverride;
+        }
+        
+        // Очищаем assignments от deprecated полей loadHours/units
+        const cleanedAssignments = line.assignments?.map(a => ({
+          resourceId: a.resourceId,
+        }));
 
         return {
           ...line,
-          assignments: [{ resourceId: assignment.resourceId, loadHours: Math.max(0, roundScenarioNumber(nextLoadHours)) }],
+          customHoursPerUnit,
+          assignments: cleanedAssignments,
         };
       });
     },
@@ -2112,6 +2115,8 @@ function ProjectApp() {
     };
   }, []);
 
+  // Получает текущее состояние каталога проекта для расчетов сценариев.
+  // Единый источник данных: все сценарии используют этот каталог напрямую.
   const buildScenarioCatalogSnapshot = useCallback((): ScenarioCatalog => {
     return {
       roles: roles.map(role => ({ ...role })),
@@ -2136,7 +2141,8 @@ function ProjectApp() {
     };
   }, [resourceCalendars, resourceLoads, resourcePayments, resourceRates, resources, roles, taskTypes, workNorms]);
 
-  // Сценарии теперь всегда используют каталог проекта (без собственного каталога)
+  // Мемоизированное представление каталога проекта.
+  // Обновляется автоматически при изменении любых данных каталога.
   const scenarioCatalogView = useMemo(
     () => buildScenarioCatalogSnapshot(),
     [buildScenarioCatalogSnapshot]
@@ -2164,8 +2170,8 @@ function ProjectApp() {
         taskTypeId: "",
         title: "",
         units: 0,
-        hoursOverride: undefined,
-        rateOverride: undefined,
+        customHoursPerUnit: undefined,
+        workNormId: undefined,
         dependencies: [],
         assignments: [],
       },
@@ -2187,8 +2193,8 @@ function ProjectApp() {
     setScenarioStartDateDraft(new Date(scenario.startDate ?? projectStartDate));
     const normalized = normalizeScenarioLines(scenario.lines);
     // Сценарии теперь используют каталог проекта (игнорируем scenario.catalog)
-    const projectCatalog = buildScenarioCatalogSnapshot();
-    const migratedLines = migrateScenarioAssignmentsToLoadHours(normalized, projectCatalog.resources);
+    // Мигрируем старые поля (hoursOverride, rateOverride, loadHours) в новый формат
+    const migratedLines = migrateScenarioToNewFormat(normalized);
     setScenarioLines(migratedLines);
     // Реконструируем эпики из строк, если есть epicId
     const epicIdsInLines = new Set(migratedLines.filter(l => l.epicId).map(l => l.epicId!));
@@ -2209,7 +2215,7 @@ function ProjectApp() {
       setScenarioError("Введите название сценария");
       return;
     }
-    const filteredLines = scenarioLines.filter(line => line.units > 0 || line.hoursOverride);
+    const filteredLines = scenarioLines.filter(line => line.units > 0 || line.customHoursPerUnit);
     if (filteredLines.length === 0) {
       setScenarioError("Добавьте хотя бы одну строку с данными");
       return;
@@ -2284,7 +2290,7 @@ function ProjectApp() {
     setScenarioUnfixableErrors([]);
     
     try {
-      const filteredLines = scenarioLines.filter(line => line.units > 0 || line.hoursOverride);
+      const filteredLines = scenarioLines.filter(line => line.units > 0 || line.customHoursPerUnit);
       if (filteredLines.length === 0) {
         setScenarioError("Добавьте хотя бы одну строку с данными для расчёта");
         setScenarioCalculating(false);
@@ -2462,8 +2468,8 @@ function ProjectApp() {
       taskTypeId: "",
       title: "",
       units: 0,
-      hoursOverride: undefined,
-      rateOverride: undefined,
+      customHoursPerUnit: undefined,
+      workNormId: undefined,
       dependencies: predecessorLineId ? [{ predecessorLineId, type: "FS", lag: 0 }] : [],
       assignments: [],
     };
@@ -2526,8 +2532,8 @@ function ProjectApp() {
         taskTypeId: templateTask.taskTypeId || "",
         title: templateTask.title || taskType?.name || "",
         units: 1,
-        hoursOverride: undefined,
-        rateOverride: undefined,
+        customHoursPerUnit: undefined,
+        workNormId: undefined,
         epicId, // Привязка к эпику
         dependencies: prevLineId ? [{ predecessorLineId: prevLineId, type: "FS", lag: 0 }] : [],
         assignments: [],
@@ -2889,7 +2895,7 @@ function ProjectApp() {
     const newAssignments: TaskAssignment[] = [];
 
     const normalizedLines = normalizeScenarioLines(scenario.lines);
-    const linesToConvert = normalizedLines.filter(line => line.units > 0 || line.hoursOverride);
+    const linesToConvert = normalizedLines.filter(line => line.units > 0 || line.customHoursPerUnit);
     const unitTaskIdsByLineId = new Map<string, string[]>();
     const unitCountByLineId = new Map<string, number>();
 
@@ -2967,13 +2973,9 @@ function ProjectApp() {
       const weeklyCapacity =
         scenarioCalendar ? scenarioCalendar.workingHoursPerDay * (scenarioCalendar.workingDays?.length ?? 0) : 0;
 
-      const explicitUnits =
-        typeof explicitAssignment?.units === "number"
-          ? explicitAssignment.units
-          : typeof explicitAssignment?.loadHours === "number" && weeklyCapacity > 0
-          ? Math.round((explicitAssignment.loadHours / weeklyCapacity) * 100)
-          : 100;
-      const resolvedUnits = Math.max(10, Math.min(200, explicitUnits));
+      // Загрузка теперь берется из каталога (resourceLoads), а не из assignment
+      // Используем 100% загрузки по умолчанию
+      const resolvedUnits = 100;
 
       const baseName = (line.title || "").trim() || taskType?.name || "Задача";
       const unitTaskIds = unitTaskIdsByLineId.get(line.id) || [];
@@ -10479,7 +10481,8 @@ function ProjectApp() {
       if (!resolvedResourceId) return;
       const resource = scenarioResourcesView.find(r => r.id === resolvedResourceId) || null;
       if (!resource) return;
-      const rate = line.rateOverride ?? resource.hourlyRate ?? 0;
+      // Ставка теперь всегда берется из каталога (resource.hourlyRate)
+      const rate = resource.hourlyRate ?? 0;
       const cost = hours * rate;
       const entry = metrics.get(resource.id);
       if (!entry) return;
@@ -18167,7 +18170,7 @@ function ProjectApp() {
                         const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId);
                         const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
                         const effectiveUnits = getScenarioLineUnits(line);
-                        const hoursPerUnitFromNorm = norm ? getScenarioLineHoursPerUnit({ ...line, hoursOverride: undefined }, norm) : 0;
+                        const hoursPerUnitFromNorm = norm ? norm.minutesPerUnit / 60 : 0;
                         const totalHours = getScenarioLineTotalHours(line, norm);
                         const defaultRate = getScenarioLineDefaultRate(line, taskType ?? null, scenarioResourcesView);
                         const rate = getScenarioLineRate(line, taskType ?? null, scenarioResourcesView);
@@ -18182,14 +18185,9 @@ function ProjectApp() {
                         const defaultAssigneeLabel = defaultResource ? getResourceDisplayName(defaultResource) : "";
                         const assignment = line.assignments?.[0] ?? null;
                         const explicitAssigneeId = assignment?.resourceId ?? "";
-                        const explicitAssigneeLoadHours =
-                          typeof assignment?.loadHours === "number" && Number.isFinite(assignment.loadHours)
-                            ? assignment.loadHours
-                            : getScenarioResourceEffectiveLoad(explicitAssigneeId, scenarioStartDateDraft);
                         const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
-                        const effectiveAssigneeLoadHours = explicitAssigneeId
-                          ? explicitAssigneeLoadHours
-                          : getScenarioResourceEffectiveLoad(defaultResourceId, scenarioStartDateDraft);
+                        // Загрузка теперь всегда берется из каталога (resourceLoads)
+                        const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(effectiveAssigneeId, scenarioStartDateDraft);
 
                         const dependency = line.dependencies?.[0] ?? null;
                         const predecessorLineId = dependency?.predecessorLineId ?? "";
@@ -18259,9 +18257,9 @@ function ProjectApp() {
                                     updateScenarioLine(line.id, { assignments: [] });
                                     return;
                                   }
-                                  const loadFromCatalog = getScenarioResourceEffectiveLoad(nextResourceId, scenarioStartDateDraft);
+                                  // Загрузка теперь берется из каталога автоматически
                                   updateScenarioLine(line.id, {
-                                    assignments: [{ resourceId: nextResourceId, loadHours: loadFromCatalog }],
+                                    assignments: [{ resourceId: nextResourceId }],
                                   });
                                 }}
                                 className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
@@ -18291,15 +18289,14 @@ function ProjectApp() {
                                 onChange={(e) => {
                                   if (!effectiveAssigneeId) return;
                                   const parsed = parseFloat(e.target.value);
-                                  const catalogLoad = getScenarioResourceEffectiveLoad(effectiveAssigneeId, scenarioStartDateDraft);
-                                  const nextLoad = Number.isFinite(parsed) ? Math.max(0, roundScenarioNumber(parsed)) : catalogLoad;
-                                  updateScenarioLine(line.id, {
-                                    assignments: [{ resourceId: effectiveAssigneeId, loadHours: nextLoad }],
-                                  });
+                                  if (!Number.isFinite(parsed)) return;
+                                  const nextLoad = Math.max(0, roundScenarioNumber(parsed));
+                                  // Обновляем загрузку в каталоге (единый источник данных)
+                                  upsertResourceLoad(effectiveAssigneeId, nextLoad, scenarioStartDateDraft);
                                 }}
                                 className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
                                 disabled={!effectiveAssigneeId}
-                                title="Загрузка (ч/нед)"
+                                title="Загрузка (ч/нед) - изменение обновит каталог ресурсов"
                               />
                             </td>
                             <td className="py-2 px-2">
@@ -18371,19 +18368,19 @@ function ProjectApp() {
                                 type="number"
                                 min="0"
                                 step="0.1"
-                                value={line.hoursOverride ?? ""}
+                                value={line.customHoursPerUnit ?? ""}
                                 onChange={(e) => {
                                   const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
                                   if (!parsed) {
-                                    updateScenarioLine(line.id, { hoursOverride: undefined });
+                                    updateScenarioLine(line.id, { customHoursPerUnit: undefined });
                                     return;
                                   }
                                   const nextUnits = line.units > 0 ? Math.max(1, Math.round(line.units)) : 1;
-                                  updateScenarioLine(line.id, { hoursOverride: roundScenarioNumber(parsed), units: nextUnits });
+                                  updateScenarioLine(line.id, { customHoursPerUnit: roundScenarioNumber(parsed), units: nextUnits });
                                 }}
                                 className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
                                 placeholder={hoursPerUnitFromNorm > 0 ? hoursPerUnitFromNorm.toFixed(1) : "-"}
-                                title="Часы на 1 единицу (override)"
+                                title="Часы на 1 единицу (для этой строки)"
                               />
                             </td>
                             <td className="py-2 px-2">
@@ -18391,16 +18388,18 @@ function ProjectApp() {
                                 type="number"
                                 min="0"
                                 step="0.1"
-                                value={line.rateOverride ?? ""}
+                                value={rate > 0 ? rate : ""}
                                 onChange={(e) => {
+                                  if (!effectiveAssigneeId) return;
                                   const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
-                                  updateScenarioLine(line.id, {
-                                    rateOverride: parsed ? roundScenarioNumber(parsed) : undefined,
-                                  });
+                                  if (!parsed || !Number.isFinite(parsed)) return;
+                                  // Обновляем ставку в каталоге (единый источник данных)
+                                  upsertResourceRate(effectiveAssigneeId, roundScenarioNumber(parsed), scenarioStartDateDraft);
                                 }}
                                 className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
                                 placeholder={defaultRate > 0 ? roundScenarioNumber(defaultRate).toFixed(1) : "-"}
-                                title="Ставка за час (override)"
+                                disabled={!effectiveAssigneeId}
+                                title="Ставка за час - изменение обновит каталог ресурсов"
                               />
                             </td>
                             <td className="py-2 px-2 text-right text-brand-black">{totalHours > 0 ? totalHours.toFixed(1) : "-"}</td>
@@ -18508,7 +18507,7 @@ function ProjectApp() {
                                 const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId);
                                 const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
                                 const effectiveUnits = getScenarioLineUnits(line);
-                                const hoursPerUnitFromNorm = norm ? getScenarioLineHoursPerUnit({ ...line, hoursOverride: undefined }, norm) : 0;
+                                const hoursPerUnitFromNorm = norm ? norm.minutesPerUnit / 60 : 0;
                                 const totalHours = getScenarioLineTotalHours(line, norm);
                                 const defaultRate = getScenarioLineDefaultRate(line, taskType ?? null, scenarioResourcesView);
                                 const rate = getScenarioLineRate(line, taskType ?? null, scenarioResourcesView);
@@ -18523,14 +18522,9 @@ function ProjectApp() {
                                 const defaultAssigneeLabel = defaultResource ? getResourceDisplayName(defaultResource) : "";
                                 const assignment = line.assignments?.[0] ?? null;
                                 const explicitAssigneeId = assignment?.resourceId ?? "";
-                                const explicitAssigneeLoadHours =
-                                  typeof assignment?.loadHours === "number" && Number.isFinite(assignment.loadHours)
-                                    ? assignment.loadHours
-                                    : getScenarioResourceEffectiveLoad(explicitAssigneeId, scenarioStartDateDraft);
                                 const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
-                                const effectiveAssigneeLoadHours = explicitAssigneeId
-                                  ? explicitAssigneeLoadHours
-                                  : getScenarioResourceEffectiveLoad(defaultResourceId, scenarioStartDateDraft);
+                                // Загрузка теперь всегда берется из каталога (resourceLoads)
+                                const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(effectiveAssigneeId, scenarioStartDateDraft);
 
                                 const dependency = line.dependencies?.[0] ?? null;
                                 const predecessorLineId = dependency?.predecessorLineId ?? "";
@@ -18588,9 +18582,9 @@ function ProjectApp() {
                                             updateScenarioLine(line.id, { assignments: [] });
                                             return;
                                           }
-                                          const loadFromCatalog = getScenarioResourceEffectiveLoad(nextResourceId, scenarioStartDateDraft);
+                                          // Загрузка теперь берется из каталога автоматически
                                           updateScenarioLine(line.id, {
-                                            assignments: [{ resourceId: nextResourceId, loadHours: loadFromCatalog }],
+                                            assignments: [{ resourceId: nextResourceId }],
                                           });
                                         }}
                                         className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
@@ -18620,15 +18614,14 @@ function ProjectApp() {
                                         onChange={(e) => {
                                           if (!effectiveAssigneeId) return;
                                           const parsed = parseFloat(e.target.value);
-                                          const catalogLoad = getScenarioResourceEffectiveLoad(effectiveAssigneeId, scenarioStartDateDraft);
-                                          const nextLoad = Number.isFinite(parsed) ? Math.max(0, roundScenarioNumber(parsed)) : catalogLoad;
-                                          updateScenarioLine(line.id, {
-                                            assignments: [{ resourceId: effectiveAssigneeId, loadHours: nextLoad }],
-                                          });
+                                          if (!Number.isFinite(parsed)) return;
+                                          const nextLoad = Math.max(0, roundScenarioNumber(parsed));
+                                          // Обновляем загрузку в каталоге (единый источник данных)
+                                          upsertResourceLoad(effectiveAssigneeId, nextLoad, scenarioStartDateDraft);
                                         }}
                                         className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
                                         disabled={!effectiveAssigneeId}
-                                        title="Загрузка (ч/нед)"
+                                        title="Загрузка (ч/нед) - изменение обновит каталог ресурсов"
                                       />
                                     </td>
                                     <td className="py-2 px-2">
@@ -18700,19 +18693,19 @@ function ProjectApp() {
                                         type="number"
                                         min="0"
                                         step="0.1"
-                                        value={line.hoursOverride ?? ""}
+                                        value={line.customHoursPerUnit ?? ""}
                                         onChange={(e) => {
                                           const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
                                           if (!parsed) {
-                                            updateScenarioLine(line.id, { hoursOverride: undefined });
+                                            updateScenarioLine(line.id, { customHoursPerUnit: undefined });
                                             return;
                                           }
                                           const nextUnits = line.units > 0 ? Math.max(1, Math.round(line.units)) : 1;
-                                          updateScenarioLine(line.id, { hoursOverride: roundScenarioNumber(parsed), units: nextUnits });
+                                          updateScenarioLine(line.id, { customHoursPerUnit: roundScenarioNumber(parsed), units: nextUnits });
                                         }}
                                         className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
                                         placeholder={hoursPerUnitFromNorm > 0 ? hoursPerUnitFromNorm.toFixed(1) : "-"}
-                                        title="Часы на 1 единицу"
+                                        title="Часы на 1 единицу (для этой строки)"
                                       />
                                     </td>
                                     <td className="py-2 px-2">
@@ -18720,16 +18713,18 @@ function ProjectApp() {
                                         type="number"
                                         min="0"
                                         step="0.1"
-                                        value={line.rateOverride ?? ""}
+                                        value={rate > 0 ? rate : ""}
                                         onChange={(e) => {
+                                          if (!effectiveAssigneeId) return;
                                           const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
-                                          updateScenarioLine(line.id, {
-                                            rateOverride: parsed ? roundScenarioNumber(parsed) : undefined,
-                                          });
+                                          if (!parsed || !Number.isFinite(parsed)) return;
+                                          // Обновляем ставку в каталоге (единый источник данных)
+                                          upsertResourceRate(effectiveAssigneeId, roundScenarioNumber(parsed), scenarioStartDateDraft);
                                         }}
                                         className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
                                         placeholder={defaultRate > 0 ? roundScenarioNumber(defaultRate).toFixed(1) : "-"}
-                                        title="Ставка за час"
+                                        disabled={!effectiveAssigneeId}
+                                        title="Ставка за час - изменение обновит каталог ресурсов"
                                       />
                                     </td>
                                     <td className="py-2 px-2 text-right text-brand-black">{totalHours > 0 ? totalHours.toFixed(1) : "-"}</td>

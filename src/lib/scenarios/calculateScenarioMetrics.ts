@@ -136,24 +136,9 @@ const buildScenarioPreview = (lines: ScenarioLine[], context: ScenarioCalcContex
       const calendar = getResourceCalendarForCalc(resolvedResourceId, projectStartDate, context);
       const weeklyCapacity = Math.max(0, calendar.workingHoursPerDay) * (calendar.workingDays?.length ?? 0);
 
-      const assignment = line.assignments?.[0] ?? null;
-      const explicitLoadHours =
-        assignment && typeof assignment.loadHours === "number" ? assignment.loadHours : null;
-      const legacyPercent =
-        assignment && typeof assignment.units === "number" ? assignment.units : null;
-
-      const loadHoursFromLegacy =
-        legacyPercent !== null && weeklyCapacity > 0 ? (legacyPercent / 100) * weeklyCapacity : null;
-
-      resolvedLoadHoursPerWeek = explicitResourceId
-        ? clampNonNegative(
-            explicitLoadHours ?? loadHoursFromLegacy ?? DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK,
-            DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK
-          )
-        : // If user didn't explicitly select an assignee, default to full capacity of the chosen default resource.
-          weeklyCapacity > 0
-          ? weeklyCapacity
-          : DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK;
+      // Загрузка берется из каталога (resourceLoads), а не из assignment
+      // Если пользователь не выбрал ресурс явно - используем полную загрузку ресурса по умолчанию
+      resolvedLoadHoursPerWeek = weeklyCapacity > 0 ? weeklyCapacity : DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK;
     }
 
     const title = (line.title || "").trim();
