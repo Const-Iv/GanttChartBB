@@ -33,8 +33,8 @@ router.get("/:id", (req, res) => {
 router.post("/", (req, res) => {
   try {
     const projectId = req.query.projectId;
-    const { name, lines, startDate, catalog } = req.body;
-    const scenario = createScenario(name, lines, startDate, catalog ?? null, projectId);
+    const { name, lines, startDate, catalog, calculatedSchedule } = req.body;
+    const scenario = createScenario(name, lines, startDate, catalog ?? null, projectId, calculatedSchedule);
     res.status(201).json({ scenario });
   } catch (error) {
     const message = error?.message || "Failed to create scenario.";

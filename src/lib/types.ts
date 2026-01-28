@@ -271,6 +271,42 @@ export interface ScenarioCalculatedSlot {
   totalHours: number;
 }
 
+// ============ Schedule Validation ============
+
+export type ScheduleValidationErrorType =
+  | "dependency_violation"
+  | "overload"
+  | "constraint_violation"
+  | "unscheduled_task"
+  | "cyclic_dependency"
+  | "deadline_exceeded";
+
+export interface ScheduleValidationError {
+  type: ScheduleValidationErrorType;
+  lineId: string;
+  unitIndex?: number;
+  resourceId?: string | null;
+  message: string;
+  fixable: boolean; // true = автоисправление, false = показать в PopUp
+  details: {
+    expectedDate?: string;
+    actualDate?: string;
+    predecessorLineId?: string;
+    dailyHours?: number;
+    maxDailyHours?: number;
+    projectDeadline?: string;
+    dependencyType?: DependencyType;
+    lag?: number;
+  };
+}
+
+export interface ScheduleValidationResult {
+  isValid: boolean;
+  errors: ScheduleValidationError[];
+  fixableErrors: ScheduleValidationError[];
+  unfixableErrors: ScheduleValidationError[];
+}
+
 export interface ScenarioCalculatedSchedule {
   calculatedAt: string; // ISO timestamp
   inputHash: string; // Hash от lines + startDate для определения устаревания
@@ -279,4 +315,5 @@ export interface ScenarioCalculatedSchedule {
   totalCalendarDays: number; // Календарных дней
   forecastStart: string; // ISO date
   forecastFinish: string; // ISO date
+  unfixableErrors?: ScheduleValidationError[]; // Только неисправимые ошибки для отображения
 }

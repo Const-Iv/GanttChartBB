@@ -3,6 +3,7 @@ import type {
   ResourceCalendar,
   ResourceLoadEntry,
   ScenarioLine,
+  ScenarioEpic,
   TaskType,
   WorkNorm,
   ScenarioCalculatedSchedule,
@@ -22,7 +23,10 @@ export type ResourceBasedScheduleContext = {
   resources: Resource[];
   resourceLoads: ResourceLoadEntry[];
   resourceCalendars: ResourceCalendar[];
+  epics?: ScenarioEpic[]; // Optional for backward compatibility
 };
+
+type EpicState = "open" | "new";
 
 type TaskUnit = {
   lineId: string;
@@ -31,6 +35,7 @@ type TaskUnit = {
   resourceId: string | null;
   totalHours: number;
   dependencies: Array<{ predecessorLineId: string; type: DependencyType }>;
+  epicId?: string; // ID of the epic this task belongs to
 };
 
 type ResourceDayState = {
@@ -104,10 +109,181 @@ const getNextWorkingDay = (
   return current;
 };
 
+/**
+ * Determines if an epic is "open" (has at least one task with hours scheduled today or earlier)
+ * or "new" (no tasks have been started yet)
+ */
+const getEpicState = (
+  epicId: string | undefined,
+  scheduledSlots: ScenarioCalculatedSlot[],
+  currentDate: Date,
+  lines: ScenarioLine[]
+): EpicState => {
+  if (!epicId) return "new";
+
+  const currentDateKey = formatDateKey(currentDate);
+  const epicLineIds = new Set(
+    lines.filter(l => l.epicId === epicId).map(l => l.id)
+  );
+
+  // Check if any task in this epic has hours scheduled on or before currentDate
+  for (const slot of scheduledSlots) {
+    if (!epicLineIds.has(slot.lineId)) continue;
+
+    for (const dateKey of Object.keys(slot.hoursPerDay)) {
+      if (dateKey <= currentDateKey) {
+        return "open";
+      }
+    }
+  }
+
+  return "new";
+};
+
+/**
+ * Gets epic priority for sorting:
+ * - Open epics get priority 0 (highest)
+ * - New epics get priority 1 (lower)
+ * - Tasks without epic get priority 2 (lowest among epics)
+ */
+const getEpicPriority = (
+  epicId: string | undefined,
+  epicStates: Map<string, EpicState>
+): number => {
+  if (!epicId) return 2;
+  const state = epicStates.get(epicId);
+  return state === "open" ? 0 : 1;
+};
+
+/**
+ * Prioritizes task units based on epic state:
+ * 1. Incomplete tasks in open epics (by order within epic)
+ * 2. New tasks in open epics
+ * 3. Tasks in new epics
+ * 
+ * This function is called after topological sort to reorder tasks
+ * while still respecting dependencies.
+ */
+const prioritizeByEpics = (
+  sortedUnits: TaskUnit[],
+  lines: ScenarioLine[],
+  scheduledSlots: ScenarioCalculatedSlot[],
+  currentDate: Date,
+  unitsByLineId: Map<string, TaskUnit[]>
+): TaskUnit[] => {
+  // Build epic states map
+  const epicIds = new Set(lines.map(l => l.epicId).filter(Boolean) as string[]);
+  const epicStates = new Map<string, EpicState>();
+  
+  for (const epicId of epicIds) {
+    epicStates.set(epicId, getEpicState(epicId, scheduledSlots, currentDate, lines));
+  }
+
+  // Build line order map (original order in scenario)
+  const lineOrderMap = new Map<string, number>();
+  lines.forEach((line, index) => {
+    lineOrderMap.set(line.id, index);
+  });
+
+  // Build epic order map (first line of epic determines epic order)
+  const epicOrderMap = new Map<string, number>();
+  for (const line of lines) {
+    if (line.epicId && !epicOrderMap.has(line.epicId)) {
+      epicOrderMap.set(line.epicId, lineOrderMap.get(line.id) ?? 0);
+    }
+  }
+
+  // Build dependency graph to check if reordering is safe
+  const dependsOn = new Map<string, Set<string>>();
+  for (const unit of sortedUnits) {
+    const key = `${unit.lineId}-${unit.unitIndex}`;
+    const deps = new Set<string>();
+    
+    // Dependencies from explicit line dependencies
+    for (const dep of unit.dependencies) {
+      const predUnits = unitsByLineId.get(dep.predecessorLineId);
+      if (predUnits) {
+        const predUnitIndex = Math.min(unit.unitIndex, predUnits.length - 1);
+        deps.add(`${dep.predecessorLineId}-${predUnitIndex}`);
+      }
+    }
+    
+    // Dependency from previous unit in same line
+    if (unit.unitIndex > 0) {
+      deps.add(`${unit.lineId}-${unit.unitIndex - 1}`);
+    }
+    
+    dependsOn.set(key, deps);
+  }
+
+  // Sort units by epic priority while respecting dependencies
+  const result: TaskUnit[] = [];
+  const scheduled = new Set<string>();
+  const remaining = [...sortedUnits];
+
+  // Helper to check if all dependencies are scheduled
+  const canSchedule = (unit: TaskUnit): boolean => {
+    const key = `${unit.lineId}-${unit.unitIndex}`;
+    const deps = dependsOn.get(key) || new Set();
+    for (const dep of deps) {
+      if (!scheduled.has(dep)) return false;
+    }
+    return true;
+  };
+
+  // Process units in priority order
+  while (remaining.length > 0) {
+    // Find the best candidate among schedulable units
+    let bestIdx = -1;
+    let bestPriority = Infinity;
+    let bestEpicOrder = Infinity;
+    let bestLineOrder = Infinity;
+    let bestUnitIndex = Infinity;
+
+    for (let i = 0; i < remaining.length; i++) {
+      const unit = remaining[i];
+      if (!canSchedule(unit)) continue;
+
+      const epicPriority = getEpicPriority(unit.epicId, epicStates);
+      const epicOrder = unit.epicId ? (epicOrderMap.get(unit.epicId) ?? 0) : Infinity;
+      const lineOrder = lineOrderMap.get(unit.lineId) ?? 0;
+
+      // Compare priorities
+      if (
+        epicPriority < bestPriority ||
+        (epicPriority === bestPriority && epicOrder < bestEpicOrder) ||
+        (epicPriority === bestPriority && epicOrder === bestEpicOrder && lineOrder < bestLineOrder) ||
+        (epicPriority === bestPriority && epicOrder === bestEpicOrder && lineOrder === bestLineOrder && unit.unitIndex < bestUnitIndex)
+      ) {
+        bestIdx = i;
+        bestPriority = epicPriority;
+        bestEpicOrder = epicOrder;
+        bestLineOrder = lineOrder;
+        bestUnitIndex = unit.unitIndex;
+      }
+    }
+
+    if (bestIdx === -1) {
+      // No schedulable unit found - this shouldn't happen with valid dependencies
+      // Fall back to adding remaining units in order
+      result.push(...remaining);
+      break;
+    }
+
+    const unit = remaining[bestIdx];
+    result.push(unit);
+    scheduled.add(`${unit.lineId}-${unit.unitIndex}`);
+    remaining.splice(bestIdx, 1);
+  }
+
+  return result;
+};
+
 // Создаёт hash от входных данных для определения устаревания расчёта
 export const createScheduleInputHash = (
   lines: ScenarioLine[],
-  startDate: Date
+  startDate: Date,
+  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars">
 ): string => {
   const linesData = lines.map(line => ({
     id: line.id,
@@ -116,8 +292,41 @@ export const createScheduleInputHash = (
     hoursOverride: line.hoursOverride,
     assignments: line.assignments,
     dependencies: line.dependencies,
+    epicId: line.epicId,
   }));
-  const input = JSON.stringify({ lines: linesData, startDate: formatDateKey(startDate) });
+  
+  // Include context data that affects schedule calculation
+  const contextData = context ? {
+    taskTypes: context.taskTypes.map(tt => ({
+      id: tt.id,
+      preferredRoleIds: tt.preferredRoleIds,
+    })),
+    workNorms: context.workNorms.map(wn => ({
+      taskTypeId: wn.taskTypeId,
+      minutesPerUnit: wn.minutesPerUnit,
+    })),
+    resources: context.resources.map(r => ({
+      id: r.id,
+      roleId: r.roleId,
+      isActive: r.isActive,
+      maxUnits: r.maxUnits,
+    })),
+    resourceLoads: context.resourceLoads.map(rl => ({
+      resourceId: rl.resourceId,
+      effectiveDate: rl.effectiveDate instanceof Date ? rl.effectiveDate.toISOString() : rl.effectiveDate,
+      maxUnits: rl.maxUnits,
+    })),
+    resourceCalendars: context.resourceCalendars.map(rc => ({
+      resourceId: rc.resourceId,
+      workingDays: rc.workingDays,
+    })),
+  } : undefined;
+  
+  const input = JSON.stringify({ 
+    lines: linesData, 
+    startDate: formatDateKey(startDate),
+    context: contextData,
+  });
   // Простой hash (для production можно использовать crypto)
   let hash = 0;
   for (let i = 0; i < input.length; i++) {
@@ -174,6 +383,7 @@ export const calculateResourceBasedSchedule = (
           predecessorLineId: dep.predecessorLineId,
           type: dep.type,
         })),
+        epicId: line.epicId, // Track epic for prioritization
       };
       taskUnits.push(unit);
       lineUnits.push(unit);
@@ -185,7 +395,7 @@ export const calculateResourceBasedSchedule = (
   if (taskUnits.length === 0) {
     return {
       calculatedAt: new Date().toISOString(),
-      inputHash: createScheduleInputHash(lines, projectStartDate),
+      inputHash: createScheduleInputHash(lines, projectStartDate, context),
       slots: [],
       totalDurationDays: 0,
       totalCalendarDays: 0,
@@ -195,9 +405,20 @@ export const calculateResourceBasedSchedule = (
   }
   
   // 2. Топологическая сортировка task units с учётом зависимостей
-  const sortedUnits = topologicalSort(taskUnits, taskUnitsByLineId);
+  const topoSortedUnits = topologicalSort(taskUnits, taskUnitsByLineId);
   
-  // 3. Для каждого ресурса отслеживаем текущий день и оставшиеся часы
+  // 3. Приоритизация по эпикам (open epics first, then new epics)
+  // For initial scheduling, we use project start date as "current date"
+  // since no slots are scheduled yet
+  const sortedUnits = prioritizeByEpics(
+    topoSortedUnits,
+    lines,
+    [], // No slots scheduled yet for initial prioritization
+    projectStartDate,
+    taskUnitsByLineId
+  );
+  
+  // 4. Для каждого ресурса отслеживаем текущий день и оставшиеся часы
   const resourceDayStates = new Map<string, ResourceDayState>();
   // Для задач без ресурса используем специальный ключ
   const NO_RESOURCE_KEY = "__no_resource__";
@@ -207,7 +428,7 @@ export const calculateResourceBasedSchedule = (
   
   const getUnitKey = (lineId: string, unitIndex: number) => `${lineId}-${unitIndex}`;
   
-  // 4. Распределяем задачи по дням
+  // 5. Распределяем задачи по дням
   for (const unit of sortedUnits) {
     const resourceKey = unit.resourceId || NO_RESOURCE_KEY;
     
@@ -327,7 +548,7 @@ export const calculateResourceBasedSchedule = (
     unitFinishDates.set(getUnitKey(unit.lineId, unit.unitIndex), taskEndDate);
   }
   
-  // 5. Вычисляем итоговые метрики
+  // 6. Вычисляем итоговые метрики
   const startDate = normalizeDate(projectStartDate);
   let finishDate = startDate;
   let totalWorkingDays = 0;
@@ -353,7 +574,7 @@ export const calculateResourceBasedSchedule = (
   
   const result = {
     calculatedAt: new Date().toISOString(),
-    inputHash: createScheduleInputHash(lines, projectStartDate),
+    inputHash: createScheduleInputHash(lines, projectStartDate, context),
     slots,
     totalDurationDays: Math.max(1, totalWorkingDays),
     totalCalendarDays: calendarDays,
@@ -417,9 +638,257 @@ function topologicalSort(
 export const isScheduleOutdated = (
   schedule: ScenarioCalculatedSchedule | null | undefined,
   lines: ScenarioLine[],
-  startDate: Date
+  startDate: Date,
+  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars">
 ): boolean => {
   if (!schedule) return true;
-  const currentHash = createScheduleInputHash(lines, startDate);
+  const currentHash = createScheduleInputHash(lines, startDate, context);
   return schedule.inputHash !== currentHash;
+};
+
+/**
+ * Optimizes schedule by pulling tasks forward to fill gaps in resource utilization.
+ * 
+ * Algorithm:
+ * 1. Find days with incomplete resource utilization
+ * 2. For each resource, find tasks scheduled in future days
+ * 3. Check if those tasks can be moved earlier (respecting dependencies)
+ * 4. Move them and recalculate dependent tasks
+ * 5. Repeat until no more improvements can be made
+ */
+export const optimizeSchedule = (
+  slots: ScenarioCalculatedSlot[],
+  lines: ScenarioLine[],
+  context: ResourceBasedScheduleContext
+): ScenarioCalculatedSlot[] => {
+  const MAX_ITERATIONS = 10;
+  let currentSlots = [...slots];
+  let improved = true;
+  let iteration = 0;
+
+  // Build dependency map: lineId -> predecessorLineIds
+  const lineDependencies = new Map<string, Set<string>>();
+  for (const line of lines) {
+    const deps = new Set<string>();
+    for (const dep of line.dependencies || []) {
+      deps.add(dep.predecessorLineId);
+    }
+    lineDependencies.set(line.id, deps);
+  }
+
+  // Helper to get the earliest allowed start date for a slot based on dependencies
+  const getEarliestAllowedStart = (
+    slot: ScenarioCalculatedSlot,
+    allSlots: ScenarioCalculatedSlot[]
+  ): string => {
+    const deps = lineDependencies.get(slot.lineId) || new Set();
+    let earliestDate = context.projectStartDate
+      ? formatDateKey(context.projectStartDate)
+      : "1970-01-01";
+
+    // Check dependencies from other lines
+    for (const depLineId of deps) {
+      // Find the corresponding predecessor slot (same unit index or last available)
+      const predSlots = allSlots.filter(s => s.lineId === depLineId);
+      if (predSlots.length === 0) continue;
+
+      const predUnitIndex = Math.min(slot.unitIndex, predSlots.length - 1);
+      const predSlot = predSlots.find(s => s.unitIndex === predUnitIndex);
+      if (predSlot && predSlot.endDate > earliestDate) {
+        earliestDate = predSlot.endDate;
+      }
+    }
+
+    // Check dependency from previous unit in same line
+    if (slot.unitIndex > 0) {
+      const prevSlot = allSlots.find(
+        s => s.lineId === slot.lineId && s.unitIndex === slot.unitIndex - 1
+      );
+      if (prevSlot && prevSlot.endDate > earliestDate) {
+        earliestDate = prevSlot.endDate;
+      }
+    }
+
+    return earliestDate;
+  };
+
+  // Helper to calculate daily capacity for a resource
+  const getDailyCapacity = (resourceId: string | null, date: Date): number => {
+    if (!resourceId) return 8;
+    return getResourceCalendarForDate(resourceId, date, context).workingHoursPerDay;
+  };
+
+  // Helper to get working days for a resource
+  const getWorkingDays = (resourceId: string | null): number[] => {
+    if (!resourceId) return [1, 2, 3, 4, 5];
+    const calendar = context.resourceCalendars.find(c => c.resourceId === resourceId);
+    return calendar?.workingDays || [1, 2, 3, 4, 5];
+  };
+
+  // Helper to calculate resource load on a specific day
+  const getResourceLoadOnDay = (
+    resourceId: string | null,
+    dateKey: string,
+    allSlots: ScenarioCalculatedSlot[],
+    excludeSlotKey?: string
+  ): number => {
+    let totalHours = 0;
+    for (const s of allSlots) {
+      if (s.resourceId !== resourceId) continue;
+      const slotKey = `${s.lineId}-${s.unitIndex}`;
+      if (slotKey === excludeSlotKey) continue;
+      totalHours += s.hoursPerDay[dateKey] || 0;
+    }
+    return totalHours;
+  };
+
+  // Helper to find available capacity on earlier days
+  const findAvailableCapacityDays = (
+    resourceId: string | null,
+    beforeDate: string,
+    afterDate: string,
+    allSlots: ScenarioCalculatedSlot[]
+  ): Array<{ dateKey: string; availableHours: number }> => {
+    const result: Array<{ dateKey: string; availableHours: number }> = [];
+    const workingDays = getWorkingDays(resourceId);
+    
+    let currentDate = parseDateKey(afterDate);
+    const endDate = parseDateKey(beforeDate);
+
+    while (currentDate < endDate) {
+      const dayOfWeek = currentDate.getDay();
+      if (workingDays.includes(dayOfWeek)) {
+        const dateKey = formatDateKey(currentDate);
+        const dailyCap = getDailyCapacity(resourceId, currentDate);
+        const usedHours = getResourceLoadOnDay(resourceId, dateKey, allSlots);
+        const availableHours = dailyCap - usedHours;
+        
+        if (availableHours > 0.01) {
+          result.push({ dateKey, availableHours });
+        }
+      }
+      currentDate = new Date(currentDate.getTime() + 24 * 60 * 60 * 1000);
+    }
+
+    return result;
+  };
+
+  // Helper to parse date key
+  const parseDateKey = (dateKey: string): Date => {
+    const [year, month, day] = dateKey.split("-").map(Number);
+    return new Date(year, month - 1, day);
+  };
+
+  // Main optimization loop
+  while (improved && iteration < MAX_ITERATIONS) {
+    improved = false;
+    iteration++;
+
+    // Group slots by resource
+    const slotsByResource = new Map<string | null, ScenarioCalculatedSlot[]>();
+    for (const slot of currentSlots) {
+      const resourceId = slot.resourceId;
+      const existing = slotsByResource.get(resourceId) || [];
+      existing.push(slot);
+      slotsByResource.set(resourceId, existing);
+    }
+
+    // Try to optimize each resource
+    for (const [resourceId, resourceSlots] of slotsByResource) {
+      // Sort slots by start date (earliest first)
+      const sortedSlots = [...resourceSlots].sort((a, b) =>
+        a.startDate.localeCompare(b.startDate)
+      );
+
+      // Try to pull forward each slot (starting from later ones)
+      for (let i = sortedSlots.length - 1; i >= 0; i--) {
+        const slot = sortedSlots[i];
+        const slotKey = `${slot.lineId}-${slot.unitIndex}`;
+        
+        // Get the earliest allowed start based on dependencies
+        const earliestAllowed = getEarliestAllowedStart(slot, currentSlots);
+        
+        // If slot already starts at or before earliest allowed, skip
+        if (slot.startDate <= earliestAllowed) continue;
+
+        // Find available capacity days between earliestAllowed and slot.startDate
+        const availableDays = findAvailableCapacityDays(
+          resourceId,
+          slot.startDate,
+          earliestAllowed,
+          currentSlots
+        );
+
+        if (availableDays.length === 0) continue;
+
+        // Try to redistribute hours to earlier days
+        const newHoursPerDay: Record<string, number> = {};
+        let remainingHours = slot.totalHours;
+        let newStartDate = "";
+        let newEndDate = "";
+
+        // First, fill available days
+        for (const { dateKey, availableHours } of availableDays) {
+          if (remainingHours <= 0) break;
+          const hoursToAssign = Math.min(remainingHours, availableHours);
+          newHoursPerDay[dateKey] = hoursToAssign;
+          remainingHours -= hoursToAssign;
+          if (!newStartDate) newStartDate = dateKey;
+          newEndDate = dateKey;
+        }
+
+        // If there are remaining hours, add them to original days
+        if (remainingHours > 0) {
+          // Keep some hours on original dates
+          const workingDays = getWorkingDays(resourceId);
+          let currentDate = parseDateKey(slot.startDate);
+          
+          while (remainingHours > 0) {
+            const dayOfWeek = currentDate.getDay();
+            if (workingDays.includes(dayOfWeek)) {
+              const dateKey = formatDateKey(currentDate);
+              const dailyCap = getDailyCapacity(resourceId, currentDate);
+              const usedByOthers = getResourceLoadOnDay(resourceId, dateKey, currentSlots, slotKey);
+              const availableHours = dailyCap - usedByOthers - (newHoursPerDay[dateKey] || 0);
+              
+              if (availableHours > 0.01) {
+                const hoursToAssign = Math.min(remainingHours, availableHours);
+                newHoursPerDay[dateKey] = (newHoursPerDay[dateKey] || 0) + hoursToAssign;
+                remainingHours -= hoursToAssign;
+                if (!newStartDate) newStartDate = dateKey;
+                newEndDate = dateKey;
+              }
+            }
+            currentDate = new Date(currentDate.getTime() + 24 * 60 * 60 * 1000);
+            
+            // Safety: don't loop forever
+            if (currentDate > parseDateKey(slot.endDate)) {
+              const nextWorkingDay = getNextWorkingDay(currentDate, workingDays);
+              currentDate = nextWorkingDay;
+            }
+            if (formatDateKey(currentDate) > "2100-01-01") break;
+          }
+        }
+
+        // Check if we actually improved the start date
+        if (newStartDate && newStartDate < slot.startDate) {
+          // Update the slot
+          const slotIndex = currentSlots.findIndex(
+            s => s.lineId === slot.lineId && s.unitIndex === slot.unitIndex
+          );
+          if (slotIndex !== -1) {
+            currentSlots[slotIndex] = {
+              ...slot,
+              startDate: newStartDate,
+              endDate: newEndDate || slot.endDate,
+              hoursPerDay: newHoursPerDay,
+            };
+            improved = true;
+          }
+        }
+      }
+    }
+  }
+
+  return currentSlots;
 };

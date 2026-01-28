@@ -1608,7 +1608,7 @@ const getScenario = (id, projectId) => {
   };
 };
 
-const createScenario = (name, lines, startDate, catalog, projectId) => {
+const createScenario = (name, lines, startDate, catalog, projectId, calculatedSchedule) => {
   if (!name) {
     throw new Error('Missing scenario name.');
   }
@@ -1618,8 +1618,8 @@ const createScenario = (name, lines, startDate, catalog, projectId) => {
   const createdAt = new Date().toISOString();
   const resolvedProjectId = resolveProjectId(projectId);
   db.prepare(`
-    INSERT INTO scenarios (id, project_id, name, start_date, catalog, lines, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO scenarios (id, project_id, name, start_date, catalog, lines, created_at, calculated_schedule)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     resolvedProjectId,
@@ -1627,9 +1627,10 @@ const createScenario = (name, lines, startDate, catalog, projectId) => {
     normalizeDateString(startDate),
     toJson(catalog ?? null, null),
     toJson(lines || [], []),
-    createdAt
+    createdAt,
+    toJson(calculatedSchedule ?? null, null)
   );
-  return { id, name: String(name), startDate: normalizeDateString(startDate), catalog: catalog ?? null, lines: lines || [], createdAt };
+  return { id, name: String(name), startDate: normalizeDateString(startDate), catalog: catalog ?? null, lines: lines || [], createdAt, calculatedSchedule: calculatedSchedule ?? null };
 };
 
 const updateScenario = (id, name, lines, startDate, catalog, projectId, calculatedSchedule) => {
@@ -1703,7 +1704,8 @@ const cloneScenario = (id, newName, projectId) => {
     existing.lines,
     existing.startDate ?? null,
     existing.catalog ?? null,
-    projectId
+    projectId,
+    existing.calculatedSchedule ?? null
   );
 };
 

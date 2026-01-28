@@ -47,6 +47,7 @@ import type {
   ScenarioDependency,
   ScenarioLine,
   ScenarioEpic,
+  ScheduleValidationError,
 } from "@/lib/types";
 import {
   DEFAULT_EPIC_TEMPLATES,
@@ -92,7 +93,8 @@ import { buildPlanFactByPeriods, reconcilePlanVsFact, type PlanFactDimension } f
 import { buildAnalysisPlanDailyMap, comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
-import { calculateResourceBasedSchedule, isScheduleOutdated } from "@/lib/scenarios/calculateResourceBasedSchedule";
+import { calculateResourceBasedSchedule, isScheduleOutdated, optimizeSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
+import { validateSchedule, autoFixScheduleErrors } from "@/lib/scenarios/validateSchedule";
 import ProjectsList from "@/app/_components/ProjectsList";
 import {
   getScenarioLineDefaultRate,
@@ -782,6 +784,7 @@ function ProjectApp() {
   const [scenarioStartDateDraft, setScenarioStartDateDraft] = useState<Date>(initialSnapshot.projectStartDate);
   const [selectedScenarioIds, setSelectedScenarioIds] = useState<string[]>([]);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
+  const [scenarioUnfixableErrors, setScenarioUnfixableErrors] = useState<ScheduleValidationError[]>([]);
   const [scenarioEpicTemplateId, setScenarioEpicTemplateId] = useState<string>("");
   const [scenarioCalculatedSchedule, setScenarioCalculatedSchedule] = useState<import("@/lib/types").ScenarioCalculatedSchedule | null>(null);
   const [scenarioCalculating, setScenarioCalculating] = useState(false);
@@ -910,6 +913,14 @@ function ProjectApp() {
     mode: "move" | "resize-start" | "resize-end" | "manual-start" | "manual-duration";
     deltaDays: number;
   } | null>(null);
+
+  // State для подтверждения переноса сценария в проект
+  const [scenarioToProjectConfirm, setScenarioToProjectConfirm] = useState<{
+    scenarioId: string;
+    scenarioName: string;
+    saveAsPlan: boolean;
+  } | null>(null);
+  const [scenarioToProjectConfirmChecked, setScenarioToProjectConfirmChecked] = useState(false);
 
   // State для popup нарушений зависимостей
   const [violationsPopupOpenId, setViolationsPopupOpenId] = useState<string | null>(null);
@@ -2270,6 +2281,7 @@ function ProjectApp() {
     if (scenarioCalculating) return;
     setScenarioCalculating(true);
     setScenarioError(null);
+    setScenarioUnfixableErrors([]);
     
     try {
       const filteredLines = scenarioLines.filter(line => line.units > 0 || line.hoursOverride);
@@ -2280,17 +2292,116 @@ function ProjectApp() {
       }
       
       const projectCatalog = buildScenarioCatalogSnapshot();
-      const context = {
+      const scheduleContext = {
         projectStartDate: scenarioStartDateDraft,
         taskTypes: projectCatalog.taskTypes,
         workNorms: projectCatalog.workNorms,
         resources: projectCatalog.resources,
         resourceLoads: projectCatalog.resourceLoads,
         resourceCalendars: projectCatalog.resourceCalendars,
+        epics: scenarioEpics,
       };
       
-      const schedule = calculateResourceBasedSchedule(filteredLines, context);
-      setScenarioCalculatedSchedule(schedule);
+      // 1. Расчёт расписания с приоритизацией по эпикам
+      const initialSchedule = calculateResourceBasedSchedule(filteredLines, scheduleContext);
+      
+      // 2. Оптимизация загрузки (подтягивание задач на ранние даты)
+      let optimizedSlots = optimizeSchedule(initialSchedule.slots, filteredLines, scheduleContext);
+      
+      // 3. Итерационная валидация и автоисправление
+      const validationContext = {
+        projectStartDate: scenarioStartDateDraft,
+        projectDeadline: null as Date | null, // TODO: добавить поддержку дедлайна проекта
+        resources: projectCatalog.resources,
+        resourceLoads: projectCatalog.resourceLoads,
+        resourceCalendars: projectCatalog.resourceCalendars,
+      };
+      
+      const MAX_FIX_ITERATIONS = 10;
+      let iteration = 0;
+      let currentSlots = optimizedSlots;
+      let unfixableErrors: import("@/lib/types").ScheduleValidationError[] = [];
+      
+      while (iteration < MAX_FIX_ITERATIONS) {
+        iteration++;
+        
+        // Создаём промежуточный schedule для валидации
+        const tempSchedule = {
+          ...initialSchedule,
+          slots: currentSlots,
+        };
+        
+        // Валидируем текущее расписание
+        const validationResult = validateSchedule(tempSchedule, filteredLines, validationContext);
+        
+        if (validationResult.isValid) {
+          // Все проверки пройдены
+          unfixableErrors = [];
+          break;
+        }
+        
+        // Есть ошибки - пробуем исправить
+        if (validationResult.fixableErrors.length > 0) {
+          const fixResult = autoFixScheduleErrors(
+            currentSlots,
+            validationResult.errors,
+            filteredLines,
+            validationContext
+          );
+          currentSlots = fixResult.slots;
+          unfixableErrors = fixResult.remainingErrors;
+          
+          // Если остались только неисправимые ошибки - выходим
+          if (validationResult.fixableErrors.length === 0 || fixResult.remainingErrors.length === validationResult.errors.length) {
+            break;
+          }
+        } else {
+          // Все ошибки неисправимые
+          unfixableErrors = validationResult.unfixableErrors;
+          break;
+        }
+      }
+      
+      // 4. Пересчитываем итоговые метрики
+      const startDate = new Date(scenarioStartDateDraft);
+      let finishDate = startDate;
+      const workingDaysSet = new Set<string>();
+      
+      for (const slot of currentSlots) {
+        const slotEnd = new Date(slot.endDate);
+        if (slotEnd.getTime() > finishDate.getTime()) {
+          finishDate = slotEnd;
+        }
+        for (const dateKey of Object.keys(slot.hoursPerDay)) {
+          workingDaysSet.add(dateKey);
+        }
+      }
+      
+      const formatDateKey = (date: Date): string => {
+        const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      
+      const calendarDays = Math.max(
+        1,
+        Math.ceil((finishDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000)) + 1
+      );
+      
+      const finalSchedule = {
+        ...initialSchedule,
+        slots: currentSlots,
+        totalDurationDays: Math.max(1, workingDaysSet.size),
+        totalCalendarDays: calendarDays,
+        forecastFinish: formatDateKey(finishDate),
+        unfixableErrors: unfixableErrors.length > 0 ? unfixableErrors : undefined,
+      };
+      
+      setScenarioCalculatedSchedule(finalSchedule);
+      
+      // 5. Показываем неисправимые ошибки, если есть
+      if (unfixableErrors.length > 0) {
+        setScenarioUnfixableErrors(unfixableErrors);
+      }
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error("Ошибка при расчёте сценария:", error);
@@ -2298,12 +2409,19 @@ function ProjectApp() {
     } finally {
       setScenarioCalculating(false);
     }
-  }, [scenarioLines, scenarioStartDateDraft, buildScenarioCatalogSnapshot, scenarioCalculating]);
+  }, [scenarioLines, scenarioStartDateDraft, buildScenarioCatalogSnapshot, scenarioCalculating, scenarioEpics]);
 
   // Проверяем, устарел ли расчёт (изменились входные данные)
   const isScenarioScheduleOutdated = useMemo(() => {
-    return isScheduleOutdated(scenarioCalculatedSchedule, scenarioLines, scenarioStartDateDraft);
-  }, [scenarioCalculatedSchedule, scenarioLines, scenarioStartDateDraft]);
+    const projectCatalog = buildScenarioCatalogSnapshot();
+    return isScheduleOutdated(scenarioCalculatedSchedule, scenarioLines, scenarioStartDateDraft, {
+      taskTypes: projectCatalog.taskTypes,
+      workNorms: projectCatalog.workNorms,
+      resources: projectCatalog.resources,
+      resourceLoads: projectCatalog.resourceLoads,
+      resourceCalendars: projectCatalog.resourceCalendars,
+    });
+  }, [scenarioCalculatedSchedule, scenarioLines, scenarioStartDateDraft, buildScenarioCatalogSnapshot]);
 
   const updateScenarioLine = (lineId: string, updates: Partial<ScenarioLine>) => {
     const nextUpdates = { ...updates };
@@ -3011,7 +3129,35 @@ function ProjectApp() {
     setScenarioError(null);
   };
 
+  const requestScenarioToProjectConvert = async (
+    scenarioId: string,
+    options?: { saveAsPlan?: boolean }
+  ) => {
+    const scenario = await getScenario(scenarioId, projectId);
+    if (!scenario) {
+      setScenarioError("Не удалось загрузить сценарий");
+      return;
+    }
+    setScenarioToProjectConfirm({
+      scenarioId,
+      scenarioName: scenario.name,
+      saveAsPlan: options?.saveAsPlan ?? false,
+    });
+    setScenarioToProjectConfirmChecked(false);
+  };
 
+  const confirmScenarioToProject = () => {
+    if (!scenarioToProjectConfirm || !scenarioToProjectConfirmChecked) return;
+    const { scenarioId, saveAsPlan } = scenarioToProjectConfirm;
+    setScenarioToProjectConfirm(null);
+    setScenarioToProjectConfirmChecked(false);
+    convertScenarioToProject(scenarioId, { saveAsPlan });
+  };
+
+  const cancelScenarioToProjectConvert = () => {
+    setScenarioToProjectConfirm(null);
+    setScenarioToProjectConfirmChecked(false);
+  };
 
 
   const openSaveDialog = async () => {
@@ -12767,6 +12913,50 @@ function ProjectApp() {
         </div>
       )}
 
+      {/* Popup неисправимых ошибок расписания сценария */}
+      {scenarioUnfixableErrors.length > 0 && (
+        <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center">
+          <div className="bg-white rounded-lg p-6 shadow-xl max-w-lg">
+            <h3 className="text-lg font-semibold text-brand-black mb-2">
+              Ошибки расчёта расписания
+            </h3>
+            <p className="text-sm text-brand-black/70 mb-3">
+              При расчёте расписания обнаружены ошибки, которые не удалось исправить автоматически:
+            </p>
+            <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 max-h-[300px] overflow-y-auto">
+              <ul className="text-[11px] text-brand-black/80 space-y-2">
+                {scenarioUnfixableErrors.map((error, index) => {
+                  const taskType = taskTypes.find(
+                    tt => tt.id === scenarioLines.find(l => l.id === error.lineId)?.taskTypeId
+                  );
+                  const taskName = taskType?.name || error.lineId;
+                  return (
+                    <li key={`schedule-error-${index}`} className="flex items-start gap-2">
+                      <span className="text-red-500 mt-0.5">•</span>
+                      <div>
+                        <span className="font-medium">{taskName}</span>
+                        {error.unitIndex !== undefined && (
+                          <span className="text-brand-black/50 ml-1">(unit {error.unitIndex + 1})</span>
+                        )}
+                        <p className="text-brand-black/60 mt-0.5">{error.message}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setScenarioUnfixableErrors([])}
+                className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm"
+              >
+                Понятно
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Popup выбора переноса цепочки */}
       {chainMovePrompt && chainMoveTask && (
         <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center">
@@ -12795,6 +12985,54 @@ function ProjectApp() {
                 className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
               >
                 Отменить
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Popup подтверждения переноса сценария в проект */}
+      {scenarioToProjectConfirm && (
+        <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+          <div className="bg-white rounded-lg p-6 shadow-xl max-w-md w-full">
+            <h3 className="text-lg font-semibold text-brand-black mb-2">
+              Перенос сценария в проект
+            </h3>
+            <p className="text-sm text-brand-black/70 mb-3">
+              Сценарий: <span className="font-medium">{scenarioToProjectConfirm.scenarioName}</span>
+            </p>
+
+            <div className="bg-red-50 border border-red-200 rounded p-3 mb-4">
+              <p className="text-xs text-red-600 mb-3">
+                <strong>Внимание!</strong> Перенос сценария полностью заменит все существующие задачи в проекте.
+                Это действие необратимо.
+              </p>
+              <label className="flex items-start gap-2 text-xs text-brand-black/80 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={scenarioToProjectConfirmChecked}
+                  onChange={(e) => setScenarioToProjectConfirmChecked(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>Понимаю, что все текущие задачи будут заменены</span>
+              </label>
+            </div>
+
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={cancelScenarioToProjectConvert}
+                className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors"
+              >
+                Отменить
+              </button>
+              <button
+                onClick={confirmScenarioToProject}
+                disabled={!scenarioToProjectConfirmChecked}
+                className={`px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors ${
+                  !scenarioToProjectConfirmChecked ? "opacity-50 cursor-not-allowed" : ""
+                }`}
+              >
+                Подтвердить перенос
               </button>
             </div>
           </div>
@@ -17787,6 +18025,11 @@ function ProjectApp() {
 
                         const dropPosition =
                           scenarioDropTarget?.lineId === line.id ? scenarioDropTarget.position : null;
+                        
+                        // Check if this line has unfixable errors
+                        const lineErrors = scenarioUnfixableErrors.filter(e => e.lineId === line.id);
+                        const hasErrors = lineErrors.length > 0;
+                        
                         return (
                           <tr
                             key={line.id}
@@ -17796,33 +18039,43 @@ function ProjectApp() {
                                 : dropPosition === "after"
                                 ? "border-b-2 border-brand-yellow"
                                 : ""
-                            }`}
+                            } ${hasErrors ? "bg-red-50/50" : ""}`}
                             onDragOver={(event) => handleScenarioDragOver(event, line.id)}
                             onDrop={handleScenarioDrop}
                             onDragEnd={handleScenarioDragEnd}
                           >
                             <td className="py-2 px-2 text-brand-black">
-                              <input
-                                type="text"
-                                list="scenario-tasktype-names"
-                                value={(line.title ?? taskType?.name ?? "").trimStart()}
-                                onChange={(e) => {
-                                  const nextTitle = e.target.value;
-                                  const matched = scenarioTaskTypesView.find(tt => tt.name === nextTitle) ?? null;
-                                  if (matched) {
-                                    const nextUnits =
-                                      (line.units > 0 || (line.hoursOverride ?? 0) > 0)
-                                        ? line.units
-                                        : Math.max(0, Math.round(matched.defaultUnits ?? 0));
-                                    updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });
-                                  } else {
-                                    updateScenarioLine(line.id, { title: nextTitle, taskTypeId: "" });
-                                  }
-                                }}
-                                className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                placeholder="Введите название задачи"
-                                title="Название задачи"
-                              />
+                              <div className="flex items-center gap-1">
+                                {hasErrors && (
+                                  <span
+                                    className="text-red-500 cursor-help flex-shrink-0"
+                                    title={lineErrors.map(e => e.message).join("\n")}
+                                  >
+                                    ⚠
+                                  </span>
+                                )}
+                                <input
+                                  type="text"
+                                  list="scenario-tasktype-names"
+                                  value={(line.title ?? taskType?.name ?? "").trimStart()}
+                                  onChange={(e) => {
+                                    const nextTitle = e.target.value;
+                                    const matched = scenarioTaskTypesView.find(tt => tt.name === nextTitle) ?? null;
+                                    if (matched) {
+                                      const nextUnits =
+                                        (line.units > 0 || (line.hoursOverride ?? 0) > 0)
+                                          ? line.units
+                                          : Math.max(0, Math.round(matched.defaultUnits ?? 0));
+                                      updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });
+                                    } else {
+                                      updateScenarioLine(line.id, { title: nextTitle, taskTypeId: "" });
+                                    }
+                                  }}
+                                  className={`flex-1 text-xs border rounded px-2 py-1 bg-white ${hasErrors ? "border-red-300" : "border-brand-gray"}`}
+                                  placeholder="Введите название задачи"
+                                  title="Название задачи"
+                                />
+                              </div>
                             </td>
                             <td className="py-2 px-2">
                               <select
@@ -18111,33 +18364,47 @@ function ProjectApp() {
                                 const dependencyType = dependency?.type ?? "FS";
                                 const dependencyLag = 0;
 
+                                // Check if this line has unfixable errors
+                                const lineErrors = scenarioUnfixableErrors.filter(e => e.lineId === line.id);
+                                const hasErrors = lineErrors.length > 0;
+
                                 return (
                                   <tr
                                     key={line.id}
-                                    className="border-b border-brand-gray/50 hover:bg-brand-gray/20 bg-white/50"
+                                    className={`border-b border-brand-gray/50 hover:bg-brand-gray/20 bg-white/50 ${hasErrors ? "bg-red-50/50" : ""}`}
                                   >
                                     <td className="py-2 px-2 pl-8 text-brand-black">
-                                      <input
-                                        type="text"
-                                        list="scenario-tasktype-names"
-                                        value={(line.title ?? taskType?.name ?? "").trimStart()}
-                                        onChange={(e) => {
-                                          const nextTitle = e.target.value;
-                                          const matched = scenarioTaskTypesView.find(tt => tt.name === nextTitle) ?? null;
-                                          if (matched) {
-                                            const nextUnits =
-                                              (line.units > 0 || (line.hoursOverride ?? 0) > 0)
-                                                ? line.units
-                                                : Math.max(0, Math.round(matched.defaultUnits ?? 0));
-                                            updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });
-                                          } else {
-                                            updateScenarioLine(line.id, { title: nextTitle, taskTypeId: "" });
-                                          }
-                                        }}
-                                        className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                        placeholder="Название задачи"
-                                        title="Название задачи"
-                                      />
+                                      <div className="flex items-center gap-1">
+                                        {hasErrors && (
+                                          <span
+                                            className="text-red-500 cursor-help flex-shrink-0"
+                                            title={lineErrors.map(e => e.message).join("\n")}
+                                          >
+                                            ⚠
+                                          </span>
+                                        )}
+                                        <input
+                                          type="text"
+                                          list="scenario-tasktype-names"
+                                          value={(line.title ?? taskType?.name ?? "").trimStart()}
+                                          onChange={(e) => {
+                                            const nextTitle = e.target.value;
+                                            const matched = scenarioTaskTypesView.find(tt => tt.name === nextTitle) ?? null;
+                                            if (matched) {
+                                              const nextUnits =
+                                                (line.units > 0 || (line.hoursOverride ?? 0) > 0)
+                                                  ? line.units
+                                                  : Math.max(0, Math.round(matched.defaultUnits ?? 0));
+                                              updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });
+                                            } else {
+                                              updateScenarioLine(line.id, { title: nextTitle, taskTypeId: "" });
+                                            }
+                                          }}
+                                          className={`flex-1 text-xs border rounded px-2 py-1 bg-white ${hasErrors ? "border-red-300" : "border-brand-gray"}`}
+                                          placeholder="Название задачи"
+                                          title="Название задачи"
+                                        />
+                                      </div>
                                     </td>
                                     <td className="py-2 px-2">
                                       <select
@@ -18433,7 +18700,7 @@ function ProjectApp() {
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => convertScenarioToProject(scenario.id, { saveAsPlan: true })}
+                            onClick={() => requestScenarioToProjectConvert(scenario.id, { saveAsPlan: true })}
                             disabled={isProjectArchived}
                             className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
                             title="Сделать сценарий рабочим и сохранить baseline-план"
