@@ -207,6 +207,14 @@ const initDb = () => {
       PRIMARY KEY (project_id, id)
     );
 
+    CREATE TABLE IF NOT EXISTS epic_templates (
+      project_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      tasks TEXT NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+
     CREATE TABLE IF NOT EXISTS tasks (
       project_id TEXT NOT NULL,
       id TEXT NOT NULL,
@@ -499,6 +507,7 @@ const clearProjectData = (projectId) => {
     "assignments",
     "resource_calendars",
     "reporting_periods",
+    "epic_templates",
     "tasks",
   ];
   tables.forEach((table) => {
@@ -529,6 +538,7 @@ const saveProjectState = (state, projectId) => {
   const assignments = Array.isArray(state.assignments) ? state.assignments : [];
   const calendars = Array.isArray(state.resourceCalendars) ? state.resourceCalendars : [];
   const reportingPeriods = Array.isArray(state.reportingPeriods) ? state.reportingPeriods : [];
+  const epicTemplates = Array.isArray(state.epicTemplates) ? state.epicTemplates : [];
 
   const transaction = db.transaction(() => {
     db.prepare(`
@@ -783,6 +793,19 @@ const saveProjectState = (state, projectId) => {
         normalizeDateString(period.endDate),
         period.order ?? 0,
         period.parentId ?? null
+      );
+    });
+
+    const insertEpicTemplate = db.prepare(`
+      INSERT INTO epic_templates (project_id, id, name, tasks)
+      VALUES (?, ?, ?, ?)
+    `);
+    epicTemplates.forEach((template) => {
+      insertEpicTemplate.run(
+        resolvedProjectId,
+        template.id,
+        template.name,
+        toJson(template.tasks, [])
       );
     });
 
@@ -1252,6 +1275,27 @@ const applyProjectChanges = (payload, projectId) => {
       );
     });
 
+    const epicTemplatesPatch = changes.epicTemplates || {};
+    const deleteEpicTemplate = db.prepare("DELETE FROM epic_templates WHERE project_id = ? AND id = ?");
+    const upsertEpicTemplate = db.prepare(`
+      INSERT INTO epic_templates (project_id, id, name, tasks)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(project_id, id) DO UPDATE SET
+        name = excluded.name,
+        tasks = excluded.tasks
+    `);
+    (Array.isArray(epicTemplatesPatch.delete) ? epicTemplatesPatch.delete : []).forEach((id) => {
+      deleteEpicTemplate.run(resolvedProjectId, id);
+    });
+    (Array.isArray(epicTemplatesPatch.upsert) ? epicTemplatesPatch.upsert : []).forEach((template) => {
+      upsertEpicTemplate.run(
+        resolvedProjectId,
+        template.id,
+        template.name,
+        toJson(template.tasks, [])
+      );
+    });
+
     const tasksPatch = changes.tasks || {};
     const deleteTask = db.prepare("DELETE FROM tasks WHERE project_id = ? AND id = ?");
     const upsertTask = db.prepare(`
@@ -1502,6 +1546,15 @@ const loadProjectState = (projectId) => {
       parentId: row.parent_id ?? null,
     }));
 
+  const epicTemplates = db
+    .prepare("SELECT * FROM epic_templates WHERE project_id = ?")
+    .all(resolvedProjectId)
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      tasks: fromJson(row.tasks, []),
+    }));
+
   const tasksData = db
     .prepare("SELECT * FROM tasks WHERE project_id = ? ORDER BY order_index")
     .all(resolvedProjectId)
@@ -1551,6 +1604,7 @@ const loadProjectState = (projectId) => {
     assignments,
     resourceCalendars,
     reportingPeriods,
+    epicTemplates,
     projectStartDate: project.start_date,
     projectName: project.name,
   };

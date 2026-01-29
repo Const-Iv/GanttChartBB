@@ -73,11 +73,31 @@ const getResourceCalendarForDate = (
   let weeklyHours = resource?.maxUnits ?? 8 * workingDays.length;
   let matchedTime = -Infinity;
   
-  resourceLoads.forEach(entry => {
-    if (entry.resourceId !== resourceId) return;
-    const entryTime = normalizeDate(new Date(entry.effectiveDate)).getTime();
-    if (entryTime <= targetTime && entryTime >= matchedTime) {
-      matchedTime = entryTime;
+  const loadsForResource = resourceLoads.filter(entry => entry.resourceId === resourceId);
+  
+  // STRATEGY: Match the UI logic in getResourceMaxUnitsForDate (page.tsx):
+  // 1. Sort entries by effectiveDate ascending
+  // 2. Iterate and take the LAST entry where effectiveDate <= targetDate
+  // This ensures consistency between UI display and scheduler calculations.
+  // Also extend targetDate by 1 day to handle timezone drift (local midnight → UTC next day).
+  
+  // Extend target by 1 day to handle timezone drift: a date entered as Jan 28 local
+  // might be stored as Jan 28 21:00 UTC which normalizes to Jan 29 local
+  const extendedTargetTime = normalizeDate(addDays(date, 1)).getTime();
+  
+  // Sort entries by effectiveDate
+  const sortedLoads = loadsForResource
+    .map(entry => ({
+      ...entry,
+      effectiveDateObj: new Date(entry.effectiveDate),
+      effectiveTime: normalizeDate(new Date(entry.effectiveDate)).getTime(),
+    }))
+    .sort((a, b) => a.effectiveTime - b.effectiveTime);
+  
+  // Iterate in sorted order, take the last entry where effectiveDate <= extendedTargetDate
+  sortedLoads.forEach(entry => {
+    if (entry.effectiveTime <= extendedTargetTime) {
+      matchedTime = entry.effectiveTime;
       weeklyHours = entry.maxUnits ?? weeklyHours;
     }
   });

@@ -760,6 +760,7 @@ function ProjectApp() {
     assignments: new Map<string, string>(),
     resourceCalendars: new Map<string, string>(),
     reportingPeriods: new Map<string, string>(),
+    epicTemplates: new Map<string, string>(),
   });
 
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
@@ -1375,9 +1376,12 @@ function ProjectApp() {
     );
     previous.reportingPeriods.clear();
     reportingPeriods.forEach(period => previous.reportingPeriods.set(period.id, serializeForDiff(period)));
+    previous.epicTemplates.clear();
+    epicTemplates.forEach(template => previous.epicTemplates.set(template.id, serializeForDiff(template)));
   }, [
     assignments,
     buildAssignmentKey,
+    epicTemplates,
     groups,
     reportingPeriods,
     resourceCalendars,
@@ -1657,6 +1661,7 @@ function ProjectApp() {
     previous.assignments.clear();
     previous.resourceCalendars.clear();
     previous.reportingPeriods.clear();
+    previous.epicTemplates.clear();
     hasLoadedRemoteStateRef.current = false;
     setIsStateReady(false);
     const loadState = async () => {
@@ -1719,6 +1724,7 @@ function ProjectApp() {
       previous.assignments.clear();
       previous.resourceCalendars.clear();
       previous.reportingPeriods.clear();
+      previous.epicTemplates.clear();
       prevProjectMetaRef.current = null;
     }
     autosaveEnabledRef.current = !isProjectArchived;
@@ -1932,6 +1938,20 @@ function ProjectApp() {
       appendEntityChanges("reportingPeriods", { upsert, delete: deletions });
     }
   }, [appendEntityChanges, computeDiff, isStateReady, reportingPeriods, serializeForDiff]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      epicTemplates,
+      previousEntitiesRef.current.epicTemplates,
+      template => template.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("epicTemplates", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, epicTemplates, isStateReady, serializeForDiff]);
 
   useEffect(() => {
     if (roles.length === 0) {
@@ -2800,8 +2820,23 @@ function ProjectApp() {
     }
 
     const loaded: Array<{ scenario: Scenario; metrics: ScenarioMetrics }> = scenariosLoaded.map(scenario => {
-      const metrics = cachedMetricsById.get(scenario.id) || computedById[scenario.id] || emptyMetrics;
-      return { scenario, metrics };
+      const computedMetrics = cachedMetricsById.get(scenario.id) || computedById[scenario.id] || emptyMetrics;
+      const savedSchedule = scenario.calculatedSchedule;
+      
+      // Если есть сохранённый расчёт - используем его данные для дат и рабочих дней
+      // totalHours и totalCost берём из computed (они считаются одинаково)
+      if (savedSchedule) {
+        const metrics: ScenarioMetrics = {
+          ...computedMetrics,
+          forecastStart: new Date(savedSchedule.forecastStart),
+          forecastFinish: new Date(savedSchedule.forecastFinish),
+          forecastDurationDays: savedSchedule.totalDurationDays,
+          forecastCalendarDurationDays: savedSchedule.totalCalendarDays,
+        };
+        return { scenario, metrics };
+      }
+      
+      return { scenario, metrics: computedMetrics };
     });
     setComparisonData(loaded);
     setComparisonLoading(false);
@@ -18186,8 +18221,8 @@ function ProjectApp() {
                         const assignment = line.assignments?.[0] ?? null;
                         const explicitAssigneeId = assignment?.resourceId ?? "";
                         const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
-                        // Загрузка теперь всегда берется из каталога (resourceLoads)
-                        const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(effectiveAssigneeId, scenarioStartDateDraft);
+                        // Загрузка берется из каталога на текущую дату (как в каталоге команды)
+                        const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(effectiveAssigneeId, new Date());
 
                         const dependency = line.dependencies?.[0] ?? null;
                         const predecessorLineId = dependency?.predecessorLineId ?? "";
@@ -18234,7 +18269,7 @@ function ProjectApp() {
                                     const matched = scenarioTaskTypesView.find(tt => tt.name === nextTitle) ?? null;
                                     if (matched) {
                                       const nextUnits =
-                                        (line.units > 0 || (line.hoursOverride ?? 0) > 0)
+                                        line.units > 0
                                           ? line.units
                                           : Math.max(0, Math.round(matched.defaultUnits ?? 0));
                                       updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });
@@ -18523,8 +18558,8 @@ function ProjectApp() {
                                 const assignment = line.assignments?.[0] ?? null;
                                 const explicitAssigneeId = assignment?.resourceId ?? "";
                                 const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
-                                // Загрузка теперь всегда берется из каталога (resourceLoads)
-                                const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(effectiveAssigneeId, scenarioStartDateDraft);
+                                // Загрузка берется из каталога на текущую дату (как в каталоге команды)
+                                const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(effectiveAssigneeId, new Date());
 
                                 const dependency = line.dependencies?.[0] ?? null;
                                 const predecessorLineId = dependency?.predecessorLineId ?? "";
@@ -18559,7 +18594,7 @@ function ProjectApp() {
                                             const matched = scenarioTaskTypesView.find(tt => tt.name === nextTitle) ?? null;
                                             if (matched) {
                                               const nextUnits =
-                                                (line.units > 0 || (line.hoursOverride ?? 0) > 0)
+                                                line.units > 0
                                                   ? line.units
                                                   : Math.max(0, Math.round(matched.defaultUnits ?? 0));
                                               updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });

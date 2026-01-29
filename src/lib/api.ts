@@ -1,4 +1,5 @@
 import type {
+  EpicTemplate,
   Group,
   ProjectSnapshot,
   ReportingPeriod,
@@ -134,6 +135,7 @@ export type ProjectChangesInput = {
     assignments?: EntityPatch<TaskAssignment, AssignmentKey>;
     resourceCalendars?: EntityPatch<ResourceCalendar>;
     reportingPeriods?: EntityPatch<ReportingPeriod>;
+    epicTemplates?: EntityPatch<EpicTemplate>;
   };
 };
 
@@ -156,6 +158,7 @@ type ProjectChangesDto = {
     assignments?: EntityPatch<TaskAssignment, AssignmentKey>;
     resourceCalendars?: EntityPatch<ResourceCalendarDto>;
     reportingPeriods?: EntityPatch<ReportingPeriodDto>;
+    epicTemplates?: EntityPatch<EpicTemplate>;
   };
 };
 
@@ -356,6 +359,7 @@ const serializeProjectChanges = (input: ProjectChangesInput): ProjectChangesDto 
     assignments: serializeEntityPatch(input.changes.assignments, assignment => assignment),
     resourceCalendars: serializeEntityPatch(input.changes.resourceCalendars, serializeResourceCalendar),
     reportingPeriods: serializeEntityPatch(input.changes.reportingPeriods, serializeReportingPeriod),
+    epicTemplates: serializeEntityPatch(input.changes.epicTemplates, template => template),
   },
 });
 
