@@ -11675,8 +11675,8 @@ function ProjectApp() {
 
                 </div>
 
-                <div className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-1.5 w-full">
-                  <div className="flex items-center gap-1 h-5 px-1 rounded-md border border-brand-gray bg-white">
+                <div className="grid grid-cols-[120px_16px_minmax(80px,1fr)_75px_55px] items-center gap-1.5 w-full">
+                  <div className="flex items-center gap-1 h-5 px-1 rounded-md border border-brand-gray bg-white flex-shrink-0">
                     <button
                       onClick={() => adjustTaskDurationByDelta(task, -1, isAutoDuration)}
                       onMouseDown={stopMouseDown}
@@ -11745,16 +11745,19 @@ function ProjectApp() {
                       <Plus className="w-2 h-2" />
                     </button>
                   </div>
-                  {manualStartValue && (
-                    <button
-                      onClick={() => updateConstraint(task.id, "ASAP", null)}
-                      onMouseDown={stopMouseDown}
-                      className="text-[9px] text-brand-black/40 hover:text-brand-black"
-                      title="Сбросить старт"
-                    >
-                      ✕
-                    </button>
-                  )}
+                  {/* Reset button placeholder - always occupies grid column */}
+                  <div className="flex items-center justify-center w-4 flex-shrink-0">
+                    {manualStartValue && (
+                      <button
+                        onClick={() => updateConstraint(task.id, "ASAP", null)}
+                        onMouseDown={stopMouseDown}
+                        className="text-[9px] text-brand-black/40 hover:text-brand-black"
+                        title="Сбросить старт"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
                   {taskDatePickerOpenId === task.id && taskDateMenuPosition && createPortal(
                     <div
                       ref={taskDatePickerRef}
@@ -11936,7 +11939,7 @@ function ProjectApp() {
                     </button>
                   </div>
 
-                  <div className="relative">
+                  <div className="relative flex-shrink-0">
                     <button
                       ref={(el) => {
                         dependencyTriggerRefs.current.set(task.id, el);
@@ -11949,11 +11952,11 @@ function ProjectApp() {
                         setDependencyDropdownOpen(nextOpen);
                         setDependencySearchValue("");
                       }}
-                      className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white text-[9px] text-brand-black/60 hover:bg-surface-muted transition-colors"
+                      className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white text-[9px] text-brand-black/60 hover:bg-surface-muted transition-colors flex-shrink-0"
                       title="Зависимости"
                     >
                       <span className="text-xs">⚡</span>
-                      <span className="max-w-[90px] truncate">
+                      <span className="max-w-[50px] truncate min-w-0">
                         Dep: {task.dependencies.length}
                       </span>
                     </button>
@@ -12075,7 +12078,7 @@ function ProjectApp() {
                     )}
                   </div>
 
-                  <div className="relative">
+                  <div className="relative flex-shrink-0">
                     <button
                       ref={(el) => {
                         constraintTriggerRefs.current.set(task.id, el);
@@ -12086,7 +12089,7 @@ function ProjectApp() {
                         e.stopPropagation();
                         setConstraintDropdownOpen(constraintDropdownOpen === task.id ? null : task.id);
                       }}
-                      className={`flex items-center gap-1 h-5 px-1.5 rounded-md border transition-colors ${
+                      className={`flex items-center gap-1 h-5 px-1.5 rounded-md border transition-colors flex-shrink-0 ${
                         task.constraintType && task.constraintType !== "ASAP"
                           ? "border-brand-yellow bg-brand-yellow/10 text-brand-black"
                           : "border-brand-gray bg-white text-brand-black/50 hover:text-brand-black"
