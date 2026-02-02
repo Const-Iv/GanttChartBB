@@ -29,7 +29,7 @@ type TaskUnit = {
   taskTypeId: string;
   resourceId: string | null;
   totalHours: number;
-  dependencies: Array<{ predecessorLineId: string; type: DependencyType }>;
+  dependencies: Array<{ predecessorLineId: string; type: DependencyType; lag: number }>;
   lineOrder: number; // Порядок линии в сценарии
 };
 
@@ -71,7 +71,6 @@ const getResourceCalendarForDate = (
   const targetTime = normalizeDate(date).getTime();
   
   let weeklyHours = resource?.maxUnits ?? 8 * workingDays.length;
-  let matchedTime = -Infinity;
   
   const loadsForResource = resourceLoads.filter(entry => entry.resourceId === resourceId);
   
@@ -79,11 +78,6 @@ const getResourceCalendarForDate = (
   // 1. Sort entries by effectiveDate ascending
   // 2. Iterate and take the LAST entry where effectiveDate <= targetDate
   // This ensures consistency between UI display and scheduler calculations.
-  // Also extend targetDate by 1 day to handle timezone drift (local midnight → UTC next day).
-  
-  // Extend target by 1 day to handle timezone drift: a date entered as Jan 28 local
-  // might be stored as Jan 28 21:00 UTC which normalizes to Jan 29 local
-  const extendedTargetTime = normalizeDate(addDays(date, 1)).getTime();
   
   // Sort entries by effectiveDate
   const sortedLoads = loadsForResource
@@ -94,10 +88,9 @@ const getResourceCalendarForDate = (
     }))
     .sort((a, b) => a.effectiveTime - b.effectiveTime);
   
-  // Iterate in sorted order, take the last entry where effectiveDate <= extendedTargetDate
+  // Iterate in sorted order, take the last entry where effectiveDate <= targetDate
   sortedLoads.forEach(entry => {
-    if (entry.effectiveTime <= extendedTargetTime) {
-      matchedTime = entry.effectiveTime;
+    if (entry.effectiveTime <= targetTime) {
       weeklyHours = entry.maxUnits ?? weeklyHours;
     }
   });
@@ -260,6 +253,7 @@ export const calculateResourceBasedSchedule = (
         dependencies: (line.dependencies || []).map(dep => ({
           predecessorLineId: dep.predecessorLineId,
           type: dep.type,
+          lag: dep.lag || 0,
         })),
         lineOrder: lineIndex,
       };
@@ -319,10 +313,26 @@ export const calculateResourceBasedSchedule = (
       const predFinish = unitFinishDates.get(predKey);
       
       if (predFinish) {
-        // Для FS-зависимости: successor начинается на СЛЕДУЮЩИЙ день после завершения predecessor
-        const nextDayAfterPred = addDays(predFinish, 1);
-        if (nextDayAfterPred.getTime() > earliestStartFromDeps.getTime()) {
-          earliestStartFromDeps = nextDayAfterPred;
+        // Для FS-зависимости с lag=0: successor может начаться в тот же день,
+        // если у ресурса есть свободное время. Логика распределения часов ниже
+        // автоматически перенесёт на следующий день, если места нет.
+        // Для lag>0: сдвигаем на lag рабочих дней после завершения
+        const lagDays = dep.lag || 0;
+        let constraintDate: Date;
+        if (lagDays === 0) {
+          // Разрешаем тот же день - логика ниже проверит доступность ресурса
+          constraintDate = predFinish;
+        } else {
+          // Для lag>0 сдвигаем на lag рабочих дней после predFinish
+          constraintDate = predFinish;
+          const calendar = getCalendarAt(predFinish);
+          for (let i = 0; i < lagDays; i++) {
+            constraintDate = addDays(constraintDate, 1);
+            constraintDate = getNextWorkingDay(constraintDate, calendar);
+          }
+        }
+        if (constraintDate.getTime() > earliestStartFromDeps.getTime()) {
+          earliestStartFromDeps = constraintDate;
         }
       }
     }

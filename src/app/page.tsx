@@ -905,6 +905,14 @@ function ProjectApp() {
     reasons: TaskViolation[];
   } | null>(null);
 
+  // State для предупреждения о перегрузке ресурса (мягкое - не блокирует)
+  const [resourceOverloadWarning, setResourceOverloadWarning] = useState<{
+    taskId: string;
+    proposedStart: Date;
+    details: Array<{ resourceId: string; name: string; requiredHours: number; availableHours: number }>;
+    pendingChanges: Partial<Pick<Task, "startDate" | "duration" | "constraintType" | "constraintDate" | "breakDates" | "manualWorkingDates">>;
+  } | null>(null);
+
   // State для подтверждения переноса цепочки
   const [chainMovePrompt, setChainMovePrompt] = useState<{
     taskId: string;
@@ -1580,47 +1588,21 @@ function ProjectApp() {
   const buildEmptySnapshot = useCallback(
     (name: string): ProjectSnapshot => {
       const now = new Date();
-      const resourcesSeed = initialSnapshot.resources.map(resource => ({ ...resource }));
-      const rolesSeed = initialSnapshot.roles.map(role => ({ ...role }));
-      const taskTypesSeed = initialSnapshot.taskTypes.map(taskType => ({
-        ...taskType,
-        preferredRoleIds: [...taskType.preferredRoleIds],
-      }));
-      const workNormsSeed = initialSnapshot.workNorms.map(norm => ({ ...norm }));
-      const epicTemplatesSeed = cloneEpicTemplates(initialSnapshot.epicTemplates ?? []);
-      const resourceRatesSeed: ResourceRateEntry[] = resourcesSeed.map(resource => ({
-        id: `rate-${resource.id}-start`,
-        resourceId: resource.id,
-        effectiveDate: new Date(now),
-        hourlyRate: resource.hourlyRate ?? 0,
-      }));
-      const resourceLoadsSeed: ResourceLoadEntry[] = resourcesSeed.map(resource => ({
-        id: `load-${resource.id}-start`,
-        resourceId: resource.id,
-        effectiveDate: new Date(now),
-        maxUnits: resource.maxUnits ?? HOURS_PER_DAY * 5,
-      }));
-      const resourceCalendarsSeed: ResourceCalendar[] = resourcesSeed.map(resource => ({
-        resourceId: resource.id,
-        workingDays: [1, 2, 3, 4, 5],
-        workingHoursPerDay: HOURS_PER_DAY,
-        exceptions: [],
-      }));
 
       return {
         tasksData: [],
         groups: [],
-        roles: rolesSeed,
-        taskTypes: taskTypesSeed,
-        workNorms: workNormsSeed,
-        epicTemplates: epicTemplatesSeed,
-        resources: resourcesSeed,
-        resourceRates: resourceRatesSeed,
-        resourceLoads: resourceLoadsSeed,
+        roles: [],
+        taskTypes: [],
+        workNorms: [],
+        epicTemplates: [],
+        resources: [],
+        resourceRates: [],
+        resourceLoads: [],
         resourcePayments: [],
         serviceExpenses: [],
         assignments: [],
-        resourceCalendars: resourceCalendarsSeed,
+        resourceCalendars: [],
         reportingPeriods: createReportingPeriods(),
         projectStartDate: now,
         projectName: name || "Новый проект",
@@ -5914,7 +5896,9 @@ function ProjectApp() {
 
     switch (dep.type) {
       case "FS":
-        return shiftWorkingDays(depEF, lagDays);
+        // Для lag=0 разрешаем начало в день завершения predecessor (тот же день)
+        // Для lag>0 сдвигаем на lag рабочих дней ПОСЛЕ завершения
+        return lagDays === 0 ? depEF : shiftWorkingDays(depEF, lagDays);
       case "SS":
         return shiftWorkingDays(depES, lagDays);
       case "FF": {
@@ -5958,6 +5942,28 @@ function ProjectApp() {
             requiredStart,
             actualStart,
           });
+        }
+        
+        // Мягкая проверка: для FS с lag=0 проверяем загрузку ресурса при старте в тот же день
+        if (dep.type === "FS" && (dep.lag || 0) === 0) {
+          const predecessorFinish = getTaskFinishDateByDuration(predecessor);
+          // Если задача начинается в день завершения predecessor - проверяем загрузку
+          if (actualStart.getTime() === predecessorFinish.getTime()) {
+            const resourceCheck = getResourceFreeTimeOnDate(task, actualStart);
+            if (!resourceCheck.hasFreeTime) {
+              violations.push({
+                kind: "resource_overload",
+                date: actualStart,
+                isBlocking: false, // Мягкое нарушение - не блокирует перенос
+                details: resourceCheck.details.map(d => ({
+                  resourceId: d.resourceId,
+                  name: d.name,
+                  requiredHours: d.required,
+                  availableHours: d.available,
+                })),
+              });
+            }
+          }
         }
       });
     }
@@ -6039,6 +6045,8 @@ function ProjectApp() {
             actualStart,
           });
         }
+        // Примечание: проверка перегрузки ресурса для FS с lag=0 выполняется
+        // в getResourceOverloadViolations после инициализации всех зависимостей
       });
     }
 
@@ -6605,8 +6613,26 @@ function ProjectApp() {
 
     if (startDeltaDays < 0 && (mode === "move" || mode === "resize-start" || mode === "manual-start")) {
       const violations = getMoveViolationsForStart(task, nextStart, changes);
-      if (violations.length > 0) {
-        setMoveBlockedInfo({ taskId, proposedStart: nextStart, reasons: violations });
+      
+      // Разделяем нарушения на блокирующие и предупреждения
+      const blockingViolations = violations.filter(v => v.kind !== "resource_overload");
+      const overloadWarnings = violations.filter(v => v.kind === "resource_overload");
+      
+      // Блокирующие нарушения (dependency, constraint) - не разрешаем перенос
+      if (blockingViolations.length > 0) {
+        setMoveBlockedInfo({ taskId, proposedStart: nextStart, reasons: blockingViolations });
+        return false;
+      }
+      
+      // Мягкие предупреждения (resource_overload) - показываем попап, но разрешаем подтвердить
+      if (overloadWarnings.length > 0) {
+        const overloadViolation = overloadWarnings[0] as { kind: "resource_overload"; details: Array<{ resourceId: string; name: string; requiredHours: number; availableHours: number }> };
+        setResourceOverloadWarning({
+          taskId,
+          proposedStart: nextStart,
+          details: overloadViolation.details,
+          pendingChanges: changes,
+        });
         return false;
       }
 
@@ -8308,6 +8334,11 @@ function ProjectApp() {
       return `Зависимость ${violation.dependencyType}${lagText} от «${predecessorName}» требует старт не раньше ${formatShortDate(violation.requiredStart)}.`;
     }
 
+    if (violation.kind === "resource_overload") {
+      const names = violation.details.map(d => d.name).join(", ");
+      return `Перегрузка ресурсов (${names}) на ${formatShortDate(violation.date)}.`;
+    }
+
     const constraintName = getConstraintName(violation.constraintType);
     switch (violation.constraintType) {
       case "SNET":
@@ -8742,42 +8773,63 @@ function ProjectApp() {
     return { left: first.left, width: last.left + last.width - first.left, right: last.left + last.width };
   };
 
-  // Функция для создания очень плавной S-образной кривой между задачами (FS - Finish-to-Start)
-  // Smooth Cubic Bezier curve with extended control points for maximum smoothness
+  // Высота заголовка группы
+  const GROUP_HEADER_HEIGHT = 40;
+
+  // Вычисляем реальные Y-позиции задач с учётом групповых заголовков
+  const taskYPositions = useMemo(() => {
+    const positions = new Map<string, number>();
+    const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
+    let currentY = 0;
+    
+    sortedGroups.forEach(group => {
+      // Заголовок группы
+      currentY += GROUP_HEADER_HEIGHT;
+      
+      // Задачи группы в порядке рендеринга
+      const groupTasks = tasks.filter(t => t.groupId === group.id);
+      groupTasks.forEach(task => {
+        // Центр строки задачи
+        positions.set(task.id, currentY + ROW_HEIGHT / 2);
+        currentY += ROW_HEIGHT;
+      });
+    });
+    
+    return positions;
+  }, [tasks, groups]);
+
+  // Функция для создания минималистичной стрелки зависимости
+  // Стрелка выходит из центра нижней грани бара и входит в центр верхней грани зависимой задачи
   const createDependencyPath = (
     fromTask: Task,
     toTask: Task,
-    fromIndex: number,
-    toIndex: number
+    fromY: number,
+    toY: number
   ): string => {
     const fromPos = getTaskPosition(fromTask);
     const toPos = getTaskPosition(toTask);
     
-    // Начальная точка: конец бара предшественника, центр по вертикали
-    const startX = fromPos.right;
-    const startY = (fromIndex + 0.5) * ROW_HEIGHT;
+    // Центр нижней грани первичной задачи
+    const startX = fromPos.left + fromPos.width / 2;
+    const startY = fromY + BAR_HEIGHT / 2;
     
-    // Конечная точка: начало бара последователя, центр по вертикали
-    const endX = toPos.left;
-    const endY = (toIndex + 0.5) * ROW_HEIGHT;
+    // Центр верхней грани зависимой задачи
+    const endX = toPos.left + toPos.width / 2;
+    const endY = toY - BAR_HEIGHT / 2;
     
-    // Расстояние между задачами
-    const distance = endX - startX;
+    // Вертикальное расстояние
+    const verticalGap = endY - startY;
     
-    // Контрольные точки для очень плавной S-кривой
-    // CP1: далеко вправо от старта (70% расстояния), на уровне старта
-    const controlPoint1X = startX + distance * 0.7;
-    const controlPoint1Y = startY;
+    // Минималистичная стрелка:
+    // - Вертикально вниз от центра первой задачи
+    // - Горизонтально к позиции второй задачи (если нужно)
+    // - Вертикально вверх к центру второй задачи
     
-    // CP2: близко к концу (30% от начала), на уровне конца
-    const controlPoint2X = startX + distance * 0.3;
-    const controlPoint2Y = endY;
+    // Промежуточная Y координата (посередине между задачами)
+    const midY = startY + verticalGap / 2;
     
-    // Создаем очень плавную кривую Безье (команда C)
-    const path = `
-      M ${startX} ${startY}
-      C ${controlPoint1X} ${controlPoint1Y}, ${controlPoint2X} ${controlPoint2Y}, ${endX - 8} ${endY}
-    `;
+    // Простая ломаная линия: вниз -> вбок -> вниз
+    const path = `M ${startX} ${startY} L ${startX} ${midY} L ${endX} ${midY} L ${endX} ${endY}`;
     
     return path;
   };
@@ -8787,30 +8839,29 @@ function ProjectApp() {
     const deps: Array<{
       from: Task;
       to: Task;
-      fromIndex: number;
-      toIndex: number;
       path: string;
       isCritical: boolean;
     }> = [];
     
-    tasks.forEach((task, toIndex) => {
+    tasks.forEach((task) => {
       if (task.dependencies && task.dependencies.length > 0) {
         task.dependencies.forEach(dep => {
           const fromTask = tasks.find(t => t.id === dep.predecessorId);
-          const fromIndex = tasks.findIndex(t => t.id === dep.predecessorId);
+          const fromY = fromTask ? taskYPositions.get(fromTask.id) : undefined;
+          const toY = taskYPositions.get(task.id);
           
-          if (fromTask && fromIndex >= 0) {
-            const path = createDependencyPath(fromTask, task, fromIndex, toIndex);
+          if (fromTask && fromY !== undefined && toY !== undefined) {
+            const path = createDependencyPath(fromTask, task, fromY, toY);
             // Связь критическая, если обе задачи критические
             const isCritical = (fromTask.isCritical && task.isCritical) || false;
-            deps.push({ from: fromTask, to: task, fromIndex, toIndex, path, isCritical });
+            deps.push({ from: fromTask, to: task, path, isCritical });
           }
         });
       }
     });
     
     return deps;
-  }, [tasks]);
+  }, [tasks, taskYPositions]);
 
   // Закрытие календаря при клике вне его
   useEffect(() => {
@@ -9674,6 +9725,66 @@ function ProjectApp() {
 
   const getResourceLoadPercent = (resourceId: string, date: Date) =>
     getResourceLoadForDate(resourceId, date).percent;
+
+  // Проверяет, есть ли у исполнителей задачи свободное время в указанный день
+  const getResourceFreeTimeOnDate = (task: Task, date: Date): {
+    hasFreeTime: boolean;
+    details: Array<{ resourceId: string; name: string; available: number; required: number }>;
+  } => {
+    const taskAssignments = assignments.filter(a => a.taskId === task.id);
+    if (taskAssignments.length === 0) return { hasFreeTime: true, details: [] };
+
+    const details = taskAssignments.map(assignment => {
+      const resource = resources.find(r => r.id === assignment.resourceId);
+      const calendar = getResourceCalendar(assignment.resourceId, date);
+      const loadData = getResourceLoadForDate(assignment.resourceId, date);
+      const available = Math.max(0, calendar.workingHoursPerDay - loadData.totalHours);
+      const required = (assignment.units / 100) * calendar.workingHoursPerDay;
+      return {
+        resourceId: assignment.resourceId,
+        name: resource ? `${resource.firstName} ${resource.lastName}` : 'Неизвестный',
+        available: Math.round(available * 100) / 100,
+        required: Math.round(required * 100) / 100
+      };
+    });
+
+    const hasFreeTime = details.every(d => d.available >= d.required);
+    return { hasFreeTime, details };
+  };
+
+  // Проверка перегрузки ресурса для задач с FS зависимостью с lag=0
+  // Этот useMemo должен быть после getResourceFreeTimeOnDate
+  const resourceOverloadByTaskId = useMemo(() => {
+    const map = new Map<string, TaskViolation>();
+    tasks.forEach(task => {
+      const actualStart = new Date(task.startDate);
+      task.dependencies.forEach(dep => {
+        if (dep.type === "FS" && (dep.lag || 0) === 0) {
+          const predecessor = tasksById.get(dep.predecessorId);
+          if (!predecessor) return;
+          const predecessorFinish = getTaskFinishDateByDuration(predecessor);
+          // Если задача начинается в день завершения predecessor - проверяем загрузку
+          if (actualStart.getTime() === predecessorFinish.getTime()) {
+            const resourceCheck = getResourceFreeTimeOnDate(task, actualStart);
+            if (!resourceCheck.hasFreeTime) {
+              map.set(task.id, {
+                kind: "resource_overload",
+                date: actualStart,
+                isBlocking: false,
+                details: resourceCheck.details.map(d => ({
+                  resourceId: d.resourceId,
+                  name: d.name,
+                  requiredHours: d.required,
+                  availableHours: d.available,
+                })),
+              });
+            }
+          }
+        }
+      });
+    });
+    return map;
+  }, [tasks, tasksById, assignments, resources, resourceCalendars, resourceLoads, resourceLoadMap, resourceActualDailyMap]);
 
   const formatHoursLabel = (hours: number) => {
     const rounded = Math.round(hours * 10) / 10;
@@ -11190,8 +11301,16 @@ function ProjectApp() {
       task.constraintType === "MSO" && task.constraintDate
         ? new Date(task.constraintDate)
         : null;
-    const taskViolations = violationsByTaskId.get(task.id) || [];
+    // Объединяем базовые violations и перегрузку ресурса
+    const baseViolations = violationsByTaskId.get(task.id) || [];
+    const overloadViolation = resourceOverloadByTaskId.get(task.id);
+    const taskViolations: TaskViolation[] = overloadViolation 
+      ? [...baseViolations, overloadViolation] 
+      : baseViolations;
     const hasViolations = taskViolations.length > 0;
+    // Разделяем нарушения на критические (красные) и предупреждения о перегрузке (amber)
+    const hasCriticalViolations = taskViolations.some(v => v.kind === "dependency" || v.kind === "constraint");
+    const hasOverloadWarning = taskViolations.some(v => v.kind === "resource_overload");
     const depMenuPosition = dependencyDropdownOpen === task.id
       ? getPopupPosition(dependencyTriggerRefs.current.get(task.id) ?? null, 6)
       : null;
@@ -11233,7 +11352,7 @@ function ProjectApp() {
         <div
           className={`relative flex border-b border-brand-gray/70 hover:bg-surface-muted transition-colors group-task ${
             isEpic ? 'bg-surface-soft' : ''
-          } ${hasViolations ? 'bg-red-50 ring-2 ring-red-500/70 ring-inset' : ''} ${
+          } ${hasCriticalViolations ? 'bg-red-50 ring-2 ring-red-500/70 ring-inset' : hasOverloadWarning ? 'bg-amber-50 ring-2 ring-amber-400/70 ring-inset' : ''} ${
             draggedTask?.id === task.id ? 'opacity-50' : ''
           } ${
             dropTarget?.taskId === task.id 
@@ -11349,21 +11468,31 @@ function ProjectApp() {
                     e.stopPropagation();
                     setViolationsPopupOpenId(violationsPopupOpenId === task.id ? null : task.id);
                   }}
-                  className="ml-1 flex-shrink-0 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center hover:bg-red-600"
-                  title="Есть нарушения зависимостей"
+                  className={`ml-1 flex-shrink-0 w-4 h-4 rounded-full text-white text-[10px] font-bold flex items-center justify-center ${
+                    hasCriticalViolations 
+                      ? 'bg-red-500 hover:bg-red-600' 
+                      : 'bg-amber-500 hover:bg-amber-600'
+                  }`}
+                  title={hasCriticalViolations ? "Есть нарушения зависимостей" : "Предупреждение о перегрузке"}
                 >
-                  ?
+                  {hasCriticalViolations ? '?' : '!'}
                 </button>
               )}
               {hasViolations && violationsPopupOpenId === task.id && violationsMenuPosition && createPortal(
                 <div
                   ref={violationsPopupRef}
                   onMouseDown={stopMouseDown}
-                  className="absolute z-[1200] pointer-events-auto min-w-[260px] max-w-[320px] bg-white border border-red-400 rounded-md shadow-md text-[10px]"
+                  className={`absolute z-[1200] pointer-events-auto min-w-[260px] max-w-[320px] bg-white rounded-md shadow-md text-[10px] ${
+                    hasCriticalViolations ? 'border border-red-400' : 'border border-amber-400'
+                  }`}
                   style={{ top: violationsMenuPosition.top, left: violationsMenuPosition.left }}
                 >
-                  <div className="px-2 py-1 bg-red-50 text-[10px] font-semibold text-red-600 border-b border-red-200">
-                    Нарушения зависимостей
+                  <div className={`px-2 py-1 text-[10px] font-semibold border-b ${
+                    hasCriticalViolations 
+                      ? 'bg-red-50 text-red-600 border-red-200' 
+                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                  }`}>
+                    {hasCriticalViolations ? 'Нарушения зависимостей' : 'Предупреждение о перегрузке'}
                   </div>
                   <div className="px-2 py-2 flex flex-col gap-1">
                     {taskViolations.map((violation, index) => (
@@ -12424,7 +12553,7 @@ function ProjectApp() {
                   : isSubtask
                   ? 'rounded-sm'
                   : 'rounded-md'
-              } ${hasViolations ? 'ring-2 ring-red-600 ring-offset-1' : ''}`}
+              } ${hasCriticalViolations ? 'ring-2 ring-red-600 ring-offset-1' : hasOverloadWarning ? 'ring-2 ring-amber-500 ring-offset-1' : ''}`}
               style={{
                     left: `${segment.left}px`,
                     width: `${segment.width}px`,
@@ -12505,8 +12634,10 @@ function ProjectApp() {
               )}
               {/* Background layer */}
               <div className={`absolute inset-0 z-0 pointer-events-none ${
-                hasViolations
+                hasCriticalViolations
                   ? 'bg-red-400/40'
+                  : hasOverloadWarning
+                  ? 'bg-amber-400/40'
                   : task.isCritical 
                   ? 'bg-brand-yellow/60' 
                   : isEpic
@@ -13122,6 +13253,58 @@ function ProjectApp() {
           </div>
         </div>
       )}
+
+      {/* Popup предупреждения о перегрузке ресурса */}
+      {resourceOverloadWarning && (() => {
+        const warningTask = tasksById.get(resourceOverloadWarning.taskId) || tasksData.find(t => t.id === resourceOverloadWarning.taskId);
+        if (!warningTask) return null;
+        return (
+          <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center">
+            <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
+              <h3 className="text-lg font-semibold text-brand-black mb-2 flex items-center gap-2">
+                <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                Предупреждение о перегрузке
+              </h3>
+              <p className="text-sm text-brand-black/70 mb-3">
+                Задача "{warningTask.name}" будет перенесена на дату, когда у исполнителей недостаточно свободного времени.
+              </p>
+              <div className="bg-amber-50 border border-amber-200 rounded p-3 mb-4">
+                <div className="text-[11px] font-semibold text-amber-700 mb-2">Загрузка сотрудников:</div>
+                <ul className="text-[11px] text-brand-black/80 space-y-1.5">
+                  {resourceOverloadWarning.details.map((detail, index) => (
+                    <li key={`overload-${index}`} className="flex justify-between items-center">
+                      <span>{detail.name}</span>
+                      <span className="text-amber-700 font-medium">
+                        Нужно: {detail.requiredHours}ч, доступно: {detail.availableHours}ч
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => setResourceOverloadWarning(null)}
+                  className="px-4 py-2 border border-brand-gray rounded hover:bg-surface-soft transition-colors text-sm"
+                >
+                  Отмена
+                </button>
+                <button
+                  onClick={() => {
+                    // Применяем изменения несмотря на предупреждение
+                    updateTaskTiming(resourceOverloadWarning.taskId, resourceOverloadWarning.pendingChanges);
+                    setResourceOverloadWarning(null);
+                  }}
+                  className="px-4 py-2 bg-amber-500 text-white rounded hover:bg-amber-600 transition-colors text-sm"
+                >
+                  Всё равно переместить
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Popup неисправимых ошибок расписания сценария */}
       {scenarioUnfixableErrors.length > 0 && (
@@ -19208,7 +19391,54 @@ function ProjectApp() {
 
           {/* Body - Task Rows */}
           <div className="relative">
-            {/* SVG Overlay for Dependency Lines (temporarily disabled) */}
+            {/* SVG Overlay for Dependency Lines */}
+            {dependencies.length > 0 && (
+              <svg 
+                className="absolute pointer-events-none z-[5]"
+                style={{ 
+                  top: 0,
+                  left: `${TASK_NAME_WIDTH}px`,
+                  width: `calc(100% - ${TASK_NAME_WIDTH}px)`,
+                  height: '100%',
+                  overflow: 'visible'
+                }}
+                aria-hidden="true"
+              >
+                <defs>
+                  <marker 
+                    id="dep-arrowhead" 
+                    markerWidth="8" 
+                    markerHeight="8" 
+                    refX="7" 
+                    refY="4" 
+                    orient="auto"
+                  >
+                    <polygon points="0 1, 8 4, 0 7" fill="#9CA3AF" />
+                  </marker>
+                  <marker 
+                    id="dep-arrowhead-critical" 
+                    markerWidth="8" 
+                    markerHeight="8" 
+                    refX="7" 
+                    refY="4" 
+                    orient="auto"
+                  >
+                    <polygon points="0 1, 8 4, 0 7" fill="#EF4444" />
+                  </marker>
+                </defs>
+                {dependencies.map((dep, idx) => (
+                  <path
+                    key={`dep-${idx}`}
+                    d={dep.path}
+                    stroke={dep.isCritical ? "#EF4444" : "#9CA3AF"}
+                    strokeWidth={dep.isCritical ? 2 : 1.5}
+                    fill="none"
+                    markerEnd={dep.isCritical ? "url(#dep-arrowhead-critical)" : "url(#dep-arrowhead)"}
+                    className="opacity-70"
+                  />
+                ))}
+              </svg>
+            )}
 
             {/* Task Rows - Grouped by Groups */}
             {groups

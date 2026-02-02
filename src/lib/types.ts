@@ -158,6 +158,13 @@ export interface Task {
   manualWorkingDates?: string[];
 }
 
+export interface ResourceOverloadDetail {
+  resourceId: string;
+  name: string;
+  requiredHours: number;
+  availableHours: number;
+}
+
 export type TaskViolation =
   | {
       kind: "dependency";
@@ -173,6 +180,12 @@ export type TaskViolation =
       constraintDate: Date;
       actualStart: Date;
       actualFinish: Date;
+    }
+  | {
+      kind: "resource_overload";
+      date: Date;
+      isBlocking: boolean; // true для сценариев, false для рабочего проекта
+      details: ResourceOverloadDetail[];
     };
 
 export type ReportingPeriodKind = "year" | "quarter" | "cycle" | "week";

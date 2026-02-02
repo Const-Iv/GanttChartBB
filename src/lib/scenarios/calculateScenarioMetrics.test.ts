@@ -49,22 +49,23 @@ describe("calculateScenarioMetrics (Scenario Estimation)", () => {
     expect(metrics.totalCost).toBeCloseTo(20, 6);
   });
 
-  it("считает totalHours с hoursOverride как часы/ед: units × hoursOverride", () => {
+  it("считает totalHours с customHoursPerUnit как часы/ед: units × customHoursPerUnit", () => {
     const metrics = calculateScenarioMetrics(
-      [{ id: "l-1", taskTypeId: "tt-1", units: 3, hoursOverride: 2, assignments: [], dependencies: [] }],
+      [{ id: "l-1", taskTypeId: "tt-1", units: 3, customHoursPerUnit: 2, assignments: [], dependencies: [] }],
       context
     );
     expect(metrics.totalHours).toBeCloseTo(6, 6);
     expect(metrics.totalCost).toBeCloseTo(60, 6);
   });
 
-  it("учитывает rateOverride при расчёте totalCost", () => {
+  it("учитывает hourlyRate ресурса при расчёте totalCost", () => {
+    // Ресурс с hourlyRate=10, 6 часов работы = 60
     const metrics = calculateScenarioMetrics(
-      [{ id: "l-1", taskTypeId: "tt-1", units: 3, hoursOverride: 2, rateOverride: 15, assignments: [], dependencies: [] }],
+      [{ id: "l-1", taskTypeId: "tt-1", units: 3, customHoursPerUnit: 2, assignments: [{ resourceId: "res-1" }], dependencies: [] }],
       context
     );
     expect(metrics.totalHours).toBeCloseTo(6, 6);
-    expect(metrics.totalCost).toBeCloseTo(90, 6);
+    expect(metrics.totalCost).toBeCloseTo(60, 6);
   });
 
   it("использует недельную загрузку (maxUnits) для прогноза финиша: 80ч при 40ч/нед = 10 рабочих дней", () => {
@@ -77,18 +78,25 @@ describe("calculateScenarioMetrics (Scenario Estimation)", () => {
     expect(formatDateKey(metrics.forecastFinish)).toBe(formatDateKey(expectedFinish));
   });
 
-  it("учитывает загрузку в часах (loadHours): 80ч при 20ч/нед = 20 рабочих дней", () => {
+  it("учитывает загрузку из resourceLoads: 80ч при 20ч/нед = 20 рабочих дней", () => {
+    // Используем resourceLoads для задания недельной загрузки 20 часов
+    const contextWith20h = {
+      ...context,
+      resourceLoads: [
+        { id: "rl-1", resourceId: "res-1", effectiveDate: new Date(2026, 0, 1), maxUnits: 20 }
+      ],
+    };
     const metrics = calculateScenarioMetrics(
       [
         {
           id: "l-1",
           taskTypeId: "tt-1",
           units: 80,
-          assignments: [{ resourceId: "res-1", loadHours: 20 }],
+          assignments: [{ resourceId: "res-1" }],
           dependencies: [],
         },
       ],
-      context
+      contextWith20h
     );
     expect(metrics.forecastDurationDays).toBe(20);
     const expectedFinish = shiftWorkingDays(projectStartDate, 19);
@@ -124,7 +132,14 @@ describe("calculateScenarioMetrics (Scenario Estimation)", () => {
     expect(metrics.forecastCalendarDurationDays).toBe(12);
   });
 
-  it("поддерживает произвольные названия задач (без taskTypeId) при наличии hoursOverride", () => {
+  it("поддерживает произвольные названия задач (без taskTypeId) при наличии customHoursPerUnit", () => {
+    // Создаем ресурс с hourlyRate=20 для теста
+    const contextWithCustomRate = {
+      ...context,
+      resources: [
+        { ...resources[0], hourlyRate: 20 },
+      ],
+    };
     const metrics = calculateScenarioMetrics(
       [
         {
@@ -132,13 +147,12 @@ describe("calculateScenarioMetrics (Scenario Estimation)", () => {
           taskTypeId: "",
           title: "Custom Task",
           units: 4,
-          hoursOverride: 1.5,
-          rateOverride: 20,
-          assignments: [],
+          customHoursPerUnit: 1.5,
+          assignments: [{ resourceId: "res-1" }],
           dependencies: [],
         },
       ],
-      context
+      contextWithCustomRate
     );
     expect(metrics.totalHours).toBeCloseTo(6, 6);
     expect(metrics.totalCost).toBeCloseTo(120, 6);

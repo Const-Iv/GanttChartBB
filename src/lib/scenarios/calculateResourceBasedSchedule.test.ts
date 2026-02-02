@@ -32,7 +32,7 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
           id: "l-1",
           taskTypeId: "tt-1",
           units: 1,
-          hoursOverride: 12, // 12h total in one unit
+          customHoursPerUnit: 12, // 12h total in one unit
           assignments: [{ resourceId: "res-1" }],
           dependencies: [],
         },
@@ -74,7 +74,7 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
           id: "l-1",
           taskTypeId: "tt-1",
           units: 1,
-          hoursOverride: 12,
+          customHoursPerUnit: 12,
           assignments: [{ resourceId: "res-1" }],
           dependencies: [],
         },
