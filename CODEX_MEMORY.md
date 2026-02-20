@@ -33,6 +33,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - In Codex collaboration mode `Default`, plan creation is optional and done only by explicit user request.
 - In Default-mode chat conveyor, `Создай новый worktree "<title>"` and `Заверши задачу` must be handled through task scripts with state + history logging.
 - Conveyor finish flow must run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
+- In conveyor finish flow, do not ask user for `повторить`/`пропустить` immediately after failed chunk: first perform root-cause triage, attempt safe in-scope fix, and re-run `qa:agent`.
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
 
 ## Learned Rules
@@ -105,6 +106,11 @@ Entries:
   - Root cause pattern: Forecast tests kept pre-change assumptions (`FS lag=0` as next-day start), while scheduler semantics already allowed same-day start.
   - Prevention rule: After any dependency/scheduling semantics change, re-run and align all forecast-related test suites (`calculateSchedule*`, `calculateScenarioMetrics*`) before final `qa:agent`.
   - Verification check: `npm test -- --run src/lib/scenarios/calculateScenarioMetrics.test.ts` passes and `npm run qa:agent` is green.
+- 2026-02-20
+  - Context: User feedback on finish flow requested automatic root-cause investigation/fix instead of manual prompt after QA failure.
+  - Root cause pattern: Agent stopped at `повторить/пропустить` decision boundary without first attempting in-scope remediation.
+  - Prevention rule: In `Заверши задачу` flow, after failed QA chunk, always run triage + minimal safe fix + one re-run before asking user decision.
+  - Verification check: QA log contains triage classification (`task-introduced`/`baseline`/`environment`) and remediation attempt before any `USER_DECISION`.
 
 ## Project Notes
 
@@ -176,3 +182,8 @@ Entries:
   - Decision: Added JS CommonJS lint override in `eslint.config.mjs`, removed task-scoped `any`/JSX quote lint errors, and aligned scenario metrics tests with current FS same-day semantics.
   - Impact: Deterministic gate `qa:agent` now passes end-to-end (lint/typecheck/tests/build) for this worktree.
   - Follow-up: Reduce warnings-only lint baseline in large legacy files incrementally without broad refactors.
+- 2026-02-20
+  - Task: Enforce proactive QA auto-triage in finish conveyor.
+  - Decision: Updated `AGENTS.md`, `.memory-bank/code-rules.md`, and `.memory-bank/qa-playbook.md` so agent must triage/fix before asking `повторить`/`пропустить`.
+  - Impact: User no longer needs to manually request log analysis after failed finish QA chunk.
+  - Follow-up: Keep `task:finish:core` state/history checks aligned with this behavior in future script updates.

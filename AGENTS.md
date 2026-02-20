@@ -58,7 +58,11 @@ Execution protocol:
 2. `Заверши задачу`:
    - validate that current branch is `codex/*` and not `main`;
    - run QA cycle in chunks of 3 attempts (`npm run qa:agent`);
-   - after 3 failed attempts, ask user: `повторить` (next 3 attempts) or `пропустить`;
+   - if a QA chunk fails, perform agent auto-triage before asking user:
+     - identify first failing stage and root-cause evidence from logs;
+     - classify failure as `task-introduced`, `baseline`, or `environment`;
+     - apply minimal in-scope fix when safe, re-run `npm run qa:agent`, and record results in `Docs/qa-implementation-log.md`;
+   - only if QA remains failing after auto-triage/fix, ask user: `повторить` (next 3 attempts) or `пропустить`;
    - if user selects `пропустить`, continue finish flow with `билд не прошел`;
    - run commit/push automatically with mandatory commit format;
    - before cleanup, ask for explicit confirmation;

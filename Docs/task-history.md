@@ -40,5 +40,12 @@
 - status: PASS
 - exit_code: 0
 
+### COMMIT_PUSH — 2026-02-20 23:15:01
+- qa_status: PASS
+- commit_sha: de9d3f6db76c8cf0ca2264424f4b5e2f1df57713
+- commit_message: MVP 2.33 feat: implement task scope changes | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, eslint.config.mjs, src/app/_components/ProjectsList.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/scenarios/calculateScenarioMetrics.test.ts, src/workers/scenarioMetrics.worker.ts
+- push_status: ok
+
 <!-- /TASK:20260220-230038-dab9 -->
 

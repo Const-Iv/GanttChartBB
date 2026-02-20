@@ -30,7 +30,9 @@
 - In Default-mode chat conveyor, map semantic commands to scripts:
   - `Создай новый worktree "<title>"` -> `npm run task:start -- --title "<title>"`.
   - `Заверши задачу` -> `npm run task:finish:core`.
-- For conveyor finish flow, run QA in 3-attempt chunks; after each failed chunk ask user to `повторить` or `пропустить`.
+- For conveyor finish flow, run QA in 3-attempt chunks.
+- In conveyor finish flow, before asking user to `повторить`/`пропустить`, perform auto-triage: isolate first failing stage, classify (`task-introduced`/`baseline`/`environment`), apply minimal in-scope fix when safe, and re-run `npm run qa:agent`.
+- Ask user for `повторить`/`пропустить` only if QA remains failing after auto-triage/fix pass.
 - If user selects `пропустить` after QA failures, keep finish flow moving and commit with `| билд не прошел`.
 - Before cleanup in conveyor finish flow, always require explicit user confirmation.
 - For each relevant commit/stage, update `Docs/qa-implementation-log.md` with failure/fix/rollback data.

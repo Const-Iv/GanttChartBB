@@ -67,6 +67,11 @@ If backend/API behavior changed:
 ## Conveyor Finish QA (Default Mode)
 
 - For chat command `Заверши задачу`, run `npm run qa:agent` in chunks of 3 attempts.
-- If all 3 attempts fail, ask user whether to `повторить` (another 3-attempt chunk) or `пропустить`.
+- If a chunk fails, run agent auto-triage before user prompt:
+  - identify first failing stage and concrete failure evidence;
+  - classify failure as `task-introduced`, `baseline`, or `environment`;
+  - apply minimal in-scope fix when safe and re-run `npm run qa:agent`;
+  - capture triage + fix evidence in `Docs/qa-implementation-log.md`.
+- Ask user whether to `повторить` (another 3-attempt chunk) or `пропустить` only if QA is still failing after auto-triage pass.
 - If user selects `пропустить`, continue commit/push with QA result `билд не прошел` and record decision in `Docs/task-history.md`.
 - Always record each attempt as `QA_ATTEMPT #n` in `Docs/task-history.md`.

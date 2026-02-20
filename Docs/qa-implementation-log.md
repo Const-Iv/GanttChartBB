@@ -354,3 +354,33 @@
 - Command: `npm run qa:agent`
 - Result: `PASS`
 - Notes: lint/typecheck/tests/build all green; warnings-only lint baseline preserved.
+
+## 2026-02-20 23:17 MSK — Governance update: proactive QA auto-triage before user decision
+
+- Plan: `chat task in Default mode (no plan file requested)`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: Codex-first governance update for finish conveyor behavior (`AGENTS.md`, memory-bank, `CODEX_MEMORY.md`)
+- Rollback command:
+  - `git checkout -- AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md CODEX_MEMORY.md Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Governance source updates
+- Changes:
+  - `AGENTS.md`: added mandatory auto-triage/fix pass before prompting `повторить/пропустить` in `Заверши задачу`.
+  - `.memory-bank/code-rules.md`: added enforceable rule for auto-triage classification + safe in-scope remediation before user prompt.
+  - `.memory-bank/qa-playbook.md`: extended conveyor QA section with triage classification and evidence requirements.
+  - `CODEX_MEMORY.md`: added hard-rule alignment + learned rule + project note.
+- Result: `PASS`
+
+2. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: lint/typecheck/tests/build passed; lint remains warnings-only baseline (`0 errors`).
+
+3. Stage: Codex applicability check
+- Commands:
+  - `rg -n "auto-triage|повторить|пропустить" AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md CODEX_MEMORY.md`
+  - Manual scan of updated sections in Codex-primary sources.
+- Result: `PASS`
+- Notes: new mandatory behavior recorded in Codex-primary files; no dependency on Cursor-specific sources.
