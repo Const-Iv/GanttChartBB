@@ -1084,6 +1084,7 @@ function ProjectApp() {
     type: CrewHistoryKind;
   } | null>(null);
   const [showHeatmap, setShowHeatmap] = useState(false);
+  const [inactiveHeatmapExpanded, setInactiveHeatmapExpanded] = useState(false);
   const [analyticsRoleIds, setAnalyticsRoleIds] = useState<string[]>([]);
   const [analyticsResourceIds, setAnalyticsResourceIds] = useState<string[]>([]);
   const [analyticsIntervalStart, setAnalyticsIntervalStart] = useState<Date | null>(
@@ -2039,6 +2040,25 @@ function ProjectApp() {
     if (firstName) return firstName;
     if (resource.nickname) return resource.nickname;
     return "Без имени";
+  };
+
+  const getHeatmapResourceName = (resource: Resource) => {
+    const firstName = resource.firstName?.trim() || "";
+    const lastName = resource.lastName?.trim() || "";
+    const fullName = `${firstName} ${lastName}`.trim();
+    return fullName || getResourceDisplayName(resource);
+  };
+
+  const compareResourcesByLastName = (left: Resource, right: Resource) => {
+    const byLastName = (left.lastName || "").trim().localeCompare((right.lastName || "").trim(), "ru", {
+      sensitivity: "base",
+    });
+    if (byLastName !== 0) return byLastName;
+    const byFirstName = (left.firstName || "").trim().localeCompare((right.firstName || "").trim(), "ru", {
+      sensitivity: "base",
+    });
+    if (byFirstName !== 0) return byFirstName;
+    return left.id.localeCompare(right.id, "ru", { sensitivity: "base" });
   };
 
   const refreshSavedStates = useCallback(async () => {
@@ -5649,6 +5669,101 @@ function ProjectApp() {
   const sortedResources = useMemo(() => {
     return [...resources].sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"));
   }, [resources]);
+  const heatmapSortedResources = useMemo(() => {
+    return [...resources].sort(compareResourcesByLastName);
+  }, [resources]);
+  const activeHeatmapResources = useMemo(
+    () => heatmapSortedResources.filter(resource => resource.isActive !== false),
+    [heatmapSortedResources]
+  );
+  const inactiveHeatmapResources = useMemo(
+    () => heatmapSortedResources.filter(resource => resource.isActive === false),
+    [heatmapSortedResources]
+  );
+
+  const renderHeatmapResourceRow = (resource: Resource) => {
+    return (
+      <div key={resource.id} className="flex border-b border-brand-gray">
+        <div
+          className="flex items-center gap-2 px-3 border-r border-brand-gray bg-white sticky left-0"
+          style={{
+            width: `${TASK_NAME_WIDTH}px`,
+            minWidth: `${TASK_NAME_WIDTH}px`,
+            zIndex: 20,
+          }}
+        >
+          <div
+            className="w-4 h-4 rounded-full"
+            style={{ backgroundColor: resource.color }}
+          />
+          <span className="text-xs text-brand-black truncate">
+            {getHeatmapResourceName(resource)}
+          </span>
+        </div>
+        <div className="flex">
+          {leftSpacerWidth > 0 && (
+            <div
+              aria-hidden="true"
+              style={{ width: `${leftSpacerWidth}px`, minWidth: `${leftSpacerWidth}px`, height: "24px" }}
+            />
+          )}
+          {visibleTimelineColumns.map((column) => {
+            if (column.kind === "collapsed") {
+              return (
+                <div
+                  key={`collapsed-${column.hiddenKind}-${column.startIndex}-${column.endIndex}`}
+                  aria-hidden="true"
+                  className="border-r border-brand-gray bg-brand-gray/30"
+                  style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px`, height: "24px" }}
+                  title={`Свернуто: ${column.rangeLabel}`}
+                />
+              );
+            }
+            const day = column.day;
+            const available = isResourceAvailableOnDate(resource.id, day.date);
+            const loadData = getResourceLoadForDate(resource.id, day.date);
+            const roundedLoad = Math.round(loadData.percent);
+            const hasHours = loadData.totalHours > 0;
+            const cellClass = !available && !hasHours
+              ? "bg-surface-muted"
+              : loadData.percent > 100
+              ? "bg-danger-soft"
+              : loadData.percent >= 80
+              ? "bg-brand-gray/60"
+              : loadData.percent >= 60
+              ? "bg-accent-soft"
+              : "bg-success-soft";
+            const finalCellClass = day.isDeadline ? "bg-red-100/70" : cellClass;
+            const hoursLabel = formatHoursLabel(loadData.totalHours);
+            return (
+              <div
+                key={`${resource.id}-${day.index}`}
+                className={`border-r border-brand-gray ${finalCellClass} flex items-center justify-center text-[10px] font-semibold ${
+                  available || hasHours ? "text-brand-black/70" : "text-brand-black/40"
+                }`}
+                style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px`, height: "24px" }}
+                title={
+                  available
+                    ? `Загрузка: ${formatHoursLabel(loadData.totalHours)} (${roundedLoad}%)`
+                    : hasHours
+                    ? `Нерабочий день: ${formatHoursLabel(loadData.totalHours)} (${roundedLoad}%)`
+                    : "Нерабочий день"
+                }
+              >
+                {hoursLabel}
+              </div>
+            );
+          })}
+          {rightSpacerWidth > 0 && (
+            <div
+              aria-hidden="true"
+              style={{ width: `${rightSpacerWidth}px`, minWidth: `${rightSpacerWidth}px`, height: "24px" }}
+            />
+          )}
+        </div>
+      </div>
+    );
+  };
 
   const scenarioResourceById = useMemo(
     () => new Map(scenarioResourcesView.map(resource => [resource.id, resource])),
@@ -19955,7 +20070,13 @@ function ProjectApp() {
               <input
                 type="checkbox"
                 checked={showHeatmap}
-                onChange={(e) => setShowHeatmap(e.target.checked)}
+                onChange={(e) => {
+                  const nextValue = e.target.checked;
+                  setShowHeatmap(nextValue);
+                  if (nextValue) {
+                    setInactiveHeatmapExpanded(false);
+                  }
+                }}
                 className="w-3 h-3 cursor-pointer"
               />
               Загрузка
@@ -20373,94 +20494,48 @@ function ProjectApp() {
 
             {showHeatmap && (
               <div className="border-t-2 border-brand-gray bg-white">
-                {resources.map(resource => {
-                  return (
-                    <div key={resource.id} className="flex border-b border-brand-gray">
-                      <div
-                        className="flex items-center gap-2 px-3 border-r border-brand-gray bg-white sticky left-0"
-                        style={{
-                          width: `${TASK_NAME_WIDTH}px`,
-                          minWidth: `${TASK_NAME_WIDTH}px`,
-                          zIndex: 20,
-                        }}
-                      >
-                        <div
-                          className="w-4 h-4 rounded-full"
-                          style={{ backgroundColor: resource.color }}
-                        />
-                        <span className="text-xs text-brand-black truncate">
-                          {getResourceDisplayName(resource)}
-                        </span>
-                      </div>
-                      <div className="flex">
-                        {leftSpacerWidth > 0 && (
-                          <div
-                            aria-hidden="true"
-                            style={{ width: `${leftSpacerWidth}px`, minWidth: `${leftSpacerWidth}px`, height: "24px" }}
-                          />
-                        )}
-                        {visibleTimelineColumns.map((column) => {
-                          if (column.kind === "collapsed") {
-                            return (
-                              <div
-                                key={`collapsed-${column.hiddenKind}-${column.startIndex}-${column.endIndex}`}
-                                aria-hidden="true"
-                                className="border-r border-brand-gray bg-brand-gray/30"
-                                style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px`, height: "24px" }}
-                                title={`Свернуто: ${column.rangeLabel}`}
-                              />
-                            );
-                          }
-                          const day = column.day;
-                          const available = isResourceAvailableOnDate(resource.id, day.date);
-                          const loadData = getResourceLoadForDate(resource.id, day.date);
-                          const roundedLoad = Math.round(loadData.percent);
-                          const hasHours = loadData.totalHours > 0;
-                          const cellClass = !available && !hasHours
-                            ? "bg-surface-muted"
-                            : loadData.percent > 100
-                            ? "bg-danger-soft"
-                            : loadData.percent >= 80
-                            ? "bg-brand-gray/60"
-                            : loadData.percent >= 60
-                            ? "bg-accent-soft"
-                            : "bg-success-soft";
-                          const finalCellClass = day.isDeadline ? "bg-red-100/70" : cellClass;
-                          const hoursLabel = formatHoursLabel(loadData.totalHours);
-                          return (
-                            <div
-                              key={`${resource.id}-${day.index}`}
-                              className={`border-r border-brand-gray ${finalCellClass} flex items-center justify-center text-[10px] font-semibold ${
-                                available || hasHours ? "text-brand-black/70" : "text-brand-black/40"
-                              }`}
-                              style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px`, height: "24px" }}
-                              title={
-                                available
-                                  ? `Загрузка: ${formatHoursLabel(loadData.totalHours)} (${roundedLoad}%)`
-                                  : hasHours
-                                  ? `Нерабочий день: ${formatHoursLabel(loadData.totalHours)} (${roundedLoad}%)`
-                                  : "Нерабочий день"
-                              }
-                            >
-                              {hoursLabel}
-                            </div>
-                          );
-                        })}
-                        {rightSpacerWidth > 0 && (
-                          <div
-                            aria-hidden="true"
-                            style={{ width: `${rightSpacerWidth}px`, minWidth: `${rightSpacerWidth}px`, height: "24px" }}
-                          />
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-
                 {resources.length === 0 && (
                   <div className="px-4 py-3 text-xs text-brand-black/40">
                     Добавьте сотрудников, чтобы увидеть загрузку
                   </div>
+                )}
+                {resources.length > 0 && (
+                  <>
+                    <div className="border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1 text-[10px] font-semibold text-brand-black">
+                      Активные сотрудники ({activeHeatmapResources.length})
+                    </div>
+                    {activeHeatmapResources.length > 0 ? (
+                      activeHeatmapResources.map(resource => renderHeatmapResourceRow(resource))
+                    ) : (
+                      <div className="px-4 py-3 text-xs text-brand-black/40">
+                        Нет активных сотрудников
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      aria-expanded={inactiveHeatmapExpanded}
+                      onClick={() => setInactiveHeatmapExpanded(prev => !prev)}
+                      className="flex w-full items-center justify-between border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1 text-left text-[10px] font-semibold text-brand-black hover:bg-surface-muted"
+                    >
+                      <span>Неактивные сотрудники ({inactiveHeatmapResources.length})</span>
+                      {inactiveHeatmapExpanded ? (
+                        <ChevronUp className="h-3 w-3 text-brand-black/70" />
+                      ) : (
+                        <ChevronDown className="h-3 w-3 text-brand-black/70" />
+                      )}
+                    </button>
+                    {inactiveHeatmapExpanded && (
+                      <>
+                        {inactiveHeatmapResources.length > 0 ? (
+                          inactiveHeatmapResources.map(resource => renderHeatmapResourceRow(resource))
+                        ) : (
+                          <div className="px-4 py-3 text-xs text-brand-black/40">
+                            Нет неактивных сотрудников
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </>
                 )}
               </div>
             )}

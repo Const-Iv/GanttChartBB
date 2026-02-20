@@ -55,6 +55,11 @@ Entries:
   - Root cause pattern: Global `eslint --fix` in mixed/dirty worktree applies broad edits outside task scope.
   - Prevention rule: In agent QA gate, run auto-fix only on changed lintable files and always re-run lint deterministically.
   - Verification check: `qa:agent` output must show one `lint:fix` stage and one `lint` re-check stage; git diff must be reviewed after gate run.
+- 2026-02-20
+  - Context: Mandatory QA gate failed due repository baseline debt unrelated to UI scope.
+  - Root cause pattern: Running only final gate obscures whether failures are inherited baseline or task-introduced regressions.
+  - Prevention rule: For implementation tasks with mandatory `qa:agent`, explicitly document inherited baseline failures versus task-scope changes in plan QA and `Docs/qa-implementation-log.md`.
+  - Verification check: QA sections must include stage-level status and an explicit note that failures are baseline/out-of-scope when applicable.
 
 ## Project Notes
 
@@ -81,3 +86,8 @@ Entries:
   - Decision: Add deterministic `qa:agent` gate with self-audit, impact-based QA contract, and commit-stage QA log.
   - Impact: Agent changes now pass through a reproducible quality loop with explicit failure visibility and rollback traceability.
   - Follow-up: Incrementally reduce baseline lint/typecheck debt so `qa:agent` can become fully green by default.
+- 2026-02-20
+  - Task: Group GANT heatmap resources into active/inactive sections.
+  - Decision: In `showHeatmap`, split rows into `Активные` and collapsible `Неактивные`, sort both by last name, and show full names (`Имя Фамилия`).
+  - Impact: Heatmap becomes easier to scan on large teams; inactive staff is hidden by default but still available on demand.
+  - Follow-up: If similar grouping is requested elsewhere, reuse the same sorting/grouping rule to keep UX consistent.
