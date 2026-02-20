@@ -1083,7 +1083,7 @@ function ProjectApp() {
     resourceId: string;
     type: CrewHistoryKind;
   } | null>(null);
-  const [showHeatmap, setShowHeatmap] = useState(false);
+  const [showHeatmap, setShowHeatmap] = useState(true);
   const [analyticsRoleIds, setAnalyticsRoleIds] = useState<string[]>([]);
   const [analyticsResourceIds, setAnalyticsResourceIds] = useState<string[]>([]);
   const [analyticsIntervalStart, setAnalyticsIntervalStart] = useState<Date | null>(

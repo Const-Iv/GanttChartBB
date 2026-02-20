@@ -55,6 +55,11 @@ Entries:
   - Root cause pattern: Global `eslint --fix` in mixed/dirty worktree applies broad edits outside task scope.
   - Prevention rule: In agent QA gate, run auto-fix only on changed lintable files and always re-run lint deterministically.
   - Verification check: `qa:agent` output must show one `lint:fix` stage and one `lint` re-check stage; git diff must be reviewed after gate run.
+- 2026-02-20
+  - Context: `qa:agent` failed first due missing dependencies and then on pre-existing repository-wide lint debt outside task scope.
+  - Root cause pattern: QA run starts without dependency preflight and failure triage may conflate baseline debt with task regression.
+  - Prevention rule: Before `qa:agent`, ensure dependencies are installed (`npm ci` if `node_modules` is absent); when failures are outside task scope, record baseline debt explicitly instead of broadening the fix scope.
+  - Verification check: Confirm `node_modules/eslint/bin/eslint.js` exists before gate run and attach scope-based failure summary in `Docs/qa-implementation-log.md`.
 
 ## Project Notes
 
@@ -81,3 +86,8 @@ Entries:
   - Decision: Add deterministic `qa:agent` gate with self-audit, impact-based QA contract, and commit-stage QA log.
   - Impact: Agent changes now pass through a reproducible quality loop with explicit failure visibility and rollback traceability.
   - Follow-up: Incrementally reduce baseline lint/typecheck debt so `qa:agent` can become fully green by default.
+- 2026-02-20
+  - Task: Enable default “Загрузка” checkbox state in Gantt module.
+  - Decision: Set `showHeatmap` initial React state to `true` in `src/app/page.tsx`.
+  - Impact: Gantt opens with load overlay enabled by default; no API/backend contract changes.
+  - Follow-up: Run browser-level smoke check in an environment with interactive UI access.
