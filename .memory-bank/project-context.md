@@ -29,6 +29,7 @@
 - Conveyor start: `npm run task:start -- --title "<task title>"`
 - Conveyor finish: `npm run task:finish:core`
 - Conveyor history: `npm run task:history -- tail --lines 80`
+- Note: `task:start` opens Codex Desktop, triggers best-effort `Cmd+N`, and sends seed message to the new chat; current chat cwd does not switch automatically.
 
 ## Environment Notes
 

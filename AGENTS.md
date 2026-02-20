@@ -46,14 +46,16 @@ In Codex collaboration mode `Default`, the assistant must support command-style 
 Execution protocol:
 
 1. `Создай новый worktree`:
-   - parse title from chat message;
+   - parse title and full seed message from chat message;
    - verify current repository state;
    - if working tree is dirty, stop and ask user whether to continue (`--allow-dirty`);
-   - run `npm run task:start -- --title "<Тело задачи>"`;
+   - run `npm run task:start -- --title "<Тело задачи>" --seed-message "<полный запрос>"`;
    - create branch from `origin/main` under `codex/*`;
    - write state to `$(git rev-parse --git-common-dir)/codex-task-pipeline/tasks/*.json`;
    - write `START` event to `Docs/task-history.md`;
-   - open created worktree in Codex Desktop (`codex app <path>`).
+   - open created worktree in Codex Desktop (`codex app <path>`) and run best-effort new chat trigger (macOS `Cmd+N` via automation);
+   - after new chat trigger, auto-send seed message to the new chat (paste + Enter);
+   - if new chat/message trigger fails, report warning and require user to open/switch manually in created worktree path.
 
 2. `Заверши задачу`:
    - validate that current branch is `codex/*` and not `main`;

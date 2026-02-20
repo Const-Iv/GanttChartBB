@@ -28,8 +28,9 @@
 - If a process/git/QA rule changes, update Codex-primary rule files in the same task and verify no mandatory rule is left only in `.cursorrules`.
 - For implementation tasks, use deterministic gate `npm run qa:agent` before completion.
 - In Default-mode chat conveyor, map semantic commands to scripts:
-  - `Создай новый worktree "<title>"` -> `npm run task:start -- --title "<title>"`.
+  - `Создай новый worktree "<title>"` -> `npm run task:start -- --title "<title>" --seed-message "<full-request>"`.
   - `Заверши задачу` -> `npm run task:finish:core`.
+- `task:start` must attempt to open a new Codex chat in created worktree and auto-send seed message (best effort). If automation fails, assistant must explicitly tell user to switch manually and resend message.
 - For conveyor finish flow, run QA in 3-attempt chunks; after each failed chunk ask user to `повторить` or `пропустить`.
 - If user selects `пропустить` after QA failures, keep finish flow moving and commit with `| билд не прошел`.
 - Before cleanup in conveyor finish flow, always require explicit user confirmation.

@@ -269,3 +269,65 @@
 - Result: `FAIL`
 - Failure summary: unchanged baseline lint debt (`53 errors`, `139 warnings`) outside task scope; deterministic gate still stops on lint stages.
 - Fix in this task: not applied (out of scope).
+
+## 2026-02-20 23:06 MSK — Worktree start new-chat trigger follow-up
+
+- Plan: `user correction from chat thread`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: ensure `task:start` attempts to open a new chat context after worktree creation
+- Rollback command:
+  - `git checkout -- scripts/worktree-start.mjs AGENTS.md .memory-bank/code-rules.md .memory-bank/project-context.md CODEX_MEMORY.md .cursorrules Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Script syntax check
+- Command: `node --check scripts/worktree-start.mjs`
+- Result: `PASS`
+- Notes: Script compiles after introducing `openInfo` and AppleScript trigger path.
+
+2. Stage: Lint check (modified script only)
+- Command: `node ./node_modules/eslint/bin/eslint.js scripts/worktree-start.mjs`
+- Result: `PASS`
+- Notes: No new lint issues introduced by new-chat trigger logic.
+
+3. Stage: CLI surface verification
+- Command: `npm run task:start -- --help`
+- Result: `PASS`
+- Notes: Help now exposes `--no-new-chat` override and confirms default best-effort new-chat behavior.
+
+4. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: unchanged repository baseline lint debt (`53 errors`, `139 warnings`) outside scope of new-chat trigger follow-up.
+- Fix in this task: not applied (out of scope).
+
+## 2026-02-20 23:11 MSK — Auto-send seed request into new chat
+
+- Plan: `user request from chat thread`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: enhance `task:start` to auto-transfer request text into newly opened worktree chat
+- Rollback command:
+  - `git checkout -- scripts/worktree-start.mjs AGENTS.md .memory-bank/code-rules.md .memory-bank/project-context.md CODEX_MEMORY.md .cursorrules Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Script syntax check
+- Command: `node --check scripts/worktree-start.mjs`
+- Result: `PASS`
+- Notes: Script compiles after adding `--seed-message` and AppleScript send flow.
+
+2. Stage: Lint check (modified script only)
+- Command: `node ./node_modules/eslint/bin/eslint.js scripts/worktree-start.mjs`
+- Result: `PASS`
+- Notes: No lint regressions in updated start conveyor implementation.
+
+3. Stage: CLI surface verification
+- Command: `npm run task:start -- --help`
+- Result: `PASS`
+- Notes: Help now includes `--seed-message` and `--no-seed-message` flags.
+
+4. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: unchanged repository baseline lint debt (`53 errors`, `139 warnings`) outside scope of seed-message follow-up.
+- Fix in this task: not applied (out of scope).

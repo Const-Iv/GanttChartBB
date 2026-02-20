@@ -33,6 +33,8 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - In Codex collaboration mode `Default`, plan creation is optional and done only by explicit user request.
 - In Default-mode chat conveyor, `Создай новый worktree "<title>"` and `Заверши задачу` must be handled through task scripts with state + history logging.
 - Conveyor finish flow must run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
+- Conveyor start must attempt auto-open of a new Codex chat for the created worktree and surface a manual-switch warning if automation fails.
+- Conveyor start must pass and auto-send the full seed request to the newly opened chat so work can continue there without manual retyping.
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
 
 ## Learned Rules
@@ -95,6 +97,16 @@ Entries:
   - Root cause pattern: A single-pass finish command can silently fail or force manual retries without deterministic user-controlled branching.
   - Prevention rule: In conveyor finish flow, enforce fixed QA chunks (3 attempts), then require explicit user decision (`retry` or `skip`) before commit/push with failed QA.
   - Verification check: Finish script returns decision-required status after failed chunk and logs `USER_DECISION` before any skip-based commit.
+- 2026-02-20
+  - Context: Worktree was created, but implementation still continued in original chat because workspace open does not implicitly migrate active thread context.
+  - Root cause pattern: Automation opened target workspace but omitted explicit new-chat trigger and fallback notice.
+  - Prevention rule: On `task:start`, trigger best-effort new chat (`Cmd+N`) after opening workspace and always return open-state diagnostics with manual fallback instruction.
+  - Verification check: `task:start` output includes `openInfo` with `newChatRequested/newChatTriggered` and warning text when chat trigger fails.
+- 2026-02-20
+  - Context: User requested no manual repeat/search of the original request after worktree creation.
+  - Root cause pattern: New chat creation alone does not transfer task intent context unless seed message is delivered automatically.
+  - Prevention rule: `task:start` must accept `--seed-message` and attempt to auto-send it into the new chat (paste + Enter), with fallback warning when OS automation is blocked.
+  - Verification check: `task:start` output includes `seedMessageRequested/seedMessageSent`; START history contains `seed_message_preview`.
 
 ## Project Notes
 
@@ -156,3 +168,13 @@ Entries:
   - Decision: Added `task:start` and `task:finish:core` scripts with git-common-dir state, QA chunk retries, explicit `retry/skip` gate, and local cleanup confirmation.
   - Impact: User can drive parallel worktree execution through short chat commands while preserving MVP commit format and QA traceability.
   - Follow-up: Add optional integration tests for finish lifecycle in a temporary git sandbox repository.
+- 2026-02-20
+  - Task: Ensure start conveyor opens a new chat context for created worktree.
+  - Decision: Extended `task:start` with best-effort Codex new-chat trigger via macOS automation and added explicit fallback warning path.
+  - Impact: Reduces chance of continuing work in original chat after worktree creation while remaining resilient when OS automation permissions are unavailable.
+  - Follow-up: Consider app-native deep-link support for deterministic thread creation when such API becomes available.
+- 2026-02-20
+  - Task: Auto-transfer request text into new worktree chat.
+  - Decision: Added `--seed-message` support to `task:start` and macOS automation flow to create new chat and auto-send message via paste + Enter.
+  - Impact: User can continue immediately in new chat without manually repeating the original request.
+  - Follow-up: Validate reliability under stricter macOS Accessibility/Automation permissions and document required grants.
