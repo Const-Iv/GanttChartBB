@@ -110,10 +110,13 @@ export interface TaskAssignment {
   actualDaily?: Record<string, number>;
 }
 
+export type TaskSegmentStatus = "todo" | "in-progress" | "done";
+
 export interface TaskSegment {
   id: string;
   startDate: Date;
   duration: number;
+  status: TaskSegmentStatus;
 }
 
 export interface CalendarException {

@@ -45,7 +45,8 @@ next-env.d.ts
 
 # local scratch / notes (do not commit)
 Dataset/
-Docs/
+Docs/*
+!Docs/qa-implementation-log.md
 research/*.txt
 package (2).json
 src/app/page (*).tsx

@@ -76,6 +76,142 @@ const prepareWorkNormUnitsForSave = (norm) => {
   return { unitCount, unitName, unitLabel };
 };
 
+const normalizeSegmentStatus = (value) => {
+  if (value === "done" || value === "in-progress") return value;
+  return "todo";
+};
+
+const formatDateKey = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const isWorkingDay = (date) => {
+  const day = date.getDay();
+  return day !== 0 && day !== 6;
+};
+
+const isTaskWorkingDate = (date, breakSet, manualSet) => {
+  const key = formatDateKey(date);
+  if (breakSet.has(key)) return false;
+  return isWorkingDay(date) || manualSet.has(key);
+};
+
+const alignToTaskWorkingDayForward = (date, breakSet, manualSet) => {
+  const result = new Date(date);
+  let safety = 0;
+  while (!isTaskWorkingDate(result, breakSet, manualSet) && safety < 10000) {
+    safety += 1;
+    result.setDate(result.getDate() + 1);
+  }
+  return result;
+};
+
+const buildTaskWorkingDatesForSegments = (taskLike) => {
+  const startDate = taskLike.startDate ? new Date(taskLike.startDate) : null;
+  if (!startDate || Number.isNaN(startDate.getTime())) return [];
+  const duration = Math.max(1, Math.floor(Number(taskLike.duration) || 1));
+  const breakSet = new Set(Array.isArray(taskLike.breakDates) ? taskLike.breakDates : []);
+  const manualSet = new Set(Array.isArray(taskLike.manualWorkingDates) ? taskLike.manualWorkingDates : []);
+  const alignedStart = alignToTaskWorkingDayForward(startDate, breakSet, manualSet);
+  const cursor = new Date(alignedStart);
+  const dates = [];
+  let safety = 0;
+  while (dates.length < duration && safety < 20000) {
+    safety += 1;
+    if (isTaskWorkingDate(cursor, breakSet, manualSet)) {
+      dates.push(new Date(cursor));
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return dates;
+};
+
+const buildSegmentsFromWorkingDates = (taskId, workingDates) => {
+  if (!Array.isArray(workingDates) || workingDates.length === 0) return [];
+  const segments = [];
+  let segmentStartIndex = 0;
+  for (let i = 1; i <= workingDates.length; i += 1) {
+    const prev = workingDates[i - 1];
+    const current = workingDates[i];
+    const isBreak = !current || Math.round((current.getTime() - prev.getTime()) / (24 * 60 * 60 * 1000)) !== 1;
+    if (!isBreak) continue;
+    segments.push({
+      id: `segment-${taskId}-${segments.length + 1}`,
+      startDate: new Date(workingDates[segmentStartIndex]).toISOString(),
+      duration: i - segmentStartIndex,
+      status: "todo",
+    });
+    segmentStartIndex = i;
+  }
+  return segments;
+};
+
+const clampProgress = (value) => {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 0;
+  return Math.max(0, Math.min(100, Math.round(numeric)));
+};
+
+const distributeSegmentStatusesByProgress = (segments, progress) => {
+  const safeProgress = clampProgress(progress);
+  const normalized = (Array.isArray(segments) ? segments : []).map((segment) => ({
+    ...segment,
+    status: normalizeSegmentStatus(segment.status),
+    duration: Math.max(1, Math.floor(Number(segment.duration) || 1)),
+  }));
+  const total = normalized.reduce((sum, segment) => sum + segment.duration, 0);
+  if (total <= 0) return normalized;
+  let remaining = (total * safeProgress) / 100;
+  let inProgressAssigned = false;
+  return normalized.map((segment) => {
+    if (remaining >= segment.duration - 1e-9) {
+      remaining -= segment.duration;
+      return { ...segment, status: "done" };
+    }
+    if (remaining > 1e-9 && !inProgressAssigned) {
+      inProgressAssigned = true;
+      remaining = 0;
+      return { ...segment, status: "in-progress" };
+    }
+    return { ...segment, status: "todo" };
+  });
+};
+
+const normalizeSegmentsPayload = (task) => {
+  const inputSegments = Array.isArray(task.segments) ? task.segments : null;
+  if (inputSegments && inputSegments.length > 0) {
+    const normalized = inputSegments.map((segment, index) => ({
+      id: segment.id || `segment-${task.id}-${index + 1}`,
+      startDate: normalizeDateString(segment.startDate),
+      duration: Math.max(1, Math.floor(Number(segment.duration) || 1)),
+      status: normalizeSegmentStatus(segment.status),
+    }));
+    const hasExplicitStatus = inputSegments.some(
+      (segment) => segment && typeof segment.status === "string"
+    );
+    return hasExplicitStatus
+      ? normalized
+      : distributeSegmentStatusesByProgress(normalized, task.progress ?? 0);
+  }
+  const workingDates = buildTaskWorkingDatesForSegments(task);
+  const fallback = buildSegmentsFromWorkingDates(task.id, workingDates);
+  if (fallback.length > 0) {
+    return distributeSegmentStatusesByProgress(fallback, task.progress ?? 0);
+  }
+  const single = [
+    {
+      id: `segment-${task.id}-1`,
+      startDate: normalizeDateString(task.startDate),
+      duration: Math.max(1, Math.floor(Number(task.duration) || 1)),
+      status: "todo",
+    },
+  ];
+  return distributeSegmentStatusesByProgress(single, task.progress ?? 0);
+};
+
 const initDb = () => {
   db.exec(`
     CREATE TABLE IF NOT EXISTS projects (
@@ -240,6 +376,7 @@ const initDb = () => {
       actual_finish TEXT,
       break_dates TEXT NOT NULL,
       manual_working_dates TEXT NOT NULL,
+      segments TEXT NOT NULL DEFAULT '[]',
       early_start TEXT,
       early_finish TEXT,
       late_start TEXT,
@@ -297,6 +434,35 @@ const initDb = () => {
   const hasManualWorkingDates = taskColumns.some((column) => column.name === "manual_working_dates");
   if (!hasManualWorkingDates) {
     db.prepare("ALTER TABLE tasks ADD COLUMN manual_working_dates TEXT NOT NULL DEFAULT '[]'").run();
+  }
+  const hasSegments = taskColumns.some((column) => column.name === "segments");
+  if (!hasSegments) {
+    db.prepare("ALTER TABLE tasks ADD COLUMN segments TEXT NOT NULL DEFAULT '[]'").run();
+  }
+  const segmentRows = db
+    .prepare(
+      `SELECT project_id, id, start_date, duration, break_dates, manual_working_dates, segments
+       , progress
+       FROM tasks
+       WHERE segments IS NULL OR segments = '' OR segments = '[]'`
+    )
+    .all();
+  if (segmentRows.length > 0) {
+    const updateSegments = db.prepare(
+      "UPDATE tasks SET segments = ? WHERE project_id = ? AND id = ?"
+    );
+    segmentRows.forEach((row) => {
+      const normalizedSegments = normalizeSegmentsPayload({
+        id: row.id,
+        startDate: row.start_date,
+        duration: row.duration,
+        progress: row.progress,
+        breakDates: fromJson(row.break_dates, []),
+        manualWorkingDates: fromJson(row.manual_working_dates, []),
+        segments: fromJson(row.segments, []),
+      });
+      updateSegments.run(toJson(normalizedSegments, []), row.project_id, row.id);
+    });
   }
 
   const workNormColumns = db.prepare("PRAGMA table_info(work_norms)").all();
@@ -835,6 +1001,7 @@ const saveProjectState = (state, projectId) => {
         actual_finish,
         break_dates,
         manual_working_dates,
+        segments,
         early_start,
         early_finish,
         late_start,
@@ -842,9 +1009,10 @@ const saveProjectState = (state, projectId) => {
         float,
         is_critical
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     tasks.forEach((task) => {
+      const normalizedSegments = normalizeSegmentsPayload(task);
       insertTask.run(
         resolvedProjectId,
         task.id,
@@ -870,6 +1038,7 @@ const saveProjectState = (state, projectId) => {
         normalizeDateString(task.actualFinish),
         toJson(task.breakDates ?? [], []),
         toJson(task.manualWorkingDates ?? [], []),
+        toJson(normalizedSegments, []),
         normalizeDateString(task.earlyStart),
         normalizeDateString(task.earlyFinish),
         normalizeDateString(task.lateStart),
@@ -1324,6 +1493,7 @@ const applyProjectChanges = (payload, projectId) => {
         actual_finish,
         break_dates,
         manual_working_dates,
+        segments,
         early_start,
         early_finish,
         late_start,
@@ -1331,7 +1501,7 @@ const applyProjectChanges = (payload, projectId) => {
         float,
         is_critical
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(project_id, id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
@@ -1355,6 +1525,7 @@ const applyProjectChanges = (payload, projectId) => {
         actual_finish = excluded.actual_finish,
         break_dates = excluded.break_dates,
         manual_working_dates = excluded.manual_working_dates,
+        segments = excluded.segments,
         early_start = excluded.early_start,
         early_finish = excluded.early_finish,
         late_start = excluded.late_start,
@@ -1366,6 +1537,7 @@ const applyProjectChanges = (payload, projectId) => {
       deleteTask.run(resolvedProjectId, id);
     });
     (Array.isArray(tasksPatch.upsert) ? tasksPatch.upsert : []).forEach((task) => {
+      const normalizedSegments = normalizeSegmentsPayload(task);
       upsertTask.run(
         resolvedProjectId,
         task.id,
@@ -1391,6 +1563,7 @@ const applyProjectChanges = (payload, projectId) => {
         normalizeDateString(task.actualFinish),
         toJson(task.breakDates ?? [], []),
         toJson(task.manualWorkingDates ?? [], []),
+        toJson(normalizedSegments, []),
         normalizeDateString(task.earlyStart),
         normalizeDateString(task.earlyFinish),
         normalizeDateString(task.lateStart),
@@ -1558,37 +1731,51 @@ const loadProjectState = (projectId) => {
   const tasksData = db
     .prepare("SELECT * FROM tasks WHERE project_id = ? ORDER BY order_index")
     .all(resolvedProjectId)
-    .map((row) => ({
-      id: row.id,
-      name: row.name,
-      startDate: row.start_date,
-      duration: row.duration,
-      dependencies: fromJson(row.dependencies, []),
-      status: row.status,
-      groupId: row.group_id,
-      parentId: row.parent_id ?? null,
-      isParent: row.is_parent === 1,
-      isCollapsed: row.is_collapsed === 1,
-      level: row.level,
-      order: row.order_index,
-      taskTypeId: row.task_type_id ?? null,
-      workUnits: row.work_units ?? undefined,
-      work: row.work ?? undefined,
-      assignedResources: fromJson(row.assigned_resources, []),
-      constraintType: row.constraint_type ?? undefined,
-      constraintDate: row.constraint_date ?? null,
-      progress: row.progress ?? 0,
-      actualStart: row.actual_start ?? null,
-      actualFinish: row.actual_finish ?? null,
-      breakDates: fromJson(row.break_dates, []),
-      manualWorkingDates: fromJson(row.manual_working_dates, []),
-      earlyStart: row.early_start ?? undefined,
-      earlyFinish: row.early_finish ?? undefined,
-      lateStart: row.late_start ?? undefined,
-      lateFinish: row.late_finish ?? undefined,
-      float: row.float ?? undefined,
-      isCritical: row.is_critical === 1,
-    }));
+    .map((row) => {
+      const breakDates = fromJson(row.break_dates, []);
+      const manualWorkingDates = fromJson(row.manual_working_dates, []);
+      const segments = normalizeSegmentsPayload({
+        id: row.id,
+        startDate: row.start_date,
+        duration: row.duration,
+        progress: row.progress,
+        breakDates,
+        manualWorkingDates,
+        segments: fromJson(row.segments, []),
+      });
+      return {
+        id: row.id,
+        name: row.name,
+        startDate: row.start_date,
+        duration: row.duration,
+        dependencies: fromJson(row.dependencies, []),
+        status: row.status,
+        groupId: row.group_id,
+        parentId: row.parent_id ?? null,
+        isParent: row.is_parent === 1,
+        isCollapsed: row.is_collapsed === 1,
+        level: row.level,
+        order: row.order_index,
+        taskTypeId: row.task_type_id ?? null,
+        workUnits: row.work_units ?? undefined,
+        work: row.work ?? undefined,
+        assignedResources: fromJson(row.assigned_resources, []),
+        constraintType: row.constraint_type ?? undefined,
+        constraintDate: row.constraint_date ?? null,
+        progress: row.progress ?? 0,
+        actualStart: row.actual_start ?? null,
+        actualFinish: row.actual_finish ?? null,
+        breakDates,
+        manualWorkingDates,
+        segments,
+        earlyStart: row.early_start ?? undefined,
+        earlyFinish: row.early_finish ?? undefined,
+        lateStart: row.late_start ?? undefined,
+        lateFinish: row.late_finish ?? undefined,
+        float: row.float ?? undefined,
+        isCritical: row.is_critical === 1,
+      };
+    });
 
   return {
     tasksData,

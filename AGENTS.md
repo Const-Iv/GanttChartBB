@@ -19,12 +19,12 @@ These instructions apply only to the `gantt-bb` project directory.
 
 ## Mandatory Workflow: Plan -> Approval -> Implementation
 
-For any feature, refactor, bugfix, or behavior change:
+For any feature, refactor, or behavior change:
 
 1. Before planning or coding, read `.memory-bank/index.md` and only the relevant memory files for the task.
 2. Before editing code, create a plan file in `plans/`.
 3. Use filename format: `YYYY-MM-DD-HHMM-<short-slug>.md`.
-4. Build the plan using `plans/_template.md`.
+4. Build the plan using `plans/_template.md` in readable text-document style with process status checkboxes (`[ ] Не начато`, `[ ] В процессе`, `[ ] Завершено`).
 5. After creating the plan, stop and ask for explicit user approval.
 6. Do not modify source files until approval is received.
 7. After approval:
@@ -36,7 +36,7 @@ For any feature, refactor, bugfix, or behavior change:
 
 ## QA Requirements
 
-Each plan must include:
+For tasks with a plan file, each plan must include:
 
 - Automated checks to run (tests/lint/build as applicable).
 - Manual verification steps.
@@ -44,6 +44,7 @@ Each plan must include:
 - Actual results captured during execution.
 - For implementation tasks, run deterministic gate `npm run qa:agent` before completion.
 - Update `Docs/qa-implementation-log.md` with stage/commit history, failures, fixes, and rollback notes.
+- For bugfix tasks without planning mode, capture equivalent QA evidence in task output and in `Docs/qa-implementation-log.md`.
 
 ## Commit Message Rules (Mandatory)
 
@@ -53,9 +54,9 @@ Each plan must include:
 - `<description>`: concise English description of completed change.
 - `<qa-result>`: `билд прошел` or `билд не прошел`.
 
-## Bugfix Workflow (Mandatory)
+## Bugfix Workflow (Mandatory, No Plan Gate)
 
-For any bugfix task, use the same approval gate and additionally follow this sequence:
+For any bugfix task, planning mode is optional (no mandatory pre-approval via plan file). Follow this sequence:
 
 1. Intake:
    - Capture source of report (user/monitoring/test).
@@ -70,7 +71,7 @@ For any bugfix task, use the same approval gate and additionally follow this seq
    - Confirm with evidence (logs, traces, code path).
 4. Test-first:
    - Add a failing test that reproduces the issue when practical.
-   - If not practical, explain why in plan.
+   - If not practical, explain why in bugfix notes (plan file optional).
 5. Fix strategy:
    - Choose the lowest-risk fix.
    - State explicit non-goals to avoid unintended refactors.
@@ -83,9 +84,9 @@ For any bugfix task, use the same approval gate and additionally follow this seq
    - Reproduction steps no longer fail.
    - Relevant tests pass.
    - QA results are recorded.
-   - Changed files are listed in the plan.
+   - Changed files are listed in task output (and in plan, if used).
 
-When task type is a bugfix, use `plans/_bugfix_template.md` instead of `plans/_template.md`.
+When a bugfix plan/report file is needed, use `plans/_bugfix_template.md`.
 
 ## Memory Bank Infrastructure (Mandatory)
 

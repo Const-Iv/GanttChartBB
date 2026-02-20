@@ -29,6 +29,8 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Do not silence errors (`catch {}`) without logging and rationale.
 - Keep fixes minimal: avoid unrelated refactors in bugfix tasks.
 - For Codex work, governance changes are complete only when rules are stored in `AGENTS.md` and/or `.memory-bank/*`; `.cursorrules` cannot be the only mandatory source.
+- Planning mode (`plan -> approval -> implementation`) is mandatory only for feature/refactor/behavior-change tasks; bugfix tasks use no mandatory plan gate.
+- Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
 
 ## Learned Rules
 
@@ -55,6 +57,21 @@ Entries:
   - Root cause pattern: Global `eslint --fix` in mixed/dirty worktree applies broad edits outside task scope.
   - Prevention rule: In agent QA gate, run auto-fix only on changed lintable files and always re-run lint deterministically.
   - Verification check: `qa:agent` output must show one `lint:fix` stage and one `lint` re-check stage; git diff must be reviewed after gate run.
+- 2026-02-20
+  - Context: Deterministic QA gate failed first due missing dependencies and then failed on baseline lint debt unrelated to current docs/process changes.
+  - Root cause pattern: QA gate may fail for environment/bootstrap reasons before task-level validation starts.
+  - Prevention rule: Before final QA gate in fresh worktree, run dependency bootstrap (`npm ci`) and explicitly separate baseline failures from task regressions in QA evidence.
+  - Verification check: QA log includes both bootstrap command result and a classified failure summary (`baseline` vs `task-introduced`).
+- 2026-02-20
+  - Context: Feature task for segment drag/status completed, but `qa:agent` stopped on repository-wide lint baseline before later stages.
+  - Root cause pattern: Deterministic gate can be blocked by historical lint baseline even when task-scoped tests/typecheck pass.
+  - Prevention rule: For feature tasks, always run `npm test` + `npm run typecheck` before `qa:agent` to isolate task regressions from baseline lint blockers.
+  - Verification check: QA log must include separate stage results for `test`, `typecheck`, and `qa:agent`, with explicit baseline/task classification.
+- 2026-02-20
+  - Context: Headless smoke initially failed because checks were run on `/` while app is served under basePath `/gant`.
+  - Root cause pattern: Browser smoke scripts may hit framework 404 shell even when app itself is healthy under configured basePath.
+  - Prevention rule: For UI smoke in this repo, always start from `/gant`, then open a project before asserting task-level UI elements.
+  - Verification check: Smoke log includes explicit `projects-list:ok` and `open-project:*` steps before `tasks-view` assertions.
 
 ## Project Notes
 
@@ -81,3 +98,18 @@ Entries:
   - Decision: Add deterministic `qa:agent` gate with self-audit, impact-based QA contract, and commit-stage QA log.
   - Impact: Agent changes now pass through a reproducible quality loop with explicit failure visibility and rollback traceability.
   - Follow-up: Incrementally reduce baseline lint/typecheck debt so `qa:agent` can become fully green by default.
+- 2026-02-20
+  - Task: Adjust planning governance and plan template format.
+  - Decision: Restrict mandatory planning mode to feature/refactor/behavior-change tasks, keep bugfix workflow mandatory but without required pre-approval plan, and convert plan templates to text-first status-checklist format.
+  - Impact: Planning overhead is removed from bugfix flow while preserving reproducible QA and governance checks; plan readability improved with explicit progress states.
+  - Follow-up: Align existing operational habits with new template statuses and address repository lint baseline to make `qa:agent` green.
+- 2026-02-20
+  - Task: Implement precise segment drag/drop, inline segment rows in Tasks UI, and first-class segment persistence.
+  - Decision: Added `TaskSegment.status`, moved segment math into `src/lib/gantt/segments.ts`, synchronized task progress/status with segment statuses, and persisted `tasks.segments` in SQLite with legacy auto-conversion.
+  - Impact: Segment behavior is now deterministic across Gantt and Tasks views, including split/merge rules and overlap handling; data model supports multi-segment lifecycle explicitly.
+  - Follow-up: Complete manual browser verification matrix and reduce repository lint baseline so full `qa:agent` can pass end-to-end.
+- 2026-02-20
+  - Task: Run headless smoke verification for segment UI after implementation.
+  - Decision: Smoke executed via `next dev` on `/gant` with Playwright Chromium, including project-open flow, tasks-tab navigation, segment expansion, and segment status toggle check.
+  - Impact: Added automated evidence that inline segment rendering and status->progress synchronization work on real UI path.
+  - Follow-up: Move this smoke path into a committed script/test target to avoid ad-hoc command assembly.

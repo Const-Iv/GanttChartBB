@@ -21,6 +21,9 @@
 - Document impact radius before coding.
 - Classify each task impact in plan as `ui` / `api` / `core` (one or more).
 - Write all plan files in `plans/` in Russian.
+- Planning mode (`plan -> approval -> implementation`) is mandatory only for feature/refactor/behavior-change tasks.
+- For bugfix tasks, planning mode is optional; if a bugfix plan/report is created, use `plans/_bugfix_template.md`.
+- Plan files must be text-first and readable as plain documents with explicit status checkboxes (`[ ] Не начато`, `[ ] В процессе`, `[ ] Завершено`).
 - If a process/git/QA rule changes, update Codex-primary rule files in the same task and verify no mandatory rule is left only in `.cursorrules`.
 - For implementation tasks, use deterministic gate `npm run qa:agent` before completion.
 - For each relevant commit/stage, update `Docs/qa-implementation-log.md` with failure/fix/rollback data.

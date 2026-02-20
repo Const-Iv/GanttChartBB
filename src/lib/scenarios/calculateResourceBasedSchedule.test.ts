@@ -20,10 +20,10 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
   it("учитывает изменение weeklyHours по дате (resourceLoads) при распределении по дням", () => {
     const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
     const resourceLoads: ResourceLoadEntry[] = [
-      { resourceId: "res-1", effectiveDate: new Date(2026, 0, 6), maxUnits: 20 }, // from Tue: 4h/day
+      { id: "load-1", resourceId: "res-1", effectiveDate: new Date(2026, 0, 6), maxUnits: 20 }, // from Tue: 4h/day
     ];
     const resourceCalendars: ResourceCalendar[] = [
-      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], exceptions: [] },
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, exceptions: [] },
     ];
 
     const schedule = calculateResourceBasedSchedule(
@@ -58,13 +58,21 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
   it("пропускает исключения календаря (vacation) и переносит работу на следующий рабочий день", () => {
     const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
     const resourceLoads: ResourceLoadEntry[] = [
-      { resourceId: "res-1", effectiveDate: new Date(2026, 0, 6), maxUnits: 20 }, // from Tue: 4h/day
+      { id: "load-2", resourceId: "res-1", effectiveDate: new Date(2026, 0, 6), maxUnits: 20 }, // from Tue: 4h/day
     ];
     const resourceCalendars: ResourceCalendar[] = [
       {
         resourceId: "res-1",
         workingDays: [1, 2, 3, 4, 5],
-        exceptions: [{ startDate: new Date(2026, 0, 6), endDate: new Date(2026, 0, 6) }], // Tue is off
+        workingHoursPerDay: 8,
+        exceptions: [
+          {
+            id: "exc-1",
+            startDate: new Date(2026, 0, 6),
+            endDate: new Date(2026, 0, 6),
+            type: "vacation",
+          },
+        ], // Tue is off
       },
     ];
 
@@ -102,7 +110,7 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
   it("разрешает FS с lag=0 в тот же день при наличии свободного времени", () => {
     const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
     const resourceCalendars: ResourceCalendar[] = [
-      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], exceptions: [] },
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, exceptions: [] },
     ];
 
     const schedule = calculateResourceBasedSchedule(
@@ -146,7 +154,7 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
   it("переносит FS с lag=0 на следующий день при отсутствии свободных часов", () => {
     const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
     const resourceCalendars: ResourceCalendar[] = [
-      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], exceptions: [] },
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, exceptions: [] },
     ];
 
     const schedule = calculateResourceBasedSchedule(
@@ -190,10 +198,10 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
   it("не ставит следующую независимую задачу на тот же день при нехватке дневной загрузки ресурса", () => {
     const projectStartDate = new Date(2026, 1, 2); // 2026-02-02 (Mon)
     const resourceCalendars: ResourceCalendar[] = [
-      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], exceptions: [] },
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, exceptions: [] },
     ];
     const resourceLoads: ResourceLoadEntry[] = [
-      { resourceId: "res-1", effectiveDate: new Date(2026, 1, 2), maxUnits: 10 }, // 2h/day
+      { id: "load-3", resourceId: "res-1", effectiveDate: new Date(2026, 1, 2), maxUnits: 10 }, // 2h/day
     ];
 
     const schedule = calculateResourceBasedSchedule(
