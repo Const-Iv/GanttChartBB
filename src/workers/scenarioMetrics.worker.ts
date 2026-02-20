@@ -13,7 +13,7 @@ type WorkerResponse = {
   results: Record<string, ScenarioMetrics>;
 };
 
-declare const self: any;
+declare const self: Worker;
 
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const { requestId, context, items } = event.data;
@@ -26,4 +26,3 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const response: WorkerResponse = { requestId, results };
   self.postMessage(response);
 };
-

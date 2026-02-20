@@ -7,7 +7,7 @@
 - Do not change API response contracts without explicit plan scope and approval.
 - For bugfixes, keep the change minimal and avoid unrelated refactors.
 - Prefer existing abstractions over creating duplicate logic.
-- For Codex sessions, mandatory governance rules must exist in `AGENTS.md` and/or `.memory-bank/*`; do not rely on `.cursorrules` as a sole source.
+- For Codex sessions, mandatory governance rules must exist only in `AGENTS.md`, `.memory-bank/*`, and `CODEX_MEMORY.md`; do not depend on Cursor-specific files.
 
 ## UI and Data Rules
 
@@ -25,7 +25,7 @@
 - In Codex collaboration mode `Default`, a plan is optional and created only by explicit user request.
 - For bugfix tasks, planning mode is optional; if a bugfix plan/report is created, use `plans/_bugfix_template.md`.
 - Plan files must be text-first and readable as plain documents with explicit status checkboxes (`[ ] Не начато`, `[ ] В процессе`, `[ ] Завершено`).
-- If a process/git/QA rule changes, update Codex-primary rule files in the same task and verify no mandatory rule is left only in `.cursorrules`.
+- If a process/git/QA rule changes, update Codex-primary rule files in the same task and verify no mandatory rule depends on Cursor-specific files.
 - For implementation tasks, use deterministic gate `npm run qa:agent` before completion.
 - In Default-mode chat conveyor, map semantic commands to scripts:
   - `Создай новый worktree "<title>"` -> `npm run task:start -- --title "<title>"`.

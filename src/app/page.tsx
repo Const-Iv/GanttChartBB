@@ -2148,7 +2148,7 @@ function ProjectApp() {
     (lines: ScenarioLine[]): ScenarioLine[] => {
       return lines.map(line => {
         // Конвертируем старые поля в новые (если они есть в данных из БД)
-        const legacyLine = line as any;
+        const legacyLine = line as ScenarioLine & { hoursOverride?: number };
         let customHoursPerUnit = line.customHoursPerUnit;
         
         // Миграция hoursOverride -> customHoursPerUnit
@@ -10888,7 +10888,7 @@ function ProjectApp() {
         return d.getTime() >= start.getTime() && d.getTime() <= end.getTime() ? sum + (e.amount || 0) : sum;
       }, 0);
       const actual = (currentSnapshotForAnalytics.serviceExpenses || [])
-        .filter(e => (e?.kind as any) === "actual")
+        .filter(e => e?.kind === "actual")
         .reduce((sum, e) => {
           const d = e?.date ? new Date(e.date) : null;
           if (!d) return sum;
@@ -13630,7 +13630,7 @@ function ProjectApp() {
               Удалить задачу?
             </h3>
             <p className="text-sm text-brand-black/70 mb-2">
-              Задача "{taskToDelete.name}".
+              Задача &quot;{taskToDelete.name}&quot;.
             </p>
             {isTaskDeleteBackdated ? (
               <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
@@ -13732,7 +13732,7 @@ function ProjectApp() {
                 Удалить группу?
               </h3>
               <p className="text-sm text-brand-black/70 mb-3">
-                Группа "{groupDeletePrompt.name}". Внутри {groupTaskCount} задач(и).
+                Группа &quot;{groupDeletePrompt.name}&quot;. Внутри {groupTaskCount} задач(и).
               </p>
 
               <div className="flex flex-col gap-2 mb-4">
@@ -13795,7 +13795,7 @@ function ProjectApp() {
 
               {isUngroupAction && (
                 <div className="bg-brand-yellow/10 border border-brand-yellow/30 rounded p-3 mb-4 text-xs text-brand-black/70">
-                  Будет создана новая группа "{ungroupPreviewName}" и все задачи будут перенесены туда.
+                  Будет создана новая группа &quot;{ungroupPreviewName}&quot; и все задачи будут перенесены туда.
                 </div>
               )}
 
@@ -13850,7 +13850,7 @@ function ProjectApp() {
               Нельзя переместить задачу
             </h3>
             <p className="text-sm text-brand-black/70 mb-3">
-              Задача "{moveBlockedTask.name}" не может быть перенесена на более раннюю дату.
+              Задача &quot;{moveBlockedTask.name}&quot; не может быть перенесена на более раннюю дату.
             </p>
             <div className="bg-red-50 border border-red-200 rounded p-3 mb-4">
               <div className="text-[11px] font-semibold text-red-600 mb-2">Причины:</div>
@@ -13886,7 +13886,7 @@ function ProjectApp() {
                 Предупреждение о перегрузке
               </h3>
               <p className="text-sm text-brand-black/70 mb-3">
-                Задача "{warningTask.name}" будет перенесена на дату, когда у исполнителей недостаточно свободного времени.
+                Задача &quot;{warningTask.name}&quot; будет перенесена на дату, когда у исполнителей недостаточно свободного времени.
               </p>
               <div className="bg-amber-50 border border-amber-200 rounded p-3 mb-4">
                 <div className="text-[11px] font-semibold text-amber-700 mb-2">Загрузка сотрудников:</div>
@@ -13932,7 +13932,7 @@ function ProjectApp() {
               Сегменты пересекаются
             </h3>
             <p className="text-sm text-brand-black/70 mb-4">
-              Сегмент задачи "{segmentOverlapTask.name}" пересёкся с последующими сегментами. Что сделать?
+              Сегмент задачи &quot;{segmentOverlapTask.name}&quot; пересёкся с последующими сегментами. Что сделать?
             </p>
             <div className="flex flex-col gap-2">
               <button
@@ -14033,7 +14033,7 @@ function ProjectApp() {
               Есть зависимые задачи
             </h3>
             <p className="text-sm text-brand-black/70 mb-4">
-              От задачи "{chainMoveTask.name}" зависят другие задачи. Что сделать?
+              От задачи &quot;{chainMoveTask.name}&quot; зависят другие задачи. Что сделать?
             </p>
             <div className="flex flex-col gap-2">
               <button
@@ -17500,7 +17500,9 @@ function ProjectApp() {
                             <span className="text-brand-black/60">Период</span>
                             <select
                               value={planFactPeriodKind}
-                              onChange={(e) => setPlanFactPeriodKind(e.target.value as any)}
+                              onChange={(e) =>
+                                setPlanFactPeriodKind(e.target.value as "week" | "cycle" | "quarter" | "year")
+                              }
                               className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
                             >
                               <option value="week">Недели</option>
@@ -17528,7 +17530,9 @@ function ProjectApp() {
                             <span className="text-brand-black/60">Метрика</span>
                             <select
                               value={planFactMetric}
-                              onChange={(e) => setPlanFactMetric(e.target.value as any)}
+                              onChange={(e) =>
+                                setPlanFactMetric(e.target.value as "progress" | "load" | "budget")
+                              }
                               className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
                             >
                               <option value="progress">Прогресс</option>
@@ -19083,7 +19087,7 @@ function ProjectApp() {
                     )}
                     {!scenarioCalculatedSchedule && (
                       <span className="text-[11px] text-brand-black/50">
-                        Нажмите "Сделать расчёт" для распределения задач по дням с учётом загрузки сотрудников
+                        Нажмите &quot;Сделать расчёт&quot; для распределения задач по дням с учётом загрузки сотрудников
                       </span>
                     )}
                   </div>

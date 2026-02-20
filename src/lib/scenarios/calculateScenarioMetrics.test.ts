@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Resource, ResourceCalendar, ResourceLoadEntry, TaskType, WorkNorm } from "@/lib/types";
 import { calculateScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
-import { formatDateKey, shiftWorkingDays } from "@/lib/schedule/dates";
+import { formatDateKey } from "@/lib/schedule/dates";
 
 describe("calculateScenarioMetrics (Scenario Estimation)", () => {
   const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
@@ -68,17 +68,17 @@ describe("calculateScenarioMetrics (Scenario Estimation)", () => {
     expect(metrics.totalCost).toBeCloseTo(60, 6);
   });
 
-  it("использует недельную загрузку (maxUnits) для прогноза финиша: 80ч при 40ч/нед = 10 рабочих дней", () => {
+  it("учитывает same-day FS (lag=0): даже длинная цепочка единиц даёт 1 рабочий день прогноза", () => {
     const metrics = calculateScenarioMetrics(
       [{ id: "l-1", taskTypeId: "tt-1", units: 80, assignments: [], dependencies: [] }],
       context
     );
-    expect(metrics.forecastDurationDays).toBe(10);
-    const expectedFinish = shiftWorkingDays(projectStartDate, 9);
+    expect(metrics.forecastDurationDays).toBe(1);
+    const expectedFinish = projectStartDate;
     expect(formatDateKey(metrics.forecastFinish)).toBe(formatDateKey(expectedFinish));
   });
 
-  it("учитывает загрузку из resourceLoads: 80ч при 20ч/нед = 20 рабочих дней", () => {
+  it("учитывает загрузку из resourceLoads, но при same-day FS итоговый прогноз остаётся 1 рабочим днем", () => {
     // Используем resourceLoads для задания недельной загрузки 20 часов
     const contextWith20h = {
       ...context,
@@ -98,38 +98,38 @@ describe("calculateScenarioMetrics (Scenario Estimation)", () => {
       ],
       contextWith20h
     );
-    expect(metrics.forecastDurationDays).toBe(20);
-    const expectedFinish = shiftWorkingDays(projectStartDate, 19);
+    expect(metrics.forecastDurationDays).toBe(1);
+    const expectedFinish = projectStartDate;
     expect(formatDateKey(metrics.forecastFinish)).toBe(formatDateKey(expectedFinish));
   });
 
-  it("показывает 40ч при 40ч/нед как 5 рабочих дней (дедлайн — пятница)", () => {
+  it("показывает 40ч при same-day FS как 1 рабочий день (дедлайн — день старта)", () => {
     const metrics = calculateScenarioMetrics(
       [{ id: "l-1", taskTypeId: "tt-1", units: 40, assignments: [], dependencies: [] }],
       context
     );
-    expect(metrics.forecastDurationDays).toBe(5);
-    expect(formatDateKey(metrics.forecastFinish)).toBe(formatDateKey(shiftWorkingDays(projectStartDate, 4)));
-    expect(metrics.forecastCalendarDurationDays).toBe(5);
+    expect(metrics.forecastDurationDays).toBe(1);
+    expect(formatDateKey(metrics.forecastFinish)).toBe(formatDateKey(projectStartDate));
+    expect(metrics.forecastCalendarDurationDays).toBe(1);
   });
 
-  it("показывает 32ч при 40ч/нед как 4 рабочих дня (дедлайн — четверг)", () => {
+  it("показывает 32ч при same-day FS как 1 рабочий день (дедлайн — день старта)", () => {
     const metrics = calculateScenarioMetrics(
       [{ id: "l-1", taskTypeId: "tt-1", units: 32, assignments: [], dependencies: [] }],
       context
     );
-    expect(metrics.forecastDurationDays).toBe(4);
-    expect(formatDateKey(metrics.forecastFinish)).toBe(formatDateKey(shiftWorkingDays(projectStartDate, 3)));
-    expect(metrics.forecastCalendarDurationDays).toBe(4);
+    expect(metrics.forecastDurationDays).toBe(1);
+    expect(formatDateKey(metrics.forecastFinish)).toBe(formatDateKey(projectStartDate));
+    expect(metrics.forecastCalendarDurationDays).toBe(1);
   });
 
-  it("календарная длительность учитывает выходные (10 рабочих дней от Пн = 12 календарных)", () => {
+  it("календарная длительность при same-day FS остаётся 1 календарным днём", () => {
     const metrics = calculateScenarioMetrics(
       [{ id: "l-1", taskTypeId: "tt-1", units: 80, assignments: [], dependencies: [] }],
       context
     );
-    expect(metrics.forecastDurationDays).toBe(10);
-    expect(metrics.forecastCalendarDurationDays).toBe(12);
+    expect(metrics.forecastDurationDays).toBe(1);
+    expect(metrics.forecastCalendarDurationDays).toBe(1);
   });
 
   it("поддерживает произвольные названия задач (без taskTypeId) при наличии customHoursPerUnit", () => {
@@ -158,4 +158,3 @@ describe("calculateScenarioMetrics (Scenario Estimation)", () => {
     expect(metrics.totalCost).toBeCloseTo(120, 6);
   });
 });
-

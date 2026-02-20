@@ -788,7 +788,7 @@ export const getScenario = async (id: string, projectId?: string): Promise<Scena
         name: stored.name,
         createdAt: stored.createdAt,
         startDate: stored.startDate ?? null,
-        lines: stored.lines as any,
+        lines: stored.lines as ScenarioLine[],
         catalog: stored.catalog ?? null,
         calculatedSchedule: stored.calculatedSchedule,
       } as ScenarioDto);
@@ -805,7 +805,7 @@ export const getScenario = async (id: string, projectId?: string): Promise<Scena
         name: stored.name,
         createdAt: stored.createdAt,
         startDate: stored.startDate ?? null,
-        lines: stored.lines as any,
+        lines: stored.lines as ScenarioLine[],
         catalog: stored.catalog ?? null,
         calculatedSchedule: stored.calculatedSchedule,
       } as ScenarioDto);
@@ -933,7 +933,7 @@ export const updateScenario = async (
         name,
         createdAt: updated.createdAt,
         startDate: updated.startDate ?? null,
-        lines: updated.lines as any,
+        lines: updated.lines as ScenarioLine[],
         catalog: null,
         calculatedSchedule: updated.calculatedSchedule,
       } as ScenarioDto);
@@ -960,7 +960,7 @@ export const updateScenario = async (
         name,
         createdAt: updated.createdAt,
         startDate: updated.startDate ?? null,
-        lines: updated.lines as any,
+        lines: updated.lines as ScenarioLine[],
         catalog: null,
         calculatedSchedule: updated.calculatedSchedule,
       } as ScenarioDto);

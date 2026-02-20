@@ -15,6 +15,13 @@ const eslintConfig = defineConfig([
     // Local backup/symlink artifacts (ignored by git as well).
     "src/app/page (*).tsx",
   ]),
+  {
+    files: ["backend/**/*.js", "scripts/**/*.js"],
+    rules: {
+      // Backend and utility scripts are CommonJS modules in this project.
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

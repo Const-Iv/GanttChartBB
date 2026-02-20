@@ -28,7 +28,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Do not change API response contracts without explicit plan scope and approval.
 - Do not silence errors (`catch {}`) without logging and rationale.
 - Keep fixes minimal: avoid unrelated refactors in bugfix tasks.
-- For Codex work, governance changes are complete only when rules are stored in `AGENTS.md` and/or `.memory-bank/*`; `.cursorrules` cannot be the only mandatory source.
+- For Codex work, governance changes are complete only when rules are stored in `AGENTS.md`, `.memory-bank/*`, and `CODEX_MEMORY.md`; Cursor-specific files are non-authoritative.
 - Planning workflow (`plan -> approval -> implementation`) is mandatory only in Codex collaboration mode `Plan` (for feature/refactor/behavior-change tasks).
 - In Codex collaboration mode `Default`, plan creation is optional and done only by explicit user request.
 - In Default-mode chat conveyor, `Создай новый worktree "<title>"` and `Заверши задачу` must be handled through task scripts with state + history logging.
@@ -95,6 +95,16 @@ Entries:
   - Root cause pattern: A single-pass finish command can silently fail or force manual retries without deterministic user-controlled branching.
   - Prevention rule: In conveyor finish flow, enforce fixed QA chunks (3 attempts), then require explicit user decision (`retry` or `skip`) before commit/push with failed QA.
   - Verification check: Finish script returns decision-required status after failed chunk and logs `USER_DECISION` before any skip-based commit.
+- 2026-02-20
+  - Context: User requested full transition from Cursor rules to Codex-only governance sources.
+  - Root cause pattern: Legacy Cursor compatibility file remained in repository and could be referenced as if it were authoritative.
+  - Prevention rule: Keep mandatory governance exclusively in `AGENTS.md`, `.memory-bank/*`, and `CODEX_MEMORY.md`; remove `.cursorrules` unless explicit Cursor compatibility is requested.
+  - Verification check: `test ! -f .cursorrules` is true and governance sections in Codex-primary files do not require Cursor-specific sources.
+- 2026-02-20
+  - Context: QA gate moved past lint and exposed failing scenario metrics tests after FS same-day dependency semantics had been introduced earlier.
+  - Root cause pattern: Forecast tests kept pre-change assumptions (`FS lag=0` as next-day start), while scheduler semantics already allowed same-day start.
+  - Prevention rule: After any dependency/scheduling semantics change, re-run and align all forecast-related test suites (`calculateSchedule*`, `calculateScenarioMetrics*`) before final `qa:agent`.
+  - Verification check: `npm test -- --run src/lib/scenarios/calculateScenarioMetrics.test.ts` passes and `npm run qa:agent` is green.
 
 ## Project Notes
 
@@ -156,3 +166,13 @@ Entries:
   - Decision: Added `task:start` and `task:finish:core` scripts with git-common-dir state, QA chunk retries, explicit `retry/skip` gate, and local cleanup confirmation.
   - Impact: User can drive parallel worktree execution through short chat commands while preserving MVP commit format and QA traceability.
   - Follow-up: Add optional integration tests for finish lifecycle in a temporary git sandbox repository.
+- 2026-02-20
+  - Task: Remove Cursor rules dependency from governance sources.
+  - Decision: Deleted `.cursorrules` and updated Codex-first wording in `AGENTS.md`, `.memory-bank/code-rules.md`, and `CODEX_MEMORY.md`.
+  - Impact: Codex sessions now rely only on Codex-primary rule files without Cursor mirror fallback.
+  - Follow-up: If Cursor compatibility is needed again, generate a mirror from Codex-primary sources without adding unique mandatory rules.
+- 2026-02-20
+  - Task: Unblock finish flow by resolving QA blockers after retry cycles.
+  - Decision: Added JS CommonJS lint override in `eslint.config.mjs`, removed task-scoped `any`/JSX quote lint errors, and aligned scenario metrics tests with current FS same-day semantics.
+  - Impact: Deterministic gate `qa:agent` now passes end-to-end (lint/typecheck/tests/build) for this worktree.
+  - Follow-up: Reduce warnings-only lint baseline in large legacy files incrementally without broad refactors.

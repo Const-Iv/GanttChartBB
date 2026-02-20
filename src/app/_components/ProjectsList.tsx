@@ -54,7 +54,10 @@ export default function ProjectsList() {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    const timeoutId = window.setTimeout(() => {
+      void refresh();
+    }, 0);
+    return () => window.clearTimeout(timeoutId);
   }, [refresh]);
 
   const normalizedProjectFilter = projectFilter.trim().toLowerCase();

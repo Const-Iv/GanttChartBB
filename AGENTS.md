@@ -10,11 +10,11 @@ These instructions apply only to the `gantt-bb` project directory.
 ## Codex-First Governance (Mandatory)
 
 - For work in Codex, mandatory rule sources are `AGENTS.md`, `.memory-bank/*`, and `CODEX_MEMORY.md`.
-- `.cursorrules` is a compatibility mirror for Cursor and must not be the only location of mandatory project rules.
+- Cursor-specific files (including `.cursorrules`) are non-authoritative and must not be used as mandatory rule sources in Codex.
 - If a process/git/QA rule is added or changed, update a Codex-primary source in the same task.
 - Before finishing a task, run a Codex applicability check:
   - confirm new/updated rules are present in `AGENTS.md` and/or `.memory-bank/*`,
-  - confirm no mandatory rule remains only in `.cursorrules`,
+  - confirm no mandatory rule depends on Cursor-specific files,
   - record this check in the plan QA results.
 
 ## Mandatory Workflow (Plan Mode Only): Plan -> Approval -> Implementation
