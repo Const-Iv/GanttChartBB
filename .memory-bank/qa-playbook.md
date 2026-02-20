@@ -63,3 +63,10 @@ If backend/API behavior changed:
 - Record manual checks performed and outcome.
 - Record residual risk when full verification is not possible.
 - Update `Docs/qa-implementation-log.md` with commit-stage history, failures, fixes, and rollback command.
+
+## Conveyor Finish QA (Default Mode)
+
+- For chat command `Заверши задачу`, run `npm run qa:agent` in chunks of 3 attempts.
+- If all 3 attempts fail, ask user whether to `повторить` (another 3-attempt chunk) or `пропустить`.
+- If user selects `пропустить`, continue commit/push with QA result `билд не прошел` and record decision in `Docs/task-history.md`.
+- Always record each attempt as `QA_ATTEMPT #n` in `Docs/task-history.md`.

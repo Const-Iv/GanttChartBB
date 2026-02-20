@@ -21,11 +21,18 @@
 - Document impact radius before coding.
 - Classify each task impact in plan as `ui` / `api` / `core` (one or more).
 - Write all plan files in `plans/` in Russian.
-- Planning mode (`plan -> approval -> implementation`) is mandatory only for feature/refactor/behavior-change tasks.
+- Planning workflow (`plan -> approval -> implementation`) is mandatory only in Codex collaboration mode `Plan` (for feature/refactor/behavior-change tasks).
+- In Codex collaboration mode `Default`, a plan is optional and created only by explicit user request.
 - For bugfix tasks, planning mode is optional; if a bugfix plan/report is created, use `plans/_bugfix_template.md`.
 - Plan files must be text-first and readable as plain documents with explicit status checkboxes (`[ ] Не начато`, `[ ] В процессе`, `[ ] Завершено`).
 - If a process/git/QA rule changes, update Codex-primary rule files in the same task and verify no mandatory rule is left only in `.cursorrules`.
 - For implementation tasks, use deterministic gate `npm run qa:agent` before completion.
+- In Default-mode chat conveyor, map semantic commands to scripts:
+  - `Создай новый worktree "<title>"` -> `npm run task:start -- --title "<title>"`.
+  - `Заверши задачу` -> `npm run task:finish:core`.
+- For conveyor finish flow, run QA in 3-attempt chunks; after each failed chunk ask user to `повторить` or `пропустить`.
+- If user selects `пропустить` after QA failures, keep finish flow moving and commit with `| билд не прошел`.
+- Before cleanup in conveyor finish flow, always require explicit user confirmation.
 - For each relevant commit/stage, update `Docs/qa-implementation-log.md` with failure/fix/rollback data.
 - Use commit message format: `MVP <version> <type> <description> | <qa-result>`, where `<type>` is `feat:`/`fix:`/`docs:`/`refactor:` and `<qa-result>` is `билд прошел` or `билд не прошел`.
 - If planned result includes a table, define:

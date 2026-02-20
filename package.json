@@ -18,7 +18,10 @@
     "lint:fix": "node ./node_modules/eslint/bin/eslint.js . --fix --ignore-pattern \"src/app/page \\(*\\).tsx\"",
     "lint:fix:changed": "node scripts/lint-fix-changed.mjs",
     "qa:agent": "node scripts/deterministic-feedback-loop.mjs",
-    "quality:gate": "npm run qa:agent"
+    "quality:gate": "npm run qa:agent",
+    "task:start": "node scripts/worktree-start.mjs",
+    "task:finish:core": "node scripts/worktree-finish-core.mjs",
+    "task:history": "node scripts/worktree-history.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.562.0",

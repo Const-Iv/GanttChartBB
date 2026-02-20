@@ -13,11 +13,11 @@ Purpose: keep long-lived, reusable project knowledge outside `AGENTS.md` and pro
 
 | Task Type | Required Reads | Optional Reads | Output Expectation |
 | --- | --- | --- | --- |
-| New feature (UI) | `project-context.md`, `code-rules.md` | `architecture-map.md`, `qa-playbook.md` | Plan with implementation order and QA checklist |
-| New feature (backend/API) | `project-context.md`, `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Contract-safe plan and endpoint verification |
+| New feature (UI) | `project-context.md`, `code-rules.md` | `architecture-map.md`, `qa-playbook.md` | Plan with implementation order and QA checklist only in `Plan` mode; otherwise direct implementation with QA evidence |
+| New feature (backend/API) | `project-context.md`, `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Contract-safe plan in `Plan` mode; otherwise direct contract-safe implementation with endpoint verification |
 | Bugfix | `architecture-map.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md` | Root-cause-driven fix with regression checks; planning mode optional |
 | CI/test failure | `qa-playbook.md`, `code-rules.md` | `architecture-map.md` | Minimal fix and passing verification |
-| Refactor | `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | No behavior regressions and unchanged contracts |
+| Refactor | `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Plan in `Plan` mode; otherwise no-behavior-regression implementation with unchanged contracts |
 | Deploy/runtime issue | `project-context.md`, `qa-playbook.md` | `architecture-map.md` | Environment and healthcheck verification |
 
 ## Update Policy

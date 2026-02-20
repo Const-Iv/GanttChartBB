@@ -29,7 +29,10 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Do not silence errors (`catch {}`) without logging and rationale.
 - Keep fixes minimal: avoid unrelated refactors in bugfix tasks.
 - For Codex work, governance changes are complete only when rules are stored in `AGENTS.md` and/or `.memory-bank/*`; `.cursorrules` cannot be the only mandatory source.
-- Planning mode (`plan -> approval -> implementation`) is mandatory only for feature/refactor/behavior-change tasks; bugfix tasks use no mandatory plan gate.
+- Planning workflow (`plan -> approval -> implementation`) is mandatory only in Codex collaboration mode `Plan` (for feature/refactor/behavior-change tasks).
+- In Codex collaboration mode `Default`, plan creation is optional and done only by explicit user request.
+- In Default-mode chat conveyor, `Создай новый worktree "<title>"` and `Заверши задачу` must be handled through task scripts with state + history logging.
+- Conveyor finish flow must run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
 
 ## Learned Rules
@@ -82,6 +85,16 @@ Entries:
   - Root cause pattern: QA run starts without dependency preflight and failure triage may conflate baseline debt with task regression.
   - Prevention rule: Before `qa:agent`, ensure dependencies are installed (`npm ci` if `node_modules` is absent); when failures are outside task scope, record baseline debt explicitly instead of broadening the fix scope.
   - Verification check: Confirm `node_modules/eslint/bin/eslint.js` exists before gate run and attach scope-based failure summary in `Docs/qa-implementation-log.md`.
+- 2026-02-20
+  - Context: User corrected governance expectation that mandatory plan creation should be tied to Codex mode, not inferred for all non-bugfix tasks.
+  - Root cause pattern: Workflow rules were scoped by task type only, which forced plan overhead in `Default` mode.
+  - Prevention rule: When governance references planning, always bind mandatory behavior to explicit collaboration mode (`Plan` vs `Default`) and keep `Default` plan-less unless user requests otherwise.
+  - Verification check: `AGENTS.md`, `.memory-bank/code-rules.md`, and `CODEX_MEMORY.md` all contain aligned mode-based wording; no conflicting mandatory wording remains.
+- 2026-02-20
+  - Context: User requested automatic finish behavior despite known baseline lint debt and required explicit `повторить/пропустить` branch on QA failure.
+  - Root cause pattern: A single-pass finish command can silently fail or force manual retries without deterministic user-controlled branching.
+  - Prevention rule: In conveyor finish flow, enforce fixed QA chunks (3 attempts), then require explicit user decision (`retry` or `skip`) before commit/push with failed QA.
+  - Verification check: Finish script returns decision-required status after failed chunk and logs `USER_DECISION` before any skip-based commit.
 
 ## Project Notes
 
@@ -110,9 +123,9 @@ Entries:
   - Follow-up: Incrementally reduce baseline lint/typecheck debt so `qa:agent` can become fully green by default.
 - 2026-02-20
   - Task: Adjust planning governance and plan template format.
-  - Decision: Restrict mandatory planning mode to feature/refactor/behavior-change tasks, keep bugfix workflow mandatory but without required pre-approval plan, and convert plan templates to text-first status-checklist format.
-  - Impact: Planning overhead is removed from bugfix flow while preserving reproducible QA and governance checks; plan readability improved with explicit progress states.
-  - Follow-up: Align existing operational habits with new template statuses and address repository lint baseline to make `qa:agent` green.
+  - Decision: Initial transition moved planning enforcement away from bugfix-only gate and converted plan templates to text-first status-checklist format (later superseded by mode-based rule).
+  - Impact: Established checklist-based planning format and reduced bugfix overhead; final enforcement later moved to explicit `Plan` mode.
+  - Follow-up: Keep only the latest mode-based planning rule in active governance sections.
 - 2026-02-20
   - Task: Implement FS same-day dependency behavior with lag-from-completion semantics.
   - Decision: Added shared FS dependency rules helper and applied it to manual move validation + CPM forward/backward passes; unified risk icon to `?` and expanded overload violation text with per-resource hours.
@@ -133,3 +146,13 @@ Entries:
   - Decision: Set `showHeatmap` initial React state to `true` in `src/app/page.tsx`.
   - Impact: Gantt opens with load overlay enabled by default; no API/backend contract changes.
   - Follow-up: Run browser-level smoke check in an environment with interactive UI access.
+- 2026-02-20
+  - Task: Re-scope planning governance to Plan-mode-only enforcement.
+  - Decision: Updated mandatory planning rule in `AGENTS.md`, `.memory-bank/code-rules.md`, and `CODEX_MEMORY.md` so `plan -> approval -> implementation` is required only in collaboration mode `Plan`.
+  - Impact: In `Default` mode, Codex can execute directly unless the user explicitly requests a plan, reducing overhead for quick/parallel worktree tasks.
+  - Follow-up: Keep workflow docs consistent when adding automation/conveyor flows triggered from chat requests.
+- 2026-02-20
+  - Task: Implement chat conveyor for automatic worktree start/finish in Default mode.
+  - Decision: Added `task:start` and `task:finish:core` scripts with git-common-dir state, QA chunk retries, explicit `retry/skip` gate, and local cleanup confirmation.
+  - Impact: User can drive parallel worktree execution through short chat commands while preserving MVP commit format and QA traceability.
+  - Follow-up: Add optional integration tests for finish lifecycle in a temporary git sandbox repository.

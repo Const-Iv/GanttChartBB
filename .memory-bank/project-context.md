@@ -26,6 +26,9 @@
 - Tests: `npm test`
 - Lint: `npm run lint`
 - Build: `npm run build`
+- Conveyor start: `npm run task:start -- --title "<task title>"`
+- Conveyor finish: `npm run task:finish:core`
+- Conveyor history: `npm run task:history -- tail --lines 80`
 
 ## Environment Notes
 

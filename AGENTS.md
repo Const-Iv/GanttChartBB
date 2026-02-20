@@ -17,9 +17,9 @@ These instructions apply only to the `gantt-bb` project directory.
   - confirm no mandatory rule remains only in `.cursorrules`,
   - record this check in the plan QA results.
 
-## Mandatory Workflow: Plan -> Approval -> Implementation
+## Mandatory Workflow (Plan Mode Only): Plan -> Approval -> Implementation
 
-For any feature, refactor, or behavior change:
+For feature/refactor/behavior-change tasks in Codex collaboration mode `Plan`:
 
 1. Before planning or coding, read `.memory-bank/index.md` and only the relevant memory files for the task.
 2. Before editing code, create a plan file in `plans/`.
@@ -33,6 +33,37 @@ For any feature, refactor, or behavior change:
    - Record QA execution and results in the same plan file.
 8. If scope changes materially, update the plan and request re-approval.
 9. Before finishing, ensure the plan includes final status and changed files.
+
+In Codex collaboration mode `Default`, this workflow is optional and is used only when the user explicitly asks for planning mode or a plan file.
+
+## Chat Conveyor Commands (Default Mode)
+
+In Codex collaboration mode `Default`, the assistant must support command-style requests in chat with semantic matching:
+
+- Start task command: `Создай новый worktree "<Тело задачи>"`.
+- Finish task command: `Заверши задачу`.
+
+Execution protocol:
+
+1. `Создай новый worktree`:
+   - parse title from chat message;
+   - verify current repository state;
+   - if working tree is dirty, stop and ask user whether to continue (`--allow-dirty`);
+   - run `npm run task:start -- --title "<Тело задачи>"`;
+   - create branch from `origin/main` under `codex/*`;
+   - write state to `$(git rev-parse --git-common-dir)/codex-task-pipeline/tasks/*.json`;
+   - write `START` event to `Docs/task-history.md`;
+   - open created worktree in Codex Desktop (`codex app <path>`).
+
+2. `Заверши задачу`:
+   - validate that current branch is `codex/*` and not `main`;
+   - run QA cycle in chunks of 3 attempts (`npm run qa:agent`);
+   - after 3 failed attempts, ask user: `повторить` (next 3 attempts) or `пропустить`;
+   - if user selects `пропустить`, continue finish flow with `билд не прошел`;
+   - run commit/push automatically with mandatory commit format;
+   - before cleanup, ask for explicit confirmation;
+   - on cleanup confirmation, delete only local worktree and local branch (remote branch stays);
+   - write `QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `CLEANUP`, `FINISH` events to `Docs/task-history.md`.
 
 ## QA Requirements
 

@@ -47,6 +47,7 @@ next-env.d.ts
 Dataset/
 Docs/*
 !Docs/qa-implementation-log.md
+!Docs/task-history.md
 research/*.txt
 package (2).json
 src/app/page (*).tsx

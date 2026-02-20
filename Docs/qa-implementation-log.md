@@ -192,3 +192,80 @@
 - Notes:
   - Observed payload: `beforeStatus=true`, `afterStatus=false`, `beforeProgress=100`, `afterProgress=0`.
   - Confirms bidirectional sync is active at least on smoke path (`status` toggle updates task `%`).
+
+## 2026-02-20 22:25 MSK — Plan-mode-only governance enforcement
+
+- Plan: `plans/2026-02-20-2214-plan-mode-only-governance.md`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: governance/process documentation (`AGENTS.md`, memory-bank, Codex memory, Cursor mirror)
+- Rollback command:
+  - `git checkout -- AGENTS.md .memory-bank/index.md .memory-bank/code-rules.md CODEX_MEMORY.md .cursorrules Docs/qa-implementation-log.md plans/2026-02-20-2214-plan-mode-only-governance.md`
+
+### Stage history
+
+1. Stage: Governance consistency scan
+- Command: `rg -n "Plan -> Approval|Planning mode|plan gate|режим Plan" AGENTS.md CODEX_MEMORY.md .memory-bank .cursorrules`
+- Result: `PASS`
+- Notes: Mandatory workflow section found and validated; additional manual scan confirmed mode-based wording in `AGENTS.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, and mirror `.cursorrules`.
+
+2. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: repository baseline lint debt (`53 errors`, `139 warnings`) outside this docs/governance scope; gate failed on `lint (initial)` and `lint (re-check)` and skipped later stages by policy.
+- Fix in this task: not applied (out of scope for governance-only update).
+- Residual risk: full repository deterministic gate remains red until baseline lint debt is addressed.
+
+## 2026-02-20 22:53 MSK — Chat conveyor worktree automation
+
+- Plan: `chat plan from user message (implemented in Default mode)`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: add chat conveyor scripts (`task:start`, `task:finish:core`, history logger), update governance/memory rules, add operational history file
+- Rollback command:
+  - `git checkout -- AGENTS.md .cursorrules .gitignore .memory-bank/code-rules.md .memory-bank/index.md .memory-bank/project-context.md .memory-bank/qa-playbook.md CODEX_MEMORY.md Docs/qa-implementation-log.md package.json && rm -f Docs/task-history.md scripts/worktree-start.mjs scripts/worktree-finish-core.mjs scripts/worktree-history.mjs scripts/worktree-task-utils.mjs scripts/worktree-task-utils.test.ts`
+
+### Stage history
+
+1. Stage: Script syntax checks
+- Command: `node --check scripts/worktree-task-utils.mjs && node --check scripts/worktree-history.mjs && node --check scripts/worktree-start.mjs && node --check scripts/worktree-finish-core.mjs`
+- Result: `PASS`
+- Notes: All new script files parsed without syntax errors.
+
+2. Stage: Lint for new files only
+- Command: `node ./node_modules/eslint/bin/eslint.js scripts/worktree-task-utils.mjs scripts/worktree-history.mjs scripts/worktree-start.mjs scripts/worktree-finish-core.mjs scripts/worktree-task-utils.test.ts`
+- Result: `PASS`
+- Notes: New conveyor files are lint-clean.
+
+3. Stage: Conveyor smoke checks (guard behavior)
+- Command: `npm run task:history -- tail --lines 20`
+- Result: `PASS`
+- Notes: History file is readable via CLI helper.
+- Command: `npm run task:start -- --title "Smoke worktree start"`
+- Result: `PASS (expected guarded stop)`
+- Notes: Exit `21` on dirty tree with explicit instruction to rerun using `--allow-dirty`.
+- Command: `npm run task:finish:core`
+- Result: `PASS (expected guarded stop)`
+- Notes: Script blocks finish flow on branch `main`.
+
+4. Stage: Unit test for helper logic (attempt #1)
+- Command: `npm test -- --run scripts/worktree-task-utils.test.ts`
+- Result: `FAIL`
+- Failure summary: version parser expected `MVP` at string start and did not parse `git log --oneline` lines with hash prefix.
+- Fix: relax regex from `^MVP` to `\bMVP` in `scripts/worktree-task-utils.mjs`.
+
+5. Stage: Unit test for helper logic (attempt #2)
+- Command: `npm test -- --run scripts/worktree-task-utils.test.ts`
+- Result: `PASS`
+- Notes: 4/4 tests passed (`slug`, `version increment`, `commit type inference`, `history formatting`).
+
+6. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: baseline repository lint debt (`53 errors`, `139 warnings`) outside scope of this automation task; gate failed on `lint (initial)` and `lint (re-check)`, later stages skipped by policy.
+- Fix in this task: not applied (out of scope).
+- Residual risk: full repo gate remains red until baseline lint debt is resolved.
+
+7. Stage: Deterministic QA gate (final re-run after history-header tweak)
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: unchanged baseline lint debt (`53 errors`, `139 warnings`) outside task scope; deterministic gate still stops on lint stages.
+- Fix in this task: not applied (out of scope).

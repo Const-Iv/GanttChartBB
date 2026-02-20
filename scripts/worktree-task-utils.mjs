@@ -1,0 +1,193 @@
+import crypto from "node:crypto";
+
+const CYRILLIC_TO_LATIN = {
+  а: "a",
+  б: "b",
+  в: "v",
+  г: "g",
+  д: "d",
+  е: "e",
+  ё: "e",
+  ж: "zh",
+  з: "z",
+  и: "i",
+  й: "y",
+  к: "k",
+  л: "l",
+  м: "m",
+  н: "n",
+  о: "o",
+  п: "p",
+  р: "r",
+  с: "s",
+  т: "t",
+  у: "u",
+  ф: "f",
+  х: "h",
+  ц: "ts",
+  ч: "ch",
+  ш: "sh",
+  щ: "sch",
+  ъ: "",
+  ы: "y",
+  ь: "",
+  э: "e",
+  ю: "yu",
+  я: "ya",
+};
+
+const MVP_VERSION_PATTERN = /\bMVP\s+(\d+(?:\.\d+)?)/i;
+const DOC_ONLY_PATH_PATTERN = /^(Docs\/|plans\/|\.memory-bank\/|AGENTS\.md$|CODEX_MEMORY\.md$|\.cursorrules$|README\.md$)/i;
+
+export const toIsoDateTime = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const seconds = String(date.getSeconds()).padStart(2, "0");
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+};
+
+export const createTaskId = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const seconds = String(date.getSeconds()).padStart(2, "0");
+  const randomSuffix = crypto.randomBytes(2).toString("hex");
+  return `${year}${month}${day}-${hours}${minutes}${seconds}-${randomSuffix}`;
+};
+
+export const transliterateCyrillic = (value) => {
+  return value
+    .toLowerCase()
+    .split("")
+    .map((char) => CYRILLIC_TO_LATIN[char] ?? char)
+    .join("");
+};
+
+export const slugifyTaskTitle = (title, maxLength = 48) => {
+  const normalized = transliterateCyrillic(title)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-");
+  const fallback = normalized.length > 0 ? normalized : "task";
+  return fallback.slice(0, maxLength).replace(/-+$/g, "") || "task";
+};
+
+export const encodeBranchName = (branchName) => encodeURIComponent(branchName);
+
+export const parseMvpVersionFromLine = (line) => {
+  if (!line) {
+    return null;
+  }
+  const match = line.match(MVP_VERSION_PATTERN);
+  if (!match) {
+    return null;
+  }
+  const parsed = Number.parseFloat(match[1]);
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+export const formatMvpVersion = (versionNumber) => {
+  return versionNumber.toFixed(2);
+};
+
+export const nextMvpVersionFromLogLine = (line) => {
+  const parsed = parseMvpVersionFromLine(line);
+  const current = parsed ?? 0;
+  const incremented = Math.round((current + 0.01) * 100) / 100;
+  return formatMvpVersion(incremented);
+};
+
+export const inferCommitType = ({ title, changedFiles }) => {
+  const normalizedTitle = (title ?? "").toLowerCase();
+  const files = Array.isArray(changedFiles) ? changedFiles : [];
+  const docOnly = files.length > 0 && files.every((filePath) => DOC_ONLY_PATH_PATTERN.test(filePath));
+
+  if (docOnly) {
+    return "docs";
+  }
+
+  if (/\bfix\b|bug|ошиб|исправ/i.test(normalizedTitle)) {
+    return "fix";
+  }
+  if (/refactor|рефактор/i.test(normalizedTitle)) {
+    return "refactor";
+  }
+  if (/docs?|документ/i.test(normalizedTitle)) {
+    return "docs";
+  }
+  return "feat";
+};
+
+const DEFAULT_DESCRIPTION_BY_TYPE = {
+  feat: "implement task scope changes",
+  fix: "fix task implementation issues",
+  docs: "update task documentation and logs",
+  refactor: "refactor task implementation flow",
+};
+
+export const inferCommitDescription = ({ type, title }) => {
+  const normalizedTitle = (title ?? "").toLowerCase();
+  const asciiWords = normalizedTitle
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/\s+/)
+    .filter((word) => word.length > 1);
+
+  if (asciiWords.length >= 3) {
+    return asciiWords.slice(0, 7).join(" ");
+  }
+
+  const normalizedType = ["feat", "fix", "docs", "refactor"].includes(type) ? type : "feat";
+  return DEFAULT_DESCRIPTION_BY_TYPE[normalizedType];
+};
+
+const normalizeHistoryValue = (value) => {
+  if (Array.isArray(value)) {
+    return value.join(", ");
+  }
+  if (value && typeof value === "object") {
+    return JSON.stringify(value);
+  }
+  if (value === null || value === undefined || value === "") {
+    return "-";
+  }
+  return String(value);
+};
+
+export const formatHistoryEventBlock = ({ eventName, timestamp, fields }) => {
+  const lines = [`### ${eventName} — ${timestamp}`];
+  const entries = Object.entries(fields ?? {});
+
+  for (const [key, value] of entries) {
+    lines.push(`- ${key}: ${normalizeHistoryValue(value)}`);
+  }
+
+  return `${lines.join("\n")}\n`;
+};
+
+export const formatTaskSectionHeader = ({
+  taskId,
+  title,
+  branch,
+  worktreePath,
+  createdAt,
+  baseRef,
+  startedSha,
+}) => {
+  return [
+    `## Task ${taskId} — ${title}`,
+    `<!-- TASK:${taskId} -->`,
+    `- Task ID: \`${taskId}\``,
+    `- Title: ${title}`,
+    `- Branch: \`${branch}\``,
+    `- Worktree Path: \`${worktreePath}\``,
+    `- Created At: ${createdAt}`,
+    `- Base Ref: \`${baseRef}\``,
+    `- Start SHA: \`${startedSha}\``,
+    "",
+  ].join("\n");
+};
