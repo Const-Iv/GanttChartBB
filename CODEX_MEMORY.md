@@ -67,6 +67,21 @@ Entries:
   - Root cause pattern: Test runtime execution does not guarantee TypeScript contract compliance for fixture objects.
   - Prevention rule: For tasks that add or modify TypeScript tests, always run `npm run typecheck` before final QA gate and fix fixture contracts (`id`, calendar fields, etc.).
   - Verification check: QA log contains an explicit `typecheck` stage with PASS before final completion.
+- 2026-02-20
+  - Context: Feature task for segment drag/status completed, but `qa:agent` stopped on repository-wide lint baseline before later stages.
+  - Root cause pattern: Deterministic gate can be blocked by historical lint baseline even when task-scoped tests/typecheck pass.
+  - Prevention rule: For feature tasks, always run `npm test` + `npm run typecheck` before `qa:agent` to isolate task regressions from baseline lint blockers.
+  - Verification check: QA log must include separate stage results for `test`, `typecheck`, and `qa:agent`, with explicit baseline/task classification.
+- 2026-02-20
+  - Context: Headless smoke initially failed because checks were run on `/` while app is served under basePath `/gant`.
+  - Root cause pattern: Browser smoke scripts may hit framework 404 shell even when app itself is healthy under configured basePath.
+  - Prevention rule: For UI smoke in this repo, always start from `/gant`, then open a project before asserting task-level UI elements.
+  - Verification check: Smoke log includes explicit `projects-list:ok` and `open-project:*` steps before `tasks-view` assertions.
+- 2026-02-20
+  - Context: `qa:agent` failed first due missing dependencies and then on pre-existing repository-wide lint debt outside task scope.
+  - Root cause pattern: QA run starts without dependency preflight and failure triage may conflate baseline debt with task regression.
+  - Prevention rule: Before `qa:agent`, ensure dependencies are installed (`npm ci` if `node_modules` is absent); when failures are outside task scope, record baseline debt explicitly instead of broadening the fix scope.
+  - Verification check: Confirm `node_modules/eslint/bin/eslint.js` exists before gate run and attach scope-based failure summary in `Docs/qa-implementation-log.md`.
 
 ## Project Notes
 
@@ -103,3 +118,18 @@ Entries:
   - Decision: Added shared FS dependency rules helper and applied it to manual move validation + CPM forward/backward passes; unified risk icon to `?` and expanded overload violation text with per-resource hours.
   - Impact: Successor tasks can start on predecessor completion day for `FS lag=0` while preserving soft overload warning and red risk highlighting; scenario semantics are regression-guarded by tests.
   - Follow-up: Run browser manual checks for drag/drop scenarios and reduce baseline lint debt so `qa:agent` can execute full chain beyond lint.
+- 2026-02-20
+  - Task: Implement precise segment drag/drop, inline segment rows in Tasks UI, and first-class segment persistence.
+  - Decision: Added `TaskSegment.status`, moved segment math into `src/lib/gantt/segments.ts`, synchronized task progress/status with segment statuses, and persisted `tasks.segments` in SQLite with legacy auto-conversion.
+  - Impact: Segment behavior is now deterministic across Gantt and Tasks views, including split/merge rules and overlap handling; data model supports multi-segment lifecycle explicitly.
+  - Follow-up: Complete manual browser verification matrix and reduce repository lint baseline so full `qa:agent` can pass end-to-end.
+- 2026-02-20
+  - Task: Run headless smoke verification for segment UI after implementation.
+  - Decision: Smoke executed via `next dev` on `/gant` with Playwright Chromium, including project-open flow, tasks-tab navigation, segment expansion, and segment status toggle check.
+  - Impact: Added automated evidence that inline segment rendering and status->progress synchronization work on real UI path.
+  - Follow-up: Move this smoke path into a committed script/test target to avoid ad-hoc command assembly.
+- 2026-02-20
+  - Task: Enable default “Загрузка” checkbox state in Gantt module.
+  - Decision: Set `showHeatmap` initial React state to `true` in `src/app/page.tsx`.
+  - Impact: Gantt opens with load overlay enabled by default; no API/backend contract changes.
+  - Follow-up: Run browser-level smoke check in an environment with interactive UI access.

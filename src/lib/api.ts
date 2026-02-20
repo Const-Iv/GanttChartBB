@@ -108,6 +108,10 @@ type ProjectSnapshotDto = Omit<
 const toIso = (value?: Date | null) => (value ? value.toISOString() : null);
 const fromIso = (value?: string | null) => (value ? new Date(value) : null);
 const fromIsoRequired = (value?: string | null) => (value ? new Date(value) : new Date());
+const normalizeSegmentStatus = (value: string | null | undefined): TaskSegment["status"] => {
+  if (value === "done" || value === "in-progress") return value;
+  return "todo";
+};
 
 type RolePatch = Role & { sortOrder: number };
 
@@ -177,6 +181,7 @@ const serializeTask = (task: Task): TaskDto => ({
   segments: task.segments
     ? task.segments.map(segment => ({
         ...segment,
+        status: normalizeSegmentStatus(segment.status),
         startDate: toIso(segment.startDate),
       }))
     : undefined,
@@ -296,6 +301,7 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
     segments: task.segments
       ? task.segments.map(segment => ({
           ...segment,
+          status: normalizeSegmentStatus(segment.status),
           startDate: fromIsoRequired(segment.startDate),
         }))
       : undefined,
