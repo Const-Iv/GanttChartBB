@@ -93,6 +93,7 @@ import { withBasePath } from "@/lib/assetPath";
 import { buildPlanFactByPeriods, reconcilePlanVsFact, type PlanFactDimension } from "@/lib/reconciliation";
 import { buildAnalysisPlanDailyMap, comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
+import { getFsRequiredStart, getTaskCompletionDay } from "@/lib/schedule/dependencyRules";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import { calculateResourceBasedSchedule, isScheduleOutdated } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import { validateSchedule, autoFixScheduleErrors } from "@/lib/scenarios/validateSchedule";
@@ -5961,9 +5962,9 @@ function ProjectApp() {
 
     switch (dep.type) {
       case "FS":
-        // Для lag=0 разрешаем начало в день завершения predecessor (тот же день)
-        // Для lag>0 сдвигаем на lag рабочих дней ПОСЛЕ завершения
-        return lagDays === 0 ? depEF : shiftWorkingDays(depEF, lagDays);
+        // lag считается от дня завершения predecessor (inclusive).
+        // Для lag=0 разрешаем same-day старт.
+        return getFsRequiredStart(predecessor, lagDays);
       case "SS":
         return shiftWorkingDays(depES, lagDays);
       case "FF": {
@@ -6011,9 +6012,9 @@ function ProjectApp() {
         
         // Мягкая проверка: для FS с lag=0 проверяем загрузку ресурса при старте в тот же день
         if (dep.type === "FS" && (dep.lag || 0) === 0) {
-          const predecessorFinish = getTaskFinishDateByDuration(predecessor);
+          const predecessorCompletionDay = getTaskCompletionDay(predecessor);
           // Если задача начинается в день завершения predecessor - проверяем загрузку
-          if (actualStart.getTime() === predecessorFinish.getTime()) {
+          if (normalizeDate(actualStart).getTime() === normalizeDate(predecessorCompletionDay).getTime()) {
             const resourceCheck = getResourceFreeTimeOnDate(task, actualStart);
             if (!resourceCheck.hasFreeTime) {
               violations.push({
@@ -8706,8 +8707,14 @@ function ProjectApp() {
     }
 
     if (violation.kind === "resource_overload") {
-      const names = violation.details.map(d => d.name).join(", ");
-      return `Перегрузка ресурсов (${names}) на ${formatShortDate(violation.date)}.`;
+      const details = violation.details
+        .map(detail => {
+          const required = Math.round(detail.requiredHours * 10) / 10;
+          const available = Math.round(detail.availableHours * 10) / 10;
+          return `${detail.name}: нужно ${required.toFixed(1)}ч, доступно ${available.toFixed(1)}ч`;
+        })
+        .join("; ");
+      return `Перегрузка ресурсов на ${formatShortDate(violation.date)}. ${details}.`;
     }
 
     const constraintName = getConstraintName(violation.constraintType);
@@ -10324,9 +10331,9 @@ function ProjectApp() {
         if (dep.type === "FS" && (dep.lag || 0) === 0) {
           const predecessor = tasksById.get(dep.predecessorId);
           if (!predecessor) return;
-          const predecessorFinish = getTaskFinishDateByDuration(predecessor);
+          const predecessorCompletionDay = getTaskCompletionDay(predecessor);
           // Если задача начинается в день завершения predecessor - проверяем загрузку
-          if (actualStart.getTime() === predecessorFinish.getTime()) {
+          if (normalizeDate(actualStart).getTime() === normalizeDate(predecessorCompletionDay).getTime()) {
             const resourceCheck = getResourceFreeTimeOnDate(task, actualStart);
             if (!resourceCheck.hasFreeTime) {
               map.set(task.id, {
@@ -11883,7 +11890,7 @@ function ProjectApp() {
     const hasOverloadViolation = taskViolations.some(v => v.kind === "resource_overload");
     const hasCriticalViolations = hasBlockingViolations || hasOverloadViolation;
     const violationsTitle = hasBlockingViolations ? "Критические нарушения" : "Перегрузка ресурсов";
-    const violationsIcon = hasBlockingViolations ? "?" : "!";
+    const violationsIcon = "?";
     const depMenuPosition = dependencyDropdownOpen === task.id
       ? getPopupPosition(dependencyTriggerRefs.current.get(task.id) ?? null, 6)
       : null;
