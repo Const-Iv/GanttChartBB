@@ -29,6 +29,8 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Do not silence errors (`catch {}`) without logging and rationale.
 - Keep fixes minimal: avoid unrelated refactors in bugfix tasks.
 - For Codex work, governance changes are complete only when rules are stored in `AGENTS.md` and/or `.memory-bank/*`; `.cursorrules` cannot be the only mandatory source.
+- Planning mode (`plan -> approval -> implementation`) is mandatory only for feature/refactor/behavior-change tasks; bugfix tasks use no mandatory plan gate.
+- Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
 
 ## Learned Rules
 
@@ -55,6 +57,16 @@ Entries:
   - Root cause pattern: Global `eslint --fix` in mixed/dirty worktree applies broad edits outside task scope.
   - Prevention rule: In agent QA gate, run auto-fix only on changed lintable files and always re-run lint deterministically.
   - Verification check: `qa:agent` output must show one `lint:fix` stage and one `lint` re-check stage; git diff must be reviewed after gate run.
+- 2026-02-20
+  - Context: Deterministic QA gate failed first due missing dependencies and then failed on baseline lint debt unrelated to current docs/process changes.
+  - Root cause pattern: QA gate may fail for environment/bootstrap reasons before task-level validation starts.
+  - Prevention rule: Before final QA gate in fresh worktree, run dependency bootstrap (`npm ci`) and explicitly separate baseline failures from task regressions in QA evidence.
+  - Verification check: QA log includes both bootstrap command result and a classified failure summary (`baseline` vs `task-introduced`).
+- 2026-02-20
+  - Context: New and updated Vitest specs passed, but typed fixtures initially violated strict TS interfaces.
+  - Root cause pattern: Test runtime execution does not guarantee TypeScript contract compliance for fixture objects.
+  - Prevention rule: For tasks that add or modify TypeScript tests, always run `npm run typecheck` before final QA gate and fix fixture contracts (`id`, calendar fields, etc.).
+  - Verification check: QA log contains an explicit `typecheck` stage with PASS before final completion.
 
 ## Project Notes
 
@@ -81,3 +93,13 @@ Entries:
   - Decision: Add deterministic `qa:agent` gate with self-audit, impact-based QA contract, and commit-stage QA log.
   - Impact: Agent changes now pass through a reproducible quality loop with explicit failure visibility and rollback traceability.
   - Follow-up: Incrementally reduce baseline lint/typecheck debt so `qa:agent` can become fully green by default.
+- 2026-02-20
+  - Task: Adjust planning governance and plan template format.
+  - Decision: Restrict mandatory planning mode to feature/refactor/behavior-change tasks, keep bugfix workflow mandatory but without required pre-approval plan, and convert plan templates to text-first status-checklist format.
+  - Impact: Planning overhead is removed from bugfix flow while preserving reproducible QA and governance checks; plan readability improved with explicit progress states.
+  - Follow-up: Align existing operational habits with new template statuses and address repository lint baseline to make `qa:agent` green.
+- 2026-02-20
+  - Task: Implement FS same-day dependency behavior with lag-from-completion semantics.
+  - Decision: Added shared FS dependency rules helper and applied it to manual move validation + CPM forward/backward passes; unified risk icon to `?` and expanded overload violation text with per-resource hours.
+  - Impact: Successor tasks can start on predecessor completion day for `FS lag=0` while preserving soft overload warning and red risk highlighting; scenario semantics are regression-guarded by tests.
+  - Follow-up: Run browser manual checks for drag/drop scenarios and reduce baseline lint debt so `qa:agent` can execute full chain beyond lint.

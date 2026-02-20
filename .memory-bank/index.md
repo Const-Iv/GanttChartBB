@@ -15,7 +15,7 @@ Purpose: keep long-lived, reusable project knowledge outside `AGENTS.md` and pro
 | --- | --- | --- | --- |
 | New feature (UI) | `project-context.md`, `code-rules.md` | `architecture-map.md`, `qa-playbook.md` | Plan with implementation order and QA checklist |
 | New feature (backend/API) | `project-context.md`, `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Contract-safe plan and endpoint verification |
-| Bugfix | `architecture-map.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md` | Root-cause-driven fix with regression checks |
+| Bugfix | `architecture-map.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md` | Root-cause-driven fix with regression checks; planning mode optional |
 | CI/test failure | `qa-playbook.md`, `code-rules.md` | `architecture-map.md` | Minimal fix and passing verification |
 | Refactor | `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | No behavior regressions and unchanged contracts |
 | Deploy/runtime issue | `project-context.md`, `qa-playbook.md` | `architecture-map.md` | Environment and healthcheck verification |
