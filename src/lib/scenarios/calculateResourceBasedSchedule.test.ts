@@ -195,6 +195,48 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
     expect(slot2?.endDate).toBe("2026-01-06");
   });
 
+  it("для FS с lag=1 стартует на следующий рабочий день после дня завершения predecessor", () => {
+    const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
+    const resourceCalendars: ResourceCalendar[] = [
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, exceptions: [] },
+    ];
+
+    const schedule = calculateResourceBasedSchedule(
+      [
+        {
+          id: "l-1",
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 4,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+        },
+        {
+          id: "l-2",
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 2,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [{ predecessorLineId: "l-1", type: "FS", lag: 1 }],
+        },
+      ],
+      {
+        projectStartDate,
+        taskTypes,
+        workNorms,
+        resources: [baseResource],
+        resourceLoads: [],
+        resourceCalendars,
+      }
+    );
+
+    expect(schedule.slots).toHaveLength(2);
+    const slot1 = schedule.slots.find(s => s.lineId === "l-1");
+    const slot2 = schedule.slots.find(s => s.lineId === "l-2");
+    expect(slot1?.endDate).toBe("2026-01-05");
+    expect(slot2?.startDate).toBe("2026-01-06");
+  });
+
   it("не ставит следующую независимую задачу на тот же день при нехватке дневной загрузки ресурса", () => {
     const projectStartDate = new Date(2026, 1, 2); // 2026-02-02 (Mon)
     const resourceCalendars: ResourceCalendar[] = [

@@ -9,6 +9,7 @@ import {
   shiftTaskWorkingDaysWithBreaks,
   shiftWorkingDays,
 } from "@/lib/schedule/dates";
+import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 
 // CPM schedule calculator (Forward + Backward pass + Critical path)
 // Ported from previous inlined implementation in src/app/page.tsx
@@ -60,7 +61,7 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
 
         switch (dep.type) {
           case "FS":
-            constraintStartDate = shiftWorkingDays(depEF, lagDays);
+            constraintStartDate = getFsRequiredStart(depTask, lagDays);
             break;
           case "SS":
             constraintStartDate = shiftWorkingDays(depES, lagDays);
@@ -229,9 +230,20 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
         let constraintLF: Date;
 
         switch (succ.type) {
-          case "FS":
-            constraintLF = shiftWorkingDays(succLS, -lagDays);
+          case "FS": {
+            // Mirror of forward FS semantics:
+            // successorStart >= predecessorCompletionDay + lag
+            // => predecessorCompletionDay <= successorStart - lag
+            // lateFinish keeps exclusive boundary, so shift completion day by +1 task working day.
+            const latestCompletionDay = shiftWorkingDays(succLS, -lagDays);
+            constraintLF = shiftTaskWorkingDaysWithBreaks(
+              latestCompletionDay,
+              1,
+              breakSet,
+              manualSet
+            );
             break;
+          }
           case "SS":
             constraintLF = shiftTaskWorkingDaysWithBreaks(
               shiftWorkingDays(succLS, -lagDays),
@@ -365,4 +377,3 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
 
   return result;
 }
-
