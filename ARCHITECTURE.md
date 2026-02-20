@@ -1,5 +1,8 @@
 # Project Architecture: Business Booster Gantt (актуально)
 
+Актуализировано: **2026-02-20 12:11:45 MSK**  
+Приоритет источника: **фактический код репозитория на момент актуализации**
+
 Профессиональный инструмент планирования с диаграммой Ганта и CPM (Critical Path Method), брендированный под Business Booster.
 
 ## TL;DR
@@ -7,7 +10,7 @@
 - **Frontend**: Next.js (App Router) + React + TypeScript + Tailwind.
 - **Backend**: Node.js + Express (REST API).
 - **DB**: SQLite (через `better-sqlite3`), файл по умолчанию `backend/data/gantt-bb.sqlite`.
-- **Persistence**: фронт держит state в памяти (React state), **автосейв** отправляет снапшот на бэкенд, который сохраняет в SQLite.
+- **Persistence**: фронт держит state в памяти (React state), автосейв идет **инкрементально** через `PATCH /api/state`, а полный снапшот сохраняется через `PUT /api/state` в SQLite.
 
 ---
 
@@ -38,22 +41,29 @@ GantChartBB/
 │   ├── app/
 │   │   ├── layout.tsx
 │   │   ├── globals.css
-│   │   └── page.tsx              # основная страница (UI + логика)
+│   │   ├── page.tsx                      # основная страница (UI + логика проекта)
+│   │   ├── _components/
+│   │   │   └── ProjectsList.tsx          # экран списка проектов
+│   │   └── api/
+│   │       └── past-period/route.ts      # fallback API для загрузки Dataset без backend
 │   └── lib/
-│       ├── api.ts                # клиент API + (де)сериализация снапшотов
-│       ├── types.ts              # доменные типы (Task/Group/ProjectSnapshot и т.д.)
-│       ├── initialState.ts       # сид/дефолтные данные
+│       ├── api.ts                        # клиент API + (де)сериализация снапшотов
+│       ├── types.ts                      # доменные типы (Task/Group/ProjectSnapshot и т.д.)
+│       ├── initialState.ts               # сид/дефолтные данные
 │       └── ...tests
 ├── backend/
 │   ├── src/
-│   │   ├── index.js              # Express app
-│   │   ├── db.js                 # SQLite schema + load/save state
+│   │   ├── index.js                      # Express app
+│   │   ├── db.js                         # SQLite schema + load/save state
 │   │   └── routes/
-│   │       ├── state.js          # /api/state
-│   │       ├── snapshots.js      # /api/saves
-│   │       └── scenarios.js      # /api/scenarios
+│   │       ├── state.js                  # /api/state
+│   │       ├── snapshots.js              # /api/saves
+│   │       ├── scenarios.js              # /api/scenarios
+│   │       ├── plans.js                  # /api/plans
+│   │       ├── pastPeriod.js             # /api/past-period
+│   │       └── projects.js               # /api/projects
 │   └── data/
-│       └── gantt-bb.sqlite       # SQLite файл (по умолчанию)
+│       └── gantt-bb.sqlite               # SQLite файл (по умолчанию)
 ├── Brandbook/                    # фирстиль (цвета/логотип)
 ├── research/                     # исходная логика/исследования (CPM/Gantt)
 ├── package.json                  # фронт + удобные скрипты для запуска обоих сервисов
@@ -88,8 +98,17 @@ Backend стартует как отдельный процесс (`backend/src/
 - `GET /api/scenarios/:id` — загрузка сценария
 - `POST /api/scenarios` — создание сценария
 - `PUT /api/scenarios/:id` — обновление сценария
+- `PUT /api/scenarios/:id/schedule` — обновление расчетного расписания сценария
 - `DELETE /api/scenarios/:id` — удаление сценария
 - `POST /api/scenarios/:id/clone` — клонирование сценария
+- `GET /api/plans` — список plan baseline
+- `POST /api/plans` — создание plan baseline
+- `GET /api/plans/:id` — загрузка plan baseline
+- `DELETE /api/plans/:id` — удаление plan baseline
+- `GET /api/past-period` — выдача фиксированного dataset прошлых периодов
+- `GET /api/projects` — список проектов
+- `PATCH /api/projects/:id` — архивирование/разархивирование проекта
+- `DELETE /api/projects/:id` — удаление проекта и связанных данных
 
 ### 3.3 Database (SQLite)
 
@@ -128,7 +147,7 @@ Backend поддерживает `projectId` через query-параметр:
 
 - UI вкладки: `src/app/page.tsx` (tab `Scenarios`).
 - Типы: `src/lib/types.ts` (`Scenario`, `ScenarioLine`).
-- Клиент API: `src/lib/api.ts` (`listScenarios`, `getScenario`, `createScenario`, `updateScenario`, `deleteScenario`, `cloneScenario`).
+- Клиент API: `src/lib/api.ts` (`listScenarios`, `getScenario`, `createScenario`, `updateScenario`, `updateScenarioSchedule`, `deleteScenario`, `cloneScenario`).
 
 ### 5.2 Backend
 
@@ -138,6 +157,7 @@ Backend поддерживает `projectId` через query-параметр:
   - `GET /api/scenarios/:id?projectId=...`
   - `POST /api/scenarios?projectId=...`
   - `PUT /api/scenarios/:id?projectId=...`
+  - `PUT /api/scenarios/:id/schedule?projectId=...`
   - `DELETE /api/scenarios/:id?projectId=...`
   - `POST /api/scenarios/:id/clone?projectId=...`
 
@@ -151,7 +171,8 @@ Backend поддерживает `projectId` через query-параметр:
 
 **Нет, обязательных env нет.** Всё поднимается на дефолтах:
 
-- Frontend по умолчанию ходит на `http://localhost:4000`
+- Frontend в `development` по умолчанию ходит на `http://localhost:4000`
+- Frontend в `production/build` использует `NEXT_PUBLIC_API_URL`, а если он не задан — fallback на `NEXT_PUBLIC_BASE_PATH`
 - Backend по умолчанию слушает `http://localhost:4000`
 - SQLite использует `backend/data/gantt-bb.sqlite`
 
@@ -159,12 +180,14 @@ Backend поддерживает `projectId` через query-параметр:
 
 #### Frontend: `.env.local` в корне репо
 
-- **`NEXT_PUBLIC_API_URL`** — URL API (если бэкенд не на `localhost:4000`)
+- **`NEXT_PUBLIC_API_URL`** — явный URL API (в первую очередь для `production/build`)
+- **`NEXT_PUBLIC_BASE_PATH`** — basePath деплоя (например, `/gant`), используется как fallback API-базы, если `NEXT_PUBLIC_API_URL` не задан
 
 Пример:
 
 ```bash
 NEXT_PUBLIC_API_URL=http://localhost:4000
+NEXT_PUBLIC_BASE_PATH=/gant
 ```
 
 #### Backend: переменные окружения процесса
@@ -213,10 +236,22 @@ npm run dev:all
 
 ### 7.2 Debug/telemetry вызовы
 
-В коде встречаются отладочные `fetch(...)` на локальный ingest (`127.0.0.1:7242/...`). Это **не часть продукта** и может мешать в окружениях, где такого сервиса нет.
+На текущей ревизии репозитория (проверка `src/` и `backend/src/`) вызовы на локальный ingest `127.0.0.1:7242` не обнаружены.
 
-Рекомендуемая политика:
+Политика на будущее:
 
-- либо удалить эти вызовы,
-- либо завести флаг (env) и включать их только в debug-режиме.
+- не добавлять telemetry/debug вызовы в продуктовый runtime без явного флага окружения;
+- если такие вызовы нужны для отладки, держать их строго за env-флагом и выключенными по умолчанию.
 
+---
+
+## 9) Журнал актуализации
+
+- `#1` Добавлена шапка актуализации и приоритет источника. Внесено: `2026-02-20 12:12:23 MSK`.
+- `#2` Расширен перечень backend API (`plans`, `past-period`, `projects`, `scenarios/:id/schedule`). Внесено: `2026-02-20 12:13:39 MSK`.
+- `#3` Добавлен `PUT /api/scenarios/:id/schedule?projectId=...` в модуль сценариев. Внесено: `2026-02-20 12:14:17 MSK`.
+- `#4` Уточнен persistence в TL;DR (`PATCH /api/state` + `PUT /api/state`). Внесено: `2026-02-20 12:15:05 MSK`.
+- `#5` Обновлена структура репозитория (ProjectsList, Next API fallback, backend routes). Внесено: `2026-02-20 12:15:48 MSK`.
+- `#6` Добавлен `updateScenarioSchedule` в frontend API сценариев. Внесено: `2026-02-20 12:16:26 MSK`.
+- `#7` Обновлен раздел env и поведение `NEXT_PUBLIC_API_URL`/`NEXT_PUBLIC_BASE_PATH`. Внесено: `2026-02-20 12:17:36 MSK`.
+- `#8` Актуализировано примечание по debug/telemetry `127.0.0.1:7242`. Внесено: `2026-02-20 12:18:30 MSK`.
