@@ -72,6 +72,11 @@ Entries:
   - Root cause pattern: Browser smoke scripts may hit framework 404 shell even when app itself is healthy under configured basePath.
   - Prevention rule: For UI smoke in this repo, always start from `/gant`, then open a project before asserting task-level UI elements.
   - Verification check: Smoke log includes explicit `projects-list:ok` and `open-project:*` steps before `tasks-view` assertions.
+- 2026-02-20
+  - Context: `qa:agent` failed first due missing dependencies and then on pre-existing repository-wide lint debt outside task scope.
+  - Root cause pattern: QA run starts without dependency preflight and failure triage may conflate baseline debt with task regression.
+  - Prevention rule: Before `qa:agent`, ensure dependencies are installed (`npm ci` if `node_modules` is absent); when failures are outside task scope, record baseline debt explicitly instead of broadening the fix scope.
+  - Verification check: Confirm `node_modules/eslint/bin/eslint.js` exists before gate run and attach scope-based failure summary in `Docs/qa-implementation-log.md`.
 
 ## Project Notes
 
@@ -113,3 +118,8 @@ Entries:
   - Decision: Smoke executed via `next dev` on `/gant` with Playwright Chromium, including project-open flow, tasks-tab navigation, segment expansion, and segment status toggle check.
   - Impact: Added automated evidence that inline segment rendering and status->progress synchronization work on real UI path.
   - Follow-up: Move this smoke path into a committed script/test target to avoid ad-hoc command assembly.
+- 2026-02-20
+  - Task: Enable default “Загрузка” checkbox state in Gantt module.
+  - Decision: Set `showHeatmap` initial React state to `true` in `src/app/page.tsx`.
+  - Impact: Gantt opens with load overlay enabled by default; no API/backend contract changes.
+  - Follow-up: Run browser-level smoke check in an environment with interactive UI access.

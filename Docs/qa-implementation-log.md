@@ -122,3 +122,35 @@
 - Notes:
   - Observed payload: `beforeStatus=true`, `afterStatus=false`, `beforeProgress=100`, `afterProgress=0`.
   - Confirms bidirectional sync is active at least on smoke path (`status` toggle updates task `%`).
+
+## 2026-02-20 16:00 MSK — Default Gantt load checkbox enabled
+
+- Plan: `plans/2026-02-20-1554-default-gantt-load-checkbox.md`
+- Commit: `949fbac` (merged into `main`)
+- Scope: set default state of Gantt "Загрузка" checkbox to enabled
+- Rollback command:
+  - `git checkout -- src/app/page.tsx CODEX_MEMORY.md Docs/qa-implementation-log.md plans/2026-02-20-1554-default-gantt-load-checkbox.md`
+
+### Stage history
+
+1. Stage: Deterministic QA gate (attempt #1)
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure: `MODULE_NOT_FOUND` for `node_modules/eslint/bin/eslint.js`.
+- Fix: install dependencies.
+
+2. Stage: Dependency bootstrap
+- Command: `npm ci`
+- Result: `PASS`
+- Notes: dependencies installed in worktree.
+
+3. Stage: Deterministic QA gate (attempt #2)
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: repository-wide pre-existing lint debt outside task scope; gate stopped at lint stages and skipped `typecheck/tests/build` by policy.
+- Fix in this task: not applied globally (out of scope and high blast radius).
+
+4. Stage: Task-scope verification
+- Command: static code verification in `src/app/page.tsx`
+- Result: `PASS`
+- Notes: `showHeatmap` default switched to `true`; checkbox remains bound to `checked={showHeatmap}`.
