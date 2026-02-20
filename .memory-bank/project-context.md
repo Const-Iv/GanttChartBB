@@ -1,0 +1,41 @@
+# Project Context
+
+## Repository Layout
+
+- Repository root: this folder contains app code and governance files (`AGENTS.md`, `plans/`, `CODEX_MEMORY.md`, `.memory-bank/`).
+
+## Tech Stack
+
+- Frontend: Next.js App Router, React, TypeScript, Tailwind CSS.
+- Backend: Node.js, Express, better-sqlite3.
+- Database: SQLite (default file: `backend/data/gantt-bb.sqlite`).
+- Tests: Vitest.
+
+## Source Of Truth
+
+- Product architecture and flows: `ARCHITECTURE.md`.
+- Brand and UI styling constraints: `Brandbook/`.
+- Domain/research references: `research/`.
+
+## Common Commands (run in repository root)
+
+- Install: `npm ci`
+- Frontend dev: `npm run dev`
+- Backend dev: `npm run backend:dev`
+- Full stack dev: `npm run dev:all`
+- Tests: `npm test`
+- Lint: `npm run lint`
+- Build: `npm run build`
+
+## Environment Notes
+
+- Frontend API URL override: `NEXT_PUBLIC_API_URL` in `.env.local`.
+- Backend defaults:
+  - `PORT=4000`
+  - `FRONTEND_ORIGIN=*`
+  - `DB_PATH` defaults to SQLite file in backend data folder.
+
+## Operational Constraints
+
+- Keep frontend and backend API contracts aligned.
+- If API route behavior changes, verify both `/api/*` and `/gant/api/*` route mounts in backend.

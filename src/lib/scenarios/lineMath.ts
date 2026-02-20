@@ -129,4 +129,3 @@ export const getScenarioLineTotalCost = (
 
 // Re-export функции из catalogSync для удобства
 export { getEffectiveRateForDate, getHoursPerUnitForLine, getWorkNormForLine } from "./catalogSync";
-

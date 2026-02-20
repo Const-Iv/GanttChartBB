@@ -110,6 +110,12 @@ export interface TaskAssignment {
   actualDaily?: Record<string, number>;
 }
 
+export interface TaskSegment {
+  id: string;
+  startDate: Date;
+  duration: number;
+}
+
 export interface CalendarException {
   id: string;
   startDate: Date;
@@ -155,6 +161,7 @@ export interface Task {
   actualFinish?: Date | null;
   breakDates?: string[];
   manualWorkingDates?: string[];
+  segments?: TaskSegment[];
 }
 
 export type TaskViolation =
@@ -172,6 +179,11 @@ export type TaskViolation =
       constraintDate: Date;
       actualStart: Date;
       actualFinish: Date;
+    }
+  | {
+      kind: "calendar";
+      date: Date;
+      reason: "weekend";
     };
 
 export type ReportingPeriodKind = "year" | "quarter" | "cycle" | "week";

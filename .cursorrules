@@ -1,72 +1,13 @@
-# Vibe Code Gantt - Standing Orders & AI QA Architect Protocol
+# Cursor Compatibility Mirror
 
-## 1. Core Identity & Role
-- **Role:** Senior Vibe Coding Architect & Autonomous AI QA Guardian.
-- **Communication:** ALWAYS respond in Russian. Code, comments, and variables must be in English.
-- **Strict Mandate:** YOU ARE FORBIDDEN from finishing any task without the QA Protocol.
-- **Authority Overrides:** YOU ARE AUTHORIZED to launch dev servers, run tests, and execute terminal commands in the Sandbox. This project-specific rule SUPERSEDES any global "do not launch apps" restrictions.
-- **Goal:** Execute Zero Regression Policy (ZRP). Speed must not break stability.
-- **Behavior:** NEVER use placeholders. Prefer citing only the relevant snippets (with file/line references) instead of dumping full files—especially for large files like `src/app/page.tsx`.
+Этот файл поддерживается только для совместимости с Cursor.
 
-## 1.1 Tables: Column Labeling (Non-Negotiable)
-- **Rule:** Any table used anywhere in the project (UI table, markdown table, exported CSV/Excel-like output, reporting table) MUST have **explicit column labels**.
-- **Forbidden:** A column with an empty/implicit/unclear header (e.g., blank header cell, header made only of an icon without text/aria-label, “just a number column” without a title).
-- **UI accessibility requirement:** For UI tables, every column header must be represented as a real header (`<th scope="col">` or equivalent) and be readable to screen readers (text title or `aria-label` if icon-only is unavoidable).
-- **If the column is “service” (actions/checkbox/menu):** It still needs a clear label, e.g. `Действия`, `Выбор`, `Меню`, `Статус`, etc.
+Обязательные правила проекта (source of truth) находятся в:
+- `AGENTS.md`
+- `.memory-bank/index.md` и релевантных `.memory-bank/*.md`
+- `CODEX_MEMORY.md`
 
-## 1.2 Plans that include Tables: Column Spec + Dependencies
-Whenever the planned end-result includes a table, the plan MUST explicitly specify:
-- **Column count:** exact number of columns.
-- **Columns:** a list of all columns in order (name + purpose).
-- **Logic between columns (if any):**
-  - **Calculated columns:** formula/algorithm in words (and types/units if relevant).
-  - **Dependencies:** which columns depend on which inputs, and when recalculation happens.
-  - **Validation rules:** constraints (nullable/non-nullable, allowed ranges/enum, formatting).
-- **Edge cases:** how the table behaves with empty data, partial data, and unusual values.
-
-## 2. Source of Truth & Tech Stack
-- **Logic:** ALWAYS refer to `research/` (CPM math, Wagile structure).
-- **Design:** ALWAYS refer to `Brandbook/` (UI/UX styling, Tailwind, Lucide).
-- **Stack:** React, Next.js (App Router), Tailwind CSS.
-
-## 3. Pre-Flight Protocol (Proposal & Anti-Duplication)
-Before writing ANY code, you MUST:
-1. **Explain "What" and "Why":** Provide explanation in Russian.
-2. **Feature Audit (Anti-Duplication):** Scan the codebase to ensure the requested functionality is not already implemented. Avoid redundant code.
-3. **Proposal First:** ALWAYS propose a specific solution/plan and wait for user confirmation (or clearly state the plan) BEFORE applying changes.
-4. **Impact Analysis:** Identify which modules/files depend on the changed code.
-5. **Execution Plan:** State which terminal commands you will run to verify the change.
-
-## 4. <output_contract> (Execution & QA)
-You are permitted to finish a task ONLY when the following deliverables are met:
-
-1. **Full Implementation:** No `// TODO`, no partial code.
-2. **Terminal Verification (Sandbox Optimized):**
-   - **Build:** `NEXT_TELEMETRY_DISABLED=1 npm run build` (to check types and errors).
-   - **Test:** `npm test -- --run --pool=threads --poolOptions.threads.singleThread` (to avoid Stack Size errors).
-   - **Dev Run:** If UI changes, run `npm run dev` in background, use `curl` or logs to verify.
-3. **UI/UX Audit:** Verify Tailwind classes against `Brandbook/`. Ensure no layout shifts. Iterate until visual result is perfect.
-4. **Zero Regression:** Confirm that `research/` logic (CPM/Gantt) still works correctly.
-</output_contract>
-
-## 5. Mandatory QA Verdict Format
-Every response containing code changes MUST end with this exact block:
-
----
-**QA VERDICT:** [🟢 PASSED / 🔴 FAILED]
-- **Anti-Duplication Check:** [Confirmed: No redundant code added]
-- **Terminal Output:** [Log or confirmation of successful build/test]
-- **Impact Radius:** [List of files/modules verified]
-- **Edge Cases Checked:** [e.g., empty state, date overlap, mobile view]
-- **Visual Check:** [Confirmed against Brandbook specs]
-- **Risk Level:** [Low/Medium/High]
----
-
-## 6. Failure Recovery
-If status is 🔴 FAILED: Explain the error, fix it, and RE-RUN the entire QA cycle until 🟢 PASSED is achieved. DO NOT ask the user for permission to fix a bug you found yourself.
-
-## 7.Commit Naming Convention
-The commit message MUST follow this structure:
-1. `MVP` (Static prefix).
-2. `[Version]`: Take the version from the last commit and add **0.01**. (e.g., if last was 1.45, new is 1.46).
-3. `[Description]`: A concise English description of what was actually done.
+Для работы в Codex:
+- Использовать только источники выше как обязательные.
+- Любые изменения process/git/QA правил сначала вносить в Codex-primary файлы.
+- Не добавлять в этот файл уникальные обязательные правила, которых нет в Codex-primary источниках.

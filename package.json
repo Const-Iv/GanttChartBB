@@ -10,10 +10,15 @@
     "backend:start": "npm --prefix backend run start",
     "test": "node ./node_modules/vitest/vitest.mjs run",
     "test:watch": "node ./node_modules/vitest/vitest.mjs",
+    "typecheck": "node ./node_modules/typescript/bin/tsc --noEmit",
     "build": "node ./node_modules/next/dist/bin/next build",
     "prestart": "node scripts/patch-next-network-host.js",
     "start": "node ./node_modules/next/dist/bin/next start",
-    "lint": "node ./node_modules/eslint/bin/eslint.js"
+    "lint": "node ./node_modules/eslint/bin/eslint.js . --ignore-pattern \"src/app/page \\(*\\).tsx\"",
+    "lint:fix": "node ./node_modules/eslint/bin/eslint.js . --fix --ignore-pattern \"src/app/page \\(*\\).tsx\"",
+    "lint:fix:changed": "node scripts/lint-fix-changed.mjs",
+    "qa:agent": "node scripts/deterministic-feedback-loop.mjs",
+    "quality:gate": "npm run qa:agent"
   },
   "dependencies": {
     "lucide-react": "^0.562.0",

@@ -1,0 +1,52 @@
+# Architecture Map
+
+## High-Level Modules
+
+- Frontend app shell and primary UI logic:
+  - `src/app/page.tsx`
+  - `src/app/layout.tsx`
+- Frontend shared logic:
+  - `src/lib/api.ts`
+  - `src/lib/types.ts`
+  - `src/lib/*.ts` helpers and tests
+- Backend bootstrap and routing:
+  - `backend/src/index.js`
+  - `backend/src/routes/*.js`
+  - `backend/src/db.js`
+
+## Runtime Data Flow
+
+1. UI mutates in-memory state.
+2. Frontend serializes payloads (dates and snapshot fields) in `src/lib/api.ts`.
+3. Backend routes validate and forward to DB layer.
+4. SQLite persists project state, saves, scenarios, and plan baselines.
+5. UI reloads snapshots/scenarios and rehydrates data types.
+
+## API Surface Pointers
+
+- Health: `/api/health` and `/gant/api/health`
+- State: `/api/state` (+ `/gant/api/state`)
+- Saves: `/api/saves` (+ `/gant/api/saves`)
+- Scenarios: `/api/scenarios` (+ `/gant/api/scenarios`)
+- Plans: `/api/plans` (+ `/gant/api/plans`)
+- Past period and projects: mounted in backend index similarly
+
+## Risk Hotspots
+
+- Date serialization and parsing consistency between frontend and backend.
+- `projectId` query handling and defaults across routes.
+- Contract drift between frontend payload types and backend DB expectations.
+- Accidental mismatch between `/api/*` and `/gant/api/*` mounts.
+
+## Change Impact Checklist
+
+When touching frontend state shape:
+- Check `src/lib/types.ts`, `src/lib/api.ts`, and backend route/db handling.
+
+When touching backend routes:
+- Check route registration in `backend/src/index.js`.
+- Check corresponding frontend API client calls.
+
+When touching DB schema or persistence:
+- Check migration/init logic and load/save behavior.
+- Check snapshot/scenario/plan compatibility with existing records.

@@ -30,6 +30,22 @@ If you need to change the API URL, create a `.env.local` file in the project roo
 NEXT_PUBLIC_API_URL=http://localhost:4000
 ```
 
+## Детерминированная проверка качества
+
+Для детерминированной самопроверки перед завершением изменений используйте:
+
+```bash
+npm run qa:agent
+```
+
+Порядок стадий фиксированный: `lint` -> (при ошибке) `lint:fix` -> повторный `lint` -> `typecheck` -> `test` -> `build`.
+
+Команда завершается успешно только если все стадии прошли. При первой нерешаемой ошибке процесс завершается с ненулевым кодом и печатает self-audit с причинами падения.
+
+Дополнительные артефакты QA:
+- Контракт QA-процесса: `Docs/qa-agent-contract.md`
+- Журнал внедрения по коммитам (этапы, поломки, фиксы, откат): `Docs/qa-implementation-log.md`
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

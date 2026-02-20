@@ -13,6 +13,7 @@ import type {
   ServiceExpense,
   Task,
   TaskAssignment,
+  TaskSegment,
   TaskType,
   WorkNorm,
 } from "@/lib/types";
@@ -27,7 +28,7 @@ const API_URL =
     ? "http://localhost:4000"
     : normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL || BASE_PATH);
 
-type TaskDto = Omit<Task, "startDate" | "constraintDate" | "actualStart" | "actualFinish" | "earlyStart" | "earlyFinish" | "lateStart" | "lateFinish"> & {
+type TaskDto = Omit<Task, "startDate" | "constraintDate" | "actualStart" | "actualFinish" | "earlyStart" | "earlyFinish" | "lateStart" | "lateFinish" | "segments"> & {
   startDate: string | null;
   constraintDate?: string | null;
   actualStart?: string | null;
@@ -36,6 +37,7 @@ type TaskDto = Omit<Task, "startDate" | "constraintDate" | "actualStart" | "actu
   earlyFinish?: string | null;
   lateStart?: string | null;
   lateFinish?: string | null;
+  segments?: Array<Omit<TaskSegment, "startDate"> & { startDate: string | null }>;
 };
 
 type CalendarExceptionDto = {
@@ -172,6 +174,12 @@ const serializeTask = (task: Task): TaskDto => ({
   earlyFinish: toIso(task.earlyFinish ?? null),
   lateStart: toIso(task.lateStart ?? null),
   lateFinish: toIso(task.lateFinish ?? null),
+  segments: task.segments
+    ? task.segments.map(segment => ({
+        ...segment,
+        startDate: toIso(segment.startDate),
+      }))
+    : undefined,
 });
 
 const serializeResourceRate = (entry: ResourceRateEntry): ResourceRateEntryDto => ({
@@ -285,6 +293,12 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
     earlyFinish: fromIso(task.earlyFinish ?? null) ?? undefined,
     lateStart: fromIso(task.lateStart ?? null) ?? undefined,
     lateFinish: fromIso(task.lateFinish ?? null) ?? undefined,
+    segments: task.segments
+      ? task.segments.map(segment => ({
+          ...segment,
+          startDate: fromIsoRequired(segment.startDate),
+        }))
+      : undefined,
   })),
   groups: snapshot.groups,
   roles: snapshot.roles,
@@ -475,7 +489,7 @@ export const loadPastPeriodDataset = async (): Promise<PastPeriodDataset | null>
     const fallbackPayload = (await fallbackResponse.json()) as unknown;
     return parsePayload(fallbackPayload);
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось загрузить Dataset прошлых циклов.", error);
     return null;
   }
@@ -508,7 +522,7 @@ export const loadProjectState = async (projectId?: string): Promise<ProjectSnaps
     if (!payloadRecord?.state) return null;
     return deserializeSnapshot(payloadRecord.state as ProjectSnapshotDto);
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось загрузить состояние проекта.", error);
     return null;
   }
@@ -530,7 +544,7 @@ export const saveProjectChanges = async (
       body: JSON.stringify(payload),
     });
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось сохранить изменения проекта.", error);
   }
 };
@@ -546,7 +560,7 @@ export const saveProjectState = async (snapshot: ProjectSnapshot, projectId?: st
       body: JSON.stringify(serializeSnapshot(snapshot)),
     });
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось сохранить состояние проекта.", error);
   }
 };
@@ -558,7 +572,7 @@ export const listProjects = async (): Promise<ProjectSummary[]> => {
     const payload = await response.json();
     return Array.isArray(payload?.items) ? (payload.items as ProjectSummary[]) : [];
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось загрузить список проектов.", error);
     return [];
   }
@@ -579,7 +593,7 @@ export const setProjectArchived = async (
     const payload = await response.json();
     return (payload?.item as ProjectSummary) ?? null;
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось обновить статус проекта.", error);
     return null;
   }
@@ -591,7 +605,7 @@ export const deleteProject = async (id: string): Promise<boolean> => {
     const response = await fetch(url, { method: "DELETE" });
     return response.ok;
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось удалить проект.", error);
     return false;
   }
@@ -604,7 +618,7 @@ export const listSavedStates = async (projectId?: string): Promise<SavedStateSum
     const payload = await response.json();
     return Array.isArray(payload?.items) ? payload.items : [];
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось загрузить список сохранений.", error);
     return [];
   }
@@ -628,7 +642,7 @@ export const createSavedState = async (
     const payload = await response.json();
     return payload?.item ?? null;
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось сохранить состояние проекта.", error);
     return null;
   }
@@ -642,7 +656,7 @@ export const loadSavedState = async (id: string, projectId?: string): Promise<Pr
     if (!payload?.state) return null;
     return deserializeSnapshot(payload.state as ProjectSnapshotDto);
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось загрузить сохраненное состояние.", error);
     return null;
   }
@@ -657,7 +671,7 @@ export const listPlanBaselines = async (projectId?: string): Promise<PlanBaselin
     const payload = await response.json();
     return Array.isArray(payload?.items) ? payload.items : [];
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось загрузить список планов.", error);
     return [];
   }
@@ -681,7 +695,7 @@ export const createPlanBaseline = async (
     const payload = await response.json();
     return payload?.item ?? null;
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось сохранить план.", error);
     return null;
   }
@@ -695,7 +709,7 @@ export const loadPlanBaseline = async (id: string, projectId?: string): Promise<
     if (!payload?.state) return null;
     return deserializeSnapshot(payload.state as ProjectSnapshotDto);
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось загрузить план.", error);
     return null;
   }
@@ -706,7 +720,7 @@ export const deletePlanBaseline = async (id: string, projectId?: string): Promis
     const response = await fetch(buildProjectUrl(`/api/plans/${id}`, projectId), { method: "DELETE" });
     return response.ok;
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось удалить план.", error);
     return false;
   }
@@ -750,7 +764,7 @@ export const listScenarios = async (projectId?: string): Promise<ScenarioSummary
     if (canUseLocalScenarioStore()) {
       return summarizeScenarioStore(readScenarioStore(projectId));
     }
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось загрузить список сценариев.", error);
     return [];
   }
@@ -790,7 +804,7 @@ export const getScenario = async (id: string, projectId?: string): Promise<Scena
         calculatedSchedule: stored.calculatedSchedule,
       } as ScenarioDto);
     }
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось загрузить сценарий.", error);
     return null;
   }
@@ -865,7 +879,7 @@ export const createScenario = async (
         calculatedSchedule,
       } as ScenarioDto);
     }
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось создать сценарий.", error);
     return null;
   }
@@ -945,7 +959,7 @@ export const updateScenario = async (
         calculatedSchedule: updated.calculatedSchedule,
       } as ScenarioDto);
     }
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось обновить сценарий.", error);
     return null;
   }
@@ -964,7 +978,7 @@ export const updateScenarioSchedule = async (
       body: JSON.stringify({ calculatedSchedule }),
     });
     if (!response.ok) {
-      // eslint-disable-next-line no-console
+       
       console.warn("Не удалось обновить расчёт сценария. HTTP", response.status);
       return null;
     }
@@ -972,7 +986,7 @@ export const updateScenarioSchedule = async (
     if (!payload?.scenario) return null;
     return deserializeScenario(payload.scenario as ScenarioDto);
   } catch (error) {
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось обновить расчёт сценария.", error);
     return null;
   }
@@ -996,7 +1010,7 @@ export const deleteScenario = async (id: string, projectId?: string): Promise<bo
       writeScenarioStore(next, projectId);
       return next.length !== items.length;
     }
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось удалить сценарий.", error);
     return false;
   }
@@ -1069,7 +1083,7 @@ export const cloneScenario = async (
         catalog: null,
       } as ScenarioDto);
     }
-    // eslint-disable-next-line no-console
+     
     console.warn("Не удалось клонировать сценарий.", error);
     return null;
   }

@@ -1,0 +1,122 @@
+## Scope
+
+These instructions apply only to the `gantt-bb` project directory.
+
+## Language Requirements
+
+- All files in `plans/` must be written in Russian.
+- All assistant responses to the user must be in Russian unless the user explicitly requests another language.
+
+## Codex-First Governance (Mandatory)
+
+- For work in Codex, mandatory rule sources are `AGENTS.md`, `.memory-bank/*`, and `CODEX_MEMORY.md`.
+- `.cursorrules` is a compatibility mirror for Cursor and must not be the only location of mandatory project rules.
+- If a process/git/QA rule is added or changed, update a Codex-primary source in the same task.
+- Before finishing a task, run a Codex applicability check:
+  - confirm new/updated rules are present in `AGENTS.md` and/or `.memory-bank/*`,
+  - confirm no mandatory rule remains only in `.cursorrules`,
+  - record this check in the plan QA results.
+
+## Mandatory Workflow: Plan -> Approval -> Implementation
+
+For any feature, refactor, bugfix, or behavior change:
+
+1. Before planning or coding, read `.memory-bank/index.md` and only the relevant memory files for the task.
+2. Before editing code, create a plan file in `plans/`.
+3. Use filename format: `YYYY-MM-DD-HHMM-<short-slug>.md`.
+4. Build the plan using `plans/_template.md`.
+5. After creating the plan, stop and ask for explicit user approval.
+6. Do not modify source files until approval is received.
+7. After approval:
+   - Execute steps in order.
+   - Mark completed checklist items as `[x]`.
+   - Record QA execution and results in the same plan file.
+8. If scope changes materially, update the plan and request re-approval.
+9. Before finishing, ensure the plan includes final status and changed files.
+
+## QA Requirements
+
+Each plan must include:
+
+- Automated checks to run (tests/lint/build as applicable).
+- Manual verification steps.
+- Expected outcomes for each check.
+- Actual results captured during execution.
+- For implementation tasks, run deterministic gate `npm run qa:agent` before completion.
+- Update `Docs/qa-implementation-log.md` with stage/commit history, failures, fixes, and rollback notes.
+
+## Commit Message Rules (Mandatory)
+
+- Commit message format: `MVP <version> <type> <description> | <qa-result>`.
+- `<version>`: take the version from the last commit and add `0.01`.
+- `<type>`: one of `feat:`, `fix:`, `docs:`, `refactor:`.
+- `<description>`: concise English description of completed change.
+- `<qa-result>`: `билд прошел` or `билд не прошел`.
+
+## Bugfix Workflow (Mandatory)
+
+For any bugfix task, use the same approval gate and additionally follow this sequence:
+
+1. Intake:
+   - Capture source of report (user/monitoring/test).
+   - Capture environment and version/commit.
+   - Assign severity (`P0`/`P1`/`P2`/`P3`).
+2. Reproduction:
+   - Document reproducible steps.
+   - Record expected behavior vs actual behavior.
+   - If not reproducible, stop and clarify before coding.
+3. Root cause:
+   - Write a concrete cause hypothesis.
+   - Confirm with evidence (logs, traces, code path).
+4. Test-first:
+   - Add a failing test that reproduces the issue when practical.
+   - If not practical, explain why in plan.
+5. Fix strategy:
+   - Choose the lowest-risk fix.
+   - State explicit non-goals to avoid unintended refactors.
+6. QA matrix:
+   - Verify bug scenario, happy path, edge cases, and nearby regression risks.
+7. Rollout and rollback:
+   - Define safe rollout approach.
+   - Define rollback steps if behavior degrades.
+8. Done criteria:
+   - Reproduction steps no longer fail.
+   - Relevant tests pass.
+   - QA results are recorded.
+   - Changed files are listed in the plan.
+
+When task type is a bugfix, use `plans/_bugfix_template.md` instead of `plans/_template.md`.
+
+## Memory Bank Infrastructure (Mandatory)
+
+Long-lived project knowledge must be stored in `.memory-bank/`, not in `AGENTS.md`.
+
+1. Start every task from `.memory-bank/index.md`.
+2. Load only relevant memory files to reduce context usage.
+3. Update the correct memory file when stable knowledge appears:
+   - coding constraints -> `.memory-bank/code-rules.md`
+   - architecture and impact rules -> `.memory-bank/architecture-map.md`
+   - QA routines -> `.memory-bank/qa-playbook.md`
+   - stack/env/operational context -> `.memory-bank/project-context.md`
+4. Keep memory-bank entries concise, deduplicated, and enforceable.
+
+## Persistent Memory For Codex (Mandatory)
+
+Codex must use `CODEX_MEMORY.md` as operational memory.
+Canonical long-lived knowledge lives in `.memory-bank/`.
+
+1. Before planning or implementation, read `CODEX_MEMORY.md`.
+2. Treat `Hard Rules` in memory as mandatory constraints.
+3. After each bug, failed QA, rollback, or user correction:
+   - Add one new item to `Learned Rules`.
+   - Write a pattern-level prevention rule (not a one-time patch note).
+   - Include an explicit check to prevent recurrence.
+4. After each completed feature/bugfix task, append one short note to `Project Notes`:
+   - What changed.
+   - Architectural impact.
+   - Follow-up risks or TODOs.
+5. If user says "update memory", "обнови память", or "обнови CODEX_MEMORY.md", update memory in the same task before finishing.
+6. Keep memory concise:
+   - Merge duplicates.
+   - Prefer short, enforceable rules.
+7. Promote stable, reusable rules from `CODEX_MEMORY.md` into `.memory-bank/` when they become project-wide patterns.

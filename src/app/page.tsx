@@ -39,6 +39,7 @@ import type {
   ServiceExpenseKind,
   Task,
   TaskAssignment,
+  TaskSegment,
   TaskType,
   TaskViolation,
   WorkNorm,
@@ -121,6 +122,7 @@ import {
   shiftTaskWorkingDaysWithBreaks,
   shiftWorkingDays,
 } from "@/lib/schedule/dates";
+import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
 
 const hashStringFNV1a32 = (input: string): string => {
   // Deterministic, fast, good enough for cache invalidation.
@@ -976,20 +978,20 @@ function ProjectApp() {
   } | null>(null);
   const [ganttDragState, setGanttDragState] = useState<{
     taskId: string;
-    dragMode: 'break-shift' | 'segment';
-    splitIndex?: number;
-    segmentStartIndex?: number;
-    segmentDays?: number;
-    startX: number;
-    originalBreakDates: string[];
-    originalStartDate?: Date;
-    originalManualWorkingDates?: string[];
-    allowWeekend?: boolean;
+    mode: "segment-move" | "segment-split";
+    segmentIndex: number;
+    splitOffset?: number;
+    pointerDayOffset?: number;
+    startPointerDayIndex: number;
+    timelineLeft: number;
+    originalSegments: TaskSegment[];
+    originalManualWorkingDates: string[];
   } | null>(null);
   const [ganttInteraction, setGanttInteraction] = useState<{
     taskId: string;
     mode: 'move' | 'resize-start' | 'resize-end';
-    startX: number;
+    startPointerDayIndex: number;
+    timelineLeft: number;
     originStartDate: Date;
     originDuration: number;
     originBreakDates: string[];
@@ -1002,6 +1004,19 @@ function ProjectApp() {
     breakDates: string[];
     manualWorkingDates: string[];
   } | null>(null);
+  const [segmentDragPreview, setSegmentDragPreview] = useState<{
+    taskId: string;
+    segments: TaskSegment[];
+    manualWorkingDates: string[];
+  } | null>(null);
+  const [segmentOverlapPrompt, setSegmentOverlapPrompt] = useState<{
+    taskId: string;
+    originalSegments: TaskSegment[];
+    proposedSegments: TaskSegment[];
+    movedIndex: number;
+    deltaDays: number;
+  } | null>(null);
+  const [expandedTaskSegments, setExpandedTaskSegments] = useState<string[]>([]);
   const ganttScrollRef = useRef<HTMLDivElement>(null);
   const panStateRef = useRef<{
     startX: number;
@@ -1137,6 +1152,12 @@ function ProjectApp() {
     actualFinish: cloneDate(task.actualFinish),
     breakDates: task.breakDates ? [...task.breakDates] : undefined,
     manualWorkingDates: task.manualWorkingDates ? [...task.manualWorkingDates] : undefined,
+    segments: task.segments
+      ? task.segments.map(segment => ({
+          ...segment,
+          startDate: new Date(segment.startDate),
+        }))
+      : undefined,
   });
 
   const cloneEpicTemplates = (templates: EpicTemplate[]) =>
@@ -1498,7 +1519,20 @@ function ProjectApp() {
     const epicTemplatesNext = shouldApplyDefaults
       ? mergeEpicTemplates(snapshot.epicTemplates ?? [])
       : cloneEpicTemplates(snapshot.epicTemplates ?? []);
-    const tasksDataNext = lockCompletedTasksWork(snapshot.tasksData, workNormsNext);
+    const tasksDataNext = lockCompletedTasksWork(snapshot.tasksData, workNormsNext).map(task => {
+      if (task.segments && task.segments.length > 0) {
+        const schedule = buildTaskScheduleFromSegments(task.segments, task.manualWorkingDates);
+        return {
+          ...task,
+          startDate: schedule.startDate,
+          duration: schedule.duration,
+          breakDates: schedule.breakDates,
+          manualWorkingDates: schedule.manualWorkingDates,
+          segments: schedule.segments,
+        };
+      }
+      return task;
+    });
     const resourcesNext = snapshot.resources.map(resource => {
       const nickname = (resource.nickname || "").trim();
       if (nickname) return resource;
@@ -1516,6 +1550,7 @@ function ProjectApp() {
       resources: resourcesNext,
     };
   }, [
+    buildTaskScheduleFromSegments,
     cloneEpicTemplates,
     defaultNicknameByKey,
     lockCompletedTasksWork,
@@ -2285,6 +2320,128 @@ function ProjectApp() {
     setScenarioError(null);
   };
 
+  const calculateScenarioScheduleInternal = useCallback((
+    lines: ScenarioLine[],
+    startDate: Date,
+    projectCatalog: ScenarioCatalog
+  ): { schedule: import("@/lib/types").ScenarioCalculatedSchedule; unfixableErrors: import("@/lib/types").ScheduleValidationError[] } | null => {
+    const filteredLines = lines.filter(line => line.units > 0 || line.customHoursPerUnit);
+    if (filteredLines.length === 0) return null;
+
+    const scheduleContext = {
+      projectStartDate: startDate,
+      taskTypes: projectCatalog.taskTypes,
+      workNorms: projectCatalog.workNorms,
+      resources: projectCatalog.resources,
+      resourceLoads: projectCatalog.resourceLoads,
+      resourceCalendars: projectCatalog.resourceCalendars,
+    };
+
+    const initialSchedule = calculateResourceBasedSchedule(filteredLines, scheduleContext);
+    const validationContext = {
+      projectStartDate: startDate,
+      projectDeadline: null as Date | null, // TODO: добавить поддержку дедлайна проекта
+      resources: projectCatalog.resources,
+      resourceLoads: projectCatalog.resourceLoads,
+      resourceCalendars: projectCatalog.resourceCalendars,
+    };
+
+    const MAX_FIX_ITERATIONS = 50;
+    let iteration = 0;
+    let currentSlots = initialSchedule.slots;
+    let unfixableErrors: import("@/lib/types").ScheduleValidationError[] = [];
+    let lastValidationErrorsJson = "";
+    let lastSlotsJson = "";
+
+    while (iteration < MAX_FIX_ITERATIONS) {
+      iteration++;
+
+      const tempSchedule = {
+        ...initialSchedule,
+        slots: currentSlots,
+      };
+
+      const validationResult = validateSchedule(tempSchedule, filteredLines, validationContext);
+
+      if (validationResult.isValid) {
+        unfixableErrors = [];
+        break;
+      }
+
+      const currentErrorsJson = JSON.stringify(validationResult.errors);
+      const currentSlotsJson = JSON.stringify(currentSlots);
+      if (currentErrorsJson === lastValidationErrorsJson && currentSlotsJson === lastSlotsJson) {
+        unfixableErrors = validationResult.errors;
+        break;
+      }
+      lastValidationErrorsJson = currentErrorsJson;
+      lastSlotsJson = currentSlotsJson;
+
+      if (validationResult.fixableErrors.length > 0) {
+        const fixResult = autoFixScheduleErrors(
+          currentSlots,
+          validationResult.errors,
+          filteredLines,
+          validationContext
+        );
+        currentSlots = fixResult.slots;
+        unfixableErrors = fixResult.remainingErrors;
+        if (validationResult.fixableErrors.length === 0 || fixResult.remainingErrors.length === validationResult.errors.length) {
+          break;
+        }
+      } else {
+        unfixableErrors = validationResult.unfixableErrors;
+        break;
+      }
+    }
+
+    if (iteration >= MAX_FIX_ITERATIONS) {
+      const tempSchedule = {
+        ...initialSchedule,
+        slots: currentSlots,
+      };
+      const validationResult = validateSchedule(tempSchedule, filteredLines, validationContext);
+      if (!validationResult.isValid) {
+        unfixableErrors = validationResult.errors;
+      }
+    }
+
+    const start = new Date(startDate);
+    let finishDate = start;
+    const workingDaysSet = new Set<string>();
+
+    for (const slot of currentSlots) {
+      const slotEnd = new Date(slot.endDate);
+      if (slotEnd.getTime() > finishDate.getTime()) {
+        finishDate = slotEnd;
+      }
+      for (const dateKey of Object.keys(slot.hoursPerDay)) {
+        workingDaysSet.add(dateKey);
+      }
+    }
+
+    const formatDateKey = (date: Date): string => {
+      const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+
+    const calendarDays = Math.max(
+      1,
+      Math.ceil((finishDate.getTime() - start.getTime()) / (24 * 60 * 60 * 1000)) + 1
+    );
+
+    const finalSchedule = {
+      ...initialSchedule,
+      slots: currentSlots,
+      totalDurationDays: Math.max(1, workingDaysSet.size),
+      totalCalendarDays: calendarDays,
+      forecastFinish: formatDateKey(finishDate),
+      unfixableErrors: unfixableErrors.length > 0 ? unfixableErrors : undefined,
+    };
+
+    return { schedule: finalSchedule, unfixableErrors };
+  }, []);
+
   const handleCalculateScenarioSchedule = useCallback(() => {
     if (scenarioCalculating) return;
     setScenarioCalculating(true);
@@ -2292,154 +2449,25 @@ function ProjectApp() {
     setScenarioUnfixableErrors([]);
     
     try {
-      const filteredLines = scenarioLines.filter(line => line.units > 0 || line.customHoursPerUnit);
-      if (filteredLines.length === 0) {
+      const projectCatalog = buildScenarioCatalogSnapshot();
+      const computed = calculateScenarioScheduleInternal(scenarioLines, scenarioStartDateDraft, projectCatalog);
+      if (!computed) {
         setScenarioError("Добавьте хотя бы одну строку с данными для расчёта");
         setScenarioCalculating(false);
         return;
       }
-      
-      const projectCatalog = buildScenarioCatalogSnapshot();
-      const scheduleContext = {
-        projectStartDate: scenarioStartDateDraft,
-        taskTypes: projectCatalog.taskTypes,
-        workNorms: projectCatalog.workNorms,
-        resources: projectCatalog.resources,
-        resourceLoads: projectCatalog.resourceLoads,
-        resourceCalendars: projectCatalog.resourceCalendars,
-      };
-      
-      // 1. Расчёт расписания (уже включает правильное распределение)
-      const initialSchedule = calculateResourceBasedSchedule(filteredLines, scheduleContext);
-      
-      // 2. Итерационная валидация и автоисправление
-      const validationContext = {
-        projectStartDate: scenarioStartDateDraft,
-        projectDeadline: null as Date | null, // TODO: добавить поддержку дедлайна проекта
-        resources: projectCatalog.resources,
-        resourceLoads: projectCatalog.resourceLoads,
-        resourceCalendars: projectCatalog.resourceCalendars,
-      };
-      
-      const MAX_FIX_ITERATIONS = 50;
-      let iteration = 0;
-      let currentSlots = initialSchedule.slots;
-      let unfixableErrors: import("@/lib/types").ScheduleValidationError[] = [];
-      let lastValidationErrorsJson = "";
-      let lastSlotsJson = "";
-      
-      while (iteration < MAX_FIX_ITERATIONS) {
-        iteration++;
-        
-        // Создаём промежуточный schedule для валидации
-        const tempSchedule = {
-          ...initialSchedule,
-          slots: currentSlots,
-        };
-        
-        // Валидируем текущее расписание
-        const validationResult = validateSchedule(tempSchedule, filteredLines, validationContext);
-        
-        if (validationResult.isValid) {
-          // Все проверки пройдены
-          unfixableErrors = [];
-          break;
-        }
-
-        // Если мы не продвигаемся (ошибки и слоты не меняются), прекращаем итерации
-        // и считаем оставшиеся ошибки нерешаемыми в рамках автофикса.
-        const currentErrorsJson = JSON.stringify(validationResult.errors);
-        const currentSlotsJson = JSON.stringify(currentSlots);
-        if (currentErrorsJson === lastValidationErrorsJson && currentSlotsJson === lastSlotsJson) {
-          unfixableErrors = validationResult.errors;
-          break;
-        }
-        lastValidationErrorsJson = currentErrorsJson;
-        lastSlotsJson = currentSlotsJson;
-        
-        // Есть ошибки - пробуем исправить
-        if (validationResult.fixableErrors.length > 0) {
-          const fixResult = autoFixScheduleErrors(
-            currentSlots,
-            validationResult.errors,
-            filteredLines,
-            validationContext
-          );
-          currentSlots = fixResult.slots;
-          unfixableErrors = fixResult.remainingErrors;
-          
-          // Если остались только неисправимые ошибки - выходим
-          if (validationResult.fixableErrors.length === 0 || fixResult.remainingErrors.length === validationResult.errors.length) {
-            break;
-          }
-        } else {
-          // Все ошибки неисправимые
-          unfixableErrors = validationResult.unfixableErrors;
-          break;
-        }
-      }
-
-      // Если лимит итераций исчерпан, но расписание всё ещё некорректно —
-      // показываем оставшиеся ошибки как нерешаемые в рамках автофикса.
-      if (iteration >= MAX_FIX_ITERATIONS) {
-        const tempSchedule = {
-          ...initialSchedule,
-          slots: currentSlots,
-        };
-        const validationResult = validateSchedule(tempSchedule, filteredLines, validationContext);
-        if (!validationResult.isValid) {
-          unfixableErrors = validationResult.errors;
-        }
-      }
-      
-      // 4. Пересчитываем итоговые метрики
-      const startDate = new Date(scenarioStartDateDraft);
-      let finishDate = startDate;
-      const workingDaysSet = new Set<string>();
-      
-      for (const slot of currentSlots) {
-        const slotEnd = new Date(slot.endDate);
-        if (slotEnd.getTime() > finishDate.getTime()) {
-          finishDate = slotEnd;
-        }
-        for (const dateKey of Object.keys(slot.hoursPerDay)) {
-          workingDaysSet.add(dateKey);
-        }
-      }
-      
-      const formatDateKey = (date: Date): string => {
-        const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      };
-      
-      const calendarDays = Math.max(
-        1,
-        Math.ceil((finishDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000)) + 1
-      );
-      
-      const finalSchedule = {
-        ...initialSchedule,
-        slots: currentSlots,
-        totalDurationDays: Math.max(1, workingDaysSet.size),
-        totalCalendarDays: calendarDays,
-        forecastFinish: formatDateKey(finishDate),
-        unfixableErrors: unfixableErrors.length > 0 ? unfixableErrors : undefined,
-      };
-      
-      setScenarioCalculatedSchedule(finalSchedule);
-      
-      // 5. Показываем неисправимые ошибки, если есть
-      if (unfixableErrors.length > 0) {
-        setScenarioUnfixableErrors(unfixableErrors);
+      setScenarioCalculatedSchedule(computed.schedule);
+      if (computed.unfixableErrors.length > 0) {
+        setScenarioUnfixableErrors(computed.unfixableErrors);
       }
     } catch (error) {
-      // eslint-disable-next-line no-console
+       
       console.error("Ошибка при расчёте сценария:", error);
       setScenarioError("Ошибка при расчёте расписания");
     } finally {
       setScenarioCalculating(false);
     }
-  }, [scenarioLines, scenarioStartDateDraft, buildScenarioCatalogSnapshot, scenarioCalculating, scenarioEpics]);
+  }, [scenarioLines, scenarioStartDateDraft, buildScenarioCatalogSnapshot, scenarioCalculating, scenarioEpics, calculateScenarioScheduleInternal]);
 
   // Проверяем, устарел ли расчёт (изменились входные данные)
   const isScenarioScheduleOutdated = useMemo(() => {
@@ -2858,21 +2886,28 @@ function ProjectApp() {
 
     // Сценарии всегда используют каталог проекта (не заменяем каталог проекта)
     const projectCatalog = buildScenarioCatalogSnapshot();
+    const normalizedScenarioLines = normalizeScenarioLines(scenario.lines);
+    const conversionScheduleResult = calculateScenarioScheduleInternal(
+      normalizedScenarioLines,
+      projectStartDate,
+      projectCatalog
+    );
+    const conversionSchedule = conversionScheduleResult?.schedule ?? null;
+    if (!conversionSchedule) {
+      setScenarioError("Нет данных для создания задач");
+      return;
+    }
+
     const getCatalogResourceCalendar = (resourceId: string) => {
       const existing = projectCatalog.resourceCalendars.find(calendar => calendar.resourceId === resourceId);
       const resource = projectCatalog.resources.find(item => item.id === resourceId);
       const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
-      const targetTime = normalizeDate(projectStartDate).getTime();
       let weeklyHours = resource?.maxUnits ?? HOURS_PER_DAY * workingDays.length;
-      let matchedTime = -Infinity;
-      projectCatalog.resourceLoads.forEach(entry => {
-        if (entry.resourceId !== resourceId) return;
-        const entryTime = normalizeDate(new Date(entry.effectiveDate)).getTime();
-        if (entryTime <= targetTime && entryTime >= matchedTime) {
-          matchedTime = entryTime;
-          weeklyHours = entry.maxUnits ?? weeklyHours;
-        }
-      });
+      const loadsForResource = projectCatalog.resourceLoads.filter(entry => entry.resourceId === resourceId);
+      const matchedLoad = findEffectiveEntry(loadsForResource, projectStartDate, entry => entry.effectiveDate);
+      if (matchedLoad && typeof matchedLoad.maxUnits === "number") {
+        weeklyHours = matchedLoad.maxUnits;
+      }
       const workingHoursPerDay = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
       return {
         workingDays,
@@ -2911,8 +2946,7 @@ function ProjectApp() {
     const newTasks: Task[] = [];
     const newAssignments: TaskAssignment[] = [];
 
-    const normalizedLines = normalizeScenarioLines(scenario.lines);
-    const linesToConvert = normalizedLines.filter(line => line.units > 0 || line.customHoursPerUnit);
+    const linesToConvert = normalizedScenarioLines.filter(line => line.units > 0 || line.customHoursPerUnit);
     const unitTaskIdsByLineId = new Map<string, string[]>();
     const unitCountByLineId = new Map<string, number>();
 
@@ -2925,7 +2959,7 @@ function ProjectApp() {
     });
 
     // Используем рассчитанное расписание, если оно есть
-    const calculatedSchedule = scenario.calculatedSchedule;
+    const calculatedSchedule = conversionSchedule;
     const slotsByLineAndUnit = new Map<string, import("@/lib/types").ScenarioCalculatedSlot>();
     if (calculatedSchedule?.slots) {
       calculatedSchedule.slots.forEach(slot => {
@@ -3763,7 +3797,7 @@ function ProjectApp() {
       setLoadFileError(null);
       setLoadDialogOpen(false);
     } catch (error) {
-      // eslint-disable-next-line no-console
+       
       console.warn("Не удалось загрузить файл проекта.", error);
       setLoadFileError("Не удалось загрузить файл. Проверьте формат JSON.");
     } finally {
@@ -3843,22 +3877,12 @@ function ProjectApp() {
     const existing = resourceCalendars.find(calendar => calendar.resourceId === resourceId);
     const resource = resources.find(item => item.id === resourceId);
     const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
-    const targetTime = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
     let weeklyHours = resource?.maxUnits ?? HOURS_PER_DAY * workingDays.length;
-    let matchedTime = -Infinity;
-    resourceLoads.forEach(entry => {
-      if (entry.resourceId !== resourceId) return;
-      const entryDate = new Date(entry.effectiveDate);
-      const entryTime = new Date(
-        entryDate.getFullYear(),
-        entryDate.getMonth(),
-        entryDate.getDate()
-      ).getTime();
-      if (entryTime <= targetTime && entryTime >= matchedTime) {
-        matchedTime = entryTime;
-        weeklyHours = entry.maxUnits ?? weeklyHours;
-      }
-    });
+    const loadsForResource = resourceLoads.filter(entry => entry.resourceId === resourceId);
+    const matchedLoad = findEffectiveEntry(loadsForResource, date, entry => entry.effectiveDate);
+    if (matchedLoad && typeof matchedLoad.maxUnits === "number") {
+      weeklyHours = matchedLoad.maxUnits;
+    }
     const workingHoursPerDay = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
     return {
       resourceId,
@@ -3869,8 +3893,7 @@ function ProjectApp() {
   }
 
 
-  const normalizeDate = (date: Date) =>
-    new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const normalizeDate = normalizeToLocalMidnight;
 
   const isDateBeforeToday = (date: Date) =>
     normalizeDate(date).getTime() < normalizeDate(new Date()).getTime();
@@ -5181,10 +5204,13 @@ function ProjectApp() {
     event.preventDefault();
     event.stopPropagation();
     setGanttDragState(null);
+    const timelineLeft = getTimelineLeftOffset();
+    const startPointerDayIndex = getPointerDayIndex(event.clientX, timelineLeft);
     setGanttInteraction({
       taskId: task.id,
       mode,
-      startX: event.clientX,
+      startPointerDayIndex,
+      timelineLeft,
       originStartDate: new Date(task.startDate),
       originDuration: task.duration,
       originBreakDates: [...(task.breakDates || [])],
@@ -5739,45 +5765,32 @@ function ProjectApp() {
       if (!resource) return DEFAULT_SCENARIO_LOAD_HOURS;
 
       // Начинаем с maxUnits сотрудника или дефолта
-      let effectiveLoad = resource.maxUnits ?? DEFAULT_SCENARIO_LOAD_HOURS;
-
-      // Ищем записи загрузки из каталога проекта
+      const defaultLoad = resource.maxUnits ?? DEFAULT_SCENARIO_LOAD_HOURS;
       const loadEntries = scenarioResourceLoadsByResource.get(resourceId) || [];
-      if (loadEntries.length > 0) {
-        const targetTime = normalizeDate(referenceDate ?? new Date()).getTime();
-        loadEntries.forEach(entry => {
-          if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
-            effectiveLoad = entry.maxUnits ?? effectiveLoad;
-          }
-        });
-      }
-
-      return effectiveLoad;
+      const matched = findEffectiveEntry(loadEntries, referenceDate ?? new Date(), entry => entry.effectiveDate);
+      return typeof matched?.maxUnits === "number" ? matched.maxUnits : defaultLoad;
     },
     [scenarioResourcesView, scenarioResourceLoadsByResource]
   );
 
   useEffect(() => {
     const today = new Date();
-    const targetTime = normalizeDate(today).getTime();
     setResources(prev => {
       let changed = false;
       const next = prev.map(resource => {
-        let nextRate = resource.hourlyRate ?? 0;
         const rateEntries = resourceRatesByResource.get(resource.id) || [];
-        rateEntries.forEach(entry => {
-          if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
-            nextRate = entry.hourlyRate ?? nextRate;
-          }
-        });
+        const matchedRate = findEffectiveEntry(rateEntries, today, entry => entry.effectiveDate);
+        const nextRate =
+          typeof matchedRate?.hourlyRate === "number"
+            ? matchedRate.hourlyRate
+            : resource.hourlyRate ?? 0;
 
-        let nextLoad = resource.maxUnits ?? HOURS_PER_DAY * 5;
         const loadEntries = resourceLoadsByResource.get(resource.id) || [];
-        loadEntries.forEach(entry => {
-          if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
-            nextLoad = entry.maxUnits ?? nextLoad;
-          }
-        });
+        const matchedLoad = findEffectiveEntry(loadEntries, today, entry => entry.effectiveDate);
+        const nextLoad =
+          typeof matchedLoad?.maxUnits === "number"
+            ? matchedLoad.maxUnits
+            : resource.maxUnits ?? HOURS_PER_DAY * 5;
 
         if (resource.hourlyRate === nextRate && resource.maxUnits === nextLoad) {
           return resource;
@@ -6124,6 +6137,15 @@ function ProjectApp() {
       }
     }
 
+    const weekendWorkDate = getTaskWorkingDates(task).find(date => !isWorkingDay(date));
+    if (weekendWorkDate) {
+      violations.push({
+        kind: "calendar",
+        date: weekendWorkDate,
+        reason: "weekend",
+      });
+    }
+
     return violations;
   };
 
@@ -6173,6 +6195,30 @@ function ProjectApp() {
           : task
       )
     );
+  };
+
+  const toggleTaskSegments = (taskId: string) => {
+    setExpandedTaskSegments(prev =>
+      prev.includes(taskId) ? prev.filter(id => id !== taskId) : [...prev, taskId]
+    );
+  };
+
+  const updateTaskSegmentStartDate = (taskId: string, segmentIndex: number, startDate: Date) => {
+    const task = tasksData.find(item => item.id === taskId);
+    if (!task) return;
+    const segments = getTaskSegments(task);
+    const moveResult = buildSegmentsAfterMove(task, segments, segmentIndex, startDate);
+    if (moveResult.overlapsNext) {
+      setSegmentOverlapPrompt({
+        taskId,
+        originalSegments: segments,
+        proposedSegments: moveResult.segments,
+        movedIndex: segmentIndex,
+        deltaDays: moveResult.deltaDays,
+      });
+      return;
+    }
+    updateTaskSegments(taskId, moveResult.segments);
   };
 
   const normalizeBreakDates = (breakDates: string[]) =>
@@ -6238,6 +6284,320 @@ function ProjectApp() {
       manualWorkingDates.map(key => formatDateKey(addCalendarDays(parseDateKey(key), shiftDays)))
     );
 
+  const createSegmentId = (taskId: string, index: number) => `segment-${taskId}-${index + 1}`;
+  const createSegmentUid = (taskId: string) => {
+    if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+      return `segment-${taskId}-${crypto.randomUUID()}`;
+    }
+    return `segment-${taskId}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  };
+
+  const normalizeSegmentDuration = (value: number) => Math.max(1, Math.floor(value || 1));
+
+  const normalizeTaskSegments = (taskId: string, segments: TaskSegment[]) =>
+    (segments || []).map((segment, index) => ({
+      id: segment.id || createSegmentId(taskId, index),
+      startDate: new Date(segment.startDate),
+      duration: normalizeSegmentDuration(segment.duration),
+    }));
+
+  const buildSegmentsFromWorkingDates = (taskId: string, workingDates: Date[]) => {
+    if (workingDates.length === 0) return [];
+    const segments: TaskSegment[] = [];
+    let segmentStartIndex = 0;
+    for (let i = 1; i <= workingDates.length; i += 1) {
+      const prev = workingDates[i - 1];
+      const current = workingDates[i];
+      const isBreak = !current || (current.getTime() - prev.getTime()) / DAY_MS !== 1;
+      if (!isBreak) continue;
+      const duration = i - segmentStartIndex;
+      const startDate = workingDates[segmentStartIndex];
+      segments.push({
+        id: createSegmentId(taskId, segments.length),
+        startDate: new Date(startDate),
+        duration,
+      });
+      segmentStartIndex = i;
+    }
+    return segments;
+  };
+
+  const getTaskSegments = (task: Task) => {
+    if (task.segments && task.segments.length > 0) {
+      return normalizeTaskSegments(task.id, task.segments);
+    }
+    if (task.breakDates && task.breakDates.length > 0) {
+      const workingDates = getTaskWorkingDates(task);
+      return buildSegmentsFromWorkingDates(task.id, workingDates);
+    }
+    return [
+      {
+        id: createSegmentId(task.id, 0),
+        startDate: new Date(task.startDate),
+        duration: normalizeSegmentDuration(task.duration),
+      },
+    ];
+  };
+
+  const collectSegmentWorkingDates = (
+    segment: TaskSegment,
+    manualSet: Set<string>,
+    allowWeekend: boolean
+  ) => {
+    const dates: Date[] = [];
+    if (!segment.startDate || segment.duration <= 0) return dates;
+    const cursor = new Date(segment.startDate);
+    let safety = 0;
+    while (dates.length < segment.duration && safety < 10000) {
+      safety += 1;
+      const key = formatDateKey(cursor);
+      const isWeekend = !isWorkingDay(cursor);
+      if (!isWeekend) {
+        dates.push(new Date(cursor));
+      } else if (allowWeekend || manualSet.has(key)) {
+        manualSet.add(key);
+        dates.push(new Date(cursor));
+      }
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return dates;
+  };
+
+  const getSegmentEndDate = (
+    segment: TaskSegment,
+    manualWorkingDates: string[],
+    allowWeekend: boolean
+  ) => {
+    const manualSet = new Set(manualWorkingDates);
+    const dates = collectSegmentWorkingDates(segment, manualSet, allowWeekend);
+    return dates[dates.length - 1] ?? new Date(segment.startDate);
+  };
+
+  function buildTaskScheduleFromSegments(
+    segments: TaskSegment[],
+    existingManualWorkingDates: string[] | undefined
+  ) {
+    const normalizedSegments = segments.map(segment => ({
+      ...segment,
+      startDate: new Date(segment.startDate),
+      duration: normalizeSegmentDuration(segment.duration),
+    }));
+    const manualSet = new Set(existingManualWorkingDates ?? []);
+    const workingDateKeys = new Set<string>();
+    normalizedSegments.forEach(segment => {
+      const allowWeekend = !isWorkingDay(segment.startDate);
+      const dates = collectSegmentWorkingDates(segment, manualSet, allowWeekend);
+      dates.forEach(date => workingDateKeys.add(formatDateKey(date)));
+    });
+
+    const allWorkingDates = Array.from(workingDateKeys)
+      .map(parseDateKey)
+      .sort((a, b) => a.getTime() - b.getTime());
+    const startDate = allWorkingDates[0] ? new Date(allWorkingDates[0]) : new Date();
+    const duration = normalizedSegments.reduce((sum, segment) => sum + segment.duration, 0);
+
+    const breakDates: string[] = [];
+    if (allWorkingDates.length > 0) {
+      const endDate = allWorkingDates[allWorkingDates.length - 1];
+      const cursor = new Date(startDate);
+      let safety = 0;
+      while (cursor.getTime() <= endDate.getTime() && safety < 10000) {
+        safety += 1;
+        const key = formatDateKey(cursor);
+        const isPotentialWorking = isWorkingDay(cursor) || manualSet.has(key);
+        if (isPotentialWorking && !workingDateKeys.has(key)) {
+          breakDates.push(key);
+        }
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    }
+
+    const nextManualWorkingDates = Array.from(manualSet)
+      .filter(key => workingDateKeys.has(key))
+      .filter(key => {
+        const date = parseDateKey(key);
+        return !isWorkingDay(date);
+      })
+      .sort();
+
+    return {
+      startDate,
+      duration,
+      breakDates,
+      manualWorkingDates: nextManualWorkingDates,
+      segments: normalizedSegments,
+    };
+  }
+
+  const shiftSegmentsByDays = (segments: TaskSegment[], deltaDays: number) =>
+    segments.map(segment => ({
+      ...segment,
+      startDate: addCalendarDays(segment.startDate, deltaDays),
+    }));
+
+  const mergeTwoSegments = (
+    left: TaskSegment,
+    right: TaskSegment,
+    manualWorkingDates: string[]
+  ) => {
+    const leftDates = collectSegmentWorkingDates(
+      left,
+      new Set(manualWorkingDates),
+      !isWorkingDay(left.startDate)
+    );
+    const rightDates = collectSegmentWorkingDates(
+      right,
+      new Set(manualWorkingDates),
+      !isWorkingDay(right.startDate)
+    );
+    const mergedKeys = new Set<string>([
+      ...leftDates.map(formatDateKey),
+      ...rightDates.map(formatDateKey),
+    ]);
+    const mergedDates = Array.from(mergedKeys)
+      .map(parseDateKey)
+      .sort((a, b) => a.getTime() - b.getTime());
+    if (mergedDates.length === 0) {
+      return {
+        ...left,
+        duration: normalizeSegmentDuration(left.duration + right.duration),
+      };
+    }
+    return {
+      ...left,
+      startDate: new Date(mergedDates[0]),
+      duration: mergedDates.length,
+    };
+  };
+
+  const mergeOverlappingSegmentsFromIndex = (
+    segments: TaskSegment[],
+    startIndex: number,
+    manualWorkingDates: string[]
+  ) => {
+    if (startIndex < 0 || startIndex >= segments.length) return segments;
+    let current = segments[startIndex];
+    let cursorIndex = startIndex + 1;
+    let currentEnd = getSegmentEndDate(current, manualWorkingDates, !isWorkingDay(current.startDate));
+
+    while (cursorIndex < segments.length) {
+      const next = segments[cursorIndex];
+      if (next.startDate.getTime() > currentEnd.getTime()) break;
+      current = mergeTwoSegments(current, next, manualWorkingDates);
+      currentEnd = getSegmentEndDate(current, manualWorkingDates, !isWorkingDay(current.startDate));
+      cursorIndex += 1;
+    }
+
+    return [...segments.slice(0, startIndex), current, ...segments.slice(cursorIndex)];
+  };
+
+  const buildSegmentsAfterMove = (
+    task: Task,
+    segments: TaskSegment[],
+    movedIndex: number,
+    proposedStartDate: Date
+  ) => {
+    const nextSegments = segments.map((segment, index) =>
+      index === movedIndex ? { ...segment, startDate: new Date(proposedStartDate) } : segment
+    );
+    let adjustedStartDate = new Date(proposedStartDate);
+    if (movedIndex > 0) {
+      const previous = nextSegments[movedIndex - 1];
+      const prevEnd = getSegmentEndDate(
+        previous,
+        task.manualWorkingDates ?? [],
+        !isWorkingDay(previous.startDate)
+      );
+      if (adjustedStartDate.getTime() <= prevEnd.getTime()) {
+        const manualSet = new Set(task.manualWorkingDates ?? []);
+        const candidate = addCalendarDays(prevEnd, 1);
+        adjustedStartDate = alignToTaskWorkingDayForward(candidate, new Set(), manualSet);
+        nextSegments[movedIndex] = {
+          ...nextSegments[movedIndex],
+          startDate: adjustedStartDate,
+        };
+      }
+    }
+    const movedSegment = nextSegments[movedIndex];
+    const movedEnd = getSegmentEndDate(
+      movedSegment,
+      task.manualWorkingDates ?? [],
+      !isWorkingDay(movedSegment.startDate)
+    );
+    const overlapsNext =
+      movedIndex < nextSegments.length - 1 &&
+      nextSegments[movedIndex + 1].startDate.getTime() <= movedEnd.getTime();
+    const deltaDays = getCalendarDayDiff(adjustedStartDate, segments[movedIndex].startDate);
+    return { segments: nextSegments, overlapsNext, deltaDays };
+  };
+
+  const buildSegmentsAfterSplitShift = (
+    task: Task,
+    segments: TaskSegment[],
+    segmentIndex: number,
+    splitOffset: number,
+    offsetDays: number
+  ) => {
+    const sourceSegment = segments[segmentIndex];
+    if (!sourceSegment) return null;
+    if (offsetDays === 0) {
+      return {
+        segments,
+        movedIndex: segmentIndex,
+        deltaDays: 0,
+        overlapsNext: false,
+      };
+    }
+    const leftDuration = Math.max(1, Math.min(splitOffset, sourceSegment.duration - 1));
+    const rightDuration = sourceSegment.duration - leftDuration;
+    if (rightDuration <= 0) return null;
+    const segmentDates = collectSegmentWorkingDates(
+      sourceSegment,
+      new Set(task.manualWorkingDates ?? []),
+      !isWorkingDay(sourceSegment.startDate)
+    );
+    const rightStartOriginal = segmentDates[leftDuration];
+    if (!rightStartOriginal) return null;
+    const leftEndDate = segmentDates[leftDuration - 1] ?? new Date(sourceSegment.startDate);
+    let rightStartDate = addCalendarDays(rightStartOriginal, offsetDays);
+    if (rightStartDate.getTime() <= leftEndDate.getTime()) {
+      const manualSet = new Set(task.manualWorkingDates ?? []);
+      const candidate = addCalendarDays(leftEndDate, 1);
+      rightStartDate = alignToTaskWorkingDayForward(candidate, new Set(), manualSet);
+    }
+
+    const leftSegment: TaskSegment = {
+      ...sourceSegment,
+      duration: leftDuration,
+    };
+    const rightSegment: TaskSegment = {
+      id: createSegmentUid(task.id),
+      startDate: rightStartDate,
+      duration: rightDuration,
+    };
+    const nextSegments = [
+      ...segments.slice(0, segmentIndex),
+      leftSegment,
+      rightSegment,
+      ...segments.slice(segmentIndex + 1),
+    ];
+    const rightEnd = getSegmentEndDate(
+      rightSegment,
+      task.manualWorkingDates ?? [],
+      !isWorkingDay(rightSegment.startDate)
+    );
+    const overlapsNext =
+      segmentIndex + 1 < nextSegments.length - 1 &&
+      nextSegments[segmentIndex + 2]?.startDate.getTime() <= rightEnd.getTime();
+    const deltaDays = getCalendarDayDiff(rightStartDate, rightStartOriginal);
+    return {
+      segments: nextSegments,
+      movedIndex: segmentIndex + 1,
+      deltaDays,
+      overlapsNext,
+    };
+  };
+
   const adjustBreaksForBoundary = (
     breakSet: Set<string>,
     leftEndDate: Date,
@@ -6246,7 +6606,7 @@ function ProjectApp() {
   ) => {
     if (offsetDays === 0) return;
     if (offsetDays > 0) {
-      let cursor = new Date(leftEndDate);
+      const cursor = new Date(leftEndDate);
       let added = 0;
       while (added < offsetDays && added < 5000) {
         cursor.setDate(cursor.getDate() + 1);
@@ -6299,29 +6659,41 @@ function ProjectApp() {
         if (changes.manualWorkingDates) {
           next.manualWorkingDates = normalizeManualWorkingDates(changes.manualWorkingDates);
         }
+        if (task.segments && task.segments.length === 1) {
+          const single = task.segments[0];
+          next.segments = [
+            {
+              ...single,
+              startDate: next.startDate,
+              duration: next.duration,
+            },
+          ];
+        }
         return next;
       })
     );
   };
 
-  const applyTaskBreakShift = useCallback(
-    (taskId: string, splitIndex: number, offsetDays: number, originalBreakDates: string[]) => {
-      if (offsetDays === 0) return;
-      const task = tasks.find(item => item.id === taskId);
-      if (!task) return;
-      const baseTask: Task = { ...task, breakDates: originalBreakDates };
-      const workingDates = getTaskWorkingDates(baseTask);
-      if (splitIndex <= 0 || splitIndex >= workingDates.length) return;
-      const leftEndDate = workingDates[splitIndex - 1];
-      const breakSet = new Set(originalBreakDates);
-      const manualSet = getTaskManualWorkingDateSet(baseTask);
-
-      adjustBreaksForBoundary(breakSet, leftEndDate, offsetDays, manualSet);
-
-      updateTaskBreakDates(taskId, Array.from(breakSet));
-    },
-    [tasks, updateTaskBreakDates, adjustBreaksForBoundary]
-  );
+  const updateTaskSegments = (taskId: string, segments: TaskSegment[]) => {
+    setTasksData(prevTasks =>
+      prevTasks.map(task => {
+        if (task.id !== taskId) return task;
+        const normalizedSegments = normalizeTaskSegments(task.id, segments);
+        const schedule = buildTaskScheduleFromSegments(
+          normalizedSegments,
+          task.manualWorkingDates
+        );
+        return {
+          ...task,
+          startDate: schedule.startDate,
+          duration: schedule.duration,
+          breakDates: schedule.breakDates,
+          manualWorkingDates: schedule.manualWorkingDates,
+          segments: schedule.segments,
+        };
+      })
+    );
+  };
 
   function getTaskFinishDate(task: Task) {
     return getTaskFinishDateByDuration(task);
@@ -6339,117 +6711,6 @@ function ProjectApp() {
       ? alignToTaskWorkingDayForward(date, breakSet, manualSet)
       : alignToTaskWorkingDayBackward(date, breakSet, manualSet);
   };
-
-  const applyTaskSegmentShift = useCallback(
-    (
-      taskId: string,
-      segmentStartIndex: number,
-      segmentDays: number,
-      offsetDays: number,
-      originalBreakDates: string[],
-      originalStartDate: Date,
-      originalManualWorkingDates: string[],
-      allowWeekend: boolean
-    ) => {
-      if (offsetDays === 0) return;
-      const task = tasks.find(item => item.id === taskId);
-      if (!task) return;
-      const baseTask: Task = {
-        ...task,
-        startDate: originalStartDate,
-        breakDates: originalBreakDates,
-        manualWorkingDates: originalManualWorkingDates,
-      };
-      const workingDates = getTaskWorkingDates(baseTask);
-      if (segmentStartIndex < 0 || segmentStartIndex >= workingDates.length) return;
-      const safeSegmentDays = Math.max(1, segmentDays);
-      const segmentEndIndex = Math.min(workingDates.length, segmentStartIndex + safeSegmentDays);
-      const breakSet = new Set(originalBreakDates);
-      const manualSet = getTaskManualWorkingDateSet(baseTask);
-      const segmentStartDate = workingDates[segmentStartIndex];
-      const segmentEndDate = workingDates[Math.max(0, segmentEndIndex - 1)];
-      const nextSegmentStartDate =
-        segmentEndIndex < workingDates.length ? workingDates[segmentEndIndex] : null;
-
-      const removeBreaksBetween = (fromDate: Date, toDate: Date, count: number) => {
-        if (count <= 0) return;
-        const candidates = Array.from(breakSet)
-          .map(key => ({ key, date: parseDateKey(key) }))
-          .filter(item =>
-            item.date.getTime() > fromDate.getTime() &&
-            item.date.getTime() < toDate.getTime() &&
-            (isWorkingDay(item.date) || manualSet.has(item.key))
-          )
-          .sort((a, b) => b.date.getTime() - a.date.getTime());
-        const removeCount = Math.min(candidates.length, count);
-        for (let i = 0; i < removeCount; i += 1) {
-          breakSet.delete(candidates[i].key);
-        }
-      };
-      let nextStartDate = baseTask.startDate;
-      let nextManualWorkingDates = originalManualWorkingDates;
-
-      if (segmentStartIndex === 0) {
-        const shiftedManualForAlign = shiftManualWorkingDatesByDays(
-          originalManualWorkingDates,
-          offsetDays
-        );
-        const manualAlignSet = new Set(shiftedManualForAlign);
-        const rawStart = addCalendarDays(baseTask.startDate, offsetDays);
-        const alignedStart = normalizeDragStartDate(
-          rawStart,
-          offsetDays,
-          allowWeekend,
-          new Set<string>(),
-          manualAlignSet
-        );
-        const alignDeltaDays = Math.round((alignedStart.getTime() - rawStart.getTime()) / DAY_MS);
-        const totalShiftDays = offsetDays + alignDeltaDays;
-        const shiftedManualWorkingDates = shiftManualWorkingDatesByDays(
-          originalManualWorkingDates,
-          totalShiftDays
-        );
-        nextManualWorkingDates = isWorkingDay(alignedStart)
-          ? shiftedManualWorkingDates
-          : normalizeManualWorkingDates([
-              ...shiftedManualWorkingDates,
-              formatDateKey(alignedStart),
-            ]);
-        nextStartDate = alignedStart;
-      } else {
-        const leftBoundary = workingDates[segmentStartIndex - 1];
-        if (offsetDays > 0) {
-          adjustBreaksForBoundary(breakSet, leftBoundary, offsetDays, manualSet);
-        } else if (offsetDays < 0 && segmentStartDate) {
-          removeBreaksBetween(leftBoundary, segmentStartDate, Math.abs(offsetDays));
-        }
-      }
-
-      if (segmentEndIndex < workingDates.length && nextSegmentStartDate) {
-        const rightBoundary = segmentEndDate;
-        if (offsetDays > 0) {
-          removeBreaksBetween(rightBoundary, nextSegmentStartDate, offsetDays);
-        } else if (offsetDays < 0) {
-          adjustBreaksForBoundary(breakSet, rightBoundary, Math.abs(offsetDays), manualSet);
-        }
-      } else if (segmentStartIndex === 0 && offsetDays < 0 && segmentEndDate) {
-        adjustBreaksForBoundary(breakSet, segmentEndDate, Math.abs(offsetDays), manualSet);
-      }
-
-      updateTaskTiming(taskId, {
-        startDate: nextStartDate,
-        breakDates: Array.from(breakSet),
-        manualWorkingDates: nextManualWorkingDates,
-      });
-    },
-    [
-      tasks,
-      updateTaskTiming,
-      normalizeDragStartDate,
-      shiftManualWorkingDatesByDays,
-      adjustBreaksForBoundary,
-    ]
-  );
 
   const getDragPreview = (
     task: Task,
@@ -6560,6 +6821,25 @@ function ProjectApp() {
     setTasksData(prevTasks =>
       prevTasks.map(task => {
         if (!taskIds.has(task.id) || task.isParent) return task;
+        const nextConstraintDate = task.constraintDate
+          ? addCalendarDays(new Date(task.constraintDate), deltaDays)
+          : task.constraintDate;
+
+        if (task.segments && task.segments.length > 0) {
+          const normalizedSegments = normalizeTaskSegments(task.id, task.segments);
+          const shiftedSegments = shiftSegmentsByDays(normalizedSegments, deltaDays);
+          const schedule = buildTaskScheduleFromSegments(shiftedSegments, task.manualWorkingDates);
+          return {
+            ...task,
+            startDate: schedule.startDate,
+            duration: schedule.duration,
+            breakDates: schedule.breakDates,
+            manualWorkingDates: schedule.manualWorkingDates,
+            segments: schedule.segments,
+            constraintDate: nextConstraintDate,
+          };
+        }
+
         const nextStartDate = addCalendarDays(task.startDate, deltaDays);
         const nextBreakDates =
           task.breakDates && task.breakDates.length > 0
@@ -6569,9 +6849,6 @@ function ProjectApp() {
           task.manualWorkingDates && task.manualWorkingDates.length > 0
             ? shiftManualWorkingDatesByDays(task.manualWorkingDates, deltaDays)
             : task.manualWorkingDates;
-        const nextConstraintDate = task.constraintDate
-          ? addCalendarDays(new Date(task.constraintDate), deltaDays)
-          : task.constraintDate;
         return {
           ...task,
           startDate: nextStartDate,
@@ -6581,7 +6858,14 @@ function ProjectApp() {
         };
       })
     );
-  }, [setTasksData, shiftBreakDatesByDays, shiftManualWorkingDatesByDays]);
+  }, [
+    buildTaskScheduleFromSegments,
+    normalizeTaskSegments,
+    setTasksData,
+    shiftBreakDatesByDays,
+    shiftManualWorkingDatesByDays,
+    shiftSegmentsByDays,
+  ]);
 
   const applyTaskTimingChange = useCallback((
     taskId: string,
@@ -6750,9 +7034,23 @@ function ProjectApp() {
     setTasksData(prevTasks =>
       prevTasks.map(task => {
         if (task.id !== taskId) return task;
+        const applySingleSegment = (next: Task) => {
+          if (task.segments && task.segments.length === 1) {
+            return {
+              ...next,
+              segments: [
+                {
+                  ...task.segments[0],
+                  duration: targetDuration,
+                },
+              ],
+            };
+          }
+          return next;
+        };
         const dailyCapacity = getTaskDailyCapacityHours(taskId, task.startDate);
         if (dailyCapacity <= 0) {
-          return { ...task, duration: targetDuration };
+          return applySingleSegment({ ...task, duration: targetDuration });
         }
         const norm = getWorkNormForTaskType(task.taskTypeId ?? null);
         if (norm) {
@@ -6764,12 +7062,12 @@ function ProjectApp() {
             maxUnits >= minUnits
               ? Math.min(Math.max(currentUnits, minUnits), maxUnits)
               : maxUnits;
-          return { ...task, workUnits: units, duration: targetDuration };
+          return applySingleSegment({ ...task, workUnits: units, duration: targetDuration });
         }
         const epsilon = 0.01;
         const targetHours = Math.max(0.1, targetDuration * dailyCapacity - epsilon);
         const hours = Math.round(targetHours * 10) / 10;
-        return { ...task, work: hours, duration: targetDuration };
+        return applySingleSegment({ ...task, work: hours, duration: targetDuration });
       })
     );
   };
@@ -6882,6 +7180,13 @@ function ProjectApp() {
 
   const updateRole = (roleId: string, updates: Partial<Role>) => {
     setRoles(prev => prev.map(role => (role.id === roleId ? { ...role, ...updates } : role)));
+    if (updates.color) {
+      setResources(prev =>
+        prev.map(resource =>
+          resource.roleId === roleId ? { ...resource, color: updates.color as string } : resource
+        )
+      );
+    }
   };
 
   const deleteRole = (roleId: string) => {
@@ -7335,7 +7640,17 @@ function ProjectApp() {
 
   const updateResource = (resourceId: string, updates: Partial<Resource>) => {
     setResources(prev =>
-      prev.map(resource => (resource.id === resourceId ? { ...resource, ...updates } : resource))
+      prev.map(resource => {
+        if (resource.id !== resourceId) return resource;
+        const roleChanged = updates.roleId !== undefined && updates.roleId !== resource.roleId;
+        if (roleChanged && updates.roleId) {
+          const role = roles.find(item => item.id === updates.roleId) || null;
+          if (role) {
+            return { ...resource, ...updates, color: role.color };
+          }
+        }
+        return { ...resource, ...updates };
+      })
     );
   };
 
@@ -8334,6 +8649,10 @@ function ProjectApp() {
       return `Зависимость ${violation.dependencyType}${lagText} от «${predecessorName}» требует старт не раньше ${formatShortDate(violation.requiredStart)}.`;
     }
 
+    if (violation.kind === "calendar") {
+      return `Работа в выходной: ${formatShortDate(violation.date)}.`;
+    }
+
     if (violation.kind === "resource_overload") {
       const names = violation.details.map(d => d.name).join(", ");
       return `Перегрузка ресурсов (${names}) на ${formatShortDate(violation.date)}.`;
@@ -8730,44 +9049,103 @@ function ProjectApp() {
     return dayIndexToColumnIndexForPositions[clampedDayIndex] ?? clampedDayIndex;
   };
 
-  // Функция для получения позиции задачи на таймлайне
-  const getTaskWorkingSegments = (task: Task) => {
-    const segments: { left: number; width: number; days: number; startIndex: number }[] = [];
-    const workingDates = getTaskWorkingDates(task);
-    if (workingDates.length === 0) {
+  type RenderSegment = {
+    left: number;
+    width: number;
+    days: number;
+    segmentIndex: number;
+    segmentDayOffset: number;
+    segmentId: string;
+  };
+
+  const buildRenderSegments = (
+    segments: TaskSegment[],
+    manualWorkingDates: string[]
+  ): RenderSegment[] => {
+    const renderSegments: RenderSegment[] = [];
+    segments.forEach((segment, segmentIndex) => {
+      const workingDates = collectSegmentWorkingDates(
+        segment,
+        new Set(manualWorkingDates),
+        !isWorkingDay(segment.startDate)
+      );
+      if (workingDates.length === 0) return;
+      let blockStartIndex = 0;
+      for (let i = 1; i <= workingDates.length; i += 1) {
+        const prev = workingDates[i - 1];
+        const current = workingDates[i];
+        const isBreak = !current || (current.getTime() - prev.getTime()) / DAY_MS !== 1;
+        if (!isBreak) continue;
+        const segmentDays = i - blockStartIndex;
+        const segmentStartDate = workingDates[blockStartIndex];
+        const segmentEndDate = workingDates[i - 1];
+        const startColumnIndex = getTimelineColumnIndexFromDate(segmentStartDate);
+        const endColumnIndex = getTimelineColumnIndexFromDate(segmentEndDate);
+        const left = startColumnIndex * DAY_WIDTH;
+        const width = (Math.max(startColumnIndex, endColumnIndex) - startColumnIndex + 1) * DAY_WIDTH;
+        renderSegments.push({
+          left,
+          width,
+          days: segmentDays,
+          segmentIndex,
+          segmentDayOffset: blockStartIndex,
+          segmentId: segment.id,
+        });
+        blockStartIndex = i;
+      }
+    });
+    return renderSegments;
+  };
+
+  const getTaskRenderSegments = (
+    task: Task,
+    segmentsOverride?: TaskSegment[],
+    manualOverride?: string[]
+  ) => {
+    const segments = segmentsOverride ?? getTaskSegments(task);
+    const manualWorkingDates = manualOverride ?? task.manualWorkingDates ?? [];
+    if (segments.length === 0) {
       const fallbackDate = alignToTaskWorkingDayForward(
         task.startDate,
         getTaskBreakDateSet(task),
         getTaskManualWorkingDateSet(task)
       );
       const left = getTimelineColumnIndexFromDate(fallbackDate) * DAY_WIDTH;
-      segments.push({ left, width: DAY_WIDTH, days: 1, startIndex: 0 });
-      return segments;
+      return [
+        {
+          left,
+          width: DAY_WIDTH,
+          days: 1,
+          segmentIndex: 0,
+          segmentDayOffset: 0,
+          segmentId: createSegmentId(task.id, 0),
+        },
+      ];
     }
 
-    let segmentStartIndex = 0;
-    for (let i = 1; i <= workingDates.length; i += 1) {
-      const prev = workingDates[i - 1];
-      const current = workingDates[i];
-      const isBreak = !current || (current.getTime() - prev.getTime()) / DAY_MS !== 1;
-      if (isBreak) {
-        const segmentDays = i - segmentStartIndex;
-        const segmentStartDate = workingDates[segmentStartIndex];
-        const segmentEndDate = workingDates[i - 1];
-        const startColumnIndex = getTimelineColumnIndexFromDate(segmentStartDate);
-        const endColumnIndex = getTimelineColumnIndexFromDate(segmentEndDate);
-        const left = startColumnIndex * DAY_WIDTH;
-        const width = (Math.max(startColumnIndex, endColumnIndex) - startColumnIndex + 1) * DAY_WIDTH;
-        segments.push({ left, width, days: segmentDays, startIndex: segmentStartIndex });
-        segmentStartIndex = i;
-      }
-    }
+    const renderSegments = buildRenderSegments(segments, manualWorkingDates);
+    if (renderSegments.length > 0) return renderSegments;
 
-    return segments;
+    const fallbackDate = alignToTaskWorkingDayForward(
+      task.startDate,
+      getTaskBreakDateSet(task),
+      getTaskManualWorkingDateSet(task)
+    );
+    const left = getTimelineColumnIndexFromDate(fallbackDate) * DAY_WIDTH;
+    return [
+      {
+        left,
+        width: DAY_WIDTH,
+        days: 1,
+        segmentIndex: 0,
+        segmentDayOffset: 0,
+        segmentId: createSegmentId(task.id, 0),
+      },
+    ];
   };
 
-  const getTaskPosition = (task: Task) => {
-    const segments = getTaskWorkingSegments(task);
+  const getTaskPosition = (task: Task, segmentsOverride?: TaskSegment[], manualOverride?: string[]) => {
+    const segments = getTaskRenderSegments(task, segmentsOverride, manualOverride);
     const first = segments[0];
     const last = segments[segments.length - 1];
     return { left: first.left, width: last.left + last.width - first.left, right: last.left + last.width };
@@ -9062,45 +9440,151 @@ function ProjectApp() {
   useEffect(() => {
     if (!ganttDragState) return;
 
-    const handleMouseUp = (event: MouseEvent) => {
-      const offsetDays = Math.round((event.clientX - ganttDragState.startX) / DAY_WIDTH);
-      if (ganttDragState.dragMode === 'segment') {
-        const allowWeekend = event.altKey;
-        applyTaskSegmentShift(
-          ganttDragState.taskId,
-          ganttDragState.segmentStartIndex ?? 0,
-          ganttDragState.segmentDays ?? 1,
-          offsetDays,
-          ganttDragState.originalBreakDates,
-          ganttDragState.originalStartDate ?? new Date(),
-          ganttDragState.originalManualWorkingDates ?? [],
-          allowWeekend
+    const applyPreviewSegments = (taskId: string, segments: TaskSegment[]) => {
+      const schedule = buildTaskScheduleFromSegments(
+        segments,
+        ganttDragState.originalManualWorkingDates
+      );
+      setSegmentDragPreview({
+        taskId,
+        segments,
+        manualWorkingDates: schedule.manualWorkingDates,
+      });
+    };
+
+    const handleMouseMove = (event: MouseEvent) => {
+      const task = tasks.find(item => item.id === ganttDragState.taskId);
+      if (!task) return;
+      const pointerDayIndex = getPointerDayIndex(event.clientX, ganttDragState.timelineLeft);
+      if (ganttDragState.mode === "segment-move") {
+        const newStartDayIndex = pointerDayIndex - (ganttDragState.pointerDayOffset ?? 0);
+        const newStartDate = getDateFromDayIndex(newStartDayIndex);
+        const moveResult = buildSegmentsAfterMove(
+          task,
+          ganttDragState.originalSegments,
+          ganttDragState.segmentIndex,
+          newStartDate
         );
-      } else {
-        applyTaskBreakShift(
-          ganttDragState.taskId,
-          ganttDragState.splitIndex ?? 0,
-          offsetDays,
-          ganttDragState.originalBreakDates
-        );
+        applyPreviewSegments(task.id, moveResult.segments);
+        return;
       }
+      const offsetDays = pointerDayIndex - ganttDragState.startPointerDayIndex;
+      const splitResult = buildSegmentsAfterSplitShift(
+        task,
+        ganttDragState.originalSegments,
+        ganttDragState.segmentIndex,
+        ganttDragState.splitOffset ?? 1,
+        offsetDays
+      );
+      if (!splitResult) return;
+      applyPreviewSegments(task.id, splitResult.segments);
+    };
+
+    const handleMouseUp = (event: MouseEvent) => {
+      const task = tasks.find(item => item.id === ganttDragState.taskId);
+      if (!task) {
+        setGanttDragState(null);
+        setSegmentDragPreview(null);
+        return;
+      }
+      const pointerDayIndex = getPointerDayIndex(event.clientX, ganttDragState.timelineLeft);
+      if (ganttDragState.mode === "segment-move") {
+        const newStartDayIndex = pointerDayIndex - (ganttDragState.pointerDayOffset ?? 0);
+        const newStartDate = getDateFromDayIndex(newStartDayIndex);
+        const moveResult = buildSegmentsAfterMove(
+          task,
+          ganttDragState.originalSegments,
+          ganttDragState.segmentIndex,
+          newStartDate
+        );
+        if (moveResult.overlapsNext) {
+          setSegmentOverlapPrompt({
+            taskId: task.id,
+            originalSegments: ganttDragState.originalSegments,
+            proposedSegments: moveResult.segments,
+            movedIndex: ganttDragState.segmentIndex,
+            deltaDays: moveResult.deltaDays,
+          });
+          setSegmentDragPreview({
+            taskId: task.id,
+            segments: moveResult.segments,
+            manualWorkingDates: buildTaskScheduleFromSegments(
+              moveResult.segments,
+              ganttDragState.originalManualWorkingDates
+            ).manualWorkingDates,
+          });
+          setGanttDragState(null);
+          return;
+        }
+        updateTaskSegments(task.id, moveResult.segments);
+        setSegmentDragPreview(null);
+        setGanttDragState(null);
+        return;
+      }
+
+      const offsetDays = pointerDayIndex - ganttDragState.startPointerDayIndex;
+      const splitResult = buildSegmentsAfterSplitShift(
+        task,
+        ganttDragState.originalSegments,
+        ganttDragState.segmentIndex,
+        ganttDragState.splitOffset ?? 1,
+        offsetDays
+      );
+      if (!splitResult) {
+        setSegmentDragPreview(null);
+        setGanttDragState(null);
+        return;
+      }
+      if (splitResult.overlapsNext) {
+        setSegmentOverlapPrompt({
+          taskId: task.id,
+          originalSegments: ganttDragState.originalSegments,
+          proposedSegments: splitResult.segments,
+          movedIndex: splitResult.movedIndex,
+          deltaDays: splitResult.deltaDays,
+        });
+        setSegmentDragPreview({
+          taskId: task.id,
+          segments: splitResult.segments,
+          manualWorkingDates: buildTaskScheduleFromSegments(
+            splitResult.segments,
+            ganttDragState.originalManualWorkingDates
+          ).manualWorkingDates,
+        });
+        setGanttDragState(null);
+        return;
+      }
+      updateTaskSegments(task.id, splitResult.segments);
+      setSegmentDragPreview(null);
       setGanttDragState(null);
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setGanttDragState(null);
+        setSegmentDragPreview(null);
       }
     };
 
+    window.addEventListener("mousemove", handleMouseMove);
     window.addEventListener("mouseup", handleMouseUp);
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [applyTaskBreakShift, applyTaskSegmentShift, ganttDragState]);
+  }, [
+    buildSegmentsAfterMove,
+    buildSegmentsAfterSplitShift,
+    buildTaskScheduleFromSegments,
+    ganttDragState,
+    getPointerDayIndex,
+    getDateFromDayIndex,
+    tasks,
+    updateTaskSegments,
+  ]);
 
   useEffect(() => {
     if (!ganttInteraction) return;
@@ -9108,7 +9592,8 @@ function ProjectApp() {
     const handleMouseMove = (event: MouseEvent) => {
       const task = tasks.find(item => item.id === ganttInteraction.taskId);
       if (!task) return;
-      const offsetDays = Math.round((event.clientX - ganttInteraction.startX) / DAY_WIDTH);
+      const pointerDayIndex = getPointerDayIndex(event.clientX, ganttInteraction.timelineLeft);
+      const offsetDays = pointerDayIndex - ganttInteraction.startPointerDayIndex;
       const allowWeekend = ganttInteraction.mode === "move" ? event.altKey : false;
       const preview = getDragPreview(task, ganttInteraction, offsetDays, allowWeekend);
       setGanttPreview({
@@ -9127,7 +9612,8 @@ function ProjectApp() {
         setGanttPreview(null);
         return;
       }
-      const offsetDays = Math.round((event.clientX - ganttInteraction.startX) / DAY_WIDTH);
+      const pointerDayIndex = getPointerDayIndex(event.clientX, ganttInteraction.timelineLeft);
+      const offsetDays = pointerDayIndex - ganttInteraction.startPointerDayIndex;
       const allowWeekend = ganttInteraction.mode === "move" ? event.altKey : false;
       const preview = getDragPreview(task, ganttInteraction, offsetDays, allowWeekend);
       const baseTask = tasksData.find(item => item.id === task.id) ?? task;
@@ -9206,7 +9692,16 @@ function ProjectApp() {
       window.removeEventListener("mouseup", handleMouseUp);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [applyTaskTimingChange, ganttInteraction, getDragPreview, isAutoDurationTask, tasks, tasksData, updateTaskAutoDuration]);
+  }, [
+    applyTaskTimingChange,
+    ganttInteraction,
+    getDragPreview,
+    getPointerDayIndex,
+    isAutoDurationTask,
+    tasks,
+    tasksData,
+    updateTaskAutoDuration,
+  ]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -9679,7 +10174,7 @@ function ProjectApp() {
 
       const breakSet = getTaskBreakDateSet(task);
       const manualSet = getTaskManualWorkingDateSet(task);
-      let currentDate = alignToTaskWorkingDayForward(task.actualStart ?? task.startDate, breakSet, manualSet);
+      const currentDate = alignToTaskWorkingDayForward(task.actualStart ?? task.startDate, breakSet, manualSet);
       let remainingHours = actualHours;
       let safety = 0;
       const maxIterations = 10000;
@@ -9710,8 +10205,8 @@ function ProjectApp() {
   }, [assignments, resourceById, resourceCalendars, resourceLoads, resources, tasksById]);
 
   const getResourceLoadForDate = (resourceId: string, date: Date) => {
-    const calendar = getResourceCalendar(resourceId, date);
-    if (calendar.workingHoursPerDay <= 0) return { totalHours: 0, percent: 0 };
+    const dailyCapacity = getResourceMaxUnitsForDate(resourceId, date) / 5;
+    if (dailyCapacity <= 0) return { totalHours: 0, percent: 0 };
     const dateKey = formatDateKey(date);
     const actualLoad = resourceActualDailyMap.get(resourceId) || {};
     const plannedLoad = resourceLoadMap.get(resourceId) || {};
@@ -9719,7 +10214,7 @@ function ProjectApp() {
     const totalHours = (hasAnyActual ? actualLoad[dateKey] : plannedLoad[dateKey]) || 0;
     return {
       totalHours,
-      percent: (totalHours / calendar.workingHoursPerDay) * 100,
+      percent: (totalHours / dailyCapacity) * 100,
     };
   };
 
@@ -9983,53 +10478,33 @@ function ProjectApp() {
     );
   };
 
-  const getResourceMaxUnitsForDate = (resourceId: string, date: Date) => {
+  function getResourceMaxUnitsForDate(resourceId: string, date: Date) {
     const entries = resourceLoadsByResource.get(resourceId) || [];
-    const targetTime = normalizeDate(date).getTime();
-    let matchedUnits = resourceById.get(resourceId)?.maxUnits ?? HOURS_PER_DAY * 5;
-    entries.forEach(entry => {
-      if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
-        matchedUnits = entry.maxUnits ?? matchedUnits;
-      }
-    });
-    return matchedUnits;
-  };
+    const defaultUnits = resourceById.get(resourceId)?.maxUnits ?? HOURS_PER_DAY * 5;
+    const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
+    return typeof matched?.maxUnits === "number" ? matched.maxUnits : defaultUnits;
+  }
 
-  const getScenarioResourceMaxUnitsForDate = (resourceId: string, date: Date) => {
+  function getScenarioResourceMaxUnitsForDate(resourceId: string, date: Date) {
     const entries = scenarioResourceLoadsByResource.get(resourceId) || [];
-    const targetTime = normalizeDate(date).getTime();
-    let matchedUnits = scenarioResourceById.get(resourceId)?.maxUnits ?? HOURS_PER_DAY * 5;
-    entries.forEach(entry => {
-      if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
-        matchedUnits = entry.maxUnits ?? matchedUnits;
-      }
-    });
-    return matchedUnits;
-  };
+    const defaultUnits = scenarioResourceById.get(resourceId)?.maxUnits ?? HOURS_PER_DAY * 5;
+    const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
+    return typeof matched?.maxUnits === "number" ? matched.maxUnits : defaultUnits;
+  }
 
-  const getResourceRateForDate = (resourceId: string, date: Date) => {
+  function getResourceRateForDate(resourceId: string, date: Date) {
     const entries = resourceRatesByResource.get(resourceId) || [];
-    const targetTime = normalizeDate(date).getTime();
-    let matchedRate = resourceById.get(resourceId)?.hourlyRate ?? 0;
-    entries.forEach((entry: { effectiveDate: Date; hourlyRate?: number }) => {
-      if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
-        matchedRate = entry.hourlyRate ?? matchedRate;
-      }
-    });
-    return matchedRate;
-  };
+    const defaultRate = resourceById.get(resourceId)?.hourlyRate ?? 0;
+    const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
+    return typeof matched?.hourlyRate === "number" ? matched.hourlyRate : defaultRate;
+  }
 
-  const getScenarioResourceRateForDate = (resourceId: string, date: Date) => {
+  function getScenarioResourceRateForDate(resourceId: string, date: Date) {
     const entries = scenarioResourceRatesByResource.get(resourceId) || [];
-    const targetTime = normalizeDate(date).getTime();
-    let matchedRate = scenarioResourceById.get(resourceId)?.hourlyRate ?? 0;
-    entries.forEach((entry: { effectiveDate: Date; hourlyRate?: number }) => {
-      if (normalizeDate(entry.effectiveDate).getTime() <= targetTime) {
-        matchedRate = entry.hourlyRate ?? matchedRate;
-      }
-    });
-    return matchedRate;
-  };
+    const defaultRate = scenarioResourceById.get(resourceId)?.hourlyRate ?? 0;
+    const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
+    return typeof matched?.hourlyRate === "number" ? matched.hourlyRate : defaultRate;
+  }
 
   const reportingWeekPeriods = useMemo(
     () =>
@@ -10777,6 +11252,33 @@ function ProjectApp() {
 
   const totalTimelineColumns = timelineColumns.length;
 
+  function getDateFromDayIndex(dayIndex: number) {
+    const clampedIndex = Math.max(0, Math.min(dayIndex, totalProjectDays - 1));
+    const date = new Date(projectStartDate);
+    date.setDate(date.getDate() + clampedIndex);
+    return date;
+  }
+
+  function getTimelineLeftOffset() {
+    const container = ganttScrollRef.current;
+    if (!container) return 0;
+    const rect = container.getBoundingClientRect();
+    return rect.left + TASK_NAME_WIDTH;
+  }
+
+  function getPointerDayIndex(clientX: number, timelineLeft: number) {
+    const container = ganttScrollRef.current;
+    if (!container) return 0;
+    const rawX = clientX - timelineLeft + container.scrollLeft;
+    const columnIndex = Math.max(
+      0,
+      Math.min(totalTimelineColumns - 1, Math.floor(rawX / DAY_WIDTH))
+    );
+    const column = timelineColumns[columnIndex];
+    if (!column) return 0;
+    return column.kind === "day" ? column.day.index : column.startIndex;
+  }
+
   const updateVisibleDayRange = useCallback(() => {
     const container = ganttScrollRef.current;
     if (!container) return;
@@ -11308,9 +11810,13 @@ function ProjectApp() {
       ? [...baseViolations, overloadViolation] 
       : baseViolations;
     const hasViolations = taskViolations.length > 0;
-    // Разделяем нарушения на критические (красные) и предупреждения о перегрузке (amber)
-    const hasCriticalViolations = taskViolations.some(v => v.kind === "dependency" || v.kind === "constraint");
-    const hasOverloadWarning = taskViolations.some(v => v.kind === "resource_overload");
+    const hasBlockingViolations = taskViolations.some(
+      v => v.kind === "dependency" || v.kind === "constraint" || v.kind === "calendar"
+    );
+    const hasOverloadViolation = taskViolations.some(v => v.kind === "resource_overload");
+    const hasCriticalViolations = hasBlockingViolations || hasOverloadViolation;
+    const violationsTitle = hasBlockingViolations ? "Критические нарушения" : "Перегрузка ресурсов";
+    const violationsIcon = hasBlockingViolations ? "?" : "!";
     const depMenuPosition = dependencyDropdownOpen === task.id
       ? getPopupPosition(dependencyTriggerRefs.current.get(task.id) ?? null, 6)
       : null;
@@ -11327,8 +11833,24 @@ function ProjectApp() {
       ? getPopupPosition(taskDateTriggerRefs.current.get(task.id) ?? null, 8)
       : null;
 
-    const taskWorkingDates = getTaskWorkingDates(task);
-    const taskSegments = getTaskWorkingSegments(task);
+    const previewSegmentsState = segmentDragPreview?.taskId === task.id ? segmentDragPreview : null;
+    const baseSegments = getTaskSegments(task);
+    const activeSegments = previewSegmentsState?.segments ?? baseSegments;
+    const previewSchedule = previewSegmentsState
+      ? buildTaskScheduleFromSegments(previewSegmentsState.segments, task.manualWorkingDates)
+      : null;
+    const manualWorkingDatesForRender =
+      previewSchedule?.manualWorkingDates ?? task.manualWorkingDates ?? [];
+    const taskWorkingDates = previewSchedule
+      ? getTaskWorkingDates({
+          ...task,
+          startDate: previewSchedule.startDate,
+          duration: previewSchedule.duration,
+          breakDates: previewSchedule.breakDates,
+          manualWorkingDates: previewSchedule.manualWorkingDates,
+        })
+      : getTaskWorkingDates(task);
+    const taskSegments = getTaskRenderSegments(task, activeSegments, manualWorkingDatesForRender);
     const taskRangeLabel =
       taskWorkingDates.length > 0
         ? `${formatShortDate(taskWorkingDates[0])}–${formatShortDate(taskWorkingDates[taskWorkingDates.length - 1])}`
@@ -11352,7 +11874,7 @@ function ProjectApp() {
         <div
           className={`relative flex border-b border-brand-gray/70 hover:bg-surface-muted transition-colors group-task ${
             isEpic ? 'bg-surface-soft' : ''
-          } ${hasCriticalViolations ? 'bg-red-50 ring-2 ring-red-500/70 ring-inset' : hasOverloadWarning ? 'bg-amber-50 ring-2 ring-amber-400/70 ring-inset' : ''} ${
+          } ${hasCriticalViolations ? 'bg-red-50 ring-2 ring-red-500/70 ring-inset' : ''} ${
             draggedTask?.id === task.id ? 'opacity-50' : ''
           } ${
             dropTarget?.taskId === task.id 
@@ -11468,31 +11990,21 @@ function ProjectApp() {
                     e.stopPropagation();
                     setViolationsPopupOpenId(violationsPopupOpenId === task.id ? null : task.id);
                   }}
-                  className={`ml-1 flex-shrink-0 w-4 h-4 rounded-full text-white text-[10px] font-bold flex items-center justify-center ${
-                    hasCriticalViolations 
-                      ? 'bg-red-500 hover:bg-red-600' 
-                      : 'bg-amber-500 hover:bg-amber-600'
-                  }`}
-                  title={hasCriticalViolations ? "Есть нарушения зависимостей" : "Предупреждение о перегрузке"}
+                  className="ml-1 flex-shrink-0 w-4 h-4 rounded-full text-white text-[10px] font-bold flex items-center justify-center bg-red-500 hover:bg-red-600"
+                  title={violationsTitle}
                 >
-                  {hasCriticalViolations ? '?' : '!'}
+                  {violationsIcon}
                 </button>
               )}
               {hasViolations && violationsPopupOpenId === task.id && violationsMenuPosition && createPortal(
                 <div
                   ref={violationsPopupRef}
                   onMouseDown={stopMouseDown}
-                  className={`absolute z-[1200] pointer-events-auto min-w-[260px] max-w-[320px] bg-white rounded-md shadow-md text-[10px] ${
-                    hasCriticalViolations ? 'border border-red-400' : 'border border-amber-400'
-                  }`}
+                  className="absolute z-[1200] pointer-events-auto min-w-[260px] max-w-[320px] bg-white rounded-md shadow-md text-[10px] border border-red-400"
                   style={{ top: violationsMenuPosition.top, left: violationsMenuPosition.left }}
                 >
-                  <div className={`px-2 py-1 text-[10px] font-semibold border-b ${
-                    hasCriticalViolations 
-                      ? 'bg-red-50 text-red-600 border-red-200' 
-                      : 'bg-amber-50 text-amber-700 border-amber-200'
-                  }`}>
-                    {hasCriticalViolations ? 'Нарушения зависимостей' : 'Предупреждение о перегрузке'}
+                  <div className="px-2 py-1 text-[10px] font-semibold border-b bg-red-50 text-red-600 border-red-200">
+                    {violationsTitle}
                   </div>
                   <div className="px-2 py-2 flex flex-col gap-1">
                     {taskViolations.map((violation, index) => (
@@ -12538,106 +13050,116 @@ function ProjectApp() {
               const fillDays = Math.min(segment.days, remainingFillDays);
               remainingFillDays -= fillDays;
               const fillWidth = fillDays * DAY_WIDTH;
+              const isFirstLogicalBlock = segment.segmentIndex === 0 && segment.segmentDayOffset === 0;
+              const canResizeTask = activeSegments.length <= 1;
 
               return (
                 <div
                   key={`${task.id}-segment-${segmentIndex}`}
                   data-gantt-bar="true"
-              className={`absolute top-1/2 -translate-y-1/2 shadow-sm hover:shadow-md transition-all z-10 overflow-hidden group/bar ${
-                task.isParent ? 'cursor-default' : isAltPressed ? 'cursor-col-resize' : 'cursor-grab active:cursor-grabbing'
-              } ${
-                task.isCritical 
-                  ? 'border-2 border-red-500 rounded-md' 
-                  : isEpic
-                  ? 'rounded-sm'
-                  : isSubtask
-                  ? 'rounded-sm'
-                  : 'rounded-md'
-              } ${hasCriticalViolations ? 'ring-2 ring-red-600 ring-offset-1' : hasOverloadWarning ? 'ring-2 ring-amber-500 ring-offset-1' : ''}`}
-              style={{
+                  className={`absolute top-1/2 -translate-y-1/2 shadow-sm hover:shadow-md transition-all z-10 overflow-hidden group/bar ${
+                    task.isParent ? 'cursor-default' : isAltPressed ? 'cursor-col-resize' : 'cursor-grab active:cursor-grabbing'
+                  } ${
+                    task.isCritical 
+                      ? 'border-2 border-red-500 rounded-md' 
+                      : isEpic
+                      ? 'rounded-sm'
+                      : isSubtask
+                      ? 'rounded-sm'
+                      : 'rounded-md'
+                  } ${hasCriticalViolations ? 'ring-2 ring-red-600 ring-offset-1' : ''}`}
+                  style={{
                     left: `${segment.left}px`,
                     width: `${segment.width}px`,
-                height: `${taskBarHeight}px`,
-              }}
-              title={`${task.progress || 0}% выполнено | ${taskRangeLabel} | ${task.duration}д${task.isCritical ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
-              onMouseDown={(event) => {
-                if (task.isParent || taskWorkingDates.length === 0) return;
-                const target = event.target as HTMLElement;
-                if (target.closest('[data-gantt-resize]')) return;
-                if (!event.altKey && (task.breakDates?.length ?? 0) > 0) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  const splitIndex = segment.startIndex;
-                  if (splitIndex < 0 || splitIndex >= taskWorkingDates.length) return;
-                  setGanttDragState({
-                    taskId: task.id,
-                    dragMode: 'segment',
-                    segmentStartIndex: splitIndex,
-                    segmentDays: segment.days,
-                    startX: event.clientX,
-                    originalBreakDates: [...(task.breakDates || [])],
-                    originalStartDate: new Date(task.startDate),
-                    originalManualWorkingDates: [...(task.manualWorkingDates || [])],
-                  });
-                  return;
-                }
-                if (event.altKey) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  const localX = event.clientX - rect.left;
-                  const dayOffset = Math.floor(localX / DAY_WIDTH);
-                  const splitIndex = Math.min(
-                    taskWorkingDates.length - 1,
-                    segment.startIndex + dayOffset + 1
-                  );
-                  if (splitIndex <= 0 || splitIndex >= taskWorkingDates.length) return;
-                  setGanttDragState({
-                    taskId: task.id,
-                    dragMode: 'break-shift',
-                    splitIndex,
-                    startX: event.clientX,
-                    originalBreakDates: [...(task.breakDates || [])],
-                  });
-                  return;
-                }
-                startTaskInteraction(task, 'move', event);
-              }}
-            >
-              {!task.isParent && segmentIndex === 0 && (
-                <>
-                  <div
-                    data-gantt-resize="start"
-                    className={`absolute left-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity z-30 pointer-events-auto ${
-                      isAltPressed ? 'cursor-w-resize' : 'cursor-grab'
-                    }`}
-                    onMouseDown={(event) => {
-                      if (!event.altKey) return;
+                    height: `${taskBarHeight}px`,
+                  }}
+                  title={`${task.progress || 0}% выполнено | ${taskRangeLabel} | ${task.duration}д${task.isCritical ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
+                  onMouseDown={(event) => {
+                    if (task.isParent || taskWorkingDates.length === 0) return;
+                    const target = event.target as HTMLElement;
+                    if (target.closest('[data-gantt-resize]')) return;
+                    if (event.altKey) {
+                      event.preventDefault();
                       event.stopPropagation();
-                      startTaskInteraction(task, 'resize-start', event);
-                    }}
-                    title="Alt+drag: изменить начало"
-                  />
-                  <div
-                    data-gantt-resize="end"
-                    className={`absolute right-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity z-30 pointer-events-auto ${
-                      isAltPressed ? 'cursor-e-resize' : 'cursor-grab'
-                    }`}
-                    onMouseDown={(event) => {
-                      if (!event.altKey) return;
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      const localX = event.clientX - rect.left;
+                      const dayOffset = Math.floor(localX / DAY_WIDTH);
+                      const logicalSegment = activeSegments[segment.segmentIndex];
+                      if (!logicalSegment) return;
+                      const splitOffset = segment.segmentDayOffset + dayOffset + 1;
+                      if (splitOffset <= 0 || splitOffset >= logicalSegment.duration) return;
+                      const timelineLeft = getTimelineLeftOffset();
+                      const startPointerDayIndex = getPointerDayIndex(event.clientX, timelineLeft);
+                      setGanttDragState({
+                        taskId: task.id,
+                        mode: "segment-split",
+                        segmentIndex: segment.segmentIndex,
+                        splitOffset,
+                        startPointerDayIndex,
+                        timelineLeft,
+                        originalSegments: activeSegments,
+                        originalManualWorkingDates: [...(task.manualWorkingDates || [])],
+                      });
+                      return;
+                    }
+
+                    if (activeSegments.length > 1) {
+                      event.preventDefault();
                       event.stopPropagation();
-                      startTaskInteraction(task, 'resize-end', event);
-                    }}
-                    title="Alt+drag: изменить конец"
-                  />
-                </>
-              )}
+                      const timelineLeft = getTimelineLeftOffset();
+                      const pointerDayIndex = getPointerDayIndex(event.clientX, timelineLeft);
+                      const logicalSegment = activeSegments[segment.segmentIndex];
+                      if (!logicalSegment) return;
+                      const segmentStartDayIndex = getDayIndexFromDate(logicalSegment.startDate);
+                      const pointerDayOffset = pointerDayIndex - segmentStartDayIndex;
+                      setGanttDragState({
+                        taskId: task.id,
+                        mode: "segment-move",
+                        segmentIndex: segment.segmentIndex,
+                        pointerDayOffset,
+                        startPointerDayIndex: pointerDayIndex,
+                        timelineLeft,
+                        originalSegments: activeSegments,
+                        originalManualWorkingDates: [...(task.manualWorkingDates || [])],
+                      });
+                      return;
+                    }
+
+                    startTaskInteraction(task, 'move', event);
+                  }}
+                >
+                  {!task.isParent && isFirstLogicalBlock && canResizeTask && (
+                    <>
+                      <div
+                        data-gantt-resize="start"
+                        className={`absolute left-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity z-30 pointer-events-auto ${
+                          isAltPressed ? 'cursor-w-resize' : 'cursor-grab'
+                        }`}
+                        onMouseDown={(event) => {
+                          if (!event.altKey) return;
+                          event.stopPropagation();
+                          startTaskInteraction(task, 'resize-start', event);
+                        }}
+                        title="Alt+drag: изменить начало"
+                      />
+                      <div
+                        data-gantt-resize="end"
+                        className={`absolute right-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity z-30 pointer-events-auto ${
+                          isAltPressed ? 'cursor-e-resize' : 'cursor-grab'
+                        }`}
+                        onMouseDown={(event) => {
+                          if (!event.altKey) return;
+                          event.stopPropagation();
+                          startTaskInteraction(task, 'resize-end', event);
+                        }}
+                        title="Alt+drag: изменить конец"
+                      />
+                    </>
+                  )}
               {/* Background layer */}
               <div className={`absolute inset-0 z-0 pointer-events-none ${
                 hasCriticalViolations
                   ? 'bg-red-400/40'
-                  : hasOverloadWarning
-                  ? 'bg-amber-400/40'
                   : task.isCritical 
                   ? 'bg-brand-yellow/60' 
                   : isEpic
@@ -12665,7 +13187,7 @@ function ProjectApp() {
               <div className="relative z-20 pointer-events-none flex items-center justify-between w-full h-full px-2">
                 <div className="flex items-center min-w-0 gap-1">
                   {/* Иконка папки для эпиков на баре */}
-                  {isEpic && segmentIndex === 0 && (
+                  {isEpic && isFirstLogicalBlock && (
                     <FolderOpen className="w-4 h-4 text-white/70 flex-shrink-0" />
                   )}
                   <span className={`font-semibold truncate ${
@@ -12674,7 +13196,7 @@ function ProjectApp() {
                     {task.name}
                   </span>
                 </div>
-                {segmentIndex === 0 && (
+                {isFirstLogicalBlock && (
                   <div className="flex items-center gap-1.5 ml-2">
                     {/* Progress percentage */}
                     {!isEpic && task.progress > 0 && (
@@ -12755,6 +13277,12 @@ function ProjectApp() {
     chainMovePrompt
       ? tasksById.get(chainMovePrompt.taskId) || tasksData.find(task => task.id === chainMovePrompt.taskId) || null
       : null;
+  const segmentOverlapTask =
+    segmentOverlapPrompt
+      ? tasksById.get(segmentOverlapPrompt.taskId) ||
+        tasksData.find(task => task.id === segmentOverlapPrompt.taskId) ||
+        null
+      : null;
   const timeDoctorNewResourceById = useMemo(() => {
     if (!timeDoctorPreview) return new Map<string, TimeDoctorImportNewResource>();
     return new Map(timeDoctorPreview.newResources.map(resource => [resource.id, resource]));
@@ -12828,7 +13356,7 @@ function ProjectApp() {
     try {
       return buildBudgetImportResult(budgetImportPreview);
     } catch (error) {
-      // eslint-disable-next-line no-console
+       
       console.warn("Не удалось построить превью результата импорта бюджета.", error);
       return null;
     }
@@ -13305,6 +13833,63 @@ function ProjectApp() {
           </div>
         );
       })()}
+
+      {/* Popup пересечения сегментов */}
+      {segmentOverlapPrompt && segmentOverlapTask && (
+        <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center">
+          <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
+            <h3 className="text-lg font-semibold text-brand-black mb-2">
+              Сегменты пересекаются
+            </h3>
+            <p className="text-sm text-brand-black/70 mb-4">
+              Сегмент задачи "{segmentOverlapTask.name}" пересёкся с последующими сегментами. Что сделать?
+            </p>
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={() => {
+                  const shiftedSegments = segmentOverlapPrompt.proposedSegments.map((segment, index) => {
+                    if (index <= segmentOverlapPrompt.movedIndex) return segment;
+                    return {
+                      ...segment,
+                      startDate: addCalendarDays(segment.startDate, segmentOverlapPrompt.deltaDays),
+                    };
+                  });
+                  updateTaskSegments(segmentOverlapPrompt.taskId, shiftedSegments);
+                  setSegmentOverlapPrompt(null);
+                  setSegmentDragPreview(null);
+                }}
+                className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm"
+              >
+                Сместить последующие (сохранить интервалы)
+              </button>
+              <button
+                onClick={() => {
+                  const mergedSegments = mergeOverlappingSegmentsFromIndex(
+                    segmentOverlapPrompt.proposedSegments,
+                    segmentOverlapPrompt.movedIndex,
+                    segmentOverlapTask.manualWorkingDates ?? []
+                  );
+                  updateTaskSegments(segmentOverlapPrompt.taskId, mergedSegments);
+                  setSegmentOverlapPrompt(null);
+                  setSegmentDragPreview(null);
+                }}
+                className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+              >
+                Склеить пересекающиеся сегменты
+              </button>
+              <button
+                onClick={() => {
+                  setSegmentOverlapPrompt(null);
+                  setSegmentDragPreview(null);
+                }}
+                className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
+              >
+                Отменить
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Popup неисправимых ошибок расписания сценария */}
       {scenarioUnfixableErrors.length > 0 && (
@@ -14708,109 +15293,173 @@ function ProjectApp() {
                     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
                     .map(task => {
                       const taskType = taskTypes.find(tt => tt.id === task.taskTypeId);
+                      const taskSegments = getTaskSegments(task);
+                      const hasMultipleSegments = taskSegments.length > 1;
+                      const isSegmentsExpanded = expandedTaskSegments.includes(task.id);
                       return (
-                        <tr key={task.id} className="border-b border-brand-gray/60">
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="text"
-                              value={task.name}
-                              onChange={(e) => updateTaskName(task.id, e.target.value)}
-                              className="w-full text-xs border border-brand-gray rounded px-2 py-1"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5 text-xs text-brand-black/60">
-                            {taskType?.name ?? "—"}
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              value={task.groupId}
-                              onChange={(e) => {
-                                const nextGroupId = e.target.value;
-                                setTasksData(prev =>
-                                  prev.map(t => (t.id === task.id ? { ...t, groupId: nextGroupId } : t))
-                                );
-                              }}
-                              className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                            >
-                              {groups
-                                .slice()
-                                .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                                .map(group => (
-                                  <option key={group.id} value={group.id}>
-                                    {group.name}
-                                  </option>
-                                ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <input
-                              type="date"
-                              value={formatDateKey(task.startDate)}
-                              onChange={(e) => {
-                                if (!e.target.value) return;
-                                updateTaskTiming(task.id, { startDate: parseDateKey(e.target.value) });
-                              }}
-                              className="text-xs border border-brand-gray rounded px-2 py-1"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5 text-right">
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              value={task.duration}
-                              onChange={(e) => {
-                                const parsed = parseFloat(e.target.value);
-                                updateTaskTiming(task.id, {
-                                  duration: Number.isFinite(parsed) ? Math.max(1, Math.floor(parsed)) : 1,
-                                });
-                              }}
-                              className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <select
-                              value={task.status}
-                              onChange={(e) => {
-                                const nextStatus = e.target.value as Task["status"];
-                                setTasksData(prev =>
-                                  prev.map(t => (t.id === task.id ? { ...t, status: nextStatus } : t))
-                                );
-                              }}
-                              className="w-32 text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                            >
-                              <option value="todo">To Do</option>
-                              <option value="in-progress">In Progress</option>
-                              <option value="done">Done</option>
-                            </select>
-                          </td>
-                          <td className="px-2 py-1.5 text-right">
-                            <input
-                              type="number"
-                              min="0"
-                              max="100"
-                              step="1"
-                              value={task.progress}
-                              onChange={(e) => {
-                                const parsed = parseFloat(e.target.value);
-                                const safe = Number.isFinite(parsed) ? Math.max(0, Math.min(100, Math.round(parsed))) : 0;
-                                setTasksData(prev =>
-                                  prev.map(t => (t.id === task.id ? { ...t, progress: safe } : t))
-                                );
-                              }}
-                              className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <button
-                              type="button"
-                              onClick={() => deleteTask(task.id, true)}
-                              className="text-[10px] text-red-500 hover:text-red-600"
-                            >
-                              Удалить
-                            </button>
-                          </td>
-                        </tr>
+                        <React.Fragment key={task.id}>
+                          <tr className="border-b border-brand-gray/60">
+                            <td className="px-2 py-1.5">
+                              <input
+                                type="text"
+                                value={task.name}
+                                onChange={(e) => updateTaskName(task.id, e.target.value)}
+                                className="w-full text-xs border border-brand-gray rounded px-2 py-1"
+                              />
+                            </td>
+                            <td className="px-2 py-1.5 text-xs text-brand-black/60">
+                              {taskType?.name ?? "—"}
+                            </td>
+                            <td className="px-2 py-1.5">
+                              <select
+                                value={task.groupId}
+                                onChange={(e) => {
+                                  const nextGroupId = e.target.value;
+                                  setTasksData(prev =>
+                                    prev.map(t => (t.id === task.id ? { ...t, groupId: nextGroupId } : t))
+                                  );
+                                }}
+                                className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                              >
+                                {groups
+                                  .slice()
+                                  .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                                  .map(group => (
+                                    <option key={group.id} value={group.id}>
+                                      {group.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            </td>
+                            <td className="px-2 py-1.5">
+                              <input
+                                type="date"
+                                value={formatDateKey(task.startDate)}
+                                onChange={(e) => {
+                                  if (!e.target.value) return;
+                                  updateTaskTiming(task.id, { startDate: parseDateKey(e.target.value) });
+                                }}
+                                disabled={hasMultipleSegments}
+                                title={hasMultipleSegments ? "Редактируйте старт сегментов" : ""}
+                                className={`text-xs border border-brand-gray rounded px-2 py-1 ${
+                                  hasMultipleSegments ? "opacity-60 cursor-not-allowed" : ""
+                                }`}
+                              />
+                            </td>
+                            <td className="px-2 py-1.5 text-right">
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={task.duration}
+                                onChange={(e) => {
+                                  const parsed = parseFloat(e.target.value);
+                                  updateTaskTiming(task.id, {
+                                    duration: Number.isFinite(parsed) ? Math.max(1, Math.floor(parsed)) : 1,
+                                  });
+                                }}
+                                disabled={hasMultipleSegments}
+                                title={hasMultipleSegments ? "Редактируйте длительность сегментов" : ""}
+                                className={`w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right ${
+                                  hasMultipleSegments ? "opacity-60 cursor-not-allowed" : ""
+                                }`}
+                              />
+                            </td>
+                            <td className="px-2 py-1.5">
+                              <select
+                                value={task.status}
+                                onChange={(e) => {
+                                  const nextStatus = e.target.value as Task["status"];
+                                  setTasksData(prev =>
+                                    prev.map(t => (t.id === task.id ? { ...t, status: nextStatus } : t))
+                                  );
+                                }}
+                                className="w-32 text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                              >
+                                <option value="todo">To Do</option>
+                                <option value="in-progress">In Progress</option>
+                                <option value="done">Done</option>
+                              </select>
+                            </td>
+                            <td className="px-2 py-1.5 text-right">
+                              <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="1"
+                                value={task.progress}
+                                onChange={(e) => {
+                                  const parsed = parseFloat(e.target.value);
+                                  const safe = Number.isFinite(parsed) ? Math.max(0, Math.min(100, Math.round(parsed))) : 0;
+                                  setTasksData(prev =>
+                                    prev.map(t => (t.id === task.id ? { ...t, progress: safe } : t))
+                                  );
+                                }}
+                                className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
+                              />
+                            </td>
+                            <td className="px-2 py-1.5">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleTaskSegments(task.id)}
+                                  className="text-[10px] text-brand-black/70 hover:text-brand-black"
+                                >
+                                  {isSegmentsExpanded ? "Скрыть" : "Сегменты"} ({taskSegments.length})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteTask(task.id, true)}
+                                  className="text-[10px] text-red-500 hover:text-red-600"
+                                >
+                                  Удалить
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                          {isSegmentsExpanded && (
+                            <tr className="border-b border-brand-gray/60">
+                              <td colSpan={8} className="px-3 py-3 bg-surface-muted/40">
+                                <div className="overflow-x-auto">
+                                  <table className="min-w-[640px] w-full text-[10px] border border-brand-gray/40 rounded">
+                                    <thead className="bg-white">
+                                      <tr className="text-[10px] text-brand-black/60">
+                                        <th className="px-2 py-1 text-left">Сегмент</th>
+                                        <th className="px-2 py-1 text-left">Старт</th>
+                                        <th className="px-2 py-1 text-right">Длительность, дн.</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {taskSegments.map((segment, index) => (
+                                        <tr key={`${task.id}-seg-${segment.id}`} className="border-t border-brand-gray/30">
+                                          <td className="px-2 py-1 text-brand-black/70">#{index + 1}</td>
+                                          <td className="px-2 py-1">
+                                            <input
+                                              type="date"
+                                              value={formatDateKey(segment.startDate)}
+                                              onChange={(e) => {
+                                                if (!e.target.value) return;
+                                                updateTaskSegmentStartDate(
+                                                  task.id,
+                                                  index,
+                                                  parseDateKey(e.target.value)
+                                                );
+                                              }}
+                                              className="text-[10px] border border-brand-gray rounded px-2 py-0.5"
+                                            />
+                                          </td>
+                                          <td className="px-2 py-1 text-right text-brand-black/60">
+                                            {segment.duration}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
                       );
                     })}
                   {tasksData.length === 0 && (
@@ -19706,7 +20355,7 @@ function ProjectApp() {
                             ? "bg-danger-soft"
                             : loadData.percent >= 80
                             ? "bg-brand-gray/60"
-                            : loadData.percent >= 50
+                            : loadData.percent >= 60
                             ? "bg-accent-soft"
                             : "bg-success-soft";
                           const finalCellClass = day.isDeadline ? "bg-red-100/70" : cellClass;

@@ -1,4 +1,5 @@
 import type { ProjectSnapshot, ReportingPeriod, ServiceExpenseKind, Task, TaskAssignment } from "@/lib/types";
+import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
 
 const formatDateKey = (date: Date) => {
   const year = date.getFullYear();
@@ -28,12 +29,8 @@ const getResourceDisplayNameFallback = (resource: { firstName?: string; lastName
 
 const getHourlyRateForDate = (snapshot: ProjectSnapshot, resourceId: string, date: Date) => {
   const entries = (snapshot.resourceRates || []).filter(entry => entry.resourceId === resourceId);
-  if (entries.length > 0) {
-    const best = entries
-      .filter(entry => entry.effectiveDate && entry.effectiveDate.getTime() <= date.getTime())
-      .sort((a, b) => (b.effectiveDate?.getTime() ?? 0) - (a.effectiveDate?.getTime() ?? 0))[0];
-    if (best && typeof best.hourlyRate === "number") return best.hourlyRate;
-  }
+  const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
+  if (matched && typeof matched.hourlyRate === "number") return matched.hourlyRate;
   const resource = snapshot.resources.find(item => item.id === resourceId);
   return resource?.hourlyRate ?? 0;
 };
@@ -352,7 +349,7 @@ export type PlanFactPeriodRow = {
 
 type DailyValueMap = Map<string, number>; // dateKey -> value
 
-const normalizeDate = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+const normalizeDate = normalizeToLocalMidnight;
 
 const isDateInRange = (date: Date, start: Date, end: Date) => {
   const t = normalizeDate(date).getTime();

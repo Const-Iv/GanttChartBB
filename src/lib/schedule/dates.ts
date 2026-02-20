@@ -154,7 +154,7 @@ export const getTaskWorkingDates = (task: Task): Date[] => {
   const breakSet = getTaskBreakDateSet(task);
   const manualSet = getTaskManualWorkingDateSet(task);
   const startDate = alignToTaskWorkingDayForward(task.startDate, breakSet, manualSet);
-  let cursor = new Date(startDate);
+  const cursor = new Date(startDate);
   while (dates.length < task.duration) {
     if (isTaskWorkingDate(cursor, breakSet, manualSet)) {
       dates.push(new Date(cursor));

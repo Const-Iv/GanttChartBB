@@ -98,5 +98,139 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
     expect(slot.hoursPerDay["2026-01-06"]).toBeUndefined();
     expect(slot.hoursPerDay["2026-01-07"]).toBeCloseTo(4, 6);
   });
-});
 
+  it("разрешает FS с lag=0 в тот же день при наличии свободного времени", () => {
+    const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
+    const resourceCalendars: ResourceCalendar[] = [
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], exceptions: [] },
+    ];
+
+    const schedule = calculateResourceBasedSchedule(
+      [
+        {
+          id: "l-1",
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 4,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+        },
+        {
+          id: "l-2",
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 4,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [{ predecessorLineId: "l-1", type: "FS", lag: 0 }],
+        },
+      ],
+      {
+        projectStartDate,
+        taskTypes,
+        workNorms,
+        resources: [baseResource],
+        resourceLoads: [],
+        resourceCalendars,
+      }
+    );
+
+    expect(schedule.slots).toHaveLength(2);
+    const slot1 = schedule.slots.find(s => s.lineId === "l-1");
+    const slot2 = schedule.slots.find(s => s.lineId === "l-2");
+    expect(slot1?.startDate).toBe("2026-01-05");
+    expect(slot1?.endDate).toBe("2026-01-05");
+    expect(slot2?.startDate).toBe("2026-01-05");
+    expect(slot2?.endDate).toBe("2026-01-05");
+  });
+
+  it("переносит FS с lag=0 на следующий день при отсутствии свободных часов", () => {
+    const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
+    const resourceCalendars: ResourceCalendar[] = [
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], exceptions: [] },
+    ];
+
+    const schedule = calculateResourceBasedSchedule(
+      [
+        {
+          id: "l-1",
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 6,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+        },
+        {
+          id: "l-2",
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 4,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [{ predecessorLineId: "l-1", type: "FS", lag: 0 }],
+        },
+      ],
+      {
+        projectStartDate,
+        taskTypes,
+        workNorms,
+        resources: [baseResource],
+        resourceLoads: [],
+        resourceCalendars,
+      }
+    );
+
+    expect(schedule.slots).toHaveLength(2);
+    const slot1 = schedule.slots.find(s => s.lineId === "l-1");
+    const slot2 = schedule.slots.find(s => s.lineId === "l-2");
+    expect(slot1?.startDate).toBe("2026-01-05");
+    expect(slot1?.endDate).toBe("2026-01-05");
+    expect(slot2?.startDate).toBe("2026-01-06");
+    expect(slot2?.endDate).toBe("2026-01-06");
+  });
+
+  it("не ставит следующую независимую задачу на тот же день при нехватке дневной загрузки ресурса", () => {
+    const projectStartDate = new Date(2026, 1, 2); // 2026-02-02 (Mon)
+    const resourceCalendars: ResourceCalendar[] = [
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], exceptions: [] },
+    ];
+    const resourceLoads: ResourceLoadEntry[] = [
+      { resourceId: "res-1", effectiveDate: new Date(2026, 1, 2), maxUnits: 10 }, // 2h/day
+    ];
+
+    const schedule = calculateResourceBasedSchedule(
+      [
+        {
+          id: "l-1",
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 3,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+        },
+        {
+          id: "l-2",
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 3,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+        },
+      ],
+      {
+        projectStartDate,
+        taskTypes,
+        workNorms,
+        resources: [baseResource],
+        resourceLoads,
+        resourceCalendars,
+      }
+    );
+
+    expect(schedule.slots).toHaveLength(2);
+    const slot1 = schedule.slots.find(s => s.lineId === "l-1");
+    const slot2 = schedule.slots.find(s => s.lineId === "l-2");
+    expect(slot1?.startDate).toBe("2026-02-02");
+    expect(slot1?.endDate).toBe("2026-02-03");
+    expect(slot2?.startDate).toBe("2026-02-03");
+    expect(slot2?.endDate).toBe("2026-02-04");
+  });
+});

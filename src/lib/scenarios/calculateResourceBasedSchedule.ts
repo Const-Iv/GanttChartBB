@@ -13,6 +13,7 @@ import {
   getScenarioLineHoursPerUnit,
   getScenarioLineUnits,
 } from "@/lib/scenarios/lineMath";
+import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
 
 export type ResourceBasedScheduleContext = {
   projectStartDate: Date;
@@ -43,7 +44,7 @@ type ResourceState = {
   currentTaskKey: string | null;
 };
 
-const normalizeDate = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+const normalizeDate = normalizeToLocalMidnight;
 
 const formatDateKey = (date: Date): string => {
   const d = normalizeDate(date);
@@ -68,32 +69,12 @@ const getResourceCalendarForDate = (
   const existing = resourceCalendars.find(calendar => calendar.resourceId === resourceId);
   const resource = resources.find(item => item.id === resourceId);
   const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
-  const targetTime = normalizeDate(date).getTime();
-  
   let weeklyHours = resource?.maxUnits ?? 8 * workingDays.length;
-  
   const loadsForResource = resourceLoads.filter(entry => entry.resourceId === resourceId);
-  
-  // STRATEGY: Match the UI logic in getResourceMaxUnitsForDate (page.tsx):
-  // 1. Sort entries by effectiveDate ascending
-  // 2. Iterate and take the LAST entry where effectiveDate <= targetDate
-  // This ensures consistency between UI display and scheduler calculations.
-  
-  // Sort entries by effectiveDate
-  const sortedLoads = loadsForResource
-    .map(entry => ({
-      ...entry,
-      effectiveDateObj: new Date(entry.effectiveDate),
-      effectiveTime: normalizeDate(new Date(entry.effectiveDate)).getTime(),
-    }))
-    .sort((a, b) => a.effectiveTime - b.effectiveTime);
-  
-  // Iterate in sorted order, take the last entry where effectiveDate <= targetDate
-  sortedLoads.forEach(entry => {
-    if (entry.effectiveTime <= targetTime) {
-      weeklyHours = entry.maxUnits ?? weeklyHours;
-    }
-  });
+  const matchedLoad = findEffectiveEntry(loadsForResource, date, entry => entry.effectiveDate);
+  if (matchedLoad && typeof matchedLoad.maxUnits === "number") {
+    weeklyHours = matchedLoad.maxUnits;
+  }
   
   const workingHoursPerDay = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
   

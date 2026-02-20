@@ -10,6 +10,7 @@ import type {
   ResourceRateEntry,
   WorkNorm,
 } from "@/lib/types";
+import { findEffectiveEntry, isSameLocalDay, normalizeToLocalMidnight } from "@/lib/dateUtils";
 
 /**
  * Генерация уникального ID для новых записей
@@ -18,25 +19,7 @@ const generateId = (): string => {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 };
 
-/**
- * Нормализация даты до начала дня (00:00:00) в локальном времени
- */
-const normalizeDate = (date: Date): Date => {
-  const normalized = new Date(date);
-  normalized.setHours(0, 0, 0, 0);
-  return normalized;
-};
-
-/**
- * Сравнение дат по дню (без времени)
- */
-const isSameDay = (a: Date, b: Date): boolean => {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-};
+const normalizeDate = normalizeToLocalMidnight;
 
 // ============ Resource Rates ============
 
@@ -72,7 +55,7 @@ export const updateResourceRate = ({
   const existingIndex = resourceRates.findIndex(
     (entry) =>
       entry.resourceId === resourceId &&
-      isSameDay(new Date(entry.effectiveDate), normalizedDate)
+      isSameLocalDay(new Date(entry.effectiveDate), normalizedDate)
   );
 
   let newResourceRates: ResourceRateEntry[];
@@ -122,26 +105,9 @@ export const getEffectiveRateForDate = (
   resourceRates: ResourceRateEntry[],
   resources: Resource[]
 ): number => {
-  const normalizedDate = normalizeDate(date);
-  
-  // Находим все записи для ресурса, отсортированные по дате
-  const resourceEntries = resourceRates
-    .filter((e) => e.resourceId === resourceId)
-    .sort((a, b) => new Date(a.effectiveDate).getTime() - new Date(b.effectiveDate).getTime());
-
-  // Находим последнюю запись, которая вступила в силу до указанной даты
-  let effectiveEntry: ResourceRateEntry | null = null;
-  for (const entry of resourceEntries) {
-    if (new Date(entry.effectiveDate) <= normalizedDate) {
-      effectiveEntry = entry;
-    } else {
-      break;
-    }
-  }
-
-  if (effectiveEntry) {
-    return effectiveEntry.hourlyRate;
-  }
+  const resourceEntries = resourceRates.filter((e) => e.resourceId === resourceId);
+  const effectiveEntry = findEffectiveEntry(resourceEntries, date, entry => entry.effectiveDate);
+  if (effectiveEntry) return effectiveEntry.hourlyRate;
 
   // Если нет записей - берем базовую ставку из Resource
   const resource = resources.find((r) => r.id === resourceId);
@@ -182,7 +148,7 @@ export const updateResourceLoad = ({
   const existingIndex = resourceLoads.findIndex(
     (entry) =>
       entry.resourceId === resourceId &&
-      isSameDay(new Date(entry.effectiveDate), normalizedDate)
+      isSameLocalDay(new Date(entry.effectiveDate), normalizedDate)
   );
 
   let newResourceLoads: ResourceLoadEntry[];
@@ -232,26 +198,9 @@ export const getEffectiveLoadForDate = (
   resourceLoads: ResourceLoadEntry[],
   resources: Resource[]
 ): number => {
-  const normalizedDate = normalizeDate(date);
-
-  // Находим все записи для ресурса, отсортированные по дате
-  const resourceEntries = resourceLoads
-    .filter((e) => e.resourceId === resourceId)
-    .sort((a, b) => new Date(a.effectiveDate).getTime() - new Date(b.effectiveDate).getTime());
-
-  // Находим последнюю запись, которая вступила в силу до указанной даты
-  let effectiveEntry: ResourceLoadEntry | null = null;
-  for (const entry of resourceEntries) {
-    if (new Date(entry.effectiveDate) <= normalizedDate) {
-      effectiveEntry = entry;
-    } else {
-      break;
-    }
-  }
-
-  if (effectiveEntry) {
-    return effectiveEntry.maxUnits;
-  }
+  const resourceEntries = resourceLoads.filter((e) => e.resourceId === resourceId);
+  const effectiveEntry = findEffectiveEntry(resourceEntries, date, entry => entry.effectiveDate);
+  if (effectiveEntry) return effectiveEntry.maxUnits;
 
   // Если нет записей - берем базовую загрузку из Resource
   const resource = resources.find((r) => r.id === resourceId);

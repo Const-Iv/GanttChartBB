@@ -16,6 +16,7 @@ import {
   getScenarioLineRate,
 } from "@/lib/scenarios/lineMath";
 import { countWorkingDaysBetween, shiftWorkingDays } from "@/lib/schedule/dates";
+import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
 
 export type ScenarioMetrics = {
   totalHours: number;
@@ -53,7 +54,7 @@ type ScenarioCalcBuilt = {
 const HOURS_PER_DAY_DEFAULT = 8;
 const DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK = 40;
 
-const normalizeDate = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+const normalizeDate = normalizeToLocalMidnight;
 
 const getResourceCalendarForCalc = (
   resourceId: string,
@@ -64,17 +65,12 @@ const getResourceCalendarForCalc = (
   const existing = resourceCalendars.find(calendar => calendar.resourceId === resourceId);
   const resource = resources.find(item => item.id === resourceId);
   const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
-  const targetTime = normalizeDate(date).getTime();
   let weeklyHours = resource?.maxUnits ?? HOURS_PER_DAY_DEFAULT * workingDays.length;
-  let matchedTime = -Infinity;
-  resourceLoads.forEach(entry => {
-    if (entry.resourceId !== resourceId) return;
-    const entryTime = normalizeDate(new Date(entry.effectiveDate)).getTime();
-    if (entryTime <= targetTime && entryTime >= matchedTime) {
-      matchedTime = entryTime;
-      weeklyHours = entry.maxUnits ?? weeklyHours;
-    }
-  });
+  const loadsForResource = resourceLoads.filter(entry => entry.resourceId === resourceId);
+  const matchedLoad = findEffectiveEntry(loadsForResource, date, entry => entry.effectiveDate);
+  if (matchedLoad && typeof matchedLoad.maxUnits === "number") {
+    weeklyHours = matchedLoad.maxUnits;
+  }
   const workingHoursPerDay = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
   return {
     resourceId,
@@ -327,4 +323,3 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
     forecastCalendarDurationDays,
   };
 };
-

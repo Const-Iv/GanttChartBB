@@ -8,6 +8,7 @@ import type {
   ResourceCalendar,
   ResourceLoadEntry,
 } from "@/lib/types";
+import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
 
 type ValidationContext = {
   projectStartDate: Date;
@@ -17,8 +18,7 @@ type ValidationContext = {
   resourceCalendars: ResourceCalendar[];
 };
 
-const normalizeDate = (date: Date) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate());
+const normalizeDate = normalizeToLocalMidnight;
 
 const formatDateKey = (date: Date): string => {
   const d = normalizeDate(date);
@@ -28,6 +28,56 @@ const formatDateKey = (date: Date): string => {
 const parseDateKey = (dateKey: string): Date => {
   const [year, month, day] = dateKey.split("-").map(Number);
   return new Date(year, month - 1, day);
+};
+
+const addDays = (date: Date, days: number): Date => {
+  return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
+};
+
+const getResourceCalendarForDate = (
+  resourceId: string | null | undefined,
+  context: Pick<ValidationContext, "resourceCalendars" | "resources">
+): { workingDays: number[]; exceptions: Array<{ startDate: Date; endDate: Date }> } => {
+  if (!resourceId) {
+    return { workingDays: [1, 2, 3, 4, 5], exceptions: [] };
+  }
+  const existing = context.resourceCalendars.find(cal => cal.resourceId === resourceId);
+  const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
+  return { workingDays, exceptions: existing?.exceptions || [] };
+};
+
+const isWorkingDayForResource = (
+  date: Date,
+  workingDays: number[]
+): boolean => {
+  const dayOfWeek = date.getDay(); // 0 = Sunday
+  return workingDays.includes(dayOfWeek);
+};
+
+const isDateInRange = (date: Date, start: Date, end: Date) => {
+  const t = normalizeDate(date).getTime();
+  return t >= normalizeDate(start).getTime() && t <= normalizeDate(end).getTime();
+};
+
+const isWorkingDateForResource = (
+  date: Date,
+  calendar: { workingDays: number[]; exceptions: Array<{ startDate: Date; endDate: Date }> }
+): boolean => {
+  if (!isWorkingDayForResource(date, calendar.workingDays)) return false;
+  return !calendar.exceptions.some(exception => isDateInRange(date, exception.startDate, exception.endDate));
+};
+
+const getNextWorkingDay = (
+  date: Date,
+  calendar: { workingDays: number[]; exceptions: Array<{ startDate: Date; endDate: Date }> }
+): Date => {
+  let current = normalizeDate(date);
+  let maxIterations = 370;
+  while (!isWorkingDateForResource(current, calendar) && maxIterations > 0) {
+    current = addDays(current, 1);
+    maxIterations--;
+  }
+  return current;
 };
 
 /**
@@ -42,19 +92,12 @@ const getResourceDailyCapacity = (
   const existing = resourceCalendars.find(cal => cal.resourceId === resourceId);
   const resource = resources.find(r => r.id === resourceId);
   const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
-  const targetTime = normalizeDate(date).getTime();
-
   let weeklyHours = resource?.maxUnits ?? 8 * workingDays.length;
-  let matchedTime = -Infinity;
-
-  resourceLoads.forEach(entry => {
-    if (entry.resourceId !== resourceId) return;
-    const entryTime = normalizeDate(new Date(entry.effectiveDate)).getTime();
-    if (entryTime <= targetTime && entryTime >= matchedTime) {
-      matchedTime = entryTime;
-      weeklyHours = entry.maxUnits ?? weeklyHours;
-    }
-  });
+  const loadsForResource = resourceLoads.filter(entry => entry.resourceId === resourceId);
+  const matchedLoad = findEffectiveEntry(loadsForResource, date, entry => entry.effectiveDate);
+  if (matchedLoad && typeof matchedLoad.maxUnits === "number") {
+    weeklyHours = matchedLoad.maxUnits;
+  }
 
   return workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
 };
@@ -73,7 +116,8 @@ const getResourceDailyCapacity = (
  */
 function validateDependencies(
   slots: ScenarioCalculatedSlot[],
-  lines: ScenarioLine[]
+  lines: ScenarioLine[],
+  context: Pick<ValidationContext, "resourceCalendars" | "resources">
 ): ScheduleValidationError[] {
   const errors: ScheduleValidationError[] = [];
   
@@ -100,25 +144,36 @@ function validateDependencies(
         
         if (!predecessorSlot) continue;
 
-        // For FS dependency: successor should start AFTER predecessor finishes (next day)
-        // В calculateResourceBasedSchedule мы уже добавляем +1 день для FS
-        // Здесь проверяем что successor.startDate > predecessor.endDate
-        if (dep.type === "FS" && slot.startDate <= predecessorSlot.endDate) {
-          errors.push({
-            type: "dependency_violation",
-            lineId: line.id,
-            resourceId: slot.resourceId,
-            unitIndex: slot.unitIndex,
-            message: `Задача unit ${slot.unitIndex} начинается ${slot.startDate}, но предшественник завершается ${predecessorSlot.endDate}`,
-            fixable: true,
-            details: {
-              expectedDate: predecessorSlot.endDate, // Минимальная дата - день после endDate
-              actualDate: slot.startDate,
-              predecessorLineId: dep.predecessorLineId,
-              dependencyType: dep.type,
-              lag: dep.lag,
-            },
-          });
+        if (dep.type === "FS") {
+          const lagDays = dep.lag || 0;
+          const predecessorFinish = parseDateKey(predecessorSlot.endDate);
+          let requiredStart = predecessorFinish;
+          if (lagDays > 0) {
+            const calendar = getResourceCalendarForDate(slot.resourceId, context);
+            for (let i = 0; i < lagDays; i++) {
+              requiredStart = addDays(requiredStart, 1);
+              requiredStart = getNextWorkingDay(requiredStart, calendar);
+            }
+          }
+          const actualStart = parseDateKey(slot.startDate);
+          // Для lag=0 допускаем старт в тот же день
+          if (actualStart.getTime() < requiredStart.getTime()) {
+            errors.push({
+              type: "dependency_violation",
+              lineId: line.id,
+              resourceId: slot.resourceId,
+              unitIndex: slot.unitIndex,
+              message: `Задача unit ${slot.unitIndex} начинается ${slot.startDate}, но предшественник завершается ${predecessorSlot.endDate}`,
+              fixable: true,
+              details: {
+                expectedDate: formatDateKey(requiredStart),
+                actualDate: slot.startDate,
+                predecessorLineId: dep.predecessorLineId,
+                dependencyType: dep.type,
+                lag: dep.lag,
+              },
+            });
+          }
         }
       }
     }
@@ -332,7 +387,7 @@ export function validateSchedule(
   allErrors.push(...validateUnscheduledTasks(schedule.slots, lines));
 
   // 3. Check dependency violations
-  allErrors.push(...validateDependencies(schedule.slots, lines));
+  allErrors.push(...validateDependencies(schedule.slots, lines, context));
 
   // 4. Check resource overload
   allErrors.push(...validateResourceLoad(schedule.slots, context));
@@ -373,7 +428,7 @@ export function autoFixScheduleErrors(
     return { slots, remainingErrors: unfixableErrors };
   }
 
-  let currentSlots = [...slots];
+  const currentSlots = [...slots];
 
   // Group dependency violations by line
   const dependencyViolations = fixableErrors.filter(e => e.type === "dependency_violation");

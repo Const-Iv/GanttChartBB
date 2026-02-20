@@ -111,6 +111,12 @@ export interface TaskAssignment {
   actualDaily?: Record<string, number>;
 }
 
+export interface TaskSegment {
+  id: string;
+  startDate: Date;
+  duration: number;
+}
+
 export interface CalendarException {
   id: string;
   startDate: Date;
@@ -156,6 +162,7 @@ export interface Task {
   actualFinish?: Date | null;
   breakDates?: string[];
   manualWorkingDates?: string[];
+  segments?: TaskSegment[];
 }
 
 export interface ResourceOverloadDetail {
@@ -186,6 +193,11 @@ export type TaskViolation =
       date: Date;
       isBlocking: boolean; // true для сценариев, false для рабочего проекта
       details: ResourceOverloadDetail[];
+    }
+  | {
+      kind: "calendar";
+      date: Date;
+      reason: "weekend";
     };
 
 export type ReportingPeriodKind = "year" | "quarter" | "cycle" | "week";
