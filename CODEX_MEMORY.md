@@ -63,6 +63,11 @@ Entries:
   - Prevention rule: Before final QA gate in fresh worktree, run dependency bootstrap (`npm ci`) and explicitly separate baseline failures from task regressions in QA evidence.
   - Verification check: QA log includes both bootstrap command result and a classified failure summary (`baseline` vs `task-introduced`).
 - 2026-02-20
+  - Context: New and updated Vitest specs passed, but typed fixtures initially violated strict TS interfaces.
+  - Root cause pattern: Test runtime execution does not guarantee TypeScript contract compliance for fixture objects.
+  - Prevention rule: For tasks that add or modify TypeScript tests, always run `npm run typecheck` before final QA gate and fix fixture contracts (`id`, calendar fields, etc.).
+  - Verification check: QA log contains an explicit `typecheck` stage with PASS before final completion.
+- 2026-02-20
   - Context: Feature task for segment drag/status completed, but `qa:agent` stopped on repository-wide lint baseline before later stages.
   - Root cause pattern: Deterministic gate can be blocked by historical lint baseline even when task-scoped tests/typecheck pass.
   - Prevention rule: For feature tasks, always run `npm test` + `npm run typecheck` before `qa:agent` to isolate task regressions from baseline lint blockers.
@@ -108,6 +113,11 @@ Entries:
   - Decision: Restrict mandatory planning mode to feature/refactor/behavior-change tasks, keep bugfix workflow mandatory but without required pre-approval plan, and convert plan templates to text-first status-checklist format.
   - Impact: Planning overhead is removed from bugfix flow while preserving reproducible QA and governance checks; plan readability improved with explicit progress states.
   - Follow-up: Align existing operational habits with new template statuses and address repository lint baseline to make `qa:agent` green.
+- 2026-02-20
+  - Task: Implement FS same-day dependency behavior with lag-from-completion semantics.
+  - Decision: Added shared FS dependency rules helper and applied it to manual move validation + CPM forward/backward passes; unified risk icon to `?` and expanded overload violation text with per-resource hours.
+  - Impact: Successor tasks can start on predecessor completion day for `FS lag=0` while preserving soft overload warning and red risk highlighting; scenario semantics are regression-guarded by tests.
+  - Follow-up: Run browser manual checks for drag/drop scenarios and reduce baseline lint debt so `qa:agent` can execute full chain beyond lint.
 - 2026-02-20
   - Task: Implement precise segment drag/drop, inline segment rows in Tasks UI, and first-class segment persistence.
   - Decision: Added `TaskSegment.status`, moved segment math into `src/lib/gantt/segments.ts`, synchronized task progress/status with segment statuses, and persisted `tasks.segments` in SQLite with legacy auto-conversion.
