@@ -1,0 +1,8 @@
+{
+  "thresholdPercent": 20,
+  "absoluteSlackMs": 1.5,
+  "targets": {
+    "calculateSchedule": { "baselineMs": 0.3 },
+    "calculateScenarioMetrics": { "baselineMs": 2.7 }
+  }
+}

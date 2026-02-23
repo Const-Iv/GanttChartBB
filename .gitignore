@@ -50,6 +50,7 @@ Docs/*
 !Docs/task-history.md
 !Docs/qa-baseline.md
 !Docs/change-ledger.md
+!Docs/qa-perf-baseline.json
 research/*.txt
 package (2).json
 src/app/page (*).tsx
