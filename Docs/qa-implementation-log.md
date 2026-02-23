@@ -331,3 +331,144 @@
 - Result: `FAIL`
 - Failure summary: unchanged repository baseline lint debt (`53 errors`, `139 warnings`) outside scope of seed-message follow-up.
 - Fix in this task: not applied (out of scope).
+
+## 2026-02-23 10:51 MSK — Segment load/unit fields + Gantt segment popup
+
+- Plan: `plans/2026-02-23-1044-segment-load-popup.md`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: segment data model extension (`loadHours`, `unitCount`), segment math (normalize/split/merge), tasks/gantt UI editing, click-vs-drag separation, backend segment normalization compatibility
+- Rollback command:
+  - `git checkout -- src/lib/types.ts src/lib/gantt/segments.ts src/lib/gantt/segments.test.ts backend/src/db.js src/app/page.tsx plans/2026-02-23-1044-segment-load-popup.md Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Dependency bootstrap
+- Command: `npm ci`
+- Result: `PASS`
+- Notes: dependencies installed in worktree.
+
+2. Stage: Target unit tests (task scope)
+- Command: `npm test -- src/lib/gantt/segments.test.ts`
+- Result: `PASS`
+- Notes: `10/10` tests passed, включая новые проверки по `loadHours/unitCount`.
+
+3. Stage: Typecheck
+- Command: `npm run typecheck`
+- Result: `PASS`
+- Notes: TypeScript checks passed after UI/backend/model changes.
+
+4. Stage: Focused lint (changed core libs)
+- Command: `node ./node_modules/eslint/bin/eslint.js src/lib/gantt/segments.ts src/lib/gantt/segments.test.ts src/lib/types.ts`
+- Result: `PASS`
+- Notes: changed core segment/type files are lint-clean.
+
+5. Stage: Full unit suite
+- Command: `npm test`
+- Result: `FAIL`
+- Failure summary: pre-existing failures outside current scope in `src/lib/scenarios/calculateScenarioMetrics.test.ts` (5 tests fail, expected duration mismatch), not touched by this task.
+- Fix in this task: not applied (out of scope).
+
+6. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: repository-wide pre-existing lint baseline (CommonJS rule in backend, historical `no-explicit-any`, `react/no-unescaped-entities`, hook warnings) stops gate at lint stage and skips later stages by policy.
+- Fix in this task: not applied globally (out of scope and high blast radius).
+- Residual risk: full deterministic gate remains red until baseline lint debt is remediated.
+
+## 2026-02-23 11:00 MSK — Bugfix: ReferenceError getTaskSegments before initialization
+
+- Scope: runtime crash fix in Gantt scheduling path (`getTaskWorkHours`), no API contract changes.
+- Rollback command:
+  - `git checkout -- src/app/page.tsx Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Bugfix flow
+
+1. Intake
+- Source: user bug report from runtime stack trace.
+- Environment: Next.js 16.1.2 (Turbopack), frontend runtime.
+- Severity: `P1` (critical feature path broken at page render).
+
+2. Reproduction
+- Expected: page renders and computes task work hours without crash.
+- Actual: `ReferenceError: Cannot access 'getTaskSegments' before initialization` in `getTaskWorkHours`.
+
+3. Root cause
+- `getTaskWorkHours` referenced `getTaskSegments` declared later as `const`, triggering TDZ at runtime when memoized schedule path executed before initialization.
+
+4. Fix strategy
+- Minimal-risk fix: remove early dependency on late-initialized `getTaskSegments`.
+- Implemented helper `getTaskSegmentHours` using task-local segment array + metric hydration (no TDZ dependency).
+- Non-goals: no refactor of declaration order across large `page.tsx`.
+
+5. QA matrix
+- Bug scenario:
+  - Command: `npm run typecheck`
+  - Result: `PASS`
+- Task-scope regression:
+  - Command: `npm test -- src/lib/gantt/segments.test.ts`
+  - Result: `PASS` (`10/10`)
+- Manual/headless UI smoke:
+  - Command: `npm i -D playwright`
+  - Result: `PASS`
+  - Command: `npx playwright install chromium`
+  - Result: `PASS`
+  - Command: inline Playwright smoke (`/gant` -> open project -> single-click segment -> popup edit `start/loadHours/unitCount` -> save -> reopen verify -> Tasks tab expand segments verify sync)
+  - Result: `PASS` (`SMOKE_OK`)
+  - Command: inline Playwright drag check (drag segment with pointer delta > threshold)
+  - Result: `PASS` (`DRAG_SMOKE_OK`, popup not opened after drag)
+  - Command: inline Playwright TDZ smoke (open project and scan `pageerror/console` for `Cannot access|getTaskSegments`)
+  - Result: `PASS` (`TDZ_SMOKE_OK`)
+  - Note: true interactive manual browser checks (ручной клик в видимом браузере пользователем/оператором) в этой сессии не запускались; выполнена headless-валидация.
+
+6. Rollout/rollback
+- Rollout: safe direct deploy with existing release flow; change is local to frontend runtime helper call path.
+- Rollback: revert `src/app/page.tsx` fix commit/chunk.
+
+7. Residual risk
+- ALT-split и часть визуальных UX-деталей (анимации/перцепция drag) остаются вне headless smoke и требуют интерактивной ручной проверки.
+
+## 2026-02-23 11:21 MSK — Bugfix: forecastDurationDays в scenario metrics схлопывался до 1 дня
+
+- Scope: `src/lib/scenarios/calculateScenarioMetrics.ts`, только логика внутренней цепочки synthetic unit-задач в scenario preview.
+- Rollback command:
+  - `git checkout -- src/lib/scenarios/calculateScenarioMetrics.ts Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Bugfix flow
+
+1. Intake
+- Source: локальный QA (`npm test`) после запроса пользователя «испрпаь баги».
+- Environment: unit tests (Vitest), текущая ветка feature/bugfix.
+- Severity: `P2` (ошибка прогноза длительности в сценарной аналитике, production-risk для планирования).
+
+2. Reproduction
+- Expected: `forecastDurationDays` должен учитывать недельную загрузку и давать 10/20/5/4 дней по тестовым сценариям.
+- Actual: `forecastDurationDays` возвращал `1` в 5 тестах (`src/lib/scenarios/calculateScenarioMetrics.test.ts`).
+
+3. Root cause
+- После перехода на правило `FS lag=0 => same-day start` внутренняя цепочка synthetic unit-задач в scenario preview больше не растягивала прогноз по дням.
+- В `buildScenarioPreview` внутренние зависимости между unit-задачами задавались как `FS lag=0`; в комбинации с same-day FS это схлопывало общий финиш.
+
+4. Fix strategy
+- Минимальный фикс с низким риском: для внутренних связей unit-задач в scenario preview поставить `lag: 1` (только для synthetic цепочки).
+- Non-goals: не менять глобальную семантику `FS lag=0` для пользовательских задач в основном Ганте.
+
+5. QA matrix
+- Bug scenario:
+  - Command: `npm test -- src/lib/scenarios/calculateScenarioMetrics.test.ts`
+  - Result: `PASS` (`9/9`)
+- Full regression (unit scope):
+  - Command: `npm test`
+  - Result: `PASS` (`53/53`)
+- Type safety:
+  - Command: `npm run typecheck`
+  - Result: `PASS`
+- Deterministic gate:
+  - Command: `npm run qa:agent`
+  - Result: `FAIL` (pre-existing repo lint baseline outside scope bugfix).
+
+6. Rollout/rollback
+- Rollout: safe direct deploy; изменение локализовано в scenario preview dependencies.
+- Rollback: откатить `src/lib/scenarios/calculateScenarioMetrics.ts`.
+
+7. Residual risk
+- `qa:agent` остаётся красным из-за исторического lint baseline; текущий bugfix это не усугубил.

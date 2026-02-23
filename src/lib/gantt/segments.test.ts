@@ -8,6 +8,7 @@ import {
   distributeSegmentStatusesByProgress,
   mergeOverlappingSegmentsFromIndex,
   mergeTwoSegments,
+  normalizeTaskSegments,
 } from "@/lib/gantt/segments";
 
 const date = (value: string) => new Date(`${value}T00:00:00`);
@@ -22,12 +23,14 @@ const createSegment = (
   id: string,
   startDate: string,
   duration: number,
-  status: TaskSegment["status"]
+  status: TaskSegment["status"],
+  extras?: Partial<Pick<TaskSegment, "loadHours" | "unitCount">>
 ): TaskSegment => ({
   id,
   startDate: date(startDate),
   duration,
   status,
+  ...extras,
 });
 
 describe("gantt/segments", () => {
@@ -137,5 +140,43 @@ describe("gantt/segments", () => {
     const merged = mergeOverlappingSegmentsFromIndex(segments, 0, []);
     expect(merged).toHaveLength(1);
     expect(merged[0].status).toBe("todo");
+  });
+
+  it("keeps loadHours and unitCount in normalizeTaskSegments", () => {
+    const normalized = normalizeTaskSegments(
+      "task-1",
+      [createSegment("s1", "2026-02-16", 2, "todo", { loadHours: 8.16, unitCount: 3.44 })],
+      (_taskId, index) => `segment-${index + 1}`
+    );
+    expect(normalized[0].loadHours).toBe(8.2);
+    expect(normalized[0].unitCount).toBe(3.4);
+  });
+
+  it("splits loadHours and unitCount proportionally by duration", () => {
+    const split = buildSegmentsAfterSplitShift({
+      taskId: "task-1",
+      manualWorkingDates: [],
+      segments: [createSegment("s1", "2026-02-16", 4, "todo", { loadHours: 10, unitCount: 6 })],
+      segmentIndex: 0,
+      splitOffset: 2,
+      offsetDays: 1,
+      allowWeekend: false,
+      createSegmentUid: () => "s2",
+    });
+    expect(split).not.toBeNull();
+    expect(split?.segments[0].loadHours).toBe(5);
+    expect(split?.segments[1].loadHours).toBe(5);
+    expect(split?.segments[0].unitCount).toBe(3);
+    expect(split?.segments[1].unitCount).toBe(3);
+  });
+
+  it("sums loadHours and unitCount when segments are merged", () => {
+    const merged = mergeTwoSegments(
+      createSegment("s1", "2026-02-16", 2, "todo", { loadHours: 4.5, unitCount: 2 }),
+      createSegment("s2", "2026-02-18", 3, "done", { loadHours: 3, unitCount: 1.5 }),
+      []
+    );
+    expect(merged.loadHours).toBe(7.5);
+    expect(merged.unitCount).toBe(3.5);
   });
 });

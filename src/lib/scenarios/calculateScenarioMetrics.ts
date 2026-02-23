@@ -80,12 +80,6 @@ const getResourceCalendarForCalc = (
   };
 };
 
-const clampNonNegative = (value: unknown, fallback: number) => {
-  const parsed = typeof value === "number" ? value : Number.NaN;
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.max(0, parsed);
-};
-
 const buildScenarioPreview = (lines: ScenarioLine[], context: ScenarioCalcContext): ScenarioCalcBuilt => {
   const { taskTypes, workNorms, resources, groups, projectStartDate } = context;
   const assignments: ScenarioPreviewAssignment[] = [];
@@ -161,7 +155,9 @@ const buildScenarioPreview = (lines: ScenarioLine[], context: ScenarioCalcContex
               {
                 predecessorId: unitTaskIds[unitIndex - 1],
                 type: "FS" as DependencyType,
-                lag: 0,
+                // Scenario preview units are synthetic slices of one line.
+                // Keep them serialized by day so global FS same-day behavior does not collapse forecast.
+                lag: 1,
               },
             ]
           : []),
