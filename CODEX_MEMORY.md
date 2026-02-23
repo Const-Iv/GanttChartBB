@@ -107,6 +107,11 @@ Entries:
   - Root cause pattern: New chat creation alone does not transfer task intent context unless seed message is delivered automatically.
   - Prevention rule: `task:start` must accept `--seed-message` and attempt to auto-send it into the new chat (paste + Enter), with fallback warning when OS automation is blocked.
   - Verification check: `task:start` output includes `seedMessageRequested/seedMessageSent`; START history contains `seed_message_preview`.
+- 2026-02-23
+  - Context: Budget CSV import for service rows used `Ставка` instead of factual `Сумма`, which produced incorrect service фактические расходы when hourly rate is empty/not applicable.
+  - Root cause pattern: Mixed CSV schemas (employees vs services) reused one numeric column mapping, so service-specific amount field was ignored.
+  - Prevention rule: For mixed-entity CSV imports, map numeric fields by semantic header (`Сумма`/`amount` for services, `Ставка` for labor) and keep explicit fallback only for backward compatibility.
+  - Verification check: Code review of import parser confirms separate `amountIndex` resolution and service amount parse path; QA log records service/happy-path/edge-case matrix.
 
 ## Project Notes
 
@@ -178,3 +183,8 @@ Entries:
   - Decision: Added `--seed-message` support to `task:start` and macOS automation flow to create new chat and auto-send message via paste + Enter.
   - Impact: User can continue immediately in new chat without manually repeating the original request.
   - Follow-up: Validate reliability under stricter macOS Accessibility/Automation permissions and document required grants.
+- 2026-02-23
+  - Task: Fix Budget CSV import for services without hourly rate.
+  - Decision: Added `Сумма`/`amount` column detection and switched service import path to use amount value (with fallback to `Ставка` for legacy files).
+  - Impact: Service fact costs imported into budget now match CSV factual amounts instead of hourly-rate column semantics.
+  - Follow-up: Add isolated parser-level tests for budget CSV mapping to lock behavior without relying on large `page.tsx` integration context.

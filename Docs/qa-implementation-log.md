@@ -331,3 +331,56 @@
 - Result: `FAIL`
 - Failure summary: unchanged repository baseline lint debt (`53 errors`, `139 warnings`) outside scope of seed-message follow-up.
 - Fix in this task: not applied (out of scope).
+
+## 2026-02-23 12:30 MSK — Budget CSV import: services use `Сумма`
+
+- Plan: `bugfix in Default mode (no plan file by request)`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: fix CSV budget import so service rows read фактическая сумма from `Сумма` column (with backward-compatible fallback to `Ставка`)
+- Rollback command:
+  - `git checkout -- src/app/page.tsx CODEX_MEMORY.md Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Root-cause inspection
+- Command: `nl -ba src/app/page.tsx | sed -n '4560,5075p'`
+- Result: `PASS`
+- Notes: service rows used `rateRaw` (`Ставка`) as `amount`; no dedicated `Сумма` index.
+
+2. Stage: Pre-checks (first pass)
+- Command: `npm run typecheck`
+- Result: `FAIL`
+- Failure: `MODULE_NOT_FOUND` (`node_modules/typescript/bin/tsc`).
+- Fix: install dependencies in worktree.
+
+3. Stage: Deterministic gate (first pass)
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure: `MODULE_NOT_FOUND` (`node_modules/eslint/bin/eslint.js`).
+- Fix: install dependencies in worktree.
+
+4. Stage: Dependency bootstrap
+- Command: `npm ci`
+- Result: `PASS`
+- Notes: dependencies installed successfully.
+
+5. Stage: Type safety verification (second pass)
+- Command: `npm run typecheck`
+- Result: `PASS`
+- Notes: modified import logic compiles without TS errors.
+
+6. Stage: Deterministic QA gate (second pass)
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: repository baseline lint debt (`53 errors`, `139 warnings`) outside this bugfix scope; gate failed on lint stages and skipped later stages by policy.
+- Fix in this task: not applied globally (out of scope for targeted bugfix).
+- Residual risk: full deterministic gate remains red until repository lint baseline is remediated.
+
+7. Stage: Bugfix matrix (manual/core verification)
+- Command: static path verification in `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - Bug scenario: service rows now parse amount from `amountIndex` (header markers include `Сумма`/`amount`) and use it for `serviceEntries.amount`.
+  - Happy path: employee rows still require and parse `Ставка` unchanged.
+  - Edge case 1: if `Сумма` is absent, importer falls back to `Ставка` for backward compatibility.
+  - Edge case 2: invalid service amount is now reported as `Некорректная сумма` with dedicated suggestion.
