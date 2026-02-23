@@ -127,6 +127,26 @@ Entries:
   - Root cause pattern: Synthetic decomposition chains that rely on sequential FS edges can collapse when global FS rule changes to same-day start.
   - Prevention rule: For synthetic preview tasks (not user-authored schedule), explicitly encode intended serialization (`lag=1` or equivalent) instead of inheriting global FS defaults.
   - Verification check: `src/lib/scenarios/calculateScenarioMetrics.test.ts` passes all duration/finish assertions (10/20/5/4/calendar cases).
+- 2026-02-23
+  - Context: Feature task for Gantt group filter completed with task-scoped checks green, but `qa:agent` failed early on repository baseline lint debt.
+  - Root cause pattern: Deterministic gate can stop at shared baseline lint and hide whether task-specific regressions are controlled.
+  - Prevention rule: For each frontend feature, run focused tests + `typecheck` before `qa:agent` and always log baseline-vs-scope classification when gate fails.
+  - Verification check: `Docs/qa-implementation-log.md` includes separate stages for focused tests, `typecheck`, and `qa:agent` with explicit baseline attribution.
+- 2026-02-23
+  - Context: User corrected completion criteria after seeing `SKIP` for UI QA and requested to add real QA evidence.
+  - Root cause pattern: Initial completion may rely only on code-level checks when feature acceptance requires user-visible UI scenarios.
+  - Prevention rule: If UI checks are marked `SKIP` and user requests QA completion, run browser scenario validation in the same task and update plan + QA log with concrete artifacts.
+  - Verification check: Current task stores headless UI report `/tmp/gantt-group-filter-qa.json` and PASS entry in `Docs/qa-implementation-log.md`.
+- 2026-02-23
+  - Context: In Gantt filter popup, “empty selection means all” was technically correct but visually ambiguous (unchecked list while all rows visible).
+  - Root cause pattern: Implicit “all selected” state without explicit checkbox feedback causes UX confusion and false bug reports.
+  - Prevention rule: For every filter that uses implicit-all semantics, render checkboxes as checked by default and ensure toggle handlers preserve intuitive deselection from that state.
+  - Verification check: Headless UI check confirms side-by-side columns and default checked state for groups/resources/unassigned in popup.
+- 2026-02-23
+  - Context: User follow-up required mass actions in filter columns (“Сбросить все/Выбрать все”) after default checked-state rollout.
+  - Root cause pattern: Multi-select filters without explicit bulk actions create high-friction reselection and perceived inconsistency.
+  - Prevention rule: For each multi-select popup filter, provide both bulk actions (`Сбросить все`, `Выбрать все`) and verify both transitions in UI QA.
+  - Verification check: Headless report `/tmp/gantt-filter-popup-check.json` must include PASS steps for default checked state, reset-all, and select-all in every filter column.
 
 ## Project Notes
 
@@ -218,3 +238,18 @@ Entries:
   - Decision: For synthetic unit-task chain in scenario preview, switched internal dependency lag from `0` to `1` to preserve day-by-day serialization.
   - Impact: Scenario forecast duration/finish metrics again reflect workload and weekly capacity; full unit suite restored to green.
   - Follow-up: Add explicit regression coverage for synthetic-chain semantics if preview model changes again.
+- 2026-02-23
+  - Task: Add group filter into Gantt shared filter popup and apply group/resource intersection in rendering pipeline.
+  - Decision: Introduced `filterTasksForGantt` helper, extended popup with group draft/apply states, and aligned dependencies/Y-positions with `visibleTasks` + `ganttRenderableGroups`.
+  - Impact: Gantt now supports selective group rendering without touching API contracts or heatmap behavior; hidden-group dependency lines are no longer drawn.
+  - Follow-up: Run interactive manual browser checks for filter UX scenarios (group-only, group+resource, reset behavior, hidden-empty groups).
+- 2026-02-23
+  - Task: Refine Gantt filter popup UX after user feedback.
+  - Decision: Reworked popup layout to side-by-side columns (groups/resources) and implemented explicit default checked state for implicit “all selected” mode.
+  - Impact: Filter behavior is now visually transparent; users see that all groups/employees are selected by default and can deselect directly.
+  - Follow-up: If baseline lint debt is reduced, re-run full `qa:agent` to get green deterministic gate.
+- 2026-02-23
+  - Task: Add bulk action buttons in Gantt filter popup columns.
+  - Decision: Added `Сбросить все` and `Выбрать все` for both group and resource columns, with explicit draft-mode handling for `all selected` vs `fully cleared`.
+  - Impact: Users can quickly clear and restore large filter sets without repetitive clicks; popup state is now predictable and test-covered in headless QA.
+  - Follow-up: Re-run full deterministic gate after repository lint baseline is remediated.
