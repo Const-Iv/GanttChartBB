@@ -132,6 +132,10 @@ Entries:
   - Root cause pattern: Использование окружения-специфичных TS-типов без гарантии, что соответствующий lib включен в `tsconfig`.
   - Prevention rule: Для shared TypeScript кода (включая `src/workers/*`) использовать локальный typed-scope через `unknown` narrowing вместо прямой зависимости от `webworker` lib.
   - Verification check: `npm run typecheck` проходит без `tsconfig`-изменений, а файл worker не содержит `any`.
+  - Context: Budget CSV import for service rows used `Ставка` instead of factual `Сумма`, which produced incorrect service фактические расходы when hourly rate is empty/not applicable.
+  - Root cause pattern: Mixed CSV schemas (employees vs services) reused one numeric column mapping, so service-specific amount field was ignored.
+  - Prevention rule: For mixed-entity CSV imports, map numeric fields by semantic header (`Сумма`/`amount` for services, `Ставка` for labor) and keep explicit fallback only for backward compatibility.
+  - Verification check: Code review of import parser confirms separate `amountIndex` resolution and service amount parse path; QA log records service/happy-path/edge-case matrix.
 
 ## Project Notes
 
@@ -228,3 +232,7 @@ Entries:
   - Decision: Разблокирован `qa:agent` (scoped lint overrides + hard-error fixes), добавлены PR/nightly Playwright тесты, contract/security/coverage/perf гейты, baseline реестр и CI workflows.
   - Impact: Репозиторий получил многоуровневый автоматический QA-контур с отдельным контролем baseline-долга и проверкой API parity/security/perf/critical coverage.
   - Follow-up: Удалить временные baseline-исключения из `Docs/qa-baseline.md` в заявленные сроки и стабилизировать flaky-rate nightly e2e на истории запусков.
+  - Task: Fix Budget CSV import for services without hourly rate.
+  - Decision: Added `Сумма`/`amount` column detection and switched service import path to use amount value (with fallback to `Ставка` for legacy files).
+  - Impact: Service fact costs imported into budget now match CSV factual amounts instead of hourly-rate column semantics.
+  - Follow-up: Add isolated parser-level tests for budget CSV mapping to lock behavior without relying on large `page.tsx` integration context.

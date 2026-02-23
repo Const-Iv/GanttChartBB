@@ -581,6 +581,8 @@ const getBudgetSkipSuggestion = (reason: string) => {
       return "Используйте формат Ч:ММ или Ч:ММ:СС, значение должно быть больше нуля.";
     case "Некорректная ставка":
       return "Укажите ставку числом, например 15 или 15.5.";
+    case "Некорректная сумма":
+      return "Укажите сумму числом, например 150 или 150.5.";
     default:
       return "Проверьте заполнение строки и формат данных.";
   }
@@ -656,19 +658,22 @@ const findHeaderIndex = (header: string[], markers: string[]) =>
   header.findIndex(cell => markers.some(marker => cell.includes(marker)));
 const getBudgetHeaderIndexes = (headerRow: string[]) => {
   const header = headerRow.map(normalizeHeaderCell);
+  const rateIndex = findHeaderIndex(header, ["ставка", "rate"]);
+  const amountIndex = findHeaderIndex(header, ["сумма", "amount", "стоимость", "cost"]);
   return {
     dateIndex: findHeaderIndex(header, ["последний день отчетной недели", "дата", "date"]),
     taskIndex: findHeaderIndex(header, ["задача", "task"]),
     nameIndex: findHeaderIndex(header, ["имя", "сотрудник", "пользователь", "user"]),
     roleIndex: findHeaderIndex(header, ["роль", "role"]),
     hoursIndex: findHeaderIndex(header, ["часы", "время", "time", "hours"]),
-    rateIndex: findHeaderIndex(header, ["ставка", "rate"]),
+    rateIndex,
+    amountIndex,
   };
 };
 const isBudgetCsv = (rows: string[][]) => {
   if (rows.length === 0) return false;
   const header = rows[0].map(normalizeHeaderCell);
-  const markers = ["последний день отчетной недели", "задача", "имя", "роль", "часы", "ставка"];
+  const markers = ["последний день отчетной недели", "задача", "имя", "роль", "часы", "ставка", "сумма", "amount"];
   const score = markers.filter(marker => header.some(cell => cell.includes(marker))).length;
   return score >= 3;
 };
@@ -4677,6 +4682,8 @@ function ProjectApp() {
       roleIndex: headerIndexes.roleIndex >= 0 ? headerIndexes.roleIndex : 3,
       hoursIndex: headerIndexes.hoursIndex >= 0 ? headerIndexes.hoursIndex : 4,
       rateIndex: headerIndexes.rateIndex >= 0 ? headerIndexes.rateIndex : 5,
+      amountIndex:
+        headerIndexes.amountIndex >= 0 ? headerIndexes.amountIndex : headerIndexes.rateIndex >= 0 ? headerIndexes.rateIndex : 5,
     };
     const serviceNameKeys = new Set<string>();
     dataRows.forEach(row => {
@@ -4697,19 +4704,21 @@ function ProjectApp() {
       const roleName = normalizeTextValue(row[indexes.roleIndex] || "");
       const hoursRaw = normalizeTextValue(row[indexes.hoursIndex] || "");
       const rateRaw = normalizeTextValue(row[indexes.rateIndex] || "");
+      const amountRaw = normalizeTextValue(row[indexes.amountIndex] || "");
+      const serviceAmountRaw = amountRaw || rateRaw;
       const roleKey = normalizeLookupKey(roleName);
       const personKeyCandidate = normalizeLookupKey(personName);
       const isServiceRowByRole = roleKey ? SERVICE_ROLE_KEYS.includes(roleKey) : false;
       const personTokenCount = personName ? personName.split(" ").filter(Boolean).length : 0;
       const roleEmpty = !roleName;
       const hoursEmpty = !hoursRaw;
-      const ratePresent = Boolean(rateRaw);
+      const serviceAmountPresent = Boolean(serviceAmountRaw);
       const isServiceNameCandidate = personKeyCandidate ? serviceNameKeys.has(personKeyCandidate) : false;
-      const isServiceRowByName = roleEmpty && hoursEmpty && ratePresent && isServiceNameCandidate;
+      const isServiceRowByName = roleEmpty && hoursEmpty && serviceAmountPresent && isServiceNameCandidate;
       const isServiceRow = isServiceRowByRole || isServiceRowByName;
 
       if (isServiceRow) {
-        if (!dateRaw || !personName || !rateRaw) {
+        if (!dateRaw || !personName || !serviceAmountRaw) {
           skipped.push({
             row: rowNumber,
             taskName: taskName || "—",
@@ -4734,15 +4743,15 @@ function ProjectApp() {
           return;
         }
 
-        const rate = parseBudgetRate(rateRaw);
-        if (rate === null) {
+        const amount = parseBudgetRate(serviceAmountRaw);
+        if (amount === null) {
           skipped.push({
             row: rowNumber,
             taskName,
             personName,
             date: dateRaw,
             hours: hoursRaw || "—",
-            reason: "Некорректная ставка",
+            reason: "Некорректная сумма",
           });
           return;
         }
@@ -4755,10 +4764,10 @@ function ProjectApp() {
           id: `service-import-${normalizeLookupKey(personName)}-${rowNumber}`,
           name: personName,
           date,
-          amount: rate,
+          amount,
         });
         serviceRowsCount += 1;
-        serviceTotal += rate;
+        serviceTotal += amount;
         return;
       }
 
