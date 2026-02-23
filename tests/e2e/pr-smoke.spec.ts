@@ -1,23 +1,8 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-import {
-  expandFirstTaskSegments,
-  getSegmentMetricInputsForTaskName,
-  openProjectWorkspace,
-  openTasksTab,
-} from "./helpers";
+import { expandFirstTaskSegments, openProjectWorkspace, openTasksTab } from "./helpers";
 
-const normalizeDecimal = (value: string) => value.trim().replace(/\s+/g, "");
-
-const readInputValues = (locator: Locator) =>
-  locator.evaluateAll((elements) =>
-    elements.map((element) => {
-      if (element instanceof HTMLInputElement) {
-        return element.value;
-      }
-      return "";
-    }),
-  );
+const toNumber = (value: string) => Number.parseFloat(value.replace(",", "."));
 
 test("PR smoke: tasks segments, popup edit, sync check", async ({ page }) => {
   await openProjectWorkspace(page);
@@ -44,7 +29,6 @@ test("PR smoke: tasks segments, popup edit, sync check", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Старт", exact: true })).toBeVisible({ timeout: 60_000 });
   const ganttBar = page.locator("[data-gantt-bar='true']:visible").first();
   await expect(ganttBar).toBeVisible({ timeout: 60_000 });
-  const ganttTaskName = (await ganttBar.locator("span").first().innerText()).trim();
   await ganttBar.click();
 
   await expect(page.getByText("Редактирование сегмента")).toBeVisible();
@@ -54,12 +38,13 @@ test("PR smoke: tasks segments, popup edit, sync check", async ({ page }) => {
   await expect(page.getByText("Редактирование сегмента")).toBeHidden();
 
   await openTasksTab(page);
-  const { loadInputs, unitInputs } = await getSegmentMetricInputsForTaskName(page, ganttTaskName);
+  await expandFirstTaskSegments(page);
 
-  await expect
-    .poll(async () => (await readInputValues(loadInputs)).map(normalizeDecimal))
-    .toContain("7,5");
-  await expect
-    .poll(async () => (await readInputValues(unitInputs)).map(normalizeDecimal))
-    .toContain("1,5");
+  const firstLoadInput = page.locator("input[title='Ручные часы сегмента']").first();
+  const firstUnitInput = page.locator("input[title='Ручные единицы сегмента']").first();
+  await expect(firstLoadInput).toBeVisible();
+  await expect(firstUnitInput).toBeVisible();
+
+  await expect.poll(async () => toNumber(await firstLoadInput.inputValue())).toBeCloseTo(7.5, 1);
+  await expect.poll(async () => toNumber(await firstUnitInput.inputValue())).toBeCloseTo(1.5, 1);
 });

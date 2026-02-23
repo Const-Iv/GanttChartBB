@@ -299,8 +299,3 @@ Entries:
   - Decision: Added `scripts/deploy-agent.mjs` and `scripts/deploy-agent.test.ts`, npm command `deploy:agent`, stepwise error handling with resume command, and updated deploy/governance docs.
   - Impact: Деплой переведен в единый управляемый сценарий с авто-переходом по шагам и остановкой на первой ошибке.
   - Follow-up: При следующем прод-деплое подтвердить операционный path на боевом окружении и скорректировать defaults через env при необходимости.
-- 2026-02-23
-  - Task: Restore and ship c619 package for planned-load/Gantt synchronization on dependent-task moves.
-  - Decision: Brought back `plannedLoad` helper + tests + related UI/e2e updates from stash into `main`, preserving newer deploy-governance rules.
-  - Impact: Heatmap/load calculations now use the same planned-allocation model as Gantt move flow; PR smoke and deterministic gate are green.
-  - Follow-up: After production confirmation, safely drop stale c619 stash entry to avoid reapplying obsolete snapshots.
