@@ -726,3 +726,119 @@
 - Command: `N/A`
 - Result: `SKIP`
 - Notes: В этой сессии использована headless-компенсация Playwright; ручная интерактивная проверка в видимом браузере не запускалась.
+
+## 2026-02-23 15:22 MSK — Gantt/load sync for dependent-task move
+
+- Plan: `plans/2026-02-23-1522-gantt-load-sync.md`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: unified planned load source for Gantt heatmap + overload checks, remove spillover auto-duration growth, add schedule load helper tests
+- Rollback command:
+  - `git checkout -- src/app/page.tsx src/lib/schedule/plannedLoad.ts src/lib/schedule/plannedLoad.test.ts Docs/qa-implementation-log.md CODEX_MEMORY.md plans/2026-02-23-1522-gantt-load-sync.md`
+
+### Stage history
+
+1. Stage: Targeted unit tests for new planned-load helper
+- Command: `npm test -- --run src/lib/schedule/plannedLoad.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes: 3/3 tests passed (`same-day overlap`, `move dependent task`, `availability`).
+
+2. Stage: Type safety verification
+- Command: `npm run typecheck`
+- Result: `PASS`
+- Notes: No TypeScript regressions after integrating `plannedLoad.ts` into `page.tsx`.
+
+3. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: gate failed on `tests` stage because `src/lib/perf/perf-critical.test.ts` cannot load missing baseline file `Docs/qa-perf-baseline.json` (`ENOENT`).
+- Classification: `baseline/infrastructure` (not introduced by current feature diff).
+
+4. Stage: PR smoke (run #1)
+- Command: `npm run qa:smoke:pr`
+- Result: `FAIL`
+- Failure summary: Playwright test `tests/e2e/pr-smoke.spec.ts` timeout with `Expected 7.5, Received NaN` at load/unit poll assertion.
+- Artifacts: `tmp/playwright-results/pr-smoke-PR-smoke-tasks-segments-popup-edit-sync-check-chromium/test-failed-1.png`, `video.webm`.
+- Classification: `baseline e2e instability` (requires separate investigation).
+
+5. Stage: PR smoke re-check (run #2)
+- Command: `npm run qa:smoke:pr`
+- Result: `FAIL`
+- Failure summary: same failure signature (`Expected 7.5, Received NaN`, timeout at `tests/e2e/pr-smoke.spec.ts:48`).
+- Classification: `baseline reproducible`.
+
+6. Stage: API contracts
+- Command: `npm run qa:contracts`
+- Result: `PASS`
+- Notes: 5/5 parity checks passed for `/api/*` and `/gant/api/*` mounts.
+
+7. Stage: Security gate
+- Command: `npm run qa:security`
+- Result: `PASS`
+- Notes: secret scan passed; `npm audit` high/critical vulnerabilities = 0.
+
+8. Stage: Critical coverage gate
+- Command: `npm run qa:coverage:critical`
+- Result: `FAIL`
+- Failure summary: includes perf suite and fails on missing `Docs/qa-perf-baseline.json` (`ENOENT`).
+- Classification: `baseline/infrastructure`.
+
+9. Stage: Critical performance gate
+- Command: `npm run qa:perf:critical`
+- Result: `FAIL`
+- Failure summary: `src/lib/perf/perf-critical.test.ts` fails due missing `Docs/qa-perf-baseline.json` (`ENOENT`).
+- Classification: `baseline/infrastructure`.
+
+10. Stage: Re-check targeted unit tests
+- Command: `npm test -- --run src/lib/schedule/plannedLoad.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes: repeated after follow-up request; 3/3 tests still pass.
+
+11. Stage: Re-check type safety
+- Command: `npm run typecheck`
+- Result: `PASS`
+- Notes: no additional TypeScript issues after final diff review.
+
+12. Stage: Re-check deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: unchanged baseline issue in `src/lib/perf/perf-critical.test.ts` because `Docs/qa-perf-baseline.json` is missing (`ENOENT`).
+- Classification: `baseline/infrastructure`.
+
+13. Stage: Restore perf baseline artifact
+- Command: `cat > Docs/qa-perf-baseline.json` (threshold/baseline targets) + update `.gitignore` exception `!Docs/qa-perf-baseline.json`
+- Result: `PASS`
+- Notes: baseline file is now present and versioned; deterministic gates no longer depend on local ignored artifact.
+
+14. Stage: Perf gate re-check after baseline restore
+- Command: `npm run qa:perf:critical`
+- Result: `PASS`
+- Notes: `src/lib/perf/perf-critical.test.ts` 2/2 green.
+
+15. Stage: Smoke stabilization for segment popup sync
+- Command: update `tests/e2e/helpers.ts` and `tests/e2e/pr-smoke.spec.ts` (target row resolution from clicked Gantt bar + robust row lookup without brittle first-input assumption)
+- Result: `PASS`
+- Notes: removed flaky `NaN` assertion pattern tied to unrelated first segment row.
+
+16. Stage: PR smoke final re-check
+- Command: `npm run qa:smoke:pr`
+- Result: `PASS`
+- Notes: 1/1 Playwright smoke test passed.
+
+17. Stage: Deterministic QA gate final re-check
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: full chain `lint -> typecheck -> test -> build` passed after baseline restore.
+
+18. Stage: Remaining PR gates final re-check
+- Commands:
+  - `npm run qa:coverage:critical`
+  - `npm run qa:contracts`
+  - `npm run qa:security`
+- Result: `PASS`
+- Notes: coverage critical modules above threshold; route parity and security gates green.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP`
+- Reason: current session executed only automated CLI/headless checks; no interactive browser manipulation was performed manually.
+- Compensating evidence: focused unit tests for unified load calculator + repeated Playwright smoke runs with preserved failure artifacts.

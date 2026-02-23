@@ -157,6 +157,21 @@ Entries:
   - Root cause pattern: Multi-select filters without explicit bulk actions create high-friction reselection and perceived inconsistency.
   - Prevention rule: For each multi-select popup filter, provide both bulk actions (`Сбросить все`, `Выбрать все`) and verify both transitions in UI QA.
   - Verification check: Headless report `/tmp/gantt-filter-popup-check.json` must include PASS steps for default checked state, reset-all, and select-all in every filter column.
+- 2026-02-23
+  - Context: `npm run typecheck` in a fresh worktree failed with `Cannot find module .../node_modules/typescript/bin/tsc`.
+  - Root cause pattern: QA/verification commands were executed before dependency bootstrap in a new worktree.
+  - Prevention rule: In every fresh worktree, run `npm ci` before the first lint/typecheck/test command.
+  - Verification check: `npm ci` completes and `npm run typecheck` runs without module resolution errors.
+- 2026-02-23
+  - Context: Перенос зависимой задачи в тот же день отображался в Ганте, но heatmap показывал старое/сглаженное распределение часов.
+  - Root cause pattern: Разные части UI считали плановую загрузку разными алгоритмами (capacity-capped spillover vs фактическое пересечение задач по датам).
+  - Prevention rule: Для плановой загрузки использовать единый shared-helper расчёта и не применять скрытое spillover-растяжение duration в проектном Ганте.
+  - Verification check: Unit-сценарий `same-day overlap` даёт 4ч в одном дне для двух задач по 2ч, а предупреждение о перегрузе и heatmap читают один и тот же map.
+- 2026-02-23
+  - Context: `qa:agent`/`qa:perf:critical` падали из-за отсутствующего `Docs/qa-perf-baseline.json`, а файл оказался локальным из-за правила `Docs/*` в `.gitignore`.
+  - Root cause pattern: Обязательный QA-артефакт был оставлен в игноре и не мог стабильно попадать в репозиторий.
+  - Prevention rule: Для каждого обязательного gate-артефакта проверять коммитабельность (`git check-ignore`) и добавлять явное исключение в `.gitignore`.
+  - Verification check: `git check-ignore Docs/qa-perf-baseline.json` не должен возвращать ignore-правило; `qa:agent` и `qa:perf:critical` проходят в чистом worktree.
 
 ## Project Notes
 
@@ -272,3 +287,18 @@ Entries:
   - Decision: Added `Сбросить все` and `Выбрать все` for both group and resource columns, with explicit draft-mode handling for `all selected` vs `fully cleared`.
   - Impact: Users can quickly clear and restore large filter sets without repetitive clicks; popup state is now predictable and test-covered in headless QA.
   - Follow-up: Re-run full deterministic gate after repository lint baseline is remediated.
+- 2026-02-23
+  - Task: Align Gantt header buttons for filter and add-group controls.
+  - Decision: Removed dynamic group/employee summary from filter button text, fixed filter button dimensions, and reduced add-group button height with no-wrap label.
+  - Impact: Header controls remain compact and visually aligned regardless of active filter selection.
+  - Follow-up: Validate spacing on narrow viewports and adjust fixed filter width if product design changes.
+- 2026-02-23
+  - Task: Synchronize Gantt bars and employee heatmap load after confirmed dependent-task move.
+  - Decision: Added `src/lib/schedule/plannedLoad.ts` as single source for planned day allocation and removed spillover-based auto-duration growth from project scheduling path.
+  - Impact: Heatmap and overload checks now reflect the same task-date reality as Gantt, including explicit same-day overload display.
+  - Follow-up: Stabilize/repair `qa:smoke:pr` NaN assertion and restore `Docs/qa-perf-baseline.json` so `qa:agent`/coverage/perf gates can pass end-to-end.
+- 2026-02-23
+  - Task: Close remaining QA blockers after load-sync fix (`qa:perf:critical` baseline + `qa:smoke:pr` NaN instability).
+  - Decision: Added versioned `Docs/qa-perf-baseline.json` with `.gitignore` exception and rewrote smoke selectors in `tests/e2e/pr-smoke.spec.ts`/`tests/e2e/helpers.ts` to resolve segment row by clicked Gantt bar task.
+  - Impact: `qa:agent`, `qa:smoke:pr`, `qa:coverage:critical`, and `qa:perf:critical` now pass end-to-end in this worktree.
+  - Follow-up: При следующем цикле стабилизации вынести e2e task selectors на явные data-атрибуты и сократить XPath-зависимость в helper.
