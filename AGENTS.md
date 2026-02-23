@@ -104,6 +104,10 @@ For tasks with a plan file, each plan must include:
 - `npm run qa:pr`: полный PR-пайплайн (`qa:agent` + все обязательные QA-контуры).
 - `npm run qa:nightly`: nightly-пайплайн (full e2e + contracts/security/coverage/perf).
 - `npm run task:history -- tail --lines N`: show recent task pipeline events.
+- `npm run task:ledger -- rebuild --include-wip --write-docs`: rebuild unified change ledger index + docs snapshot.
+- `npm run task:ledger -- list --limit N`: list change ledger entries with filters.
+- `npm run task:ledger -- stable --limit N`: list stable versions (`main + билд прошел`).
+- `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`: show detailed ledger entry (`--patch` for full diff).
 - `npm run task:finish:core -- --decision retry|skip`: continue finish flow after QA chunk decision.
 - `npm run task:finish:core -- --cleanup yes|no`: confirm cleanup of local worktree/branch.
 

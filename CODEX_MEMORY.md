@@ -157,6 +157,11 @@ Entries:
   - Root cause pattern: Multi-select filters without explicit bulk actions create high-friction reselection and perceived inconsistency.
   - Prevention rule: For each multi-select popup filter, provide both bulk actions (`Сбросить все`, `Выбрать все`) and verify both transitions in UI QA.
   - Verification check: Headless report `/tmp/gantt-filter-popup-check.json` must include PASS steps for default checked state, reset-all, and select-all in every filter column.
+- 2026-02-23
+  - Context: PR smoke gate (`qa:smoke:pr`) стабильно падал на ожидании фиксированного числового значения (`7.5`) и получал `NaN` в `tests/e2e/pr-smoke.spec.ts`.
+  - Root cause pattern: UI smoke-сценарий опирается на жесткое числовое ожидание без предварительной валидации, что поле уже содержит валидное число (не `""`/`NaN`) в текущем seed/runtime состоянии.
+  - Prevention rule: Для Playwright smoke, где проверяется числовое поле, сначала валидировать `Number.isFinite(parsedValue)` и readiness состояния, затем применять `toBeCloseTo` к бизнес-ожиданию.
+  - Verification check: `qa:smoke:pr` должен проходить после добавления readiness-check (или явно классифицироваться как baseline debt в `Docs/qa-implementation-log.md` до стабилизации теста).
 
 ## Project Notes
 
@@ -272,3 +277,8 @@ Entries:
   - Decision: Added `Сбросить все` and `Выбрать все` for both group and resource columns, with explicit draft-mode handling for `all selected` vs `fully cleared`.
   - Impact: Users can quickly clear and restore large filter sets without repetitive clicks; popup state is now predictable and test-covered in headless QA.
   - Follow-up: Re-run full deterministic gate after repository lint baseline is remediated.
+- 2026-02-23
+  - Task: Implement unified change ledger for plans/tasks/commits/stable versions across multiple worktrees.
+  - Decision: Added `task:ledger` CLI (`rebuild/list/stable/show`) with machine index in `.git/codex-task-pipeline/ledger/index.json` and generated snapshot `Docs/change-ledger.md`.
+  - Impact: История внедрений, стабильные версии (`main + билд прошел`) и WIP-состояния worktree стали доступны через единый поисковый интерфейс.
+  - Follow-up: Stabilize failing `qa:smoke:pr` assertion (`NaN` vs expected load value) and improve deterministic plan↔commit linking for legacy history.

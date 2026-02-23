@@ -726,3 +726,84 @@
 - Command: `N/A`
 - Result: `SKIP`
 - Notes: В этой сессии использована headless-компенсация Playwright; ручная интерактивная проверка в видимом браузере не запускалась.
+
+## 2026-02-23 15:24 MSK — Change ledger (multi-worktree): unified plans/tasks/commits/stable index
+
+- Plan: `plans/2026-02-23-1507-change-ledger-multi-worktree.md`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: add unified change-ledger CLI (`rebuild/list/stable/show`), generate docs snapshot, and sync command references in governance/context docs
+- Rollback command:
+  - `git checkout -- .gitignore .memory-bank/project-context.md AGENTS.md README.md package.json plans/2026-02-23-1507-change-ledger-multi-worktree.md scripts/worktree-ledger.mjs scripts/worktree-ledger.test.ts Docs/change-ledger.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: Implement ledger CLI + tests + command wiring
+- Command: file edits in `scripts/worktree-ledger.mjs`, `scripts/worktree-ledger.test.ts`, `package.json`, `README.md`, `AGENTS.md`, `.memory-bank/project-context.md`
+- Result: `PASS`
+- Notes: Added aggregation over `plans/*`, `Docs/task-history.md`, `.git/codex-task-pipeline/tasks/*.json`, git log, and active worktrees.
+
+2. Stage: Syntax check
+- Command: `node --check scripts/worktree-ledger.mjs`
+- Result: `PASS`
+
+3. Stage: Focused unit tests
+- Command: `npm test -- --run scripts/worktree-ledger.test.ts scripts/worktree-task-utils.test.ts`
+- Result: `PASS` (`10/10`)
+
+4. Stage: Rebuild ledger + docs snapshot
+- Command: `npm run task:ledger -- rebuild --include-wip --write-docs`
+- Result: `PASS`
+- Notes: generated `.git/codex-task-pipeline/ledger/index.json` and `Docs/change-ledger.md`; summary `entries=124`, `stable=3`, `wip=5`, `warnings=9`.
+
+5. Stage: CLI list/stable/show checks
+- Command: `npm run task:ledger -- list --limit 30`
+- Result: `PASS`
+- Command: `npm run task:ledger -- stable --limit 10`
+- Result: `PASS`
+- Notes: stable output includes `cea824b8`, `81d900ba`, `5be6d1e8`.
+- Command: `npm run task:ledger -- show --commit cea824b8`
+- Result: `PASS`
+- Command: `npm run task:ledger -- show --commit 81d900ba --patch > /tmp/task-ledger-show-patch.txt`
+- Result: `PASS`
+
+6. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: existing repository warnings remain warnings (no hard failures).
+
+7. Stage: PR smoke gate
+- Command: `npm run qa:smoke:pr` (attempt #1)
+- Result: `FAIL`
+- Failure summary: `tests/e2e/pr-smoke.spec.ts:48` expected `7.5`, received `NaN` after timeout while polling first load input.
+- Command: `npm run qa:smoke:pr` (attempt #2)
+- Result: `FAIL`
+- Failure summary: same failure signature as attempt #1; attached Playwright artifacts in `tmp/playwright-results/...`.
+- Scope classification: baseline/нестабильность e2e smoke вне изменений текущей задачи (task ledger не меняет продуктовый runtime).
+
+8. Stage: Remaining PR-gate checks
+- Command: `npm run qa:contracts`
+- Result: `PASS`
+- Command: `npm run qa:security`
+- Result: `PASS`
+- Command: `npm run qa:coverage:critical`
+- Result: `PASS`
+- Command: `npm run qa:perf:critical`
+- Result: `PASS`
+
+9. Stage: Codex applicability check
+- Command: manual governance scan in changed files
+- Result: `PASS`
+- Notes:
+  - command references synchronized in `AGENTS.md` and `.memory-bank/project-context.md`;
+  - no new mandatory rule added only to `.cursorrules`.
+
+10. Stage: Final deterministic QA re-run after cleanup
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: after cleanup of temporary warnings in new ledger script, gate remains green; repository keeps non-blocking lint warnings.
+
+### baseline debt changes
+
+- Baseline register file `Docs/qa-baseline.md` not changed in this task.
+- New baseline exception IDs were not introduced.
+- Open baseline item: reproducible `qa:smoke:pr` failure (`NaN` in load input poll at `tests/e2e/pr-smoke.spec.ts:48`) recorded for follow-up stabilization.

@@ -46,6 +46,29 @@ npm run qa:agent
 - Контракт QA-процесса: `Docs/qa-agent-contract.md`
 - Журнал внедрения по коммитам (этапы, поломки, фиксы, откат): `Docs/qa-implementation-log.md`
 
+## История внедрений и стабильные версии
+
+Для сводной истории по plan/task/commit (включая multi-worktree) используйте:
+
+```bash
+npm run task:ledger -- rebuild --include-wip --write-docs
+```
+
+Полезные команды:
+
+- Полный список изменений: `npm run task:ledger -- list --limit 30`
+- Только стабильные версии (`main + билд прошел`): `npm run task:ledger -- stable --limit 10`
+- Детали конкретной записи:
+  - по коммиту: `npm run task:ledger -- show --commit <sha>`
+  - по task id: `npm run task:ledger -- show --task <task-id>`
+  - по plan-файлу: `npm run task:ledger -- show --plan <plan-filename>`
+- Показать patch коммита: `npm run task:ledger -- show --commit <sha> --patch`
+
+Выходные артефакты:
+
+- Машинный индекс: `.git/codex-task-pipeline/ledger/index.json`
+- Человекочитаемый snapshot: `Docs/change-ledger.md`
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
