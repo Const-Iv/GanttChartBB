@@ -150,6 +150,10 @@ import {
   shiftSegmentsByDays as shiftSegmentsByDaysModel,
   getSegmentEndDate as getSegmentEndDateModel,
 } from "@/lib/gantt/segments";
+import { filterTasksForGantt } from "@/lib/gantt/filters";
+
+const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
+const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
 
 const hashStringFNV1a32 = (input: string): string => {
   // Deterministic, fast, good enough for cache invalidation.
@@ -1101,8 +1105,14 @@ function ProjectApp() {
   const assigneeTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   const [ganttResourceFilterOpen, setGanttResourceFilterOpen] = useState(false);
+  const [ganttGroupFilterIds, setGanttGroupFilterIds] = useState<string[]>([]);
+  const [ganttGroupFilterDraftIds, setGanttGroupFilterDraftIds] = useState<string[]>([]);
+  const [ganttGroupFilterImplicitAll, setGanttGroupFilterImplicitAll] = useState(true);
+  const [ganttGroupFilterDraftImplicitAll, setGanttGroupFilterDraftImplicitAll] = useState(true);
   const [ganttResourceFilterIds, setGanttResourceFilterIds] = useState<string[]>([]);
   const [ganttResourceFilterDraftIds, setGanttResourceFilterDraftIds] = useState<string[]>([]);
+  const [ganttResourceFilterImplicitAll, setGanttResourceFilterImplicitAll] = useState(true);
+  const [ganttResourceFilterDraftImplicitAll, setGanttResourceFilterDraftImplicitAll] = useState(true);
   const [ganttIncludeUnassigned, setGanttIncludeUnassigned] = useState(false);
   const [ganttIncludeUnassignedDraft, setGanttIncludeUnassignedDraft] = useState(false);
 
@@ -2069,6 +2079,84 @@ function ProjectApp() {
       setAnalyticsResourceIds(validResourceIds);
     }
   }, [analyticsResourceIds, resources]);
+
+  useEffect(() => {
+    if (groups.length === 0) {
+      if (ganttGroupFilterIds.length > 0) {
+        setGanttGroupFilterIds([]);
+      }
+      if (ganttGroupFilterDraftIds.length > 0) {
+        setGanttGroupFilterDraftIds([]);
+      }
+      if (!ganttGroupFilterImplicitAll) {
+        setGanttGroupFilterImplicitAll(true);
+      }
+      if (!ganttGroupFilterDraftImplicitAll) {
+        setGanttGroupFilterDraftImplicitAll(true);
+      }
+      return;
+    }
+
+    const validGroupIds = new Set(groups.map(group => group.id));
+    const nextAppliedIds = ganttGroupFilterIds.filter(id => validGroupIds.has(id));
+    if (nextAppliedIds.length !== ganttGroupFilterIds.length) {
+      setGanttGroupFilterIds(nextAppliedIds);
+    }
+
+    const nextDraftIds = ganttGroupFilterDraftIds.filter(id => validGroupIds.has(id));
+    if (nextDraftIds.length !== ganttGroupFilterDraftIds.length) {
+      setGanttGroupFilterDraftIds(nextDraftIds);
+    }
+  }, [
+    ganttGroupFilterDraftIds,
+    ganttGroupFilterDraftImplicitAll,
+    ganttGroupFilterIds,
+    ganttGroupFilterImplicitAll,
+    groups,
+  ]);
+
+  useEffect(() => {
+    if (resources.length === 0) {
+      if (ganttResourceFilterIds.length > 0) {
+        setGanttResourceFilterIds([]);
+      }
+      if (ganttResourceFilterDraftIds.length > 0) {
+        setGanttResourceFilterDraftIds([]);
+      }
+      if (!ganttResourceFilterImplicitAll) {
+        setGanttResourceFilterImplicitAll(true);
+      }
+      if (!ganttResourceFilterDraftImplicitAll) {
+        setGanttResourceFilterDraftImplicitAll(true);
+      }
+      if (ganttIncludeUnassigned) {
+        setGanttIncludeUnassigned(false);
+      }
+      if (ganttIncludeUnassignedDraft) {
+        setGanttIncludeUnassignedDraft(false);
+      }
+      return;
+    }
+
+    const validResourceIds = new Set(resources.map(resource => resource.id));
+    const nextAppliedIds = ganttResourceFilterIds.filter(id => validResourceIds.has(id));
+    if (nextAppliedIds.length !== ganttResourceFilterIds.length) {
+      setGanttResourceFilterIds(nextAppliedIds);
+    }
+
+    const nextDraftIds = ganttResourceFilterDraftIds.filter(id => validResourceIds.has(id));
+    if (nextDraftIds.length !== ganttResourceFilterDraftIds.length) {
+      setGanttResourceFilterDraftIds(nextDraftIds);
+    }
+  }, [
+    ganttIncludeUnassigned,
+    ganttIncludeUnassignedDraft,
+    ganttResourceFilterDraftIds,
+    ganttResourceFilterDraftImplicitAll,
+    ganttResourceFilterIds,
+    ganttResourceFilterImplicitAll,
+    resources,
+  ]);
 
 
   const getRoleById = (roleId: string | null) => roles.find(role => role.id === roleId) || null;
@@ -5664,27 +5752,43 @@ function ProjectApp() {
     return calculateSchedule(tasksForSchedule, projectStartDate);
   }, [tasksForSchedule, projectStartDate]);
 
-  const resourceFilteredTasks = useMemo(() => {
-    if (ganttResourceFilterIds.length === 0 && !ganttIncludeUnassigned) return tasks;
-    const selectedIds = new Set(ganttResourceFilterIds);
-    const taskById = new Map(tasks.map(task => [task.id, task]));
-    const matchedTaskIds = new Set<string>();
-    tasks.forEach(task => {
-      const taskAssignments = assignmentsByTaskIdMap.get(task.id) || [];
-      const hasAssignments = taskAssignments.length > 0;
-      const matchesSelected = taskAssignments.some(assignment => selectedIds.has(assignment.resourceId));
-      const matchesUnassigned = ganttIncludeUnassigned && !hasAssignments;
-      if (!matchesSelected && !matchesUnassigned) return;
-      matchedTaskIds.add(task.id);
-      let parentId = task.parentId;
-      while (parentId) {
-        matchedTaskIds.add(parentId);
-        const parent = taskById.get(parentId);
-        parentId = parent?.parentId ?? null;
-      }
+  const ganttSelectedGroupIdsForFilter = useMemo(() => {
+    if (ganttGroupFilterImplicitAll) {
+      return [];
+    }
+    if (ganttGroupFilterIds.length === 0) {
+      return [GANTT_EMPTY_GROUP_FILTER_ID];
+    }
+    return ganttGroupFilterIds;
+  }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll]);
+
+  const ganttSelectedResourceIdsForFilter = useMemo(() => {
+    if (ganttResourceFilterImplicitAll) {
+      return [];
+    }
+    if (ganttResourceFilterIds.length === 0 && !ganttIncludeUnassigned) {
+      return [GANTT_EMPTY_RESOURCE_FILTER_ID];
+    }
+    return ganttResourceFilterIds;
+  }, [ganttIncludeUnassigned, ganttResourceFilterIds, ganttResourceFilterImplicitAll]);
+
+  const ganttIncludeUnassignedForFilter = ganttResourceFilterImplicitAll
+    ? false
+    : ganttIncludeUnassigned;
+
+  const ganttFilteredTasks = useMemo(() => {
+    return filterTasksForGantt(tasks, assignmentsByTaskIdMap, {
+      selectedGroupIds: ganttSelectedGroupIdsForFilter,
+      selectedResourceIds: ganttSelectedResourceIdsForFilter,
+      includeUnassigned: ganttIncludeUnassignedForFilter,
     });
-    return tasks.filter(task => matchedTaskIds.has(task.id));
-  }, [assignmentsByTaskIdMap, ganttIncludeUnassigned, ganttResourceFilterIds, tasks]);
+  }, [
+    assignmentsByTaskIdMap,
+    ganttIncludeUnassignedForFilter,
+    ganttSelectedGroupIdsForFilter,
+    ganttSelectedResourceIdsForFilter,
+    tasks,
+  ]);
 
   const [collapseLastWeek, setCollapseLastWeek] = useState(false);
   const [collapseOlderPeriod, setCollapseOlderPeriod] = useState(false);
@@ -5699,11 +5803,11 @@ function ProjectApp() {
 
   // Видимые задачи с учетом свернутых родителей и скрытых периодов, отсортированные по order
   const visibleTasks = useMemo(() => {
-    return resourceFilteredTasks
+    return ganttFilteredTasks
       .filter(task => {
         // Если есть родитель и он свернут - скрываем
         if (task.parentId) {
-          const parent = resourceFilteredTasks.find(t => t.id === task.parentId);
+          const parent = ganttFilteredTasks.find(t => t.id === task.parentId);
           if (parent && parent.isCollapsed) return false;
         }
 
@@ -5742,12 +5846,28 @@ function ProjectApp() {
       })
       .sort((a, b) => a.order - b.order);
   }, [
-    resourceFilteredTasks,
+    ganttFilteredTasks,
     collapseLastWeek,
     collapseOlderPeriod,
     lastWeekStartDayIndex,
     dayBeforeYesterdayIndex,
   ]);
+
+  const visibleGroupIds = useMemo(
+    () => new Set(visibleTasks.map(task => task.groupId)),
+    [visibleTasks]
+  );
+
+  const ganttRenderableGroups = useMemo(() => {
+    const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
+    if (ganttGroupFilterImplicitAll) {
+      return sortedGroups;
+    }
+    const selectedGroupIds = new Set(ganttGroupFilterIds);
+    return sortedGroups.filter(
+      group => selectedGroupIds.has(group.id) && visibleGroupIds.has(group.id)
+    );
+  }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groups, visibleGroupIds]);
 
   useEffect(() => {
     const currentSnapshot = createSnapshot();
@@ -5809,9 +5929,9 @@ function ProjectApp() {
     return new Map(tasks.map(task => [task.id, task]));
   }, [tasks]);
 
-  const resourceFilteredTaskIds = useMemo(
-    () => new Set(resourceFilteredTasks.map(task => task.id)),
-    [resourceFilteredTasks]
+  const ganttFilteredTaskIds = useMemo(
+    () => new Set(ganttFilteredTasks.map(task => task.id)),
+    [ganttFilteredTasks]
   );
 
   const getResourceInitial = (resource: Resource) =>
@@ -5821,6 +5941,7 @@ function ProjectApp() {
     () => new Map(resources.map(resource => [resource.id, resource])),
     [resources]
   );
+  const groupById = useMemo(() => new Map(groups.map(group => [group.id, group])), [groups]);
   const sortedResources = useMemo(() => {
     return [...resources].sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"));
   }, [resources]);
@@ -5935,6 +6056,11 @@ function ProjectApp() {
     return resource ? getResourceDisplayName(resource) : "—";
   };
 
+  const getGroupNameById = (groupId: string) => {
+    const group = groupById.get(groupId);
+    return group ? group.name : "—";
+  };
+
   const getScenarioResourceNameById = (resourceId: string) => {
     const resource = scenarioResourceById.get(resourceId);
     return resource ? getResourceDisplayName(resource) : "—";
@@ -5950,7 +6076,10 @@ function ProjectApp() {
     [analyticsResourceIds, resourceById]
   );
 
-  const ganttResourceFilterLabel = useMemo(() => {
+  const ganttResourceFilterSelectionLabel = useMemo(() => {
+    if (ganttResourceFilterImplicitAll) {
+      return "Все сотрудники";
+    }
     const resourceLabels = ganttResourceFilterIds
       .map(id => getResourceNameById(id))
       .filter(label => label && label !== "—");
@@ -5965,8 +6094,55 @@ function ProjectApp() {
         parts.push(`Сотрудников: ${resourceLabels.length}`);
       }
     }
-    return parts.length > 0 ? parts.join(", ") : "Все сотрудники";
-  }, [ganttIncludeUnassigned, ganttResourceFilterIds, resourceById]);
+    return parts.length > 0 ? parts.join(", ") : "Нет сотрудников";
+  }, [ganttIncludeUnassigned, ganttResourceFilterIds, ganttResourceFilterImplicitAll, resourceById]);
+
+  const ganttGroupFilterSelectionLabel = useMemo(() => {
+    if (ganttGroupFilterImplicitAll) return "Все группы";
+    const groupLabels = ganttGroupFilterIds
+      .map(id => getGroupNameById(id))
+      .filter(label => label && label !== "—");
+    if (groupLabels.length === 0) return "Нет групп";
+    if (groupLabels.length <= 2) return groupLabels.join(", ");
+    return `Групп: ${groupLabels.length}`;
+  }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groupById]);
+
+  const ganttFilterLabel = useMemo(
+    () =>
+      `Группы: ${ganttGroupFilterSelectionLabel} • Сотрудники: ${ganttResourceFilterSelectionLabel}`,
+    [ganttGroupFilterSelectionLabel, ganttResourceFilterSelectionLabel]
+  );
+
+  const sortedGroupsForGanttFilter = useMemo(
+    () => [...groups].sort((a, b) => a.order - b.order),
+    [groups]
+  );
+  const allGanttGroupIds = useMemo(
+    () => sortedGroupsForGanttFilter.map(group => group.id),
+    [sortedGroupsForGanttFilter]
+  );
+  const allGanttResourceIds = useMemo(
+    () => sortedResources.map(resource => resource.id),
+    [sortedResources]
+  );
+  const isGanttGroupDraftSelected = (groupId: string) =>
+    ganttGroupFilterDraftImplicitAll || ganttGroupFilterDraftIds.includes(groupId);
+  const isGanttResourceDraftSelected = (resourceId: string) =>
+    ganttResourceFilterDraftImplicitAll || ganttResourceFilterDraftIds.includes(resourceId);
+  const isGanttUnassignedDraftSelected =
+    ganttResourceFilterDraftImplicitAll || ganttIncludeUnassignedDraft;
+  const ganttGroupDraftSelectedCount = ganttGroupFilterDraftImplicitAll
+    ? allGanttGroupIds.length
+    : ganttGroupFilterDraftIds.length;
+  const ganttResourceDraftSelectedCount = ganttResourceFilterDraftImplicitAll
+    ? allGanttResourceIds.length + 1
+    : ganttResourceFilterDraftIds.length + (ganttIncludeUnassignedDraft ? 1 : 0);
+  const isGanttGroupDraftFullyCleared =
+    !ganttGroupFilterDraftImplicitAll && ganttGroupFilterDraftIds.length === 0;
+  const isGanttResourceDraftFullyCleared =
+    !ganttResourceFilterDraftImplicitAll &&
+    ganttResourceFilterDraftIds.length === 0 &&
+    !ganttIncludeUnassignedDraft;
 
   const hasProjectData = useMemo(() => {
     return (
@@ -6131,7 +6307,7 @@ function ProjectApp() {
     assignments.forEach(assignment => {
       const task = tasksById.get(assignment.taskId);
       if (!task || task.isParent) return;
-      if (!resourceFilteredTaskIds.has(task.id)) return;
+      if (!ganttFilteredTaskIds.has(task.id)) return;
       if (!resourceIdsByGroup.has(task.groupId)) {
         resourceIdsByGroup.set(task.groupId, new Set());
       }
@@ -6146,14 +6322,14 @@ function ProjectApp() {
       map.set(groupId, items);
     });
     return map;
-  }, [assignments, resourceById, resourceFilteredTaskIds, tasksById]);
+  }, [assignments, ganttFilteredTaskIds, resourceById, tasksById]);
 
   const epicResourcesMap = useMemo(() => {
     const resourceIdsByEpic = new Map<string, Set<string>>();
     assignments.forEach(assignment => {
       const task = tasksById.get(assignment.taskId);
       if (!task || task.isParent) return;
-      if (!resourceFilteredTaskIds.has(task.id)) return;
+      if (!ganttFilteredTaskIds.has(task.id)) return;
       let parentId = task.parentId;
       while (parentId) {
         const parent = tasksById.get(parentId);
@@ -6177,7 +6353,7 @@ function ProjectApp() {
       map.set(epicId, items);
     });
     return map;
-  }, [assignments, resourceById, tasksById]);
+  }, [assignments, ganttFilteredTaskIds, resourceById, tasksById]);
 
   const renderResourceBadges = (resourceList: Resource[], maxVisible = 4) => {
     if (!resourceList || resourceList.length === 0) return null;
@@ -9457,24 +9633,25 @@ function ProjectApp() {
   // Вычисляем реальные Y-позиции задач с учётом групповых заголовков
   const taskYPositions = useMemo(() => {
     const positions = new Map<string, number>();
-    const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
     let currentY = 0;
-    
-    sortedGroups.forEach(group => {
+
+    ganttRenderableGroups.forEach(group => {
       // Заголовок группы
       currentY += GROUP_HEADER_HEIGHT;
-      
+
       // Задачи группы в порядке рендеринга
-      const groupTasks = tasks.filter(t => t.groupId === group.id);
+      const groupTasks = visibleTasks
+        .filter(task => task.groupId === group.id)
+        .sort((a, b) => a.order - b.order);
       groupTasks.forEach(task => {
         // Центр строки задачи
         positions.set(task.id, currentY + ROW_HEIGHT / 2);
         currentY += ROW_HEIGHT;
       });
     });
-    
+
     return positions;
-  }, [tasks, groups]);
+  }, [ganttRenderableGroups, visibleTasks]);
 
   // Функция для создания минималистичной стрелки зависимости
   // Стрелка выходит из центра нижней грани бара и входит в центр верхней грани зависимой задачи
@@ -9512,6 +9689,11 @@ function ProjectApp() {
     return path;
   };
 
+  const visibleTasksById = useMemo(
+    () => new Map(visibleTasks.map(task => [task.id, task])),
+    [visibleTasks]
+  );
+
   // Вычисляем все зависимости для отрисовки
   const dependencies = useMemo(() => {
     const deps: Array<{
@@ -9521,13 +9703,13 @@ function ProjectApp() {
       isCritical: boolean;
     }> = [];
     
-    tasks.forEach((task) => {
+    visibleTasks.forEach(task => {
       if (task.dependencies && task.dependencies.length > 0) {
         task.dependencies.forEach(dep => {
-          const fromTask = tasks.find(t => t.id === dep.predecessorId);
+          const fromTask = visibleTasksById.get(dep.predecessorId);
           const fromY = fromTask ? taskYPositions.get(fromTask.id) : undefined;
           const toY = taskYPositions.get(task.id);
-          
+
           if (fromTask && fromY !== undefined && toY !== undefined) {
             const path = createDependencyPath(fromTask, task, fromY, toY);
             // Связь критическая, если обе задачи критические
@@ -9537,9 +9719,9 @@ function ProjectApp() {
         });
       }
     });
-    
+
     return deps;
-  }, [tasks, taskYPositions]);
+  }, [taskYPositions, visibleTasks, visibleTasksById]);
 
   // Закрытие календаря при клике вне его
   useEffect(() => {
@@ -10327,8 +10509,13 @@ function ProjectApp() {
   };
 
   const openGanttResourceFilter = () => {
+    setGanttGroupFilterDraftIds(ganttGroupFilterIds);
+    setGanttGroupFilterDraftImplicitAll(ganttGroupFilterImplicitAll);
     setGanttResourceFilterDraftIds(ganttResourceFilterIds);
-    setGanttIncludeUnassignedDraft(ganttIncludeUnassigned);
+    setGanttResourceFilterDraftImplicitAll(ganttResourceFilterImplicitAll);
+    setGanttIncludeUnassignedDraft(
+      ganttResourceFilterImplicitAll ? false : ganttIncludeUnassigned
+    );
     setGanttResourceFilterOpen(true);
   };
 
@@ -10336,20 +10523,113 @@ function ProjectApp() {
     setGanttResourceFilterOpen(false);
   };
 
+  const toggleGanttGroupFilterDraft = (groupId: string) => {
+    const allGroupIds = allGanttGroupIds;
+    const selected = ganttGroupFilterDraftImplicitAll
+      ? new Set(allGroupIds)
+      : new Set(ganttGroupFilterDraftIds.filter(id => allGroupIds.includes(id)));
+
+    if (selected.has(groupId)) {
+      selected.delete(groupId);
+    } else {
+      selected.add(groupId);
+    }
+
+    const nextIds = allGroupIds.filter(id => selected.has(id));
+    if (nextIds.length === allGroupIds.length) {
+      setGanttGroupFilterDraftIds([]);
+      setGanttGroupFilterDraftImplicitAll(true);
+      return;
+    }
+    setGanttGroupFilterDraftIds(nextIds);
+    setGanttGroupFilterDraftImplicitAll(false);
+  };
+
   const toggleGanttResourceFilterDraft = (resourceId: string) => {
-    setGanttResourceFilterDraftIds(prev =>
-      prev.includes(resourceId) ? prev.filter(id => id !== resourceId) : [...prev, resourceId]
-    );
+    const allResourceIds = allGanttResourceIds;
+    const selected = ganttResourceFilterDraftImplicitAll
+      ? new Set(allResourceIds)
+      : new Set(ganttResourceFilterDraftIds.filter(id => allResourceIds.includes(id)));
+    const nextIncludeUnassigned = ganttResourceFilterDraftImplicitAll
+      ? true
+      : ganttIncludeUnassignedDraft;
+
+    if (selected.has(resourceId)) {
+      selected.delete(resourceId);
+    } else {
+      selected.add(resourceId);
+    }
+
+    const nextIds = allResourceIds.filter(id => selected.has(id));
+    if (nextIds.length === allResourceIds.length && nextIncludeUnassigned) {
+      setGanttResourceFilterDraftIds([]);
+      setGanttIncludeUnassignedDraft(false);
+      setGanttResourceFilterDraftImplicitAll(true);
+      return;
+    }
+    setGanttResourceFilterDraftIds(nextIds);
+    setGanttIncludeUnassignedDraft(nextIncludeUnassigned);
+    setGanttResourceFilterDraftImplicitAll(false);
+  };
+
+  const toggleGanttIncludeUnassignedDraft = () => {
+    const allResourceIds = allGanttResourceIds;
+
+    if (ganttResourceFilterDraftImplicitAll) {
+      setGanttResourceFilterDraftIds(allResourceIds);
+      setGanttIncludeUnassignedDraft(false);
+      setGanttResourceFilterDraftImplicitAll(false);
+      return;
+    }
+
+    const nextIncludeUnassigned = !ganttIncludeUnassignedDraft;
+    if (ganttResourceFilterDraftIds.length === allResourceIds.length && nextIncludeUnassigned) {
+      setGanttResourceFilterDraftIds([]);
+      setGanttIncludeUnassignedDraft(false);
+      setGanttResourceFilterDraftImplicitAll(true);
+      return;
+    }
+    setGanttIncludeUnassignedDraft(nextIncludeUnassigned);
+  };
+
+  const clearGanttGroupFilterDraft = () => {
+    setGanttGroupFilterDraftIds([]);
+    setGanttGroupFilterDraftImplicitAll(false);
+  };
+
+  const selectAllGanttGroupFilterDraft = () => {
+    setGanttGroupFilterDraftIds([]);
+    setGanttGroupFilterDraftImplicitAll(true);
+  };
+
+  const clearGanttResourceFilterDraft = () => {
+    setGanttResourceFilterDraftIds([]);
+    setGanttIncludeUnassignedDraft(false);
+    setGanttResourceFilterDraftImplicitAll(false);
+  };
+
+  const selectAllGanttResourceFilterDraft = () => {
+    setGanttResourceFilterDraftIds([]);
+    setGanttIncludeUnassignedDraft(false);
+    setGanttResourceFilterDraftImplicitAll(true);
   };
 
   const resetGanttResourceFilterDraft = () => {
+    setGanttGroupFilterDraftIds([]);
+    setGanttGroupFilterDraftImplicitAll(true);
     setGanttResourceFilterDraftIds([]);
     setGanttIncludeUnassignedDraft(false);
+    setGanttResourceFilterDraftImplicitAll(true);
   };
 
   const applyGanttResourceFilter = () => {
+    setGanttGroupFilterIds(ganttGroupFilterDraftIds);
+    setGanttGroupFilterImplicitAll(ganttGroupFilterDraftImplicitAll);
     setGanttResourceFilterIds(ganttResourceFilterDraftIds);
-    setGanttIncludeUnassigned(ganttIncludeUnassignedDraft);
+    setGanttIncludeUnassigned(
+      ganttResourceFilterDraftImplicitAll ? false : ganttIncludeUnassignedDraft
+    );
+    setGanttResourceFilterImplicitAll(ganttResourceFilterDraftImplicitAll);
     setGanttResourceFilterOpen(false);
   };
 
@@ -15284,12 +15564,12 @@ function ProjectApp() {
           onClick={closeGanttResourceFilter}
         >
           <div
-            className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
+            className="w-full max-w-3xl rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
             onClick={(event) => event.stopPropagation()}
             onMouseDown={stopMouseDown}
           >
             <div className="mb-3 flex items-center justify-between">
-              <span className="text-sm font-semibold text-brand-black">Фильтр по сотрудникам</span>
+              <span className="text-sm font-semibold text-brand-black">Фильтр Ганта</span>
               <button
                 type="button"
                 onClick={closeGanttResourceFilter}
@@ -15298,40 +15578,113 @@ function ProjectApp() {
                 Закрыть
               </button>
             </div>
-            <div className="max-h-64 overflow-y-auto rounded border border-brand-gray/60 px-3 py-2">
-              <label className="flex items-center gap-2 py-1 text-xs text-brand-black">
-                <input
-                  type="checkbox"
-                  checked={ganttIncludeUnassignedDraft}
-                  onChange={() => setGanttIncludeUnassignedDraft(prev => !prev)}
-                  className="h-4 w-4 accent-brand-yellow"
-                />
-                <span>Без сотрудника</span>
-              </label>
-              <div className="my-2 border-t border-brand-gray/60" />
-              {sortedResources.map(resource => (
-                <label
-                  key={resource.id}
-                  className="flex items-center gap-2 py-1 text-xs text-brand-black"
-                >
-                  <input
-                    type="checkbox"
-                    checked={ganttResourceFilterDraftIds.includes(resource.id)}
-                    onChange={() => toggleGanttResourceFilterDraft(resource.id)}
-                    className="h-4 w-4 accent-brand-yellow"
-                  />
-                  <span>{getResourceDisplayName(resource)}</span>
-                </label>
-              ))}
-              {sortedResources.length === 0 && (
-                <div className="py-2 text-[10px] text-brand-black/40">
-                  Нет сотрудников для выбора
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded border border-brand-gray/60">
+                <div className="flex items-center justify-between gap-3 border-b border-brand-gray/60 px-3 py-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-brand-black/60">
+                    Группы
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={clearGanttGroupFilterDraft}
+                      disabled={isGanttGroupDraftFullyCleared}
+                      className="rounded border border-brand-gray px-1.5 py-0.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Сбросить все
+                    </button>
+                    <button
+                      type="button"
+                      onClick={selectAllGanttGroupFilterDraft}
+                      disabled={ganttGroupFilterDraftImplicitAll}
+                      className="rounded border border-brand-gray px-1.5 py-0.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Выбрать все
+                    </button>
+                  </div>
                 </div>
-              )}
+                <div className="max-h-72 overflow-y-auto px-3 py-2">
+                  {sortedGroupsForGanttFilter.map(group => (
+                    <label
+                      key={group.id}
+                      className="flex items-center gap-2 py-1 text-xs text-brand-black"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isGanttGroupDraftSelected(group.id)}
+                        onChange={() => toggleGanttGroupFilterDraft(group.id)}
+                        className="h-4 w-4 accent-brand-yellow"
+                      />
+                      <span>{group.name}</span>
+                    </label>
+                  ))}
+                  {sortedGroupsForGanttFilter.length === 0 && (
+                    <div className="py-2 text-[10px] text-brand-black/40">
+                      Нет групп для выбора
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="rounded border border-brand-gray/60">
+                <div className="flex items-center justify-between gap-3 border-b border-brand-gray/60 px-3 py-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-brand-black/60">
+                    Сотрудники
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={clearGanttResourceFilterDraft}
+                      disabled={isGanttResourceDraftFullyCleared}
+                      className="rounded border border-brand-gray px-1.5 py-0.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Сбросить все
+                    </button>
+                    <button
+                      type="button"
+                      onClick={selectAllGanttResourceFilterDraft}
+                      disabled={ganttResourceFilterDraftImplicitAll}
+                      className="rounded border border-brand-gray px-1.5 py-0.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Выбрать все
+                    </button>
+                  </div>
+                </div>
+                <div className="max-h-72 overflow-y-auto px-3 py-2">
+                  <label className="flex items-center gap-2 py-1 text-xs text-brand-black">
+                    <input
+                      type="checkbox"
+                      checked={isGanttUnassignedDraftSelected}
+                      onChange={toggleGanttIncludeUnassignedDraft}
+                      className="h-4 w-4 accent-brand-yellow"
+                    />
+                    <span>Без сотрудника</span>
+                  </label>
+                  <div className="my-2 border-t border-brand-gray/60" />
+                  {sortedResources.map(resource => (
+                    <label
+                      key={resource.id}
+                      className="flex items-center gap-2 py-1 text-xs text-brand-black"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isGanttResourceDraftSelected(resource.id)}
+                        onChange={() => toggleGanttResourceFilterDraft(resource.id)}
+                        className="h-4 w-4 accent-brand-yellow"
+                      />
+                      <span>{getResourceDisplayName(resource)}</span>
+                    </label>
+                  ))}
+                  {sortedResources.length === 0 && (
+                    <div className="py-2 text-[10px] text-brand-black/40">
+                      Нет сотрудников для выбора
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
             <div className="mt-4 flex items-center justify-between">
               <span className="text-[10px] text-brand-black/60">
-                Выбрано: {ganttResourceFilterDraftIds.length + (ganttIncludeUnassignedDraft ? 1 : 0)}
+                Группы: {ganttGroupDraftSelectedCount} • Сотрудники: {ganttResourceDraftSelectedCount}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -20564,7 +20917,7 @@ function ProjectApp() {
                 <Filter className="w-4 h-4" />
                 <span>Фильтр</span>
                 <span className="text-[10px] text-brand-black/50 max-w-[160px] truncate">
-                  {ganttResourceFilterLabel}
+                  {ganttFilterLabel}
                 </span>
               </button>
             </div>
@@ -20673,9 +21026,7 @@ function ProjectApp() {
             )}
 
             {/* Task Rows - Grouped by Groups */}
-            {groups
-              .sort((a, b) => a.order - b.order)
-              .map(group => {
+            {ganttRenderableGroups.map(group => {
                 const groupResources = groupResourcesMap.get(group.id) || [];
                 const groupTintColor = mixHexWithWhite(group.color, GROUP_TINT_ALPHA);
                 
@@ -20884,8 +21235,7 @@ function ProjectApp() {
                     })()}
                   </React.Fragment>
                 );
-              })
-            }
+              })}
 
             {showHeatmap && (
               <div className="border-t-2 border-brand-gray bg-white">

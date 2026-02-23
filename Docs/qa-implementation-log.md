@@ -617,3 +617,112 @@
   - Happy path: employee rows still require and parse `Ставка` unchanged.
   - Edge case 1: if `Сумма` is absent, importer falls back to `Ставка` for backward compatibility.
   - Edge case 2: invalid service amount is now reported as `Некорректная сумма` with dedicated suggestion.
+
+## 2026-02-23 13:36 MSK — Feature: Gantt group filter in shared filter popup
+
+- Plan: `plans/2026-02-23-1335-gantt-group-filter.md`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: frontend-only changes in Gantt filtering pipeline and UI popup, plus unit tests for filter helper
+- Rollback command:
+  - `git checkout -- src/app/page.tsx src/lib/gantt/filters.ts src/lib/gantt/filters.test.ts plans/2026-02-23-1335-gantt-group-filter.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: Task-scoped unit tests for filter helper
+- Command: `npm test -- src/lib/gantt/filters.test.ts`
+- Result: `PASS`
+- Notes: `1 file`, `4 tests` passed (`no filters`, `group-only`, `group+resource`, `group+unassigned`).
+
+2. Stage: Type safety verification
+- Command: `npm run typecheck`
+- Result: `PASS`
+- Notes: TypeScript checks passed after integrating group filter state/UI/pipeline changes.
+
+3. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: gate failed on `lint (initial)` due pre-existing repository baseline lint debt outside this task scope (backend `require` imports, legacy `no-explicit-any`, `react/no-unescaped-entities`, historical hook warnings).
+- Fix in this task: not applied globally (out of scope and high blast radius).
+- Residual risk: full deterministic gate remains red until baseline lint debt is remediated.
+
+4. Stage: Headless browser QA for Gantt group filter scenarios
+- Command: inline `node` + `playwright` script (open `/gant/p/:projectId/`, run filter scenarios, save report to `/tmp/gantt-group-filter-qa.json`)
+- Result: `PASS`
+- Notes:
+  - Verified `group-only` filtering (visible only selected group).
+  - Verified `group + resource` intersection and hiding of selected empty group.
+  - Verified `reset` restores label `Группы: Все группы • Сотрудники: Все сотрудники`.
+  - Verified heatmap active-resource count is unchanged by group filter.
+  - Artifact screenshot: `/tmp/gantt-group-filter-qa-pass.png`.
+
+## 2026-02-23 14:24 MSK — UX follow-up: side-by-side filters + explicit default checkboxes
+
+- Plan: `plans/2026-02-23-1335-gantt-group-filter.md` (follow-up refinement)
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: improve Gantt filter popup UX so groups/resources are shown side-by-side and default “all selected” state is visually checked
+- Rollback command:
+  - `git checkout -- src/app/page.tsx plans/2026-02-23-1335-gantt-group-filter.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: Type safety verification
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+2. Stage: Target unit test regression check
+- Command: `npm test -- src/lib/gantt/filters.test.ts`
+- Result: `PASS` (`4/4`)
+
+3. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: unchanged repository baseline lint debt outside scope (`53 errors`, `140 warnings`) blocks gate on lint stage.
+
+4. Stage: UX validation for default checked state and side-by-side layout
+- Command: inline `node` + `playwright` smoke (open filter popup, verify columns positions and default checked checkboxes)
+- Result: `PASS`
+- Notes:
+  - `sideBySide=true` (headers “Группы” и “Сотрудники” are in separate columns).
+  - first group checkbox checked by default.
+  - first employee checkbox checked by default.
+  - “Без сотрудника” checked by default.
+
+## 2026-02-23 14:42 MSK — UX follow-up: action-кнопки `Сбросить все` / `Выбрать все` в обоих фильтрах popup
+
+- Plan: `plans/2026-02-23-1335-gantt-group-filter.md` (follow-up refinement)
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: добавить массовые действия в блоках «Группы» и «Сотрудники» внутри popup фильтра Ганта, сохранить дефолтный визуально отмеченный режим «всё выбрано»
+- Rollback command:
+  - `git checkout -- src/app/page.tsx plans/2026-02-23-1335-gantt-group-filter.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: Type safety verification
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+2. Stage: Target unit test regression check
+- Command: `npm test -- src/lib/gantt/filters.test.ts`
+- Result: `PASS` (`4/4`)
+
+3. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: unchanged repository baseline lint debt outside scope (`53 errors`, `140 warnings`) blocks gate on lint stage.
+
+4. Stage: Headless UI verification for bulk filter actions
+- Command: `node /tmp/gantt-filter-popup-check.mjs`
+- Result: `PASS`
+- Notes:
+  - popup opened on real route `/gant/p/:projectId/`;
+  - both columns are present (`Группы`, `Сотрудники`);
+  - both columns contain buttons `Сбросить все` and `Выбрать все`;
+  - default checkboxes are checked;
+  - `Сбросить все` unchecks first checkbox in each column;
+  - `Выбрать все` checks first checkbox back in each column;
+  - artifacts: `/tmp/gantt-filter-popup-check.json`, `/tmp/gantt-filter-popup-check.png`.
+
+5. Stage: Interactive manual UI verification
+- Command: `N/A`
+- Result: `SKIP`
+- Notes: В этой сессии использована headless-компенсация Playwright; ручная интерактивная проверка в видимом браузере не запускалась.
