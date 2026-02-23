@@ -6056,11 +6056,6 @@ function ProjectApp() {
     return resource ? getResourceDisplayName(resource) : "—";
   };
 
-  const getGroupNameById = (groupId: string) => {
-    const group = groupById.get(groupId);
-    return group ? group.name : "—";
-  };
-
   const getScenarioResourceNameById = (resourceId: string) => {
     const resource = scenarioResourceById.get(resourceId);
     return resource ? getResourceDisplayName(resource) : "—";
@@ -6074,43 +6069,6 @@ function ProjectApp() {
   const analyticsResourceSelectionLabel = useMemo(
     () => formatSelectionLabel(analyticsResourceIds, getResourceNameById),
     [analyticsResourceIds, resourceById]
-  );
-
-  const ganttResourceFilterSelectionLabel = useMemo(() => {
-    if (ganttResourceFilterImplicitAll) {
-      return "Все сотрудники";
-    }
-    const resourceLabels = ganttResourceFilterIds
-      .map(id => getResourceNameById(id))
-      .filter(label => label && label !== "—");
-    const parts: string[] = [];
-    if (ganttIncludeUnassigned) {
-      parts.push("Без сотрудника");
-    }
-    if (resourceLabels.length > 0) {
-      if (resourceLabels.length <= 2) {
-        parts.push(resourceLabels.join(", "));
-      } else {
-        parts.push(`Сотрудников: ${resourceLabels.length}`);
-      }
-    }
-    return parts.length > 0 ? parts.join(", ") : "Нет сотрудников";
-  }, [ganttIncludeUnassigned, ganttResourceFilterIds, ganttResourceFilterImplicitAll, resourceById]);
-
-  const ganttGroupFilterSelectionLabel = useMemo(() => {
-    if (ganttGroupFilterImplicitAll) return "Все группы";
-    const groupLabels = ganttGroupFilterIds
-      .map(id => getGroupNameById(id))
-      .filter(label => label && label !== "—");
-    if (groupLabels.length === 0) return "Нет групп";
-    if (groupLabels.length <= 2) return groupLabels.join(", ");
-    return `Групп: ${groupLabels.length}`;
-  }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groupById]);
-
-  const ganttFilterLabel = useMemo(
-    () =>
-      `Группы: ${ganttGroupFilterSelectionLabel} • Сотрудники: ${ganttResourceFilterSelectionLabel}`,
-    [ganttGroupFilterSelectionLabel, ganttResourceFilterSelectionLabel]
   );
 
   const sortedGroupsForGanttFilter = useMemo(
@@ -20905,20 +20863,17 @@ function ProjectApp() {
               </h2>
               <button
                 onClick={addGroup}
-                className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                className="flex h-10 items-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>Добавить группу</span>
               </button>
               <button
                 onClick={openGanttResourceFilter}
-                className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                className="flex h-10 w-[120px] shrink-0 items-center justify-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
               >
                 <Filter className="w-4 h-4" />
                 <span>Фильтр</span>
-                <span className="text-[10px] text-brand-black/50 max-w-[160px] truncate">
-                  {ganttFilterLabel}
-                </span>
               </button>
             </div>
 
