@@ -76,8 +76,36 @@ For tasks with a plan file, each plan must include:
 - Expected outcomes for each check.
 - Actual results captured during execution.
 - For implementation tasks, run deterministic gate `npm run qa:agent` before completion.
+- Вести реестр baseline-исключений в `Docs/qa-baseline.md`; любые новые исключения фиксировать отдельным diff.
+- В `Docs/qa-implementation-log.md` отдельно фиксировать изменения baseline-долга (`baseline debt changes`).
+- Для PR-gate после `qa:agent` запускать: `qa:smoke:pr`, `qa:contracts`, `qa:security`, `qa:coverage:critical`, `qa:perf:critical`.
+- Для nightly-gate запускать `qa:e2e:nightly` c trace/video/screenshot артефактами.
 - Update `Docs/qa-implementation-log.md` with stage/commit history, failures, fixes, and rollback notes.
 - For bugfix tasks without planning mode, capture equivalent QA evidence in task output and in `Docs/qa-implementation-log.md`.
+
+## Repository Commands (Reference)
+
+- `npm run dev`: start frontend dev server.
+- `npm run dev:all`: run frontend + backend dev servers together.
+- `npm run backend:dev`: run backend dev server only.
+- `npm run backend:start`: start backend server in start mode.
+- `npm run lint` / `npm run lint:fix`: run eslint (optionally auto-fix).
+- `npm run lint:fix:changed`: auto-fix only changed lintable files.
+- `npm run typecheck`: run TypeScript typecheck.
+- `npm test`: run vitest once.
+- `npm run build`: run Next.js production build.
+- `npm run qa:agent`: deterministic QA gate (lint -> lint:fix -> lint re-check -> typecheck -> test -> build).
+- `npm run qa:smoke:pr`: обязательный PR smoke (Playwright, критичный пользовательский путь).
+- `npm run qa:e2e:nightly`: расширенный nightly E2E (Playwright).
+- `npm run qa:contracts`: проверка паритета `/api/*` и `/gant/api/*`.
+- `npm run qa:security`: secret scan + `npm audit --omit=dev --audit-level=high`.
+- `npm run qa:coverage:critical`: порог покрытия 70% для критичных модулей.
+- `npm run qa:perf:critical`: guard по деградации производительности >20% от baseline.
+- `npm run qa:pr`: полный PR-пайплайн (`qa:agent` + все обязательные QA-контуры).
+- `npm run qa:nightly`: nightly-пайплайн (full e2e + contracts/security/coverage/perf).
+- `npm run task:history -- tail --lines N`: show recent task pipeline events.
+- `npm run task:finish:core -- --decision retry|skip`: continue finish flow after QA chunk decision.
+- `npm run task:finish:core -- --cleanup yes|no`: confirm cleanup of local worktree/branch.
 
 ## Commit Message Rules (Mandatory)
 

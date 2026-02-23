@@ -28,8 +28,9 @@ export default function ProjectsList() {
   const router = useRouter();
 
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshToken, setRefreshToken] = useState(0);
 
   const [projectFilter, setProjectFilter] = useState("");
   const [startFilter, setStartFilter] = useState("");
@@ -45,17 +46,34 @@ export default function ProjectsList() {
   const [deleteAcknowledged, setDeleteAcknowledged] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(() => {
     setLoading(true);
     setError(null);
-    const items = await listProjects();
-    setProjects(items);
-    setLoading(false);
+    setRefreshToken((prev) => prev + 1);
   }, []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let cancelled = false;
+
+    void listProjects()
+      .then((items) => {
+        if (cancelled) return;
+        setProjects(items);
+      })
+      .catch((loadError: unknown) => {
+        if (cancelled) return;
+        const message = loadError instanceof Error ? loadError.message : "Не удалось загрузить проекты.";
+        setError(message);
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshToken]);
 
   const normalizedProjectFilter = projectFilter.trim().toLowerCase();
   const normalizedStartFilter = startFilter.trim().toLowerCase();

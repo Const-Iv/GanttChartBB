@@ -1,0 +1,2177 @@
+{
+  "tasksData": [
+    {
+      "id": "epic-3-1",
+      "name": "Урок 3.1",
+      "startDate": "2026-01-23T12:16:13.670Z",
+      "duration": 1,
+      "dependencies": [],
+      "status": "todo",
+      "groupId": "group-course-3",
+      "parentId": null,
+      "isParent": true,
+      "isCollapsed": false,
+      "level": 0,
+      "order": 0,
+      "taskTypeId": null,
+      "assignedResources": [],
+      "constraintType": "ASAP",
+      "constraintDate": null,
+      "progress": 0,
+      "actualStart": null,
+      "actualFinish": null,
+      "breakDates": [],
+      "manualWorkingDates": [],
+      "isCritical": false,
+      "earlyStart": null,
+      "earlyFinish": null,
+      "lateStart": null,
+      "lateFinish": null
+    },
+    {
+      "id": "task-3-1-theses",
+      "name": "Урок 3.1 - Написать тезисы",
+      "startDate": "2026-01-23T12:16:13.670Z",
+      "duration": 1,
+      "dependencies": [],
+      "status": "todo",
+      "groupId": "group-course-3",
+      "parentId": "epic-3-1",
+      "isParent": false,
+      "isCollapsed": false,
+      "level": 1,
+      "order": 0,
+      "taskTypeId": "type-theses",
+      "workUnits": 4,
+      "assignedResources": [
+        "res-polina-efremova"
+      ],
+      "constraintType": "ASAP",
+      "constraintDate": null,
+      "progress": 0,
+      "actualStart": null,
+      "actualFinish": null,
+      "breakDates": [],
+      "manualWorkingDates": [],
+      "isCritical": false,
+      "earlyStart": null,
+      "earlyFinish": null,
+      "lateStart": null,
+      "lateFinish": null
+    },
+    {
+      "id": "task-3-2-theses",
+      "name": "Урок 3.2 - Написать тезисы",
+      "startDate": "2026-01-23T12:16:13.670Z",
+      "duration": 1,
+      "dependencies": [
+        {
+          "predecessorId": "task-3-1-theses",
+          "type": "FS",
+          "lag": 0
+        }
+      ],
+      "status": "todo",
+      "groupId": "group-course-3",
+      "parentId": "epic-3-2",
+      "isParent": false,
+      "isCollapsed": false,
+      "level": 1,
+      "order": 0,
+      "taskTypeId": "type-theses",
+      "workUnits": 4,
+      "assignedResources": [
+        "res-polina-efremova"
+      ],
+      "constraintType": "ASAP",
+      "constraintDate": null,
+      "progress": 0,
+      "actualStart": null,
+      "actualFinish": null,
+      "breakDates": [],
+      "manualWorkingDates": [],
+      "isCritical": false,
+      "earlyStart": null,
+      "earlyFinish": null,
+      "lateStart": null,
+      "lateFinish": null
+    },
+    {
+      "id": "epic-3-2",
+      "name": "Урок 3.2",
+      "startDate": "2026-01-23T12:16:13.670Z",
+      "duration": 1,
+      "dependencies": [],
+      "status": "todo",
+      "groupId": "group-course-3",
+      "parentId": null,
+      "isParent": true,
+      "isCollapsed": false,
+      "level": 0,
+      "order": 1,
+      "taskTypeId": null,
+      "assignedResources": [],
+      "constraintType": "ASAP",
+      "constraintDate": null,
+      "progress": 0,
+      "actualStart": null,
+      "actualFinish": null,
+      "breakDates": [],
+      "manualWorkingDates": [],
+      "isCritical": false,
+      "earlyStart": null,
+      "earlyFinish": null,
+      "lateStart": null,
+      "lateFinish": null
+    },
+    {
+      "id": "task-3-1-slides",
+      "name": "Урок 3.1 - Сделать слайды",
+      "startDate": "2026-01-23T12:16:13.670Z",
+      "duration": 1,
+      "dependencies": [
+        {
+          "predecessorId": "task-3-1-theses",
+          "type": "FS",
+          "lag": 0
+        }
+      ],
+      "status": "todo",
+      "groupId": "group-course-3",
+      "parentId": "epic-3-1",
+      "isParent": false,
+      "isCollapsed": false,
+      "level": 1,
+      "order": 1,
+      "taskTypeId": "type-slides",
+      "workUnits": 20,
+      "assignedResources": [
+        "res-anastasia-borsuk"
+      ],
+      "constraintType": "ASAP",
+      "constraintDate": null,
+      "progress": 0,
+      "actualStart": null,
+      "actualFinish": null,
+      "breakDates": [],
+      "manualWorkingDates": [],
+      "isCritical": false,
+      "earlyStart": null,
+      "earlyFinish": null,
+      "lateStart": null,
+      "lateFinish": null
+    },
+    {
+      "id": "task-3-2-slides",
+      "name": "Урок 3.2 - Сделать слайды",
+      "startDate": "2026-01-23T12:16:13.670Z",
+      "duration": 1,
+      "dependencies": [
+        {
+          "predecessorId": "task-3-2-theses",
+          "type": "FS",
+          "lag": 0
+        }
+      ],
+      "status": "todo",
+      "groupId": "group-course-3",
+      "parentId": "epic-3-2",
+      "isParent": false,
+      "isCollapsed": false,
+      "level": 1,
+      "order": 1,
+      "taskTypeId": "type-slides",
+      "workUnits": 20,
+      "assignedResources": [
+        "res-anastasia-borsuk"
+      ],
+      "constraintType": "ASAP",
+      "constraintDate": null,
+      "progress": 0,
+      "actualStart": null,
+      "actualFinish": null,
+      "breakDates": [],
+      "manualWorkingDates": [],
+      "isCritical": false,
+      "earlyStart": null,
+      "earlyFinish": null,
+      "lateStart": null,
+      "lateFinish": null
+    },
+    {
+      "id": "task-3-1-editing",
+      "name": "Урок 3.1 - Монтаж ролика",
+      "startDate": "2026-01-23T12:16:13.670Z",
+      "duration": 1,
+      "dependencies": [
+        {
+          "predecessorId": "task-3-1-slides",
+          "type": "FS",
+          "lag": 0
+        }
+      ],
+      "status": "todo",
+      "groupId": "group-course-3",
+      "parentId": "epic-3-1",
+      "isParent": false,
+      "isCollapsed": false,
+      "level": 1,
+      "order": 2,
+      "taskTypeId": "type-editing",
+      "workUnits": 1,
+      "assignedResources": [
+        "res-ilya-chernyshov"
+      ],
+      "constraintType": "ASAP",
+      "constraintDate": null,
+      "progress": 0,
+      "actualStart": null,
+      "actualFinish": null,
+      "breakDates": [],
+      "manualWorkingDates": [],
+      "isCritical": false,
+      "earlyStart": null,
+      "earlyFinish": null,
+      "lateStart": null,
+      "lateFinish": null
+    },
+    {
+      "id": "task-3-2-editing",
+      "name": "Урок 3.2 - Монтаж ролика",
+      "startDate": "2026-01-23T12:16:13.670Z",
+      "duration": 1,
+      "dependencies": [
+        {
+          "predecessorId": "task-3-2-slides",
+          "type": "FS",
+          "lag": 0
+        }
+      ],
+      "status": "todo",
+      "groupId": "group-course-3",
+      "parentId": "epic-3-2",
+      "isParent": false,
+      "isCollapsed": false,
+      "level": 1,
+      "order": 2,
+      "taskTypeId": "type-editing",
+      "workUnits": 1,
+      "assignedResources": [
+        "res-ilya-chernyshov"
+      ],
+      "constraintType": "ASAP",
+      "constraintDate": null,
+      "progress": 0,
+      "actualStart": null,
+      "actualFinish": null,
+      "breakDates": [],
+      "manualWorkingDates": [],
+      "isCritical": false,
+      "earlyStart": null,
+      "earlyFinish": null,
+      "lateStart": null,
+      "lateFinish": null
+    }
+  ],
+  "groups": [
+    {
+      "id": "group-course-3",
+      "name": "Курс 3",
+      "color": "#3B82F6",
+      "isCollapsed": false,
+      "order": 2
+    }
+  ],
+  "roles": [
+    {
+      "id": "role-ai",
+      "name": "AI",
+      "color": "#14B8A6"
+    },
+    {
+      "id": "role-bvp",
+      "name": "BVP",
+      "color": "#F43F5E"
+    },
+    {
+      "id": "role-lead-methodist",
+      "name": "Вед. методист",
+      "color": "#059669"
+    },
+    {
+      "id": "role-lead-project-manager",
+      "name": "Ведущий Проджект Менеджер",
+      "color": "#0EA5E9"
+    },
+    {
+      "id": "role-designer",
+      "name": "Дизайнер",
+      "color": "#FFD200"
+    },
+    {
+      "id": "role-marketer",
+      "name": "Маркетолог",
+      "color": "#F59E0B"
+    },
+    {
+      "id": "role-methodist",
+      "name": "Методист",
+      "color": "#10B981"
+    },
+    {
+      "id": "role-video",
+      "name": "Монтажер",
+      "color": "#3B82F6"
+    },
+    {
+      "id": "role-product-manager",
+      "name": "Продакт Менеджер",
+      "color": "#FB7185"
+    },
+    {
+      "id": "role-product-owner",
+      "name": "Продакт Оунер",
+      "color": "#F97316"
+    },
+    {
+      "id": "role-project-manager",
+      "name": "Проджект Менеджер",
+      "color": "#2563EB"
+    },
+    {
+      "id": "role-prompt",
+      "name": "Промпт",
+      "color": "#A855F7"
+    },
+    {
+      "id": "role-expert",
+      "name": "Эксперт",
+      "color": "#7C3AED"
+    }
+  ],
+  "taskTypes": [
+    {
+      "id": "type-assignments",
+      "name": "Задания (ПЗ, тесты)",
+      "preferredRoleIds": [
+        "role-methodist"
+      ],
+      "defaultUnits": 2
+    },
+    {
+      "id": "type-assignments-revision",
+      "name": "Правки по Заданиям",
+      "preferredRoleIds": [
+        "role-methodist"
+      ],
+      "defaultUnits": 1
+    },
+    {
+      "id": "type-course-structure",
+      "name": "Структура курса BB",
+      "preferredRoleIds": [
+        "role-methodist"
+      ],
+      "defaultUnits": 8
+    },
+    {
+      "id": "type-course-structure-edits",
+      "name": "Правки.Структура курса BB",
+      "preferredRoleIds": [
+        "role-methodist"
+      ],
+      "defaultUnits": 4
+    },
+    {
+      "id": "type-document",
+      "name": "Документ",
+      "preferredRoleIds": [
+        "role-methodist"
+      ],
+      "defaultUnits": 2
+    },
+    {
+      "id": "type-editing",
+      "name": "Монтаж 1 минуты видео",
+      "preferredRoleIds": [
+        "role-video"
+      ],
+      "defaultUnits": 1
+    },
+    {
+      "id": "type-idea-authorship",
+      "name": "Авторство идей",
+      "preferredRoleIds": [
+        "role-methodist"
+      ],
+      "defaultUnits": 1
+    },
+    {
+      "id": "type-lesson-naming",
+      "name": "Нейминг уроков курса",
+      "preferredRoleIds": [
+        "role-methodist"
+      ],
+      "defaultUnits": 3
+    },
+    {
+      "id": "type-slides",
+      "name": "Слайды",
+      "preferredRoleIds": [
+        "role-designer"
+      ],
+      "defaultUnits": 1
+    },
+    {
+      "id": "type-slides-review",
+      "name": "Проверка слайдов",
+      "preferredRoleIds": [
+        "role-methodist"
+      ],
+      "defaultUnits": 1
+    },
+    {
+      "id": "type-slides-revision",
+      "name": "Правки слайдов",
+      "preferredRoleIds": [
+        "role-designer"
+      ],
+      "defaultUnits": 1
+    },
+    {
+      "id": "type-slides-spec",
+      "name": "ТЗ на слайды",
+      "preferredRoleIds": [
+        "role-methodist"
+      ],
+      "defaultUnits": 1
+    },
+    {
+      "id": "type-tech-illustrations",
+      "name": "Тех иллюстрации",
+      "preferredRoleIds": [
+        "role-methodist"
+      ],
+      "defaultUnits": 2
+    },
+    {
+      "id": "type-theses",
+      "name": "Тезисы",
+      "preferredRoleIds": [
+        "role-methodist"
+      ],
+      "defaultUnits": 4
+    },
+    {
+      "id": "type-video-editing-revision",
+      "name": "Правки монтаж",
+      "preferredRoleIds": [
+        "role-video"
+      ],
+      "defaultUnits": 1
+    },
+    {
+      "id": "type-video-review",
+      "name": "Проверка видео",
+      "preferredRoleIds": [
+        "role-methodist"
+      ],
+      "defaultUnits": 1
+    }
+  ],
+  "workNorms": [
+    {
+      "id": "norm-assignments",
+      "taskTypeId": "type-assignments",
+      "unitLabel": "час",
+      "minutesPerUnit": 60
+    },
+    {
+      "id": "norm-assignments-revision",
+      "taskTypeId": "type-assignments-revision",
+      "unitLabel": "час",
+      "minutesPerUnit": 60
+    },
+    {
+      "id": "norm-course-structure",
+      "taskTypeId": "type-course-structure",
+      "unitLabel": "час",
+      "minutesPerUnit": 60
+    },
+    {
+      "id": "norm-course-structure-edits",
+      "taskTypeId": "type-course-structure-edits",
+      "unitLabel": "час",
+      "minutesPerUnit": 60
+    },
+    {
+      "id": "norm-document",
+      "taskTypeId": "type-document",
+      "unitLabel": "час",
+      "minutesPerUnit": 60
+    },
+    {
+      "id": "norm-editing",
+      "taskTypeId": "type-editing",
+      "unitLabel": "минута видео",
+      "minutesPerUnit": 10
+    },
+    {
+      "id": "norm-idea-authorship",
+      "taskTypeId": "type-idea-authorship",
+      "unitLabel": "идея",
+      "minutesPerUnit": 90
+    },
+    {
+      "id": "norm-lesson-naming",
+      "taskTypeId": "type-lesson-naming",
+      "unitLabel": "час",
+      "minutesPerUnit": 60
+    },
+    {
+      "id": "norm-slides",
+      "taskTypeId": "type-slides",
+      "unitLabel": "слайд",
+      "minutesPerUnit": 22
+    },
+    {
+      "id": "norm-slides-review",
+      "taskTypeId": "type-slides-review",
+      "unitLabel": "слайд",
+      "minutesPerUnit": 6
+    },
+    {
+      "id": "norm-slides-revision",
+      "taskTypeId": "type-slides-revision",
+      "unitLabel": "слайд",
+      "minutesPerUnit": 7
+    },
+    {
+      "id": "norm-slides-spec",
+      "taskTypeId": "type-slides-spec",
+      "unitLabel": "слайд",
+      "minutesPerUnit": 6
+    },
+    {
+      "id": "norm-tech-illustrations",
+      "taskTypeId": "type-tech-illustrations",
+      "unitLabel": "час",
+      "minutesPerUnit": 60
+    },
+    {
+      "id": "norm-theses",
+      "taskTypeId": "type-theses",
+      "unitLabel": "час",
+      "minutesPerUnit": 60
+    },
+    {
+      "id": "norm-video-editing-revision",
+      "taskTypeId": "type-video-editing-revision",
+      "unitLabel": "слайд",
+      "minutesPerUnit": 3
+    },
+    {
+      "id": "norm-video-review",
+      "taskTypeId": "type-video-review",
+      "unitLabel": "минута видео",
+      "minutesPerUnit": 6
+    }
+  ],
+  "epicTemplates": [
+    {
+      "id": "epic-template-lesson",
+      "name": "Урок №",
+      "tasks": [
+        {
+          "id": "epic-task-course-structure",
+          "title": "Структура курса BB",
+          "taskTypeId": "type-course-structure"
+        },
+        {
+          "id": "epic-task-course-structure-edits",
+          "title": "Правки.Структура курса BB",
+          "taskTypeId": "type-course-structure-edits"
+        },
+        {
+          "id": "epic-task-theses",
+          "title": "Тезисы",
+          "taskTypeId": "type-theses"
+        },
+        {
+          "id": "epic-task-slides-spec",
+          "title": "ТЗ на слайды",
+          "taskTypeId": "type-slides-spec"
+        },
+        {
+          "id": "epic-task-slides",
+          "title": "Слайды",
+          "taskTypeId": "type-slides"
+        },
+        {
+          "id": "epic-task-slides-review",
+          "title": "Проверка слайдов",
+          "taskTypeId": "type-slides-review"
+        },
+        {
+          "id": "epic-task-slides-revision",
+          "title": "Правки слайдов",
+          "taskTypeId": "type-slides-revision"
+        },
+        {
+          "id": "epic-task-editing",
+          "title": "Монтаж 1 минуты видео",
+          "taskTypeId": "type-editing"
+        },
+        {
+          "id": "epic-task-video-review",
+          "title": "Проверка видео",
+          "taskTypeId": "type-video-review"
+        },
+        {
+          "id": "epic-task-video-editing-revision",
+          "title": "Правки монтаж",
+          "taskTypeId": "type-video-editing-revision"
+        },
+        {
+          "id": "epic-task-idea-authorship",
+          "title": "Авторство идей",
+          "taskTypeId": "type-idea-authorship"
+        },
+        {
+          "id": "epic-task-tech-illustrations",
+          "title": "Тех иллюстрации",
+          "taskTypeId": "type-tech-illustrations"
+        },
+        {
+          "id": "epic-task-document",
+          "title": "Документ",
+          "taskTypeId": "type-document"
+        },
+        {
+          "id": "epic-task-assignments",
+          "title": "Задания (ПЗ, тесты)",
+          "taskTypeId": "type-assignments"
+        },
+        {
+          "id": "epic-task-assignments-revision",
+          "title": "Правки по Заданиям",
+          "taskTypeId": "type-assignments-revision"
+        },
+        {
+          "id": "epic-task-lesson-naming",
+          "title": "Нейминг уроков курса",
+          "taskTypeId": "type-lesson-naming"
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "id": "res-anastasia-borsuk",
+      "firstName": "Анастасия",
+      "lastName": "Борсук",
+      "nickname": "Anastasiya Borsuk",
+      "roleId": "role-designer",
+      "color": "#FFD200",
+      "maxUnits": 40,
+      "hourlyRate": 7.5,
+      "isActive": true
+    },
+    {
+      "id": "res-andrey-salkov",
+      "firstName": "Андрей",
+      "lastName": "Сальков",
+      "roleId": "role-bvp",
+      "color": "#F43F5E",
+      "maxUnits": 40,
+      "hourlyRate": 25,
+      "isActive": false
+    },
+    {
+      "id": "res-anna-karelina",
+      "firstName": "Анна",
+      "lastName": "Карелина",
+      "roleId": "role-methodist",
+      "color": "#10B981",
+      "maxUnits": 40,
+      "hourlyRate": 15,
+      "isActive": false
+    },
+    {
+      "id": "res-anna-kuznetsova",
+      "firstName": "Анна",
+      "lastName": "Кузнецова",
+      "roleId": "role-bvp",
+      "color": "#F43F5E",
+      "maxUnits": 40,
+      "hourlyRate": 10,
+      "isActive": false
+    },
+    {
+      "id": "res-artem-kaison",
+      "firstName": "Артем",
+      "lastName": "Кайсон",
+      "nickname": "Artem Kaysin",
+      "roleId": "role-ai",
+      "color": "#14B8A6",
+      "maxUnits": 40,
+      "hourlyRate": 16,
+      "isActive": true
+    },
+    {
+      "id": "res-bogdan-harchenko",
+      "firstName": "Богдан",
+      "lastName": "Харченко",
+      "roleId": "role-ai",
+      "color": "#14B8A6",
+      "maxUnits": 40,
+      "hourlyRate": 10,
+      "isActive": true
+    },
+    {
+      "id": "res-darya-bulatova",
+      "firstName": "Дарья",
+      "lastName": "Булатова",
+      "nickname": "Darya Bulatova",
+      "roleId": "role-methodist",
+      "color": "#10B981",
+      "maxUnits": 40,
+      "hourlyRate": 8.5,
+      "isActive": true
+    },
+    {
+      "id": "res-elina-samadinova",
+      "firstName": "Элина",
+      "lastName": "Самадинова",
+      "nickname": "Elina Samadinova",
+      "roleId": "role-designer",
+      "color": "#FFD200",
+      "maxUnits": 40,
+      "hourlyRate": 7,
+      "isActive": true
+    },
+    {
+      "id": "res-evgeniya-bavarova",
+      "firstName": "Евгения",
+      "lastName": "Баварова",
+      "nickname": "Evgeniya Bavarova",
+      "roleId": "role-methodist",
+      "color": "#10B981",
+      "maxUnits": 40,
+      "hourlyRate": 7,
+      "isActive": true
+    },
+    {
+      "id": "res-igor-bibanaev",
+      "firstName": "Игорь",
+      "lastName": "Бибанаев",
+      "roleId": "role-project-manager",
+      "color": "#2563EB",
+      "maxUnits": 40,
+      "hourlyRate": 7,
+      "isActive": false
+    },
+    {
+      "id": "res-ilya-chernyshov",
+      "firstName": "Илья",
+      "lastName": "Чернышов",
+      "nickname": "Ilya Chernyshov",
+      "roleId": "role-video",
+      "color": "#3B82F6",
+      "maxUnits": 40,
+      "hourlyRate": 6,
+      "isActive": true
+    },
+    {
+      "id": "res-katerina-kruglyak",
+      "firstName": "Катерина",
+      "lastName": "Кругляк",
+      "roleId": "role-expert",
+      "color": "#7C3AED",
+      "maxUnits": 40,
+      "hourlyRate": 25,
+      "isActive": true
+    },
+    {
+      "id": "res-konstantin-ivshin",
+      "firstName": "Константин",
+      "lastName": "Ившин",
+      "nickname": "Constantine Ivshin",
+      "roleId": "role-lead-project-manager",
+      "color": "#0EA5E9",
+      "maxUnits": 40,
+      "hourlyRate": 17,
+      "isActive": true
+    },
+    {
+      "id": "res-natalya-dotsenko",
+      "firstName": "Наталья",
+      "lastName": "Доценко",
+      "roleId": "role-prompt",
+      "color": "#A855F7",
+      "maxUnits": 40,
+      "hourlyRate": 15,
+      "isActive": true
+    },
+    {
+      "id": "res-natalya-lavrik",
+      "firstName": "Наталья",
+      "lastName": "Лаврик",
+      "nickname": "Nataliya Lavryk",
+      "roleId": "role-product-owner",
+      "color": "#F97316",
+      "maxUnits": 40,
+      "hourlyRate": 25,
+      "isActive": true
+    },
+    {
+      "id": "res-nikita-kiselev",
+      "firstName": "Никита",
+      "lastName": "Киселёв",
+      "nickname": "Nikita Kiselev",
+      "roleId": "role-project-manager",
+      "color": "#2563EB",
+      "maxUnits": 40,
+      "hourlyRate": 6,
+      "isActive": true
+    },
+    {
+      "id": "res-nikolay-mishonin",
+      "firstName": "Николай",
+      "lastName": "Мишонин",
+      "roleId": "role-bvp",
+      "color": "#F43F5E",
+      "maxUnits": 40,
+      "hourlyRate": 25,
+      "isActive": false
+    },
+    {
+      "id": "res-olesya-timoshenko",
+      "firstName": "Олеся",
+      "lastName": "Тимошенко",
+      "roleId": "role-expert",
+      "color": "#7C3AED",
+      "maxUnits": 40,
+      "hourlyRate": 17,
+      "isActive": false
+    },
+    {
+      "id": "res-olga-demchenko",
+      "firstName": "Ольга",
+      "lastName": "Демченко",
+      "roleId": "role-product-manager",
+      "color": "#FB7185",
+      "maxUnits": 40,
+      "hourlyRate": 17,
+      "isActive": false
+    },
+    {
+      "id": "res-pavel-ivliev",
+      "firstName": "Павел",
+      "lastName": "Ивлиев",
+      "roleId": "role-marketer",
+      "color": "#F59E0B",
+      "maxUnits": 40,
+      "hourlyRate": 11,
+      "isActive": false
+    },
+    {
+      "id": "res-polina-efremova",
+      "firstName": "Полина",
+      "lastName": "Ефремова",
+      "nickname": "Polina Efremova",
+      "roleId": "role-lead-methodist",
+      "color": "#059669",
+      "maxUnits": 40,
+      "hourlyRate": 12,
+      "isActive": true
+    },
+    {
+      "id": "res-valeria-shedko",
+      "firstName": "Валерия",
+      "lastName": "Шедько",
+      "roleId": "role-designer",
+      "color": "#FFD200",
+      "maxUnits": 40,
+      "hourlyRate": 6,
+      "isActive": true
+    },
+    {
+      "id": "res-vitaly-sheremetyev",
+      "firstName": "Виталий",
+      "lastName": "Шереметьев",
+      "roleId": "role-bvp",
+      "color": "#F43F5E",
+      "maxUnits": 40,
+      "hourlyRate": 30,
+      "isActive": false
+    },
+    {
+      "id": "res-vlad-mazovka",
+      "firstName": "Влад",
+      "lastName": "Мазовка",
+      "nickname": "Vladislav Mazovka",
+      "roleId": "role-ai",
+      "color": "#14B8A6",
+      "maxUnits": 40,
+      "hourlyRate": 10,
+      "isActive": true
+    }
+  ],
+  "resourceRates": [
+    {
+      "id": "rate-res-anastasia-borsuk-start",
+      "resourceId": "res-anastasia-borsuk",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 7.5
+    },
+    {
+      "id": "rate-res-andrey-salkov-start",
+      "resourceId": "res-andrey-salkov",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 25
+    },
+    {
+      "id": "rate-res-anna-karelina-start",
+      "resourceId": "res-anna-karelina",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 15
+    },
+    {
+      "id": "rate-res-anna-kuznetsova-start",
+      "resourceId": "res-anna-kuznetsova",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 10
+    },
+    {
+      "id": "rate-res-artem-kaison-start",
+      "resourceId": "res-artem-kaison",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 16
+    },
+    {
+      "id": "rate-res-bogdan-harchenko-start",
+      "resourceId": "res-bogdan-harchenko",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 10
+    },
+    {
+      "id": "rate-res-darya-bulatova-start",
+      "resourceId": "res-darya-bulatova",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 8.5
+    },
+    {
+      "id": "rate-res-elina-samadinova-start",
+      "resourceId": "res-elina-samadinova",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 7
+    },
+    {
+      "id": "rate-res-evgeniya-bavarova-start",
+      "resourceId": "res-evgeniya-bavarova",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 7
+    },
+    {
+      "id": "rate-res-igor-bibanaev-start",
+      "resourceId": "res-igor-bibanaev",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 7
+    },
+    {
+      "id": "rate-res-ilya-chernyshov-start",
+      "resourceId": "res-ilya-chernyshov",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 6
+    },
+    {
+      "id": "rate-res-katerina-kruglyak-start",
+      "resourceId": "res-katerina-kruglyak",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 25
+    },
+    {
+      "id": "rate-res-konstantin-ivshin-start",
+      "resourceId": "res-konstantin-ivshin",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 17
+    },
+    {
+      "id": "rate-res-natalya-dotsenko-start",
+      "resourceId": "res-natalya-dotsenko",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 15
+    },
+    {
+      "id": "rate-res-natalya-lavrik-start",
+      "resourceId": "res-natalya-lavrik",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 25
+    },
+    {
+      "id": "rate-res-nikita-kiselev-start",
+      "resourceId": "res-nikita-kiselev",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 6
+    },
+    {
+      "id": "rate-res-nikolay-mishonin-start",
+      "resourceId": "res-nikolay-mishonin",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 25
+    },
+    {
+      "id": "rate-res-olesya-timoshenko-start",
+      "resourceId": "res-olesya-timoshenko",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 17
+    },
+    {
+      "id": "rate-res-olga-demchenko-start",
+      "resourceId": "res-olga-demchenko",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 17
+    },
+    {
+      "id": "rate-res-pavel-ivliev-start",
+      "resourceId": "res-pavel-ivliev",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 11
+    },
+    {
+      "id": "rate-res-polina-efremova-start",
+      "resourceId": "res-polina-efremova",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 12
+    },
+    {
+      "id": "rate-res-valeria-shedko-start",
+      "resourceId": "res-valeria-shedko",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 6
+    },
+    {
+      "id": "rate-res-vitaly-sheremetyev-start",
+      "resourceId": "res-vitaly-sheremetyev",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 30
+    },
+    {
+      "id": "rate-res-vlad-mazovka-start",
+      "resourceId": "res-vlad-mazovka",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "hourlyRate": 10
+    }
+  ],
+  "resourceLoads": [
+    {
+      "id": "load-res-anastasia-borsuk-start",
+      "resourceId": "res-anastasia-borsuk",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-andrey-salkov-start",
+      "resourceId": "res-andrey-salkov",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-anna-karelina-start",
+      "resourceId": "res-anna-karelina",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-anna-kuznetsova-start",
+      "resourceId": "res-anna-kuznetsova",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-artem-kaison-start",
+      "resourceId": "res-artem-kaison",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-bogdan-harchenko-start",
+      "resourceId": "res-bogdan-harchenko",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-darya-bulatova-start",
+      "resourceId": "res-darya-bulatova",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-elina-samadinova-start",
+      "resourceId": "res-elina-samadinova",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-evgeniya-bavarova-start",
+      "resourceId": "res-evgeniya-bavarova",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-igor-bibanaev-start",
+      "resourceId": "res-igor-bibanaev",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-ilya-chernyshov-start",
+      "resourceId": "res-ilya-chernyshov",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-katerina-kruglyak-start",
+      "resourceId": "res-katerina-kruglyak",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-konstantin-ivshin-start",
+      "resourceId": "res-konstantin-ivshin",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-natalya-dotsenko-start",
+      "resourceId": "res-natalya-dotsenko",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-natalya-lavrik-start",
+      "resourceId": "res-natalya-lavrik",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-nikita-kiselev-start",
+      "resourceId": "res-nikita-kiselev",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-nikolay-mishonin-start",
+      "resourceId": "res-nikolay-mishonin",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-olesya-timoshenko-start",
+      "resourceId": "res-olesya-timoshenko",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-olga-demchenko-start",
+      "resourceId": "res-olga-demchenko",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-pavel-ivliev-start",
+      "resourceId": "res-pavel-ivliev",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-polina-efremova-start",
+      "resourceId": "res-polina-efremova",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-valeria-shedko-start",
+      "resourceId": "res-valeria-shedko",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-vitaly-sheremetyev-start",
+      "resourceId": "res-vitaly-sheremetyev",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    },
+    {
+      "id": "load-res-vlad-mazovka-start",
+      "resourceId": "res-vlad-mazovka",
+      "effectiveDate": "2026-01-23T12:16:13.670Z",
+      "maxUnits": 40
+    }
+  ],
+  "resourcePayments": [],
+  "serviceExpenses": [],
+  "assignments": [
+    {
+      "taskId": "task-3-1-editing",
+      "resourceId": "res-ilya-chernyshov",
+      "units": 100,
+      "actualHours": 0
+    },
+    {
+      "taskId": "task-3-1-slides",
+      "resourceId": "res-anastasia-borsuk",
+      "units": 100,
+      "actualHours": 0
+    },
+    {
+      "taskId": "task-3-1-theses",
+      "resourceId": "res-polina-efremova",
+      "units": 100,
+      "actualHours": 0
+    },
+    {
+      "taskId": "task-3-2-editing",
+      "resourceId": "res-ilya-chernyshov",
+      "units": 100,
+      "actualHours": 0
+    },
+    {
+      "taskId": "task-3-2-slides",
+      "resourceId": "res-anastasia-borsuk",
+      "units": 100,
+      "actualHours": 0
+    },
+    {
+      "taskId": "task-3-2-theses",
+      "resourceId": "res-polina-efremova",
+      "units": 100,
+      "actualHours": 0
+    }
+  ],
+  "resourceCalendars": [
+    {
+      "resourceId": "res-anastasia-borsuk",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-andrey-salkov",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-anna-karelina",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-anna-kuznetsova",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-artem-kaison",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-bogdan-harchenko",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-darya-bulatova",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-elina-samadinova",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-evgeniya-bavarova",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-igor-bibanaev",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-ilya-chernyshov",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-katerina-kruglyak",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-konstantin-ivshin",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-natalya-dotsenko",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-natalya-lavrik",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-nikita-kiselev",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-nikolay-mishonin",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-olesya-timoshenko",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-olga-demchenko",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-pavel-ivliev",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-polina-efremova",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-valeria-shedko",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-vitaly-sheremetyev",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    },
+    {
+      "resourceId": "res-vlad-mazovka",
+      "workingDays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "workingHoursPerDay": 8,
+      "exceptions": []
+    }
+  ],
+  "reportingPeriods": [
+    {
+      "id": "cycle-1",
+      "kind": "cycle",
+      "label": "Цикл 1",
+      "startDate": "2025-04-01T21:00:00.000Z",
+      "endDate": "2025-04-28T21:00:00.000Z",
+      "order": 1,
+      "parentId": "quarter-1"
+    },
+    {
+      "id": "quarter-1",
+      "kind": "quarter",
+      "label": "Квартал 1",
+      "startDate": "2025-04-01T21:00:00.000Z",
+      "endDate": "2025-07-21T21:00:00.000Z",
+      "order": 1,
+      "parentId": "year-2025-2026"
+    },
+    {
+      "id": "week-1",
+      "kind": "week",
+      "label": "Неделя 1",
+      "startDate": "2025-04-01T21:00:00.000Z",
+      "endDate": "2025-04-07T21:00:00.000Z",
+      "order": 1,
+      "parentId": "cycle-1"
+    },
+    {
+      "id": "year-2025-2026",
+      "kind": "year",
+      "label": "2025/2026",
+      "startDate": "2025-04-01T21:00:00.000Z",
+      "endDate": "2026-03-30T21:00:00.000Z",
+      "order": 1,
+      "parentId": null
+    },
+    {
+      "id": "cycle-2",
+      "kind": "cycle",
+      "label": "Цикл 2",
+      "startDate": "2025-04-29T21:00:00.000Z",
+      "endDate": "2025-05-26T21:00:00.000Z",
+      "order": 2,
+      "parentId": "quarter-1"
+    },
+    {
+      "id": "quarter-2",
+      "kind": "quarter",
+      "label": "Квартал 2",
+      "startDate": "2025-07-22T21:00:00.000Z",
+      "endDate": "2025-10-13T21:00:00.000Z",
+      "order": 2,
+      "parentId": "year-2025-2026"
+    },
+    {
+      "id": "week-2",
+      "kind": "week",
+      "label": "Неделя 2",
+      "startDate": "2025-04-08T21:00:00.000Z",
+      "endDate": "2025-04-14T21:00:00.000Z",
+      "order": 2,
+      "parentId": "cycle-1"
+    },
+    {
+      "id": "cycle-3",
+      "kind": "cycle",
+      "label": "Цикл 3",
+      "startDate": "2025-05-27T21:00:00.000Z",
+      "endDate": "2025-06-23T21:00:00.000Z",
+      "order": 3,
+      "parentId": "quarter-1"
+    },
+    {
+      "id": "quarter-3",
+      "kind": "quarter",
+      "label": "Квартал 3",
+      "startDate": "2025-10-14T21:00:00.000Z",
+      "endDate": "2026-01-05T21:00:00.000Z",
+      "order": 3,
+      "parentId": "year-2025-2026"
+    },
+    {
+      "id": "week-3",
+      "kind": "week",
+      "label": "Неделя 3",
+      "startDate": "2025-04-15T21:00:00.000Z",
+      "endDate": "2025-04-21T21:00:00.000Z",
+      "order": 3,
+      "parentId": "cycle-1"
+    },
+    {
+      "id": "cycle-4",
+      "kind": "cycle",
+      "label": "Цикл 4",
+      "startDate": "2025-06-24T21:00:00.000Z",
+      "endDate": "2025-07-21T21:00:00.000Z",
+      "order": 4,
+      "parentId": "quarter-1"
+    },
+    {
+      "id": "quarter-4",
+      "kind": "quarter",
+      "label": "Квартал 4",
+      "startDate": "2026-01-06T21:00:00.000Z",
+      "endDate": "2026-03-30T21:00:00.000Z",
+      "order": 4,
+      "parentId": "year-2025-2026"
+    },
+    {
+      "id": "week-4",
+      "kind": "week",
+      "label": "Неделя 4",
+      "startDate": "2025-04-22T21:00:00.000Z",
+      "endDate": "2025-04-28T21:00:00.000Z",
+      "order": 4,
+      "parentId": "cycle-1"
+    },
+    {
+      "id": "cycle-5",
+      "kind": "cycle",
+      "label": "Цикл 5",
+      "startDate": "2025-07-22T21:00:00.000Z",
+      "endDate": "2025-08-18T21:00:00.000Z",
+      "order": 5,
+      "parentId": "quarter-2"
+    },
+    {
+      "id": "week-5",
+      "kind": "week",
+      "label": "Неделя 5",
+      "startDate": "2025-04-29T21:00:00.000Z",
+      "endDate": "2025-05-05T21:00:00.000Z",
+      "order": 5,
+      "parentId": "cycle-2"
+    },
+    {
+      "id": "cycle-6",
+      "kind": "cycle",
+      "label": "Цикл 6",
+      "startDate": "2025-08-19T21:00:00.000Z",
+      "endDate": "2025-09-15T21:00:00.000Z",
+      "order": 6,
+      "parentId": "quarter-2"
+    },
+    {
+      "id": "week-6",
+      "kind": "week",
+      "label": "Неделя 6",
+      "startDate": "2025-05-06T21:00:00.000Z",
+      "endDate": "2025-05-12T21:00:00.000Z",
+      "order": 6,
+      "parentId": "cycle-2"
+    },
+    {
+      "id": "cycle-7",
+      "kind": "cycle",
+      "label": "Цикл 7",
+      "startDate": "2025-09-16T21:00:00.000Z",
+      "endDate": "2025-10-13T21:00:00.000Z",
+      "order": 7,
+      "parentId": "quarter-2"
+    },
+    {
+      "id": "week-7",
+      "kind": "week",
+      "label": "Неделя 7",
+      "startDate": "2025-05-13T21:00:00.000Z",
+      "endDate": "2025-05-19T21:00:00.000Z",
+      "order": 7,
+      "parentId": "cycle-2"
+    },
+    {
+      "id": "cycle-8",
+      "kind": "cycle",
+      "label": "Цикл 8",
+      "startDate": "2025-10-14T21:00:00.000Z",
+      "endDate": "2025-11-10T21:00:00.000Z",
+      "order": 8,
+      "parentId": "quarter-3"
+    },
+    {
+      "id": "week-8",
+      "kind": "week",
+      "label": "Неделя 8",
+      "startDate": "2025-05-20T21:00:00.000Z",
+      "endDate": "2025-05-26T21:00:00.000Z",
+      "order": 8,
+      "parentId": "cycle-2"
+    },
+    {
+      "id": "cycle-9",
+      "kind": "cycle",
+      "label": "Цикл 9",
+      "startDate": "2025-11-11T21:00:00.000Z",
+      "endDate": "2025-12-08T21:00:00.000Z",
+      "order": 9,
+      "parentId": "quarter-3"
+    },
+    {
+      "id": "week-9",
+      "kind": "week",
+      "label": "Неделя 9",
+      "startDate": "2025-05-27T21:00:00.000Z",
+      "endDate": "2025-06-02T21:00:00.000Z",
+      "order": 9,
+      "parentId": "cycle-3"
+    },
+    {
+      "id": "cycle-10",
+      "kind": "cycle",
+      "label": "Цикл 10",
+      "startDate": "2025-12-09T21:00:00.000Z",
+      "endDate": "2026-01-05T21:00:00.000Z",
+      "order": 10,
+      "parentId": "quarter-3"
+    },
+    {
+      "id": "week-10",
+      "kind": "week",
+      "label": "Неделя 10",
+      "startDate": "2025-06-03T21:00:00.000Z",
+      "endDate": "2025-06-09T21:00:00.000Z",
+      "order": 10,
+      "parentId": "cycle-3"
+    },
+    {
+      "id": "cycle-11",
+      "kind": "cycle",
+      "label": "Цикл 11",
+      "startDate": "2026-01-06T21:00:00.000Z",
+      "endDate": "2026-02-02T21:00:00.000Z",
+      "order": 11,
+      "parentId": "quarter-4"
+    },
+    {
+      "id": "week-11",
+      "kind": "week",
+      "label": "Неделя 11",
+      "startDate": "2025-06-10T21:00:00.000Z",
+      "endDate": "2025-06-16T21:00:00.000Z",
+      "order": 11,
+      "parentId": "cycle-3"
+    },
+    {
+      "id": "cycle-12",
+      "kind": "cycle",
+      "label": "Цикл 12",
+      "startDate": "2026-02-03T21:00:00.000Z",
+      "endDate": "2026-03-02T21:00:00.000Z",
+      "order": 12,
+      "parentId": "quarter-4"
+    },
+    {
+      "id": "week-12",
+      "kind": "week",
+      "label": "Неделя 12",
+      "startDate": "2025-06-17T21:00:00.000Z",
+      "endDate": "2025-06-23T21:00:00.000Z",
+      "order": 12,
+      "parentId": "cycle-3"
+    },
+    {
+      "id": "cycle-13",
+      "kind": "cycle",
+      "label": "Цикл 13",
+      "startDate": "2026-03-03T21:00:00.000Z",
+      "endDate": "2026-03-30T21:00:00.000Z",
+      "order": 13,
+      "parentId": "quarter-4"
+    },
+    {
+      "id": "week-13",
+      "kind": "week",
+      "label": "Неделя 13",
+      "startDate": "2025-06-24T21:00:00.000Z",
+      "endDate": "2025-06-30T21:00:00.000Z",
+      "order": 13,
+      "parentId": "cycle-4"
+    },
+    {
+      "id": "week-14",
+      "kind": "week",
+      "label": "Неделя 14",
+      "startDate": "2025-07-01T21:00:00.000Z",
+      "endDate": "2025-07-07T21:00:00.000Z",
+      "order": 14,
+      "parentId": "cycle-4"
+    },
+    {
+      "id": "week-15",
+      "kind": "week",
+      "label": "Неделя 15",
+      "startDate": "2025-07-08T21:00:00.000Z",
+      "endDate": "2025-07-14T21:00:00.000Z",
+      "order": 15,
+      "parentId": "cycle-4"
+    },
+    {
+      "id": "week-16",
+      "kind": "week",
+      "label": "Неделя 16",
+      "startDate": "2025-07-15T21:00:00.000Z",
+      "endDate": "2025-07-21T21:00:00.000Z",
+      "order": 16,
+      "parentId": "cycle-4"
+    },
+    {
+      "id": "week-17",
+      "kind": "week",
+      "label": "Неделя 17",
+      "startDate": "2025-07-22T21:00:00.000Z",
+      "endDate": "2025-07-28T21:00:00.000Z",
+      "order": 17,
+      "parentId": "cycle-5"
+    },
+    {
+      "id": "week-18",
+      "kind": "week",
+      "label": "Неделя 18",
+      "startDate": "2025-07-29T21:00:00.000Z",
+      "endDate": "2025-08-04T21:00:00.000Z",
+      "order": 18,
+      "parentId": "cycle-5"
+    },
+    {
+      "id": "week-19",
+      "kind": "week",
+      "label": "Неделя 19",
+      "startDate": "2025-08-05T21:00:00.000Z",
+      "endDate": "2025-08-11T21:00:00.000Z",
+      "order": 19,
+      "parentId": "cycle-5"
+    },
+    {
+      "id": "week-20",
+      "kind": "week",
+      "label": "Неделя 20",
+      "startDate": "2025-08-12T21:00:00.000Z",
+      "endDate": "2025-08-18T21:00:00.000Z",
+      "order": 20,
+      "parentId": "cycle-5"
+    },
+    {
+      "id": "week-21",
+      "kind": "week",
+      "label": "Неделя 21",
+      "startDate": "2025-08-19T21:00:00.000Z",
+      "endDate": "2025-08-25T21:00:00.000Z",
+      "order": 21,
+      "parentId": "cycle-6"
+    },
+    {
+      "id": "week-22",
+      "kind": "week",
+      "label": "Неделя 22",
+      "startDate": "2025-08-26T21:00:00.000Z",
+      "endDate": "2025-09-01T21:00:00.000Z",
+      "order": 22,
+      "parentId": "cycle-6"
+    },
+    {
+      "id": "week-23",
+      "kind": "week",
+      "label": "Неделя 23",
+      "startDate": "2025-09-02T21:00:00.000Z",
+      "endDate": "2025-09-08T21:00:00.000Z",
+      "order": 23,
+      "parentId": "cycle-6"
+    },
+    {
+      "id": "week-24",
+      "kind": "week",
+      "label": "Неделя 24",
+      "startDate": "2025-09-09T21:00:00.000Z",
+      "endDate": "2025-09-15T21:00:00.000Z",
+      "order": 24,
+      "parentId": "cycle-6"
+    },
+    {
+      "id": "week-25",
+      "kind": "week",
+      "label": "Неделя 25",
+      "startDate": "2025-09-16T21:00:00.000Z",
+      "endDate": "2025-09-22T21:00:00.000Z",
+      "order": 25,
+      "parentId": "cycle-7"
+    },
+    {
+      "id": "week-26",
+      "kind": "week",
+      "label": "Неделя 26",
+      "startDate": "2025-09-23T21:00:00.000Z",
+      "endDate": "2025-09-29T21:00:00.000Z",
+      "order": 26,
+      "parentId": "cycle-7"
+    },
+    {
+      "id": "week-27",
+      "kind": "week",
+      "label": "Неделя 27",
+      "startDate": "2025-09-30T21:00:00.000Z",
+      "endDate": "2025-10-06T21:00:00.000Z",
+      "order": 27,
+      "parentId": "cycle-7"
+    },
+    {
+      "id": "week-28",
+      "kind": "week",
+      "label": "Неделя 28",
+      "startDate": "2025-10-07T21:00:00.000Z",
+      "endDate": "2025-10-13T21:00:00.000Z",
+      "order": 28,
+      "parentId": "cycle-7"
+    },
+    {
+      "id": "week-29",
+      "kind": "week",
+      "label": "Неделя 29",
+      "startDate": "2025-10-14T21:00:00.000Z",
+      "endDate": "2025-10-20T21:00:00.000Z",
+      "order": 29,
+      "parentId": "cycle-8"
+    },
+    {
+      "id": "week-30",
+      "kind": "week",
+      "label": "Неделя 30",
+      "startDate": "2025-10-21T21:00:00.000Z",
+      "endDate": "2025-10-27T21:00:00.000Z",
+      "order": 30,
+      "parentId": "cycle-8"
+    },
+    {
+      "id": "week-31",
+      "kind": "week",
+      "label": "Неделя 31",
+      "startDate": "2025-10-28T21:00:00.000Z",
+      "endDate": "2025-11-03T21:00:00.000Z",
+      "order": 31,
+      "parentId": "cycle-8"
+    },
+    {
+      "id": "week-32",
+      "kind": "week",
+      "label": "Неделя 32",
+      "startDate": "2025-11-04T21:00:00.000Z",
+      "endDate": "2025-11-10T21:00:00.000Z",
+      "order": 32,
+      "parentId": "cycle-8"
+    },
+    {
+      "id": "week-33",
+      "kind": "week",
+      "label": "Неделя 33",
+      "startDate": "2025-11-11T21:00:00.000Z",
+      "endDate": "2025-11-17T21:00:00.000Z",
+      "order": 33,
+      "parentId": "cycle-9"
+    },
+    {
+      "id": "week-34",
+      "kind": "week",
+      "label": "Неделя 34",
+      "startDate": "2025-11-18T21:00:00.000Z",
+      "endDate": "2025-11-24T21:00:00.000Z",
+      "order": 34,
+      "parentId": "cycle-9"
+    },
+    {
+      "id": "week-35",
+      "kind": "week",
+      "label": "Неделя 35",
+      "startDate": "2025-11-25T21:00:00.000Z",
+      "endDate": "2025-12-01T21:00:00.000Z",
+      "order": 35,
+      "parentId": "cycle-9"
+    },
+    {
+      "id": "week-36",
+      "kind": "week",
+      "label": "Неделя 36",
+      "startDate": "2025-12-02T21:00:00.000Z",
+      "endDate": "2025-12-08T21:00:00.000Z",
+      "order": 36,
+      "parentId": "cycle-9"
+    },
+    {
+      "id": "week-37",
+      "kind": "week",
+      "label": "Неделя 37",
+      "startDate": "2025-12-09T21:00:00.000Z",
+      "endDate": "2025-12-15T21:00:00.000Z",
+      "order": 37,
+      "parentId": "cycle-10"
+    },
+    {
+      "id": "week-38",
+      "kind": "week",
+      "label": "Неделя 38",
+      "startDate": "2025-12-16T21:00:00.000Z",
+      "endDate": "2025-12-22T21:00:00.000Z",
+      "order": 38,
+      "parentId": "cycle-10"
+    },
+    {
+      "id": "week-39",
+      "kind": "week",
+      "label": "Неделя 39",
+      "startDate": "2025-12-23T21:00:00.000Z",
+      "endDate": "2025-12-29T21:00:00.000Z",
+      "order": 39,
+      "parentId": "cycle-10"
+    },
+    {
+      "id": "week-40",
+      "kind": "week",
+      "label": "Неделя 40",
+      "startDate": "2025-12-30T21:00:00.000Z",
+      "endDate": "2026-01-05T21:00:00.000Z",
+      "order": 40,
+      "parentId": "cycle-10"
+    },
+    {
+      "id": "week-41",
+      "kind": "week",
+      "label": "Неделя 41",
+      "startDate": "2026-01-06T21:00:00.000Z",
+      "endDate": "2026-01-12T21:00:00.000Z",
+      "order": 41,
+      "parentId": "cycle-11"
+    },
+    {
+      "id": "week-42",
+      "kind": "week",
+      "label": "Неделя 42",
+      "startDate": "2026-01-13T21:00:00.000Z",
+      "endDate": "2026-01-19T21:00:00.000Z",
+      "order": 42,
+      "parentId": "cycle-11"
+    },
+    {
+      "id": "week-43",
+      "kind": "week",
+      "label": "Неделя 43",
+      "startDate": "2026-01-20T21:00:00.000Z",
+      "endDate": "2026-01-26T21:00:00.000Z",
+      "order": 43,
+      "parentId": "cycle-11"
+    },
+    {
+      "id": "week-44",
+      "kind": "week",
+      "label": "Неделя 44",
+      "startDate": "2026-01-27T21:00:00.000Z",
+      "endDate": "2026-02-02T21:00:00.000Z",
+      "order": 44,
+      "parentId": "cycle-11"
+    },
+    {
+      "id": "week-45",
+      "kind": "week",
+      "label": "Неделя 45",
+      "startDate": "2026-02-03T21:00:00.000Z",
+      "endDate": "2026-02-09T21:00:00.000Z",
+      "order": 45,
+      "parentId": "cycle-12"
+    },
+    {
+      "id": "week-46",
+      "kind": "week",
+      "label": "Неделя 46",
+      "startDate": "2026-02-10T21:00:00.000Z",
+      "endDate": "2026-02-16T21:00:00.000Z",
+      "order": 46,
+      "parentId": "cycle-12"
+    },
+    {
+      "id": "week-47",
+      "kind": "week",
+      "label": "Неделя 47",
+      "startDate": "2026-02-17T21:00:00.000Z",
+      "endDate": "2026-02-23T21:00:00.000Z",
+      "order": 47,
+      "parentId": "cycle-12"
+    },
+    {
+      "id": "week-48",
+      "kind": "week",
+      "label": "Неделя 48",
+      "startDate": "2026-02-24T21:00:00.000Z",
+      "endDate": "2026-03-02T21:00:00.000Z",
+      "order": 48,
+      "parentId": "cycle-12"
+    },
+    {
+      "id": "week-49",
+      "kind": "week",
+      "label": "Неделя 49",
+      "startDate": "2026-03-03T21:00:00.000Z",
+      "endDate": "2026-03-09T21:00:00.000Z",
+      "order": 49,
+      "parentId": "cycle-13"
+    },
+    {
+      "id": "week-50",
+      "kind": "week",
+      "label": "Неделя 50",
+      "startDate": "2026-03-10T21:00:00.000Z",
+      "endDate": "2026-03-16T21:00:00.000Z",
+      "order": 50,
+      "parentId": "cycle-13"
+    },
+    {
+      "id": "week-51",
+      "kind": "week",
+      "label": "Неделя 51",
+      "startDate": "2026-03-17T21:00:00.000Z",
+      "endDate": "2026-03-23T21:00:00.000Z",
+      "order": 51,
+      "parentId": "cycle-13"
+    },
+    {
+      "id": "week-52",
+      "kind": "week",
+      "label": "Неделя 52",
+      "startDate": "2026-03-24T21:00:00.000Z",
+      "endDate": "2026-03-30T21:00:00.000Z",
+      "order": 52,
+      "parentId": "cycle-13"
+    }
+  ],
+  "projectStartDate": "2026-01-23T12:16:13.670Z",
+  "projectName": "Разработка нового ББ"
+}

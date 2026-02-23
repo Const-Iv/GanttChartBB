@@ -25,11 +25,17 @@ Run in repository root unless task states otherwise.
 
 1. `npm run qa:agent`
 2. `npm test -- --run --pool=threads --poolOptions.threads.singleThread` (when isolated re-check is needed)
+3. `npm run qa:contracts` (for API/backend impact)
+4. `npm run qa:security`
+5. `npm run qa:coverage:critical`
+6. `npm run qa:perf:critical`
 
 If UI behavior changed:
 
 3. `npm run dev` (or `npm run dev:all` if backend is required)
 4. Verify critical user flow manually in browser.
+5. Run `npm run qa:smoke:pr` for PR-level browser smoke.
+6. Run `npm run qa:e2e:nightly` in nightly pipeline for expanded browser coverage.
 
 If backend/API behavior changed:
 
@@ -63,6 +69,28 @@ If backend/API behavior changed:
 - Record manual checks performed and outcome.
 - Record residual risk when full verification is not possible.
 - Update `Docs/qa-implementation-log.md` with commit-stage history, failures, fixes, and rollback command.
+- Record all temporary lint/QA exceptions in `Docs/qa-baseline.md` and mirror changes in `Docs/qa-implementation-log.md` under `baseline debt changes`.
+
+## PR QA Gate
+
+Mandatory order for PR pipeline:
+
+1. `npm run qa:agent`
+2. `npm run qa:smoke:pr`
+3. `npm run qa:contracts`
+4. `npm run qa:security`
+5. `npm run qa:coverage:critical`
+6. `npm run qa:perf:critical`
+
+## Nightly QA Gate
+
+Mandatory order for nightly pipeline:
+
+1. `npm run qa:e2e:nightly`
+2. `npm run qa:contracts`
+3. `npm run qa:security`
+4. `npm run qa:coverage:critical`
+5. `npm run qa:perf:critical`
 
 ## Conveyor Finish QA (Default Mode)
 

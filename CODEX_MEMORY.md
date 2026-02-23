@@ -127,6 +127,11 @@ Entries:
   - Root cause pattern: Synthetic decomposition chains that rely on sequential FS edges can collapse when global FS rule changes to same-day start.
   - Prevention rule: For synthetic preview tasks (not user-authored schedule), explicitly encode intended serialization (`lag=1` or equivalent) instead of inheriting global FS defaults.
   - Verification check: `src/lib/scenarios/calculateScenarioMetrics.test.ts` passes all duration/finish assertions (10/20/5/4/calendar cases).
+- 2026-02-23
+  - Context: После включения worker-типов в QA-контур `qa:agent` упал на `Cannot find name 'DedicatedWorkerGlobalScope'`.
+  - Root cause pattern: Использование окружения-специфичных TS-типов без гарантии, что соответствующий lib включен в `tsconfig`.
+  - Prevention rule: Для shared TypeScript кода (включая `src/workers/*`) использовать локальный typed-scope через `unknown` narrowing вместо прямой зависимости от `webworker` lib.
+  - Verification check: `npm run typecheck` проходит без `tsconfig`-изменений, а файл worker не содержит `any`.
 
 ## Project Notes
 
@@ -218,3 +223,8 @@ Entries:
   - Decision: For synthetic unit-task chain in scenario preview, switched internal dependency lag from `0` to `1` to preserve day-by-day serialization.
   - Impact: Scenario forecast duration/finish metrics again reflect workload and weekly capacity; full unit suite restored to green.
   - Follow-up: Add explicit regression coverage for synthetic-chain semantics if preview model changes again.
+- 2026-02-23
+  - Task: Implement Zero Regression v1 QA contour.
+  - Decision: Разблокирован `qa:agent` (scoped lint overrides + hard-error fixes), добавлены PR/nightly Playwright тесты, contract/security/coverage/perf гейты, baseline реестр и CI workflows.
+  - Impact: Репозиторий получил многоуровневый автоматический QA-контур с отдельным контролем baseline-долга и проверкой API parity/security/perf/critical coverage.
+  - Follow-up: Удалить временные baseline-исключения из `Docs/qa-baseline.md` в заявленные сроки и стабилизировать flaky-rate nightly e2e на истории запусков.

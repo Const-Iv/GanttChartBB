@@ -434,6 +434,22 @@ type ScenarioStored = {
   calculatedSchedule?: Scenario["calculatedSchedule"];
 };
 
+const isScenarioLine = (value: unknown): value is ScenarioLine => {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.id === "string" &&
+    typeof record.taskTypeId === "string" &&
+    typeof record.units === "number" &&
+    Number.isFinite(record.units)
+  );
+};
+
+const normalizeScenarioLines = (lines: unknown): ScenarioLine[] => {
+  if (!Array.isArray(lines)) return [];
+  return lines.filter(isScenarioLine);
+};
+
 const getScenarioStoreKey = (projectId?: string) => {
   const resolved = typeof projectId === "string" && projectId.trim().length > 0 ? projectId.trim() : "default";
   return `gantt-bb:scenarios:${resolved}`;
@@ -788,7 +804,7 @@ export const getScenario = async (id: string, projectId?: string): Promise<Scena
         name: stored.name,
         createdAt: stored.createdAt,
         startDate: stored.startDate ?? null,
-        lines: stored.lines as any,
+        lines: normalizeScenarioLines(stored.lines),
         catalog: stored.catalog ?? null,
         calculatedSchedule: stored.calculatedSchedule,
       } as ScenarioDto);
@@ -805,7 +821,7 @@ export const getScenario = async (id: string, projectId?: string): Promise<Scena
         name: stored.name,
         createdAt: stored.createdAt,
         startDate: stored.startDate ?? null,
-        lines: stored.lines as any,
+        lines: normalizeScenarioLines(stored.lines),
         catalog: stored.catalog ?? null,
         calculatedSchedule: stored.calculatedSchedule,
       } as ScenarioDto);
@@ -933,7 +949,7 @@ export const updateScenario = async (
         name,
         createdAt: updated.createdAt,
         startDate: updated.startDate ?? null,
-        lines: updated.lines as any,
+        lines: normalizeScenarioLines(updated.lines),
         catalog: null,
         calculatedSchedule: updated.calculatedSchedule,
       } as ScenarioDto);
@@ -960,7 +976,7 @@ export const updateScenario = async (
         name,
         createdAt: updated.createdAt,
         startDate: updated.startDate ?? null,
-        lines: updated.lines as any,
+        lines: normalizeScenarioLines(updated.lines),
         catalog: null,
         calculatedSchedule: updated.calculatedSchedule,
       } as ScenarioDto);

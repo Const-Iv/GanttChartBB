@@ -13,9 +13,14 @@ type WorkerResponse = {
   results: Record<string, ScenarioMetrics>;
 };
 
-declare const self: any;
+type ScenarioWorkerScope = {
+  onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null;
+  postMessage: (message: WorkerResponse) => void;
+};
 
-self.onmessage = (event: MessageEvent<WorkerRequest>) => {
+const workerScope = self as unknown as ScenarioWorkerScope;
+
+workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const { requestId, context, items } = event.data;
   const results: Record<string, ScenarioMetrics> = {};
 
@@ -24,6 +29,5 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   });
 
   const response: WorkerResponse = { requestId, results };
-  self.postMessage(response);
+  workerScope.postMessage(response);
 };
-

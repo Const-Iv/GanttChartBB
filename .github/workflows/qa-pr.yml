@@ -1,0 +1,53 @@
+name: QA PR Gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  qa-pr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Deterministic gate
+        run: npm run qa:agent
+
+      - name: PR smoke E2E
+        run: npm run qa:smoke:pr
+
+      - name: Contract parity
+        run: npm run qa:contracts
+
+      - name: Security baseline
+        run: npm run qa:security
+
+      - name: Critical coverage
+        run: npm run qa:coverage:critical
+
+      - name: Critical performance
+        run: npm run qa:perf:critical
+
+      - name: Upload Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-pr-artifacts
+          path: |
+            playwright-report
+            tmp/playwright-results
