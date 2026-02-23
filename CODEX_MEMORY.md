@@ -35,6 +35,8 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Conveyor finish flow must run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
 - Conveyor start must attempt auto-open of a new Codex chat for the created worktree and surface a manual-switch warning if automation fails.
 - Conveyor start must pass and auto-send the full seed request to the newly opened chat so work can continue there without manual retyping.
+- Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) must map to `npm run deploy:agent` with strict step order `0 -> 1 -> 2`, stop-on-error, and resume command from failed step.
+- Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is sensitive/local-only and must remain git-ignored (never force-add/push).
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
 
 ## Learned Rules
@@ -162,6 +164,16 @@ Entries:
   - Root cause pattern: UI smoke-сценарий опирается на жесткое числовое ожидание без предварительной валидации, что поле уже содержит валидное число (не `""`/`NaN`) в текущем seed/runtime состоянии.
   - Prevention rule: Для Playwright smoke, где проверяется числовое поле, сначала валидировать `Number.isFinite(parsedValue)` и readiness состояния, затем применять `toBeCloseTo` к бизнес-ожиданию.
   - Verification check: `qa:smoke:pr` должен проходить после добавления readiness-check (или явно классифицироваться как baseline debt в `Docs/qa-implementation-log.md` до стабилизации теста).
+- 2026-02-23
+  - Context: Пользователь зафиксировал требование к деплой-процессу через семантические команды и пошаговый конвейер с авто-переходом.
+  - Root cause pattern: Ручной деплой без формализованной step-machine приводит к разнобою в порядке действий и неявной обработке ошибок.
+  - Prevention rule: Для деплоя использовать единый скрипт `deploy:agent` с шагами `0 -> 1 -> 2`, явным `FAILED_STEP` и командой возобновления `--from-step`.
+  - Verification check: `scripts/deploy-agent.test.ts` покрывает порядок шагов, stop-on-error и resume-поведение; docs/governance содержат семантический deploy-trigger.
+- 2026-02-23
+  - Context: Пользователь уточнил, что deploy-инструкция должна оставаться только локальной и не попадать на GitHub.
+  - Root cause pattern: Принудительное добавление ignored-файла (`git add -f`) может случайно утечь локальные операционные инструкции в удаленную историю.
+  - Prevention rule: Для локально-чувствительных инструкций использовать только git-ignored хранение; при коммитах никогда не применять `git add -f` к таким файлам.
+  - Verification check: `git status --ignored=matching -- Docs/Инструкция по деплою проекта _Gantt-bb_.md` показывает `!!`, а в `git diff --name-only --cached` файл отсутствует.
 
 ## Project Notes
 
@@ -282,3 +294,8 @@ Entries:
   - Decision: Added `task:ledger` CLI (`rebuild/list/stable/show`) with machine index in `.git/codex-task-pipeline/ledger/index.json` and generated snapshot `Docs/change-ledger.md`.
   - Impact: История внедрений, стабильные версии (`main + билд прошел`) и WIP-состояния worktree стали доступны через единый поисковый интерфейс.
   - Follow-up: Stabilize failing `qa:smoke:pr` assertion (`NaN` vs expected load value) and improve deterministic plan↔commit linking for legacy history.
+- 2026-02-23
+  - Task: Implement deploy conveyor `deploy:agent` with strict steps `0 -> 1 -> 2`.
+  - Decision: Added `scripts/deploy-agent.mjs` and `scripts/deploy-agent.test.ts`, npm command `deploy:agent`, stepwise error handling with resume command, and updated deploy/governance docs.
+  - Impact: Деплой переведен в единый управляемый сценарий с авто-переходом по шагам и остановкой на первой ошибке.
+  - Follow-up: При следующем прод-деплое подтвердить операционный path на боевом окружении и скорректировать defaults через env при необходимости.

@@ -30,6 +30,11 @@
 - In Default-mode chat conveyor, map semantic commands to scripts:
   - `Создай новый worktree "<title>"` -> `npm run task:start -- --title "<title>" --seed-message "<full-request>"`.
   - `Заверши задачу` -> `npm run task:finish:core`.
+  - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) -> `npm run deploy:agent`.
+- Deploy conveyor must run strict ordered steps `0 -> 1 -> 2` with automatic transition only on success.
+- Deploy step `0` must use existing MVP commit logic before `git push` (auto-inferred type/description unless user overrides).
+- Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` must remain local-only (ignored by git) and must not be force-added or pushed.
+- If deploy fails at any step, stop immediately, report `FAILED_STEP` + reason + resume command, and wait for explicit user decision.
 - `task:start` must attempt to open a new Codex chat in created worktree and auto-send seed message (best effort). If automation fails, assistant must explicitly tell user to switch manually and resend message.
 - For conveyor finish flow, run QA in 3-attempt chunks; after each failed chunk ask user to `повторить` or `пропустить`.
 - If user selects `пропустить` after QA failures, keep finish flow moving and commit with `| билд не прошел`.

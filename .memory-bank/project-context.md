@@ -26,6 +26,7 @@
 - Tests: `npm test`
 - Lint: `npm run lint`
 - Build: `npm run build`
+- Deploy conveyor: `npm run deploy:agent` (supports `--from-step/--to-step/--dry-run`)
 - Conveyor start: `npm run task:start -- --title "<task title>"`
 - Conveyor finish: `npm run task:finish:core`
 - Conveyor history: `npm run task:history -- tail --lines 80`

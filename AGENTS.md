@@ -42,6 +42,7 @@ In Codex collaboration mode `Default`, the assistant must support command-style 
 
 - Start task command: `Создай новый worktree "<Тело задачи>"`.
 - Finish task command: `Заверши задачу`.
+- Deploy command (semantic): phrases like `сделай деплой`, `выложи на сервер`, `обнови сервер`, `релиз`.
 
 Execution protocol:
 
@@ -66,6 +67,16 @@ Execution protocol:
    - before cleanup, ask for explicit confirmation;
    - on cleanup confirmation, delete only local worktree and local branch (remote branch stays);
    - write `QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `CLEANUP`, `FINISH` events to `Docs/task-history.md`.
+
+3. Deploy semantic command:
+   - map semantic deploy request to `npm run deploy:agent` (optionally `--from-step/--to-step` for resume);
+   - execute deploy steps strictly in order `0 -> 1 -> 2` with automatic transition on success;
+   - local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is local-only and must stay ignored by git (do not `git add -f` / do not push this file);
+   - step `0` must run sync logic (`git add -A` if needed, commit using existing MVP format logic, `git push`);
+   - for step `1` run backend server update in order (`git pull` -> `docker compose down/build/up -d` -> health checks);
+   - for step `2` run frontend update in order (`npm run build` -> `rsync` -> frontend availability check);
+   - if any step fails, stop immediately, print failed step + reason + resume command, and wait for user decision;
+   - if no errors, report success per step and continue automatically to next step.
 
 ## QA Requirements
 
@@ -103,6 +114,7 @@ For tasks with a plan file, each plan must include:
 - `npm run qa:perf:critical`: guard по деградации производительности >20% от baseline.
 - `npm run qa:pr`: полный PR-пайплайн (`qa:agent` + все обязательные QA-контуры).
 - `npm run qa:nightly`: nightly-пайплайн (full e2e + contracts/security/coverage/perf).
+- `npm run deploy:agent`: stepwise deploy conveyor (`0: git sync` -> `1: backend` -> `2: frontend`) with stop-on-error and resume from failed step.
 - `npm run task:history -- tail --lines N`: show recent task pipeline events.
 - `npm run task:ledger -- rebuild --include-wip --write-docs`: rebuild unified change ledger index + docs snapshot.
 - `npm run task:ledger -- list --limit N`: list change ledger entries with filters.

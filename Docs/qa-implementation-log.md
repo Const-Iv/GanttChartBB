@@ -807,3 +807,60 @@
 - Baseline register file `Docs/qa-baseline.md` not changed in this task.
 - New baseline exception IDs were not introduced.
 - Open baseline item: reproducible `qa:smoke:pr` failure (`NaN` in load input poll at `tests/e2e/pr-smoke.spec.ts:48`) recorded for follow-up stabilization.
+
+## 2026-02-23 16:11 MSK — Feature: deploy conveyor `deploy:agent` (steps 0->1->2)
+
+- Plan: `plans/2026-02-23-1601-deploy-conveyor.md`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: add stepwise deploy CLI with resume-on-failure, unit tests, deploy docs refresh, and governance/memory sync for semantic deploy triggers
+- Rollback command:
+  - `git checkout -- scripts/deploy-agent.mjs scripts/deploy-agent.test.ts package.json Docs/Инструкция\ по\ деплою\ проекта\ _Gantt-bb_.md AGENTS.md .memory-bank/code-rules.md .memory-bank/project-context.md CODEX_MEMORY.md .cursorrules plans/2026-02-23-1601-deploy-conveyor.md Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Deploy conveyor implementation
+- Command: file edits in `scripts/deploy-agent.mjs` + `package.json`
+- Result: `PASS`
+- Notes: implemented strict step machine (`0->1->2`), `--from-step/--to-step`, `--dry-run`, env-config defaults, stop-on-error (`FAILED_STEP`) and resume command.
+
+2. Stage: Unit tests for deploy behavior
+- Command: file edits in `scripts/deploy-agent.test.ts`
+- Result: `PASS`
+- Notes: covered step ordering, clean tree commit-skip, MVP commit generation, step-1 failure stop, resume from `--from-step`, env overrides.
+
+3. Stage: Type safety verification
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: Focused unit verification
+- Command: `npm test -- scripts/deploy-agent.test.ts`
+- Result: `PASS` (`6/6`)
+
+5. Stage: Manual safe-run (dry-run)
+- Command: `npm run deploy:agent -- --dry-run`
+- Result: `PASS`
+- Notes: all three steps printed and completed in dry-run mode without mutating actions.
+
+6. Stage: Manual negative scenario (step 1 failure)
+- Command: `DEPLOY_SSH_HOST=127.0.0.1 npm run deploy:agent -- --from-step 1 --to-step 1`
+- Result: `PASS` (expected failure behavior)
+- Notes: got `FAILED_STEP=1`, clear reason (`ssh connection refused`), and printed resume command.
+
+7. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: gate passed all hard stages (`lint/typecheck/tests/build`), repository baseline warnings remain non-blocking warnings.
+
+8. Stage: Codex applicability check
+- Command: manual governance scan in changed files
+- Result: `PASS`
+- Notes:
+  - deploy-conveyor mandatory rules added to `AGENTS.md` and `.memory-bank/code-rules.md`;
+  - context command added to `.memory-bank/project-context.md`;
+  - `.cursorrules` updated as mirror only;
+  - no new mandatory rule left exclusively in `.cursorrules`.
+
+### baseline debt changes
+
+- Baseline register file `Docs/qa-baseline.md` not changed in this task.
+- New baseline exception IDs were not introduced.
