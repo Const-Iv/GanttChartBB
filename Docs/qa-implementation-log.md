@@ -864,3 +864,40 @@
 
 - Baseline register file `Docs/qa-baseline.md` not changed in this task.
 - New baseline exception IDs were not introduced.
+
+## 2026-02-23 18:27 MSK — Feature: модульный Undo/Redo по вкладкам (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z)
+
+- Plan: `chat plan from user message (implemented in Default mode)`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: frontend-only история действий с изоляцией стеков по модулям (`gantt/tasks/catalog/budget/analytics/scenarios`), safe-skip конфликтов, keyboard guard для input/contenteditable, reset истории при смене проекта и загрузке snapshot
+- Rollback command:
+  - `git checkout -- src/app/page.tsx src/lib/history/moduleHistory.ts src/lib/history/moduleHistory.test.ts Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: Task-scoped unit tests for history helper
+- Command: `npm test -- src/lib/history/moduleHistory.test.ts`
+- Result: `PASS`
+- Notes: `1 file`, `5 tests` passed (scope mapping, section diff, conflict-safe apply, scope isolation, editable-target guard).
+
+2. Stage: Type safety verification
+- Command: `npm run typecheck`
+- Result: `PASS`
+- Notes: TypeScript checks passed after integrating modular history into `src/app/page.tsx`.
+
+3. Stage: Lint for new history files only
+- Command: `node ./node_modules/eslint/bin/eslint.js src/lib/history/moduleHistory.ts src/lib/history/moduleHistory.test.ts`
+- Result: `PASS`
+- Notes: New helper and tests are lint-clean.
+
+4. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: gate failed on repository baseline lint debt outside task scope (`backend require-import rules`, historical `no-explicit-any`, `react/no-unescaped-entities`, hook-deps warnings/errors in existing files).
+- Fix in this task: not applied globally (out of scope and high blast radius).
+- Residual risk: full deterministic gate remains red until baseline lint debt is remediated.
+
+5. Stage: Manual verification matrix
+- Command: `N/A (manual сценарии по плану)`
+- Result: `PENDING`
+- Notes: Требуются интерактивные проверки в браузере для сценариев: `Гант -> Каталог -> Гант` undo-chain, catalog-chain, input-native undo, conflict-safe skip.

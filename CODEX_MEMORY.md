@@ -174,6 +174,11 @@ Entries:
   - Root cause pattern: Принудительное добавление ignored-файла (`git add -f`) может случайно утечь локальные операционные инструкции в удаленную историю.
   - Prevention rule: Для локально-чувствительных инструкций использовать только git-ignored хранение; при коммитах никогда не применять `git add -f` к таким файлам.
   - Verification check: `git status --ignored=matching -- Docs/Инструкция по деплою проекта _Gantt-bb_.md` показывает `!!`, а в `git diff --name-only --cached` файл отсутствует.
+- 2026-02-23
+  - Context: Feature for module-scoped undo/redo passed scoped tests and typecheck, but deterministic gate failed immediately on repository lint baseline.
+  - Root cause pattern: Single full-gate execution without scoped lint evidence can hide whether newly added files are clean when baseline debt is large.
+  - Prevention rule: For feature tasks with new modules, run scoped eslint on changed/new files before `qa:agent` and record the result separately from repository baseline.
+  - Verification check: QA log contains a dedicated stage with explicit command against changed files and PASS/FAIL status plus baseline classification for `qa:agent`.
 
 ## Project Notes
 
@@ -299,3 +304,8 @@ Entries:
   - Decision: Added `scripts/deploy-agent.mjs` and `scripts/deploy-agent.test.ts`, npm command `deploy:agent`, stepwise error handling with resume command, and updated deploy/governance docs.
   - Impact: Деплой переведен в единый управляемый сценарий с авто-переходом по шагам и остановкой на первой ошибке.
   - Follow-up: При следующем прод-деплое подтвердить операционный path на боевом окружении и скорректировать defaults через env при необходимости.
+- 2026-02-23
+  - Task: Implement module-scoped Undo/Redo with per-tab history isolation.
+  - Decision: Added `src/lib/history/moduleHistory.ts` with scope mapping, section-level diff/apply, conflict-safe skip policy, and integrated it in `src/app/page.tsx` with scope-specific stacks, keyboard guard for editable fields, and history reset on project/snapshot load.
+  - Impact: `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z` now work within the active module context (`gantt/tasks/catalog/budget/analytics/scenarios`) without cross-module rollback leakage.
+  - Follow-up: Run interactive browser matrix for cross-tab and conflict scenarios; keep deterministic gate tracking separate from baseline lint debt.

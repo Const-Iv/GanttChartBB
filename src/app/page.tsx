@@ -151,6 +151,18 @@ import {
   getSegmentEndDate as getSegmentEndDateModel,
 } from "@/lib/gantt/segments";
 import { filterTasksForGantt } from "@/lib/gantt/filters";
+import {
+  MAX_HISTORY_ENTRIES_PER_SCOPE,
+  applyHistoryEntryWithConflictSkip,
+  buildSectionChanges,
+  createEmptyModuleHistoryByScope,
+  isEditableUndoTarget,
+  resolveHistoryScopeByTab,
+  type HistoryDirection,
+  type HistoryScope,
+  type HistoryTab,
+  type ModuleHistoryEntry,
+} from "@/lib/history/moduleHistory";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -377,6 +389,10 @@ type BudgetImportPreview = {
 };
 
 type CrewHistoryKind = "load" | "rate" | "payment";
+
+type AppTab = HistoryTab;
+
+type DictTab = "roles" | "team" | "taskTypes" | "norms" | "epicTypes" | "services";
 
 type CrewHistoryConfirm = {
   kind: CrewHistoryKind;
@@ -1117,12 +1133,8 @@ function ProjectApp() {
   const [ganttIncludeUnassignedDraft, setGanttIncludeUnassignedDraft] = useState(false);
 
   // Панели управления
-  const [activeTab, setActiveTab] = useState<
-    "gantt" | "tasks" | "team" | "services" | "dict" | "budget" | "analytics" | "scenarios"
-  >("gantt");
-  const [dictTab, setDictTab] = useState<
-    "roles" | "team" | "taskTypes" | "norms" | "epicTypes" | "services"
-  >("roles");
+  const [activeTab, setActiveTab] = useState<AppTab>("gantt");
+  const [dictTab, setDictTab] = useState<DictTab>("roles");
   // Фильтры для вкладки "Задачи"
   const [taskFilters, setTaskFilters] = useState<{
     name: string;
@@ -1192,6 +1204,10 @@ function ProjectApp() {
     { id: "budget", label: "Бюджет" },
     { id: "analytics", label: "Аналитика" },
   ] as const;
+
+  const activeHistoryScope = useMemo<HistoryScope>(() => {
+    return resolveHistoryScopeByTab(activeTab);
+  }, [activeTab]);
 
   useEffect(() => {
     if (epicTemplates.length === 0) {
@@ -1497,12 +1513,17 @@ function ProjectApp() {
     workNorms,
   ]);
 
-  const historyRef = useRef<{ past: ProjectSnapshot[]; future: ProjectSnapshot[] }>({
-    past: [],
-    future: [],
-  });
+  const historyRef = useRef<Record<HistoryScope, { past: ModuleHistoryEntry[]; future: ModuleHistoryEntry[] }>>(
+    createEmptyModuleHistoryByScope()
+  );
   const historySnapshotRef = useRef<ProjectSnapshot | null>(null);
   const isApplyingHistoryRef = useRef(false);
+
+  const resetModuleHistory = useCallback(() => {
+    historyRef.current = createEmptyModuleHistoryByScope();
+    historySnapshotRef.current = null;
+    isApplyingHistoryRef.current = false;
+  }, []);
 
   const buildDefaultTaskTypes = () =>
     DEFAULT_TASK_TYPES.map(taskType => ({
@@ -1694,6 +1715,14 @@ function ProjectApp() {
     setProjectName(normalizedSnapshot.projectName);
   }, [normalizeSnapshot]);
 
+  const applySnapshotWithHistoryReset = useCallback(
+    (snapshot: ProjectSnapshot) => {
+      resetModuleHistory();
+      applySnapshot(snapshot);
+    },
+    [applySnapshot, resetModuleHistory]
+  );
+
   const buildEmptySnapshot = useCallback(
     (name: string): ProjectSnapshot => {
       const now = new Date();
@@ -1732,6 +1761,7 @@ function ProjectApp() {
     let isMounted = true;
     autosaveSessionRef.current += 1;
     autosaveEnabledRef.current = false;
+    resetModuleHistory();
     pendingChangesRef.current = null;
     prevProjectMetaRef.current = null;
     if (flushTimeoutRef.current) {
@@ -1773,7 +1803,7 @@ function ProjectApp() {
     return () => {
       isMounted = false;
     };
-  }, [isNewProject, newProjectNameParam, projectId]);
+  }, [isNewProject, newProjectNameParam, projectId, resetModuleHistory]);
 
   useEffect(() => {
     let isMounted = true;
@@ -3960,7 +3990,7 @@ function ProjectApp() {
       setLoadDialogOpen(false);
       return;
     }
-    applySnapshot(loaded);
+    applySnapshotWithHistoryReset(loaded);
     setLoadDialogOpen(false);
   };
 
@@ -3980,7 +4010,7 @@ function ProjectApp() {
         setLoadDialogOpen(false);
         return;
       }
-      applySnapshot(snapshot);
+      applySnapshotWithHistoryReset(snapshot);
       setLoadFileError(null);
       setLoadDialogOpen(false);
     } catch (error) {
@@ -3994,7 +4024,7 @@ function ProjectApp() {
 
   const confirmPendingLoad = () => {
     if (!pendingLoadAction) return;
-    applySnapshot(pendingLoadAction.snapshot);
+    applySnapshotWithHistoryReset(pendingLoadAction.snapshot);
     setPendingLoadAction(null);
   };
 
@@ -5876,41 +5906,69 @@ function ProjectApp() {
       isApplyingHistoryRef.current = false;
       return;
     }
-    if (historySnapshotRef.current) {
-      historyRef.current.past.push(historySnapshotRef.current);
-      historyRef.current.future = [];
+    const previousSnapshot = historySnapshotRef.current;
+    if (previousSnapshot) {
+      const sectionChanges = buildSectionChanges(previousSnapshot, currentSnapshot);
+      if (sectionChanges.length > 0) {
+        const scopeHistory = historyRef.current[activeHistoryScope];
+        scopeHistory.past.push({
+          scope: activeHistoryScope,
+          changes: sectionChanges,
+          createdAt: Date.now(),
+        });
+        if (scopeHistory.past.length > MAX_HISTORY_ENTRIES_PER_SCOPE) {
+          scopeHistory.past.splice(0, scopeHistory.past.length - MAX_HISTORY_ENTRIES_PER_SCOPE);
+        }
+        scopeHistory.future = [];
+      }
     }
     historySnapshotRef.current = currentSnapshot;
-  }, [createSnapshot]);
+  }, [activeHistoryScope, createSnapshot]);
+
+  const applyModuleHistory = useCallback(
+    (direction: HistoryDirection) => {
+      const scopeHistory = historyRef.current[activeHistoryScope];
+      const sourceStack = direction === "undo" ? scopeHistory.past : scopeHistory.future;
+      const targetStack = direction === "undo" ? scopeHistory.future : scopeHistory.past;
+      if (sourceStack.length === 0) return;
+
+      let nextSnapshot = createSnapshot();
+      let hasApplied = false;
+
+      while (sourceStack.length > 0) {
+        const entry = sourceStack.pop();
+        if (!entry) break;
+        const result = applyHistoryEntryWithConflictSkip(nextSnapshot, entry, direction);
+        targetStack.push(entry);
+        nextSnapshot = result.nextSnapshot;
+        if (result.appliedChanges.length > 0) {
+          hasApplied = true;
+          break;
+        }
+      }
+
+      if (!hasApplied) return;
+      isApplyingHistoryRef.current = true;
+      historySnapshotRef.current = nextSnapshot;
+      applySnapshot(nextSnapshot);
+    },
+    [activeHistoryScope, applySnapshot, createSnapshot]
+  );
 
   const undoHistory = useCallback(() => {
-    const past = historyRef.current.past;
-    if (past.length === 0) return;
-    const currentSnapshot = createSnapshot();
-    const previousSnapshot = past.pop();
-    if (!previousSnapshot) return;
-    historyRef.current.future.push(currentSnapshot);
-    isApplyingHistoryRef.current = true;
-    historySnapshotRef.current = previousSnapshot;
-    applySnapshot(previousSnapshot);
-  }, [applySnapshot, createSnapshot]);
+    applyModuleHistory("undo");
+  }, [applyModuleHistory]);
 
   const redoHistory = useCallback(() => {
-    const future = historyRef.current.future;
-    if (future.length === 0) return;
-    const currentSnapshot = createSnapshot();
-    const nextSnapshot = future.pop();
-    if (!nextSnapshot) return;
-    historyRef.current.past.push(currentSnapshot);
-    isApplyingHistoryRef.current = true;
-    historySnapshotRef.current = nextSnapshot;
-    applySnapshot(nextSnapshot);
-  }, [applySnapshot, createSnapshot]);
+    applyModuleHistory("redo");
+  }, [applyModuleHistory]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (!event.ctrlKey && !event.metaKey) return;
-      if (event.key.toLowerCase() !== "z") return;
+      if (event.code !== "KeyZ") return;
+      if (isEditableUndoTarget(event.target, document.activeElement)) return;
       event.preventDefault();
       if (event.shiftKey) {
         redoHistory();
