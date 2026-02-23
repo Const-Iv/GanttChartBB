@@ -17,6 +17,46 @@ const getCalendarDayDiff = (dateA: Date, dateB: Date) => {
   return Math.round(diff / DAY_MS);
 };
 
+const roundSegmentMetric = (value: number) => Math.round(value * 10) / 10;
+
+export const normalizeSegmentMetricValue = (value: unknown): number | undefined => {
+  if (value === null || value === undefined || value === "") return undefined;
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(numeric)) return undefined;
+  return roundSegmentMetric(Math.max(0, numeric));
+};
+
+const mergeSegmentMetricValues = (
+  leftValue: unknown,
+  rightValue: unknown
+): number | undefined => {
+  const left = normalizeSegmentMetricValue(leftValue);
+  const right = normalizeSegmentMetricValue(rightValue);
+  if (left === undefined && right === undefined) return undefined;
+  return roundSegmentMetric((left ?? 0) + (right ?? 0));
+};
+
+const splitSegmentMetricValue = (
+  totalValue: unknown,
+  leftDuration: number,
+  rightDuration: number
+): [number | undefined, number | undefined] => {
+  const total = normalizeSegmentMetricValue(totalValue);
+  if (total === undefined) return [undefined, undefined];
+  const totalDuration = leftDuration + rightDuration;
+  if (totalDuration <= 0) return [total, undefined];
+  const left = roundSegmentMetric((total * leftDuration) / totalDuration);
+  let right = roundSegmentMetric(total - left);
+  if (right < 0) {
+    right = 0;
+  }
+  const correction = roundSegmentMetric(total - (left + right));
+  if (Math.abs(correction) > 0) {
+    right = roundSegmentMetric(Math.max(0, right + correction));
+  }
+  return [left, right];
+};
+
 export const normalizeSegmentDuration = (value: number) => Math.max(1, Math.floor(value || 1));
 
 export const normalizeSegmentStatus = (
@@ -37,12 +77,18 @@ export const normalizeTaskSegments = (
   segments: TaskSegment[],
   createSegmentId: (taskId: string, index: number) => string
 ): TaskSegment[] =>
-  (segments || []).map((segment, index) => ({
-    id: segment.id || createSegmentId(taskId, index),
-    startDate: new Date(segment.startDate),
-    duration: normalizeSegmentDuration(segment.duration),
-    status: normalizeSegmentStatus(segment.status),
-  }));
+  (segments || []).map((segment, index) => {
+    const loadHours = normalizeSegmentMetricValue(segment.loadHours);
+    const unitCount = normalizeSegmentMetricValue(segment.unitCount);
+    return {
+      id: segment.id || createSegmentId(taskId, index),
+      startDate: new Date(segment.startDate),
+      duration: normalizeSegmentDuration(segment.duration),
+      status: normalizeSegmentStatus(segment.status),
+      loadHours,
+      unitCount,
+    };
+  });
 
 export const collectSegmentWorkingDates = (
   segment: TaskSegment,
@@ -109,12 +155,18 @@ export const buildTaskScheduleFromSegments = (
   segments: TaskSegment[],
   existingManualWorkingDates: string[] | undefined
 ) => {
-  const normalizedSegments = segments.map((segment) => ({
-    ...segment,
-    startDate: new Date(segment.startDate),
-    duration: normalizeSegmentDuration(segment.duration),
-    status: normalizeSegmentStatus(segment.status),
-  }));
+  const normalizedSegments = segments.map((segment) => {
+    const loadHours = normalizeSegmentMetricValue(segment.loadHours);
+    const unitCount = normalizeSegmentMetricValue(segment.unitCount);
+    return {
+      ...segment,
+      startDate: new Date(segment.startDate),
+      duration: normalizeSegmentDuration(segment.duration),
+      status: normalizeSegmentStatus(segment.status),
+      loadHours,
+      unitCount,
+    };
+  });
 
   const manualSet = new Set(existingManualWorkingDates ?? []);
   const workingDateKeys = new Set<string>();
@@ -198,18 +250,26 @@ export const mergeTwoSegments = (
     .sort((a, b) => a.getTime() - b.getTime());
 
   if (mergedDates.length === 0) {
+    const mergedLoadHours = mergeSegmentMetricValues(left.loadHours, right.loadHours);
+    const mergedUnitCount = mergeSegmentMetricValues(left.unitCount, right.unitCount);
     return {
       ...left,
       duration: normalizeSegmentDuration(left.duration + right.duration),
       status: mergeSegmentStatus([left.status, right.status]),
+      loadHours: mergedLoadHours,
+      unitCount: mergedUnitCount,
     };
   }
 
+  const mergedLoadHours = mergeSegmentMetricValues(left.loadHours, right.loadHours);
+  const mergedUnitCount = mergeSegmentMetricValues(left.unitCount, right.unitCount);
   return {
     ...left,
     startDate: new Date(mergedDates[0]),
     duration: mergedDates.length,
     status: mergeSegmentStatus([left.status, right.status]),
+    loadHours: mergedLoadHours,
+    unitCount: mergedUnitCount,
   };
 };
 
@@ -353,11 +413,26 @@ export const buildSegmentsAfterSplitShift = (params: {
     status: sourceSegment.status,
   };
 
+  const [leftLoadHours, rightLoadHours] = splitSegmentMetricValue(
+    sourceSegment.loadHours,
+    leftDuration,
+    rightDuration
+  );
+  const [leftUnitCount, rightUnitCount] = splitSegmentMetricValue(
+    sourceSegment.unitCount,
+    leftDuration,
+    rightDuration
+  );
+  leftSegment.loadHours = leftLoadHours;
+  leftSegment.unitCount = leftUnitCount;
+
   const rightSegment: TaskSegment = {
     id: createSegmentUid(taskId),
     startDate: rightStartDate,
     duration: rightDuration,
     status: "todo",
+    loadHours: rightLoadHours,
+    unitCount: rightUnitCount,
   };
 
   const nextSegments = [
@@ -421,11 +496,17 @@ export const distributeSegmentStatusesByProgress = (
   progress: number
 ): TaskSegment[] => {
   const safeProgress = clampProgress(progress);
-  const normalized = segments.map((segment) => ({
-    ...segment,
-    duration: normalizeSegmentDuration(segment.duration),
-    status: normalizeSegmentStatus(segment.status),
-  }));
+  const normalized = segments.map((segment) => {
+    const loadHours = normalizeSegmentMetricValue(segment.loadHours);
+    const unitCount = normalizeSegmentMetricValue(segment.unitCount);
+    return {
+      ...segment,
+      duration: normalizeSegmentDuration(segment.duration),
+      status: normalizeSegmentStatus(segment.status),
+      loadHours,
+      unitCount,
+    };
+  });
 
   const totalDuration = normalized.reduce((sum, segment) => sum + segment.duration, 0);
   if (totalDuration <= 0) return normalized;

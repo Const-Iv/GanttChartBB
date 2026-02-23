@@ -81,6 +81,15 @@ const normalizeSegmentStatus = (value) => {
   return "todo";
 };
 
+const roundSegmentMetric = (value) => Math.round(value * 10) / 10;
+
+const normalizeSegmentMetricValue = (value) => {
+  if (value === null || value === undefined || value === "") return undefined;
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(numeric)) return undefined;
+  return roundSegmentMetric(Math.max(0, numeric));
+};
+
 const formatDateKey = (date) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -180,6 +189,42 @@ const distributeSegmentStatusesByProgress = (segments, progress) => {
   });
 };
 
+const distributeSegmentMetricByDuration = (segments, totalValue, fieldName) => {
+  const normalizedTotal = normalizeSegmentMetricValue(totalValue);
+  if (normalizedTotal === undefined || !Array.isArray(segments) || segments.length === 0) {
+    return segments;
+  }
+  const hasExplicitValue = segments.some(
+    (segment) => normalizeSegmentMetricValue(segment[fieldName]) !== undefined
+  );
+  if (hasExplicitValue) return segments;
+  const totalDuration = segments.reduce(
+    (sum, segment) => sum + Math.max(1, Math.floor(Number(segment.duration) || 1)),
+    0
+  );
+  if (totalDuration <= 0) return segments;
+
+  let distributed = 0;
+  return segments.map((segment, index) => {
+    const duration = Math.max(1, Math.floor(Number(segment.duration) || 1));
+    const isLast = index === segments.length - 1;
+    const rawValue = isLast
+      ? normalizedTotal - distributed
+      : roundSegmentMetric((normalizedTotal * duration) / totalDuration);
+    const value = roundSegmentMetric(Math.max(0, rawValue));
+    distributed = roundSegmentMetric(distributed + value);
+    return {
+      ...segment,
+      [fieldName]: value,
+    };
+  });
+};
+
+const hydrateSegmentsWithTaskMetrics = (segments, task) => {
+  const withLoadHours = distributeSegmentMetricByDuration(segments, task?.work, "loadHours");
+  return distributeSegmentMetricByDuration(withLoadHours, task?.workUnits, "unitCount");
+};
+
 const normalizeSegmentsPayload = (task) => {
   const inputSegments = Array.isArray(task.segments) ? task.segments : null;
   if (inputSegments && inputSegments.length > 0) {
@@ -188,18 +233,22 @@ const normalizeSegmentsPayload = (task) => {
       startDate: normalizeDateString(segment.startDate),
       duration: Math.max(1, Math.floor(Number(segment.duration) || 1)),
       status: normalizeSegmentStatus(segment.status),
+      loadHours: normalizeSegmentMetricValue(segment.loadHours),
+      unitCount: normalizeSegmentMetricValue(segment.unitCount),
     }));
     const hasExplicitStatus = inputSegments.some(
       (segment) => segment && typeof segment.status === "string"
     );
-    return hasExplicitStatus
+    const withStatuses = hasExplicitStatus
       ? normalized
       : distributeSegmentStatusesByProgress(normalized, task.progress ?? 0);
+    return hydrateSegmentsWithTaskMetrics(withStatuses, task);
   }
   const workingDates = buildTaskWorkingDatesForSegments(task);
   const fallback = buildSegmentsFromWorkingDates(task.id, workingDates);
   if (fallback.length > 0) {
-    return distributeSegmentStatusesByProgress(fallback, task.progress ?? 0);
+    const withStatuses = distributeSegmentStatusesByProgress(fallback, task.progress ?? 0);
+    return hydrateSegmentsWithTaskMetrics(withStatuses, task);
   }
   const single = [
     {
@@ -209,7 +258,8 @@ const normalizeSegmentsPayload = (task) => {
       status: "todo",
     },
   ];
-  return distributeSegmentStatusesByProgress(single, task.progress ?? 0);
+  const withStatuses = distributeSegmentStatusesByProgress(single, task.progress ?? 0);
+  return hydrateSegmentsWithTaskMetrics(withStatuses, task);
 };
 
 const initDb = () => {
@@ -442,7 +492,7 @@ const initDb = () => {
   const segmentRows = db
     .prepare(
       `SELECT project_id, id, start_date, duration, break_dates, manual_working_dates, segments
-       , progress
+       , progress, work, work_units
        FROM tasks
        WHERE segments IS NULL OR segments = '' OR segments = '[]'`
     )
@@ -460,6 +510,8 @@ const initDb = () => {
         breakDates: fromJson(row.break_dates, []),
         manualWorkingDates: fromJson(row.manual_working_dates, []),
         segments: fromJson(row.segments, []),
+        work: row.work,
+        workUnits: row.work_units,
       });
       updateSegments.run(toJson(normalizedSegments, []), row.project_id, row.id);
     });
@@ -1742,6 +1794,8 @@ const loadProjectState = (projectId) => {
         breakDates,
         manualWorkingDates,
         segments: fromJson(row.segments, []),
+        work: row.work,
+        workUnits: row.work_units,
       });
       return {
         id: row.id,

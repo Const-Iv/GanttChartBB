@@ -118,6 +118,8 @@ export interface TaskSegment {
   startDate: Date;
   duration: number;
   status: TaskSegmentStatus;
+  loadHours?: number;
+  unitCount?: number;
 }
 
 export interface CalendarException {

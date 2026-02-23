@@ -143,6 +143,7 @@ import {
   distributeSegmentStatusesByProgress,
   mergeOverlappingSegmentsFromIndex as mergeOverlappingSegmentsFromIndexModel,
   nextSegmentStatus,
+  normalizeSegmentMetricValue,
   normalizeSegmentDuration as normalizeSegmentDurationModel,
   normalizeSegmentStatus,
   normalizeTaskSegments as normalizeTaskSegmentsModel,
@@ -440,6 +441,7 @@ const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
 const BUDGET_IMPORT_GROUP_NAME = "Загруженные данные";
 const SERVICE_ROLE_KEYS = ["сервисы", "services"];
+const SEGMENT_CLICK_DRAG_THRESHOLD_PX = 4;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const mixHexWithWhite = (hex: string, alpha: number) => {
@@ -1009,6 +1011,8 @@ function ProjectApp() {
     segmentIndex: number;
     splitOffset?: number;
     pointerDayOffset?: number;
+    startClientX: number;
+    startClientY: number;
     startPointerDayIndex: number;
     timelineLeft: number;
     originalSegments: TaskSegment[];
@@ -1017,6 +1021,9 @@ function ProjectApp() {
   const [ganttInteraction, setGanttInteraction] = useState<{
     taskId: string;
     mode: 'move' | 'resize-start' | 'resize-end';
+    segmentIndex?: number;
+    startClientX: number;
+    startClientY: number;
     startPointerDayIndex: number;
     timelineLeft: number;
     originStartDate: Date;
@@ -1043,9 +1050,28 @@ function ProjectApp() {
     movedIndex: number;
     deltaDays: number;
   } | null>(null);
+  const [segmentEditor, setSegmentEditor] = useState<{
+    taskId: string;
+    segmentIndex: number;
+    top: number;
+    left: number;
+    draftStartDate: string;
+    draftLoadHours: string;
+    draftUnitCount: string;
+    error: string | null;
+  } | null>(null);
   const [expandedTaskSegments, setExpandedTaskSegments] = useState<string[]>([]);
   const ganttScrollRef = useRef<HTMLDivElement>(null);
   const ganttTimelineStartRef = useRef<HTMLDivElement>(null);
+  const segmentEditorRef = useRef<HTMLDivElement>(null);
+  const segmentClickCandidateRef = useRef<{
+    taskId: string;
+    segmentIndex: number;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
+  const ganttDragMovedRef = useRef(false);
+  const ganttInteractionMovedRef = useRef(false);
   const panStateRef = useRef<{
     startX: number;
     startScrollLeft: number;
@@ -5250,6 +5276,67 @@ function ProjectApp() {
     return trimmed.replace(".", ",");
   };
 
+  const normalizeSegmentMetricInput = (value: unknown) => normalizeSegmentMetricValue(value);
+
+  const parseOptionalSegmentMetricInput = (value: string): number | undefined | null => {
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    const parsed = parseLocaleNumber(trimmed);
+    if (parsed === null) return null;
+    return normalizeSegmentMetricInput(parsed);
+  };
+
+  const hasSegmentMetric = (segments: TaskSegment[], field: "loadHours" | "unitCount") =>
+    segments.some(segment => normalizeSegmentMetricInput(segment[field]) !== undefined);
+
+  const getSegmentMetricSum = (
+    segments: TaskSegment[],
+    field: "loadHours" | "unitCount"
+  ): number | undefined => {
+    let hasValue = false;
+    let sum = 0;
+    segments.forEach(segment => {
+      const value = normalizeSegmentMetricInput(segment[field]);
+      if (value === undefined) return;
+      hasValue = true;
+      sum += value;
+    });
+    if (!hasValue) return undefined;
+    return roundTo(sum, 1);
+  };
+
+  const distributeSegmentMetricByDuration = (
+    segments: TaskSegment[],
+    totalValue: number | undefined,
+    field: "loadHours" | "unitCount"
+  ) => {
+    const normalizedTotal = normalizeSegmentMetricInput(totalValue);
+    if (normalizedTotal === undefined || segments.length === 0) return segments;
+    if (hasSegmentMetric(segments, field)) return segments;
+    const getSafeDuration = (value: number) => Math.max(1, Math.floor(value || 1));
+    const totalDuration = segments.reduce((sum, segment) => sum + getSafeDuration(segment.duration), 0);
+    if (totalDuration <= 0) return segments;
+    let distributed = 0;
+    return segments.map((segment, index) => {
+      const duration = getSafeDuration(segment.duration);
+      const isLast = index === segments.length - 1;
+      const raw = isLast
+        ? normalizedTotal - distributed
+        : roundTo((normalizedTotal * duration) / totalDuration, 1);
+      const value = roundTo(Math.max(0, raw), 1);
+      distributed = roundTo(distributed + value, 1);
+      if (field === "loadHours") {
+        return { ...segment, loadHours: value };
+      }
+      return { ...segment, unitCount: value };
+    });
+  };
+
+  const hydrateSegmentMetricsFromTask = (task: Task, segments: TaskSegment[]) => {
+    const withLoadHours = distributeSegmentMetricByDuration(segments, task.work, "loadHours");
+    return distributeSegmentMetricByDuration(withLoadHours, task.workUnits, "unitCount");
+  };
+
   const getPopupPosition = (trigger: HTMLElement | null, offsetY = 6, offsetX = 0) => {
     if (!trigger) return null;
     const rect = trigger.getBoundingClientRect();
@@ -5266,17 +5353,25 @@ function ProjectApp() {
   const startTaskInteraction = (
     task: Task,
     mode: 'move' | 'resize-start' | 'resize-end',
-    event: React.MouseEvent
+    event: React.MouseEvent,
+    segmentIndex?: number
   ) => {
     if (task.isParent) return;
     event.preventDefault();
     event.stopPropagation();
     setGanttDragState(null);
+    ganttInteractionMovedRef.current = false;
+    if (mode !== "move") {
+      segmentClickCandidateRef.current = null;
+    }
     const timelineLeft = getTimelineLeftOffset();
     const startPointerDayIndex = getPointerDayIndex(event.clientX, timelineLeft);
     setGanttInteraction({
       taskId: task.id,
       mode,
+      segmentIndex,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
       startPointerDayIndex,
       timelineLeft,
       originStartDate: new Date(task.startDate),
@@ -5356,7 +5451,18 @@ function ProjectApp() {
     return roundHoursValue(total, 4);
   };
 
+  const getTaskSegmentHours = (task: Task): number | undefined => {
+    if (!task.segments || task.segments.length === 0) return undefined;
+    const hydratedSegments = hydrateSegmentMetricsFromTask(task, task.segments);
+    return getSegmentMetricSum(hydratedSegments, "loadHours");
+  };
+
   const getTaskWorkHours = (task: Task) => {
+    const segmentHours = getTaskSegmentHours(task);
+    if (segmentHours !== undefined) {
+      return segmentHours;
+    }
+
     // FIX: Если task.work явно установлен - используем его (включая импорт из сценария с hoursOverride)
     // Раньше проверялось только для завершённых задач, что приводило к рассинхронизации
     // между Gantt (использовал hoursOverride) и загрузкой (использовала каталог)
@@ -6410,22 +6516,132 @@ function ProjectApp() {
     );
   };
 
-  const updateTaskSegmentStartDate = (taskId: string, segmentIndex: number, startDate: Date) => {
+  const openSegmentEditor = (
+    taskId: string,
+    segmentIndex: number,
+    clientX: number,
+    clientY: number
+  ) => {
     const task = tasksData.find(item => item.id === taskId);
     if (!task) return;
     const segments = getTaskSegments(task);
-    const moveResult = buildSegmentsAfterMove(task, segments, segmentIndex, startDate, true);
-    if (moveResult.overlapsNext) {
-      setSegmentOverlapPrompt({
-        taskId,
-        originalSegments: segments,
-        proposedSegments: moveResult.segments,
-        movedIndex: segmentIndex,
-        deltaDays: moveResult.deltaDays,
+    const segment = segments[segmentIndex];
+    if (!segment) return;
+    setSegmentEditor({
+      taskId,
+      segmentIndex,
+      top: clientY + window.scrollY + 8,
+      left: clientX + window.scrollX + 8,
+      draftStartDate: formatDateKey(segment.startDate),
+      draftLoadHours: formatDecimalInput(segment.loadHours ?? null, 1),
+      draftUnitCount: formatDecimalInput(segment.unitCount ?? null, 1),
+      error: null,
+    });
+  };
+
+  const updateTaskSegmentFields = (
+    taskId: string,
+    segmentIndex: number,
+    updates: {
+      startDate?: Date;
+      loadHours?: number | undefined;
+      unitCount?: number | undefined;
+      applyLoadHours?: boolean;
+      applyUnitCount?: boolean;
+    }
+  ) => {
+    const task = tasksData.find(item => item.id === taskId);
+    if (!task) return;
+    const segments = getTaskSegments(task);
+    const targetSegment = segments[segmentIndex];
+    if (!targetSegment) return;
+
+    const applySegmentValueUpdates = (items: TaskSegment[]) =>
+      items.map((segment, index) => {
+        if (index !== segmentIndex) return segment;
+        const nextSegment: TaskSegment = { ...segment };
+        if (updates.applyLoadHours) {
+          nextSegment.loadHours = normalizeSegmentMetricInput(updates.loadHours);
+        }
+        if (updates.applyUnitCount) {
+          nextSegment.unitCount = normalizeSegmentMetricInput(updates.unitCount);
+        }
+        return nextSegment;
       });
+
+    if (updates.startDate) {
+      const moveResult = buildSegmentsAfterMove(task, segments, segmentIndex, updates.startDate, true);
+      const nextSegments = applySegmentValueUpdates(moveResult.segments);
+      if (moveResult.overlapsNext) {
+        setSegmentOverlapPrompt({
+          taskId,
+          originalSegments: segments,
+          proposedSegments: nextSegments,
+          movedIndex: segmentIndex,
+          deltaDays: moveResult.deltaDays,
+        });
+        return;
+      }
+      updateTaskSegments(taskId, nextSegments);
       return;
     }
-    updateTaskSegments(taskId, moveResult.segments);
+
+    const nextSegments = applySegmentValueUpdates(segments);
+    updateTaskSegments(taskId, nextSegments);
+  };
+
+  const updateTaskSegmentStartDate = (taskId: string, segmentIndex: number, startDate: Date) => {
+    updateTaskSegmentFields(taskId, segmentIndex, { startDate });
+  };
+
+  const updateTaskSegmentLoadHours = (
+    taskId: string,
+    segmentIndex: number,
+    loadHours: number | undefined
+  ) => {
+    updateTaskSegmentFields(taskId, segmentIndex, {
+      loadHours,
+      applyLoadHours: true,
+    });
+  };
+
+  const updateTaskSegmentUnitCount = (
+    taskId: string,
+    segmentIndex: number,
+    unitCount: number | undefined
+  ) => {
+    updateTaskSegmentFields(taskId, segmentIndex, {
+      unitCount,
+      applyUnitCount: true,
+    });
+  };
+
+  const applySegmentEditorChanges = () => {
+    if (!segmentEditor) return;
+    const startDateKey = segmentEditor.draftStartDate.trim();
+    if (!startDateKey) {
+      setSegmentEditor(prev => (prev ? { ...prev, error: "Укажите дату старта сегмента." } : prev));
+      return;
+    }
+    const parsedLoadHours = parseOptionalSegmentMetricInput(segmentEditor.draftLoadHours);
+    if (parsedLoadHours === null) {
+      setSegmentEditor(prev => (prev ? { ...prev, error: "Некорректные часы сегмента." } : prev));
+      return;
+    }
+    const parsedUnitCount = parseOptionalSegmentMetricInput(segmentEditor.draftUnitCount);
+    if (parsedUnitCount === null) {
+      setSegmentEditor(prev => (prev ? { ...prev, error: "Некорректное количество единиц." } : prev));
+      return;
+    }
+
+    updateTaskSegmentFields(segmentEditor.taskId, segmentEditor.segmentIndex, {
+      startDate: parseDateKey(startDateKey),
+      loadHours: parsedLoadHours,
+      unitCount: parsedUnitCount,
+      applyLoadHours: true,
+      applyUnitCount: true,
+    });
+    setSegmentEditor(null);
   };
 
   const normalizeBreakDates = (breakDates: string[]) =>
@@ -6509,12 +6725,14 @@ function ProjectApp() {
 
   const getTaskSegments = (task: Task) => {
     if (task.segments && task.segments.length > 0) {
-      return normalizeTaskSegments(task.id, task.segments);
+      const normalized = normalizeTaskSegments(task.id, task.segments);
+      return hydrateSegmentMetricsFromTask(task, normalized);
     }
     if (task.breakDates && task.breakDates.length > 0) {
       const workingDates = getTaskWorkingDates(task);
       const built = buildSegmentsFromWorkingDates(task.id, workingDates);
-      return distributeSegmentStatusesByProgress(built, task.progress ?? 0);
+      const byProgress = distributeSegmentStatusesByProgress(built, task.progress ?? 0);
+      return hydrateSegmentMetricsFromTask(task, byProgress);
     }
     const fallback: TaskSegment[] = [
       {
@@ -6524,7 +6742,8 @@ function ProjectApp() {
         status: "todo",
       },
     ];
-    return distributeSegmentStatusesByProgress(fallback, task.progress ?? 0);
+    const byProgress = distributeSegmentStatusesByProgress(fallback, task.progress ?? 0);
+    return hydrateSegmentMetricsFromTask(task, byProgress);
   };
 
   const collectSegmentWorkingDates = (
@@ -6671,11 +6890,14 @@ function ProjectApp() {
       prevTasks.map(task => {
         if (task.id !== taskId) return task;
         const normalizedSegments = normalizeTaskSegments(task.id, segments);
+        const hydratedSegments = hydrateSegmentMetricsFromTask(task, normalizedSegments);
         const schedule = buildTaskScheduleFromSegments(
-          normalizedSegments,
+          hydratedSegments,
           task.manualWorkingDates
         );
         const nextProgress = calculateTaskProgressFromSegments(schedule.segments);
+        const nextWork = getSegmentMetricSum(schedule.segments, "loadHours");
+        const nextWorkUnits = getSegmentMetricSum(schedule.segments, "unitCount");
         return {
           ...task,
           startDate: schedule.startDate,
@@ -6683,6 +6905,8 @@ function ProjectApp() {
           breakDates: schedule.breakDates,
           manualWorkingDates: schedule.manualWorkingDates,
           segments: schedule.segments,
+          work: nextWork,
+          workUnits: nextWorkUnits,
           progress: nextProgress,
           status: deriveTaskStatusFromProgress(nextProgress),
         };
@@ -9505,6 +9729,30 @@ function ProjectApp() {
   }, [epicInsertPrompt]);
 
   useEffect(() => {
+    if (!segmentEditor) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (segmentEditorRef.current && segmentEditorRef.current.contains(target)) return;
+      setSegmentEditor(null);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSegmentEditor(null);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [segmentEditor]);
+
+  useEffect(() => {
     if (!ganttDragState) return;
 
     const applyPreviewSegments = (taskId: string, segments: TaskSegment[]) => {
@@ -9520,6 +9768,14 @@ function ProjectApp() {
     };
 
     const handleMouseMove = (event: MouseEvent) => {
+      if (!ganttDragMovedRef.current) {
+        const moved =
+          Math.abs(event.clientX - ganttDragState.startClientX) > SEGMENT_CLICK_DRAG_THRESHOLD_PX ||
+          Math.abs(event.clientY - ganttDragState.startClientY) > SEGMENT_CLICK_DRAG_THRESHOLD_PX;
+        if (moved) {
+          ganttDragMovedRef.current = true;
+        }
+      }
       const task = tasks.find(item => item.id === ganttDragState.taskId);
       if (!task) return;
       const pointerDayIndex = getPointerDayIndex(event.clientX, ganttDragState.timelineLeft);
@@ -9554,6 +9810,24 @@ function ProjectApp() {
       if (!task) {
         setGanttDragState(null);
         setSegmentDragPreview(null);
+        segmentClickCandidateRef.current = null;
+        ganttDragMovedRef.current = false;
+        return;
+      }
+      if (ganttDragState.mode === "segment-move" && !ganttDragMovedRef.current) {
+        const clickCandidate = segmentClickCandidateRef.current;
+        if (clickCandidate && clickCandidate.taskId === task.id) {
+          openSegmentEditor(
+            clickCandidate.taskId,
+            clickCandidate.segmentIndex,
+            clickCandidate.clientX,
+            clickCandidate.clientY
+          );
+        }
+        setGanttDragState(null);
+        setSegmentDragPreview(null);
+        segmentClickCandidateRef.current = null;
+        ganttDragMovedRef.current = false;
         return;
       }
       const pointerDayIndex = getPointerDayIndex(event.clientX, ganttDragState.timelineLeft);
@@ -9584,11 +9858,15 @@ function ProjectApp() {
             ).manualWorkingDates,
           });
           setGanttDragState(null);
+          segmentClickCandidateRef.current = null;
+          ganttDragMovedRef.current = false;
           return;
         }
         updateTaskSegments(task.id, moveResult.segments);
         setSegmentDragPreview(null);
         setGanttDragState(null);
+        segmentClickCandidateRef.current = null;
+        ganttDragMovedRef.current = false;
         return;
       }
 
@@ -9604,6 +9882,8 @@ function ProjectApp() {
       if (!splitResult) {
         setSegmentDragPreview(null);
         setGanttDragState(null);
+        segmentClickCandidateRef.current = null;
+        ganttDragMovedRef.current = false;
         return;
       }
       if (splitResult.overlapsNext) {
@@ -9623,17 +9903,23 @@ function ProjectApp() {
           ).manualWorkingDates,
         });
         setGanttDragState(null);
+        segmentClickCandidateRef.current = null;
+        ganttDragMovedRef.current = false;
         return;
       }
       updateTaskSegments(task.id, splitResult.segments);
       setSegmentDragPreview(null);
       setGanttDragState(null);
+      segmentClickCandidateRef.current = null;
+      ganttDragMovedRef.current = false;
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setGanttDragState(null);
         setSegmentDragPreview(null);
+        segmentClickCandidateRef.current = null;
+        ganttDragMovedRef.current = false;
       }
     };
 
@@ -9653,6 +9939,7 @@ function ProjectApp() {
     ganttDragState,
     getPointerDayIndex,
     getDateFromDayIndex,
+    openSegmentEditor,
     tasks,
     updateTaskSegments,
   ]);
@@ -9661,6 +9948,14 @@ function ProjectApp() {
     if (!ganttInteraction) return;
 
     const handleMouseMove = (event: MouseEvent) => {
+      if (!ganttInteractionMovedRef.current) {
+        const moved =
+          Math.abs(event.clientX - ganttInteraction.startClientX) > SEGMENT_CLICK_DRAG_THRESHOLD_PX ||
+          Math.abs(event.clientY - ganttInteraction.startClientY) > SEGMENT_CLICK_DRAG_THRESHOLD_PX;
+        if (moved) {
+          ganttInteractionMovedRef.current = true;
+        }
+      }
       const task = tasks.find(item => item.id === ganttInteraction.taskId);
       if (!task) return;
       const pointerDayIndex = getPointerDayIndex(event.clientX, ganttInteraction.timelineLeft);
@@ -9681,6 +9976,24 @@ function ProjectApp() {
       if (!task) {
         setGanttInteraction(null);
         setGanttPreview(null);
+        segmentClickCandidateRef.current = null;
+        ganttInteractionMovedRef.current = false;
+        return;
+      }
+      if (ganttInteraction.mode === "move" && !ganttInteractionMovedRef.current) {
+        const clickCandidate = segmentClickCandidateRef.current;
+        if (clickCandidate && clickCandidate.taskId === task.id) {
+          openSegmentEditor(
+            clickCandidate.taskId,
+            clickCandidate.segmentIndex,
+            clickCandidate.clientX,
+            clickCandidate.clientY
+          );
+        }
+        setGanttInteraction(null);
+        setGanttPreview(null);
+        segmentClickCandidateRef.current = null;
+        ganttInteractionMovedRef.current = false;
         return;
       }
       const pointerDayIndex = getPointerDayIndex(event.clientX, ganttInteraction.timelineLeft);
@@ -9700,6 +10013,8 @@ function ProjectApp() {
       if (!startChanged && !durationChanged && !breaksChanged && !manualWorkingChanged) {
         setGanttInteraction(null);
         setGanttPreview(null);
+        segmentClickCandidateRef.current = null;
+        ganttInteractionMovedRef.current = false;
         return;
       }
 
@@ -9745,12 +10060,16 @@ function ProjectApp() {
       }
       setGanttInteraction(null);
       setGanttPreview(null);
+      segmentClickCandidateRef.current = null;
+      ganttInteractionMovedRef.current = false;
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setGanttInteraction(null);
         setGanttPreview(null);
+        segmentClickCandidateRef.current = null;
+        ganttInteractionMovedRef.current = false;
       }
     };
 
@@ -9769,6 +10088,7 @@ function ProjectApp() {
     getDragPreview,
     getPointerDayIndex,
     isAutoDurationTask,
+    openSegmentEditor,
     tasks,
     tasksData,
     updateTaskAutoDuration,
@@ -13166,9 +13486,12 @@ function ProjectApp() {
                   title={`${task.progress || 0}% выполнено | ${taskRangeLabel} | ${task.duration}д${task.isCritical ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
                   onMouseDown={(event) => {
                     if (task.isParent || taskWorkingDates.length === 0) return;
+                    setSegmentEditor(null);
                     const target = event.target as HTMLElement;
                     if (target.closest('[data-gantt-resize]')) return;
                     if (event.altKey) {
+                      segmentClickCandidateRef.current = null;
+                      ganttDragMovedRef.current = false;
                       event.preventDefault();
                       event.stopPropagation();
                       const rect = event.currentTarget.getBoundingClientRect();
@@ -13185,6 +13508,8 @@ function ProjectApp() {
                         mode: "segment-split",
                         segmentIndex: segment.segmentIndex,
                         splitOffset,
+                        startClientX: event.clientX,
+                        startClientY: event.clientY,
                         startPointerDayIndex,
                         timelineLeft,
                         originalSegments: activeSegments,
@@ -13193,7 +13518,14 @@ function ProjectApp() {
                       return;
                     }
 
+                    segmentClickCandidateRef.current = {
+                      taskId: task.id,
+                      segmentIndex: segment.segmentIndex,
+                      clientX: event.clientX,
+                      clientY: event.clientY,
+                    };
                     if (activeSegments.length > 1) {
+                      ganttDragMovedRef.current = false;
                       event.preventDefault();
                       event.stopPropagation();
                       const timelineLeft = getTimelineLeftOffset();
@@ -13207,6 +13539,8 @@ function ProjectApp() {
                         mode: "segment-move",
                         segmentIndex: segment.segmentIndex,
                         pointerDayOffset,
+                        startClientX: event.clientX,
+                        startClientY: event.clientY,
                         startPointerDayIndex: pointerDayIndex,
                         timelineLeft,
                         originalSegments: activeSegments,
@@ -13215,7 +13549,7 @@ function ProjectApp() {
                       return;
                     }
 
-                    startTaskInteraction(task, 'move', event);
+                    startTaskInteraction(task, 'move', event, segment.segmentIndex);
                   }}
                 >
                   {!task.isParent && isFirstLogicalBlock && canResizeTask && (
@@ -13616,6 +13950,104 @@ function ProjectApp() {
                     Создать
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {segmentEditor &&
+        createPortal(
+          <div
+            ref={segmentEditorRef}
+            onMouseDown={stopMouseDown}
+            className="absolute z-[1300] pointer-events-auto w-[300px] bg-white border border-brand-gray rounded-lg shadow-lg p-3"
+            style={{
+              top: segmentEditor.top,
+              left: segmentEditor.left,
+            }}
+          >
+            <div className="text-xs font-semibold text-brand-black mb-2">Редактирование сегмента</div>
+            <div className="space-y-2">
+              <label className="block">
+                <span className="text-[10px] text-brand-black/60">Старт</span>
+                <input
+                  type="date"
+                  value={segmentEditor.draftStartDate}
+                  onChange={(event) =>
+                    setSegmentEditor(prev =>
+                      prev
+                        ? {
+                            ...prev,
+                            draftStartDate: event.target.value,
+                            error: null,
+                          }
+                        : prev
+                    )
+                  }
+                  className="mt-1 w-full text-xs border border-brand-gray rounded px-2 py-1"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[10px] text-brand-black/60">Часы загрузки (сегмент)</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={segmentEditor.draftLoadHours}
+                  onChange={(event) =>
+                    setSegmentEditor(prev =>
+                      prev
+                        ? {
+                            ...prev,
+                            draftLoadHours: event.target.value,
+                            error: null,
+                          }
+                        : prev
+                    )
+                  }
+                  placeholder="например, 8"
+                  className="mt-1 w-full text-xs border border-brand-gray rounded px-2 py-1"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[10px] text-brand-black/60">Единицы задачи (сегмент)</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={segmentEditor.draftUnitCount}
+                  onChange={(event) =>
+                    setSegmentEditor(prev =>
+                      prev
+                        ? {
+                            ...prev,
+                            draftUnitCount: event.target.value,
+                            error: null,
+                          }
+                        : prev
+                    )
+                  }
+                  placeholder="например, 2"
+                  className="mt-1 w-full text-xs border border-brand-gray rounded px-2 py-1"
+                />
+              </label>
+              {segmentEditor.error && (
+                <div className="text-[10px] text-red-600">{segmentEditor.error}</div>
+              )}
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSegmentEditor(null)}
+                  className="px-2 py-1 text-[11px] border border-brand-gray rounded text-brand-black hover:bg-surface-muted"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  onClick={applySegmentEditorChanges}
+                  className="px-2 py-1 text-[11px] bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80"
+                >
+                  Сохранить
+                </button>
               </div>
             </div>
           </div>,
@@ -15522,7 +15954,7 @@ function ProjectApp() {
                                     return (
                                       <div
                                         key={`${task.id}-seg-${segment.id}`}
-                                        className="grid grid-cols-[20px_minmax(0,1fr)_auto_auto_auto] items-center gap-2 pl-3"
+                                        className="grid grid-cols-[20px_minmax(0,1fr)_110px_110px_auto_auto_auto] items-center gap-2 pl-3"
                                       >
                                         <button
                                           type="button"
@@ -15543,6 +15975,32 @@ function ProjectApp() {
                                         <div className="text-xs text-brand-black/90">
                                           Сегмент {index + 1}
                                         </div>
+                                        <input
+                                          type="text"
+                                          inputMode="decimal"
+                                          value={formatDecimalInput(segment.loadHours ?? null, 1)}
+                                          onChange={(event) => {
+                                            const parsed = parseOptionalSegmentMetricInput(event.target.value);
+                                            if (parsed === null) return;
+                                            updateTaskSegmentLoadHours(task.id, index, parsed);
+                                          }}
+                                          placeholder="часы"
+                                          className="text-[10px] border border-brand-gray rounded px-2 py-0.5 bg-white text-right"
+                                          title="Ручные часы сегмента"
+                                        />
+                                        <input
+                                          type="text"
+                                          inputMode="decimal"
+                                          value={formatDecimalInput(segment.unitCount ?? null, 1)}
+                                          onChange={(event) => {
+                                            const parsed = parseOptionalSegmentMetricInput(event.target.value);
+                                            if (parsed === null) return;
+                                            updateTaskSegmentUnitCount(task.id, index, parsed);
+                                          }}
+                                          placeholder="единицы"
+                                          className="text-[10px] border border-brand-gray rounded px-2 py-0.5 bg-white text-right"
+                                          title="Ручные единицы сегмента"
+                                        />
                                         <div className="text-[10px] text-brand-black/60">
                                           {getSegmentStatusLabel(status)}
                                         </div>

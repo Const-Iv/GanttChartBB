@@ -107,6 +107,26 @@ Entries:
   - Root cause pattern: New chat creation alone does not transfer task intent context unless seed message is delivered automatically.
   - Prevention rule: `task:start` must accept `--seed-message` and attempt to auto-send it into the new chat (paste + Enter), with fallback warning when OS automation is blocked.
   - Verification check: `task:start` output includes `seedMessageRequested/seedMessageSent`; START history contains `seed_message_preview`.
+- 2026-02-23
+  - Context: Feature implementation for segment load/unit fields passed task-scoped tests and typecheck, but failed on repository-wide gates (`npm test`, `qa:agent`) due pre-existing baseline issues outside changed modules.
+  - Root cause pattern: Running only one verification layer hides baseline blockers until final gate, complicating completion signals.
+  - Prevention rule: For feature tasks, always run task-scoped tests + `typecheck` first, then run full `npm test` and `qa:agent` and classify failures as `baseline` vs `task-introduced` in QA log.
+  - Verification check: `Docs/qa-implementation-log.md` must include separate stage entries for task-scoped tests, full tests, and deterministic gate with explicit scope classification.
+- 2026-02-23
+  - Context: User reported runtime crash `Cannot access 'getTaskSegments' before initialization` after segment-metrics feature merge.
+  - Root cause pattern: `const` helper referenced before initialization inside hot render path (`TDZ`), caused by declaration-order coupling in large module.
+  - Prevention rule: In large files, avoid cross-calling later `const` helpers from early hot-path functions; either use hoisted function declarations or local non-TDZ helpers.
+  - Verification check: Repro stack trace no longer appears; `npm run typecheck` passes and bugfix entry is recorded in `Docs/qa-implementation-log.md`.
+- 2026-02-23
+  - Context: User explicitly corrected QA reporting expectation for browser checks (“если ручные проверки не запускались — это должно быть явно зафиксировано”).
+  - Root cause pattern: QA summary mixed manual and headless validation without explicit status boundary, creating ambiguity.
+  - Prevention rule: In every QA report, always separate `interactive manual` and `headless automation`; if manual was not run, state it explicitly with reason and list compensating checks.
+  - Verification check: Plan file and `Docs/qa-implementation-log.md` contain separate bullets for manual vs headless checks with explicit PASS/SKIP status.
+- 2026-02-23
+  - Context: Scenario metrics tests started returning `forecastDurationDays=1` after FS same-day semantics rollout.
+  - Root cause pattern: Synthetic decomposition chains that rely on sequential FS edges can collapse when global FS rule changes to same-day start.
+  - Prevention rule: For synthetic preview tasks (not user-authored schedule), explicitly encode intended serialization (`lag=1` or equivalent) instead of inheriting global FS defaults.
+  - Verification check: `src/lib/scenarios/calculateScenarioMetrics.test.ts` passes all duration/finish assertions (10/20/5/4/calendar cases).
 
 ## Project Notes
 
@@ -178,3 +198,23 @@ Entries:
   - Decision: Added `--seed-message` support to `task:start` and macOS automation flow to create new chat and auto-send message via paste + Enter.
   - Impact: User can continue immediately in new chat without manually repeating the original request.
   - Follow-up: Validate reliability under stricter macOS Accessibility/Automation permissions and document required grants.
+- 2026-02-23
+  - Task: Add segment-level manual load/unit fields and in-Gantt segment popup editor.
+  - Decision: Extended `TaskSegment` with `loadHours/unitCount`, updated frontend/backend normalization, synchronized task-level `work/workUnits` from segments, and added single-click segment popup editing in Gantt with drag-safe click detection.
+  - Impact: Segment data now carries operational hours/units consistently across Tasks and Gantt, and segment edits are possible directly from timeline bars without breaking drag/split behavior.
+  - Follow-up: Execute manual browser matrix for popup UX and drag interactions; reduce repository lint/test baseline debt so `qa:agent` and full `npm test` can pass end-to-end.
+- 2026-02-23
+  - Task: Fix runtime TDZ crash in `getTaskWorkHours`.
+  - Decision: Replaced early call to late-initialized `getTaskSegments` with task-local helper `getTaskSegmentHours`, removing declaration-order dependency.
+  - Impact: Gantt/task schedule path no longer crashes on render due `ReferenceError`.
+  - Follow-up: Keep UI smoke coverage available in repo tooling (install/add browser automation dependency or scripted manual checklist).
+- 2026-02-23
+  - Task: Close QA gap for segment popup after user correction.
+  - Decision: Installed `playwright` + Chromium locally and executed headless smoke for popup edit/sync/drag plus TDZ runtime check.
+  - Impact: Added concrete browser-level evidence for new segment fields and click-vs-drag behavior while preserving explicit note that interactive manual checks were not run in this session.
+  - Follow-up: Move inline smoke snippets into committed script target and add explicit ALT-split scenario.
+- 2026-02-23
+  - Task: Fix collapsed scenario forecast duration after FS same-day behavior.
+  - Decision: For synthetic unit-task chain in scenario preview, switched internal dependency lag from `0` to `1` to preserve day-by-day serialization.
+  - Impact: Scenario forecast duration/finish metrics again reflect workload and weekly capacity; full unit suite restored to green.
+  - Follow-up: Add explicit regression coverage for synthetic-chain semantics if preview model changes again.
