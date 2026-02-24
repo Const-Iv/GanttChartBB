@@ -163,7 +163,6 @@ import {
   type HistoryTab,
   type ModuleHistoryEntry,
 } from "@/lib/history/moduleHistory";
-import { buildDependencyPath } from "@/lib/gantt/dependency-render";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -9649,95 +9648,6 @@ function ProjectApp() {
     const last = segments[segments.length - 1];
     return { left: first.left, width: last.left + last.width - first.left, right: last.left + last.width };
   };
-
-  // Высота заголовка группы
-  const GROUP_HEADER_HEIGHT = 40;
-
-  // Вычисляем реальные Y-позиции задач с учётом групповых заголовков
-  const taskYPositions = useMemo(() => {
-    const positions = new Map<string, number>();
-    let currentY = 0;
-
-    ganttRenderableGroups.forEach(group => {
-      // Заголовок группы
-      currentY += GROUP_HEADER_HEIGHT;
-
-      // Задачи группы в порядке рендеринга
-      const groupTasks = visibleTasks
-        .filter(task => task.groupId === group.id)
-        .sort((a, b) => a.order - b.order);
-      groupTasks.forEach(task => {
-        // Центр строки задачи
-        positions.set(task.id, currentY + ROW_HEIGHT / 2);
-        currentY += ROW_HEIGHT;
-      });
-    });
-
-    return positions;
-  }, [ganttRenderableGroups, visibleTasks]);
-
-  const visibleTasksById = useMemo(
-    () => new Map(visibleTasks.map(task => [task.id, task])),
-    [visibleTasks]
-  );
-
-  const taskRenderSegmentsById = useMemo(() => {
-    const map = new Map<string, RenderSegment[]>();
-    visibleTasks.forEach(task => {
-      map.set(task.id, getTaskRenderSegments(task));
-    });
-    return map;
-  }, [
-    collapseLastWeek,
-    collapseOlderPeriod,
-    projectStartDate,
-    totalProjectDays,
-    visibleTasks,
-  ]);
-
-  // Вычисляем все зависимости для отрисовки
-  const dependencies = useMemo(() => {
-    const deps: Array<{
-      from: Task;
-      to: Task;
-      path: string;
-      isCritical: boolean;
-    }> = [];
-    
-    visibleTasks.forEach(task => {
-      if (task.dependencies && task.dependencies.length > 0) {
-        task.dependencies.forEach(dep => {
-          const fromTask = visibleTasksById.get(dep.predecessorId);
-          const fromY = fromTask ? taskYPositions.get(fromTask.id) : undefined;
-          const toY = taskYPositions.get(task.id);
-
-          if (fromTask && fromY !== undefined && toY !== undefined) {
-            const fromRenderSegments = taskRenderSegmentsById.get(fromTask.id) ?? getTaskRenderSegments(fromTask);
-            const toRenderSegments = taskRenderSegmentsById.get(task.id) ?? getTaskRenderSegments(task);
-            const fromPosition = getTaskPosition(fromTask, fromTask.segments, fromTask.manualWorkingDates);
-            const toPosition = getTaskPosition(task, task.segments, task.manualWorkingDates);
-            const path = buildDependencyPath({
-              fromTask,
-              toTask: task,
-              fromY,
-              toY,
-              barHeight: BAR_HEIGHT,
-              fromSegments: fromRenderSegments.map(segment => ({ left: segment.left, width: segment.width })),
-              toSegments: toRenderSegments.map(segment => ({ left: segment.left, width: segment.width })),
-              fromFallbackRight: fromPosition.right,
-              toFallbackLeft: toPosition.left,
-            });
-            if (!path) return;
-            // Связь критическая, если обе задачи критические
-            const isCritical = (fromTask.isCritical && task.isCritical) || false;
-            deps.push({ from: fromTask, to: task, path, isCritical });
-          }
-        });
-      }
-    });
-
-    return deps;
-  }, [taskRenderSegmentsById, taskYPositions, visibleTasks, visibleTasksById]);
 
   // Закрытие календаря при клике вне его
   useEffect(() => {
@@ -21084,56 +20994,6 @@ function ProjectApp() {
 
           {/* Body - Task Rows */}
           <div className="relative">
-            {/* SVG Overlay for Dependency Lines */}
-            {dependencies.length > 0 && (
-              <svg 
-                className="absolute pointer-events-none"
-                style={{ 
-                  top: 0,
-                  left: `${TASK_NAME_WIDTH}px`,
-                  width: `calc(100% - ${TASK_NAME_WIDTH}px)`,
-                  height: '100%',
-                  overflow: 'visible',
-                  zIndex: GANTT_LAYER_DEPENDENCIES,
-                }}
-                aria-hidden="true"
-              >
-                <defs>
-                  <marker 
-                    id="dep-arrowhead" 
-                    markerWidth="8" 
-                    markerHeight="8" 
-                    refX="7" 
-                    refY="4" 
-                    orient="auto"
-                  >
-                    <polygon points="0 1, 8 4, 0 7" fill="#9CA3AF" />
-                  </marker>
-                  <marker 
-                    id="dep-arrowhead-critical" 
-                    markerWidth="8" 
-                    markerHeight="8" 
-                    refX="7" 
-                    refY="4" 
-                    orient="auto"
-                  >
-                    <polygon points="0 1, 8 4, 0 7" fill="#EF4444" />
-                  </marker>
-                </defs>
-                {dependencies.map((dep, idx) => (
-                  <path
-                    key={`dep-${idx}`}
-                    d={dep.path}
-                    stroke={dep.isCritical ? "#EF4444" : "#9CA3AF"}
-                    strokeWidth={dep.isCritical ? 2 : 1.5}
-                    fill="none"
-                    markerEnd={dep.isCritical ? "url(#dep-arrowhead-critical)" : "url(#dep-arrowhead)"}
-                    className="opacity-70"
-                  />
-                ))}
-              </svg>
-            )}
-
             {/* Task Rows - Grouped by Groups */}
             {ganttRenderableGroups.map(group => {
                 const groupResources = groupResourcesMap.get(group.id) || [];
