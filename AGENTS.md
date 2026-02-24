@@ -50,8 +50,8 @@ Execution protocol:
 1. `Создай новый worktree`:
    - parse title and full seed message from chat message;
    - verify current repository state;
-   - if working tree is dirty, stop and ask user whether to continue (`--allow-dirty`);
-   - run `npm run task:start -- --title "<Тело задачи>" --seed-message "<полный запрос>"`;
+   - if working tree is dirty, continue automatically with `--allow-dirty` and report a warning that local uncommitted changes are present;
+   - run `npm run task:start -- --title "<Тело задачи>" --seed-message "<полный запрос>"` (add `--allow-dirty` when repository is dirty);
    - create branch from `origin/main` under `codex/*`;
    - write state to `$(git rev-parse --git-common-dir)/codex-task-pipeline/tasks/*.json`;
    - write `START` event to `Docs/task-history.md`;

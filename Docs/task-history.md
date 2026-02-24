@@ -102,3 +102,46 @@
 - resume_command: -
 
 <!-- /TASK:9483-merge-main-20260224 -->
+
+## Task 20260224-140656-a110 — UI фильтр
+<!-- TASK:20260224-140656-a110 -->
+- Task ID: `20260224-140656-a110`
+- Title: UI фильтр
+- Branch: `codex/20260224-140656-a110-ui-filtr`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260224-140656-a110/gantt-bb`
+- Created At: 2026-02-24 14:06:56
+- Base Ref: `origin/main`
+- Start SHA: `553cba68d98ee60daaf5edcfc58c93e57565532e`
+
+### START — 2026-02-24 14:06:56
+- task_id: 20260224-140656-a110
+- title: UI фильтр
+- branch: codex/20260224-140656-a110-ui-filtr
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260224-140656-a110/gantt-bb
+- base_ref: origin/main
+- start_sha: 553cba68d98ee60daaf5edcfc58c93e57565532e
+- seed_message_preview: Создай новый worktree "UI фильтр"
+
+<!-- /TASK:20260224-140656-a110 -->
+
+## Task 20260224-140947-dae5 — Кнопка перемещения к задаче
+<!-- TASK:20260224-140947-dae5 -->
+- Task ID: `20260224-140947-dae5`
+- Title: Кнопка перемещения к задаче
+- Branch: `codex/20260224-140947-dae5-knopka-peremescheniya-k-zadache`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260224-140947-dae5/gantt-bb`
+- Created At: 2026-02-24 14:09:47
+- Base Ref: `origin/main`
+- Start SHA: `553cba68d98ee60daaf5edcfc58c93e57565532e`
+
+### START — 2026-02-24 14:09:47
+- task_id: 20260224-140947-dae5
+- title: Кнопка перемещения к задаче
+- branch: codex/20260224-140947-dae5-knopka-peremescheniya-k-zadache
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260224-140947-dae5/gantt-bb
+- base_ref: origin/main
+- start_sha: 553cba68d98ee60daaf5edcfc58c93e57565532e
+- seed_message_preview: Создай новый worktree "Кнопка перемещения к задаче"
+
+<!-- /TASK:20260224-140947-dae5 -->
+

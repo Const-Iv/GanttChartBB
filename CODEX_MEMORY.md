@@ -32,6 +32,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Planning workflow (`plan -> approval -> implementation`) is mandatory only in Codex collaboration mode `Plan` (for feature/refactor/behavior-change tasks).
 - In Codex collaboration mode `Default`, plan creation is optional and done only by explicit user request.
 - In Default-mode chat conveyor, `Создай новый worktree "<title>"`, `Заверши задачу`, and semantic merge requests (`слей в main`) must be handled through task scripts with state + history logging.
+- For `Создай новый worktree "<title>"`, when repository is dirty the conveyor must still proceed by adding `--allow-dirty` automatically and warning user about uncommitted changes.
 - During implementation in `codex/*`, run `task:qa:agent` to store QA checkpoint (`qaLastPassSha`) for current `HEAD`.
 - Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) when available; otherwise run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
 - Conveyor start must attempt auto-open of a new Codex chat for the created worktree and surface a manual-switch warning if automation fails.
@@ -51,6 +52,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-02-24
+  - Context: User corrected start-conveyor expectation to avoid extra confirmation on dirty working tree.
+  - Root cause pattern: Mandatory confirmation gate before `task:start` slows down the command flow for routine dirty-state starts.
+  - Prevention rule: In Default-mode start command, auto-append `--allow-dirty` when uncommitted changes are detected and continue without additional approval prompts.
+  - Verification check: Start flow reports dirty-state warning and successfully executes `npm run task:start ... --allow-dirty` in one pass.
 - 2026-02-24
   - Context: User corrected conveyor scope (`bugfix + feature`) and flagged duplicate QA concern between implementation and finish.
   - Root cause pattern: Finish gate re-runs `qa:agent` blindly even when the same `HEAD` already has a successful QA result.
