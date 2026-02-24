@@ -16,6 +16,8 @@
 - Product architecture and flows: `ARCHITECTURE.md`.
 - Brand and UI styling constraints: `Brandbook/`.
 - Domain/research references: `research/`.
+- TRIZ knowledge pack for agent/conveyor: `research/triz/knowledge-pack.md`, `research/triz/agent-prompt-v2.md`, `research/triz/case-library.md`.
+- TRIZ execution log: `Docs/triz-usage-log.md`.
 
 ## Common Commands (run in repository root)
 

@@ -319,6 +319,11 @@ const run = () => {
     previewBackendIssue: null,
     previewResolvedAt: null,
     previewLogPath: null,
+    trizStatus: "not_needed",
+    trizTriggerReasons: [],
+    trizTriggeredAt: null,
+    trizLastAppliedAt: null,
+    trizLastSummary: null,
     finishedAt: null,
   };
 

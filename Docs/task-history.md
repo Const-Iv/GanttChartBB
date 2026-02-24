@@ -1,6 +1,6 @@
 # Task History
 
-Журнал автоматического конвейера worktree-задач (`START`, `PREVIEW_READY`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH`).
+Журнал автоматического конвейера worktree-задач (`START`, `PREVIEW_READY`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `TRIZ_TRIGGER`, `TRIZ_APPLIED`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH`).
 
 ## Task 20260220-230038-dab9 — Cursor-Codex. Я хочу полностью берить из курсора на кодекс. В папке проекта я еще вижу есть файл правила курсора, курсор Rules. И к ним периодически обращается агент. Думаю, что это лишнее. Давай посмотрим и изменим файлы так, чтобы они использовались именно кодексом.
 <!-- TASK:20260220-230038-dab9 -->
@@ -202,4 +202,40 @@
 - exit_code: 0
 
 <!-- /TASK:20260224-162208-350d -->
+
+## Task 20260224-170433-6f85 — ТРИЗ
+<!-- TASK:20260224-170433-6f85 -->
+- Task ID: `20260224-170433-6f85`
+- Title: ТРИЗ
+- Branch: `codex/20260224-170433-6f85-triz`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260224-170433-6f85/gantt-bb`
+- Created At: 2026-02-24 17:04:33
+- Base Ref: `origin/main`
+- Start SHA: `46b334fa2b45d060b7474dde0899eba32c2caf61`
+
+### PREVIEW_READY — 2026-02-24 17:34:22
+- status: RUNNING
+- pid: 15362
+- frontend_url: http://localhost:3002/gant
+- backend_url: -
+- backend_issue: EADDRINUSE:4000
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260224-170433-6f85-triz-dev-all.log
+
+### USER_DECISION — 2026-02-24 17:34:58
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-02-24 17:35:13
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .gitignore, .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, scripts/deterministic-feedback-loop.mjs, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-history.mjs, scripts/worktree-qa-agent.mjs, scripts/worktree-qa-agent.test.ts, scripts/worktree-start.mjs, scripts/worktree-task-utils.mjs, scripts/worktree-task-utils.test.ts, Docs/triz-usage-log.md, research/triz/, scripts/triz-trigger.mjs, scripts/triz-trigger.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","taskhistory","deterministicfeedbackloop","worktreefinishcore","worktreefinishcoretest","worktreehistory","worktreeqaagent","worktreeqaagenttest","worktreestart","worktreetaskutils","worktreetaskutilstest","trizusagelog","research","triztrigger","triztriggertest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-02-24 17:35:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: 
+
+<!-- /TASK:20260224-170433-6f85 -->
 

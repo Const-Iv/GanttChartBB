@@ -45,6 +45,8 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) must map to `npm run deploy:agent` with strict step order `1 -> 2`, stop-on-error, and resume command from failed step.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is sensitive/local-only and must remain git-ignored (never force-add/push).
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
+- TRIZ escalation is mandatory on trigger conditions (`qa_repeat_stage`, `qa_chunk_exhausted`, `cross_module_conflict`, `historical_recurrence`), with evidence in `Docs/task-history.md` (`TRIZ_TRIGGER`) and `Docs/triz-usage-log.md`.
+- Every final technical response must include a `TRIZ-вклад` block; if TRIZ was not used, explicitly state `не применялось (триггер не сработал)`.
 
 ## Learned Rules
 
@@ -56,6 +58,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-02-24
+  - Context: Пользователь потребовал обязательную эскалацию TRIZ при нахождении релевантных прошлых фиксов/планов, даже до повторного QA-падения.
+  - Root cause pattern: Исторический контекст часто проверялся вручную и не переводился в детерминированный trigger, из-за чего повторные/рецидивные проблемы решались без TRIZ-разбора.
+  - Prevention rule: Перед финальной стратегией всегда запускать history-scan по `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`; любое релевантное совпадение помечать как `historical_recurrence` и фиксировать `TRIZ_TRIGGER`.
+  - Verification check: В state обновляются TRIZ-поля (`trizStatus/trizTriggerReasons/*At`), в `Docs/task-history.md` есть `TRIZ_TRIGGER`, а в `Docs/triz-usage-log.md` появляется запись.
 - 2026-02-24
   - Context: В preview-gate пользователю выдавались статические `localhost:3000/4000`, хотя реальный порт frontend/backend в worktree отличался или backend не поднимался.
   - Root cause pattern: URL предпросмотра сохранялись как defaults и не переопределялись по фактическому запуску `dev:all`; параллельно `git status --porcelain` обрабатывался через `.trim()`, что ломало allowlist `Docs/task-history.md`.
@@ -496,3 +503,8 @@ Entries:
   - Decision: Updated `task:finish:core` to resolve frontend/backend URLs from live `dev:all` log, report backend startup failures explicitly, and normalized porcelain handling to preserve leading status markers in `task:finish:core`/`task:merge:main`.
   - Impact: Пользователь теперь видит актуальные адреса предпросмотра, а `Docs/task-history.md` больше не становится ложным блокером publish из-за обрезки пути.
   - Follow-up: Добавить интеграционный e2e тест конвейера с эмуляцией `EADDRINUSE` для backend и dirty-only `Docs/task-history.md`.
+- 2026-02-24
+  - Task: Integrate mandatory TRIZ layer into conveyor and governance.
+  - Decision: Added TRIZ knowledge-pack (`research/triz/*`), conveyor trigger engine (`scripts/triz-trigger.mjs`), state fields/events (`TRIZ_TRIGGER`/`TRIZ_APPLIED`), and synchronized mandatory rules in AGENTS/memory/mirror docs.
+  - Impact: Repeated and cross-module issues now auto-escalate to TRIZ with traceable evidence in `Docs/task-history.md` and `Docs/triz-usage-log.md`.
+  - Follow-up: Add integration test that simulates historical recurrence detection from real ledger/QA-log dataset.

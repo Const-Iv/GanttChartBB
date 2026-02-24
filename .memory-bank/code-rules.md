@@ -19,6 +19,7 @@
 ## Planning and Implementation Rules
 
 - Run anti-duplication scan before implementing.
+- For complex/repeat issues, run historical scan across `plans/*`, `Docs/qa-implementation-log.md`, and `Docs/change-ledger.md` before final fix strategy.
 - Document impact radius before coding.
 - Classify each task impact in plan as `ui` / `api` / `core` (one or more).
 - Write all plan files in `plans/` in Russian.
@@ -50,6 +51,13 @@
 - For parsing `git status --porcelain`, never use full `.trim()` on raw output; preserve leading status-marker spaces (use trailing-whitespace normalization only), otherwise first-line paths can be corrupted.
 - For each relevant commit/stage, update `Docs/qa-implementation-log.md` with failure/fix/rollback data.
 - Use commit message format: `MVP <version> <type> <description> | <qa-result>`, where `<type>` is `feat:`/`fix:`/`docs:`/`refactor:` and `<qa-result>` is `билд прошел` or `билд не прошел`.
+- In every final technical response, always include `TRIZ-вклад` block:
+  - `TRIZ-вклад: применено | не применялось`
+  - `Противоречие`
+  - `Какие принципы/подходы использованы`
+  - `Что конкретно устранено`
+  - `Fallback/долг`
+- If TRIZ was not used, explicitly write: `не применялось (триггер не сработал)`.
 - If planned result includes a table, define:
   - exact column list in order,
   - dependencies/calculation rules,

@@ -37,7 +37,7 @@ const CYRILLIC_TO_LATIN = {
 };
 
 const MVP_VERSION_PATTERN = /\bMVP\s+(\d+(?:\.\d+)?)/i;
-const DOC_ONLY_PATH_PATTERN = /^(Docs\/|plans\/|\.memory-bank\/|AGENTS\.md$|CODEX_MEMORY\.md$|\.cursorrules$|README\.md$)/i;
+const DOC_ONLY_PATH_PATTERN = /^(Docs\/|plans\/|research\/|\.memory-bank\/|AGENTS\.md$|CODEX_MEMORY\.md$|\.cursorrules$|README\.md$)/i;
 export const TASK_HISTORY_PATH = "Docs/task-history.md";
 
 export const toIsoDateTime = (date = new Date()) => {
