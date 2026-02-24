@@ -174,16 +174,16 @@ Entries:
   - Root cause pattern: Принудительное добавление ignored-файла (`git add -f`) может случайно утечь локальные операционные инструкции в удаленную историю.
   - Prevention rule: Для локально-чувствительных инструкций использовать только git-ignored хранение; при коммитах никогда не применять `git add -f` к таким файлам.
   - Verification check: `git status --ignored=matching -- Docs/Инструкция по деплою проекта _Gantt-bb_.md` показывает `!!`, а в `git diff --name-only --cached` файл отсутствует.
-- 2026-02-24
-  - Context: В heatmap загрузки сотрудника день с планом показывался как `0ч`, если у сотрудника был факт на других датах.
-  - Root cause pattern: Выбор источника часов (actual/planned) выполнялся по признаку непустого `actual`-map ресурса, а не по наличию значения на конкретную дату.
-  - Prevention rule: Для daily load fallback выбирать источник строго per-date (`hasOwnProperty(dateKey)`): `actual` только при наличии записи на эту дату, иначе `planned`.
-  - Verification check: `src/lib/schedule/plannedLoad.test.ts` содержит регрессию “actual only on other date -> use planned for target date”.
-- 2026-02-24
-  - Context: После добавления mini jump-кнопки в строку задачи `qa:smoke:pr` упал на неоднозначном `getByRole("button", { name: "Гант" })`.
-  - Root cause pattern: Новый `aria-label` содержал токен существующей навигации (`Гант`), из-за чего broad role/name locator начал матчить новый control.
-  - Prevention rule: Для новых icon-only кнопок использовать `aria-label`, который не дублирует generic названия табов/глобальной навигации, и обязательно прогонять smoke после изменения доступных имен.
-  - Verification check: `npm run qa:smoke:pr` проходит после нейтрального `aria-label` без токена `Гант`.
+- 2026-02-23
+  - Context: Feature for module-scoped undo/redo passed scoped tests and typecheck, but deterministic gate failed immediately on repository lint baseline.
+  - Root cause pattern: Single full-gate execution without scoped lint evidence can hide whether newly added files are clean when baseline debt is large.
+  - Prevention rule: For feature tasks with new modules, run scoped eslint on changed/new files before `qa:agent` and record the result separately from repository baseline.
+  - Verification check: QA log contains a dedicated stage with explicit command against changed files and PASS/FAIL status plus baseline classification for `qa:agent`.
+- 2026-02-23
+  - Context: QA-контур (`qa:agent`/`qa:coverage:critical`/`qa:perf:critical`) падал не из-за изменения кода, а из-за отсутствующего baseline-файла `Docs/qa-perf-baseline.json` в текущем worktree.
+  - Root cause pattern: Infrastructure baseline artifacts могут отсутствовать в локальном дереве и маскировать task-level QA статус.
+  - Prevention rule: Перед запуском full QA-контуров всегда делать preflight-check обязательных baseline-артефактов (`Docs/qa-perf-baseline.json` и аналогов) и отдельно маркировать такие падения как `baseline/environment`, не как task-regression.
+  - Verification check: QA log содержит отдельную запись preflight/baseline-failure classification и не смешивает ее с функциональной регрессией измененных файлов.
 
 ## Project Notes
 
@@ -310,22 +310,12 @@ Entries:
   - Impact: Деплой переведен в единый управляемый сценарий с авто-переходом по шагам и остановкой на первой ошибке.
   - Follow-up: При следующем прод-деплое подтвердить операционный path на боевом окружении и скорректировать defaults через env при необходимости.
 - 2026-02-23
-  - Task: Restore and ship c619 package for planned-load/Gantt synchronization on dependent-task moves.
-  - Decision: Brought back `plannedLoad` helper + tests + related UI/e2e updates from stash into `main`, preserving newer deploy-governance rules.
-  - Impact: Heatmap/load calculations now use the same planned-allocation model as Gantt move flow; PR smoke and deterministic gate are green.
-  - Follow-up: After production confirmation, safely drop stale c619 stash entry to avoid reapplying obsolete snapshots.
-- 2026-02-24
-  - Task: Fix employee load display when task overlaps exist and actual data is present on other days.
-  - Decision: Added `resolveResourceLoadHoursForDate` and switched page load lookup to date-level fallback (`actual` for same day, otherwise `planned`), plus regression tests.
-  - Impact: Пересечение задач (например 2ч + 2ч) снова корректно отображается в блоке загрузки, даже если у сотрудника есть fact-данные в истории.
-  - Follow-up: При следующем UI smoke добавить явный кейс “actual on D1 + planned on D2” в e2e-путь heatmap.
-- 2026-02-24
-  - Task: Add inline start-date field and jump-to-start control in Gantt task row.
-  - Decision: Added non-parent task controls (`type=date` + mini jump button), wired inline update through `manual-start` semantics, and stabilized e2e via `data-testid` for row controls and scroll container.
-  - Impact: В длинных таймлайнах теперь можно быстро редактировать дату старта и перейти к задаче в календарной сетке без ручной прокрутки.
-  - Follow-up: При будущей декомпозиции `src/app/page.tsx` вынести row-controls в отдельный компонент и закрыть visual regression snapshot для top-row плотности.
-- 2026-02-24
-  - Task: Validate report about manual drag lock after moving task start date via calendar/date input.
-  - Decision: Ran targeted headless reproduction matrix on fresh route-based project snapshots (`/gant/p/<id>`); no functional lock found.
-  - Impact: Confirmed expected behavior: normal drag works after calendar/date edits; backward drag on predecessor tasks opens chain-move guard (`Есть зависимые задачи`) and requires explicit confirmation.
-  - Follow-up: If user still sees lock, collect exact task id + direction (+/-) + modal/screenshot to isolate non-standard dataset conditions.
+  - Task: Implement module-scoped Undo/Redo with per-tab history isolation.
+  - Decision: Added `src/lib/history/moduleHistory.ts` with scope mapping, section-level diff/apply, conflict-safe skip policy, and integrated it in `src/app/page.tsx` with scope-specific stacks, keyboard guard for editable fields, and history reset on project/snapshot load.
+  - Impact: `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z` now work within the active module context (`gantt/tasks/catalog/budget/analytics/scenarios`) without cross-module rollback leakage.
+  - Follow-up: Run interactive browser matrix for cross-tab and conflict scenarios; keep deterministic gate tracking separate from baseline lint debt.
+- 2026-02-23
+  - Task: Bugfix visual layers and dependency arrows in Gantt.
+  - Decision: Introduced deterministic Gantt layer constants, moved insert `+` to sticky boundary behavior, added dependency-render helper with `last-segment -> first-segment` anchors and cross-group visual filtering, plus smoke/unit coverage updates.
+  - Impact: Sticky header/left-column overlap risk reduced, left column interactions preserved during horizontal scroll, dependency arrows constrained to in-group rendering.
+  - Follow-up: Provide stable smoke seed with guaranteed segments/insert-lines and restore missing perf baseline file to unblock full green QA contour.
