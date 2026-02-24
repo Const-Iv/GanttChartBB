@@ -5,6 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { toIsoDateTime } from "./worktree-task-utils.mjs";
+import { collectTaskHistoryFromRuntime, resolveHistoryPath } from "./worktree-history.mjs";
 
 const TEMPLATE_PLAN_FILES = new Set(["_template.md", "_bugfix_template.md"]);
 const LEDGER_DIR_SEGMENTS = ["codex-task-pipeline", "ledger"];
@@ -403,7 +404,16 @@ export const parseTaskHistoryDocument = (content) => {
 };
 
 const collectTaskHistory = (repoRoot) => {
-  const historyPath = path.join(repoRoot, "Docs", "task-history.md");
+  try {
+    const runtimeTasks = collectTaskHistoryFromRuntime({ repoRoot });
+    if (runtimeTasks.length > 0) {
+      return runtimeTasks;
+    }
+  } catch {
+    // Fallback to docs history below.
+  }
+
+  const historyPath = resolveHistoryPath(repoRoot);
   const content = readFileIfExists(historyPath);
   if (!content) {
     return [];

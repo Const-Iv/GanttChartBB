@@ -38,14 +38,16 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) when available; otherwise run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
 - Conveyor finish flow must auto-merge committed `codex/*` task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` before cleanup confirmation.
 - If `origin/main` publish fails in finish flow, cleanup must be blocked until explicit retry `npm run task:finish:core -- --publish-main retry`.
+- Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` must be updated via `task:history sync` (snapshot mode).
+- Before `git add/commit` in `codex/*`, finish flow must run `task:history sync --task-id <task-id>`.
 - Conveyor start must attempt auto-open of a new Codex chat for the created worktree and surface a manual-switch warning if automation fails.
 - Conveyor start must pass and auto-send the full seed request to the newly opened chat so work can continue there without manual retyping.
 - Conveyor merge-to-main fallback command must execute `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent -> push origin main` with stop-on-error and retry command output.
-- Conveyor cleanliness checks in local `main` publish/merge stages must ignore dirty state caused only by `Docs/task-history.md` and perform temporary stash/pop around `pull --ff-only origin main`; any other modified file stays blocking.
+- Conveyor cleanliness checks in local `main` publish/merge stages must allow only legacy dirty `Docs/task-history.md`: archive local copy to `.git/codex-task-pipeline/history/legacy/*`, restore file from `HEAD`, and continue pull; any other modified file stays blocking.
 - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) must map to `npm run deploy:agent` with strict step order `1 -> 2`, stop-on-error, and resume command from failed step.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is sensitive/local-only and must remain git-ignored (never force-add/push).
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
-- TRIZ escalation is mandatory on trigger conditions (`qa_repeat_stage`, `qa_chunk_exhausted`, `cross_module_conflict`, `historical_recurrence`), with evidence in `Docs/task-history.md` (`TRIZ_TRIGGER`) and `Docs/triz-usage-log.md`.
+- TRIZ escalation is mandatory on trigger conditions (`qa_repeat_stage`, `qa_chunk_exhausted`, `cross_module_conflict`, `historical_recurrence`), with evidence in runtime-history (`TRIZ_TRIGGER`) and `Docs/triz-usage-log.md`.
 - Every final technical response must include a `TRIZ-вклад` block; if TRIZ was not used, explicitly state `не применялось (триггер не сработал)`.
 
 ## Learned Rules
@@ -58,6 +60,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-02-24
+  - Context: `task:finish:core` падал на auto-merge/publish, потому что `Docs/task-history.md` постоянно оставался dirty в `main`.
+  - Root cause pattern: Журнал событий конвейера велся в git-tracked docs-файле, что создавало системный конфликт между runtime-логированием и merge/pull стадиями.
+  - Prevention rule: Хранить каноническую историю в runtime (`.git/codex-task-pipeline/history/events.ndjson`), обновлять `Docs/task-history.md` только через `task:history sync`, а в `main` при legacy dirty `Docs/task-history.md` автоматически архивировать копию и восстанавливать файл из `HEAD` перед pull.
+  - Verification check: `task:finish:core` и `task:merge:main` проходят `pull/merge` без stash/pop; integration test подтверждает очистку dirty-state и наличие архива legacy-копии.
 - 2026-02-24
   - Context: Пользователь потребовал обязательную эскалацию TRIZ при нахождении релевантных прошлых фиксов/планов, даже до повторного QA-падения.
   - Root cause pattern: Исторический контекст часто проверялся вручную и не переводился в детерминированный trigger, из-за чего повторные/рецидивные проблемы решались без TRIZ-разбора.
@@ -289,6 +296,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-24
+  - Task: Eliminate persistent `Docs/task-history.md` unstaged blocker in finish/merge conveyor.
+  - Decision: Migrated conveyor history to runtime NDJSON (`.git/codex-task-pipeline/history/events.ndjson`), added `task:history sync` snapshot flow, wired pre-commit sync in `task:finish:core`, replaced main-stage stash/pop with legacy archive+restore normalization, and updated ledger to consume runtime history.
+  - Impact: `main` merge/publish stages no longer depend on git-tracked runtime log mutations; `Docs/task-history.md` is now a controlled snapshot, while runtime events stay canonical and deduplicated.
+  - Follow-up: After 1-2 stable iterations, remove obsolete docs-direct assumptions and stale notes about stash/pop workflow.
 - 2026-02-24
   - Task: Remove visual dependency arrows from Gantt timeline.
   - Decision: Deleted dependency path calculation and SVG dependency overlay in `src/app/page.tsx`, preserving dependency data/edit flows.

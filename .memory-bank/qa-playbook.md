@@ -29,9 +29,9 @@ If any stage is non-recoverable:
   - `historical_recurrence`: at least one relevant historical case found in `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`.
 - On trigger activation:
   - set task state TRIZ fields (`trizStatus`, `trizTriggerReasons`, timestamps);
-  - append `TRIZ_TRIGGER` to `Docs/task-history.md`;
+  - append `TRIZ_TRIGGER` to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`;
   - append entry to `Docs/triz-usage-log.md`.
-- If explicit TRIZ resolution is provided, append `TRIZ_APPLIED` to `Docs/task-history.md` and write detailed entry to `Docs/triz-usage-log.md`.
+- If explicit TRIZ resolution is provided, append `TRIZ_APPLIED` to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson` and write detailed entry to `Docs/triz-usage-log.md`.
 
 ## Minimum Verification Baseline
 
@@ -110,14 +110,15 @@ Mandatory order for nightly pipeline:
 
 - For chat command `Заверши задачу`, first compare current `HEAD` with QA checkpoint (`qaLastPassSha`) from task state.
 - Before QA/commit, run preview gate: launch `npm run dev:all`, provide actual frontend/backend URLs resolved from the running preview session (do not print static defaults); if backend did not start, report `не поднят` with reason; continue only after explicit user decision (`--preview ok` or `--preview skip`).
-- If `HEAD == qaLastPassSha`, skip repeated QA run and record `QA_REUSE` in `Docs/task-history.md`.
+- If `HEAD == qaLastPassSha`, skip repeated QA run and record `QA_REUSE` in runtime-history.
 - If checkpoint is missing or SHA differs, run `npm run qa:agent` in chunks of 3 attempts.
 - If all 3 attempts fail, ask user whether to `повторить` (another 3-attempt chunk) or `пропустить`.
-- If user selects `пропустить`, continue commit/push with QA result `билд не прошел` and record decision in `Docs/task-history.md`.
+- If user selects `пропустить`, continue commit/push with QA result `билд не прошел` and record decision in runtime-history.
+- Before `git add/commit` in `codex/*`, run `npm run task:history -- sync --task-id <task-id>` to update `Docs/task-history.md` snapshot from runtime-history.
 - After commit/push, automatically merge task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` under main-publish lock.
-- In local `main` cleanliness preflight for publish/merge, allow dirty state only for `Docs/task-history.md`; wrap `pull --ff-only origin main` with temporary stash/pop for this file and stop on any other modified file.
+- In local `main` cleanliness preflight for publish/merge, allow only legacy dirty `Docs/task-history.md`: archive copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, restore file from `HEAD`, then continue `pull --ff-only`; stop on any other modified file.
 - If publish fails, require explicit resume command `npm run task:finish:core -- --publish-main retry` before cleanup is allowed.
-- Always record each attempt as `QA_ATTEMPT #n` in `Docs/task-history.md`.
+- Always record each attempt as `QA_ATTEMPT #n` in runtime-history.
 
 ## Conveyor Merge QA (Default Mode)
 
@@ -128,4 +129,4 @@ Mandatory order for nightly pipeline:
   4. `npm run qa:agent` on merged `main`
 - 5. `git push origin main`
 - If merge or QA fails, stop immediately, print reason + retry command.
-- Record merge/publish outcomes in `Docs/task-history.md` as `MERGE_MAIN` and `PUSH_MAIN`.
+- Record merge/publish outcomes in runtime-history as `MERGE_MAIN` and `PUSH_MAIN`.

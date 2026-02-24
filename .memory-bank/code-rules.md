@@ -35,6 +35,8 @@
   - Semantic merge requests (`слей в main` / `влей в main` / `merge в main`) -> `npm run task:merge:main`.
   - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) -> `npm run deploy:agent`.
 - During implementation in `codex/*`, use `npm run task:qa:agent` to store QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) for current `HEAD`.
+- Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a snapshot built via `npm run task:history -- sync`.
+- Before `git add/commit` in `codex/*` finish flow, run `npm run task:history -- sync --task-id <task-id>`.
 - Before `task:finish:core` QA/commit stages, run local preview gate: start `npm run dev:all`, publish actual runtime URLs from the current preview session (no static placeholders); if backend failed to start, report `не поднят` with reason; continue only after explicit `--preview ok` or `--preview skip`.
 - Deploy conveyor must run strict ordered steps `1 -> 2` with automatic transition only on success.
 - In `task:finish:core`, after commit/push in `origin/codex/*`, run locked main-publish critical section: `fetch -> pull --ff-only origin main -> merge codex/* -> qa:agent on local main -> push origin main`.
@@ -47,7 +49,7 @@
 - After `task:finish:core` commit/push, auto-merge task branch into local `main` and publish `origin/main` before cleanup confirmation.
 - Before cleanup in conveyor finish flow, always require explicit user confirmation.
 - For conveyor merge fallback flow, run `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent -> push origin main` and stop-on-error with retry command.
-- For conveyor cleanliness checks in local `main` publish/merge stages, treat dirty state caused only by `Docs/task-history.md` as non-blocking and wrap `pull --ff-only origin main` with temporary stash/pop for this file; any other modified file remains blocking.
+- For conveyor cleanliness checks in local `main` publish/merge stages, allow only legacy dirty `Docs/task-history.md`: archive copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, restore file from `HEAD`, then continue `pull --ff-only`; any other modified file remains blocking.
 - For parsing `git status --porcelain`, never use full `.trim()` on raw output; preserve leading status-marker spaces (use trailing-whitespace normalization only), otherwise first-line paths can be corrupted.
 - For each relevant commit/stage, update `Docs/qa-implementation-log.md` with failure/fix/rollback data.
 - Use commit message format: `MVP <version> <type> <description> | <qa-result>`, where `<type>` is `feat:`/`fix:`/`docs:`/`refactor:` and `<qa-result>` is `билд прошел` or `билд не прошел`.

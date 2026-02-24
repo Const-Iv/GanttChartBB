@@ -1,5 +1,55 @@
 # QA implementation log
 
+## 2026-02-24 18:00 MSK — Runtime history canon for conveyor + snapshot sync + main legacy normalization
+
+- Plan: user-approved chat plan (Default mode, implementation by explicit request)
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: runtime task-history storage (`.git/codex-task-pipeline/history/events.ndjson`), `task:history sync/tail --source`, finish/merge legacy-normalization in `main`, ledger source update, docs/governance/memory sync
+- Rollback command:
+  - `git checkout -- scripts/worktree-history.mjs scripts/worktree-finish-core.mjs scripts/worktree-merge-main.mjs scripts/worktree-ledger.mjs AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md .memory-bank/project-context.md README.md Docs/task-conveyor-user-guide.md CODEX_MEMORY.md Docs/qa-implementation-log.md && rm -f scripts/worktree-history.test.ts scripts/worktree-finish-core.integration.test.ts`
+
+### Stage history
+
+1. Stage: Conveyor runtime-history implementation
+- Command: file edits in `scripts/worktree-history.mjs`, `scripts/worktree-finish-core.mjs`, `scripts/worktree-merge-main.mjs`, `scripts/worktree-ledger.mjs`
+- Result: `PASS`
+- Notes:
+  - Added runtime NDJSON history + dedup key (`eventId`) + migration from `Docs/task-history.md`.
+  - Added `task:history sync` and `tail --source runtime|docs`.
+  - Added pre-commit history sync in `task:finish:core`.
+  - Replaced stash/pop with legacy archive+restore normalization for dirty `Docs/task-history.md` in `main`.
+
+2. Stage: Targeted unit/integration tests
+- Command: `npm test -- scripts/worktree-task-utils.test.ts --run`
+- Result: `PASS`
+- Command: `npm test -- scripts/worktree-finish-core.test.ts scripts/worktree-finish-core.integration.test.ts scripts/worktree-merge-main.test.ts scripts/worktree-ledger.test.ts scripts/worktree-history.test.ts --run`
+- Result: `PASS`
+
+3. Stage: Deterministic QA gate (attempt #1)
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure: `typecheck` in new tests (`implicit any` arrays + narrow inferred JS-signature for `syncTaskHistorySnapshot`).
+- Fix: typed arrays in tests (`string[]`) + JSDoc signature for `syncTaskHistorySnapshot`.
+
+4. Stage: Deterministic QA gate (attempt #2)
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: lint/typecheck/tests/build green; lint warnings remain baseline-only (`0 errors`).
+
+### Manual vs headless verification
+
+- Interactive manual: `SKIP` (scope is conveyor/process/docs; интерактивный браузерный сценарий не требовался).
+- Headless automation: `PASS` (targeted unit tests + git-sandbox integration + full `qa:agent`).
+
+### Baseline debt changes
+
+- `None` (`Docs/qa-baseline.md` unchanged).
+
+### Codex applicability check
+
+- `PASS`: updated mandatory process/git/QA rules are synchronized in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/project-context.md`, and `CODEX_MEMORY.md`.
+- `PASS`: no mandatory rule remains only in `.cursorrules`.
+
 ## 2026-02-24 17:30 MSK — Mandatory TRIZ layer for conveyor and governance
 
 - Plan: user-approved chat plan (Default mode, implementation by explicit request)

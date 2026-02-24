@@ -5,8 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import {
-  normalizePorcelainStatusOutput,
-  splitDirtyFilesByAllowlist,
+  parseChangedFilesFromPorcelain,
   TASK_HISTORY_PATH,
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
@@ -84,106 +83,62 @@ const getHeadSha = (repoRoot) => {
 };
 
 const getWorkingTreeStatus = (repoRoot) => {
-  return normalizePorcelainStatusOutput(runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout);
+  return runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout;
 };
 
-const findTaskHistoryStashRef = (repoRoot, marker) => {
-  const output = runCommand("git", ["stash", "list", "--format=%gd%x09%s"], { cwd: repoRoot }).stdout
-    .trim();
-  if (output.length === 0) {
-    return null;
-  }
-
-  const line = output
-    .split("\n")
-    .find((entry) => entry.includes(marker));
-  if (!line) {
-    return null;
-  }
-
-  return line.split("\t")[0]?.trim() || null;
-};
-
-const stashTaskHistoryBeforePull = ({ repoRoot }) => {
-  const marker = `codex-task-history-autostash-${Date.now()}-${process.pid}`;
-  const stashResult = runCommand(
-    "git",
-    ["stash", "push", "-m", marker, "--", TASK_HISTORY_PATH],
-    { cwd: repoRoot, allowFailure: true, stdio: "inherit" },
-  );
-  if (stashResult.status !== 0) {
-    throw new Error(`Не удалось временно убрать ${TASK_HISTORY_PATH} в stash перед pull.`);
-  }
-
-  const stashRef = findTaskHistoryStashRef(repoRoot, marker);
-  if (!stashRef) {
+const normalizeLegacyTaskHistoryDirtyState = ({ repoRoot, commonDir }) => {
+  const changedFiles = parseChangedFilesFromPorcelain(getWorkingTreeStatus(repoRoot));
+  const blockingFiles = changedFiles.filter((filePath) => filePath !== TASK_HISTORY_PATH);
+  if (blockingFiles.length > 0) {
     throw new Error(
-      `Не удалось определить stash для ${TASK_HISTORY_PATH} перед pull. Повторите после проверки git stash list.`,
-    );
-  }
-
-  console.warn(`[worktree-merge-main] Временный stash ${stashRef} для ${TASK_HISTORY_PATH} перед pull.`);
-  return stashRef;
-};
-
-const restoreTaskHistoryAfterPull = ({ repoRoot, stashRef }) => {
-  if (!stashRef) {
-    return;
-  }
-
-  const popResult = runCommand("git", ["stash", "pop", stashRef], {
-    cwd: repoRoot,
-    allowFailure: true,
-    stdio: "inherit",
-  });
-  if (popResult.status !== 0) {
-    throw new Error(
-      `Не удалось автоматически восстановить ${TASK_HISTORY_PATH} из ${stashRef}. ` +
-      `Выполните вручную: git stash pop ${stashRef}`,
-    );
-  }
-
-  console.warn(`[worktree-merge-main] Восстановлен ${TASK_HISTORY_PATH} из ${stashRef} после pull.`);
-};
-
-const pullMainWithTaskHistoryAutostash = ({ repoRoot }) => {
-  const dirtyStatus = getWorkingTreeStatus(repoRoot);
-  const dirtyFiles = splitDirtyFilesByAllowlist({
-    statusOutput: dirtyStatus,
-    allowedFiles: [TASK_HISTORY_PATH],
-  });
-  if (dirtyFiles.blockingFiles.length > 0) {
-    throw new Error(
-      `Рабочее дерево не чистое. Блокирующие изменения: ${dirtyFiles.blockingFiles.join(", ")}. ` +
+      `Рабочее дерево не чистое. Блокирующие изменения: ${blockingFiles.join(", ")}. ` +
       "Завершите или отложите их перед merge/publish в main.",
     );
   }
 
-  let stashRef = null;
-  const hasOnlyTaskHistoryDirty = dirtyFiles.allowedDirtyFiles.includes(TASK_HISTORY_PATH);
-  if (hasOnlyTaskHistoryDirty) {
-    stashRef = stashTaskHistoryBeforePull({ repoRoot });
+  if (!changedFiles.includes(TASK_HISTORY_PATH)) {
+    return;
   }
 
-  try {
-    runCommand("git", ["pull", "--ff-only", "origin", "main"], { cwd: repoRoot, stdio: "inherit" });
-  } catch (pullError) {
-    if (stashRef) {
-      try {
-        restoreTaskHistoryAfterPull({ repoRoot, stashRef });
-      } catch (restoreError) {
-        throw new Error(
-          `${pullError instanceof Error ? pullError.message : String(pullError)} ` +
-          `Дополнительно: ${restoreError instanceof Error ? restoreError.message : String(restoreError)}`,
-        );
-      }
-    }
-    throw pullError;
+  const legacyDir = path.join(commonDir, "codex-task-pipeline", "history", "legacy");
+  fs.mkdirSync(legacyDir, { recursive: true });
+  const fileStamp = toIsoDateTime(new Date()).replace(/[: ]/g, "-");
+  const archivePath = path.join(legacyDir, `task-history-${fileStamp}-${process.pid}.md`);
+  const taskHistoryPath = path.join(repoRoot, TASK_HISTORY_PATH);
+  const taskHistoryContent = fs.existsSync(taskHistoryPath) ? fs.readFileSync(taskHistoryPath, "utf8") : "";
+  fs.writeFileSync(archivePath, taskHistoryContent, "utf8");
+
+  let restoreResult = runCommand(
+    "git",
+    ["restore", "--worktree", "--staged", "--", TASK_HISTORY_PATH],
+    { cwd: repoRoot, allowFailure: true, stdio: "inherit" },
+  );
+  if (restoreResult.status !== 0) {
+    restoreResult = runCommand(
+      "git",
+      ["restore", "--worktree", "--", TASK_HISTORY_PATH],
+      { cwd: repoRoot, allowFailure: true, stdio: "inherit" },
+    );
+  }
+  if (restoreResult.status !== 0) {
+    throw new Error(
+      `Не удалось нормализовать legacy dirty state для ${TASK_HISTORY_PATH}. ` +
+      `Архив локальной копии: ${archivePath}.`,
+    );
   }
 
-  if (stashRef) {
-    restoreTaskHistoryAfterPull({ repoRoot, stashRef });
-  }
+  console.warn(
+    `[worktree-merge-main] Обнаружен legacy dirty ${TASK_HISTORY_PATH}; ` +
+    `локальная копия сохранена в ${archivePath}, рабочее дерево очищено.`,
+  );
+};
+
+const pullMainWithTaskHistoryNormalization = ({ repoRoot, commonDir }) => {
+  normalizeLegacyTaskHistoryDirtyState({
+    repoRoot,
+    commonDir,
+  });
+  runCommand("git", ["pull", "--ff-only", "origin", "main"], { cwd: repoRoot, stdio: "inherit" });
 };
 
 const sleepSync = (ms) => {
@@ -647,7 +602,7 @@ const run = () => {
     withMainPublishLock({ commonDir, state }, () => {
       try {
       runCommand("git", ["fetch", "origin"], { cwd: repoRoot, stdio: "inherit" });
-      pullMainWithTaskHistoryAutostash({ repoRoot });
+      pullMainWithTaskHistoryNormalization({ repoRoot, commonDir });
 
       if (!state.commitSha) {
         throw new Error(`В state задачи ${state.taskId} отсутствует commitSha, merge/publish невозможен.`);

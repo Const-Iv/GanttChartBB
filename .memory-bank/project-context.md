@@ -33,15 +33,17 @@
 - Conveyor QA checkpoint: `npm run task:qa:agent`
 - Conveyor finish: `npm run task:finish:core`
 - Conveyor merge to main: `npm run task:merge:main [-- --task-id <id>|--branch <codex/*>]`
-- Conveyor history: `npm run task:history -- tail --lines 80`
+- Conveyor history (runtime by default): `npm run task:history -- tail --lines 80 [--source runtime|docs]`
+- Conveyor history snapshot sync: `npm run task:history -- sync [--task-id <id>] [--dry-run]`
 - Change ledger rebuild: `npm run task:ledger -- rebuild --include-wip --write-docs`
 - Change ledger list: `npm run task:ledger -- list --limit 30`
 - Stable versions: `npm run task:ledger -- stable --limit 10`
 - Change ledger entry details: `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`
 - Note: `task:start` opens Codex Desktop, triggers best-effort `Cmd+N`, and sends seed message to the new chat; current chat cwd does not switch automatically.
 - Note: `task:finish:core` starts preview gate (`npm run dev:all`), resolves actual runtime frontend/backend URLs for this preview session (backend failures are surfaced explicitly), and waits for `--preview ok|skip`; then after commit/push executes locked main integration (`merge -> qa:agent(main) -> push origin/main`) before cleanup confirmation.
+- Note: conveyor events are written to runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a snapshot updated via `task:history sync` (automatically before commit in `codex/*`).
 - Note: if `origin/main` publish fails in finish flow, resume with `npm run task:finish:core -- --publish-main retry`.
-- Note: `task:merge:main` is fallback merge+publish command (`fetch/pull -> merge -> qa:agent -> push origin/main`) and must run from local `main` with a clean working tree.
+- Note: `task:merge:main` is fallback merge+publish command (`fetch/pull -> merge -> qa:agent -> push origin/main`) and must run from local `main`; for legacy dirty `Docs/task-history.md` conveyor auto-archives and restores file from `HEAD` before pull.
 - Note: `deploy:agent` now performs rollout only (backend/frontend), without git sync/push.
 
 ## Environment Notes

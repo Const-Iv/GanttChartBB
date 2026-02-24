@@ -54,7 +54,7 @@ Execution protocol:
    - run `npm run task:start -- --title "<Тело задачи>" --seed-message "<полный запрос>"` (add `--allow-dirty` when repository is dirty);
    - create branch from `origin/main` under `codex/*`;
    - write state to `$(git rev-parse --git-common-dir)/codex-task-pipeline/tasks/*.json`;
-   - write `START` event to `Docs/task-history.md`;
+   - write `START` event to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`;
    - open created worktree in Codex Desktop (`codex app <path>`) and run best-effort new chat trigger (macOS `Cmd+N` via automation);
    - after new chat trigger, auto-send seed message to the new chat (paste + Enter);
    - if new chat/message trigger fails, report warning and require user to open/switch manually in created worktree path.
@@ -67,20 +67,21 @@ Execution protocol:
    - if checkpoint is missing or SHA differs, run QA cycle in chunks of 3 attempts (`npm run qa:agent`);
    - after 3 failed attempts, ask user: `повторить` (next 3 attempts) or `пропустить`;
    - if user selects `пропустить`, continue finish flow with `билд не прошел`;
+   - before `git add/commit` in `codex/*`, run `npm run task:history -- sync --task-id <task-id>` to refresh `Docs/task-history.md` snapshot from runtime-history;
    - run commit/push automatically with mandatory commit format;
    - after commit/push, run critical section with lock `main-publish.lock`: `fetch` -> `pull --ff-only origin main` -> merge `codex/* -> local main` -> `qa:agent` on local `main` -> `push origin main`;
-   - for local `main` cleanliness gate in publish stage, allow non-blocking dirty state only for `Docs/task-history.md`; before `pull --ff-only origin main` temporarily stash this file and auto-restore it after pull; any other modified file must still stop the flow;
+   - for local `main` cleanliness gate in publish stage, allow only legacy dirty `Docs/task-history.md`: archive local copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, auto-restore file from `HEAD`, then continue pull; any other modified file must still stop the flow;
    - if publish stage fails, keep finish open and require explicit retry command `npm run task:finish:core -- --publish-main retry`;
    - before cleanup, ask for explicit confirmation;
    - on cleanup confirmation, delete only local worktree and local branch (remote branch stays);
-   - write `PREVIEW_READY`, `QA_REUSE`/`QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to `Docs/task-history.md`.
+   - write `PREVIEW_READY`, `QA_REUSE`/`QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
 
 3. Merge semantic command:
    - map semantic merge request to `npm run task:merge:main` (optionally `--task-id` or `--branch`);
-   - for merge preflight cleanliness gate, allow non-blocking dirty state only for `Docs/task-history.md`; before `pull --ff-only origin main` temporarily stash this file and auto-restore it after pull; any other modified file must stop merge/publish;
+   - for merge preflight cleanliness gate, allow only legacy dirty `Docs/task-history.md`: archive local copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, auto-restore file from `HEAD`, then continue pull; any other modified file must stop merge/publish;
    - run fallback merge+publish pipeline strictly in order: `git fetch` -> `git pull --ff-only origin main` -> `git merge --no-ff <local-or-origin/codex-branch>` -> `npm run qa:agent` -> `git push origin main`;
    - stop immediately on merge conflict or QA failure, print reason + retry command, and wait for user decision;
-   - after successful push, mark task state merge/publish fields and write `MERGE_MAIN` + `PUSH_MAIN` to `Docs/task-history.md`.
+   - after successful push, mark task state merge/publish fields and write `MERGE_MAIN` + `PUSH_MAIN` to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
 
 4. Deploy semantic command:
    - map semantic deploy request to `npm run deploy:agent` (optionally `--from-step/--to-step` for resume);
@@ -123,10 +124,10 @@ For tasks with a plan file, each plan must include:
   - `cross_module_conflict`: changed files affect >=2 zones from `ui/api/core`;
   - `historical_recurrence`: at least one relevant historical fix/plan is found.
 - Conveyor must record TRIZ trigger evidence in:
-  - `Docs/task-history.md` (`TRIZ_TRIGGER`)
+  - runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson` (`TRIZ_TRIGGER`)
   - `Docs/triz-usage-log.md`
 - If an explicit TRIZ solution is provided, conveyor should record:
-  - `TRIZ_APPLIED` in `Docs/task-history.md`
+  - `TRIZ_APPLIED` in runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`
   - detailed note in `Docs/triz-usage-log.md`
 - In every final technical response, assistant must include a `TRIZ-вклад` block:
   - `TRIZ-вклад: применено | не применялось`
@@ -161,7 +162,8 @@ For tasks with a plan file, each plan must include:
 - `npm run quality:gate`: alias for `qa:agent`.
 - `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) for current `codex/*` task state.
 - `npm run task:merge:main`: fallback merge+publish command for completed `codex/*` task branch (`fetch/pull -> merge -> qa:agent -> push origin main`).
-- `npm run task:history -- tail --lines N`: show recent task pipeline events.
+- `npm run task:history -- tail --lines N [--source runtime|docs]`: show recent task pipeline events (default source: runtime).
+- `npm run task:history -- sync [--task-id <id>] [--dry-run]`: build/update `Docs/task-history.md` snapshot from runtime-history.
 - `npm run task:ledger -- rebuild --include-wip --write-docs`: rebuild unified change ledger index + docs snapshot.
 - `npm run task:ledger -- list --limit N`: list change ledger entries with filters.
 - `npm run task:ledger -- stable --limit N`: list stable versions (`main + билд прошел`).

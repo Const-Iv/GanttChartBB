@@ -61,11 +61,13 @@ npm run qa:agent
 - перед QA/commit автоматически запускает `npm run dev:all`, показывает актуальные URL текущей preview-сессии (если backend не поднялся, явно пишет причину) и ждёт решение `--preview ok`/`--preview skip`;
 - если `HEAD == qaLastPassSha`, повторный `qa:agent` не запускается (логируется `QA_REUSE`);
 - иначе запускается стандартный QA-цикл с решениями `retry/skip` после 3 неуспешных попыток;
+- перед `git add/commit` в `codex/*` автоматически синхронизирует snapshot истории `npm run task:history -- sync --task-id <task-id>`;
 - после commit/push автоматически выполняется locked-sequence: `fetch/pull origin main -> merge codex/* -> qa:agent(main) -> push origin/main`;
 - если publish в `origin/main` падает, cleanup блокируется до явного `--publish-main retry`.
 
 Поведение `task:merge:main`:
 - выполняет fallback merge+publish `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent -> push origin/main`;
+- при legacy dirty `Docs/task-history.md` автоматически архивирует локальную копию в `.git/codex-task-pipeline/history/legacy/` и восстанавливает файл из `HEAD` перед `pull`;
 - при ошибке останавливается и выводит команду повтора.
 
 `npm run deploy:agent` выполняет только rollout на сервера (backend/frontend), без git sync/push.
@@ -89,7 +91,8 @@ npm run task:ledger -- rebuild --include-wip --write-docs
   - по task id: `npm run task:ledger -- show --task <task-id>`
   - по plan-файлу: `npm run task:ledger -- show --plan <plan-filename>`
 - Показать patch коммита: `npm run task:ledger -- show --commit <sha> --patch`
-- Состояние конвейера task history: `npm run task:history -- tail --lines 80`
+- Состояние конвейера task history (runtime по умолчанию): `npm run task:history -- tail --lines 80 [--source runtime|docs]`
+- Синхронизация snapshot истории: `npm run task:history -- sync [--task-id <id>] [--dry-run]`
 
 Выходные артефакты:
 
