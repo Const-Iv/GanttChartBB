@@ -102,3 +102,20 @@
 - resume_command: -
 
 <!-- /TASK:9483-merge-main-20260224 -->
+
+## Task 20260224-140656-a110 — UI фильтр
+<!-- TASK:20260224-140656-a110 -->
+- Task ID: `20260224-140656-a110`
+- Title: UI фильтр
+- Branch: `codex/20260224-140656-a110-ui-filtr`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260224-140656-a110/gantt-bb`
+- Created At: 2026-02-24 14:06:56
+- Base Ref: `origin/main`
+- Start SHA: `553cba68d98ee60daaf5edcfc58c93e57565532e`
+
+### QA_ATTEMPT #1 — 2026-02-24 14:13:55
+- status: PASS
+- exit_code: 0
+
+<!-- /TASK:20260224-140656-a110 -->
+

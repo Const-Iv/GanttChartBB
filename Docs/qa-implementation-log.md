@@ -1292,3 +1292,75 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-02-24 14:10 MSK — Bugfix: restore compact Gantt header buttons (Добавить группу / Фильтр)
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: визуальная регрессия в шапке Gantt (кнопки в левом sticky-блоке)
+- Intake:
+  - Source: пользовательский отчёт в чате + скриншот.
+  - Environment: локальная ветка `codex/20260224-140656-a110-ui-filtr`, UI-модуль Gantt.
+  - Severity: `P2` (UI-деградация без потери данных).
+
+### Reproduction
+
+1. Открыть вкладку Гант и посмотреть левую часть sticky-шапки.
+- Ожидалось: кнопки `Добавить группу` и `Фильтр` визуально помещаются в блок и имеют компактные фиксированные габариты.
+- Фактически: у `Фильтр` повторно отображался длинный text-label (`Группы: ... • Сотрудники: ...`), из-за чего кнопка распирала блок.
+
+### Root cause
+
+- Исторический фикс из `73b64d1c` (`align gantt add-group and filter buttons`) был регрессно перезаписан в `3c413772`, где вернули старые классы кнопок и `ganttFilterLabel` внутри кнопки фильтра.
+
+### Test-first
+
+- Отдельный unit-тест для этой визуальной регрессии не добавлялся: изменение затрагивает только layout/markup в монолитном `page.tsx` и проверяется через детерминированный QA gate + визуальное сравнение блока.
+
+### Fix strategy and non-goals
+
+- Strategy: минимальный точечный фикс в `src/app/page.tsx` с возвратом компактного варианта из `73b64d1c`.
+- Non-goals: без изменения логики фильтрации, состояния draft/apply и без рефакторинга соседних Gantt-компонентов.
+
+### Stage history
+
+1. Stage: Restore known-good layout from history
+- Command: file edits in `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - Удалены `ganttFilterLabel` и вспомогательные вычисления, использовавшиеся только для текста кнопки.
+  - Возвращены классы кнопок: `Добавить группу` (`h-10`) и `Фильтр` (`h-10 w-[120px] shrink-0`).
+
+2. Stage: Typecheck (initial)
+- Command: `npm run typecheck`
+- Result: `FAIL`
+- Failure summary: отсутствовали локальные зависимости (`Cannot find module .../node_modules/typescript/bin/tsc`).
+
+3. Stage: Dependency bootstrap
+- Command: `npm ci`
+- Result: `PASS`
+
+4. Stage: Typecheck (re-run)
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+5. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: `lint/typecheck/tests/build` прошли; lint warnings присутствуют как baseline non-blocking.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не запускались).
+- Headless automation: `PASS` (`qa:agent`).
+
+### Rollout and rollback
+
+- Safe rollout: обычный merge в рабочую ветку UI.
+- Rollback command:
+  - `git checkout -- src/app/page.tsx Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.

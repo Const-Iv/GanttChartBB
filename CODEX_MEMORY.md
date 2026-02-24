@@ -52,6 +52,11 @@ Template:
 
 Entries:
 - 2026-02-24
+  - Context: User reported that Gantt header buttons (`Добавить группу` / `Фильтр`) regressed and no longer fit the sticky left block.
+  - Root cause pattern: Large-file merge/consolidation (`src/app/page.tsx`) reintroduced pre-fix UI markup (long filter summary text inside compact control) after an earlier layout fix had already shipped.
+  - Prevention rule: For UI regressions restored from history, verify the exact block with `git log -L` against known-good commit and remove now-dead helper state/labels tied only to reverted markup.
+  - Verification check: In `src/app/page.tsx`, header controls keep compact classes (`h-10`, `w-[120px]`) and there is no runtime reference to `ganttFilterLabel`.
+- 2026-02-24
   - Context: User corrected conveyor scope (`bugfix + feature`) and flagged duplicate QA concern between implementation and finish.
   - Root cause pattern: Finish gate re-runs `qa:agent` blindly even when the same `HEAD` already has a successful QA result.
   - Prevention rule: Persist QA checkpoint in task state (`qaLastPassSha`/`qaLastPassAt`) and reuse it in `task:finish:core`; run QA again only when `HEAD` changed or checkpoint is missing.
@@ -396,3 +401,8 @@ Entries:
   - Decision: Consolidated staged changes from `c619` and active `main`, resolved merge conflicts in QA/memory/e2e helpers, restored required perf baseline artifact, and validated with `qa:agent`.
   - Impact: `main` and `origin/main` are synchronized at one commit (`MVP 2.51`) with green deterministic gate.
   - Follow-up: Optionally clean stale side branches/worktrees after final manual review of Gantt UX changes.
+- 2026-02-24
+  - Task: Restore compact Gantt header buttons for add-group/filter.
+  - Decision: Reapplied known-good layout from `73b64d1c` (`h-10` add button + `h-10 w-[120px]` filter button) and removed long inline summary label from the filter button.
+  - Impact: Buttons again fit the sticky left header block and no longer push layout width.
+  - Follow-up: Add a UI smoke assertion for header button layout (compact widths/no inline summary text) to catch future merge regressions.
