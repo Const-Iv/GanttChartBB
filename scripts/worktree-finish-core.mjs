@@ -118,6 +118,33 @@ const getCurrentBranch = (repoRoot) => {
   return runCommand("git", ["branch", "--show-current"], { cwd: repoRoot }).stdout.trim();
 };
 
+const getHeadSha = (repoRoot) => {
+  return runCommand("git", ["rev-parse", "HEAD"], { cwd: repoRoot }).stdout.trim();
+};
+
+const ensureStateDefaults = (state) => {
+  const next = state;
+  if (!Array.isArray(next.qaAttempts)) {
+    next.qaAttempts = [];
+  }
+  if (!Object.hasOwn(next, "qaLastPassSha")) {
+    next.qaLastPassSha = null;
+  }
+  if (!Object.hasOwn(next, "qaLastPassAt")) {
+    next.qaLastPassAt = null;
+  }
+  if (!Object.hasOwn(next, "mainMergeStatus")) {
+    next.mainMergeStatus = null;
+  }
+  if (!Object.hasOwn(next, "mainMergeCommitSha")) {
+    next.mainMergeCommitSha = null;
+  }
+  if (!Object.hasOwn(next, "mainMergedAt")) {
+    next.mainMergedAt = null;
+  }
+  return next;
+};
+
 const getChangedFiles = (repoRoot) => {
   const status = runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout
     .split("\n")
@@ -164,9 +191,7 @@ const runQaAgent = (repoRoot) => {
 };
 
 const runQaChunk = ({ repoRoot, state, statePath, maxAttempts }) => {
-  if (!Array.isArray(state.qaAttempts)) {
-    state.qaAttempts = [];
-  }
+  ensureStateDefaults(state);
 
   for (let i = 0; i < maxAttempts; i += 1) {
     const attemptNumber = state.qaAttempts.length + 1;
@@ -205,6 +230,8 @@ const runQaChunk = ({ repoRoot, state, statePath, maxAttempts }) => {
     if (passed) {
       state.qaFinalStatus = "pass";
       state.pendingQaDecision = false;
+      state.qaLastPassSha = getHeadSha(repoRoot);
+      state.qaLastPassAt = toIsoDateTime(new Date());
       saveState(statePath, state);
       return "pass";
     }
@@ -441,6 +468,8 @@ const run = () => {
     console.error(`[worktree-finish-core] State file not found: ${statePath}`);
     process.exit(EXIT_MISSING_STATE);
   }
+  ensureStateDefaults(state);
+  saveState(statePath, state);
 
   if (state.pendingCleanupDecision) {
     performCleanup({
@@ -490,14 +519,38 @@ const run = () => {
       },
     });
   } else if (!state.pendingQaDecision) {
-    const qaResult = runQaChunk({
-      repoRoot,
-      state,
-      statePath,
-      maxAttempts: Math.max(args.maxAttempts, 1),
-    });
-    if (qaResult !== "pass") {
-      requestQaDecision(state, statePath);
+    const headSha = getHeadSha(repoRoot);
+    if (state.qaLastPassSha && state.qaLastPassSha === headSha) {
+      state.qaFinalStatus = "pass";
+      state.pendingQaDecision = false;
+      saveState(statePath, state);
+      appendTaskHistoryEvent({
+        repoRoot,
+        taskId: state.taskId,
+        title: state.title,
+        branch: state.branch,
+        worktreePath: state.worktreePath,
+        createdAt: state.createdAt,
+        baseRef: state.baseRef,
+        startedSha: state.startedSha,
+        eventName: "QA_REUSE",
+        eventTimestamp: toIsoDateTime(new Date()),
+        fields: {
+          status: "PASS",
+          head_sha: headSha,
+          qa_last_pass_at: state.qaLastPassAt ?? "-",
+        },
+      });
+    } else {
+      const qaResult = runQaChunk({
+        repoRoot,
+        state,
+        statePath,
+        maxAttempts: Math.max(args.maxAttempts, 1),
+      });
+      if (qaResult !== "pass") {
+        requestQaDecision(state, statePath);
+      }
     }
   }
 
@@ -530,4 +583,3 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     process.exit(1);
   }
 }
-

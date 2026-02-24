@@ -31,10 +31,12 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - For Codex work, governance changes are complete only when rules are stored in `AGENTS.md` and/or `.memory-bank/*`; `.cursorrules` cannot be the only mandatory source.
 - Planning workflow (`plan -> approval -> implementation`) is mandatory only in Codex collaboration mode `Plan` (for feature/refactor/behavior-change tasks).
 - In Codex collaboration mode `Default`, plan creation is optional and done only by explicit user request.
-- In Default-mode chat conveyor, `Создай новый worktree "<title>"` and `Заверши задачу` must be handled through task scripts with state + history logging.
-- Conveyor finish flow must run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
+- In Default-mode chat conveyor, `Создай новый worktree "<title>"`, `Заверши задачу`, and semantic merge requests (`слей в main`) must be handled through task scripts with state + history logging.
+- During implementation in `codex/*`, run `task:qa:agent` to store QA checkpoint (`qaLastPassSha`) for current `HEAD`.
+- Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) when available; otherwise run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
 - Conveyor start must attempt auto-open of a new Codex chat for the created worktree and surface a manual-switch warning if automation fails.
 - Conveyor start must pass and auto-send the full seed request to the newly opened chat so work can continue there without manual retyping.
+- Conveyor merge-to-main flow must execute `fetch -> pull --ff-only main -> merge --no-ff origin/codex/* -> qa:agent -> push main` with stop-on-error and retry command output.
 - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) must map to `npm run deploy:agent` with strict step order `0 -> 1 -> 2`, stop-on-error, and resume command from failed step.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is sensitive/local-only and must remain git-ignored (never force-add/push).
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
@@ -49,6 +51,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-02-24
+  - Context: User corrected conveyor scope (`bugfix + feature`) and flagged duplicate QA concern between implementation and finish.
+  - Root cause pattern: Finish gate re-runs `qa:agent` blindly even when the same `HEAD` already has a successful QA result.
+  - Prevention rule: Persist QA checkpoint in task state (`qaLastPassSha`/`qaLastPassAt`) and reuse it in `task:finish:core`; run QA again only when `HEAD` changed or checkpoint is missing.
+  - Verification check: `task:finish:core` logs `QA_REUSE` when `HEAD == qaLastPassSha`, otherwise performs 3-attempt QA chunk flow.
 - 2026-02-19
   - Context: Initialize project memory workflow for Codex.
   - Root cause pattern: Rules were session-bound and not accumulated.
@@ -195,6 +202,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-24
+  - Task: Implement universal task conveyor updates (QA checkpoint wrapper + conditional finish QA + merge-to-main command).
+  - Decision: Added `task:qa:agent` and `task:merge:main`, updated `task:start` state schema, and extended `task:finish:core` with SHA-based QA reuse.
+  - Impact: Task execution for bugfix/feature/refactor/docs now needs fewer manual git steps and avoids duplicate QA on unchanged commits while preserving mandatory merged-state QA before `main` push.
+  - Follow-up: Wire semantic chat command `Слей в main` directly in assistant runtime flow and optionally add integration tests with temporary git sandbox.
 - 2026-02-19
   - Task: Introduce project memory-bank architecture.
   - Decision: Add `.memory-bank/` with index-based retrieval and targeted knowledge files.

@@ -42,6 +42,7 @@ In Codex collaboration mode `Default`, the assistant must support command-style 
 
 - Start task command: `Создай новый worktree "<Тело задачи>"`.
 - Finish task command: `Заверши задачу`.
+- Merge command (semantic): phrases like `слей в main`, `влей в main`, `merge в main`.
 - Deploy command (semantic): phrases like `сделай деплой`, `выложи на сервер`, `обнови сервер`, `релиз`.
 
 Execution protocol:
@@ -60,15 +61,23 @@ Execution protocol:
 
 2. `Заверши задачу`:
    - validate that current branch is `codex/*` and not `main`;
-   - run QA cycle in chunks of 3 attempts (`npm run qa:agent`);
+   - before finish gate, compare current `HEAD` with saved QA checkpoint (`qaLastPassSha`);
+   - if `HEAD == qaLastPassSha`, skip repeated `qa:agent` run and write `QA_REUSE`;
+   - if checkpoint is missing or SHA differs, run QA cycle in chunks of 3 attempts (`npm run qa:agent`);
    - after 3 failed attempts, ask user: `повторить` (next 3 attempts) or `пропустить`;
    - if user selects `пропустить`, continue finish flow with `билд не прошел`;
    - run commit/push automatically with mandatory commit format;
    - before cleanup, ask for explicit confirmation;
    - on cleanup confirmation, delete only local worktree and local branch (remote branch stays);
-   - write `QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `CLEANUP`, `FINISH` events to `Docs/task-history.md`.
+   - write `QA_REUSE`/`QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `CLEANUP`, `FINISH` events to `Docs/task-history.md`.
 
-3. Deploy semantic command:
+3. Merge semantic command:
+   - map semantic merge request to `npm run task:merge:main` (optionally `--task-id` or `--branch`);
+   - run merge pipeline strictly in order: `git fetch` -> `git pull --ff-only origin main` -> `git merge --no-ff origin/<codex-branch>` -> `npm run qa:agent` -> `git push origin main`;
+   - stop immediately on merge conflict or QA failure, print reason + retry command, and wait for user decision;
+   - after successful push, mark task state merge fields (`mainMergeStatus/mainMergeCommitSha/mainMergedAt`) and write `MERGE_MAIN` to `Docs/task-history.md`.
+
+4. Deploy semantic command:
    - map semantic deploy request to `npm run deploy:agent` (optionally `--from-step/--to-step` for resume);
    - execute deploy steps strictly in order `0 -> 1 -> 2` with automatic transition on success;
    - local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is local-only and must stay ignored by git (do not `git add -f` / do not push this file);
@@ -118,6 +127,8 @@ For tasks with a plan file, each plan must include:
 - `npm run qa:nightly`: nightly-пайплайн (full e2e + contracts/security/coverage/perf).
 - `npm run deploy:agent`: stepwise deploy conveyor (`0: git sync` -> `1: backend` -> `2: frontend`) with stop-on-error and resume from failed step.
 - `npm run quality:gate`: alias for `qa:agent`.
+- `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) for current `codex/*` task state.
+- `npm run task:merge:main`: merge completed `codex/*` task branch into `main` with mandatory merged-state `qa:agent` before push.
 - `npm run task:history -- tail --lines N`: show recent task pipeline events.
 - `npm run task:ledger -- rebuild --include-wip --write-docs`: rebuild unified change ledger index + docs snapshot.
 - `npm run task:ledger -- list --limit N`: list change ledger entries with filters.

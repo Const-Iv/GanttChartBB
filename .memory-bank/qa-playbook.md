@@ -94,7 +94,20 @@ Mandatory order for nightly pipeline:
 
 ## Conveyor Finish QA (Default Mode)
 
-- For chat command `Заверши задачу`, run `npm run qa:agent` in chunks of 3 attempts.
+- For chat command `Заверши задачу`, first compare current `HEAD` with QA checkpoint (`qaLastPassSha`) from task state.
+- If `HEAD == qaLastPassSha`, skip repeated QA run and record `QA_REUSE` in `Docs/task-history.md`.
+- If checkpoint is missing or SHA differs, run `npm run qa:agent` in chunks of 3 attempts.
 - If all 3 attempts fail, ask user whether to `повторить` (another 3-attempt chunk) or `пропустить`.
 - If user selects `пропустить`, continue commit/push with QA result `билд не прошел` and record decision in `Docs/task-history.md`.
 - Always record each attempt as `QA_ATTEMPT #n` in `Docs/task-history.md`.
+
+## Conveyor Merge QA (Default Mode)
+
+- For semantic merge command (`слей в main`), run steps in order:
+  1. `git fetch origin`
+  2. `git pull --ff-only origin main`
+  3. `git merge --no-ff origin/<codex-branch>`
+  4. `npm run qa:agent` on merged `main`
+  5. `git push origin main`
+- If merge or QA fails, stop immediately, print reason + retry command, and do not push partial result.
+- Record merge outcome in `Docs/task-history.md` as `MERGE_MAIN`.

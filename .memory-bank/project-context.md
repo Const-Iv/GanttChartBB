@@ -28,13 +28,16 @@
 - Build: `npm run build`
 - Deploy conveyor: `npm run deploy:agent` (supports `--from-step/--to-step/--dry-run`)
 - Conveyor start: `npm run task:start -- --title "<task title>"`
+- Conveyor QA checkpoint: `npm run task:qa:agent`
 - Conveyor finish: `npm run task:finish:core`
+- Conveyor merge to main: `npm run task:merge:main [-- --task-id <id>|--branch <codex/*>]`
 - Conveyor history: `npm run task:history -- tail --lines 80`
 - Change ledger rebuild: `npm run task:ledger -- rebuild --include-wip --write-docs`
 - Change ledger list: `npm run task:ledger -- list --limit 30`
 - Stable versions: `npm run task:ledger -- stable --limit 10`
 - Change ledger entry details: `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`
 - Note: `task:start` opens Codex Desktop, triggers best-effort `Cmd+N`, and sends seed message to the new chat; current chat cwd does not switch automatically.
+- Note: `task:merge:main` must run from local `main` with a clean working tree.
 
 ## Environment Notes
 

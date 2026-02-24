@@ -1,6 +1,6 @@
 # Task History
 
-Журнал автоматического конвейера worktree-задач (`START`, `QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `CLEANUP`, `FINISH`).
+Журнал автоматического конвейера worktree-задач (`START`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `CLEANUP`, `FINISH`).
 
 ## Task 20260220-230038-dab9 — Cursor-Codex. Я хочу полностью берить из курсора на кодекс. В папке проекта я еще вижу есть файл правила курсора, курсор Rules. И к ним периодически обращается агент. Думаю, что это лишнее. Давай посмотрим и изменим файлы так, чтобы они использовались именно кодексом.
 <!-- TASK:20260220-230038-dab9 -->
@@ -55,4 +55,20 @@
 - seed_message_preview: Создай новый worktree QA Посмотри как можно уулшчить QA чтобы ты решал сам падения, а меня спрашивал только при необходимости дополнительных разрешений или дял устранения противоре...
 
 <!-- /TASK:20260220-232545-1f57 -->
+
+## Task 9483-merge-main-20260224 — Recovered pipeline state: 9483-merge-main-20260224
+<!-- TASK:9483-merge-main-20260224 -->
+- Task ID: `9483-merge-main-20260224`
+- Title: Recovered pipeline state: 9483-merge-main-20260224
+- Branch: `codex/9483-merge-main-20260224`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/9483/gantt-bb`
+- Created At: 2026-02-24 13:43:04
+- Base Ref: `origin/main`
+- Start SHA: `2ef941c005cb61a7179b03bf2bd1818d0be5c037`
+
+### QA_ATTEMPT #1 — 2026-02-24 13:43:23
+- status: PASS
+- exit_code: 0
+
+<!-- /TASK:9483-merge-main-20260224 -->
 
