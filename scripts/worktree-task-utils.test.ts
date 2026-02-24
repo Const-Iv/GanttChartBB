@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatHistoryEventBlock,
   inferCommitType,
+  normalizePorcelainStatusOutput,
   nextMvpVersionFromLogLine,
   parseChangedFilesFromPorcelain,
   slugifyTaskTitle,
@@ -68,6 +69,11 @@ describe("worktree-task-utils", () => {
       "src/new.ts",
       "scripts/tmp.mjs",
     ]);
+  });
+
+  it("keeps leading porcelain markers while trimming trailing newlines", () => {
+    const normalized = normalizePorcelainStatusOutput(" M Docs/task-history.md\n M src/app/page.tsx\n\n");
+    expect(normalized).toBe(" M Docs/task-history.md\n M src/app/page.tsx");
   });
 
   it("allows task-history as non-blocking dirty file", () => {

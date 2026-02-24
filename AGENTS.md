@@ -61,7 +61,7 @@ Execution protocol:
 
 2. `Заверши задачу`:
    - validate that current branch is `codex/*` and not `main`;
-   - before QA/commit, start local preview (`npm run dev:all`), provide local URLs, and wait for user decision `--preview ok` (continue) or `--preview skip`;
+   - before QA/commit, start local preview (`npm run dev:all`), detect and provide actual runtime URLs for this preview session (frontend and backend health; if backend failed to start, report `не поднят` with reason), and wait for user decision `--preview ok` (continue) or `--preview skip`;
    - before finish gate, compare current `HEAD` with saved QA checkpoint (`qaLastPassSha`);
    - if `HEAD == qaLastPassSha`, skip repeated `qa:agent` run and write `QA_REUSE`;
    - if checkpoint is missing or SHA differs, run QA cycle in chunks of 3 attempts (`npm run qa:agent`);

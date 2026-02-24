@@ -4,7 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { splitDirtyFilesByAllowlist, TASK_HISTORY_PATH, toIsoDateTime } from "./worktree-task-utils.mjs";
+import {
+  normalizePorcelainStatusOutput,
+  splitDirtyFilesByAllowlist,
+  TASK_HISTORY_PATH,
+  toIsoDateTime,
+} from "./worktree-task-utils.mjs";
 import { appendTaskHistoryEvent, resolveRepoRoot } from "./worktree-history.mjs";
 
 const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
@@ -79,7 +84,7 @@ const getHeadSha = (repoRoot) => {
 };
 
 const getWorkingTreeStatus = (repoRoot) => {
-  return runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout.trim();
+  return normalizePorcelainStatusOutput(runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout);
 };
 
 const findTaskHistoryStashRef = (repoRoot, marker) => {
@@ -369,6 +374,12 @@ const ensureStateDefaults = (state) => {
   }
   if (!Object.hasOwn(next, "previewBackendUrl")) {
     next.previewBackendUrl = "http://localhost:4000/api/health";
+  }
+  if (!Object.hasOwn(next, "previewBackendIssue")) {
+    next.previewBackendIssue = null;
+  }
+  if (!Object.hasOwn(next, "previewResolvedAt")) {
+    next.previewResolvedAt = null;
   }
   if (!Object.hasOwn(next, "previewLogPath")) {
     next.previewLogPath = null;

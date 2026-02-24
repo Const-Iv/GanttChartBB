@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildLocalMergeResumeCommand,
   ensureStateDefaults,
+  parsePreviewRuntimeInfoFromLog,
   parseArgs,
 } from "./worktree-finish-core.mjs";
 
@@ -26,11 +27,31 @@ describe("worktree-finish-core helpers", () => {
     expect(state.previewStartedAt).toBeNull();
     expect(state.previewFrontendUrl).toBe("http://localhost:3000/gant");
     expect(state.previewBackendUrl).toBe("http://localhost:4000/api/health");
+    expect(state.previewBackendIssue).toBeNull();
+    expect(state.previewResolvedAt).toBeNull();
     expect(state.previewLogPath).toBeNull();
   });
 
   it("builds deterministic local merge resume command", () => {
     expect(buildLocalMergeResumeCommand()).toBe("npm run task:finish:core -- --publish-main retry");
+  });
+
+  it("parses preview runtime URLs from dev logs", () => {
+    const parsed = parsePreviewRuntimeInfoFromLog([
+      "[0] Local: http://localhost:3002",
+      "[1] Backend listening on http://localhost:4100",
+    ].join("\n"));
+
+    expect(parsed.frontendBaseUrl).toBe("http://localhost:3002");
+    expect(parsed.backendBaseUrl).toBe("http://localhost:4100");
+    expect(parsed.backendIssue).toBeNull();
+  });
+
+  it("parses backend port conflict from dev logs", () => {
+    const parsed = parsePreviewRuntimeInfoFromLog("Error: listen EADDRINUSE: address already in use :::4000");
+    expect(parsed.frontendBaseUrl).toBeNull();
+    expect(parsed.backendBaseUrl).toBeNull();
+    expect(parsed.backendIssue).toBe("EADDRINUSE:4000");
   });
 
   it("parses decision and cleanup args", () => {

@@ -27,6 +27,8 @@ describe("worktree-qa-agent helpers", () => {
     expect(state.previewStartedAt).toBeNull();
     expect(state.previewFrontendUrl).toBe("http://localhost:3000/gant");
     expect(state.previewBackendUrl).toBe("http://localhost:4000/api/health");
+    expect(state.previewBackendIssue).toBeNull();
+    expect(state.previewResolvedAt).toBeNull();
     expect(state.previewLogPath).toBeNull();
   });
 

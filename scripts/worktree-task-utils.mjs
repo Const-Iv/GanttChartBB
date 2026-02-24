@@ -166,10 +166,20 @@ const normalizePorcelainPath = (rawPath) => {
 
 /**
  * @param {string | null | undefined} statusOutput
+ * @returns {string}
+ */
+export const normalizePorcelainStatusOutput = (statusOutput) => {
+  return (statusOutput ?? "")
+    .replaceAll("\r\n", "\n")
+    .replace(/\n+$/g, "");
+};
+
+/**
+ * @param {string | null | undefined} statusOutput
  * @returns {string[]}
  */
 export const parseChangedFilesFromPorcelain = (statusOutput) => {
-  return (statusOutput ?? "")
+  return normalizePorcelainStatusOutput(statusOutput)
     .split("\n")
     .map((line) => line.trimEnd())
     .filter((line) => line.length >= 4)

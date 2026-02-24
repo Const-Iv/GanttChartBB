@@ -8,7 +8,9 @@ import {
   encodeBranchName,
   inferCommitDescription,
   inferCommitType,
+  normalizePorcelainStatusOutput,
   nextMvpVersionFromLogLine,
+  parseChangedFilesFromPorcelain,
   splitDirtyFilesByAllowlist,
   TASK_HISTORY_PATH,
   toIsoDateTime,
@@ -24,6 +26,12 @@ const EXIT_NEEDS_MAIN_PUBLISH_RETRY = 50;
 const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
 const MAIN_PUBLISH_LOCK_POLL_MS = 500;
 const MAIN_PUBLISH_LOCK_STALE_MS = 30 * 60 * 1000;
+const PREVIEW_DISCOVERY_WAIT_MS = 15_000;
+const PREVIEW_DISCOVERY_POLL_MS = 500;
+
+const FRONTEND_LOCAL_URL_PATTERN = /Local:\s*(https?:\/\/(?:localhost|127\.0\.0\.1):\d+)/i;
+const BACKEND_LOCAL_URL_PATTERN = /Backend listening on\s*(https?:\/\/(?:localhost|127\.0\.0\.1):\d+)/i;
+const PORT_IN_USE_PATTERN = /EADDRINUSE[\s\S]*?(?:port|:)\s*(\d{2,5})/i;
 
 const parseArgs = (argv) => {
   const parsed = {
@@ -146,7 +154,7 @@ const getHeadSha = (repoRoot) => {
 };
 
 const getWorkingTreeStatus = (repoRoot) => {
-  return runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout.trim();
+  return normalizePorcelainStatusOutput(runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout);
 };
 
 const findTaskHistoryStashRef = (repoRoot, marker) => {
@@ -306,6 +314,12 @@ const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "previewBackendUrl")) {
     next.previewBackendUrl = "http://localhost:4000/api/health";
   }
+  if (!Object.hasOwn(next, "previewBackendIssue")) {
+    next.previewBackendIssue = null;
+  }
+  if (!Object.hasOwn(next, "previewResolvedAt")) {
+    next.previewResolvedAt = null;
+  }
   if (!Object.hasOwn(next, "previewLogPath")) {
     next.previewLogPath = null;
   }
@@ -313,16 +327,8 @@ const ensureStateDefaults = (state) => {
 };
 
 const getChangedFiles = (repoRoot) => {
-  const status = runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-
-  return status.map((line) => {
-    const normalized = line.slice(3).trim();
-    const renamed = normalized.split("->").map((part) => part.trim());
-    return renamed.length > 1 ? renamed[renamed.length - 1] : normalized;
-  });
+  const status = runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout;
+  return parseChangedFilesFromPorcelain(status);
 };
 
 const qaResultLabel = (status) => (status === "pass" ? "билд прошел" : "билд не прошел");
@@ -370,6 +376,79 @@ const stopPreviewServer = (state) => {
   state.previewPid = null;
 };
 
+const trimTrailingSlash = (value) => value.replace(/\/+$/g, "");
+const waitSync = (ms) => {
+  const buffer = new SharedArrayBuffer(4);
+  const view = new Int32Array(buffer);
+  Atomics.wait(view, 0, 0, ms);
+};
+
+const parsePreviewRuntimeInfoFromLog = (logOutput) => {
+  const normalizedLog = logOutput ?? "";
+  const frontendMatch = normalizedLog.match(FRONTEND_LOCAL_URL_PATTERN);
+  const backendMatch = normalizedLog.match(BACKEND_LOCAL_URL_PATTERN);
+  const portConflict = normalizedLog.match(PORT_IN_USE_PATTERN);
+
+  return {
+    frontendBaseUrl: frontendMatch?.[1] ?? null,
+    backendBaseUrl: backendMatch?.[1] ?? null,
+    backendIssue: backendMatch?.[1]
+      ? null
+      : (portConflict?.[1] ? `EADDRINUSE:${portConflict[1]}` : null),
+  };
+};
+
+const resolvePreviewRuntimeInfo = ({ logPath }) => {
+  const startedAt = Date.now();
+  let frontendBaseUrl = null;
+  let backendBaseUrl = null;
+  let backendIssue = null;
+
+  while (Date.now() - startedAt < PREVIEW_DISCOVERY_WAIT_MS) {
+    let logOutput = "";
+    try {
+      logOutput = fs.readFileSync(logPath, "utf8");
+    } catch {
+      logOutput = "";
+    }
+
+    const parsed = parsePreviewRuntimeInfoFromLog(logOutput);
+    if (parsed.frontendBaseUrl) {
+      frontendBaseUrl = parsed.frontendBaseUrl;
+    }
+    if (parsed.backendBaseUrl) {
+      backendBaseUrl = parsed.backendBaseUrl;
+    }
+    if (parsed.backendIssue) {
+      backendIssue = parsed.backendIssue;
+    }
+    if (parsed.backendBaseUrl) {
+      backendIssue = null;
+    }
+
+    if (frontendBaseUrl && (backendBaseUrl || backendIssue)) {
+      break;
+    }
+
+    if (Date.now() - startedAt < PREVIEW_DISCOVERY_WAIT_MS) {
+      waitSync(PREVIEW_DISCOVERY_POLL_MS);
+      continue;
+    }
+    break;
+  }
+
+  const frontendUrl = `${trimTrailingSlash(frontendBaseUrl ?? "http://localhost:3000")}/gant`;
+  const backendUrl = backendBaseUrl
+    ? `${trimTrailingSlash(backendBaseUrl)}/api/health`
+    : null;
+
+  return {
+    frontendUrl,
+    backendUrl,
+    backendIssue: backendIssue ?? (backendUrl ? null : "backend_url_not_detected"),
+  };
+};
+
 const requestPreviewDecision = ({ state, statePath }) => {
   state.pendingPreviewDecision = true;
   saveState(statePath, state);
@@ -377,7 +456,12 @@ const requestPreviewDecision = ({ state, statePath }) => {
   console.log("");
   console.log("[worktree-finish-core] Локальный предпросмотр запущен. Проверьте результат перед завершением:");
   console.log(`- Frontend: ${state.previewFrontendUrl}`);
-  console.log(`- Backend health: ${state.previewBackendUrl}`);
+  if (state.previewBackendUrl) {
+    console.log(`- Backend health: ${state.previewBackendUrl}`);
+  } else {
+    const issue = state.previewBackendIssue ?? "backend_url_not_detected";
+    console.log(`- Backend health: не поднят (${issue})`);
+  }
   if (state.previewLogPath) {
     console.log(`- Лог dev-сервера: ${state.previewLogPath}`);
   }
@@ -402,7 +486,8 @@ const appendPreviewReadyEvent = ({ repoRoot, state }) => {
       status: "RUNNING",
       pid: state.previewPid ?? "-",
       frontend_url: state.previewFrontendUrl,
-      backend_url: state.previewBackendUrl,
+      backend_url: state.previewBackendUrl ?? "-",
+      backend_issue: state.previewBackendIssue ?? "-",
       log_path: state.previewLogPath ?? "-",
     },
   });
@@ -439,8 +524,13 @@ const ensurePreviewServer = ({ repoRoot, commonDir, state, statePath }) => {
   state.pendingPreviewDecision = true;
   state.previewPid = child.pid;
   state.previewStartedAt = toIsoDateTime(new Date());
-  state.previewFrontendUrl = state.previewFrontendUrl || "http://localhost:3000/gant";
-  state.previewBackendUrl = state.previewBackendUrl || "http://localhost:4000/api/health";
+  const previewInfo = resolvePreviewRuntimeInfo({
+    logPath,
+  });
+  state.previewFrontendUrl = previewInfo.frontendUrl;
+  state.previewBackendUrl = previewInfo.backendUrl;
+  state.previewBackendIssue = previewInfo.backendIssue;
+  state.previewResolvedAt = toIsoDateTime(new Date());
   state.previewLogPath = logPath;
   saveState(statePath, state);
 
@@ -1414,6 +1504,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 export {
   buildLocalMergeResumeCommand,
   ensureStateDefaults,
+  parsePreviewRuntimeInfoFromLog,
   parseArgs,
   resolveControlRoot,
   run,

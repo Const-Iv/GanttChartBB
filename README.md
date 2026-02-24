@@ -58,7 +58,7 @@ npm run qa:agent
 6. Деплой в окружения: `npm run deploy:agent` (только шаги rollout `1 -> 2`)
 
 Поведение `task:finish:core`:
-- перед QA/commit автоматически запускает `npm run dev:all`, показывает ссылки локальной проверки и ждёт решение `--preview ok`/`--preview skip`;
+- перед QA/commit автоматически запускает `npm run dev:all`, показывает актуальные URL текущей preview-сессии (если backend не поднялся, явно пишет причину) и ждёт решение `--preview ok`/`--preview skip`;
 - если `HEAD == qaLastPassSha`, повторный `qa:agent` не запускается (логируется `QA_REUSE`);
 - иначе запускается стандартный QA-цикл с решениями `retry/skip` после 3 неуспешных попыток;
 - после commit/push автоматически выполняется locked-sequence: `fetch/pull origin main -> merge codex/* -> qa:agent(main) -> push origin/main`;

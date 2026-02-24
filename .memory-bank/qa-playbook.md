@@ -95,7 +95,7 @@ Mandatory order for nightly pipeline:
 ## Conveyor Finish QA (Default Mode)
 
 - For chat command `Заверши задачу`, first compare current `HEAD` with QA checkpoint (`qaLastPassSha`) from task state.
-- Before QA/commit, run preview gate: launch `npm run dev:all`, provide frontend/backend local URLs, and continue only after explicit user decision (`--preview ok` or `--preview skip`).
+- Before QA/commit, run preview gate: launch `npm run dev:all`, provide actual frontend/backend URLs resolved from the running preview session (do not print static defaults); if backend did not start, report `не поднят` with reason; continue only after explicit user decision (`--preview ok` or `--preview skip`).
 - If `HEAD == qaLastPassSha`, skip repeated QA run and record `QA_REUSE` in `Docs/task-history.md`.
 - If checkpoint is missing or SHA differs, run `npm run qa:agent` in chunks of 3 attempts.
 - If all 3 attempts fail, ask user whether to `повторить` (another 3-attempt chunk) or `пропустить`.

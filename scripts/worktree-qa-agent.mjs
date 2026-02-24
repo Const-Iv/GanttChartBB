@@ -146,6 +146,12 @@ export const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "previewBackendUrl")) {
     next.previewBackendUrl = "http://localhost:4000/api/health";
   }
+  if (!Object.hasOwn(next, "previewBackendIssue")) {
+    next.previewBackendIssue = null;
+  }
+  if (!Object.hasOwn(next, "previewResolvedAt")) {
+    next.previewResolvedAt = null;
+  }
   if (!Object.hasOwn(next, "previewLogPath")) {
     next.previewLogPath = null;
   }

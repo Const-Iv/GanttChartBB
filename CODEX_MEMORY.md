@@ -34,7 +34,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - In Default-mode chat conveyor, `Создай новый worktree "<title>"`, `Заверши задачу`, and semantic merge requests (`слей в main`) must be handled through task scripts with state + history logging.
 - For `Создай новый worktree "<title>"`, when repository is dirty the conveyor must still proceed by adding `--allow-dirty` automatically and warning user about uncommitted changes.
 - During implementation in `codex/*`, run `task:qa:agent` to store QA checkpoint (`qaLastPassSha`) for current `HEAD`.
-- Conveyor finish flow must start local preview gate (`npm run dev:all`) and continue only after explicit user decision (`--preview ok` or `--preview skip`).
+- Conveyor finish flow must start local preview gate (`npm run dev:all`), print actual runtime URLs from that preview session (and `не поднят` + reason if backend failed), and continue only after explicit user decision (`--preview ok` or `--preview skip`).
 - Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) when available; otherwise run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
 - Conveyor finish flow must auto-merge committed `codex/*` task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` before cleanup confirmation.
 - If `origin/main` publish fails in finish flow, cleanup must be blocked until explicit retry `npm run task:finish:core -- --publish-main retry`.
@@ -56,6 +56,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-02-24
+  - Context: В preview-gate пользователю выдавались статические `localhost:3000/4000`, хотя реальный порт frontend/backend в worktree отличался или backend не поднимался.
+  - Root cause pattern: URL предпросмотра сохранялись как defaults и не переопределялись по фактическому запуску `dev:all`; параллельно `git status --porcelain` обрабатывался через `.trim()`, что ломало allowlist `Docs/task-history.md`.
+  - Prevention rule: В finish preview-gate всегда резолвить URL из runtime-лога `dev:all` и выводить backend как `не поднят` с причиной, если старт неуспешен; для porcelain-статуса использовать только trim trailing whitespace (никогда не убирать ведущие пробелы статус-маркера).
+  - Verification check: `task:finish:core` печатает фактический frontend URL и корректный backend status; allowlist для `Docs/task-history.md` срабатывает без искажения пути на первой строке.
 - 2026-02-24
   - Context: Первый запуск `npm run qa:agent` в свежем worktree упал на `MODULE_NOT_FOUND` для `node_modules/eslint/bin/eslint.js`.
   - Root cause pattern: QA gate запускается до bootstrap зависимостей, и ошибка окружения маскирует фактический статус изменения.
@@ -486,3 +491,8 @@ Entries:
   - Decision: Reapplied known-good layout from `73b64d1c` (`h-10` add button + `h-10 w-[120px]` filter button) and removed long inline summary label from the filter button.
   - Impact: Buttons again fit the sticky left header block and no longer push layout width.
   - Follow-up: Add a UI smoke assertion for header button layout (compact widths/no inline summary text) to catch future merge regressions.
+- 2026-02-24
+  - Task: Stabilize finish preview URLs and task-history allowlist in worktree conveyor.
+  - Decision: Updated `task:finish:core` to resolve frontend/backend URLs from live `dev:all` log, report backend startup failures explicitly, and normalized porcelain handling to preserve leading status markers in `task:finish:core`/`task:merge:main`.
+  - Impact: Пользователь теперь видит актуальные адреса предпросмотра, а `Docs/task-history.md` больше не становится ложным блокером publish из-за обрезки пути.
+  - Follow-up: Добавить интеграционный e2e тест конвейера с эмуляцией `EADDRINUSE` для backend и dirty-only `Docs/task-history.md`.

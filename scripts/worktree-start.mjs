@@ -316,6 +316,8 @@ const run = () => {
     previewStartedAt: null,
     previewFrontendUrl: "http://localhost:3000/gant",
     previewBackendUrl: "http://localhost:4000/api/health",
+    previewBackendIssue: null,
+    previewResolvedAt: null,
     previewLogPath: null,
     finishedAt: null,
   };

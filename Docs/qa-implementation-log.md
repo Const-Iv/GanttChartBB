@@ -1735,3 +1735,66 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-02-24 22:35 MSK — Bugfix conveyor preview URLs + task-history publish blocker
+
+- Plan: `N/A` (bugfix в режиме Default, без plan-файла)
+- Commit: `pending`
+- Scope: `scripts/worktree-finish-core.mjs`, `scripts/worktree-merge-main.mjs`, `scripts/worktree-task-utils.mjs`, state defaults/docs/memory sync
+- Intake:
+  - Source: пользовательский отчёт из чата.
+  - Environment: локальный multi-worktree conveyor (`task:finish:core` / `task:merge:main`).
+  - Severity: `P1` (ложные URL предпросмотра + ложная блокировка publish в main).
+
+### Stage history
+
+1. Stage: Reproduction and root cause analysis
+- Command: inspection `scripts/worktree-finish-core.mjs` / `scripts/worktree-merge-main.mjs` / `scripts/worktree-task-utils.mjs`
+- Result: `PASS`
+- Notes:
+  - Preview URLs в finish были hardcoded (`3000/4000`) вместо runtime-детекта.
+  - `git status --porcelain` обрабатывался через `.trim()`, что на первой строке срезало префикс пробела статуса и превращало `Docs/...` в `ocs/...`.
+
+2. Stage: Fix implementation
+- Command: file edits in conveyor scripts
+- Result: `PASS`
+- Notes:
+  - Добавлен runtime-resolve preview URL из live-лога `npm run dev:all`.
+  - Для backend при неуспешном старте теперь выводится `не поднят` + причина (`EADDRINUSE`/`backend_url_not_detected`).
+  - Парсинг porcelain переведен на safe-normalization без удаления leading marker spaces.
+
+3. Stage: Governance and memory sync
+- Command: file edits in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/project-context.md`, `README.md`, `CODEX_MEMORY.md`
+- Result: `PASS`
+- Notes:
+  - Правило «показывать актуальные preview URL» зафиксировано в Codex-primary источниках.
+
+4. Stage: Targeted tests
+- Command: `npm test -- scripts/worktree-task-utils.test.ts scripts/worktree-finish-core.test.ts scripts/worktree-qa-agent.test.ts scripts/worktree-merge-main.test.ts --run`
+- Result: `PASS`
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: `lint/typecheck/tests/build` завершились успешно; предупреждения lint остались baseline non-blocking.
+
+### Codex applicability check
+
+- Verified: обновленные process/git/QA правила присутствуют в `AGENTS.md` и `.memory-bank/*`.
+- Verified: mandatory-правил, оставшихся только в `.cursorrules`, для данного изменения нет.
+
+### Rollout and rollback
+
+- Safe rollout: использовать стандартные команды `Заверши задачу` и fallback `task:merge:main`; проверить, что preview выводит фактические URL.
+- Rollback command:
+  - `git checkout -- scripts/worktree-finish-core.mjs scripts/worktree-merge-main.mjs scripts/worktree-task-utils.mjs scripts/worktree-start.mjs scripts/worktree-qa-agent.mjs scripts/worktree-task-utils.test.ts scripts/worktree-finish-core.test.ts scripts/worktree-qa-agent.test.ts AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md .memory-bank/project-context.md README.md CODEX_MEMORY.md Docs/qa-implementation-log.md`
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не запускались).
+- Headless automation: `PASS` (таргетные unit tests + `qa:agent`).
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
