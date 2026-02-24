@@ -1,5 +1,71 @@
 # QA implementation log
 
+## 2026-02-24 13:36 MSK — Universal task conveyor (task:qa:agent + task:merge:main + QA reuse in finish)
+
+- Plan: user-approved chat plan (Default mode, no dedicated `plans/*.md`)
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: worktree conveyor scripts, command registry, governance/memory/docs synchronization
+- Rollback command:
+  - `git checkout -- package.json scripts/worktree-start.mjs scripts/worktree-finish-core.mjs scripts/worktree-history.mjs scripts/worktree-qa-agent.mjs scripts/worktree-merge-main.mjs scripts/worktree-qa-agent.test.ts scripts/worktree-merge-main.test.ts AGENTS.md .memory-bank/code-rules.md .memory-bank/project-context.md .memory-bank/qa-playbook.md CODEX_MEMORY.md README.md Docs/task-history.md Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Conveyor unit tests (existing baseline scripts)
+- Command: `npm test -- scripts/worktree-task-utils.test.ts`
+- Result: `PASS`
+
+2. Stage: Deploy conveyor regression tests
+- Command: `npm test -- scripts/deploy-agent.test.ts`
+- Result: `PASS`
+
+3. Stage: New script unit tests
+- Command: `npm test -- scripts/worktree-qa-agent.test.ts scripts/worktree-merge-main.test.ts`
+- Result: `PASS`
+
+4. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: lint/typecheck/tests/build all green; lint warnings remain baseline-only (`0 errors`).
+
+5. Stage: PR smoke (headless automation)
+- Command: `npm run qa:smoke:pr`
+- Result: `PASS`
+
+6. Stage: Contracts
+- Command: `npm run qa:contracts`
+- Result: `PASS`
+
+7. Stage: Security
+- Command: `npm run qa:security`
+- Result: `PASS`
+
+8. Stage: Critical coverage
+- Command: `npm run qa:coverage:critical`
+- Result: `PASS`
+- Notes: schedule `70.55%`, scenarios-metrics `96.43%`, scenarios-resource-schedule `85.11%`, segments `73.32%`.
+
+9. Stage: Critical performance
+- Command: `npm run qa:perf:critical`
+- Result: `PASS`
+
+10. Stage: New CLI help sanity
+- Command: `npm run task:qa:agent -- --help && npm run task:merge:main -- --help`
+- Result: `PASS`
+
+### Manual vs headless verification
+
+- Interactive manual: `SKIP` (task scope is conveyor scripts/docs; no interactive UI change required).
+- Headless automation: `PASS` (`qa:smoke:pr` + automated gates above).
+
+### Baseline debt changes
+
+- `None` (no new baseline exceptions added; `Docs/qa-baseline.md` unchanged).
+
+### Codex applicability check
+
+- `PASS`: new process/git/QA rules are present in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, and `CODEX_MEMORY.md`.
+- `PASS`: no new mandatory rule is introduced only in `.cursorrules`.
+
 ## 2026-02-20 14:59 MSK — Planning mode governance update
 
 - Plan: `plans/2026-02-20-1453-planning-mode-and-text-plan.md`

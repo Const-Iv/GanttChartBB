@@ -292,12 +292,17 @@ const run = () => {
     startedSha,
     qaAttempts: [],
     qaFinalStatus: null,
+    qaLastPassSha: null,
+    qaLastPassAt: null,
     pendingQaDecision: false,
     pendingCleanupDecision: false,
     cleanupStatus: "pending",
     commitSha: null,
     commitMessage: null,
     pushStatus: "pending",
+    mainMergeStatus: null,
+    mainMergeCommitSha: null,
+    mainMergedAt: null,
     finishedAt: null,
   };
 
