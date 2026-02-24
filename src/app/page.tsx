@@ -13408,23 +13408,9 @@ function ProjectApp() {
                             Boolean(epicId) && (item.parentId === epicId || item.id === epicId);
                           const matchesSearch = (item: Task) =>
                             !searchValue || item.name.toLowerCase().includes(searchValue);
-                          const inEpicTasks: Task[] = [];
-                          const inGroupTasks: Task[] = [];
-                          const otherTasks: Task[] = [];
-                          candidates.forEach((item) => {
-                            if (!matchesSearch(item)) return;
-                            if (isInEpic(item)) {
-                              inEpicTasks.push(item);
-                              return;
-                            }
-                            if (item.groupId === task.groupId) {
-                              inGroupTasks.push(item);
-                              return;
-                            }
-                            otherTasks.push(item);
-                          });
-                          otherTasks.sort((a, b) => a.name.localeCompare(b.name, "ru"));
-                          const orderedTasks = [...inEpicTasks, ...inGroupTasks, ...otherTasks];
+                          const inEpicTasks = candidates.filter(item => isInEpic(item) && matchesSearch(item));
+                          const otherTasks = candidates.filter(item => !isInEpic(item) && matchesSearch(item));
+                          const orderedTasks = [...inEpicTasks, ...otherTasks];
 
                           if (orderedTasks.length === 0) {
                             return (
