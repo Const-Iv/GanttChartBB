@@ -22,6 +22,12 @@
 4. SQLite persists project state, saves, scenarios, and plan baselines.
 5. UI reloads snapshots/scenarios and rehydrates data types.
 
+## Schedule Canonical Layer
+
+- Canonical task schedule is defined by `startDate + duration + breakDates + manualWorkingDates`.
+- Task `segments` are derived view data and must be synchronized from canonical window via `syncTaskToCanonicalSchedule` before downstream calculations.
+- Planned allocation for heatmap and spillover must be calculated only via `calculatePlannedResourceAllocation` to keep Gantt/load dates consistent.
+
 ## API Surface Pointers
 
 - Health: `/api/health` and `/gant/api/health`
@@ -34,6 +40,8 @@
 ## Risk Hotspots
 
 - Date serialization and parsing consistency between frontend and backend.
+- Divergence between canonical task window and legacy `segments` after partial task edits.
+- Duplicated planned-allocation math in UI paths (can reintroduce Gantt vs heatmap mismatch).
 - `projectId` query handling and defaults across routes.
 - Contract drift between frontend payload types and backend DB expectations.
 - Accidental mismatch between `/api/*` and `/gant/api/*` mounts.

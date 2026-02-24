@@ -253,4 +253,39 @@
 - resume_command: -
 
 <!-- /TASK:20260224-170433-6f85 -->
+## Task 20260224-170017-1bef — Соотвествие Визуала ганта и загрузки сотрудника
+<!-- TASK:20260224-170017-1bef -->
+- Task ID: `20260224-170017-1bef`
+- Title: Соотвествие Визуала ганта и загрузки сотрудника
+- Branch: `codex/20260224-170017-1bef-sootvestvie-vizuala-ganta-i-zagruzki-sotrudnika`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260224-170017-1bef/gantt-bb`
+- Created At: 2026-02-24 17:00:17
+- Base Ref: `origin/main`
+- Start SHA: `46b334fa2b45d060b7474dde0899eba32c2caf61`
+
+### PREVIEW_READY — 2026-02-24 18:25:19
+- status: RUNNING
+- pid: 65499
+- frontend_url: http://localhost:3001/gant
+- backend_url: -
+- backend_issue: EADDRINUSE:4000
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260224-170017-1bef-sootvestvie-vizuala-ganta-i-zagruzki-sotrudnika-dev-all.log
+
+### USER_DECISION — 2026-02-24 18:26:06
+- decision: preview_ok
+- reason: local_preview_gate
+
+### QA_ATTEMPT #1 — 2026-02-24 18:26:18
+- status: PASS
+- exit_code: 0
+
+### MERGE_MAIN — 2026-02-24 18:26:23
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260224-170017-1bef-sootvestvie-vizuala-ganta-i-zagruzki-sotrudnika
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260224-170017-1bef-sootvestvie-vizuala-ganta-i-zagruzki-sotrudnika -> main завершился с ошибкой. Разрешите конфликт и повторите.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+<!-- /TASK:20260224-170017-1bef -->
 
