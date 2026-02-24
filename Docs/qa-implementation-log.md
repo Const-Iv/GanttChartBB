@@ -1274,3 +1274,21 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-02-24 14:00 MSK — Dependency dropdown priority order (epic -> group -> alphabetical others)
+
+- Plan: `N/A` (режим Default, без plan-файла)
+- Commit: `pending`
+- Scope: сортировка кандидатов зависимостей в попапе задачи
+
+### Stage history
+
+1. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: lint/typecheck/tests/build прошли успешно; в lint присутствуют только baseline warnings без новых errors.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.

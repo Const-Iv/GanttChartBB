@@ -387,6 +387,11 @@ Entries:
   - Impact: Confirmed expected behavior: normal drag works after calendar/date edits; backward drag on predecessor tasks opens chain-move guard (`Есть зависимые задачи`) and requires explicit confirmation.
   - Follow-up: If user still sees lock, collect exact task id + direction (+/-) + modal/screenshot to isolate non-standard dataset conditions.
 - 2026-02-24
+  - Task: Restore dependency dropdown ordering priority for task links.
+  - Decision: Reapplied dependency candidate ordering in task popup: same epic first, then same group, then all others alphabetically (`ru` locale).
+  - Impact: При выборе зависимостей сначала показываются наиболее релевантные задачи из контекста текущей задачи, что уменьшает время поиска.
+  - Follow-up: При следующем UI smoke добавить явную проверку порядка элементов в dependency dropdown.
+- 2026-02-24
   - Task: Unify local and remote `main` with pending worktree changes.
   - Decision: Consolidated staged changes from `c619` and active `main`, resolved merge conflicts in QA/memory/e2e helpers, restored required perf baseline artifact, and validated with `qa:agent`.
   - Impact: `main` and `origin/main` are synchronized at one commit (`MVP 2.51`) with green deterministic gate.
