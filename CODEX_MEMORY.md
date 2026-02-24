@@ -174,6 +174,16 @@ Entries:
   - Root cause pattern: Принудительное добавление ignored-файла (`git add -f`) может случайно утечь локальные операционные инструкции в удаленную историю.
   - Prevention rule: Для локально-чувствительных инструкций использовать только git-ignored хранение; при коммитах никогда не применять `git add -f` к таким файлам.
   - Verification check: `git status --ignored=matching -- Docs/Инструкция по деплою проекта _Gantt-bb_.md` показывает `!!`, а в `git diff --name-only --cached` файл отсутствует.
+- 2026-02-23
+  - Context: Feature for module-scoped undo/redo passed scoped tests and typecheck, but deterministic gate failed immediately on repository lint baseline.
+  - Root cause pattern: Single full-gate execution without scoped lint evidence can hide whether newly added files are clean when baseline debt is large.
+  - Prevention rule: For feature tasks with new modules, run scoped eslint on changed/new files before `qa:agent` and record the result separately from repository baseline.
+  - Verification check: QA log contains a dedicated stage with explicit command against changed files and PASS/FAIL status plus baseline classification for `qa:agent`.
+- 2026-02-23
+  - Context: QA-контур (`qa:agent`/`qa:coverage:critical`/`qa:perf:critical`) падал не из-за изменения кода, а из-за отсутствующего baseline-файла `Docs/qa-perf-baseline.json` в текущем worktree.
+  - Root cause pattern: Infrastructure baseline artifacts могут отсутствовать в локальном дереве и маскировать task-level QA статус.
+  - Prevention rule: Перед запуском full QA-контуров всегда делать preflight-check обязательных baseline-артефактов (`Docs/qa-perf-baseline.json` и аналогов) и отдельно маркировать такие падения как `baseline/environment`, не как task-regression.
+  - Verification check: QA log содержит отдельную запись preflight/baseline-failure classification и не смешивает ее с функциональной регрессией измененных файлов.
 - 2026-02-24
   - Context: В heatmap загрузки сотрудника день с планом показывался как `0ч`, если у сотрудника был факт на других датах.
   - Root cause pattern: Выбор источника часов (actual/planned) выполнялся по признаку непустого `actual`-map ресурса, а не по наличию значения на конкретную дату.
@@ -184,6 +194,21 @@ Entries:
   - Root cause pattern: Новый `aria-label` содержал токен существующей навигации (`Гант`), из-за чего broad role/name locator начал матчить новый control.
   - Prevention rule: Для новых icon-only кнопок использовать `aria-label`, который не дублирует generic названия табов/глобальной навигации, и обязательно прогонять smoke после изменения доступных имен.
   - Verification check: `npm run qa:smoke:pr` проходит после нейтрального `aria-label` без токена `Гант`.
+- 2026-02-24
+  - Context: В задаче по sticky-фиксам `qa:smoke:pr` упал с `Не найдена задача с сегментами для раскрытия` на части seed-наборов.
+  - Root cause pattern: PR smoke зависит от опционального состояния данных (наличия задачи с сегментами) без гарантированного шага подготовки.
+  - Prevention rule: Для smoke-сценариев с сегментами сначала создавать/подготавливать детерминированную задачу с сегментами (или использовать фиксированный fixture), а не полагаться на случайный seed проекта.
+  - Verification check: `qa:smoke:pr` стабильно проходит на чистом проекте, созданном в рантайме теста.
+- 2026-02-24
+  - Context: Даже после перехода на новый проект smoke мог падать, потому что новый проект стартует пустым (без задач).
+  - Root cause pattern: E2E helper опирался на предположение “в проекте уже есть задачи”, но это неверно для fresh project flow.
+  - Prevention rule: Для UI smoke с задачами добавлять явный bootstrap данных в helper (создать группу/задачу при пустом проекте) перед проверками сегментов.
+  - Verification check: `qa:smoke:pr` проходит в сценарии fresh project без предварительно сохраненных данных.
+- 2026-02-24
+  - Context: Пользователь уточнил семантику команды «слей в мейн»: требуется локальное вливание в `main`-worktree, а не push в `origin/main`.
+  - Root cause pattern: Фраза «слей в мейн» была интерпретирована как публикация в удаленный `main` без отдельного подтверждения.
+  - Prevention rule: Если пользователь пишет «слей в мейн» без явного указания на push/remote, выполнять merge/cherry-pick только в локальный `main` worktree; push делать только по отдельной команде.
+  - Verification check: Перед завершением операции проверять, что локальный `main` содержит нужный commit, а `origin/main` не изменялся, если push не запрашивался.
 
 ## Project Notes
 
@@ -310,6 +335,16 @@ Entries:
   - Impact: Деплой переведен в единый управляемый сценарий с авто-переходом по шагам и остановкой на первой ошибке.
   - Follow-up: При следующем прод-деплое подтвердить операционный path на боевом окружении и скорректировать defaults через env при необходимости.
 - 2026-02-23
+  - Task: Implement module-scoped Undo/Redo with per-tab history isolation.
+  - Decision: Added `src/lib/history/moduleHistory.ts` with scope mapping, section-level diff/apply, conflict-safe skip policy, and integrated it in `src/app/page.tsx` with scope-specific stacks, keyboard guard for editable fields, and history reset on project/snapshot load.
+  - Impact: `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z` now work within the active module context (`gantt/tasks/catalog/budget/analytics/scenarios`) without cross-module rollback leakage.
+  - Follow-up: Run interactive browser matrix for cross-tab and conflict scenarios; keep deterministic gate tracking separate from baseline lint debt.
+- 2026-02-23
+  - Task: Bugfix visual layers and dependency arrows in Gantt.
+  - Decision: Introduced deterministic Gantt layer constants, moved insert `+` to sticky boundary behavior, added dependency-render helper with `last-segment -> first-segment` anchors and cross-group visual filtering, plus smoke/unit coverage updates.
+  - Impact: Sticky header/left-column overlap risk reduced, left column interactions preserved during horizontal scroll, dependency arrows constrained to in-group rendering.
+  - Follow-up: Provide stable smoke seed with guaranteed segments/insert-lines and restore missing perf baseline file to unblock full green QA contour.
+- 2026-02-23
   - Task: Restore and ship c619 package for planned-load/Gantt synchronization on dependent-task moves.
   - Decision: Brought back `plannedLoad` helper + tests + related UI/e2e updates from stash into `main`, preserving newer deploy-governance rules.
   - Impact: Heatmap/load calculations now use the same planned-allocation model as Gantt move flow; PR smoke and deterministic gate are green.
@@ -324,6 +359,16 @@ Entries:
   - Decision: Added non-parent task controls (`type=date` + mini jump button), wired inline update through `manual-start` semantics, and stabilized e2e via `data-testid` for row controls and scroll container.
   - Impact: В длинных таймлайнах теперь можно быстро редактировать дату старта и перейти к задаче в календарной сетке без ручной прокрутки.
   - Follow-up: При будущей декомпозиции `src/app/page.tsx` вынести row-controls в отдельный компонент и закрыть visual regression snapshot для top-row плотности.
+- 2026-02-24
+  - Task: Fix Gantt sticky left column and header overlap artifacts.
+  - Decision: Introduced unified sticky z-index constants, moved insert-line `+` button into sticky left zone, and converted heatmap headers/empty states to sticky rows.
+  - Impact: Ключевые элементы левого столбца больше не уезжают при горизонтальном скролле, а шапка Ганта остаётся поверх sticky-строк без наездов.
+  - Follow-up: baseline debt `QAB-004` закрыт в последующем bugfix по стабилизации `qa:smoke:pr`.
+- 2026-02-24
+  - Task: Stabilize PR smoke on empty-project seed.
+  - Decision: Updated e2e helper to bootstrap minimal task data (group + task) when Tasks table is empty before segment checks.
+  - Impact: `qa:smoke:pr` больше не зависит от случайного состояния существующих проектов и стабильно проходит на fresh project.
+  - Follow-up: При дальнейшем рефакторинге вынести bootstrap-шаг в отдельный reusable helper для nightly/PR smoke.
 - 2026-02-24
   - Task: Validate report about manual drag lock after moving task start date via calendar/date input.
   - Decision: Ran targeted headless reproduction matrix on fresh route-based project snapshots (`/gant/p/<id>`); no functional lock found.

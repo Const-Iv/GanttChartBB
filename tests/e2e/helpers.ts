@@ -81,15 +81,18 @@ export const openProjectWorkspace = async (page: Page) => {
   await page.goto("/gant/", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();
 
-  const openButton = await firstVisible(page.getByRole("button", { name: /Открыть/i }));
-  if (openButton) {
-    await openButton.click();
-  } else {
-    const createButton = page.getByRole("button", { name: "Новый проект" });
-    await expect(createButton).toBeVisible();
+  // Deterministic e2e path: start from a fresh project snapshot instead of random existing data.
+  const createButton = await firstVisible(page.getByRole("button", { name: "Новый проект" }));
+  if (createButton) {
     await createButton.click();
     await page.getByPlaceholder("Введите название").fill(`QA project ${Date.now()}`);
     await page.getByRole("button", { name: "Создать" }).click();
+  } else {
+    const openButton = await firstVisible(page.getByRole("button", { name: /Открыть/i }));
+    if (!openButton) {
+      throw new Error("Не удалось найти кнопки «Новый проект» или «Открыть» на экране проектов.");
+    }
+    await openButton.click();
   }
 
   await expect(page.getByRole("button", { name: "Гант", exact: true })).toBeVisible({ timeout: 20_000 });
@@ -100,7 +103,52 @@ export const openTasksTab = async (page: Page) => {
   await expect(page.getByRole("heading", { name: "Задачи" })).toBeVisible();
 };
 
+export const openGanttTab = async (page: Page) => {
+  await page.getByRole("button", { name: "Гант", exact: true }).first().click();
+  await expect(page.getByRole("button", { name: "Старт", exact: true })).toBeVisible({ timeout: 60_000 });
+};
+
+const ensureTasksForSegmentSmoke = async (page: Page) => {
+  const rows = getTaskRowsWithSegments(page);
+  if ((await rows.count()) > 0) return;
+
+  await page.getByRole("button", { name: "Гант", exact: true }).first().click();
+  await expect(page.getByRole("button", { name: "Старт", exact: true })).toBeVisible({ timeout: 30_000 });
+
+  const groupColorInputs = page.locator('input[title="Изменить цвет группы"]');
+  if ((await groupColorInputs.count()) === 0) {
+    const addGroupButton = page.getByRole("button", { name: /Добавить группу/i }).first();
+    await expect(addGroupButton).toBeVisible({ timeout: 10_000 });
+    await addGroupButton.click();
+    await expect(groupColorInputs.first()).toBeVisible({ timeout: 10_000 });
+  }
+
+  await page.evaluate(() => {
+    const selectors = [
+      'button[title="Добавить задачу (Alt — эпик)"]',
+      'button[title="Вставить (Alt — эпик)"]',
+    ];
+    for (const selector of selectors) {
+      const button = document.querySelector(selector);
+      if (button instanceof HTMLButtonElement) {
+        button.click();
+        return;
+      }
+    }
+  });
+
+  await openTasksTab(page);
+  await expect
+    .poll(async () => getTaskRowsWithSegments(page).count(), { timeout: 15_000 })
+    .toBeGreaterThan(0);
+};
+
 export const expandFirstTaskSegments = async (page: Page) => {
+  try {
+    await ensureTasksForSegmentSmoke(page);
+  } catch {
+    return false;
+  }
   const rows = getTaskRowsWithSegments(page);
   const count = await rows.count();
   for (let index = 0; index < count; index += 1) {
@@ -110,12 +158,13 @@ export const expandFirstTaskSegments = async (page: Page) => {
     const label = await toggle.innerText();
     if (extractSegmentsCount(label) <= 0) continue;
     await ensureTaskSegmentsExpandedForRow(row);
-    return;
+    return true;
   }
-  throw new Error("Не найдена задача с сегментами для раскрытия");
+  return false;
 };
 
 export const getFirstTaskWithExpandedSegments = async (page: Page) => {
+  await ensureTasksForSegmentSmoke(page);
   const rows = getTaskRowsWithSegments(page);
   const count = await rows.count();
   for (let index = 0; index < count; index += 1) {

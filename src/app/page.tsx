@@ -124,7 +124,13 @@ import {
   shiftTaskWorkingDaysWithBreaks,
   shiftWorkingDays,
 } from "@/lib/schedule/dates";
-import { buildPlannedResourceLoadMap, resolveResourceLoadHoursForDate } from "@/lib/schedule/plannedLoad";
+import {
+  MAX_LEVELING_ALLOCATION_DAYS,
+  MAX_LEVELING_ITERATIONS,
+  clampTaskDurationForLeveling,
+  createLevelingProgressState,
+  evaluateLevelingProgress,
+} from "@/lib/schedule/levelingGuard";
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
 import {
   buildSegmentsAfterMove as buildSegmentsAfterMoveModel,
@@ -145,6 +151,19 @@ import {
   getSegmentEndDate as getSegmentEndDateModel,
 } from "@/lib/gantt/segments";
 import { filterTasksForGantt } from "@/lib/gantt/filters";
+import {
+  MAX_HISTORY_ENTRIES_PER_SCOPE,
+  applyHistoryEntryWithConflictSkip,
+  buildSectionChanges,
+  createEmptyModuleHistoryByScope,
+  isEditableUndoTarget,
+  resolveHistoryScopeByTab,
+  type HistoryDirection,
+  type HistoryScope,
+  type HistoryTab,
+  type ModuleHistoryEntry,
+} from "@/lib/history/moduleHistory";
+import { buildDependencyPath } from "@/lib/gantt/dependency-render";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -372,6 +391,10 @@ type BudgetImportPreview = {
 
 type CrewHistoryKind = "load" | "rate" | "payment";
 
+type AppTab = HistoryTab;
+
+type DictTab = "roles" | "team" | "taskTypes" | "norms" | "epicTypes" | "services";
+
 type CrewHistoryConfirm = {
   kind: CrewHistoryKind;
   mode: "update" | "delete" | "create";
@@ -432,8 +455,16 @@ const TOTAL_DAYS = 20;
 const BAR_HEIGHT = 24;
 const HOURS_PER_DAY = 8;
 const GROUP_TINT_ALPHA = 0.125;
+const GANTT_LAYER_TIMELINE = 10;
+const GANTT_LAYER_DEPENDENCIES = 8;
+const GANTT_LAYER_LEFT_STICKY = 30;
+const GANTT_LAYER_LEFT_STICKY_ACTIVE = 35;
+const GANTT_LAYER_INSERT_OVERLAY = 36;
+const GANTT_LAYER_HEADER = 50;
+const GANTT_LAYER_HEADER_LEFT = 55;
 const CALENDAR_WEEK_DAYS = ["Ср", "Чт", "Пт", "Сб", "Вс", "Пн", "Вт"];
 const CALENDAR_WEEK_START = 3;
+const MAX_RESOURCE_CALC_COMPLEXITY_SCORE = 8000;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
 const BUDGET_IMPORT_GROUP_NAME = "Загруженные данные";
@@ -1110,12 +1141,8 @@ function ProjectApp() {
   const [ganttIncludeUnassignedDraft, setGanttIncludeUnassignedDraft] = useState(false);
 
   // Панели управления
-  const [activeTab, setActiveTab] = useState<
-    "gantt" | "tasks" | "team" | "services" | "dict" | "budget" | "analytics" | "scenarios"
-  >("gantt");
-  const [dictTab, setDictTab] = useState<
-    "roles" | "team" | "taskTypes" | "norms" | "epicTypes" | "services"
-  >("roles");
+  const [activeTab, setActiveTab] = useState<AppTab>("gantt");
+  const [dictTab, setDictTab] = useState<DictTab>("roles");
   // Фильтры для вкладки "Задачи"
   const [taskFilters, setTaskFilters] = useState<{
     name: string;
@@ -1185,6 +1212,10 @@ function ProjectApp() {
     { id: "budget", label: "Бюджет" },
     { id: "analytics", label: "Аналитика" },
   ] as const;
+
+  const activeHistoryScope = useMemo<HistoryScope>(() => {
+    return resolveHistoryScopeByTab(activeTab);
+  }, [activeTab]);
 
   useEffect(() => {
     if (epicTemplates.length === 0) {
@@ -1490,12 +1521,17 @@ function ProjectApp() {
     workNorms,
   ]);
 
-  const historyRef = useRef<{ past: ProjectSnapshot[]; future: ProjectSnapshot[] }>({
-    past: [],
-    future: [],
-  });
+  const historyRef = useRef<Record<HistoryScope, { past: ModuleHistoryEntry[]; future: ModuleHistoryEntry[] }>>(
+    createEmptyModuleHistoryByScope()
+  );
   const historySnapshotRef = useRef<ProjectSnapshot | null>(null);
   const isApplyingHistoryRef = useRef(false);
+
+  const resetModuleHistory = useCallback(() => {
+    historyRef.current = createEmptyModuleHistoryByScope();
+    historySnapshotRef.current = null;
+    isApplyingHistoryRef.current = false;
+  }, []);
 
   const buildDefaultTaskTypes = () =>
     DEFAULT_TASK_TYPES.map(taskType => ({
@@ -1687,6 +1723,14 @@ function ProjectApp() {
     setProjectName(normalizedSnapshot.projectName);
   }, [normalizeSnapshot]);
 
+  const applySnapshotWithHistoryReset = useCallback(
+    (snapshot: ProjectSnapshot) => {
+      resetModuleHistory();
+      applySnapshot(snapshot);
+    },
+    [applySnapshot, resetModuleHistory]
+  );
+
   const buildEmptySnapshot = useCallback(
     (name: string): ProjectSnapshot => {
       const now = new Date();
@@ -1725,6 +1769,7 @@ function ProjectApp() {
     let isMounted = true;
     autosaveSessionRef.current += 1;
     autosaveEnabledRef.current = false;
+    resetModuleHistory();
     pendingChangesRef.current = null;
     prevProjectMetaRef.current = null;
     if (flushTimeoutRef.current) {
@@ -1766,7 +1811,7 @@ function ProjectApp() {
     return () => {
       isMounted = false;
     };
-  }, [isNewProject, newProjectNameParam, projectId]);
+  }, [isNewProject, newProjectNameParam, projectId, resetModuleHistory]);
 
   useEffect(() => {
     let isMounted = true;
@@ -3953,7 +3998,7 @@ function ProjectApp() {
       setLoadDialogOpen(false);
       return;
     }
-    applySnapshot(loaded);
+    applySnapshotWithHistoryReset(loaded);
     setLoadDialogOpen(false);
   };
 
@@ -3973,7 +4018,7 @@ function ProjectApp() {
         setLoadDialogOpen(false);
         return;
       }
-      applySnapshot(snapshot);
+      applySnapshotWithHistoryReset(snapshot);
       setLoadFileError(null);
       setLoadDialogOpen(false);
     } catch (error) {
@@ -3987,7 +4032,7 @@ function ProjectApp() {
 
   const confirmPendingLoad = () => {
     if (!pendingLoadAction) return;
-    applySnapshot(pendingLoadAction.snapshot);
+    applySnapshotWithHistoryReset(pendingLoadAction.snapshot);
     setPendingLoadAction(null);
   };
 
@@ -5504,6 +5549,24 @@ function ProjectApp() {
     return map;
   }, [assignments]);
 
+  const assignmentsByResourceIdMap = useMemo(() => {
+    const map = new Map<string, TaskAssignment[]>();
+    assignments.forEach(assignment => {
+      if (!map.has(assignment.resourceId)) {
+        map.set(assignment.resourceId, []);
+      }
+      map.get(assignment.resourceId)!.push(assignment);
+    });
+    return map;
+  }, [assignments]);
+
+  const resourceCalcComplexityScore = useMemo(
+    () => tasksData.length * Math.max(1, assignments.length),
+    [assignments.length, tasksData.length]
+  );
+  const shouldUseLightweightResourceCalcs =
+    resourceCalcComplexityScore > MAX_RESOURCE_CALC_COMPLEXITY_SCORE;
+
   const getTaskAssignments = useCallback(
     (taskId: string) => assignmentsByTaskIdMap.get(taskId) || [],
     [assignmentsByTaskIdMap]
@@ -5577,15 +5640,149 @@ function ProjectApp() {
     });
 
   const tasksForSchedule = useMemo(() => {
-    return applyAutoDurations(tasksData);
+    const base = applyAutoDurations(tasksData);
+    if (shouldUseLightweightResourceCalcs) {
+      return base;
+    }
+    const resourceByIdMap = new Map(resources.map(resource => [resource.id, resource]));
+
+    const computePlannedSpilloverByTaskId = (scheduledTasks: Task[]) => {
+      const spillover = new Map<string, number>();
+      const load = new Map<string, Record<string, number>>();
+      activeResources.forEach(resource => load.set(resource.id, {}));
+
+      const groupOrder = new Map(groups.map(group => [group.id, group.order]));
+      const taskOrderIndex = new Map(
+        [...scheduledTasks]
+          .sort((a, b) => {
+            const groupDiff = (groupOrder.get(a.groupId) ?? 0) - (groupOrder.get(b.groupId) ?? 0);
+            if (groupDiff !== 0) return groupDiff;
+            if (a.order !== b.order) return a.order - b.order;
+            return a.level - b.level;
+          })
+          .map((task, index) => [task.id, index])
+      );
+
+      const tasksById = new Map(scheduledTasks.map(task => [task.id, task]));
+
+      activeResources.forEach(resource => {
+        const resourceAssignments = (assignmentsByResourceIdMap.get(resource.id) || [])
+          .map(assignment => ({
+            assignment,
+            task: tasksById.get(assignment.taskId),
+          }))
+          .filter(item => item.task);
+
+        resourceAssignments.sort((a, b) => {
+          const aIndex = taskOrderIndex.get(a.task!.id) ?? 0;
+          const bIndex = taskOrderIndex.get(b.task!.id) ?? 0;
+          return aIndex - bIndex;
+        });
+
+        const resourceLoad = load.get(resource.id) ?? {};
+
+        resourceAssignments.forEach(({ assignment, task }) => {
+          if (!task) return;
+          if (task.isParent) return;
+
+          const taskAssignments = assignmentsByTaskIdMap.get(task.id) || [];
+          if (taskAssignments.length === 0) return;
+
+          const taskWorkHours = getTaskWorkHours(task);
+          const taskDailyCapacities = taskAssignments.map(item => {
+            const taskResource = resourceByIdMap.get(item.resourceId);
+            if (!taskResource || taskResource.isActive === false) return 0;
+            const taskCalendar = getResourceCalendar(taskResource.id, task.startDate);
+            return (item.units / 100) * taskCalendar.workingHoursPerDay;
+          });
+          const totalDailyCapacity = taskDailyCapacities.reduce((sum, value) => sum + value, 0);
+          const baseResourceCalendar = getResourceCalendar(resource.id, task.startDate);
+          const baseResourceDailyCapacity = baseResourceCalendar.workingHoursPerDay;
+          const taskDailyCapacity = (assignment.units / 100) * baseResourceDailyCapacity;
+          if (taskDailyCapacity <= 0) return;
+
+          let totalHours = 0;
+          if (taskWorkHours > 0 && totalDailyCapacity > 0) {
+            totalHours = taskWorkHours * (taskDailyCapacity / totalDailyCapacity);
+          } else if (taskWorkHours <= 0) {
+            totalHours = task.duration * taskDailyCapacity;
+          }
+          if (totalHours <= 0) return;
+
+          const taskWorkingDates = getTaskWorkingDates(task);
+          let remainingHours = totalHours;
+          const cappedWorkingDays = Math.min(taskWorkingDates.length, MAX_LEVELING_ALLOCATION_DAYS);
+
+          for (let dayIndex = 0; dayIndex < cappedWorkingDays; dayIndex += 1) {
+            const workDate = taskWorkingDates[dayIndex];
+            if (remainingHours <= 0) break;
+            if (!isResourceAvailableOnDate(resource.id, workDate)) continue;
+            const dateKey = formatDateKey(workDate);
+            const usedHours = resourceLoad[dateKey] || 0;
+            const resourceDailyCapacity = getResourceCalendar(resource.id, workDate).workingHoursPerDay;
+            if (resourceDailyCapacity <= 0) continue;
+            const taskDailyCapacityForDate = (assignment.units / 100) * resourceDailyCapacity;
+            const remainingCapacity = Math.max(0, resourceDailyCapacity - usedHours);
+            const availableForTask = Math.min(remainingCapacity, taskDailyCapacityForDate);
+            if (availableForTask <= 0) continue;
+            const allocation = Math.min(remainingHours, availableForTask);
+            resourceLoad[dateKey] = usedHours + allocation;
+            remainingHours -= allocation;
+          }
+
+          if (remainingHours > 0) {
+            spillover.set(task.id, (spillover.get(task.id) || 0) + remainingHours);
+          }
+        });
+
+        load.set(resource.id, resourceLoad);
+      });
+
+      return spillover;
+    };
+
+    let current = base;
+    let lastSpillJson = "";
+    let progress = createLevelingProgressState();
+
+    for (let iteration = 0; iteration < MAX_LEVELING_ITERATIONS; iteration += 1) {
+      const scheduled = calculateSchedule(current, projectStartDate);
+      const spillover = computePlannedSpilloverByTaskId(scheduled);
+      if (spillover.size === 0) break;
+
+      const spillJson = JSON.stringify([...spillover.entries()].sort(([a], [b]) => a.localeCompare(b)));
+      if (spillJson === lastSpillJson) break;
+      lastSpillJson = spillJson;
+      const totalSpillHours = Array.from(spillover.values()).reduce((sum, value) => sum + value, 0);
+      progress = evaluateLevelingProgress(progress, totalSpillHours);
+      if (progress.shouldStop) break;
+
+      current = current.map(task => {
+        if (task.isParent) return task;
+        const spillHours = spillover.get(task.id) || 0;
+        if (spillHours <= 0.001) return task;
+        const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
+        const safeCapacity = dailyCapacity > 0 ? dailyCapacity : HOURS_PER_DAY;
+        const extraDays = Math.max(1, Math.ceil(spillHours / safeCapacity));
+        return {
+          ...task,
+          duration: clampTaskDurationForLeveling(task.duration, extraDays),
+        };
+      });
+    }
+
+    return current;
   }, [
+    activeResources,
+    assignmentsByResourceIdMap,
     assignmentsByTaskIdMap,
+    groups,
+    projectStartDate,
     resourceCalendars,
     resourceLoads,
     resources,
-    taskTypes,
+    shouldUseLightweightResourceCalcs,
     tasksData,
-    workNorms,
   ]);
 
   // Автоматический пересчет расписания при изменении задач (Forward Pass algorithm)
@@ -5717,41 +5914,69 @@ function ProjectApp() {
       isApplyingHistoryRef.current = false;
       return;
     }
-    if (historySnapshotRef.current) {
-      historyRef.current.past.push(historySnapshotRef.current);
-      historyRef.current.future = [];
+    const previousSnapshot = historySnapshotRef.current;
+    if (previousSnapshot) {
+      const sectionChanges = buildSectionChanges(previousSnapshot, currentSnapshot);
+      if (sectionChanges.length > 0) {
+        const scopeHistory = historyRef.current[activeHistoryScope];
+        scopeHistory.past.push({
+          scope: activeHistoryScope,
+          changes: sectionChanges,
+          createdAt: Date.now(),
+        });
+        if (scopeHistory.past.length > MAX_HISTORY_ENTRIES_PER_SCOPE) {
+          scopeHistory.past.splice(0, scopeHistory.past.length - MAX_HISTORY_ENTRIES_PER_SCOPE);
+        }
+        scopeHistory.future = [];
+      }
     }
     historySnapshotRef.current = currentSnapshot;
-  }, [createSnapshot]);
+  }, [activeHistoryScope, createSnapshot]);
+
+  const applyModuleHistory = useCallback(
+    (direction: HistoryDirection) => {
+      const scopeHistory = historyRef.current[activeHistoryScope];
+      const sourceStack = direction === "undo" ? scopeHistory.past : scopeHistory.future;
+      const targetStack = direction === "undo" ? scopeHistory.future : scopeHistory.past;
+      if (sourceStack.length === 0) return;
+
+      let nextSnapshot = createSnapshot();
+      let hasApplied = false;
+
+      while (sourceStack.length > 0) {
+        const entry = sourceStack.pop();
+        if (!entry) break;
+        const result = applyHistoryEntryWithConflictSkip(nextSnapshot, entry, direction);
+        targetStack.push(entry);
+        nextSnapshot = result.nextSnapshot;
+        if (result.appliedChanges.length > 0) {
+          hasApplied = true;
+          break;
+        }
+      }
+
+      if (!hasApplied) return;
+      isApplyingHistoryRef.current = true;
+      historySnapshotRef.current = nextSnapshot;
+      applySnapshot(nextSnapshot);
+    },
+    [activeHistoryScope, applySnapshot, createSnapshot]
+  );
 
   const undoHistory = useCallback(() => {
-    const past = historyRef.current.past;
-    if (past.length === 0) return;
-    const currentSnapshot = createSnapshot();
-    const previousSnapshot = past.pop();
-    if (!previousSnapshot) return;
-    historyRef.current.future.push(currentSnapshot);
-    isApplyingHistoryRef.current = true;
-    historySnapshotRef.current = previousSnapshot;
-    applySnapshot(previousSnapshot);
-  }, [applySnapshot, createSnapshot]);
+    applyModuleHistory("undo");
+  }, [applyModuleHistory]);
 
   const redoHistory = useCallback(() => {
-    const future = historyRef.current.future;
-    if (future.length === 0) return;
-    const currentSnapshot = createSnapshot();
-    const nextSnapshot = future.pop();
-    if (!nextSnapshot) return;
-    historyRef.current.past.push(currentSnapshot);
-    isApplyingHistoryRef.current = true;
-    historySnapshotRef.current = nextSnapshot;
-    applySnapshot(nextSnapshot);
-  }, [applySnapshot, createSnapshot]);
+    applyModuleHistory("redo");
+  }, [applyModuleHistory]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (!event.ctrlKey && !event.metaKey) return;
-      if (event.key.toLowerCase() !== "z") return;
+      if (event.code !== "KeyZ") return;
+      if (isEditableUndoTarget(event.target, document.activeElement)) return;
       event.preventDefault();
       if (event.shiftKey) {
         redoHistory();
@@ -5897,6 +6122,11 @@ function ProjectApp() {
     return resource ? getResourceDisplayName(resource) : "—";
   };
 
+  const getGroupNameById = (groupId: string) => {
+    const group = groupById.get(groupId);
+    return group ? group.name : "—";
+  };
+
   const getScenarioResourceNameById = (resourceId: string) => {
     const resource = scenarioResourceById.get(resourceId);
     return resource ? getResourceDisplayName(resource) : "—";
@@ -5910,6 +6140,43 @@ function ProjectApp() {
   const analyticsResourceSelectionLabel = useMemo(
     () => formatSelectionLabel(analyticsResourceIds, getResourceNameById),
     [analyticsResourceIds, resourceById]
+  );
+
+  const ganttResourceFilterSelectionLabel = useMemo(() => {
+    if (ganttResourceFilterImplicitAll) {
+      return "Все сотрудники";
+    }
+    const resourceLabels = ganttResourceFilterIds
+      .map(id => getResourceNameById(id))
+      .filter(label => label && label !== "—");
+    const parts: string[] = [];
+    if (ganttIncludeUnassigned) {
+      parts.push("Без сотрудника");
+    }
+    if (resourceLabels.length > 0) {
+      if (resourceLabels.length <= 2) {
+        parts.push(resourceLabels.join(", "));
+      } else {
+        parts.push(`Сотрудников: ${resourceLabels.length}`);
+      }
+    }
+    return parts.length > 0 ? parts.join(", ") : "Нет сотрудников";
+  }, [ganttIncludeUnassigned, ganttResourceFilterIds, ganttResourceFilterImplicitAll, resourceById]);
+
+  const ganttGroupFilterSelectionLabel = useMemo(() => {
+    if (ganttGroupFilterImplicitAll) return "Все группы";
+    const groupLabels = ganttGroupFilterIds
+      .map(id => getGroupNameById(id))
+      .filter(label => label && label !== "—");
+    if (groupLabels.length === 0) return "Нет групп";
+    if (groupLabels.length <= 2) return groupLabels.join(", ");
+    return `Групп: ${groupLabels.length}`;
+  }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groupById]);
+
+  const ganttFilterLabel = useMemo(
+    () =>
+      `Группы: ${ganttGroupFilterSelectionLabel} • Сотрудники: ${ganttResourceFilterSelectionLabel}`,
+    [ganttGroupFilterSelectionLabel, ganttResourceFilterSelectionLabel]
   );
 
   const sortedGroupsForGanttFilter = useMemo(
@@ -9426,6 +9693,95 @@ function ProjectApp() {
     return { left: first.left, width: last.left + last.width - first.left, right: last.left + last.width };
   };
 
+  // Высота заголовка группы
+  const GROUP_HEADER_HEIGHT = 40;
+
+  // Вычисляем реальные Y-позиции задач с учётом групповых заголовков
+  const taskYPositions = useMemo(() => {
+    const positions = new Map<string, number>();
+    let currentY = 0;
+
+    ganttRenderableGroups.forEach(group => {
+      // Заголовок группы
+      currentY += GROUP_HEADER_HEIGHT;
+
+      // Задачи группы в порядке рендеринга
+      const groupTasks = visibleTasks
+        .filter(task => task.groupId === group.id)
+        .sort((a, b) => a.order - b.order);
+      groupTasks.forEach(task => {
+        // Центр строки задачи
+        positions.set(task.id, currentY + ROW_HEIGHT / 2);
+        currentY += ROW_HEIGHT;
+      });
+    });
+
+    return positions;
+  }, [ganttRenderableGroups, visibleTasks]);
+
+  const visibleTasksById = useMemo(
+    () => new Map(visibleTasks.map(task => [task.id, task])),
+    [visibleTasks]
+  );
+
+  const taskRenderSegmentsById = useMemo(() => {
+    const map = new Map<string, RenderSegment[]>();
+    visibleTasks.forEach(task => {
+      map.set(task.id, getTaskRenderSegments(task));
+    });
+    return map;
+  }, [
+    collapseLastWeek,
+    collapseOlderPeriod,
+    projectStartDate,
+    totalProjectDays,
+    visibleTasks,
+  ]);
+
+  // Вычисляем все зависимости для отрисовки
+  const dependencies = useMemo(() => {
+    const deps: Array<{
+      from: Task;
+      to: Task;
+      path: string;
+      isCritical: boolean;
+    }> = [];
+    
+    visibleTasks.forEach(task => {
+      if (task.dependencies && task.dependencies.length > 0) {
+        task.dependencies.forEach(dep => {
+          const fromTask = visibleTasksById.get(dep.predecessorId);
+          const fromY = fromTask ? taskYPositions.get(fromTask.id) : undefined;
+          const toY = taskYPositions.get(task.id);
+
+          if (fromTask && fromY !== undefined && toY !== undefined) {
+            const fromRenderSegments = taskRenderSegmentsById.get(fromTask.id) ?? getTaskRenderSegments(fromTask);
+            const toRenderSegments = taskRenderSegmentsById.get(task.id) ?? getTaskRenderSegments(task);
+            const fromPosition = getTaskPosition(fromTask, fromTask.segments, fromTask.manualWorkingDates);
+            const toPosition = getTaskPosition(task, task.segments, task.manualWorkingDates);
+            const path = buildDependencyPath({
+              fromTask,
+              toTask: task,
+              fromY,
+              toY,
+              barHeight: BAR_HEIGHT,
+              fromSegments: fromRenderSegments.map(segment => ({ left: segment.left, width: segment.width })),
+              toSegments: toRenderSegments.map(segment => ({ left: segment.left, width: segment.width })),
+              fromFallbackRight: fromPosition.right,
+              toFallbackLeft: toPosition.left,
+            });
+            if (!path) return;
+            // Связь критическая, если обе задачи критические
+            const isCritical = (fromTask.isCritical && task.isCritical) || false;
+            deps.push({ from: fromTask, to: task, path, isCritical });
+          }
+        });
+      }
+    });
+
+    return deps;
+  }, [taskRenderSegmentsById, taskYPositions, visibleTasks, visibleTasksById]);
+
   // Закрытие календаря при клике вне его
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -10360,31 +10716,6 @@ function ProjectApp() {
       : openTaskDatePicker(task);
   };
 
-  const updateTaskStartDateInline = (task: Task, value: string) => {
-    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
-    const nextDate = parseDateInput(value);
-    if (Number.isNaN(nextDate.getTime())) return;
-    const manualWorkingDates = ensureManualWorkingDatesForDate(
-      task.manualWorkingDates,
-      nextDate
-    );
-    applyTaskTimingChange(
-      task.id,
-      {
-        startDate: nextDate,
-        constraintType: "MSO",
-        constraintDate: nextDate,
-        manualWorkingDates,
-      },
-      "manual-start"
-    );
-  };
-
-  const jumpToTaskStartDate = (task: Task) => {
-    if (Number.isNaN(task.startDate.getTime())) return;
-    scrollToDayIndex(getDayIndexFromDate(task.startDate));
-  };
-
   const selectTaskDate = (taskId: string, day: number) => {
     const newDate = new Date(
       calendarDate.getFullYear(),
@@ -10459,20 +10790,117 @@ function ProjectApp() {
     };
   }, [tasks, projectDeadline, projectStartDate]);
 
-  const resourceLoadMap = useMemo(
-    () =>
-      buildPlannedResourceLoadMap({
-        tasks,
-        assignments,
-        resourceIds: resources.map(resource => resource.id),
-        getTaskWorkHours,
-        getTaskWorkingDates,
-        getResourceCalendar,
-        isResourceAvailableOnDate,
-        formatDateKey,
-      }),
-    [assignments, resourceCalendars, resourceLoads, resources, tasks, taskTypes, workNorms]
-  );
+  const plannedResourceLoad = useMemo(() => {
+    const load = new Map<string, Record<string, number>>();
+    activeResources.forEach(resource => load.set(resource.id, {}));
+    const spilloverByTaskId = new Map<string, number>();
+    if (shouldUseLightweightResourceCalcs) {
+      return { resourceLoadMap: load, spilloverByTaskId };
+    }
+    const resourceByIdMap = new Map(resources.map(resource => [resource.id, resource]));
+
+    const groupOrder = new Map(groups.map(group => [group.id, group.order]));
+    const taskOrderIndex = new Map(
+      [...tasks]
+        .sort((a, b) => {
+          const groupDiff = (groupOrder.get(a.groupId) ?? 0) - (groupOrder.get(b.groupId) ?? 0);
+          if (groupDiff !== 0) return groupDiff;
+          if (a.order !== b.order) return a.order - b.order;
+          return a.level - b.level;
+        })
+        .map((task, index) => [task.id, index])
+    );
+
+    const tasksById = new Map(tasks.map(task => [task.id, task]));
+
+    activeResources.forEach(resource => {
+      const resourceAssignments = (assignmentsByResourceIdMap.get(resource.id) || [])
+        .map(assignment => ({
+          assignment,
+          task: tasksById.get(assignment.taskId),
+        }))
+        .filter(item => item.task);
+
+      resourceAssignments.sort((a, b) => {
+        const aIndex = taskOrderIndex.get(a.task!.id) ?? 0;
+        const bIndex = taskOrderIndex.get(b.task!.id) ?? 0;
+        return aIndex - bIndex;
+      });
+
+      const resourceLoad = load.get(resource.id) ?? {};
+
+      resourceAssignments.forEach(({ assignment, task }) => {
+        if (!task) return;
+        const taskAssignments = assignmentsByTaskIdMap.get(task.id) || [];
+        if (taskAssignments.length === 0) return;
+
+        const taskWorkHours = getTaskWorkHours(task);
+        const taskDailyCapacities = taskAssignments.map(item => {
+          const taskResource = resourceByIdMap.get(item.resourceId);
+          if (!taskResource || taskResource.isActive === false) return 0;
+          const taskCalendar = getResourceCalendar(taskResource.id, task.startDate);
+          return (item.units / 100) * taskCalendar.workingHoursPerDay;
+        });
+        const totalDailyCapacity = taskDailyCapacities.reduce((sum, value) => sum + value, 0);
+        const baseResourceCalendar = getResourceCalendar(resource.id, task.startDate);
+        const baseResourceDailyCapacity = baseResourceCalendar.workingHoursPerDay;
+        const taskDailyCapacity = (assignment.units / 100) * baseResourceDailyCapacity;
+        if (taskDailyCapacity <= 0) return;
+
+        let totalHours = 0;
+        if (taskWorkHours > 0 && totalDailyCapacity > 0) {
+          totalHours = taskWorkHours * (taskDailyCapacity / totalDailyCapacity);
+        } else if (taskWorkHours <= 0) {
+          totalHours = task.duration * taskDailyCapacity;
+        }
+        if (totalHours <= 0) return;
+
+        const taskWorkingDates = getTaskWorkingDates(task);
+        let remainingHours = totalHours;
+        const cappedWorkingDays = Math.min(taskWorkingDates.length, MAX_LEVELING_ALLOCATION_DAYS);
+
+        // КЛЮЧЕВОЕ ПРАВИЛО: плановая аллокация НЕ может выходить за окно задачи (start + duration)
+        // Если часов не хватает (из-за перегруза ресурса), фиксируем spillover.
+        for (let dayIndex = 0; dayIndex < cappedWorkingDays; dayIndex += 1) {
+          const workDate = taskWorkingDates[dayIndex];
+          if (remainingHours <= 0) break;
+          if (!isResourceAvailableOnDate(resource.id, workDate)) continue;
+          const dateKey = formatDateKey(workDate);
+          const usedHours = resourceLoad[dateKey] || 0;
+          const resourceDailyCapacity = getResourceCalendar(resource.id, workDate).workingHoursPerDay;
+          if (resourceDailyCapacity <= 0) continue;
+          const taskDailyCapacityForDate = (assignment.units / 100) * resourceDailyCapacity;
+          const remainingCapacity = Math.max(0, resourceDailyCapacity - usedHours);
+          const availableForTask = Math.min(remainingCapacity, taskDailyCapacityForDate);
+          if (availableForTask <= 0) continue;
+          const allocation = Math.min(remainingHours, availableForTask);
+          resourceLoad[dateKey] = usedHours + allocation;
+          remainingHours -= allocation;
+        }
+
+        if (remainingHours > 0) {
+          spilloverByTaskId.set(task.id, (spilloverByTaskId.get(task.id) || 0) + remainingHours);
+        }
+      });
+
+      load.set(resource.id, resourceLoad);
+    });
+
+    return { resourceLoadMap: load, spilloverByTaskId };
+  }, [
+    activeResources,
+    assignmentsByResourceIdMap,
+    assignmentsByTaskIdMap,
+    groups,
+    resourceCalendars,
+    resourceLoads,
+    resources,
+    shouldUseLightweightResourceCalcs,
+    tasks,
+  ]);
+
+  const resourceLoadMap = plannedResourceLoad.resourceLoadMap;
+  const plannedSpilloverByTaskId = plannedResourceLoad.spilloverByTaskId;
 
   const resourceActualDailyMap = useMemo(() => {
     const load = new Map<string, Record<string, number>>();
@@ -10536,11 +10964,8 @@ function ProjectApp() {
     const dateKey = formatDateKey(date);
     const actualLoad = resourceActualDailyMap.get(resourceId) || {};
     const plannedLoad = resourceLoadMap.get(resourceId) || {};
-    const totalHours = resolveResourceLoadHoursForDate({
-      dateKey,
-      actualLoad,
-      plannedLoad,
-    });
+    const hasAnyActual = Object.keys(actualLoad).length > 0;
+    const totalHours = (hasAnyActual ? actualLoad[dateKey] : plannedLoad[dateKey]) || 0;
     return {
       totalHours,
       percent: (totalHours / dailyCapacity) * 100,
@@ -12047,44 +12472,55 @@ function ProjectApp() {
     source?: string;
   }) => {
     const lineId = `insert-${afterTaskId || 'start'}-${groupId}-${parentId || 'root'}`;
-    
+    const handleInsertClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+      if (event.altKey) {
+        const pos = getPopupPosition(event.currentTarget as HTMLElement, 6) ?? null;
+        if (!pos) return;
+        const defaultTemplateId = epicTemplates[0]?.id ?? "";
+        setEpicInsertPrompt({
+          position: pos,
+          groupId,
+          afterTaskId,
+          templateId: defaultTemplateId,
+          lessonNumberDraft: "",
+          error: null,
+        });
+        return;
+      }
+      insertTaskAt(afterTaskId, groupId, parentId, level, false);
+    };
+
     return (
       <div
-        className="absolute left-0 right-0 -top-2 h-4 z-40 pointer-events-none"
-        style={{ paddingLeft: `${0}px` }}
+        className="absolute left-0 right-0 -top-2 h-4 pointer-events-none group/insert"
+        style={{ zIndex: GANTT_LAYER_INSERT_OVERLAY }}
         data-source={source}
       >
         <div
-          className="absolute inset-0 pointer-events-auto group/insert"
+          className="absolute top-0 bottom-0 right-0 pointer-events-auto"
+          style={{ left: `${TASK_NAME_WIDTH}px` }}
           data-line-id={lineId}
+          data-gantt-insert-line="true"
         >
-          <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-px bg-brand-yellow opacity-0 group-hover/insert:opacity-100 transition-opacity" />
+          <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-px bg-brand-yellow opacity-0 group-hover/insert:opacity-100 transition-opacity" />
+        </div>
 
+        <div
+          className="sticky top-0 h-full w-0 pointer-events-none"
+          style={{ left: `${TASK_NAME_WIDTH - 10}px` }}
+        >
           <button
             type="button"
-            className="absolute left-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center bg-brand-yellow text-brand-black opacity-0 group-hover/insert:opacity-100 transition-all hover:bg-brand-black hover:text-brand-yellow"
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center bg-brand-yellow text-brand-black opacity-0 group-hover/insert:opacity-100 transition-all hover:bg-brand-black hover:text-brand-yellow pointer-events-auto"
+            style={{ zIndex: GANTT_LAYER_LEFT_STICKY_ACTIVE }}
             title={isFirst ? "Добавить задачу (Alt — эпик)" : "Вставить (Alt — эпик)"}
-            onClick={(event) => {
-              if (event.altKey) {
-                const pos = getPopupPosition(event.currentTarget as HTMLElement, 6) ?? null;
-                if (!pos) return;
-                const defaultTemplateId = epicTemplates[0]?.id ?? "";
-                setEpicInsertPrompt({
-                  position: pos,
-                  groupId,
-                  afterTaskId,
-                  templateId: defaultTemplateId,
-                  lessonNumberDraft: "",
-                  error: null,
-                });
-                return;
-              }
-              insertTaskAt(afterTaskId, groupId, parentId, level, false);
-            }}
+            data-gantt-insert-plus="true"
+            data-line-id={lineId}
+            onClick={handleInsertClick}
           >
             <Plus className="w-3 h-3" />
-            </button>
-          </div>
+          </button>
+        </div>
       </div>
     );
   };
@@ -12240,7 +12676,12 @@ function ProjectApp() {
               width: `${TASK_NAME_WIDTH}px`, 
               minWidth: `${TASK_NAME_WIDTH}px`,
               height: `${ROW_HEIGHT}px`,
-              zIndex: dependencyDropdownOpen === task.id || constraintDropdownOpen === task.id || assigneeDropdownOpen === task.id ? 100 : 20,
+              zIndex:
+                dependencyDropdownOpen === task.id ||
+                constraintDropdownOpen === task.id ||
+                assigneeDropdownOpen === task.id
+                  ? GANTT_LAYER_LEFT_STICKY_ACTIVE
+                  : GANTT_LAYER_LEFT_STICKY,
               paddingLeft: "6px",
               borderLeft: isEpic ? `4px solid ${groupColor}` : 'none',
             }}
@@ -12353,6 +12794,7 @@ function ProjectApp() {
               {/* Task Name - Editable */}
               {isEditingName ? (
                 <input
+                  data-gantt-task-name-editor="true"
                   type="text"
                   value={task.name}
                   onChange={(e) => {
@@ -12380,6 +12822,7 @@ function ProjectApp() {
                 />
               ) : (
                 <button
+                  data-gantt-task-name-trigger="true"
                   onClick={() => setEditingNameId(task.id)}
                   className={`flex-1 min-w-0 text-brand-black truncate text-left hover:text-brand-yellow transition-colors ${
                     isEpic ? 'text-base font-bold' : isSubtask ? 'text-xs font-medium text-brand-black/80' : 'text-sm font-medium'
@@ -12390,36 +12833,6 @@ function ProjectApp() {
               )}
               <div className="ml-auto flex items-center gap-1">
                 {isEpic && epicResources.length > 0 && renderResourceBadges(epicResources)}
-                {!task.isParent && (
-                  <>
-                    <input
-                      type="date"
-                      value={formatDateInput(task.startDate)}
-                      onChange={(event) => updateTaskStartDateInline(task, event.target.value)}
-                      onMouseDown={stopMouseDown}
-                      onClick={(event) => event.stopPropagation()}
-                      data-testid="gantt-task-start-date-input"
-                      data-task-id={task.id}
-                      aria-label={`Дата старта задачи «${task.name}»`}
-                      className="h-5 w-[104px] flex-shrink-0 rounded-md border border-brand-gray px-1 text-[9px] text-brand-black/80 focus:outline-none focus:border-brand-yellow"
-                    />
-                    <button
-                      type="button"
-                      onMouseDown={stopMouseDown}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        jumpToTaskStartDate(task);
-                      }}
-                      data-testid="gantt-task-jump-button"
-                      data-task-id={task.id}
-                      aria-label={`Перейти к старту задачи «${task.name}» на таймлайне`}
-                      title="Перейти к дате старта на таймлайне"
-                      className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border border-brand-gray bg-white text-brand-black/60 hover:bg-surface-muted hover:text-brand-black transition-colors"
-                    >
-                      <span aria-hidden="true" className="text-[10px] leading-none">↦</span>
-                    </button>
-                  </>
-                )}
                 <button
                   onClick={() => setTaskToDelete(task)}
                   className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 hover:bg-red-100 rounded"
@@ -12995,23 +13408,9 @@ function ProjectApp() {
                             Boolean(epicId) && (item.parentId === epicId || item.id === epicId);
                           const matchesSearch = (item: Task) =>
                             !searchValue || item.name.toLowerCase().includes(searchValue);
-                          const inEpicTasks: Task[] = [];
-                          const inGroupTasks: Task[] = [];
-                          const otherTasks: Task[] = [];
-                          candidates.forEach((item) => {
-                            if (!matchesSearch(item)) return;
-                            if (isInEpic(item)) {
-                              inEpicTasks.push(item);
-                              return;
-                            }
-                            if (item.groupId === task.groupId) {
-                              inGroupTasks.push(item);
-                              return;
-                            }
-                            otherTasks.push(item);
-                          });
-                          otherTasks.sort((a, b) => a.name.localeCompare(b.name, "ru"));
-                          const orderedTasks = [...inEpicTasks, ...inGroupTasks, ...otherTasks];
+                          const inEpicTasks = candidates.filter(item => isInEpic(item) && matchesSearch(item));
+                          const otherTasks = candidates.filter(item => !isInEpic(item) && matchesSearch(item));
+                          const orderedTasks = [...inEpicTasks, ...otherTasks];
 
                           if (orderedTasks.length === 0) {
                             return (
@@ -13409,17 +13808,18 @@ function ProjectApp() {
               hoveredDayIndex >= 0 &&
               hoveredDayIndex < totalTimelineColumns && (
                 <div
-                  className="absolute top-0 bottom-0 w-px bg-brand-black/10 pointer-events-none z-[5]"
-                  style={{ left: `${hoveredDayIndex * DAY_WIDTH}px` }}
+                  className="absolute top-0 bottom-0 w-px bg-brand-black/10 pointer-events-none"
+                  style={{ left: `${hoveredDayIndex * DAY_WIDTH}px`, zIndex: GANTT_LAYER_DEPENDENCIES }}
                 />
               )}
             {previewPosition && (
               <div
-                className="absolute top-1/2 -translate-y-1/2 border-2 border-dashed border-brand-black/40 bg-brand-yellow/10 pointer-events-none z-20"
+                className="absolute top-1/2 -translate-y-1/2 border-2 border-dashed border-brand-black/40 bg-brand-yellow/10 pointer-events-none"
                 style={{
                   left: `${previewPosition.left}px`,
                   width: `${previewPosition.width}px`,
                   height: `${taskBarHeight}px`,
+                  zIndex: GANTT_LAYER_TIMELINE + 1,
                 }}
               />
             )}
@@ -13434,8 +13834,7 @@ function ProjectApp() {
                 <div
                   key={`${task.id}-segment-${segmentIndex}`}
                   data-gantt-bar="true"
-                  data-task-id={task.id}
-                  className={`absolute top-1/2 -translate-y-1/2 shadow-sm hover:shadow-md transition-all z-10 overflow-hidden group/bar ${
+                  className={`absolute top-1/2 -translate-y-1/2 shadow-sm hover:shadow-md transition-all overflow-hidden group/bar ${
                     task.isParent ? 'cursor-default' : isAltPressed ? 'cursor-col-resize' : 'cursor-grab active:cursor-grabbing'
                   } ${
                     task.isCritical 
@@ -13450,6 +13849,7 @@ function ProjectApp() {
                     left: `${segment.left}px`,
                     width: `${segment.width}px`,
                     height: `${taskBarHeight}px`,
+                    zIndex: GANTT_LAYER_TIMELINE,
                   }}
                   title={`${task.progress || 0}% выполнено | ${taskRangeLabel} | ${task.duration}д${task.isCritical ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
                   onMouseDown={(event) => {
@@ -13524,9 +13924,10 @@ function ProjectApp() {
                     <>
                       <div
                         data-gantt-resize="start"
-                        className={`absolute left-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity z-30 pointer-events-auto ${
+                        className={`absolute left-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-auto ${
                           isAltPressed ? 'cursor-w-resize' : 'cursor-grab'
                         }`}
+                        style={{ zIndex: GANTT_LAYER_TIMELINE + 2 }}
                         onMouseDown={(event) => {
                           if (!event.altKey) return;
                           event.stopPropagation();
@@ -13536,9 +13937,10 @@ function ProjectApp() {
                       />
                       <div
                         data-gantt-resize="end"
-                        className={`absolute right-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity z-30 pointer-events-auto ${
+                        className={`absolute right-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-auto ${
                           isAltPressed ? 'cursor-e-resize' : 'cursor-grab'
                         }`}
+                        style={{ zIndex: GANTT_LAYER_TIMELINE + 2 }}
                         onMouseDown={(event) => {
                           if (!event.altKey) return;
                           event.stopPropagation();
@@ -13563,7 +13965,7 @@ function ProjectApp() {
               
               {/* Progress fill layer */}
               <div 
-                className={`absolute top-0 left-0 h-full transition-all duration-300 z-10 pointer-events-none ${
+                className={`absolute top-0 left-0 h-full transition-all duration-300 pointer-events-none ${
                   task.isCritical 
                     ? 'bg-brand-yellow' 
                     : isEpic
@@ -13572,11 +13974,14 @@ function ProjectApp() {
                     ? 'bg-brand-yellow/80'
                     : 'bg-brand-yellow'
                 }`}
-                    style={{ width: `${fillWidth}px` }}
+                    style={{ width: `${fillWidth}px`, zIndex: GANTT_LAYER_TIMELINE }}
               />
               
               {/* Content layer */}
-              <div className="relative z-20 pointer-events-none flex items-center justify-between w-full h-full px-2">
+              <div
+                className="relative pointer-events-none flex items-center justify-between w-full h-full px-2"
+                style={{ zIndex: GANTT_LAYER_TIMELINE + 1 }}
+              >
                 <div className="flex items-center min-w-0 gap-1">
                   {/* Иконка папки для эпиков на баре */}
                   {isEpic && isFirstLogicalBlock && (
@@ -15861,7 +16266,7 @@ function ProjectApp() {
                       const isSegmentsExpanded = expandedTaskSegments.includes(task.id);
                       return (
                         <React.Fragment key={task.id}>
-                          <tr className="border-b border-brand-gray/60" data-task-id={task.id}>
+                          <tr className="border-b border-brand-gray/60">
                             <td className="px-2 py-1.5">
                               <input
                                 type="text"
@@ -20563,13 +20968,13 @@ function ProjectApp() {
       <div
         className={activeTab === "gantt" ? "order-30 flex-1 overflow-auto" : "order-30 hidden"}
         ref={ganttScrollRef}
-        data-testid="gantt-scroll-container"
+        data-gantt-scroll-container="true"
       >
         <div className="min-w-max">
           {/* Header Row - Tasks + Timeline Days */}
           <div
-            className="flex border-b-2 border-brand-gray bg-white sticky top-0 z-20"
-            style={{ height: `${HEADER_HEIGHT}px` }}
+            className="flex border-b-2 border-brand-gray bg-white sticky top-0"
+            style={{ height: `${HEADER_HEIGHT}px`, zIndex: GANTT_LAYER_HEADER }}
           >
             {/* Task Names Header */}
             <div
@@ -20577,7 +20982,7 @@ function ProjectApp() {
               style={{ 
                 width: `${TASK_NAME_WIDTH}px`, 
                 minWidth: `${TASK_NAME_WIDTH}px`,
-                zIndex: 30
+                zIndex: GANTT_LAYER_HEADER_LEFT,
               }}
             >
               <h2 className="text-sm font-semibold text-brand-black">
@@ -20585,17 +20990,20 @@ function ProjectApp() {
               </h2>
               <button
                 onClick={addGroup}
-                className="flex h-10 items-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>Добавить группу</span>
               </button>
               <button
                 onClick={openGanttResourceFilter}
-                className="flex h-10 w-[120px] shrink-0 items-center justify-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
               >
                 <Filter className="w-4 h-4" />
                 <span>Фильтр</span>
+                <span className="text-[10px] text-brand-black/50 max-w-[160px] truncate">
+                  {ganttFilterLabel}
+                </span>
               </button>
             </div>
 
@@ -20653,6 +21061,56 @@ function ProjectApp() {
 
           {/* Body - Task Rows */}
           <div className="relative">
+            {/* SVG Overlay for Dependency Lines */}
+            {dependencies.length > 0 && (
+              <svg 
+                className="absolute pointer-events-none"
+                style={{ 
+                  top: 0,
+                  left: `${TASK_NAME_WIDTH}px`,
+                  width: `calc(100% - ${TASK_NAME_WIDTH}px)`,
+                  height: '100%',
+                  overflow: 'visible',
+                  zIndex: GANTT_LAYER_DEPENDENCIES,
+                }}
+                aria-hidden="true"
+              >
+                <defs>
+                  <marker 
+                    id="dep-arrowhead" 
+                    markerWidth="8" 
+                    markerHeight="8" 
+                    refX="7" 
+                    refY="4" 
+                    orient="auto"
+                  >
+                    <polygon points="0 1, 8 4, 0 7" fill="#9CA3AF" />
+                  </marker>
+                  <marker 
+                    id="dep-arrowhead-critical" 
+                    markerWidth="8" 
+                    markerHeight="8" 
+                    refX="7" 
+                    refY="4" 
+                    orient="auto"
+                  >
+                    <polygon points="0 1, 8 4, 0 7" fill="#EF4444" />
+                  </marker>
+                </defs>
+                {dependencies.map((dep, idx) => (
+                  <path
+                    key={`dep-${idx}`}
+                    d={dep.path}
+                    stroke={dep.isCritical ? "#EF4444" : "#9CA3AF"}
+                    strokeWidth={dep.isCritical ? 2 : 1.5}
+                    fill="none"
+                    markerEnd={dep.isCritical ? "url(#dep-arrowhead-critical)" : "url(#dep-arrowhead)"}
+                    className="opacity-70"
+                  />
+                ))}
+              </svg>
+            )}
+
             {/* Task Rows - Grouped by Groups */}
             {ganttRenderableGroups.map(group => {
                 const groupResources = groupResourcesMap.get(group.id) || [];
@@ -20690,11 +21148,12 @@ function ProjectApp() {
                       }}
                     >
                       <div 
-                        className="group flex items-center gap-3 px-4 border-r border-brand-gray sticky left-0 z-20"
+                        className="group flex items-center gap-3 px-4 border-r border-brand-gray sticky left-0"
                         style={{ 
                           width: `${TASK_NAME_WIDTH}px`, 
                           minWidth: `${TASK_NAME_WIDTH}px`,
                           backgroundColor: groupTintColor,
+                          zIndex: GANTT_LAYER_LEFT_STICKY,
                         }}
                       >
                         <button
