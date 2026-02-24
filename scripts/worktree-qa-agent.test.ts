@@ -30,6 +30,11 @@ describe("worktree-qa-agent helpers", () => {
     expect(state.previewBackendIssue).toBeNull();
     expect(state.previewResolvedAt).toBeNull();
     expect(state.previewLogPath).toBeNull();
+    expect(state.trizStatus).toBe("not_needed");
+    expect(state.trizTriggerReasons).toEqual([]);
+    expect(state.trizTriggeredAt).toBeNull();
+    expect(state.trizLastAppliedAt).toBeNull();
+    expect(state.trizLastSummary).toBeNull();
   });
 
   it("stores qa checkpoint for current head", () => {

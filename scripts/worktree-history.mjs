@@ -34,7 +34,7 @@ const ensureHistoryFile = (historyPath) => {
       [
         "# Task History",
         "",
-        "Журнал автоматического конвейера worktree-задач (`START`, `PREVIEW_READY`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH`).",
+        "Журнал автоматического конвейера worktree-задач (`START`, `PREVIEW_READY`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `TRIZ_TRIGGER`, `TRIZ_APPLIED`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH`).",
         "",
       ].join("\n"),
     "utf8",

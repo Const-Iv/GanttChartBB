@@ -1,11 +1,18 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { encodeBranchName, toIsoDateTime } from "./worktree-task-utils.mjs";
+import { encodeBranchName, parseChangedFilesFromPorcelain, toIsoDateTime } from "./worktree-task-utils.mjs";
 import { appendTaskHistoryEvent, resolveRepoRoot } from "./worktree-history.mjs";
+import {
+  appendTrizUsageLog,
+  ensureTrizDefaults,
+  evaluateTrizTriggers,
+  markTrizRequired,
+} from "./triz-trigger.mjs";
 
 const EXIT_MISSING_STATE = 22;
 
@@ -78,13 +85,44 @@ const getHeadSha = (repoRoot) => {
   return runCommand("git", ["rev-parse", "HEAD"], { cwd: repoRoot }).stdout.trim();
 };
 
+const getChangedFiles = (repoRoot) => {
+  const status = runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout;
+  return parseChangedFilesFromPorcelain(status);
+};
+
+const readQaMachineSummary = (summaryPath) => {
+  if (!fs.existsSync(summaryPath)) {
+    return null;
+  }
+
+  try {
+    const raw = fs.readFileSync(summaryPath, "utf8");
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  } finally {
+    fs.rmSync(summaryPath, { force: true });
+  }
+};
+
 const runQaAgent = (repoRoot) => {
   const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-  return spawnSync(npmCommand, ["run", "qa:agent"], {
+  const summaryPath = path.join(
+    os.tmpdir(),
+    `qa-agent-summary-${Date.now()}-${process.pid}.json`,
+  );
+  const qaRun = spawnSync(npmCommand, ["run", "qa:agent"], {
     cwd: repoRoot,
     stdio: "inherit",
-    env: process.env,
+    env: {
+      ...process.env,
+      QA_AGENT_SUMMARY_PATH: summaryPath,
+    },
   });
+  return {
+    qaRun,
+    qaSummary: readQaMachineSummary(summaryPath),
+  };
 };
 
 export const ensureStateDefaults = (state) => {
@@ -155,6 +193,7 @@ export const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "previewLogPath")) {
     next.previewLogPath = null;
   }
+  ensureTrizDefaults(next);
   return next;
 };
 
@@ -189,17 +228,25 @@ const run = () => {
   }
   ensureStateDefaults(state);
 
-  const qaRun = runQaAgent(repoRoot);
+  const startedAt = toIsoDateTime(new Date());
+  const { qaRun, qaSummary } = runQaAgent(repoRoot);
   const qaExitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
   const qaPassed = !qaRun.error && qaExitCode === 0;
-  if (!qaPassed) {
-    process.exit(qaExitCode);
-  }
+  const finishedAt = toIsoDateTime(new Date());
+  const attemptNumber = state.qaAttempts.length + 1;
+  const failedStages = Array.isArray(qaSummary?.failedStageKeys) ? qaSummary.failedStageKeys : [];
 
-  const now = toIsoDateTime(new Date());
-  const headSha = getHeadSha(repoRoot);
-  applyQaCheckpoint(state, headSha, now);
-  saveState(statePath, state);
+  const attemptRecord = {
+    attemptNumber,
+    startedAt,
+    finishedAt,
+    exitCode: qaExitCode,
+    status: qaPassed ? "PASS" : "FAIL",
+    firstFailedStage: qaSummary?.firstFailedStage ?? null,
+    failedStages,
+    qaSummaryStatus: qaSummary?.status ?? null,
+  };
+  state.qaAttempts.push(attemptRecord);
 
   appendTaskHistoryEvent({
     repoRoot,
@@ -210,14 +257,99 @@ const run = () => {
     createdAt: state.createdAt,
     baseRef: state.baseRef,
     startedSha: state.startedSha,
-    eventName: "QA_CHECKPOINT",
-    eventTimestamp: now,
+    eventName: `QA_ATTEMPT #${attemptNumber}`,
+    eventTimestamp: finishedAt,
     fields: {
-      status: "PASS",
-      head_sha: headSha,
-      qa_last_pass_at: now,
+      status: attemptRecord.status,
+      exit_code: qaExitCode,
+      first_failed_stage: attemptRecord.firstFailedStage ?? "-",
+      failed_stages: failedStages,
     },
   });
+
+  const changedFiles = getChangedFiles(repoRoot);
+  const trizEvaluation = evaluateTrizTriggers({
+    repoRoot,
+    title: state.title,
+    changedFiles,
+    qaAttempts: state.qaAttempts,
+    chunkAttempts: [attemptRecord],
+    qaPassed,
+  });
+
+  if (trizEvaluation.reasons.length > 0) {
+    const trizTimestamp = toIsoDateTime(new Date());
+    const trizStateUpdate = markTrizRequired({
+      state,
+      reasons: trizEvaluation.reasons,
+      timestamp: trizTimestamp,
+      summary: `TRIZ trigger in task:qa:agent (attempt #${attemptNumber})`,
+    });
+
+    if (trizStateUpdate.newReasons.length > 0) {
+      appendTaskHistoryEvent({
+        repoRoot,
+        taskId: state.taskId,
+        title: state.title,
+        branch: state.branch,
+        worktreePath: state.worktreePath,
+        createdAt: state.createdAt,
+        baseRef: state.baseRef,
+        startedSha: state.startedSha,
+        eventName: "TRIZ_TRIGGER",
+        eventTimestamp: trizTimestamp,
+        fields: {
+          status: state.trizStatus,
+          reasons: trizStateUpdate.newReasons,
+          changed_files: changedFiles,
+          details: trizEvaluation.details,
+        },
+      });
+
+      appendTrizUsageLog({
+        repoRoot,
+        timestamp: trizTimestamp,
+        taskId: state.taskId,
+        branch: state.branch,
+        title: state.title,
+        eventName: "TRIZ_TRIGGER",
+        status: state.trizStatus,
+        reasons: trizStateUpdate.newReasons,
+        summary: "Auto-trigger from task:qa:agent",
+        details: trizEvaluation.details,
+      });
+    }
+  }
+
+  if (qaPassed) {
+    const now = toIsoDateTime(new Date());
+    const headSha = getHeadSha(repoRoot);
+    applyQaCheckpoint(state, headSha, now);
+
+    appendTaskHistoryEvent({
+      repoRoot,
+      taskId: state.taskId,
+      title: state.title,
+      branch: state.branch,
+      worktreePath: state.worktreePath,
+      createdAt: state.createdAt,
+      baseRef: state.baseRef,
+      startedSha: state.startedSha,
+      eventName: "QA_CHECKPOINT",
+      eventTimestamp: now,
+      fields: {
+        status: "PASS",
+        head_sha: headSha,
+        qa_last_pass_at: now,
+      },
+    });
+  }
+
+  saveState(statePath, state);
+
+  if (!qaPassed) {
+    process.exit(qaExitCode);
+  }
 
   console.log("[worktree-qa-agent] QA checkpoint saved.");
 };

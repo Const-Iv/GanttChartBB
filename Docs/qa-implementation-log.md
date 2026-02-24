@@ -1,5 +1,46 @@
 # QA implementation log
 
+## 2026-02-24 17:30 MSK — Mandatory TRIZ layer for conveyor and governance
+
+- Plan: user-approved chat plan (Default mode, implementation by explicit request)
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: TRIZ knowledge-pack + governance sync + conveyor auto-triggers/state/events + TRIZ usage logging
+- Rollback command:
+  - `git checkout -- .gitignore .cursorrules AGENTS.md .memory-bank/code-rules.md .memory-bank/project-context.md .memory-bank/qa-playbook.md CODEX_MEMORY.md Docs/task-history.md Docs/qa-implementation-log.md scripts/deterministic-feedback-loop.mjs scripts/worktree-finish-core.mjs scripts/worktree-finish-core.test.ts scripts/worktree-history.mjs scripts/worktree-qa-agent.mjs scripts/worktree-qa-agent.test.ts scripts/worktree-start.mjs scripts/worktree-task-utils.mjs scripts/worktree-task-utils.test.ts && rm -rf research/triz scripts/triz-trigger.mjs scripts/triz-trigger.test.ts Docs/triz-usage-log.md`
+
+### Stage history
+
+1. Stage: Environment bootstrap
+- Command: `npm ci`
+- Result: `PASS`
+
+2. Stage: Targeted TRIZ/conveyor tests
+- Command: `npm test -- scripts/worktree-qa-agent.test.ts scripts/worktree-finish-core.test.ts scripts/worktree-task-utils.test.ts scripts/triz-trigger.test.ts`
+- Result: `PASS`
+
+3. Stage: Syntax preflight
+- Command: `node --check scripts/triz-trigger.mjs && node --check scripts/worktree-qa-agent.mjs && node --check scripts/worktree-finish-core.mjs && node --check scripts/deterministic-feedback-loop.mjs && node --check scripts/worktree-history.mjs`
+- Result: `PASS`
+
+4. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: lint/typecheck/tests/build green; lint warnings remain baseline-only (`0 errors`).
+
+### Manual vs headless verification
+
+- Interactive manual: `SKIP` (scope is process/scripts/docs; интерактивный браузерный сценарий не требовался).
+- Headless automation: `PASS` (targeted unit tests + full `qa:agent`).
+
+### Baseline debt changes
+
+- `None` (`Docs/qa-baseline.md` unchanged).
+
+### Codex applicability check
+
+- `PASS`: TRIZ mandatory rules synchronized in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/project-context.md`, and `CODEX_MEMORY.md`.
+- `PASS`: no new mandatory rule remains only in `.cursorrules` (mirror updated in sync).
+
 ## 2026-02-24 16:27 MSK — Hide dependency arrows in Gantt timeline
 
 - Plan: user chat request (Default mode, no dedicated `plans/*.md`)

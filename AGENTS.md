@@ -107,6 +107,36 @@ For tasks with a plan file, each plan must include:
 - Update `Docs/qa-implementation-log.md` with stage/commit history, failures, fixes, and rollback notes.
 - For bugfix tasks without planning mode, capture equivalent QA evidence in task output and in `Docs/qa-implementation-log.md`.
 
+## TRIZ Escalation Protocol (Mandatory)
+
+- Canonical TRIZ knowledge for this repo is stored in:
+  - `research/triz/knowledge-pack.md`
+  - `research/triz/agent-prompt-v2.md`
+  - `research/triz/case-library.md`
+- Before finalizing complex fixes/refactors, run history scan across:
+  - `plans/*`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/change-ledger.md` (via `task:ledger` if needed)
+- TRIZ analysis becomes mandatory when at least one trigger fires:
+  - `qa_repeat_stage`: same failing QA stage repeats >=2 attempts in a row;
+  - `qa_chunk_exhausted`: 3-attempt QA chunk is fully exhausted;
+  - `cross_module_conflict`: changed files affect >=2 zones from `ui/api/core`;
+  - `historical_recurrence`: at least one relevant historical fix/plan is found.
+- Conveyor must record TRIZ trigger evidence in:
+  - `Docs/task-history.md` (`TRIZ_TRIGGER`)
+  - `Docs/triz-usage-log.md`
+- If an explicit TRIZ solution is provided, conveyor should record:
+  - `TRIZ_APPLIED` in `Docs/task-history.md`
+  - detailed note in `Docs/triz-usage-log.md`
+- In every final technical response, assistant must include a `TRIZ-вклад` block:
+  - `TRIZ-вклад: применено | не применялось`
+  - `Противоречие`
+  - `Какие принципы/подходы использованы`
+  - `Что конкретно устранено`
+  - `Fallback/долг`
+- If TRIZ is not used, explicitly write:
+  - `не применялось (триггер не сработал)`
+
 ## Repository Commands (Reference)
 
 - `npm run dev`: start frontend dev server.

@@ -18,6 +18,20 @@ If any stage is non-recoverable:
 - return non-zero exit code;
 - print stage-level summary (`PASS`/`FAIL`/`SKIP`);
 - print self-audit with failure reasons.
+- print machine-readable summary (`QA_AGENT_MACHINE_SUMMARY` and optional summary artifact file).
+
+## TRIZ Trigger Integration
+
+- Conveyor must auto-check TRIZ triggers during QA/finish flow:
+  - `qa_repeat_stage`: same failing stage repeats >=2 attempts in a row;
+  - `qa_chunk_exhausted`: current 3-attempt chunk is fully exhausted;
+  - `cross_module_conflict`: changed files affect >=2 zones from `ui/api/core`;
+  - `historical_recurrence`: at least one relevant historical case found in `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`.
+- On trigger activation:
+  - set task state TRIZ fields (`trizStatus`, `trizTriggerReasons`, timestamps);
+  - append `TRIZ_TRIGGER` to `Docs/task-history.md`;
+  - append entry to `Docs/triz-usage-log.md`.
+- If explicit TRIZ resolution is provided, append `TRIZ_APPLIED` to `Docs/task-history.md` and write detailed entry to `Docs/triz-usage-log.md`.
 
 ## Minimum Verification Baseline
 

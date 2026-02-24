@@ -30,6 +30,11 @@ describe("worktree-finish-core helpers", () => {
     expect(state.previewBackendIssue).toBeNull();
     expect(state.previewResolvedAt).toBeNull();
     expect(state.previewLogPath).toBeNull();
+    expect(state.trizStatus).toBe("not_needed");
+    expect(state.trizTriggerReasons).toEqual([]);
+    expect(state.trizTriggeredAt).toBeNull();
+    expect(state.trizLastAppliedAt).toBeNull();
+    expect(state.trizLastSummary).toBeNull();
   });
 
   it("builds deterministic local merge resume command", () => {
@@ -66,11 +71,14 @@ describe("worktree-finish-core helpers", () => {
       "yes",
       "--max-attempts",
       "5",
+      "--triz-summary",
+      "Применены принципы 1 и 10",
     ]);
     expect(parsed.decision).toBe("retry");
     expect(parsed.preview).toBe("ok");
     expect(parsed.publishMain).toBe("retry");
     expect(parsed.cleanup).toBe("yes");
     expect(parsed.maxAttempts).toBe(5);
+    expect(parsed.trizSummary).toBe("Применены принципы 1 и 10");
   });
 });

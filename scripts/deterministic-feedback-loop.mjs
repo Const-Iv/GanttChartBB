@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import fs from "node:fs";
+import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -70,6 +72,43 @@ const printSummary = () => {
   }
 };
 
+const buildMachineSummary = ({ failed }) => {
+  const stages = stageOrder.map((stage) => {
+    const result = stageResults[stage.key] ?? { status: "SKIP", exitCode: null };
+    return {
+      key: stage.key,
+      title: stage.title,
+      status: result.status,
+      exitCode: result.exitCode,
+    };
+  });
+
+  const failedStages = stages
+    .filter((stage) => stage.status === "FAIL")
+    .map((stage) => stage.key);
+
+  return {
+    schemaVersion: 1,
+    generatedAt: new Date().toISOString(),
+    status: failed ? "FAIL" : "PASS",
+    firstFailedStage: failedStages[0] ?? null,
+    failedStageKeys: failedStages,
+    stages,
+    failureAudit: [...failureAudit],
+  };
+};
+
+const persistMachineSummary = (summary) => {
+  const summaryPath = process.env.QA_AGENT_SUMMARY_PATH;
+  if (!summaryPath || summaryPath.trim().length === 0) {
+    return;
+  }
+
+  const resolvedPath = path.resolve(summaryPath);
+  fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
+  fs.writeFileSync(resolvedPath, `${JSON.stringify(summary, null, 2)}\n`, "utf8");
+};
+
 const run = () => {
   let failed = false;
 
@@ -101,6 +140,9 @@ const run = () => {
   }
 
   printSummary();
+  const machineSummary = buildMachineSummary({ failed });
+  console.log(`QA_AGENT_MACHINE_SUMMARY: ${JSON.stringify(machineSummary)}`);
+  persistMachineSummary(machineSummary);
   process.exitCode = failed ? 1 : 0;
 };
 

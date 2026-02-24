@@ -26,7 +26,7 @@ describe("worktree-task-utils", () => {
   it("infers commit type by changed files and title", () => {
     const docsType = inferCommitType({
       title: "обновить правила",
-      changedFiles: ["Docs/task-history.md", "AGENTS.md"],
+      changedFiles: ["Docs/task-history.md", "AGENTS.md", "research/triz/knowledge-pack.md"],
     });
     const fixType = inferCommitType({
       title: "fix gantt calculation bug",

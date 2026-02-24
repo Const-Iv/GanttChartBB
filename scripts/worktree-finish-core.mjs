@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -16,6 +17,13 @@ import {
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
 import { appendTaskHistoryEvent, resolveRepoRoot } from "./worktree-history.mjs";
+import {
+  appendTrizUsageLog,
+  ensureTrizDefaults,
+  evaluateTrizTriggers,
+  markTrizApplied,
+  markTrizRequired,
+} from "./triz-trigger.mjs";
 
 const EXIT_MISSING_STATE = 22;
 const EXIT_NEEDS_QA_DECISION = 30;
@@ -42,6 +50,7 @@ const parseArgs = (argv) => {
     maxAttempts: 3,
     type: null,
     description: null,
+    trizSummary: null,
     help: false,
   };
 
@@ -83,6 +92,11 @@ const parseArgs = (argv) => {
       i += 1;
       continue;
     }
+    if (arg === "--triz-summary") {
+      parsed.trizSummary = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
     if (arg === "--help" || arg === "-h") {
       parsed.help = true;
     }
@@ -101,6 +115,7 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs --publish-main retry");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup no");
+  console.log("  node scripts/worktree-finish-core.mjs --triz-summary \"Применены принципы ...\"");
 };
 
 const runCommand = (command, args, options = {}) => {
@@ -323,6 +338,7 @@ const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "previewLogPath")) {
     next.previewLogPath = null;
   }
+  ensureTrizDefaults(next);
   return next;
 };
 
@@ -609,32 +625,203 @@ const requestCleanupDecision = (state, statePath) => {
   process.exit(EXIT_NEEDS_CLEANUP_DECISION);
 };
 
+const readQaMachineSummary = (summaryPath) => {
+  if (!fs.existsSync(summaryPath)) {
+    return null;
+  }
+
+  try {
+    const raw = fs.readFileSync(summaryPath, "utf8");
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  } finally {
+    fs.rmSync(summaryPath, { force: true });
+  }
+};
+
 const runQaAgent = (repoRoot) => {
   const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-  return spawnSync(npmCommand, ["run", "qa:agent"], {
+  const summaryPath = path.join(
+    os.tmpdir(),
+    `qa-agent-summary-${Date.now()}-${process.pid}.json`,
+  );
+  const qaRun = spawnSync(npmCommand, ["run", "qa:agent"], {
     cwd: repoRoot,
     stdio: "inherit",
-    env: process.env,
+    env: {
+      ...process.env,
+      QA_AGENT_SUMMARY_PATH: summaryPath,
+    },
+  });
+  return {
+    qaRun,
+    qaSummary: readQaMachineSummary(summaryPath),
+  };
+};
+
+const appendTrizTriggerArtifacts = ({
+  repoRoot,
+  state,
+  timestamp,
+  reasons,
+  changedFiles,
+  details,
+  summary,
+}) => {
+  appendTaskHistoryEvent({
+    repoRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "TRIZ_TRIGGER",
+    eventTimestamp: timestamp,
+    fields: {
+      status: state.trizStatus,
+      reasons,
+      changed_files: changedFiles,
+      details,
+    },
+  });
+
+  appendTrizUsageLog({
+    repoRoot,
+    timestamp,
+    taskId: state.taskId,
+    branch: state.branch,
+    title: state.title,
+    eventName: "TRIZ_TRIGGER",
+    status: state.trizStatus,
+    reasons,
+    summary,
+    details,
+  });
+};
+
+const appendTrizAppliedArtifacts = ({
+  repoRoot,
+  state,
+  timestamp,
+  summary,
+}) => {
+  appendTaskHistoryEvent({
+    repoRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "TRIZ_APPLIED",
+    eventTimestamp: timestamp,
+    fields: {
+      status: state.trizStatus,
+      reasons: state.trizTriggerReasons,
+      summary,
+    },
+  });
+
+  appendTrizUsageLog({
+    repoRoot,
+    timestamp,
+    taskId: state.taskId,
+    branch: state.branch,
+    title: state.title,
+    eventName: "TRIZ_APPLIED",
+    status: state.trizStatus,
+    reasons: state.trizTriggerReasons,
+    summary,
+    details: {
+      applied_at: state.trizLastAppliedAt,
+    },
+  });
+};
+
+const applyTrizTriggers = ({
+  repoRoot,
+  state,
+  statePath,
+  changedFiles,
+  qaPassed,
+  chunkAttempts,
+  summary,
+}) => {
+  const triggerEvaluation = evaluateTrizTriggers({
+    repoRoot,
+    title: state.title,
+    changedFiles,
+    qaAttempts: state.qaAttempts,
+    chunkAttempts,
+    qaPassed,
+  });
+
+  if (triggerEvaluation.reasons.length === 0) {
+    return;
+  }
+
+  const timestamp = toIsoDateTime(new Date());
+  const trizUpdate = markTrizRequired({
+    state,
+    reasons: triggerEvaluation.reasons,
+    timestamp,
+    summary,
+  });
+  if (trizUpdate.newReasons.length === 0) {
+    return;
+  }
+
+  saveState(statePath, state);
+  appendTrizTriggerArtifacts({
+    repoRoot,
+    state,
+    timestamp,
+    reasons: trizUpdate.newReasons,
+    changedFiles,
+    details: triggerEvaluation.details,
+    summary,
   });
 };
 
 const runQaChunk = ({ repoRoot, state, statePath, maxAttempts }) => {
   ensureStateDefaults(state);
+  const changedFiles = getChangedFiles(repoRoot);
+  const chunkAttempts = [];
 
   for (let i = 0; i < maxAttempts; i += 1) {
     const attemptNumber = state.qaAttempts.length + 1;
     const startedAt = toIsoDateTime(new Date());
-    const result = runQaAgent(repoRoot);
-    const exitCode = typeof result.status === "number" ? result.status : 1;
-    const passed = !result.error && exitCode === 0;
+    const { qaRun, qaSummary } = runQaAgent(repoRoot);
+    const exitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
+    const passed = !qaRun.error && exitCode === 0;
+    const failedStages = Array.isArray(qaSummary?.failedStageKeys) ? qaSummary.failedStageKeys : [];
 
     const record = {
       attemptNumber,
       startedAt,
+      finishedAt: toIsoDateTime(new Date()),
       exitCode,
       status: passed ? "PASS" : "FAIL",
+      firstFailedStage: qaSummary?.firstFailedStage ?? null,
+      failedStages,
+      qaSummaryStatus: qaSummary?.status ?? null,
     };
     state.qaAttempts.push(record);
+    chunkAttempts.push(record);
+
+    applyTrizTriggers({
+      repoRoot,
+      state,
+      statePath,
+      changedFiles,
+      qaPassed: passed,
+      chunkAttempts,
+      summary: `Auto-trigger from qa chunk attempt #${attemptNumber}`,
+    });
 
     appendTaskHistoryEvent({
       repoRoot,
@@ -646,10 +833,12 @@ const runQaChunk = ({ repoRoot, state, statePath, maxAttempts }) => {
       baseRef: state.baseRef,
       startedSha: state.startedSha,
       eventName: `QA_ATTEMPT #${attemptNumber}`,
-      eventTimestamp: toIsoDateTime(new Date()),
+      eventTimestamp: record.finishedAt,
       fields: {
         status: record.status,
         exit_code: exitCode,
+        first_failed_stage: record.firstFailedStage ?? "-",
+        failed_stages: failedStages,
       },
     });
 
@@ -1133,7 +1322,7 @@ const performMainPublish = ({ repoRoot, state, statePath }) => {
     throw new Error("Невозможно опубликовать main: commit задачи еще не в локальном main.");
   }
 
-  const qaRun = runQaAgent(controlRoot);
+  const { qaRun } = runQaAgent(controlRoot);
   const qaExitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
   const qaPassed = !qaRun.error && qaExitCode === 0;
   if (!qaPassed) {
@@ -1346,6 +1535,21 @@ const run = () => {
     process.exit(EXIT_MISSING_STATE);
   }
   ensureStateDefaults(state);
+  const trizSummary = typeof args.trizSummary === "string" ? args.trizSummary.trim() : "";
+  if (trizSummary.length > 0) {
+    const appliedAt = toIsoDateTime(new Date());
+    markTrizApplied({
+      state,
+      timestamp: appliedAt,
+      summary: trizSummary,
+    });
+    appendTrizAppliedArtifacts({
+      repoRoot,
+      state,
+      timestamp: appliedAt,
+      summary: trizSummary,
+    });
+  }
   saveState(statePath, state);
 
   ensurePreviewGate({
