@@ -211,7 +211,7 @@ describe("deploy-agent", () => {
       .map((call) => `${call.command} ${call.args.join(" ")}`);
 
     expect(localCommands.some((line) => line.startsWith("git commit -m"))).toBe(false);
-    expect(localCommands.some((line) => line === "git push")).toBe(true);
+    expect(localCommands.some((line) => line === "git push origin main")).toBe(true);
   });
 
   it("при локальных изменениях формирует commit по MVP-логике", () => {

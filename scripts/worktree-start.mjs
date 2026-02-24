@@ -303,6 +303,16 @@ const run = () => {
     mainMergeStatus: null,
     mainMergeCommitSha: null,
     mainMergedAt: null,
+    localMainMergeStatus: null,
+    localMainMergeCommitSha: null,
+    localMainMergedAt: null,
+    previewStatus: null,
+    pendingPreviewDecision: false,
+    previewPid: null,
+    previewStartedAt: null,
+    previewFrontendUrl: "http://localhost:3000/gant",
+    previewBackendUrl: "http://localhost:4000/api/health",
+    previewLogPath: null,
     finishedAt: null,
   };
 

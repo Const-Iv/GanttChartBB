@@ -14,6 +14,16 @@ describe("worktree-qa-agent helpers", () => {
     expect(state.mainMergeStatus).toBeNull();
     expect(state.mainMergeCommitSha).toBeNull();
     expect(state.mainMergedAt).toBeNull();
+    expect(state.localMainMergeStatus).toBeNull();
+    expect(state.localMainMergeCommitSha).toBeNull();
+    expect(state.localMainMergedAt).toBeNull();
+    expect(state.previewStatus).toBeNull();
+    expect(state.pendingPreviewDecision).toBe(false);
+    expect(state.previewPid).toBeNull();
+    expect(state.previewStartedAt).toBeNull();
+    expect(state.previewFrontendUrl).toBe("http://localhost:3000/gant");
+    expect(state.previewBackendUrl).toBe("http://localhost:4000/api/health");
+    expect(state.previewLogPath).toBeNull();
   });
 
   it("stores qa checkpoint for current head", () => {

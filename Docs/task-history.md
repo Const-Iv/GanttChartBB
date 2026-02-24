@@ -1,6 +1,6 @@
 # Task History
 
-Журнал автоматического конвейера worktree-задач (`START`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `CLEANUP`, `FINISH`).
+Журнал автоматического конвейера worktree-задач (`START`, `PREVIEW_READY`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `CLEANUP`, `FINISH`).
 
 ## Task 20260220-230038-dab9 — Cursor-Codex. Я хочу полностью берить из курсора на кодекс. В папке проекта я еще вижу есть файл правила курсора, курсор Rules. И к ним периодически обращается агент. Думаю, что это лишнее. Давай посмотрим и изменим файлы так, чтобы они использовались именно кодексом.
 <!-- TASK:20260220-230038-dab9 -->
@@ -122,6 +122,17 @@
 - start_sha: 553cba68d98ee60daaf5edcfc58c93e57565532e
 - seed_message_preview: Создай новый worktree "UI фильтр"
 
+### QA_ATTEMPT #1 — 2026-02-24 14:13:55
+- status: PASS
+- exit_code: 0
+
+### MERGE_MAIN — 2026-02-24 14:20:34
+- status: FAIL
+- source_branch: codex/20260224-140656-a110-ui-filtr
+- merge_commit_sha: -
+- reason: Cannot read properties of null (reading 'trim')
+- resume_command: npm run task:merge:main -- --task-id 20260224-140656-a110
+
 <!-- /TASK:20260224-140656-a110 -->
 
 ## Task 20260224-140947-dae5 — Кнопка перемещения к задаче
@@ -144,4 +155,3 @@
 - seed_message_preview: Создай новый worktree "Кнопка перемещения к задаче"
 
 <!-- /TASK:20260224-140947-dae5 -->
-

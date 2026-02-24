@@ -52,17 +52,23 @@ npm run qa:agent
 
 1. `npm run task:start -- --title "<задача>" --seed-message "<полный запрос>"`
 2. В процессе реализации запускать `npm run task:qa:agent` для сохранения QA-checkpoint (`qaLastPassSha`).
-3. `npm run task:finish:core`
-4. `npm run task:merge:main -- --task-id <task-id>` (или `--branch <codex/*>`)
-5. Опционально: `npm run deploy:agent`
+3. `npm run task:finish:core` -> дождаться preview-gate (`npm run dev:all`) и подтвердить `--preview ok`/`--preview skip`
+4. (опционально, как fallback локального merge) `npm run task:merge:main -- --task-id <task-id>` (или `--branch <codex/*>`)
+5. Для публикации в удаленный `main`: `npm run deploy:agent` (шаг `0` выполняет push `origin/main`)
 
 Поведение `task:finish:core`:
+- перед QA/commit автоматически запускает `npm run dev:all`, показывает ссылки локальной проверки и ждёт решение `--preview ok`/`--preview skip`;
 - если `HEAD == qaLastPassSha`, повторный `qa:agent` не запускается (логируется `QA_REUSE`);
-- иначе запускается стандартный QA-цикл с решениями `retry/skip` после 3 неуспешных попыток.
+- иначе запускается стандартный QA-цикл с решениями `retry/skip` после 3 неуспешных попыток;
+- после commit/push автоматически выполняется локальный merge `codex/* -> main` (без push в `origin/main`).
 
 Поведение `task:merge:main`:
-- выполняет `fetch -> pull --ff-only main -> merge --no-ff origin/codex/* -> qa:agent -> push main`;
+- выполняет локальный merge `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent` без push в `origin/main`;
 - при ошибке останавливается и выводит команду повтора.
+
+Push в `origin/main` выполняется только в `npm run deploy:agent` (шаг `0`).
+
+Подробная пользовательская памятка в табличном формате: `Docs/task-conveyor-user-guide.md`.
 
 ## История внедрений и стабильные версии
 

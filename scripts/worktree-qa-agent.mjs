@@ -107,6 +107,36 @@ export const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "mainMergedAt")) {
     next.mainMergedAt = null;
   }
+  if (!Object.hasOwn(next, "localMainMergeStatus")) {
+    next.localMainMergeStatus = null;
+  }
+  if (!Object.hasOwn(next, "localMainMergeCommitSha")) {
+    next.localMainMergeCommitSha = null;
+  }
+  if (!Object.hasOwn(next, "localMainMergedAt")) {
+    next.localMainMergedAt = null;
+  }
+  if (!Object.hasOwn(next, "previewStatus")) {
+    next.previewStatus = null;
+  }
+  if (!Object.hasOwn(next, "pendingPreviewDecision")) {
+    next.pendingPreviewDecision = false;
+  }
+  if (!Object.hasOwn(next, "previewPid")) {
+    next.previewPid = null;
+  }
+  if (!Object.hasOwn(next, "previewStartedAt")) {
+    next.previewStartedAt = null;
+  }
+  if (!Object.hasOwn(next, "previewFrontendUrl")) {
+    next.previewFrontendUrl = "http://localhost:3000/gant";
+  }
+  if (!Object.hasOwn(next, "previewBackendUrl")) {
+    next.previewBackendUrl = "http://localhost:4000/api/health";
+  }
+  if (!Object.hasOwn(next, "previewLogPath")) {
+    next.previewLogPath = null;
+  }
   return next;
 };
 

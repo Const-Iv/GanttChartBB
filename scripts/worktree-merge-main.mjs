@@ -98,6 +98,36 @@ const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "mainMergedAt")) {
     next.mainMergedAt = null;
   }
+  if (!Object.hasOwn(next, "localMainMergeStatus")) {
+    next.localMainMergeStatus = null;
+  }
+  if (!Object.hasOwn(next, "localMainMergeCommitSha")) {
+    next.localMainMergeCommitSha = null;
+  }
+  if (!Object.hasOwn(next, "localMainMergedAt")) {
+    next.localMainMergedAt = null;
+  }
+  if (!Object.hasOwn(next, "previewStatus")) {
+    next.previewStatus = null;
+  }
+  if (!Object.hasOwn(next, "pendingPreviewDecision")) {
+    next.pendingPreviewDecision = false;
+  }
+  if (!Object.hasOwn(next, "previewPid")) {
+    next.previewPid = null;
+  }
+  if (!Object.hasOwn(next, "previewStartedAt")) {
+    next.previewStartedAt = null;
+  }
+  if (!Object.hasOwn(next, "previewFrontendUrl")) {
+    next.previewFrontendUrl = "http://localhost:3000/gant";
+  }
+  if (!Object.hasOwn(next, "previewBackendUrl")) {
+    next.previewBackendUrl = "http://localhost:4000/api/health";
+  }
+  if (!Object.hasOwn(next, "previewLogPath")) {
+    next.previewLogPath = null;
+  }
   return next;
 };
 
@@ -144,6 +174,7 @@ export const pickMergeTarget = (entries, selectors) => {
         && state.commitSha
         && state.pushStatus === "ok"
         && state.finishedAt
+        && state.localMainMergeStatus !== "done"
         && state.mainMergeStatus !== "done";
     })
     .sort((a, b) => {
@@ -178,7 +209,18 @@ const runQaAgent = (repoRoot) => {
   });
 };
 
-const appendMergeEvent = ({ repoRoot, state, status, mergeCommitSha, reason, resumeCommand, at }) => {
+const appendMergeEvent = ({
+  repoRoot,
+  state,
+  status,
+  mergeCommitSha,
+  reason,
+  resumeCommand,
+  at,
+  mode,
+  sourceRef,
+  pushedOriginMain,
+}) => {
   appendTaskHistoryEvent({
     repoRoot,
     taskId: state.taskId,
@@ -191,9 +233,12 @@ const appendMergeEvent = ({ repoRoot, state, status, mergeCommitSha, reason, res
     eventName: "MERGE_MAIN",
     eventTimestamp: at,
     fields: {
+      mode: mode ?? "manual-local",
       status,
       source_branch: state.branch,
+      source_ref: sourceRef ?? state.branch,
       merge_commit_sha: mergeCommitSha ?? "-",
+      pushed_origin_main: pushedOriginMain ? "true" : "false",
       reason: reason ?? "-",
       resume_command: resumeCommand ?? "-",
     },
@@ -238,22 +283,73 @@ const run = () => {
   });
 
   runCommand("git", ["fetch", "origin"], { cwd: repoRoot, stdio: "inherit" });
+
+  const localRef = state.branch;
+  const localExists = runCommand(
+    "git",
+    ["show-ref", "--verify", "--quiet", `refs/heads/${localRef}`],
+    { cwd: repoRoot, allowFailure: true },
+  );
+
   const remoteRef = `origin/${state.branch}`;
   const remoteExists = runCommand(
     "git",
     ["show-ref", "--verify", "--quiet", `refs/remotes/${remoteRef}`],
     { cwd: repoRoot, allowFailure: true },
   );
-  if (remoteExists.status !== 0) {
-    throw new Error(`Не найдена удаленная ветка ${remoteRef}. Сначала завершите задачу и выполните push.`);
+
+  let mergeSourceRef = null;
+  if (localExists.status === 0) {
+    mergeSourceRef = localRef;
+  } else if (remoteExists.status === 0) {
+    mergeSourceRef = remoteRef;
+  } else {
+    throw new Error(
+      `Не найдена ни локальная ветка ${localRef}, ни удаленная ветка ${remoteRef}. Сначала завершите задачу и выполните push.`,
+    );
   }
 
   state.mainMergeStatus = "in_progress";
   saveState(statePath, state);
 
   try {
+    if (!state.commitSha) {
+      throw new Error(`В state задачи ${state.taskId} отсутствует commitSha, merge невозможен.`);
+    }
+
+    const alreadyMerged = runCommand(
+      "git",
+      ["merge-base", "--is-ancestor", state.commitSha, "main"],
+      { cwd: repoRoot, allowFailure: true },
+    );
+    if (alreadyMerged.status === 0) {
+      const mergedAt = toIsoDateTime(new Date());
+      const mergeHeadSha = getHeadSha(repoRoot);
+      state.mainMergeStatus = "done";
+      state.mainMergeCommitSha = mergeHeadSha;
+      state.mainMergedAt = mergedAt;
+      state.localMainMergeStatus = "done";
+      state.localMainMergeCommitSha = mergeHeadSha;
+      state.localMainMergedAt = mergedAt;
+      saveState(statePath, state);
+
+      appendMergeEvent({
+        repoRoot,
+        state,
+        status: "SUCCESS_ALREADY",
+        mergeCommitSha: mergeHeadSha,
+        at: mergedAt,
+        mode: "manual-local",
+        sourceRef: mergeSourceRef,
+        pushedOriginMain: false,
+      });
+
+      console.log(`[worktree-merge-main] Already merged into local main: ${state.branch} (${mergeHeadSha})`);
+      return;
+    }
+
     runCommand("git", ["pull", "--ff-only", "origin", "main"], { cwd: repoRoot, stdio: "inherit" });
-    runCommand("git", ["merge", "--no-ff", remoteRef], { cwd: repoRoot, stdio: "inherit" });
+    runCommand("git", ["merge", "--no-ff", mergeSourceRef], { cwd: repoRoot, stdio: "inherit" });
 
     const qaRun = runQaAgent(repoRoot);
     const qaExitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
@@ -262,13 +358,14 @@ const run = () => {
       throw new Error("qa:agent не прошел на merged-состоянии main.");
     }
 
-    runCommand("git", ["push", "origin", "main"], { cwd: repoRoot, stdio: "inherit" });
-
     const mergedAt = toIsoDateTime(new Date());
     const mergeHeadSha = getHeadSha(repoRoot);
     state.mainMergeStatus = "done";
     state.mainMergeCommitSha = mergeHeadSha;
     state.mainMergedAt = mergedAt;
+    state.localMainMergeStatus = "done";
+    state.localMainMergeCommitSha = mergeHeadSha;
+    state.localMainMergedAt = mergedAt;
     saveState(statePath, state);
 
     appendMergeEvent({
@@ -277,13 +374,19 @@ const run = () => {
       status: "SUCCESS",
       mergeCommitSha: mergeHeadSha,
       at: mergedAt,
+      mode: "manual-local",
+      sourceRef: mergeSourceRef,
+      pushedOriginMain: false,
     });
 
-    console.log(`[worktree-merge-main] Merge completed: ${state.branch} -> main (${mergeHeadSha})`);
+    console.log(
+      `[worktree-merge-main] Local merge completed: ${state.branch} -> main (${mergeHeadSha}). Push to origin/main is handled by deploy:agent.`,
+    );
   } catch (error) {
     const failedAt = toIsoDateTime(new Date());
     const reason = error instanceof Error ? error.message : String(error);
     state.mainMergeStatus = "fail";
+    state.localMainMergeStatus = "fail";
     saveState(statePath, state);
 
     appendMergeEvent({
@@ -293,6 +396,9 @@ const run = () => {
       reason,
       resumeCommand,
       at: failedAt,
+      mode: "manual-local",
+      sourceRef: mergeSourceRef,
+      pushedOriginMain: false,
     });
 
     console.error(`[worktree-merge-main] Merge failed: ${reason}`);

@@ -334,7 +334,7 @@ const runStep0 = (runtime) => {
 
   runtime.runLocal({
     command: "git",
-    commandArgs: ["push"],
+    commandArgs: ["push", "origin", "main"],
     mutating: true,
   });
 

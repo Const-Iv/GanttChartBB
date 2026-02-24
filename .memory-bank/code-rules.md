@@ -33,15 +33,18 @@
   - Semantic merge requests (`слей в main` / `влей в main` / `merge в main`) -> `npm run task:merge:main`.
   - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) -> `npm run deploy:agent`.
 - During implementation in `codex/*`, use `npm run task:qa:agent` to store QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) for current `HEAD`.
+- Before `task:finish:core` QA/commit stages, run local preview gate: start `npm run dev:all`, share local URLs, and continue only after explicit `--preview ok` or `--preview skip`.
 - Deploy conveyor must run strict ordered steps `0 -> 1 -> 2` with automatic transition only on success.
-- Deploy step `0` must use existing MVP commit logic before `git push` (auto-inferred type/description unless user overrides).
+- Deploy step `0` must use existing MVP commit logic before `git push origin main` (auto-inferred type/description unless user overrides).
+- Push to `origin/main` is allowed only in deploy conveyor (`deploy:agent` step `0`).
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` must remain local-only (ignored by git) and must not be force-added or pushed.
 - If deploy fails at any step, stop immediately, report `FAILED_STEP` + reason + resume command, and wait for explicit user decision.
 - `task:start` must attempt to open a new Codex chat in created worktree and auto-send seed message (best effort). If automation fails, assistant must explicitly tell user to switch manually and resend message.
 - For conveyor finish flow, first compare `HEAD` with `qaLastPassSha`: if equal, skip repeated QA and log `QA_REUSE`; otherwise run QA in 3-attempt chunks.
 - If user selects `пропустить` after QA failures, keep finish flow moving and commit with `| билд не прошел`.
+- After `task:finish:core` commit/push, auto-merge task branch into local `main` worktree before cleanup confirmation (without auto-push of `origin/main`).
 - Before cleanup in conveyor finish flow, always require explicit user confirmation.
-- For conveyor merge flow, run `fetch -> pull --ff-only main -> merge --no-ff origin/codex/* -> qa:agent -> push main` and stop-on-error with retry command.
+- For conveyor merge flow, run local-only pipeline `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent` (no `origin/main` push) and stop-on-error with retry command.
 - For each relevant commit/stage, update `Docs/qa-implementation-log.md` with failure/fix/rollback data.
 - Use commit message format: `MVP <version> <type> <description> | <qa-result>`, where `<type>` is `feat:`/`fix:`/`docs:`/`refactor:` and `<qa-result>` is `билд прошел` or `билд не прошел`.
 - If planned result includes a table, define:

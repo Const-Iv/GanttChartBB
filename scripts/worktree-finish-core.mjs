@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import {
   encodeBranchName,
@@ -15,11 +15,13 @@ import { appendTaskHistoryEvent, resolveRepoRoot } from "./worktree-history.mjs"
 
 const EXIT_MISSING_STATE = 22;
 const EXIT_NEEDS_QA_DECISION = 30;
+const EXIT_NEEDS_PREVIEW_DECISION = 35;
 const EXIT_NEEDS_CLEANUP_DECISION = 40;
 
 const parseArgs = (argv) => {
   const parsed = {
     decision: null,
+    preview: null,
     cleanup: null,
     maxAttempts: 3,
     type: null,
@@ -36,6 +38,11 @@ const parseArgs = (argv) => {
     }
     if (arg === "--cleanup") {
       parsed.cleanup = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--preview") {
+      parsed.preview = argv[i + 1] ?? null;
       i += 1;
       continue;
     }
@@ -68,6 +75,8 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs");
   console.log("  node scripts/worktree-finish-core.mjs --decision retry");
   console.log("  node scripts/worktree-finish-core.mjs --decision skip");
+  console.log("  node scripts/worktree-finish-core.mjs --preview ok");
+  console.log("  node scripts/worktree-finish-core.mjs --preview skip");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup no");
 };
@@ -122,6 +131,10 @@ const getHeadSha = (repoRoot) => {
   return runCommand("git", ["rev-parse", "HEAD"], { cwd: repoRoot }).stdout.trim();
 };
 
+const getWorkingTreeStatus = (repoRoot) => {
+  return runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout.trim();
+};
+
 const ensureStateDefaults = (state) => {
   const next = state;
   if (!Array.isArray(next.qaAttempts)) {
@@ -141,6 +154,36 @@ const ensureStateDefaults = (state) => {
   }
   if (!Object.hasOwn(next, "mainMergedAt")) {
     next.mainMergedAt = null;
+  }
+  if (!Object.hasOwn(next, "localMainMergeStatus")) {
+    next.localMainMergeStatus = null;
+  }
+  if (!Object.hasOwn(next, "localMainMergeCommitSha")) {
+    next.localMainMergeCommitSha = null;
+  }
+  if (!Object.hasOwn(next, "localMainMergedAt")) {
+    next.localMainMergedAt = null;
+  }
+  if (!Object.hasOwn(next, "previewStatus")) {
+    next.previewStatus = null;
+  }
+  if (!Object.hasOwn(next, "pendingPreviewDecision")) {
+    next.pendingPreviewDecision = false;
+  }
+  if (!Object.hasOwn(next, "previewPid")) {
+    next.previewPid = null;
+  }
+  if (!Object.hasOwn(next, "previewStartedAt")) {
+    next.previewStartedAt = null;
+  }
+  if (!Object.hasOwn(next, "previewFrontendUrl")) {
+    next.previewFrontendUrl = "http://localhost:3000/gant";
+  }
+  if (!Object.hasOwn(next, "previewBackendUrl")) {
+    next.previewBackendUrl = "http://localhost:4000/api/health";
+  }
+  if (!Object.hasOwn(next, "previewLogPath")) {
+    next.previewLogPath = null;
   }
   return next;
 };
@@ -169,6 +212,177 @@ const requestQaDecision = (state, statePath) => {
   console.log("- Повторить:   npm run task:finish:core -- --decision retry");
   console.log("- Пропустить:  npm run task:finish:core -- --decision skip");
   process.exit(EXIT_NEEDS_QA_DECISION);
+};
+
+const isProcessRunning = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return false;
+  }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const stopPreviewServer = (state) => {
+  const pid = state.previewPid;
+  if (!Number.isInteger(pid) || pid <= 0) {
+    state.previewPid = null;
+    return;
+  }
+
+  try {
+    if (process.platform === "win32") {
+      process.kill(pid, "SIGTERM");
+    } else {
+      process.kill(-pid, "SIGTERM");
+    }
+  } catch {
+    // Ignore stop errors; process may already be terminated.
+  }
+
+  state.previewPid = null;
+};
+
+const requestPreviewDecision = ({ state, statePath }) => {
+  state.pendingPreviewDecision = true;
+  saveState(statePath, state);
+
+  console.log("");
+  console.log("[worktree-finish-core] Локальный предпросмотр запущен. Проверьте результат перед завершением:");
+  console.log(`- Frontend: ${state.previewFrontendUrl}`);
+  console.log(`- Backend health: ${state.previewBackendUrl}`);
+  if (state.previewLogPath) {
+    console.log(`- Лог dev-сервера: ${state.previewLogPath}`);
+  }
+  console.log("- Продолжить finish: npm run task:finish:core -- --preview ok");
+  console.log("- Пропустить проверку: npm run task:finish:core -- --preview skip");
+  process.exit(EXIT_NEEDS_PREVIEW_DECISION);
+};
+
+const appendPreviewReadyEvent = ({ repoRoot, state }) => {
+  appendTaskHistoryEvent({
+    repoRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "PREVIEW_READY",
+    eventTimestamp: toIsoDateTime(new Date()),
+    fields: {
+      status: "RUNNING",
+      pid: state.previewPid ?? "-",
+      frontend_url: state.previewFrontendUrl,
+      backend_url: state.previewBackendUrl,
+      log_path: state.previewLogPath ?? "-",
+    },
+  });
+};
+
+const ensurePreviewServer = ({ repoRoot, commonDir, state, statePath }) => {
+  if (state.previewStatus === "running" && isProcessRunning(state.previewPid)) {
+    return;
+  }
+
+  stopPreviewServer(state);
+
+  const previewDir = path.join(commonDir, "codex-task-pipeline", "preview");
+  fs.mkdirSync(previewDir, { recursive: true });
+
+  const logPath = path.join(previewDir, `${encodeBranchName(state.branch)}-dev-all.log`);
+  const logFd = fs.openSync(logPath, "a");
+  const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+  const child = spawn(npmCommand, ["run", "dev:all"], {
+    cwd: repoRoot,
+    detached: true,
+    stdio: ["ignore", logFd, logFd],
+    env: process.env,
+  });
+  fs.closeSync(logFd);
+
+  if (!Number.isInteger(child.pid) || child.pid <= 0) {
+    throw new Error("Не удалось запустить предпросмотр через npm run dev:all.");
+  }
+
+  child.unref();
+
+  state.previewStatus = "running";
+  state.pendingPreviewDecision = true;
+  state.previewPid = child.pid;
+  state.previewStartedAt = toIsoDateTime(new Date());
+  state.previewFrontendUrl = state.previewFrontendUrl || "http://localhost:3000/gant";
+  state.previewBackendUrl = state.previewBackendUrl || "http://localhost:4000/api/health";
+  state.previewLogPath = logPath;
+  saveState(statePath, state);
+
+  appendPreviewReadyEvent({
+    repoRoot,
+    state,
+  });
+};
+
+const applyPreviewDecision = ({ repoRoot, state, statePath, decision }) => {
+  if (decision !== "ok" && decision !== "skip") {
+    requestPreviewDecision({ state, statePath });
+  }
+
+  state.pendingPreviewDecision = false;
+  state.previewStatus = decision === "ok" ? "approved" : "skipped";
+  stopPreviewServer(state);
+  saveState(statePath, state);
+
+  appendTaskHistoryEvent({
+    repoRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "USER_DECISION",
+    eventTimestamp: toIsoDateTime(new Date()),
+    fields: {
+      decision: decision === "ok" ? "preview_ok" : "preview_skip",
+      reason: "local_preview_gate",
+    },
+  });
+};
+
+const ensurePreviewGate = ({ repoRoot, commonDir, state, statePath, previewDecision }) => {
+  if (state.commitSha) {
+    return;
+  }
+
+  if (state.pendingPreviewDecision) {
+    if (previewDecision === "ok" || previewDecision === "skip") {
+      applyPreviewDecision({
+        repoRoot,
+        state,
+        statePath,
+        decision: previewDecision,
+      });
+      return;
+    }
+    requestPreviewDecision({ state, statePath });
+  }
+
+  if (state.previewStatus === "approved" || state.previewStatus === "skipped") {
+    return;
+  }
+
+  ensurePreviewServer({
+    repoRoot,
+    commonDir,
+    state,
+    statePath,
+  });
+  requestPreviewDecision({ state, statePath });
 };
 
 const requestCleanupDecision = (state, statePath) => {
@@ -295,7 +509,7 @@ const performCommitAndPush = ({ repoRoot, state, statePath, forcedType, forcedDe
   state.commitSha = commitSha;
   state.commitMessage = commitMessage;
   state.pushStatus = "ok";
-  state.pendingCleanupDecision = true;
+  state.pendingCleanupDecision = false;
   saveState(statePath, state);
 
   appendTaskHistoryEvent({
@@ -319,10 +533,152 @@ const performCommitAndPush = ({ repoRoot, state, statePath, forcedType, forcedDe
   });
 };
 
+const resolveControlRoot = (repoRoot, state) => {
+  if (state.originRepoRoot && fs.existsSync(state.originRepoRoot)) {
+    return state.originRepoRoot;
+  }
+  return repoRoot;
+};
+
+const buildLocalMergeResumeCommand = (state) => {
+  if (state.pendingCleanupDecision) {
+    return "npm run task:finish:core -- --cleanup yes";
+  }
+  return "npm run task:finish:core";
+};
+
+const appendLocalMergeEvent = ({ controlRoot, state, status, mergeCommitSha, reason, resumeCommand, at }) => {
+  appendTaskHistoryEvent({
+    repoRoot: controlRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "MERGE_MAIN",
+    eventTimestamp: at,
+    fields: {
+      mode: "auto-local",
+      status,
+      source_branch: state.branch,
+      merge_commit_sha: mergeCommitSha ?? "-",
+      reason: reason ?? "-",
+      resume_command: resumeCommand ?? "-",
+    },
+  });
+};
+
+const markLocalMainMergeDone = ({ controlRoot, state, statePath, status }) => {
+  const mergedAt = toIsoDateTime(new Date());
+  const mergeCommitSha = getHeadSha(controlRoot);
+  state.localMainMergeStatus = "done";
+  state.localMainMergeCommitSha = mergeCommitSha;
+  state.localMainMergedAt = mergedAt;
+  saveState(statePath, state);
+
+  appendLocalMergeEvent({
+    controlRoot,
+    state,
+    status,
+    mergeCommitSha,
+    at: mergedAt,
+  });
+};
+
+const performLocalMainMerge = ({ repoRoot, state, statePath }) => {
+  if (state.localMainMergeStatus === "done") {
+    return;
+  }
+
+  const controlRoot = resolveControlRoot(repoRoot, state);
+  const resumeCommand = buildLocalMergeResumeCommand(state);
+
+  const mainBranch = getCurrentBranch(controlRoot);
+  if (mainBranch !== "main") {
+    throw new Error(
+      `Авто-merge в локальный main требует ветку main в основном worktree. Сейчас: ${mainBranch || "(empty)"}.`,
+    );
+  }
+
+  const dirtyStatus = getWorkingTreeStatus(controlRoot);
+  if (dirtyStatus.length > 0) {
+    throw new Error("Основной локальный worktree не чистый. Завершите изменения перед авто-merge в main.");
+  }
+
+  if (!state.commitSha) {
+    throw new Error("Невозможно выполнить auto-merge в main: отсутствует commitSha задачи.");
+  }
+
+  const alreadyMerged = runCommand("git", ["merge-base", "--is-ancestor", state.commitSha, "main"], {
+    cwd: controlRoot,
+    allowFailure: true,
+  });
+  if (alreadyMerged.status === 0) {
+    markLocalMainMergeDone({
+      controlRoot,
+      state,
+      statePath,
+      status: "SUCCESS_ALREADY",
+    });
+    return;
+  }
+
+  const branchExists = runCommand("git", ["show-ref", "--verify", "--quiet", `refs/heads/${state.branch}`], {
+    cwd: controlRoot,
+    allowFailure: true,
+  });
+  if (branchExists.status !== 0) {
+    const reason = `Локальная ветка ${state.branch} не найдена для авто-merge в main.`;
+    state.localMainMergeStatus = "fail";
+    saveState(statePath, state);
+    appendLocalMergeEvent({
+      controlRoot,
+      state,
+      status: "FAIL",
+      reason,
+      resumeCommand,
+      at: toIsoDateTime(new Date()),
+    });
+    throw new Error(reason);
+  }
+
+  const mergeResult = runCommand("git", ["merge", "--no-ff", state.branch], {
+    cwd: controlRoot,
+    allowFailure: true,
+    stdio: "inherit",
+  });
+
+  if (mergeResult.status !== 0) {
+    const reason = `Авто-merge ${state.branch} -> main завершился с ошибкой. Разрешите конфликт и повторите.`;
+    state.localMainMergeStatus = "fail";
+    saveState(statePath, state);
+    appendLocalMergeEvent({
+      controlRoot,
+      state,
+      status: "FAIL",
+      reason,
+      resumeCommand,
+      at: toIsoDateTime(new Date()),
+    });
+    throw new Error(reason);
+  }
+
+  markLocalMainMergeDone({
+    controlRoot,
+    state,
+    statePath,
+    status: "SUCCESS",
+  });
+};
+
 const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
   if (cleanupDecision !== "yes" && cleanupDecision !== "no") {
     requestCleanupDecision(state, statePath);
   }
+
+  stopPreviewServer(state);
 
   if (cleanupDecision === "no") {
     state.cleanupStatus = "skipped";
@@ -368,9 +724,7 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
     return;
   }
 
-  const controlRoot = state.originRepoRoot && fs.existsSync(state.originRepoRoot)
-    ? state.originRepoRoot
-    : repoRoot;
+  const controlRoot = resolveControlRoot(repoRoot, state);
   if (process.cwd().startsWith(state.worktreePath) && fs.existsSync(controlRoot)) {
     process.chdir(controlRoot);
   }
@@ -471,6 +825,22 @@ const run = () => {
   ensureStateDefaults(state);
   saveState(statePath, state);
 
+  ensurePreviewGate({
+    repoRoot,
+    commonDir,
+    state,
+    statePath,
+    previewDecision: args.preview,
+  });
+
+  if (state.pendingCleanupDecision && state.localMainMergeStatus !== "done") {
+    performLocalMainMerge({
+      repoRoot,
+      state,
+      statePath,
+    });
+  }
+
   if (state.pendingCleanupDecision) {
     performCleanup({
       repoRoot,
@@ -564,6 +934,14 @@ const run = () => {
     });
   }
 
+  if (state.localMainMergeStatus !== "done") {
+    performLocalMainMerge({
+      repoRoot,
+      state,
+      statePath,
+    });
+  }
+
   performCleanup({
     repoRoot,
     state,
@@ -583,3 +961,11 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     process.exit(1);
   }
 }
+
+export {
+  buildLocalMergeResumeCommand,
+  ensureStateDefaults,
+  parseArgs,
+  resolveControlRoot,
+  run,
+};

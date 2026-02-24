@@ -34,10 +34,13 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - In Default-mode chat conveyor, `Создай новый worktree "<title>"`, `Заверши задачу`, and semantic merge requests (`слей в main`) must be handled through task scripts with state + history logging.
 - For `Создай новый worktree "<title>"`, when repository is dirty the conveyor must still proceed by adding `--allow-dirty` automatically and warning user about uncommitted changes.
 - During implementation in `codex/*`, run `task:qa:agent` to store QA checkpoint (`qaLastPassSha`) for current `HEAD`.
+- Conveyor finish flow must start local preview gate (`npm run dev:all`) and continue only after explicit user decision (`--preview ok` or `--preview skip`).
 - Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) when available; otherwise run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
+- Conveyor finish flow must auto-merge committed `codex/*` task branch into local `main` worktree before cleanup confirmation (without implicit `origin/main` push).
 - Conveyor start must attempt auto-open of a new Codex chat for the created worktree and surface a manual-switch warning if automation fails.
 - Conveyor start must pass and auto-send the full seed request to the newly opened chat so work can continue there without manual retyping.
-- Conveyor merge-to-main flow must execute `fetch -> pull --ff-only main -> merge --no-ff origin/codex/* -> qa:agent -> push main` with stop-on-error and retry command output.
+- Conveyor merge-to-main command must execute local-only flow `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent` with stop-on-error and retry command output.
+- Push to `origin/main` is allowed only in deploy conveyor (`deploy:agent` step `0`).
 - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) must map to `npm run deploy:agent` with strict step order `0 -> 1 -> 2`, stop-on-error, and resume command from failed step.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is sensitive/local-only and must remain git-ignored (never force-add/push).
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
@@ -53,10 +56,25 @@ Template:
 
 Entries:
 - 2026-02-24
+  - Context: Пользователь уточнил, что публикация `origin/main` должна происходить только через deploy-конвейер и запросил обязательный локальный preview перед завершением задачи.
+  - Root cause pattern: Merge/finish контур смешивал локальное слияние, QA и публикацию в remote без отдельного preview-gate, из-за чего трудно вручную проверить результат до финализации.
+  - Prevention rule: В finish-конвейере сначала запускать preview (`npm run dev:all`) с явным user-decision gate, а push `origin/main` выполнять только в `deploy:agent` шаге `0`.
+  - Verification check: `task:finish:core` требует `--preview ok|skip` перед QA/commit; `task:merge:main` не содержит push в `origin/main`; `deploy:agent` step `0` использует `git push origin main`.
+- 2026-02-24
+  - Context: Пользователь попросил, чтобы команда `Заверши задачу` автоматически сливала task worktree в локальный `main`.
+  - Root cause pattern: Finish-конвейер завершался на commit/push и cleanup, из-за чего локальный merge оставался отдельным ручным этапом.
+  - Prevention rule: В `task:finish:core` после успешного commit/push обязательно выполнять auto-merge `codex/* -> local main` и логировать событие `MERGE_MAIN` с режимом `auto-local`.
+  - Verification check: При запуске `npm run task:finish:core` state получает `localMainMergeStatus=done`, а в `Docs/task-history.md` появляется `MERGE_MAIN` с `mode: auto-local`.
+- 2026-02-24
   - Context: User corrected start-conveyor expectation to avoid extra confirmation on dirty working tree.
   - Root cause pattern: Mandatory confirmation gate before `task:start` slows down the command flow for routine dirty-state starts.
   - Prevention rule: In Default-mode start command, auto-append `--allow-dirty` when uncommitted changes are detected and continue without additional approval prompts.
   - Verification check: Start flow reports dirty-state warning and successfully executes `npm run task:start ... --allow-dirty` in one pass.
+- 2026-02-24
+  - Context: User reported that Gantt header buttons (`Добавить группу` / `Фильтр`) regressed and no longer fit the sticky left block.
+  - Root cause pattern: Large-file merge/consolidation (`src/app/page.tsx`) reintroduced pre-fix UI markup (long filter summary text inside compact control) after an earlier layout fix had already shipped.
+  - Prevention rule: For UI regressions restored from history, verify the exact block with `git log -L` against known-good commit and remove now-dead helper state/labels tied only to reverted markup.
+  - Verification check: In `src/app/page.tsx`, header controls keep compact classes (`h-10`, `w-[120px]`) and there is no runtime reference to `ganttFilterLabel`.
 - 2026-02-24
   - Context: User corrected conveyor scope (`bugfix + feature`) and flagged duplicate QA concern between implementation and finish.
   - Root cause pattern: Finish gate re-runs `qa:agent` blindly even when the same `HEAD` already has a successful QA result.
@@ -234,6 +252,16 @@ Template:
 
 Entries:
 - 2026-02-24
+  - Task: Restrict `origin/main` push to deploy conveyor and add preview gate before finish.
+  - Decision: Updated `task:merge:main` to local-only merge + `qa:agent`, moved guaranteed `origin/main` push to `deploy:agent` step `0`, and added `task:finish:core` preview gate with `npm run dev:all` + `--preview ok|skip`.
+  - Impact: User gets deterministic local verification URLs before final QA/commit while remote publication is centralized in deploy conveyor.
+  - Follow-up: Add dedicated helper command to stop/reuse preview server if long-running `dev:all` sessions become noisy across multiple tasks.
+- 2026-02-24
+  - Task: Add auto local main merge to `task:finish:core`.
+  - Decision: Extended finish flow with deterministic `codex/* -> local main` merge step, state fields (`localMainMergeStatus/localMainMergeCommitSha/localMainMergedAt`), and `MERGE_MAIN` history event (`mode=auto-local`).
+  - Impact: Command `Заверши задачу` now completes local integration into `main` without separate manual merge command; cleanup remains explicitly confirmed.
+  - Follow-up: Decide whether `task:merge:main` should be kept only for remote publication (`origin/main`) or simplified for already locally merged tasks.
+- 2026-02-24
   - Task: Implement universal task conveyor updates (QA checkpoint wrapper + conditional finish QA + merge-to-main command).
   - Decision: Added `task:qa:agent` and `task:merge:main`, updated `task:start` state schema, and extended `task:finish:core` with SHA-based QA reuse.
   - Impact: Task execution for bugfix/feature/refactor/docs now needs fewer manual git steps and avoids duplicate QA on unchanged commits while preserving mandatory merged-state QA before `main` push.
@@ -402,3 +430,8 @@ Entries:
   - Decision: Consolidated staged changes from `c619` and active `main`, resolved merge conflicts in QA/memory/e2e helpers, restored required perf baseline artifact, and validated with `qa:agent`.
   - Impact: `main` and `origin/main` are synchronized at one commit (`MVP 2.51`) with green deterministic gate.
   - Follow-up: Optionally clean stale side branches/worktrees after final manual review of Gantt UX changes.
+- 2026-02-24
+  - Task: Restore compact Gantt header buttons for add-group/filter.
+  - Decision: Reapplied known-good layout from `73b64d1c` (`h-10` add button + `h-10 w-[120px]` filter button) and removed long inline summary label from the filter button.
+  - Impact: Buttons again fit the sticky left header block and no longer push layout width.
+  - Follow-up: Add a UI smoke assertion for header button layout (compact widths/no inline summary text) to catch future merge regressions.

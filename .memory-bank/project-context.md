@@ -37,7 +37,9 @@
 - Stable versions: `npm run task:ledger -- stable --limit 10`
 - Change ledger entry details: `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`
 - Note: `task:start` opens Codex Desktop, triggers best-effort `Cmd+N`, and sends seed message to the new chat; current chat cwd does not switch automatically.
-- Note: `task:merge:main` must run from local `main` with a clean working tree.
+- Note: `task:finish:core` starts preview gate (`npm run dev:all`) and waits for `--preview ok|skip`; then after commit/push auto-merges `codex/*` into local `main` before cleanup confirmation.
+- Note: `task:merge:main` runs local merge + `qa:agent` only (no push `origin/main`) and must run from local `main` with a clean working tree.
+- Note: push to `origin/main` is done only by `deploy:agent` step `0`.
 
 ## Environment Notes
 
