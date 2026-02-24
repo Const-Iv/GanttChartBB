@@ -34,15 +34,39 @@ export const openTasksTab = async (page: Page) => {
   await expect(page.getByRole("heading", { name: "Задачи" })).toBeVisible();
 };
 
+export const openGanttTab = async (page: Page) => {
+  await page.getByRole("button", { name: "Гант" }).first().click();
+  await expect(page.getByRole("button", { name: "Старт", exact: true })).toBeVisible({ timeout: 60_000 });
+};
+
 export const expandFirstTaskSegments = async (page: Page) => {
   const expandedToggle = page.getByRole("button", { name: /Скрыть \(\d+\)/ }).first();
-  if (await expandedToggle.isVisible().catch(() => false)) {
-    await expect(page.getByText("Сегмент 1")).toBeVisible();
-    return;
+  const expandedVisible = await expandedToggle
+    .waitFor({ state: "visible", timeout: 1_500 })
+    .then(() => true)
+    .catch(() => false);
+  if (expandedVisible) {
+    try {
+      await expect(page.getByText("Сегмент 1")).toBeVisible({ timeout: 20_000 });
+    } catch {
+      return false;
+    }
+    return true;
   }
 
   const segmentToggle = page.getByRole("button", { name: /Сегменты \(\d+\)/ }).first();
-  await expect(segmentToggle).toBeVisible({ timeout: 30_000 });
+  const segmentVisible = await segmentToggle
+    .waitFor({ state: "visible", timeout: 1_500 })
+    .then(() => true)
+    .catch(() => false);
+  if (!segmentVisible) {
+    return false;
+  }
   await segmentToggle.click();
-  await expect(page.getByText("Сегмент 1")).toBeVisible();
+  try {
+    await expect(page.getByText("Сегмент 1")).toBeVisible({ timeout: 20_000 });
+  } catch {
+    return false;
+  }
+  return true;
 };

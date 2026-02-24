@@ -163,6 +163,7 @@ import {
   type HistoryTab,
   type ModuleHistoryEntry,
 } from "@/lib/history/moduleHistory";
+import { buildDependencyPath } from "@/lib/gantt/dependency-render";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -454,6 +455,13 @@ const TOTAL_DAYS = 20;
 const BAR_HEIGHT = 24;
 const HOURS_PER_DAY = 8;
 const GROUP_TINT_ALPHA = 0.125;
+const GANTT_LAYER_TIMELINE = 10;
+const GANTT_LAYER_DEPENDENCIES = 8;
+const GANTT_LAYER_LEFT_STICKY = 30;
+const GANTT_LAYER_LEFT_STICKY_ACTIVE = 35;
+const GANTT_LAYER_INSERT_OVERLAY = 36;
+const GANTT_LAYER_HEADER = 50;
+const GANTT_LAYER_HEADER_LEFT = 55;
 const CALENDAR_WEEK_DAYS = ["Ср", "Чт", "Пт", "Сб", "Вс", "Пн", "Вт"];
 const CALENDAR_WEEK_START = 3;
 const MAX_RESOURCE_CALC_COMPLEXITY_SCORE = 8000;
@@ -9711,46 +9719,24 @@ function ProjectApp() {
     return positions;
   }, [ganttRenderableGroups, visibleTasks]);
 
-  // Функция для создания минималистичной стрелки зависимости
-  // Стрелка выходит из центра нижней грани бара и входит в центр верхней грани зависимой задачи
-  const createDependencyPath = (
-    fromTask: Task,
-    toTask: Task,
-    fromY: number,
-    toY: number
-  ): string => {
-    const fromPos = getTaskPosition(fromTask);
-    const toPos = getTaskPosition(toTask);
-    
-    // Центр нижней грани первичной задачи
-    const startX = fromPos.left + fromPos.width / 2;
-    const startY = fromY + BAR_HEIGHT / 2;
-    
-    // Центр верхней грани зависимой задачи
-    const endX = toPos.left + toPos.width / 2;
-    const endY = toY - BAR_HEIGHT / 2;
-    
-    // Вертикальное расстояние
-    const verticalGap = endY - startY;
-    
-    // Минималистичная стрелка:
-    // - Вертикально вниз от центра первой задачи
-    // - Горизонтально к позиции второй задачи (если нужно)
-    // - Вертикально вверх к центру второй задачи
-    
-    // Промежуточная Y координата (посередине между задачами)
-    const midY = startY + verticalGap / 2;
-    
-    // Простая ломаная линия: вниз -> вбок -> вниз
-    const path = `M ${startX} ${startY} L ${startX} ${midY} L ${endX} ${midY} L ${endX} ${endY}`;
-    
-    return path;
-  };
-
   const visibleTasksById = useMemo(
     () => new Map(visibleTasks.map(task => [task.id, task])),
     [visibleTasks]
   );
+
+  const taskRenderSegmentsById = useMemo(() => {
+    const map = new Map<string, RenderSegment[]>();
+    visibleTasks.forEach(task => {
+      map.set(task.id, getTaskRenderSegments(task));
+    });
+    return map;
+  }, [
+    collapseLastWeek,
+    collapseOlderPeriod,
+    projectStartDate,
+    totalProjectDays,
+    visibleTasks,
+  ]);
 
   // Вычисляем все зависимости для отрисовки
   const dependencies = useMemo(() => {
@@ -9769,7 +9755,22 @@ function ProjectApp() {
           const toY = taskYPositions.get(task.id);
 
           if (fromTask && fromY !== undefined && toY !== undefined) {
-            const path = createDependencyPath(fromTask, task, fromY, toY);
+            const fromRenderSegments = taskRenderSegmentsById.get(fromTask.id) ?? getTaskRenderSegments(fromTask);
+            const toRenderSegments = taskRenderSegmentsById.get(task.id) ?? getTaskRenderSegments(task);
+            const fromPosition = getTaskPosition(fromTask, fromTask.segments, fromTask.manualWorkingDates);
+            const toPosition = getTaskPosition(task, task.segments, task.manualWorkingDates);
+            const path = buildDependencyPath({
+              fromTask,
+              toTask: task,
+              fromY,
+              toY,
+              barHeight: BAR_HEIGHT,
+              fromSegments: fromRenderSegments.map(segment => ({ left: segment.left, width: segment.width })),
+              toSegments: toRenderSegments.map(segment => ({ left: segment.left, width: segment.width })),
+              fromFallbackRight: fromPosition.right,
+              toFallbackLeft: toPosition.left,
+            });
+            if (!path) return;
             // Связь критическая, если обе задачи критические
             const isCritical = (fromTask.isCritical && task.isCritical) || false;
             deps.push({ from: fromTask, to: task, path, isCritical });
@@ -9779,7 +9780,7 @@ function ProjectApp() {
     });
 
     return deps;
-  }, [taskYPositions, visibleTasks, visibleTasksById]);
+  }, [taskRenderSegmentsById, taskYPositions, visibleTasks, visibleTasksById]);
 
   // Закрытие календаря при клике вне его
   useEffect(() => {
@@ -12471,44 +12472,55 @@ function ProjectApp() {
     source?: string;
   }) => {
     const lineId = `insert-${afterTaskId || 'start'}-${groupId}-${parentId || 'root'}`;
-    
+    const handleInsertClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+      if (event.altKey) {
+        const pos = getPopupPosition(event.currentTarget as HTMLElement, 6) ?? null;
+        if (!pos) return;
+        const defaultTemplateId = epicTemplates[0]?.id ?? "";
+        setEpicInsertPrompt({
+          position: pos,
+          groupId,
+          afterTaskId,
+          templateId: defaultTemplateId,
+          lessonNumberDraft: "",
+          error: null,
+        });
+        return;
+      }
+      insertTaskAt(afterTaskId, groupId, parentId, level, false);
+    };
+
     return (
       <div
-        className="absolute left-0 right-0 -top-2 h-4 z-40 pointer-events-none"
-        style={{ paddingLeft: `${0}px` }}
+        className="absolute left-0 right-0 -top-2 h-4 pointer-events-none group/insert"
+        style={{ zIndex: GANTT_LAYER_INSERT_OVERLAY }}
         data-source={source}
       >
         <div
-          className="absolute inset-0 pointer-events-auto group/insert"
+          className="absolute top-0 bottom-0 right-0 pointer-events-auto"
+          style={{ left: `${TASK_NAME_WIDTH}px` }}
           data-line-id={lineId}
+          data-gantt-insert-line="true"
         >
-          <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-px bg-brand-yellow opacity-0 group-hover/insert:opacity-100 transition-opacity" />
+          <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-px bg-brand-yellow opacity-0 group-hover/insert:opacity-100 transition-opacity" />
+        </div>
 
+        <div
+          className="sticky top-0 h-full w-0 pointer-events-none"
+          style={{ left: `${TASK_NAME_WIDTH - 10}px` }}
+        >
           <button
             type="button"
-            className="absolute left-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center bg-brand-yellow text-brand-black opacity-0 group-hover/insert:opacity-100 transition-all hover:bg-brand-black hover:text-brand-yellow"
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center bg-brand-yellow text-brand-black opacity-0 group-hover/insert:opacity-100 transition-all hover:bg-brand-black hover:text-brand-yellow pointer-events-auto"
+            style={{ zIndex: GANTT_LAYER_LEFT_STICKY_ACTIVE }}
             title={isFirst ? "Добавить задачу (Alt — эпик)" : "Вставить (Alt — эпик)"}
-            onClick={(event) => {
-              if (event.altKey) {
-                const pos = getPopupPosition(event.currentTarget as HTMLElement, 6) ?? null;
-                if (!pos) return;
-                const defaultTemplateId = epicTemplates[0]?.id ?? "";
-                setEpicInsertPrompt({
-                  position: pos,
-                  groupId,
-                  afterTaskId,
-                  templateId: defaultTemplateId,
-                  lessonNumberDraft: "",
-                  error: null,
-                });
-                return;
-              }
-              insertTaskAt(afterTaskId, groupId, parentId, level, false);
-            }}
+            data-gantt-insert-plus="true"
+            data-line-id={lineId}
+            onClick={handleInsertClick}
           >
             <Plus className="w-3 h-3" />
-            </button>
-          </div>
+          </button>
+        </div>
       </div>
     );
   };
@@ -12664,7 +12676,12 @@ function ProjectApp() {
               width: `${TASK_NAME_WIDTH}px`, 
               minWidth: `${TASK_NAME_WIDTH}px`,
               height: `${ROW_HEIGHT}px`,
-              zIndex: dependencyDropdownOpen === task.id || constraintDropdownOpen === task.id || assigneeDropdownOpen === task.id ? 100 : 20,
+              zIndex:
+                dependencyDropdownOpen === task.id ||
+                constraintDropdownOpen === task.id ||
+                assigneeDropdownOpen === task.id
+                  ? GANTT_LAYER_LEFT_STICKY_ACTIVE
+                  : GANTT_LAYER_LEFT_STICKY,
               paddingLeft: "6px",
               borderLeft: isEpic ? `4px solid ${groupColor}` : 'none',
             }}
@@ -12777,6 +12794,7 @@ function ProjectApp() {
               {/* Task Name - Editable */}
               {isEditingName ? (
                 <input
+                  data-gantt-task-name-editor="true"
                   type="text"
                   value={task.name}
                   onChange={(e) => {
@@ -12804,6 +12822,7 @@ function ProjectApp() {
                 />
               ) : (
                 <button
+                  data-gantt-task-name-trigger="true"
                   onClick={() => setEditingNameId(task.id)}
                   className={`flex-1 min-w-0 text-brand-black truncate text-left hover:text-brand-yellow transition-colors ${
                     isEpic ? 'text-base font-bold' : isSubtask ? 'text-xs font-medium text-brand-black/80' : 'text-sm font-medium'
@@ -13789,17 +13808,18 @@ function ProjectApp() {
               hoveredDayIndex >= 0 &&
               hoveredDayIndex < totalTimelineColumns && (
                 <div
-                  className="absolute top-0 bottom-0 w-px bg-brand-black/10 pointer-events-none z-[5]"
-                  style={{ left: `${hoveredDayIndex * DAY_WIDTH}px` }}
+                  className="absolute top-0 bottom-0 w-px bg-brand-black/10 pointer-events-none"
+                  style={{ left: `${hoveredDayIndex * DAY_WIDTH}px`, zIndex: GANTT_LAYER_DEPENDENCIES }}
                 />
               )}
             {previewPosition && (
               <div
-                className="absolute top-1/2 -translate-y-1/2 border-2 border-dashed border-brand-black/40 bg-brand-yellow/10 pointer-events-none z-20"
+                className="absolute top-1/2 -translate-y-1/2 border-2 border-dashed border-brand-black/40 bg-brand-yellow/10 pointer-events-none"
                 style={{
                   left: `${previewPosition.left}px`,
                   width: `${previewPosition.width}px`,
                   height: `${taskBarHeight}px`,
+                  zIndex: GANTT_LAYER_TIMELINE + 1,
                 }}
               />
             )}
@@ -13814,7 +13834,7 @@ function ProjectApp() {
                 <div
                   key={`${task.id}-segment-${segmentIndex}`}
                   data-gantt-bar="true"
-                  className={`absolute top-1/2 -translate-y-1/2 shadow-sm hover:shadow-md transition-all z-10 overflow-hidden group/bar ${
+                  className={`absolute top-1/2 -translate-y-1/2 shadow-sm hover:shadow-md transition-all overflow-hidden group/bar ${
                     task.isParent ? 'cursor-default' : isAltPressed ? 'cursor-col-resize' : 'cursor-grab active:cursor-grabbing'
                   } ${
                     task.isCritical 
@@ -13829,6 +13849,7 @@ function ProjectApp() {
                     left: `${segment.left}px`,
                     width: `${segment.width}px`,
                     height: `${taskBarHeight}px`,
+                    zIndex: GANTT_LAYER_TIMELINE,
                   }}
                   title={`${task.progress || 0}% выполнено | ${taskRangeLabel} | ${task.duration}д${task.isCritical ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
                   onMouseDown={(event) => {
@@ -13903,9 +13924,10 @@ function ProjectApp() {
                     <>
                       <div
                         data-gantt-resize="start"
-                        className={`absolute left-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity z-30 pointer-events-auto ${
+                        className={`absolute left-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-auto ${
                           isAltPressed ? 'cursor-w-resize' : 'cursor-grab'
                         }`}
+                        style={{ zIndex: GANTT_LAYER_TIMELINE + 2 }}
                         onMouseDown={(event) => {
                           if (!event.altKey) return;
                           event.stopPropagation();
@@ -13915,9 +13937,10 @@ function ProjectApp() {
                       />
                       <div
                         data-gantt-resize="end"
-                        className={`absolute right-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity z-30 pointer-events-auto ${
+                        className={`absolute right-0 top-0 h-full w-3 bg-black/10 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-auto ${
                           isAltPressed ? 'cursor-e-resize' : 'cursor-grab'
                         }`}
+                        style={{ zIndex: GANTT_LAYER_TIMELINE + 2 }}
                         onMouseDown={(event) => {
                           if (!event.altKey) return;
                           event.stopPropagation();
@@ -13942,7 +13965,7 @@ function ProjectApp() {
               
               {/* Progress fill layer */}
               <div 
-                className={`absolute top-0 left-0 h-full transition-all duration-300 z-10 pointer-events-none ${
+                className={`absolute top-0 left-0 h-full transition-all duration-300 pointer-events-none ${
                   task.isCritical 
                     ? 'bg-brand-yellow' 
                     : isEpic
@@ -13951,11 +13974,14 @@ function ProjectApp() {
                     ? 'bg-brand-yellow/80'
                     : 'bg-brand-yellow'
                 }`}
-                    style={{ width: `${fillWidth}px` }}
+                    style={{ width: `${fillWidth}px`, zIndex: GANTT_LAYER_TIMELINE }}
               />
               
               {/* Content layer */}
-              <div className="relative z-20 pointer-events-none flex items-center justify-between w-full h-full px-2">
+              <div
+                className="relative pointer-events-none flex items-center justify-between w-full h-full px-2"
+                style={{ zIndex: GANTT_LAYER_TIMELINE + 1 }}
+              >
                 <div className="flex items-center min-w-0 gap-1">
                   {/* Иконка папки для эпиков на баре */}
                   {isEpic && isFirstLogicalBlock && (
@@ -20942,12 +20968,13 @@ function ProjectApp() {
       <div
         className={activeTab === "gantt" ? "order-30 flex-1 overflow-auto" : "order-30 hidden"}
         ref={ganttScrollRef}
+        data-gantt-scroll-container="true"
       >
         <div className="min-w-max">
           {/* Header Row - Tasks + Timeline Days */}
           <div
-            className="flex border-b-2 border-brand-gray bg-white sticky top-0 z-20"
-            style={{ height: `${HEADER_HEIGHT}px` }}
+            className="flex border-b-2 border-brand-gray bg-white sticky top-0"
+            style={{ height: `${HEADER_HEIGHT}px`, zIndex: GANTT_LAYER_HEADER }}
           >
             {/* Task Names Header */}
             <div
@@ -20955,7 +20982,7 @@ function ProjectApp() {
               style={{ 
                 width: `${TASK_NAME_WIDTH}px`, 
                 minWidth: `${TASK_NAME_WIDTH}px`,
-                zIndex: 30
+                zIndex: GANTT_LAYER_HEADER_LEFT,
               }}
             >
               <h2 className="text-sm font-semibold text-brand-black">
@@ -21037,13 +21064,14 @@ function ProjectApp() {
             {/* SVG Overlay for Dependency Lines */}
             {dependencies.length > 0 && (
               <svg 
-                className="absolute pointer-events-none z-[5]"
+                className="absolute pointer-events-none"
                 style={{ 
                   top: 0,
                   left: `${TASK_NAME_WIDTH}px`,
                   width: `calc(100% - ${TASK_NAME_WIDTH}px)`,
                   height: '100%',
-                  overflow: 'visible'
+                  overflow: 'visible',
+                  zIndex: GANTT_LAYER_DEPENDENCIES,
                 }}
                 aria-hidden="true"
               >
@@ -21120,11 +21148,12 @@ function ProjectApp() {
                       }}
                     >
                       <div 
-                        className="group flex items-center gap-3 px-4 border-r border-brand-gray sticky left-0 z-20"
+                        className="group flex items-center gap-3 px-4 border-r border-brand-gray sticky left-0"
                         style={{ 
                           width: `${TASK_NAME_WIDTH}px`, 
                           minWidth: `${TASK_NAME_WIDTH}px`,
                           backgroundColor: groupTintColor,
+                          zIndex: GANTT_LAYER_LEFT_STICKY,
                         }}
                       >
                         <button

@@ -179,6 +179,11 @@ Entries:
   - Root cause pattern: Single full-gate execution without scoped lint evidence can hide whether newly added files are clean when baseline debt is large.
   - Prevention rule: For feature tasks with new modules, run scoped eslint on changed/new files before `qa:agent` and record the result separately from repository baseline.
   - Verification check: QA log contains a dedicated stage with explicit command against changed files and PASS/FAIL status plus baseline classification for `qa:agent`.
+- 2026-02-23
+  - Context: QA-контур (`qa:agent`/`qa:coverage:critical`/`qa:perf:critical`) падал не из-за изменения кода, а из-за отсутствующего baseline-файла `Docs/qa-perf-baseline.json` в текущем worktree.
+  - Root cause pattern: Infrastructure baseline artifacts могут отсутствовать в локальном дереве и маскировать task-level QA статус.
+  - Prevention rule: Перед запуском full QA-контуров всегда делать preflight-check обязательных baseline-артефактов (`Docs/qa-perf-baseline.json` и аналогов) и отдельно маркировать такие падения как `baseline/environment`, не как task-regression.
+  - Verification check: QA log содержит отдельную запись preflight/baseline-failure classification и не смешивает ее с функциональной регрессией измененных файлов.
 
 ## Project Notes
 
@@ -309,3 +314,8 @@ Entries:
   - Decision: Added `src/lib/history/moduleHistory.ts` with scope mapping, section-level diff/apply, conflict-safe skip policy, and integrated it in `src/app/page.tsx` with scope-specific stacks, keyboard guard for editable fields, and history reset on project/snapshot load.
   - Impact: `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z` now work within the active module context (`gantt/tasks/catalog/budget/analytics/scenarios`) without cross-module rollback leakage.
   - Follow-up: Run interactive browser matrix for cross-tab and conflict scenarios; keep deterministic gate tracking separate from baseline lint debt.
+- 2026-02-23
+  - Task: Bugfix visual layers and dependency arrows in Gantt.
+  - Decision: Introduced deterministic Gantt layer constants, moved insert `+` to sticky boundary behavior, added dependency-render helper with `last-segment -> first-segment` anchors and cross-group visual filtering, plus smoke/unit coverage updates.
+  - Impact: Sticky header/left-column overlap risk reduced, left column interactions preserved during horizontal scroll, dependency arrows constrained to in-group rendering.
+  - Follow-up: Provide stable smoke seed with guaranteed segments/insert-lines and restore missing perf baseline file to unblock full green QA contour.
