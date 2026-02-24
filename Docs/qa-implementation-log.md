@@ -1062,3 +1062,50 @@
 
 - Baseline register file `Docs/qa-baseline.md` not changed in this task.
 - New baseline exception IDs were not introduced.
+
+## 2026-02-24 12:34 MSK — Bugcheck: «после переноса через календарь заблокировано ручное перемещение»
+
+- Plan: `N/A` (bugcheck без plan-файла, режим Default)
+- Commit: `N/A` (код не изменялся)
+- Scope: проверка воспроизведения бага в Ганте для сценариев «календарь/date input -> ручной drag»
+- Intake:
+  - Source: пользовательский отчёт в чате.
+  - Environment: локальный `next dev` + `backend dev`, ветка `codex/9483`.
+  - Severity: `P2` (локальная UX-блокировка без потери данных).
+
+### Stage history
+
+1. Stage: Reproduction (inline date input -> drag)
+- Command: `node (Playwright headless сценарий)` с проектом `/gant/p/repro-<ts>`
+- Result: `PASS` (блокировка не воспроизведена)
+- Evidence: для `task-1-1-theses` после ввода даты через `gantt-task-start-date-input` перенос мышью применился (`startDate` изменился дальше, модал блокировки отсутствовал).
+
+2. Stage: Reproduction (calendar popup -> day selection -> drag)
+- Command: `node (Playwright headless сценарий)` с открытием popup через кнопку `Nд` и выбором дня
+- Result: `PASS` (блокировка не воспроизведена)
+- Evidence: `startDate` изменялся при выборе даты и затем изменялся повторно при drag.
+
+3. Stage: Regression-nearby (task with successors, backward drag)
+- Command: `node (Playwright headless сценарий)` на `task-1-1-theses`
+- Result: `PASS` (ожидаемое поведение)
+- Evidence: при переносе на более раннюю дату появляется модал `Есть зависимые задачи`; после подтверждения `Переместить только эту задачу` дата применяется.
+
+4. Stage: Control scenario (task without successors, backward drag after date edit)
+- Command: `node (Playwright headless сценарий)` на `task-1-1-editing`
+- Result: `PASS`
+- Evidence: перенос на более раннюю дату проходит без блокировки и без модалов.
+
+### Root cause conclusion
+
+- Функциональный баг «календарь/date input блокирует ручной drag» в чистом воспроизводимом проекте не подтверждён.
+- За «блокировку» может восприниматься штатный guard для backward-переноса задач с потомками (`chainMovePrompt`: `Есть зависимые задачи`).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не запускались).
+- Headless automation: `PASS` (серия целевых Playwright-репро-скриптов).
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
