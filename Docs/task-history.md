@@ -70,6 +70,23 @@
 - status: PASS
 - exit_code: 0
 
+### COMMIT_PUSH — 2026-02-24 13:43:24
+- qa_status: PASS
+- commit_sha: 29c8c8cb04c03970799131454d619faff9fd6bc4
+- commit_message: MVP 2.51 feat: recovered pipeline state 9483-merge-main-20260224 | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, README.md, package.json, scripts/worktree-finish-core.mjs, scripts/worktree-history.mjs, scripts/worktree-merge-main.mjs, scripts/worktree-merge-main.test.ts, scripts/worktree-qa-agent.mjs, scripts/worktree-qa-agent.test.ts, scripts/worktree-start.mjs
+- push_status: ok
+
+### CLEANUP — 2026-02-24 13:45:16
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-02-24 13:45:16
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 29c8c8cb04c03970799131454d619faff9fd6bc4
+- cleanup_status: skipped
+
 ### MERGE_MAIN — 2026-02-24 13:46:10
 - status: FAIL
 - source_branch: codex/9483-merge-main-20260224
@@ -77,5 +94,11 @@
 - reason: Cannot read properties of null (reading 'trim')
 - resume_command: npm run task:merge:main -- --task-id 9483-merge-main-20260224
 
-<!-- /TASK:9483-merge-main-20260224 -->
+### MERGE_MAIN — 2026-02-24 13:48:35
+- status: SUCCESS
+- source_branch: codex/9483-merge-main-20260224
+- merge_commit_sha: eee7ca0963e30cfa8b38a0c6c5b7147c1c5279d5
+- reason: -
+- resume_command: -
 
+<!-- /TASK:9483-merge-main-20260224 -->
