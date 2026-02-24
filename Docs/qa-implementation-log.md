@@ -1,5 +1,42 @@
 # QA implementation log
 
+## 2026-02-24 15:28 MSK — Worktree finish publishes `origin/main`, deploy switched to rollout-only
+
+- Plan: user-approved chat request (Default mode, no dedicated `plans/*.md`)
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: conveyor refactor (`task:finish:core` merge+publish lock section, `task:merge:main` fallback merge+publish, `deploy:agent` steps `1->2`), state schema extension, governance/memory/docs sync
+- Rollback command:
+  - `git checkout -- scripts/worktree-finish-core.mjs scripts/worktree-finish-core.test.ts scripts/worktree-start.mjs scripts/worktree-qa-agent.mjs scripts/worktree-qa-agent.test.ts scripts/worktree-merge-main.mjs scripts/worktree-merge-main.test.ts scripts/deploy-agent.mjs scripts/deploy-agent.test.ts scripts/worktree-history.mjs AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md .memory-bank/project-context.md CODEX_MEMORY.md README.md Docs/task-history.md Docs/task-conveyor-user-guide.md Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Targeted conveyor tests
+- Command: `npm test -- scripts/worktree-finish-core.test.ts scripts/worktree-qa-agent.test.ts scripts/worktree-merge-main.test.ts scripts/deploy-agent.test.ts`
+- Result: `PASS`
+
+2. Stage: Conveyor CLI sanity
+- Command: `npm run task:finish:core -- --help && npm run task:merge:main -- --help && npm run deploy:agent -- --help`
+- Result: `PASS`
+
+3. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: lint/typecheck/tests/build green; lint warnings remain baseline-only (`0 errors`).
+
+### Manual vs headless verification
+
+- Interactive manual: `SKIP` (scope is process/scripts/docs).
+- Headless automation: `PASS` (targeted vitest + full `qa:agent`).
+
+### Baseline debt changes
+
+- `None` (no baseline exceptions added/updated).
+
+### Codex applicability check
+
+- `PASS`: updated mandatory process/git/QA rules are synchronized in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/project-context.md`, and `CODEX_MEMORY.md`.
+- `PASS`: no mandatory rule remains only in `.cursorrules`.
+
 ## 2026-02-24 14:44 MSK — Preview gate + local-only merge + deploy-only origin/main push
 
 - Plan: user-approved chat request (Default mode, no dedicated `plans/*.md`)

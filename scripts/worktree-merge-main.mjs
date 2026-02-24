@@ -7,6 +7,10 @@ import { pathToFileURL } from "node:url";
 import { toIsoDateTime } from "./worktree-task-utils.mjs";
 import { appendTaskHistoryEvent, resolveRepoRoot } from "./worktree-history.mjs";
 
+const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
+const MAIN_PUBLISH_LOCK_POLL_MS = 500;
+const MAIN_PUBLISH_LOCK_STALE_MS = 30 * 60 * 1000;
+
 const parseArgs = (argv) => {
   const parsed = {
     taskId: null,
@@ -78,6 +82,136 @@ const getWorkingTreeStatus = (repoRoot) => {
   return runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout.trim();
 };
 
+const sleepSync = (ms) => {
+  const buffer = new SharedArrayBuffer(4);
+  const view = new Int32Array(buffer);
+  Atomics.wait(view, 0, 0, ms);
+};
+
+const resolveMainPublishLockPath = (commonDir) => {
+  return path.join(commonDir, "codex-task-pipeline", "locks", "main-publish.lock");
+};
+
+const readMainPublishLockMeta = (lockPath) => {
+  try {
+    const raw = fs.readFileSync(lockPath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+const isProcessRunning = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return false;
+  }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const cleanupStaleMainPublishLock = (lockPath) => {
+  if (!fs.existsSync(lockPath)) {
+    return true;
+  }
+
+  let stat = null;
+  try {
+    stat = fs.statSync(lockPath);
+  } catch {
+    return true;
+  }
+
+  const meta = readMainPublishLockMeta(lockPath);
+  const lockPid = Number.isInteger(meta?.pid) ? meta.pid : null;
+  const ageMs = Date.now() - stat.mtimeMs;
+
+  let shouldDelete = false;
+  if (lockPid !== null) {
+    shouldDelete = !isProcessRunning(lockPid);
+  } else {
+    shouldDelete = ageMs >= MAIN_PUBLISH_LOCK_STALE_MS;
+  }
+
+  if (!shouldDelete) {
+    return false;
+  }
+
+  try {
+    fs.unlinkSync(lockPath);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const acquireMainPublishLock = ({ commonDir, state }) => {
+  const lockPath = resolveMainPublishLockPath(commonDir);
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+
+  const startedAt = Date.now();
+  while (true) {
+    try {
+      const fd = fs.openSync(lockPath, "wx");
+      const payload = {
+        pid: process.pid,
+        taskId: state.taskId,
+        branch: state.branch,
+        acquiredAt: toIsoDateTime(new Date()),
+      };
+      fs.writeFileSync(fd, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+      fs.closeSync(fd);
+      return lockPath;
+    } catch (error) {
+      if (error?.code !== "EEXIST") {
+        throw error;
+      }
+
+      const staleLockRemoved = cleanupStaleMainPublishLock(lockPath);
+      if (staleLockRemoved) {
+        continue;
+      }
+
+      if (Date.now() - startedAt >= MAIN_PUBLISH_LOCK_WAIT_MS) {
+        const lockMeta = readMainPublishLockMeta(lockPath);
+        const ownerTask = lockMeta?.taskId ? `${lockMeta.taskId}` : "unknown";
+        throw new Error(
+          `Не удалось получить lock публикации main (owner: ${ownerTask}). Повторите команду merge позже.`,
+        );
+      }
+
+      sleepSync(MAIN_PUBLISH_LOCK_POLL_MS);
+    }
+  }
+};
+
+const releaseMainPublishLock = (lockPath) => {
+  if (!lockPath) {
+    return;
+  }
+  try {
+    fs.unlinkSync(lockPath);
+  } catch {
+    // Ignore lock release failures.
+  }
+};
+
+const withMainPublishLock = ({ commonDir, state }, callback) => {
+  const lockPath = acquireMainPublishLock({ commonDir, state });
+  try {
+    return callback();
+  } finally {
+    releaseMainPublishLock(lockPath);
+  }
+};
+
 const ensureStateDefaults = (state) => {
   const next = state;
   if (!Array.isArray(next.qaAttempts)) {
@@ -106,6 +240,18 @@ const ensureStateDefaults = (state) => {
   }
   if (!Object.hasOwn(next, "localMainMergedAt")) {
     next.localMainMergedAt = null;
+  }
+  if (!Object.hasOwn(next, "mainPublishStatus")) {
+    next.mainPublishStatus = null;
+  }
+  if (!Object.hasOwn(next, "mainPublishCommitSha")) {
+    next.mainPublishCommitSha = null;
+  }
+  if (!Object.hasOwn(next, "mainPublishedAt")) {
+    next.mainPublishedAt = null;
+  }
+  if (!Object.hasOwn(next, "mainPublishQaStatus")) {
+    next.mainPublishQaStatus = null;
   }
   if (!Object.hasOwn(next, "previewStatus")) {
     next.previewStatus = null;
@@ -173,18 +319,16 @@ export const pickMergeTarget = (entries, selectors) => {
       return state.branch?.startsWith("codex/")
         && state.commitSha
         && state.pushStatus === "ok"
-        && state.finishedAt
-        && state.localMainMergeStatus !== "done"
-        && state.mainMergeStatus !== "done";
+        && state.mainPublishStatus !== "done";
     })
     .sort((a, b) => {
-      const aTs = a.state.finishedAt ?? "";
-      const bTs = b.state.finishedAt ?? "";
+      const aTs = a.state.mainPublishedAt ?? a.state.localMainMergedAt ?? a.state.finishedAt ?? a.state.createdAt ?? "";
+      const bTs = b.state.mainPublishedAt ?? b.state.localMainMergedAt ?? b.state.finishedAt ?? b.state.createdAt ?? "";
       return bTs.localeCompare(aTs);
     });
 
   if (candidates.length === 0) {
-    throw new Error("Не найдена завершенная codex-задача для merge. Укажите --task-id или --branch.");
+    throw new Error("Не найдена codex-задача для merge/publish. Укажите --task-id или --branch.");
   }
 
   return candidates[0];
@@ -209,18 +353,7 @@ const runQaAgent = (repoRoot) => {
   });
 };
 
-const appendMergeEvent = ({
-  repoRoot,
-  state,
-  status,
-  mergeCommitSha,
-  reason,
-  resumeCommand,
-  at,
-  mode,
-  sourceRef,
-  pushedOriginMain,
-}) => {
+const appendMergeEvent = ({ repoRoot, state, status, mergeCommitSha, reason, resumeCommand, at, sourceRef }) => {
   appendTaskHistoryEvent({
     repoRoot,
     taskId: state.taskId,
@@ -233,16 +366,139 @@ const appendMergeEvent = ({
     eventName: "MERGE_MAIN",
     eventTimestamp: at,
     fields: {
-      mode: mode ?? "manual-local",
+      mode: "manual-publish",
       status,
       source_branch: state.branch,
       source_ref: sourceRef ?? state.branch,
       merge_commit_sha: mergeCommitSha ?? "-",
-      pushed_origin_main: pushedOriginMain ? "true" : "false",
       reason: reason ?? "-",
       resume_command: resumeCommand ?? "-",
     },
   });
+};
+
+const appendPushMainEvent = ({ repoRoot, state, status, qaStatus, commitSha, reason, resumeCommand, at }) => {
+  appendTaskHistoryEvent({
+    repoRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "PUSH_MAIN",
+    eventTimestamp: at,
+    fields: {
+      status,
+      qa_status: qaStatus ?? "-",
+      commit_sha: commitSha ?? "-",
+      reason: reason ?? "-",
+      resume_command: resumeCommand ?? "-",
+    },
+  });
+};
+
+const markMergeDone = ({ repoRoot, state, statePath, status, sourceRef }) => {
+  const mergedAt = toIsoDateTime(new Date());
+  const headSha = getHeadSha(repoRoot);
+  state.mainMergeStatus = "done";
+  state.mainMergeCommitSha = headSha;
+  state.mainMergedAt = mergedAt;
+  state.localMainMergeStatus = "done";
+  state.localMainMergeCommitSha = headSha;
+  state.localMainMergedAt = mergedAt;
+  saveState(statePath, state);
+
+  appendMergeEvent({
+    repoRoot,
+    state,
+    status,
+    mergeCommitSha: headSha,
+    at: mergedAt,
+    sourceRef,
+  });
+};
+
+const markMergeFailed = ({ repoRoot, state, statePath, reason, resumeCommand, sourceRef }) => {
+  const failedAt = toIsoDateTime(new Date());
+  state.mainMergeStatus = "fail";
+  state.localMainMergeStatus = "fail";
+  saveState(statePath, state);
+
+  appendMergeEvent({
+    repoRoot,
+    state,
+    status: "FAIL",
+    reason,
+    resumeCommand,
+    at: failedAt,
+    sourceRef,
+  });
+};
+
+const markMainPublishDone = ({ repoRoot, state, statePath, status, qaStatus, reason }) => {
+  const publishedAt = toIsoDateTime(new Date());
+  const headSha = getHeadSha(repoRoot);
+  state.mainPublishStatus = "done";
+  state.mainPublishCommitSha = headSha;
+  state.mainPublishedAt = publishedAt;
+  state.mainPublishQaStatus = qaStatus ?? state.mainPublishQaStatus ?? "pass";
+  saveState(statePath, state);
+
+  appendPushMainEvent({
+    repoRoot,
+    state,
+    status,
+    qaStatus: state.mainPublishQaStatus?.toUpperCase() ?? "PASS",
+    commitSha: headSha,
+    reason,
+    at: publishedAt,
+  });
+};
+
+const markMainPublishFailed = ({ repoRoot, state, statePath, reason, resumeCommand, qaStatus }) => {
+  const failedAt = toIsoDateTime(new Date());
+  state.mainPublishStatus = "fail";
+  state.mainPublishQaStatus = qaStatus ?? state.mainPublishQaStatus ?? null;
+  saveState(statePath, state);
+
+  appendPushMainEvent({
+    repoRoot,
+    state,
+    status: "FAIL",
+    qaStatus: (state.mainPublishQaStatus || "-").toUpperCase(),
+    reason,
+    resumeCommand,
+    at: failedAt,
+  });
+};
+
+const resolveMergeSourceRef = ({ repoRoot, state }) => {
+  const localRef = state.branch;
+  const localExists = runCommand(
+    "git",
+    ["show-ref", "--verify", "--quiet", `refs/heads/${localRef}`],
+    { cwd: repoRoot, allowFailure: true },
+  );
+
+  const remoteRef = `origin/${state.branch}`;
+  const remoteExists = runCommand(
+    "git",
+    ["show-ref", "--verify", "--quiet", `refs/remotes/${remoteRef}`],
+    { cwd: repoRoot, allowFailure: true },
+  );
+
+  if (localExists.status === 0) {
+    return localRef;
+  }
+  if (remoteExists.status === 0) {
+    return remoteRef;
+  }
+
+  throw new Error(
+    `Не найдена ни локальная ветка ${localRef}, ни удаленная ветка ${remoteRef}. Сначала завершите задачу и выполните push.`,
+  );
 };
 
 const run = () => {
@@ -260,7 +516,7 @@ const run = () => {
 
   const dirtyStatus = getWorkingTreeStatus(repoRoot);
   if (dirtyStatus.length > 0) {
-    throw new Error("Рабочее дерево не чистое. Завершите или отложите локальные изменения перед merge в main.");
+    throw new Error("Рабочее дерево не чистое. Завершите или отложите локальные изменения перед merge/publish в main.");
   }
 
   const commonDir = resolveGitCommonDir(repoRoot);
@@ -282,127 +538,153 @@ const run = () => {
     branch: args.branch || null,
   });
 
-  runCommand("git", ["fetch", "origin"], { cwd: repoRoot, stdio: "inherit" });
-
-  const localRef = state.branch;
-  const localExists = runCommand(
-    "git",
-    ["show-ref", "--verify", "--quiet", `refs/heads/${localRef}`],
-    { cwd: repoRoot, allowFailure: true },
-  );
-
-  const remoteRef = `origin/${state.branch}`;
-  const remoteExists = runCommand(
-    "git",
-    ["show-ref", "--verify", "--quiet", `refs/remotes/${remoteRef}`],
-    { cwd: repoRoot, allowFailure: true },
-  );
-
-  let mergeSourceRef = null;
-  if (localExists.status === 0) {
-    mergeSourceRef = localRef;
-  } else if (remoteExists.status === 0) {
-    mergeSourceRef = remoteRef;
-  } else {
-    throw new Error(
-      `Не найдена ни локальная ветка ${localRef}, ни удаленная ветка ${remoteRef}. Сначала завершите задачу и выполните push.`,
-    );
-  }
-
-  state.mainMergeStatus = "in_progress";
-  saveState(statePath, state);
-
   try {
-    if (!state.commitSha) {
-      throw new Error(`В state задачи ${state.taskId} отсутствует commitSha, merge невозможен.`);
-    }
+    withMainPublishLock({ commonDir, state }, () => {
+      try {
+      runCommand("git", ["fetch", "origin"], { cwd: repoRoot, stdio: "inherit" });
+      runCommand("git", ["pull", "--ff-only", "origin", "main"], { cwd: repoRoot, stdio: "inherit" });
 
-    const alreadyMerged = runCommand(
-      "git",
-      ["merge-base", "--is-ancestor", state.commitSha, "main"],
-      { cwd: repoRoot, allowFailure: true },
-    );
-    if (alreadyMerged.status === 0) {
-      const mergedAt = toIsoDateTime(new Date());
-      const mergeHeadSha = getHeadSha(repoRoot);
-      state.mainMergeStatus = "done";
-      state.mainMergeCommitSha = mergeHeadSha;
-      state.mainMergedAt = mergedAt;
-      state.localMainMergeStatus = "done";
-      state.localMainMergeCommitSha = mergeHeadSha;
-      state.localMainMergedAt = mergedAt;
+      if (!state.commitSha) {
+        throw new Error(`В state задачи ${state.taskId} отсутствует commitSha, merge/publish невозможен.`);
+      }
+
+      const alreadyPublished = runCommand(
+        "git",
+        ["merge-base", "--is-ancestor", state.commitSha, "origin/main"],
+        { cwd: repoRoot, allowFailure: true },
+      );
+      if (alreadyPublished.status === 0) {
+        if (state.mainMergeStatus !== "done") {
+          markMergeDone({
+            repoRoot,
+            state,
+            statePath,
+            status: "SUCCESS_ALREADY",
+            sourceRef: "origin/main",
+          });
+        }
+        markMainPublishDone({
+          repoRoot,
+          state,
+          statePath,
+          status: "SUCCESS_ALREADY",
+          qaStatus: "pass",
+          reason: "origin/main already contains task commit",
+        });
+
+        console.log(`[worktree-merge-main] Already published in origin/main: ${state.branch}`);
+        return;
+      }
+
+      const mergeSourceRef = resolveMergeSourceRef({ repoRoot, state });
+
+      if (state.mainMergeStatus !== "done") {
+        const alreadyMergedLocal = runCommand(
+          "git",
+          ["merge-base", "--is-ancestor", state.commitSha, "main"],
+          { cwd: repoRoot, allowFailure: true },
+        );
+
+        if (alreadyMergedLocal.status === 0) {
+          markMergeDone({
+            repoRoot,
+            state,
+            statePath,
+            status: "SUCCESS_ALREADY",
+            sourceRef: mergeSourceRef,
+          });
+        } else {
+          const mergeResult = runCommand(
+            "git",
+            ["merge", "--no-ff", mergeSourceRef],
+            { cwd: repoRoot, allowFailure: true, stdio: "inherit" },
+          );
+
+          if (mergeResult.status !== 0) {
+            throw new Error(`merge ${mergeSourceRef} -> main завершился с ошибкой. Разрешите конфликт и повторите.`);
+          }
+
+          markMergeDone({
+            repoRoot,
+            state,
+            statePath,
+            status: "SUCCESS",
+            sourceRef: mergeSourceRef,
+          });
+        }
+      }
+
+      const qaRun = runQaAgent(repoRoot);
+      const qaExitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
+      const qaPassed = !qaRun.error && qaExitCode === 0;
+      if (!qaPassed) {
+        const reason = "qa:agent не прошел на merged-состоянии main перед push origin/main.";
+        markMainPublishFailed({
+          repoRoot,
+          state,
+          statePath,
+          reason,
+          resumeCommand,
+          qaStatus: "fail",
+        });
+        throw new Error(reason);
+      }
+
+      state.mainPublishQaStatus = "pass";
       saveState(statePath, state);
 
-      appendMergeEvent({
+      const pushResult = runCommand("git", ["push", "origin", "main"], {
+        cwd: repoRoot,
+        allowFailure: true,
+        stdio: "inherit",
+      });
+      if (pushResult.status !== 0) {
+        const reason = "git push origin main завершился с ошибкой.";
+        markMainPublishFailed({
+          repoRoot,
+          state,
+          statePath,
+          reason,
+          resumeCommand,
+          qaStatus: "pass",
+        });
+        throw new Error(reason);
+      }
+
+      markMainPublishDone({
         repoRoot,
         state,
-        status: "SUCCESS_ALREADY",
-        mergeCommitSha: mergeHeadSha,
-        at: mergedAt,
-        mode: "manual-local",
-        sourceRef: mergeSourceRef,
-        pushedOriginMain: false,
+        statePath,
+        status: "SUCCESS",
+        qaStatus: "pass",
       });
 
-      console.log(`[worktree-merge-main] Already merged into local main: ${state.branch} (${mergeHeadSha})`);
-      return;
-    }
+      console.log(`[worktree-merge-main] Merge+publish completed: ${state.branch} -> origin/main`);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        if (state.mainMergeStatus !== "done") {
+          markMergeFailed({
+            repoRoot,
+            state,
+            statePath,
+            reason,
+            resumeCommand,
+            sourceRef: state.branch,
+          });
+        }
 
-    runCommand("git", ["pull", "--ff-only", "origin", "main"], { cwd: repoRoot, stdio: "inherit" });
-    runCommand("git", ["merge", "--no-ff", mergeSourceRef], { cwd: repoRoot, stdio: "inherit" });
-
-    const qaRun = runQaAgent(repoRoot);
-    const qaExitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
-    const qaPassed = !qaRun.error && qaExitCode === 0;
-    if (!qaPassed) {
-      throw new Error("qa:agent не прошел на merged-состоянии main.");
-    }
-
-    const mergedAt = toIsoDateTime(new Date());
-    const mergeHeadSha = getHeadSha(repoRoot);
-    state.mainMergeStatus = "done";
-    state.mainMergeCommitSha = mergeHeadSha;
-    state.mainMergedAt = mergedAt;
-    state.localMainMergeStatus = "done";
-    state.localMainMergeCommitSha = mergeHeadSha;
-    state.localMainMergedAt = mergedAt;
-    saveState(statePath, state);
-
-    appendMergeEvent({
-      repoRoot,
-      state,
-      status: "SUCCESS",
-      mergeCommitSha: mergeHeadSha,
-      at: mergedAt,
-      mode: "manual-local",
-      sourceRef: mergeSourceRef,
-      pushedOriginMain: false,
+        const failure = new Error(`Merge/publish failed: ${reason}`);
+        failure.resumeCommand = resumeCommand;
+        throw failure;
+      }
     });
-
-    console.log(
-      `[worktree-merge-main] Local merge completed: ${state.branch} -> main (${mergeHeadSha}). Push to origin/main is handled by deploy:agent.`,
-    );
   } catch (error) {
-    const failedAt = toIsoDateTime(new Date());
     const reason = error instanceof Error ? error.message : String(error);
-    state.mainMergeStatus = "fail";
-    state.localMainMergeStatus = "fail";
-    saveState(statePath, state);
-
-    appendMergeEvent({
-      repoRoot,
-      state,
-      status: "FAIL",
-      reason,
-      resumeCommand,
-      at: failedAt,
-      mode: "manual-local",
-      sourceRef: mergeSourceRef,
-      pushedOriginMain: false,
-    });
-
-    console.error(`[worktree-merge-main] Merge failed: ${reason}`);
-    console.error(`[worktree-merge-main] Retry command: ${resumeCommand}`);
+    const retry = error && typeof error === "object" && "resumeCommand" in error
+      ? error.resumeCommand
+      : resumeCommand;
+    console.error(`[worktree-merge-main] ${reason}`);
+    console.error(`[worktree-merge-main] Retry command: ${String(retry)}`);
     process.exit(1);
   }
 };

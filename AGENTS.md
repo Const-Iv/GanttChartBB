@@ -68,23 +68,22 @@ Execution protocol:
    - after 3 failed attempts, ask user: `повторить` (next 3 attempts) or `пропустить`;
    - if user selects `пропустить`, continue finish flow with `билд не прошел`;
    - run commit/push automatically with mandatory commit format;
-   - after commit/push, run automatic local merge `codex/* -> main` in the main local worktree (without `origin/main` push);
+   - after commit/push, run critical section with lock `main-publish.lock`: `fetch` -> `pull --ff-only origin main` -> merge `codex/* -> local main` -> `qa:agent` on local `main` -> `push origin main`;
+   - if publish stage fails, keep finish open and require explicit retry command `npm run task:finish:core -- --publish-main retry`;
    - before cleanup, ask for explicit confirmation;
    - on cleanup confirmation, delete only local worktree and local branch (remote branch stays);
-   - write `PREVIEW_READY`, `QA_REUSE`/`QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `CLEANUP`, `FINISH` events to `Docs/task-history.md`.
+   - write `PREVIEW_READY`, `QA_REUSE`/`QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to `Docs/task-history.md`.
 
 3. Merge semantic command:
    - map semantic merge request to `npm run task:merge:main` (optionally `--task-id` or `--branch`);
-   - run merge pipeline strictly in order: `git fetch` -> `git pull --ff-only origin main` -> `git merge --no-ff <local-or-origin/codex-branch>` -> `npm run qa:agent`;
-   - do **not** push `origin/main` in this command; publishing `origin/main` is allowed only in deploy conveyor (`deploy:agent` step `0`);
+   - run fallback merge+publish pipeline strictly in order: `git fetch` -> `git pull --ff-only origin main` -> `git merge --no-ff <local-or-origin/codex-branch>` -> `npm run qa:agent` -> `git push origin main`;
    - stop immediately on merge conflict or QA failure, print reason + retry command, and wait for user decision;
-   - after successful local merge, mark task state merge fields and write `MERGE_MAIN` to `Docs/task-history.md`.
+   - after successful push, mark task state merge/publish fields and write `MERGE_MAIN` + `PUSH_MAIN` to `Docs/task-history.md`.
 
 4. Deploy semantic command:
    - map semantic deploy request to `npm run deploy:agent` (optionally `--from-step/--to-step` for resume);
-   - execute deploy steps strictly in order `0 -> 1 -> 2` with automatic transition on success;
+   - execute deploy steps strictly in order `1 -> 2` with automatic transition on success;
    - local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is local-only and must stay ignored by git (do not `git add -f` / do not push this file);
-   - step `0` must run sync logic (`git add -A` if needed, commit using existing MVP format logic, `git push origin main`); this is the only conveyor step allowed to push `origin/main`;
    - for step `1` run backend server update in order (`git pull` -> `docker compose down/build/up -d` -> health checks);
    - for step `2` run frontend update in order (`npm run build` -> `rsync` -> frontend availability check);
    - if any step fails, stop immediately, print failed step + reason + resume command, and wait for user decision;
@@ -101,7 +100,7 @@ For tasks with a plan file, each plan must include:
 - For implementation tasks, run deterministic gate `npm run qa:agent` before completion.
 - Вести реестр baseline-исключений в `Docs/qa-baseline.md`; любые новые исключения фиксировать отдельным diff.
 - В `Docs/qa-implementation-log.md` отдельно фиксировать изменения baseline-долга (`baseline debt changes`).
-- Для PR-gate после `qa:agent` запускать: `qa:smoke:pr`, `qa:contracts`, `qa:security`, `qa:coverage:critical`, `qa:perf:critical`.
+- `qa:pr` допустим как усиленный QA-профиль по отдельному запросу, но не является обязательным этапом chat-conveyor.
 - Для nightly-gate запускать `qa:e2e:nightly` c trace/video/screenshot артефактами.
 - Update `Docs/qa-implementation-log.md` with stage/commit history, failures, fixes, and rollback notes.
 - For bugfix tasks without planning mode, capture equivalent QA evidence in task output and in `Docs/qa-implementation-log.md`.
@@ -126,18 +125,19 @@ For tasks with a plan file, each plan must include:
 - `npm run qa:perf:critical`: guard по деградации производительности >20% от baseline.
 - `npm run qa:pr`: полный PR-пайплайн (`qa:agent` + все обязательные QA-контуры).
 - `npm run qa:nightly`: nightly-пайплайн (full e2e + contracts/security/coverage/perf).
-- `npm run deploy:agent`: stepwise deploy conveyor (`0: git sync` -> `1: backend` -> `2: frontend`) with stop-on-error and resume from failed step.
+- `npm run deploy:agent`: stepwise deploy conveyor (`1: backend` -> `2: frontend`) with stop-on-error and resume from failed step.
 - `npm run quality:gate`: alias for `qa:agent`.
 - `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) for current `codex/*` task state.
-- `npm run task:merge:main`: local merge completed `codex/*` task branch into `main` with mandatory merged-state `qa:agent` (without `origin/main` push).
+- `npm run task:merge:main`: fallback merge+publish command for completed `codex/*` task branch (`fetch/pull -> merge -> qa:agent -> push origin main`).
 - `npm run task:history -- tail --lines N`: show recent task pipeline events.
 - `npm run task:ledger -- rebuild --include-wip --write-docs`: rebuild unified change ledger index + docs snapshot.
 - `npm run task:ledger -- list --limit N`: list change ledger entries with filters.
 - `npm run task:ledger -- stable --limit N`: list stable versions (`main + билд прошел`).
 - `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`: show detailed ledger entry (`--patch` for full diff).
 - `npm run task:finish:core -- --decision retry|skip`: continue finish flow after QA chunk decision.
+- `npm run task:finish:core -- --publish-main retry`: resume failed `origin/main` publish stage after local merge/qa in main worktree.
 - `npm run task:finish:core -- --preview ok|skip`: continue finish flow after local preview gate (`npm run dev:all`).
-- `npm run task:finish:core -- --cleanup yes|no`: confirm cleanup after auto local merge (`codex/* -> main`) and commit/push.
+- `npm run task:finish:core -- --cleanup yes|no`: confirm cleanup after merge + publish (`codex/* -> local main -> origin/main`).
 
 ## Commit Message Rules (Mandatory)
 

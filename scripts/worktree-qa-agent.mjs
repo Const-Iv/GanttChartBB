@@ -116,6 +116,18 @@ export const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "localMainMergedAt")) {
     next.localMainMergedAt = null;
   }
+  if (!Object.hasOwn(next, "mainPublishStatus")) {
+    next.mainPublishStatus = null;
+  }
+  if (!Object.hasOwn(next, "mainPublishCommitSha")) {
+    next.mainPublishCommitSha = null;
+  }
+  if (!Object.hasOwn(next, "mainPublishedAt")) {
+    next.mainPublishedAt = null;
+  }
+  if (!Object.hasOwn(next, "mainPublishQaStatus")) {
+    next.mainPublishQaStatus = null;
+  }
   if (!Object.hasOwn(next, "previewStatus")) {
     next.previewStatus = null;
   }

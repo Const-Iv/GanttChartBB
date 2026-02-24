@@ -1,6 +1,6 @@
 # Task History
 
-Журнал автоматического конвейера worktree-задач (`START`, `PREVIEW_READY`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `CLEANUP`, `FINISH`).
+Журнал автоматического конвейера worktree-задач (`START`, `PREVIEW_READY`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH`).
 
 ## Task 20260220-230038-dab9 — Cursor-Codex. Я хочу полностью берить из курсора на кодекс. В папке проекта я еще вижу есть файл правила курсора, курсор Rules. И к ним периодически обращается агент. Думаю, что это лишнее. Давай посмотрим и изменим файлы так, чтобы они использовались именно кодексом.
 <!-- TASK:20260220-230038-dab9 -->

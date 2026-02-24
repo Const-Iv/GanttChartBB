@@ -4,17 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import {
-  inferCommitDescription,
-  inferCommitType,
-  nextMvpVersionFromLogLine,
-} from "./worktree-task-utils.mjs";
 
-const STEP_IDS = [0, 1, 2];
-const ALLOWED_TYPES = new Set(["feat", "fix", "docs", "refactor"]);
+const STEP_IDS = [1, 2];
 
 const STEP_TITLES = {
-  0: "Синхронизация кода (git add/commit/push)",
   1: "Обновление бэкенда (сервер + docker compose)",
   2: "Обновление фронтенда (build + rsync)",
 };
@@ -71,23 +64,15 @@ const buildResumeCommand = (args, failedStep) => {
   if (args.dryRun) {
     parts.push("--dry-run");
   }
-  if (args.type) {
-    parts.push(`--type ${args.type}`);
-  }
-  if (args.description) {
-    parts.push(`--description ${quoteShellValue(args.description)}`);
-  }
 
   return parts.join(" ");
 };
 
 const parseArgs = (argv) => {
   const parsed = {
-    fromStep: 0,
+    fromStep: 1,
     toStep: 2,
     dryRun: false,
-    type: null,
-    description: null,
     help: false,
   };
 
@@ -108,32 +93,19 @@ const parseArgs = (argv) => {
       parsed.dryRun = true;
       continue;
     }
-    if (arg === "--type") {
-      parsed.type = (argv[i + 1] ?? "").trim() || null;
-      i += 1;
-      continue;
-    }
-    if (arg === "--description") {
-      parsed.description = (argv[i + 1] ?? "").trim() || null;
-      i += 1;
-      continue;
-    }
     if (arg === "--help" || arg === "-h") {
       parsed.help = true;
     }
   }
 
   if (!STEP_IDS.includes(parsed.fromStep)) {
-    throw new Error(`--from-step должен быть 0, 1 или 2. Получено: ${parsed.fromStep}`);
+    throw new Error(`--from-step должен быть 1 или 2. Получено: ${parsed.fromStep}`);
   }
   if (!STEP_IDS.includes(parsed.toStep)) {
-    throw new Error(`--to-step должен быть 0, 1 или 2. Получено: ${parsed.toStep}`);
+    throw new Error(`--to-step должен быть 1 или 2. Получено: ${parsed.toStep}`);
   }
   if (parsed.fromStep > parsed.toStep) {
     throw new Error(`--from-step (${parsed.fromStep}) не может быть больше --to-step (${parsed.toStep}).`);
-  }
-  if (parsed.type && !ALLOWED_TYPES.has(parsed.type)) {
-    throw new Error(`--type должен быть одним из: feat, fix, docs, refactor. Получено: ${parsed.type}`);
   }
 
   return parsed;
@@ -265,86 +237,6 @@ const assertMainBranch = (runtime, stepId) => {
   }
 };
 
-const runStep0 = (runtime) => {
-  assertMainBranch(runtime, 0);
-
-  const statusResult = runtime.runLocal({
-    command: "git",
-    commandArgs: ["status", "--porcelain"],
-    mutating: false,
-    executeInDryRun: true,
-  });
-  const changedFiles = parseChangedFilesFromPorcelain(statusResult.stdout);
-
-  let committed = false;
-  let commitMessage = null;
-
-  if (changedFiles.length > 0) {
-    runtime.runLocal({
-      command: "git",
-      commandArgs: ["add", "-A"],
-      mutating: true,
-    });
-
-    const stagedCheck = runtime.runLocal({
-      command: "git",
-      commandArgs: ["diff", "--cached", "--quiet"],
-      mutating: false,
-      allowFailure: true,
-      executeInDryRun: true,
-    });
-
-    if (stagedCheck.status !== 0) {
-      const latestMvpResult = runtime.runLocal({
-        command: "git",
-        commandArgs: [
-          "log",
-          "--oneline",
-          "--grep",
-          "^MVP [0-9]\\+\\.[0-9]\\+",
-          "-n",
-          "1",
-        ],
-        mutating: false,
-        allowFailure: true,
-        executeInDryRun: true,
-      });
-
-      const nextVersion = nextMvpVersionFromLogLine(latestMvpResult.stdout.trim());
-      const commitType = runtime.args.type || inferCommitType({
-        title: "deploy",
-        changedFiles,
-      });
-      const commitDescription = runtime.args.description || inferCommitDescription({
-        type: commitType,
-        title: "deploy",
-      });
-
-      commitMessage = `MVP ${nextVersion} ${commitType}: ${commitDescription} | билд прошел`;
-
-      runtime.runLocal({
-        command: "git",
-        commandArgs: ["commit", "-m", commitMessage],
-        mutating: true,
-      });
-
-      committed = true;
-    }
-  }
-
-  runtime.runLocal({
-    command: "git",
-    commandArgs: ["push", "origin", "main"],
-    mutating: true,
-  });
-
-  return {
-    committed,
-    commitMessage,
-    changedFilesCount: changedFiles.length,
-  };
-};
-
 const runStep1 = (runtime) => {
   assertMainBranch(runtime, 1);
 
@@ -433,7 +325,6 @@ const runStep2 = (runtime) => {
 };
 
 const STEP_RUNNERS = {
-  0: runStep0,
   1: runStep1,
   2: runStep2,
 };
@@ -474,9 +365,8 @@ const runPipeline = (runtime) => {
 const printUsage = () => {
   console.log("Usage:");
   console.log("  npm run deploy:agent");
-  console.log("  npm run deploy:agent -- --from-step 0 --to-step 2 --dry-run");
+  console.log("  npm run deploy:agent -- --from-step 1 --to-step 2 --dry-run");
   console.log("  npm run deploy:agent -- --from-step 1 --to-step 2");
-  console.log("  npm run deploy:agent -- --type fix --description \"fix deploy settings\"");
 };
 
 const runCli = () => {
@@ -490,7 +380,7 @@ const runCli = () => {
   const repoRoot = resolveRepoRoot();
   const runtime = createRuntime({ args, repoRoot, config, logger: console.log });
 
-  console.log("[deploy-agent] Запуск конвейера деплоя 0→1→2");
+  console.log("[deploy-agent] Запуск конвейера деплоя 1→2");
   console.log(
     `[deploy-agent] Диапазон шагов: ${args.fromStep}..${args.toStep}${
       args.dryRun ? " (DRY-RUN)" : ""

@@ -10,6 +10,8 @@ type StateEntry = {
     pushStatus: string | null;
     finishedAt: string | null;
     mainMergeStatus: string | null;
+    mainPublishStatus?: string | null;
+    createdAt?: string | null;
   };
 };
 
@@ -18,6 +20,7 @@ const makeEntry = (
   branch: string,
   finishedAt: string,
   mainMergeStatus: string | null = null,
+  mainPublishStatus: string | null = null,
 ): StateEntry => {
   return {
     statePath: `/tmp/${taskId}.json`,
@@ -28,6 +31,8 @@ const makeEntry = (
       pushStatus: "ok",
       finishedAt,
       mainMergeStatus,
+      mainPublishStatus,
+      createdAt: finishedAt,
     },
   };
 };
@@ -50,7 +55,7 @@ describe("worktree-merge-main helpers", () => {
   it("picks latest finished unmerged task by default", () => {
     const entries = [
       makeEntry("task-old", "codex/task-old", "2026-02-24 08:00:00"),
-      makeEntry("task-merged", "codex/task-merged", "2026-02-24 12:00:00", "done"),
+      makeEntry("task-published", "codex/task-published", "2026-02-24 12:00:00", "done", "done"),
       makeEntry("task-new", "codex/task-new", "2026-02-24 11:00:00"),
     ];
 

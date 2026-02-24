@@ -16,6 +16,10 @@ describe("worktree-finish-core helpers", () => {
     expect(state.localMainMergeStatus).toBeNull();
     expect(state.localMainMergeCommitSha).toBeNull();
     expect(state.localMainMergedAt).toBeNull();
+    expect(state.mainPublishStatus).toBeNull();
+    expect(state.mainPublishCommitSha).toBeNull();
+    expect(state.mainPublishedAt).toBeNull();
+    expect(state.mainPublishQaStatus).toBeNull();
     expect(state.previewStatus).toBeNull();
     expect(state.pendingPreviewDecision).toBe(false);
     expect(state.previewPid).toBeNull();
@@ -26,21 +30,7 @@ describe("worktree-finish-core helpers", () => {
   });
 
   it("builds deterministic local merge resume command", () => {
-    expect(
-      buildLocalMergeResumeCommand({
-        taskId: "task-1",
-        branch: "codex/task-1",
-        pendingCleanupDecision: false,
-      }),
-    ).toBe("npm run task:finish:core");
-
-    expect(
-      buildLocalMergeResumeCommand({
-        taskId: null,
-        branch: "codex/task-2",
-        pendingCleanupDecision: true,
-      }),
-    ).toBe("npm run task:finish:core -- --cleanup yes");
+    expect(buildLocalMergeResumeCommand()).toBe("npm run task:finish:core -- --publish-main retry");
   });
 
   it("parses decision and cleanup args", () => {
@@ -49,6 +39,8 @@ describe("worktree-finish-core helpers", () => {
       "retry",
       "--preview",
       "ok",
+      "--publish-main",
+      "retry",
       "--cleanup",
       "yes",
       "--max-attempts",
@@ -56,6 +48,7 @@ describe("worktree-finish-core helpers", () => {
     ]);
     expect(parsed.decision).toBe("retry");
     expect(parsed.preview).toBe("ok");
+    expect(parsed.publishMain).toBe("retry");
     expect(parsed.cleanup).toBe("yes");
     expect(parsed.maxAttempts).toBe(5);
   });

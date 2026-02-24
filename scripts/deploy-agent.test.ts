@@ -29,8 +29,6 @@ type MockOptions = {
     fromStep?: number;
     toStep?: number;
     dryRun?: boolean;
-    type?: "feat" | "fix" | "docs" | "refactor" | null;
-    description?: string | null;
   };
   localResponses?: Record<string, { status?: number; stdout?: string; stderr?: string }>;
   remoteResponses?: Record<string, { status?: number; stdout?: string; stderr?: string }>;
@@ -41,11 +39,9 @@ const createMockRuntime = (options: MockOptions = {}) => {
   const calls: Call[] = [];
   const logs: string[] = [];
   const args = {
-    fromStep: options.args?.fromStep ?? 0,
+    fromStep: options.args?.fromStep ?? 1,
     toStep: options.args?.toStep ?? 2,
     dryRun: options.args?.dryRun ?? false,
-    type: options.args?.type ?? null,
-    description: options.args?.description ?? null,
   };
 
   const config = {
@@ -68,19 +64,6 @@ const createMockRuntime = (options: MockOptions = {}) => {
 
     if (rendered === "git branch --show-current") {
       return { status: 0, stdout: "main\n", stderr: "" };
-    }
-    if (rendered === "git status --porcelain") {
-      return { status: 0, stdout: "", stderr: "" };
-    }
-    if (rendered.includes("git log --oneline")) {
-      return {
-        status: 0,
-        stdout: "a1b2c3 MVP 1.00 feat: previous change | билд прошел\n",
-        stderr: "",
-      };
-    }
-    if (rendered === "git diff --cached --quiet") {
-      return { status: 0, stdout: "", stderr: "" };
     }
 
     return { status: 0, stdout: "", stderr: "" };
@@ -170,7 +153,7 @@ const createMockRuntime = (options: MockOptions = {}) => {
 };
 
 describe("deploy-agent", () => {
-  it("выполняет шаги 0->1->2 по порядку", () => {
+  it("выполняет шаги 1->2 по порядку", () => {
     const { runtime, calls, logs } = createMockRuntime();
 
     runPipeline(runtime);
@@ -183,76 +166,14 @@ describe("deploy-agent", () => {
     });
 
     expect(history[0]).toContain("local:git branch --show-current");
-    expect(history.some((line) => line.includes("local:git push"))).toBe(true);
     expect(history.some((line) => line.includes("remote:cd '/srv/gant/backend'"))).toBe(true);
     expect(history.some((line) => line.includes("local:npm run build"))).toBe(true);
     expect(history.some((line) => line.includes("curl -fsSIL --max-time 20"))).toBe(true);
+    expect(history.some((line) => line.includes("local:git push origin main"))).toBe(false);
 
-    expect(logs.some((line) => line.includes(`Шаг 0: ${STEP_TITLES[0]}`))).toBe(true);
     expect(logs.some((line) => line.includes(`Шаг 1: ${STEP_TITLES[1]}`))).toBe(true);
     expect(logs.some((line) => line.includes(`Шаг 2: ${STEP_TITLES[2]}`))).toBe(true);
-  });
-
-  it("на clean working tree пропускает commit и делает push", () => {
-    const { runtime, calls } = createMockRuntime({
-      args: {
-        fromStep: 0,
-        toStep: 0,
-      },
-      localResponses: {
-        "git status --porcelain": { status: 0, stdout: "", stderr: "" },
-      },
-    });
-
-    runPipeline(runtime);
-
-    const localCommands = calls
-      .filter((call): call is LocalCall => call.kind === "local")
-      .map((call) => `${call.command} ${call.args.join(" ")}`);
-
-    expect(localCommands.some((line) => line.startsWith("git commit -m"))).toBe(false);
-    expect(localCommands.some((line) => line === "git push origin main")).toBe(true);
-  });
-
-  it("при локальных изменениях формирует commit по MVP-логике", () => {
-    const { runtime, calls } = createMockRuntime({
-      args: {
-        fromStep: 0,
-        toStep: 0,
-      },
-      localResponses: {
-        "git status --porcelain": {
-          status: 0,
-          stdout: " M src/app/page.tsx\n",
-          stderr: "",
-        },
-        "git diff --cached --quiet": {
-          status: 1,
-          stdout: "",
-          stderr: "",
-        },
-        "git log --oneline": {
-          status: 0,
-          stdout: "abc MVP 1.00 feat: prev | билд прошел\n",
-          stderr: "",
-        },
-      },
-    });
-
-    runPipeline(runtime);
-
-    const commitCall = calls.find(
-      (call) => call.kind === "local" && call.command === "git" && call.args[0] === "commit",
-    );
-
-    expect(commitCall).toBeDefined();
-    if (!commitCall || commitCall.kind !== "local") {
-      return;
-    }
-
-    const commitMessage = commitCall.args[2] ?? "";
-    expect(commitMessage).toContain("MVP 1.01 feat:");
-    expect(commitMessage).toContain("| билд прошел");
+    expect(logs.some((line) => line.includes("Шаг 0"))).toBe(false);
   });
 
   it("останавливается на ошибке шага 1 и не запускает шаг 2", () => {
@@ -277,8 +198,8 @@ describe("deploy-agent", () => {
     expect(hasFailedStepLog).toBe(true);
   });
 
-  it("корректно работает с --from-step 1 (без шага 0)", () => {
-    const parsed = parseArgs(["--from-step", "1", "--to-step", "2"]);
+  it("корректно работает с --from-step 2 (только frontend шаг)", () => {
+    const parsed = parseArgs(["--from-step", "2", "--to-step", "2"]);
     const { runtime, calls } = createMockRuntime({
       args: {
         fromStep: parsed.fromStep,
@@ -288,15 +209,19 @@ describe("deploy-agent", () => {
 
     runPipeline(runtime);
 
-    const hadStep0StatusCall = calls.some(
-      (call) => call.kind === "local" && call.command === "git" && call.args.join(" ") === "status --porcelain",
+    const hadBackendPull = calls.some(
+      (call) => call.kind === "remote" && call.command.includes("git pull"),
     );
-    expect(hadStep0StatusCall).toBe(false);
+    expect(hadBackendPull).toBe(false);
 
     const hadStep2BuildCall = calls.some(
       (call) => call.kind === "local" && call.command === "npm" && call.args.join(" ") === "run build",
     );
     expect(hadStep2BuildCall).toBe(true);
+  });
+
+  it("не принимает --from-step 0", () => {
+    expect(() => parseArgs(["--from-step", "0", "--to-step", "2"])).toThrowError();
   });
 
   it("env overrides перекрывают defaults", () => {

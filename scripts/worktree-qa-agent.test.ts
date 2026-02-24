@@ -17,6 +17,10 @@ describe("worktree-qa-agent helpers", () => {
     expect(state.localMainMergeStatus).toBeNull();
     expect(state.localMainMergeCommitSha).toBeNull();
     expect(state.localMainMergedAt).toBeNull();
+    expect(state.mainPublishStatus).toBeNull();
+    expect(state.mainPublishCommitSha).toBeNull();
+    expect(state.mainPublishedAt).toBeNull();
+    expect(state.mainPublishQaStatus).toBeNull();
     expect(state.previewStatus).toBeNull();
     expect(state.pendingPreviewDecision).toBe(false);
     expect(state.previewPid).toBeNull();

@@ -26,7 +26,7 @@
 - Tests: `npm test`
 - Lint: `npm run lint`
 - Build: `npm run build`
-- Deploy conveyor: `npm run deploy:agent` (supports `--from-step/--to-step/--dry-run`)
+- Deploy conveyor: `npm run deploy:agent` (steps `1 -> 2`, supports `--from-step/--to-step/--dry-run`)
 - Conveyor start: `npm run task:start -- --title "<task title>"`
 - Conveyor QA checkpoint: `npm run task:qa:agent`
 - Conveyor finish: `npm run task:finish:core`
@@ -37,9 +37,10 @@
 - Stable versions: `npm run task:ledger -- stable --limit 10`
 - Change ledger entry details: `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`
 - Note: `task:start` opens Codex Desktop, triggers best-effort `Cmd+N`, and sends seed message to the new chat; current chat cwd does not switch automatically.
-- Note: `task:finish:core` starts preview gate (`npm run dev:all`) and waits for `--preview ok|skip`; then after commit/push auto-merges `codex/*` into local `main` before cleanup confirmation.
-- Note: `task:merge:main` runs local merge + `qa:agent` only (no push `origin/main`) and must run from local `main` with a clean working tree.
-- Note: push to `origin/main` is done only by `deploy:agent` step `0`.
+- Note: `task:finish:core` starts preview gate (`npm run dev:all`) and waits for `--preview ok|skip`; then after commit/push executes locked main integration (`merge -> qa:agent(main) -> push origin/main`) before cleanup confirmation.
+- Note: if `origin/main` publish fails in finish flow, resume with `npm run task:finish:core -- --publish-main retry`.
+- Note: `task:merge:main` is fallback merge+publish command (`fetch/pull -> merge -> qa:agent -> push origin/main`) and must run from local `main` with a clean working tree.
+- Note: `deploy:agent` now performs rollout only (backend/frontend), without git sync/push.
 
 ## Environment Notes
 

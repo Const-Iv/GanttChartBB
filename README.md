@@ -53,20 +53,22 @@ npm run qa:agent
 1. `npm run task:start -- --title "<задача>" --seed-message "<полный запрос>"`
 2. В процессе реализации запускать `npm run task:qa:agent` для сохранения QA-checkpoint (`qaLastPassSha`).
 3. `npm run task:finish:core` -> дождаться preview-gate (`npm run dev:all`) и подтвердить `--preview ok`/`--preview skip`
-4. (опционально, как fallback локального merge) `npm run task:merge:main -- --task-id <task-id>` (или `--branch <codex/*>`)
-5. Для публикации в удаленный `main`: `npm run deploy:agent` (шаг `0` выполняет push `origin/main`)
+4. При сбое publish в finish: `npm run task:finish:core -- --publish-main retry`
+5. (опционально, fallback) `npm run task:merge:main -- --task-id <task-id>` (или `--branch <codex/*>`)
+6. Деплой в окружения: `npm run deploy:agent` (только шаги rollout `1 -> 2`)
 
 Поведение `task:finish:core`:
 - перед QA/commit автоматически запускает `npm run dev:all`, показывает ссылки локальной проверки и ждёт решение `--preview ok`/`--preview skip`;
 - если `HEAD == qaLastPassSha`, повторный `qa:agent` не запускается (логируется `QA_REUSE`);
 - иначе запускается стандартный QA-цикл с решениями `retry/skip` после 3 неуспешных попыток;
-- после commit/push автоматически выполняется локальный merge `codex/* -> main` (без push в `origin/main`).
+- после commit/push автоматически выполняется locked-sequence: `fetch/pull origin main -> merge codex/* -> qa:agent(main) -> push origin/main`;
+- если publish в `origin/main` падает, cleanup блокируется до явного `--publish-main retry`.
 
 Поведение `task:merge:main`:
-- выполняет локальный merge `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent` без push в `origin/main`;
+- выполняет fallback merge+publish `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent -> push origin/main`;
 - при ошибке останавливается и выводит команду повтора.
 
-Push в `origin/main` выполняется только в `npm run deploy:agent` (шаг `0`).
+`npm run deploy:agent` выполняет только rollout на сервера (backend/frontend), без git sync/push.
 
 Подробная пользовательская памятка в табличном формате: `Docs/task-conveyor-user-guide.md`.
 

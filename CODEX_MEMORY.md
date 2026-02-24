@@ -36,12 +36,12 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - During implementation in `codex/*`, run `task:qa:agent` to store QA checkpoint (`qaLastPassSha`) for current `HEAD`.
 - Conveyor finish flow must start local preview gate (`npm run dev:all`) and continue only after explicit user decision (`--preview ok` or `--preview skip`).
 - Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) when available; otherwise run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
-- Conveyor finish flow must auto-merge committed `codex/*` task branch into local `main` worktree before cleanup confirmation (without implicit `origin/main` push).
+- Conveyor finish flow must auto-merge committed `codex/*` task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` before cleanup confirmation.
+- If `origin/main` publish fails in finish flow, cleanup must be blocked until explicit retry `npm run task:finish:core -- --publish-main retry`.
 - Conveyor start must attempt auto-open of a new Codex chat for the created worktree and surface a manual-switch warning if automation fails.
 - Conveyor start must pass and auto-send the full seed request to the newly opened chat so work can continue there without manual retyping.
-- Conveyor merge-to-main command must execute local-only flow `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent` with stop-on-error and retry command output.
-- Push to `origin/main` is allowed only in deploy conveyor (`deploy:agent` step `0`).
-- Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) must map to `npm run deploy:agent` with strict step order `0 -> 1 -> 2`, stop-on-error, and resume command from failed step.
+- Conveyor merge-to-main fallback command must execute `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent -> push origin main` with stop-on-error and retry command output.
+- Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) must map to `npm run deploy:agent` with strict step order `1 -> 2`, stop-on-error, and resume command from failed step.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is sensitive/local-only and must remain git-ignored (never force-add/push).
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
 
@@ -56,10 +56,10 @@ Template:
 
 Entries:
 - 2026-02-24
-  - Context: Пользователь уточнил, что публикация `origin/main` должна происходить только через deploy-конвейер и запросил обязательный локальный preview перед завершением задачи.
-  - Root cause pattern: Merge/finish контур смешивал локальное слияние, QA и публикацию в remote без отдельного preview-gate, из-за чего трудно вручную проверить результат до финализации.
-  - Prevention rule: В finish-конвейере сначала запускать preview (`npm run dev:all`) с явным user-decision gate, а push `origin/main` выполнять только в `deploy:agent` шаге `0`.
-  - Verification check: `task:finish:core` требует `--preview ok|skip` перед QA/commit; `task:merge:main` не содержит push в `origin/main`; `deploy:agent` step `0` использует `git push origin main`.
+  - Context: Пользователь изменил целевой поток на `worktree -> local main -> origin/main` и попросил перенести git-publish из deploy в conveyor работы с worktree.
+  - Root cause pattern: Разделение merge и publish по разным конвейерам усложняет параллельную работу: merge происходит в finish, а публикация откладывается до deploy, что создает разрыв в трассировке.
+  - Prevention rule: В `task:finish:core` после commit/push task-ветки обязательно выполнять lock-секцию `merge local main -> qa:agent(main) -> push origin/main`; при падении publish требовать `--publish-main retry` и блокировать cleanup.
+  - Verification check: State содержит `mainPublish*` поля; история фиксирует `PUSH_MAIN`; `deploy:agent` запускается в диапазоне шагов `1 -> 2` без git push.
 - 2026-02-24
   - Context: Пользователь попросил, чтобы команда `Заверши задачу` автоматически сливала task worktree в локальный `main`.
   - Root cause pattern: Finish-конвейер завершался на commit/push и cleanup, из-за чего локальный merge оставался отдельным ручным этапом.
@@ -198,7 +198,7 @@ Entries:
 - 2026-02-23
   - Context: Пользователь зафиксировал требование к деплой-процессу через семантические команды и пошаговый конвейер с авто-переходом.
   - Root cause pattern: Ручной деплой без формализованной step-machine приводит к разнобою в порядке действий и неявной обработке ошибок.
-  - Prevention rule: Для деплоя использовать единый скрипт `deploy:agent` с шагами `0 -> 1 -> 2`, явным `FAILED_STEP` и командой возобновления `--from-step`.
+  - Prevention rule: Для деплоя использовать единый скрипт `deploy:agent` с шагами rollout `1 -> 2`, явным `FAILED_STEP` и командой возобновления `--from-step`.
   - Verification check: `scripts/deploy-agent.test.ts` покрывает порядок шагов, stop-on-error и resume-поведение; docs/governance содержат семантический deploy-trigger.
 - 2026-02-23
   - Context: Пользователь уточнил, что deploy-инструкция должна оставаться только локальной и не попадать на GitHub.
@@ -251,6 +251,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-24
+  - Task: Move git publish from deploy conveyor into worktree finish conveyor.
+  - Decision: Implemented `task:finish:core` locked section (`fetch/pull -> merge local main -> qa:agent(main) -> push origin/main`) with new resume flag `--publish-main retry`, and switched `deploy:agent` to rollout-only steps `1 -> 2`.
+  - Impact: Parallel worktree flow now publishes from local `main` immediately after successful finish, while deploy remains infrastructure rollout only.
+  - Follow-up: Add integration test with temporary git sandbox for lock contention (`main-publish.lock`) and publish retry scenario.
 - 2026-02-24
   - Task: Restrict `origin/main` push to deploy conveyor and add preview gate before finish.
   - Decision: Updated `task:merge:main` to local-only merge + `qa:agent`, moved guaranteed `origin/main` push to `deploy:agent` step `0`, and added `task:finish:core` preview gate with `npm run dev:all` + `--preview ok|skip`.
@@ -376,7 +381,7 @@ Entries:
   - Impact: История внедрений, стабильные версии (`main + билд прошел`) и WIP-состояния worktree стали доступны через единый поисковый интерфейс.
   - Follow-up: Stabilize failing `qa:smoke:pr` assertion (`NaN` vs expected load value) and improve deterministic plan↔commit linking for legacy history.
 - 2026-02-23
-  - Task: Implement deploy conveyor `deploy:agent` with strict steps `0 -> 1 -> 2`.
+  - Task: Implement deploy conveyor `deploy:agent` with strict rollout steps `1 -> 2`.
   - Decision: Added `scripts/deploy-agent.mjs` and `scripts/deploy-agent.test.ts`, npm command `deploy:agent`, stepwise error handling with resume command, and updated deploy/governance docs.
   - Impact: Деплой переведен в единый управляемый сценарий с авто-переходом по шагам и остановкой на первой ошибке.
   - Follow-up: При следующем прод-деплое подтвердить операционный path на боевом окружении и скорректировать defaults через env при необходимости.

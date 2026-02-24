@@ -17,11 +17,17 @@ const EXIT_MISSING_STATE = 22;
 const EXIT_NEEDS_QA_DECISION = 30;
 const EXIT_NEEDS_PREVIEW_DECISION = 35;
 const EXIT_NEEDS_CLEANUP_DECISION = 40;
+const EXIT_NEEDS_MAIN_PUBLISH_RETRY = 50;
+
+const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
+const MAIN_PUBLISH_LOCK_POLL_MS = 500;
+const MAIN_PUBLISH_LOCK_STALE_MS = 30 * 60 * 1000;
 
 const parseArgs = (argv) => {
   const parsed = {
     decision: null,
     preview: null,
+    publishMain: null,
     cleanup: null,
     maxAttempts: 3,
     type: null,
@@ -43,6 +49,11 @@ const parseArgs = (argv) => {
     }
     if (arg === "--preview") {
       parsed.preview = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--publish-main") {
+      parsed.publishMain = argv[i + 1] ?? null;
       i += 1;
       continue;
     }
@@ -77,6 +88,7 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs --decision skip");
   console.log("  node scripts/worktree-finish-core.mjs --preview ok");
   console.log("  node scripts/worktree-finish-core.mjs --preview skip");
+  console.log("  node scripts/worktree-finish-core.mjs --publish-main retry");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup no");
 };
@@ -163,6 +175,18 @@ const ensureStateDefaults = (state) => {
   }
   if (!Object.hasOwn(next, "localMainMergedAt")) {
     next.localMainMergedAt = null;
+  }
+  if (!Object.hasOwn(next, "mainPublishStatus")) {
+    next.mainPublishStatus = null;
+  }
+  if (!Object.hasOwn(next, "mainPublishCommitSha")) {
+    next.mainPublishCommitSha = null;
+  }
+  if (!Object.hasOwn(next, "mainPublishedAt")) {
+    next.mainPublishedAt = null;
+  }
+  if (!Object.hasOwn(next, "mainPublishQaStatus")) {
+    next.mainPublishQaStatus = null;
   }
   if (!Object.hasOwn(next, "previewStatus")) {
     next.previewStatus = null;
@@ -540,11 +564,12 @@ const resolveControlRoot = (repoRoot, state) => {
   return repoRoot;
 };
 
-const buildLocalMergeResumeCommand = (state) => {
-  if (state.pendingCleanupDecision) {
-    return "npm run task:finish:core -- --cleanup yes";
-  }
-  return "npm run task:finish:core";
+const buildMainPublishResumeCommand = () => {
+  return "npm run task:finish:core -- --publish-main retry";
+};
+
+const buildLocalMergeResumeCommand = () => {
+  return buildMainPublishResumeCommand();
 };
 
 const appendLocalMergeEvent = ({ controlRoot, state, status, mergeCommitSha, reason, resumeCommand, at }) => {
@@ -570,6 +595,28 @@ const appendLocalMergeEvent = ({ controlRoot, state, status, mergeCommitSha, rea
   });
 };
 
+const appendPushMainEvent = ({ controlRoot, state, status, qaStatus, commitSha, reason, resumeCommand, at }) => {
+  appendTaskHistoryEvent({
+    repoRoot: controlRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "PUSH_MAIN",
+    eventTimestamp: at,
+    fields: {
+      status,
+      qa_status: qaStatus ?? "-",
+      commit_sha: commitSha ?? "-",
+      reason: reason ?? "-",
+      resume_command: resumeCommand ?? "-",
+    },
+  });
+};
+
 const markLocalMainMergeDone = ({ controlRoot, state, statePath, status }) => {
   const mergedAt = toIsoDateTime(new Date());
   const mergeCommitSha = getHeadSha(controlRoot);
@@ -587,13 +634,174 @@ const markLocalMainMergeDone = ({ controlRoot, state, statePath, status }) => {
   });
 };
 
+const markMainPublishDone = ({ controlRoot, state, statePath, status, qaStatus, reason }) => {
+  const publishedAt = toIsoDateTime(new Date());
+  const commitSha = getHeadSha(controlRoot);
+  state.mainPublishStatus = "done";
+  state.mainPublishCommitSha = commitSha;
+  state.mainPublishedAt = publishedAt;
+  state.mainPublishQaStatus = qaStatus ?? state.mainPublishQaStatus ?? "pass";
+  saveState(statePath, state);
+
+  appendPushMainEvent({
+    controlRoot,
+    state,
+    status,
+    qaStatus: state.mainPublishQaStatus?.toUpperCase() ?? "PASS",
+    commitSha,
+    reason,
+    at: publishedAt,
+  });
+};
+
+const markMainPublishFailed = ({ controlRoot, state, statePath, reason, qaStatus }) => {
+  const failedAt = toIsoDateTime(new Date());
+  state.mainPublishStatus = "fail";
+  state.mainPublishQaStatus = qaStatus ?? state.mainPublishQaStatus ?? null;
+  saveState(statePath, state);
+
+  appendPushMainEvent({
+    controlRoot,
+    state,
+    status: "FAIL",
+    qaStatus: (state.mainPublishQaStatus || "-").toUpperCase(),
+    reason,
+    resumeCommand: buildMainPublishResumeCommand(),
+    at: failedAt,
+  });
+};
+
+const requestMainPublishRetry = ({ state, statePath }) => {
+  state.pendingCleanupDecision = false;
+  saveState(statePath, state);
+
+  console.log("");
+  console.log("[worktree-finish-core] Публикация в origin/main не завершена:");
+  console.log("- Повторить publish: npm run task:finish:core -- --publish-main retry");
+  console.log("- После успешного publish повторно запустить finish для cleanup.");
+  process.exit(EXIT_NEEDS_MAIN_PUBLISH_RETRY);
+};
+
+const sleepSync = (ms) => {
+  const buffer = new SharedArrayBuffer(4);
+  const view = new Int32Array(buffer);
+  Atomics.wait(view, 0, 0, ms);
+};
+
+const resolveMainPublishLockPath = (commonDir) => {
+  return path.join(commonDir, "codex-task-pipeline", "locks", "main-publish.lock");
+};
+
+const readMainPublishLockMeta = (lockPath) => {
+  try {
+    const raw = fs.readFileSync(lockPath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+const cleanupStaleMainPublishLock = (lockPath) => {
+  if (!fs.existsSync(lockPath)) {
+    return true;
+  }
+
+  let lockStat = null;
+  try {
+    lockStat = fs.statSync(lockPath);
+  } catch {
+    return true;
+  }
+
+  const lockMeta = readMainPublishLockMeta(lockPath);
+  const lockPid = Number.isInteger(lockMeta?.pid) ? lockMeta.pid : null;
+  const ageMs = Date.now() - lockStat.mtimeMs;
+
+  const lockProcessAlive = lockPid ? isProcessRunning(lockPid) : false;
+  const shouldDelete = lockPid !== null ? !lockProcessAlive : ageMs >= MAIN_PUBLISH_LOCK_STALE_MS;
+  if (!shouldDelete) {
+    return false;
+  }
+
+  try {
+    fs.unlinkSync(lockPath);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const acquireMainPublishLock = ({ commonDir, state }) => {
+  const lockPath = resolveMainPublishLockPath(commonDir);
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+
+  const startedAt = Date.now();
+  while (true) {
+    try {
+      const fd = fs.openSync(lockPath, "wx");
+      const payload = {
+        pid: process.pid,
+        taskId: state.taskId,
+        branch: state.branch,
+        acquiredAt: toIsoDateTime(new Date()),
+      };
+      fs.writeFileSync(fd, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+      fs.closeSync(fd);
+      return lockPath;
+    } catch (error) {
+      if (error?.code !== "EEXIST") {
+        throw error;
+      }
+
+      const staleLockRemoved = cleanupStaleMainPublishLock(lockPath);
+      if (staleLockRemoved) {
+        continue;
+      }
+
+      if (Date.now() - startedAt >= MAIN_PUBLISH_LOCK_WAIT_MS) {
+        const lockMeta = readMainPublishLockMeta(lockPath);
+        const lockOwner = lockMeta?.taskId ? `${lockMeta.taskId}` : "unknown";
+        throw new Error(
+          `Не удалось получить lock публикации main (owner: ${lockOwner}). Повторите: ${buildMainPublishResumeCommand()}`,
+        );
+      }
+
+      sleepSync(MAIN_PUBLISH_LOCK_POLL_MS);
+    }
+  }
+};
+
+const releaseMainPublishLock = (lockPath) => {
+  if (!lockPath) {
+    return;
+  }
+  try {
+    fs.unlinkSync(lockPath);
+  } catch {
+    // Ignore lock release failures.
+  }
+};
+
+const withMainPublishLock = ({ commonDir, state }, callback) => {
+  const lockPath = acquireMainPublishLock({ commonDir, state });
+  try {
+    return callback();
+  } finally {
+    releaseMainPublishLock(lockPath);
+  }
+};
+
 const performLocalMainMerge = ({ repoRoot, state, statePath }) => {
   if (state.localMainMergeStatus === "done") {
     return;
   }
 
   const controlRoot = resolveControlRoot(repoRoot, state);
-  const resumeCommand = buildLocalMergeResumeCommand(state);
+  const resumeCommand = buildLocalMergeResumeCommand();
 
   const mainBranch = getCurrentBranch(controlRoot);
   if (mainBranch !== "main") {
@@ -606,6 +814,9 @@ const performLocalMainMerge = ({ repoRoot, state, statePath }) => {
   if (dirtyStatus.length > 0) {
     throw new Error("Основной локальный worktree не чистый. Завершите изменения перед авто-merge в main.");
   }
+
+  runCommand("git", ["fetch", "origin"], { cwd: controlRoot, stdio: "inherit" });
+  runCommand("git", ["pull", "--ff-only", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
 
   if (!state.commitSha) {
     throw new Error("Невозможно выполнить auto-merge в main: отсутствует commitSha задачи.");
@@ -625,12 +836,25 @@ const performLocalMainMerge = ({ repoRoot, state, statePath }) => {
     return;
   }
 
-  const branchExists = runCommand("git", ["show-ref", "--verify", "--quiet", `refs/heads/${state.branch}`], {
+  const localRef = state.branch;
+  const localExists = runCommand("git", ["show-ref", "--verify", "--quiet", `refs/heads/${localRef}`], {
     cwd: controlRoot,
     allowFailure: true,
   });
-  if (branchExists.status !== 0) {
-    const reason = `Локальная ветка ${state.branch} не найдена для авто-merge в main.`;
+
+  const remoteRef = `origin/${state.branch}`;
+  const remoteExists = runCommand("git", ["show-ref", "--verify", "--quiet", `refs/remotes/${remoteRef}`], {
+    cwd: controlRoot,
+    allowFailure: true,
+  });
+
+  let mergeSourceRef = null;
+  if (localExists.status === 0) {
+    mergeSourceRef = localRef;
+  } else if (remoteExists.status === 0) {
+    mergeSourceRef = remoteRef;
+  } else {
+    const reason = `Не найдена ни локальная ветка ${state.branch}, ни удаленная ${remoteRef} для авто-merge в main.`;
     state.localMainMergeStatus = "fail";
     saveState(statePath, state);
     appendLocalMergeEvent({
@@ -644,7 +868,7 @@ const performLocalMainMerge = ({ repoRoot, state, statePath }) => {
     throw new Error(reason);
   }
 
-  const mergeResult = runCommand("git", ["merge", "--no-ff", state.branch], {
+  const mergeResult = runCommand("git", ["merge", "--no-ff", mergeSourceRef], {
     cwd: controlRoot,
     allowFailure: true,
     stdio: "inherit",
@@ -670,6 +894,111 @@ const performLocalMainMerge = ({ repoRoot, state, statePath }) => {
     state,
     statePath,
     status: "SUCCESS",
+  });
+};
+
+const performMainPublish = ({ repoRoot, state, statePath }) => {
+  if (state.mainPublishStatus === "done") {
+    return;
+  }
+
+  const controlRoot = resolveControlRoot(repoRoot, state);
+  if (!state.commitSha) {
+    throw new Error("Невозможно опубликовать main: отсутствует commitSha задачи.");
+  }
+
+  runCommand("git", ["fetch", "origin"], { cwd: controlRoot, stdio: "inherit" });
+
+  const publishedAlready = runCommand("git", ["merge-base", "--is-ancestor", state.commitSha, "origin/main"], {
+    cwd: controlRoot,
+    allowFailure: true,
+  });
+  if (publishedAlready.status === 0) {
+    runCommand("git", ["pull", "--ff-only", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
+    if (state.localMainMergeStatus !== "done") {
+      markLocalMainMergeDone({
+        controlRoot,
+        state,
+        statePath,
+        status: "SUCCESS_ALREADY",
+      });
+    }
+    markMainPublishDone({
+      controlRoot,
+      state,
+      statePath,
+      status: "SUCCESS_ALREADY",
+      qaStatus: "pass",
+      reason: "origin/main already contains task commit",
+    });
+    return;
+  }
+
+  const mergedToLocalMain = runCommand("git", ["merge-base", "--is-ancestor", state.commitSha, "main"], {
+    cwd: controlRoot,
+    allowFailure: true,
+  });
+  if (mergedToLocalMain.status !== 0) {
+    throw new Error("Невозможно опубликовать main: commit задачи еще не в локальном main.");
+  }
+
+  const qaRun = runQaAgent(controlRoot);
+  const qaExitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
+  const qaPassed = !qaRun.error && qaExitCode === 0;
+  if (!qaPassed) {
+    const reason = "qa:agent не прошел на локальном main перед push в origin/main.";
+    markMainPublishFailed({
+      controlRoot,
+      state,
+      statePath,
+      reason,
+      qaStatus: "fail",
+    });
+    throw new Error(reason);
+  }
+
+  state.mainPublishQaStatus = "pass";
+  saveState(statePath, state);
+
+  const pushResult = runCommand("git", ["push", "origin", "main"], {
+    cwd: controlRoot,
+    allowFailure: true,
+    stdio: "inherit",
+  });
+  if (pushResult.status !== 0) {
+    const reason = "git push origin main завершился с ошибкой.";
+    markMainPublishFailed({
+      controlRoot,
+      state,
+      statePath,
+      reason,
+      qaStatus: "pass",
+    });
+    throw new Error(reason);
+  }
+
+  markMainPublishDone({
+    controlRoot,
+    state,
+    statePath,
+    status: "SUCCESS",
+    qaStatus: "pass",
+  });
+};
+
+const performMainMergeAndPublish = ({ repoRoot, commonDir, state, statePath }) => {
+  withMainPublishLock({ commonDir, state }, () => {
+    performLocalMainMerge({
+      repoRoot,
+      state,
+      statePath,
+    });
+
+    performMainPublish({
+      repoRoot,
+      state,
+      statePath,
+    });
   });
 };
 
@@ -805,6 +1134,9 @@ const run = () => {
     printUsage();
     return;
   }
+  if (args.publishMain && args.publishMain !== "retry") {
+    throw new Error(`Неподдерживаемое значение --publish-main: ${args.publishMain}. Ожидается retry.`);
+  }
 
   const repoRoot = resolveRepoRoot();
   const currentBranch = getCurrentBranch(repoRoot);
@@ -833,15 +1165,22 @@ const run = () => {
     previewDecision: args.preview,
   });
 
-  if (state.pendingCleanupDecision && state.localMainMergeStatus !== "done") {
-    performLocalMainMerge({
-      repoRoot,
-      state,
-      statePath,
-    });
+  if (state.mainPublishStatus === "fail" && args.publishMain !== "retry") {
+    requestMainPublishRetry({ state, statePath });
   }
 
   if (state.pendingCleanupDecision) {
+    if (state.mainPublishStatus !== "done") {
+      performMainMergeAndPublish({
+        repoRoot,
+        commonDir,
+        state,
+        statePath,
+      });
+    }
+    if (state.mainPublishStatus !== "done") {
+      requestMainPublishRetry({ state, statePath });
+    }
     performCleanup({
       repoRoot,
       state,
@@ -934,12 +1273,21 @@ const run = () => {
     });
   }
 
-  if (state.localMainMergeStatus !== "done") {
-    performLocalMainMerge({
+  if (state.mainPublishStatus === "fail" && args.publishMain !== "retry") {
+    requestMainPublishRetry({ state, statePath });
+  }
+
+  if (state.localMainMergeStatus !== "done" || state.mainPublishStatus !== "done") {
+    performMainMergeAndPublish({
       repoRoot,
+      commonDir,
       state,
       statePath,
     });
+  }
+
+  if (state.mainPublishStatus !== "done") {
+    requestMainPublishRetry({ state, statePath });
   }
 
   performCleanup({
