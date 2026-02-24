@@ -1,5 +1,43 @@
 # QA implementation log
 
+## 2026-02-24 16:27 MSK — Hide dependency arrows in Gantt timeline
+
+- Plan: user chat request (Default mode, no dedicated `plans/*.md`)
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: UI behavior change in `src/app/page.tsx` (remove dependency arrows overlay and path computation)
+- Rollback command:
+  - `git checkout -- src/app/page.tsx CODEX_MEMORY.md Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Deterministic QA gate (attempt #1)
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure: `MODULE_NOT_FOUND` for `node_modules/eslint/bin/eslint.js`.
+- Fix: install dependencies in worktree.
+
+2. Stage: Environment bootstrap
+- Command: `npm ci`
+- Result: `PASS`
+
+3. Stage: Deterministic QA gate (attempt #2)
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: lint/typecheck/tests/build green; lint reports warnings only (`0 errors`).
+
+### Manual vs headless verification
+
+- Interactive manual: `SKIP` (interactive browser check not run in this task).
+- Headless automation: `PASS` (`npm run qa:agent`).
+
+### Baseline debt changes
+
+- `None` (`Docs/qa-baseline.md` unchanged).
+
+### Codex applicability check
+
+- `PASS`: no mandatory process/git/QA rule changes in this task; no new rule left only in `.cursorrules`.
+
 ## 2026-02-24 15:28 MSK — Worktree finish publishes `origin/main`, deploy switched to rollout-only
 
 - Plan: user-approved chat request (Default mode, no dedicated `plans/*.md`)

@@ -57,6 +57,11 @@ Template:
 
 Entries:
 - 2026-02-24
+  - Context: Первый запуск `npm run qa:agent` в свежем worktree упал на `MODULE_NOT_FOUND` для `node_modules/eslint/bin/eslint.js`.
+  - Root cause pattern: QA gate запускается до bootstrap зависимостей, и ошибка окружения маскирует фактический статус изменения.
+  - Prevention rule: В новом worktree перед первым `qa:agent` выполнять preflight зависимости (`npm ci`, если `node_modules` отсутствует).
+  - Verification check: `qa:agent` проходит стадию `lint (initial)` без `MODULE_NOT_FOUND` и продолжает typecheck/tests/build.
+- 2026-02-24
   - Context: `qa:agent` упал на `typecheck` в `scripts/worktree-task-utils.test.ts` с `Type 'string' is not assignable to type 'never'` после добавления allowlist helper.
   - Root cause pattern: JavaScript helper с default `[]` без JSDoc при импорте в TypeScript может быть выведен как `never[]`, ломая типизацию вызовов.
   - Prevention rule: Для JS-export функций, которые используются в TypeScript, всегда добавлять JSDoc-типы параметров/returns, особенно для default empty arrays/objects.
@@ -272,6 +277,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-24
+  - Task: Remove visual dependency arrows from Gantt timeline.
+  - Decision: Deleted dependency path calculation and SVG dependency overlay in `src/app/page.tsx`, preserving dependency data/edit flows.
+  - Impact: На таймлайне больше не рисуются линии/стрелки связей между задачами; логика зависимостей для планирования и валидации сохранена.
+  - Follow-up: Если понадобится обратимый флаг, вынести рендер стрелок в feature toggle вместо полного удаления JSX-блока.
 - 2026-02-24
   - Task: Add task-history auto-stash around pull in merge/publish conveyor.
   - Decision: Implemented temporary stash/pop for `Docs/task-history.md` before/after `pull --ff-only origin main` in `task:merge:main` and `task:finish:core`, preserving strict block for all other files.

@@ -175,3 +175,31 @@
 - qa_last_pass_at: 2026-02-24 14:14:18
 
 <!-- /TASK:20260224-140947-dae5 -->
+
+## Task 20260224-162208-350d — стрелки зависимостей
+<!-- TASK:20260224-162208-350d -->
+- Task ID: `20260224-162208-350d`
+- Title: стрелки зависимостей
+- Branch: `codex/20260224-162208-350d-strelki-zavisimostey`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260224-162208-350d/gantt-bb`
+- Created At: 2026-02-24 16:22:08
+- Base Ref: `origin/main`
+- Start SHA: `691f2cb8bee9b0127bf19d24dc8839267a315498`
+
+### PREVIEW_READY — 2026-02-24 16:31:01
+- status: RUNNING
+- pid: 57254
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260224-162208-350d-strelki-zavisimostey-dev-all.log
+
+### USER_DECISION — 2026-02-24 16:36:58
+- decision: preview_ok
+- reason: local_preview_gate
+
+### QA_ATTEMPT #1 — 2026-02-24 16:37:12
+- status: PASS
+- exit_code: 0
+
+<!-- /TASK:20260224-162208-350d -->
+
