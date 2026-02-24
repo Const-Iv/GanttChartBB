@@ -104,7 +104,9 @@ For tasks with a plan file, each plan must include:
 - `npm run lint:fix:changed`: auto-fix only changed lintable files.
 - `npm run typecheck`: run TypeScript typecheck.
 - `npm test`: run vitest once.
+- `npm run test:watch`: run vitest in watch mode.
 - `npm run build`: run Next.js production build.
+- `npm run start`: start Next.js production server.
 - `npm run qa:agent`: deterministic QA gate (lint -> lint:fix -> lint re-check -> typecheck -> test -> build).
 - `npm run qa:smoke:pr`: обязательный PR smoke (Playwright, критичный пользовательский путь).
 - `npm run qa:e2e:nightly`: расширенный nightly E2E (Playwright).
@@ -115,6 +117,7 @@ For tasks with a plan file, each plan must include:
 - `npm run qa:pr`: полный PR-пайплайн (`qa:agent` + все обязательные QA-контуры).
 - `npm run qa:nightly`: nightly-пайплайн (full e2e + contracts/security/coverage/perf).
 - `npm run deploy:agent`: stepwise deploy conveyor (`0: git sync` -> `1: backend` -> `2: frontend`) with stop-on-error and resume from failed step.
+- `npm run quality:gate`: alias for `qa:agent`.
 - `npm run task:history -- tail --lines N`: show recent task pipeline events.
 - `npm run task:ledger -- rebuild --include-wip --write-docs`: rebuild unified change ledger index + docs snapshot.
 - `npm run task:ledger -- list --limit N`: list change ledger entries with filters.
