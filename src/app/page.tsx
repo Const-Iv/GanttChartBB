@@ -10716,6 +10716,31 @@ function ProjectApp() {
       : openTaskDatePicker(task);
   };
 
+  const updateTaskStartDateInline = (task: Task, value: string) => {
+    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
+    const nextDate = parseDateInput(value);
+    if (Number.isNaN(nextDate.getTime())) return;
+    const manualWorkingDates = ensureManualWorkingDatesForDate(
+      task.manualWorkingDates,
+      nextDate
+    );
+    applyTaskTimingChange(
+      task.id,
+      {
+        startDate: nextDate,
+        constraintType: "MSO",
+        constraintDate: nextDate,
+        manualWorkingDates,
+      },
+      "manual-start"
+    );
+  };
+
+  const jumpToTaskStartDate = (task: Task) => {
+    if (Number.isNaN(task.startDate.getTime())) return;
+    scrollToDayIndex(getDayIndexFromDate(task.startDate));
+  };
+
   const selectTaskDate = (taskId: string, day: number) => {
     const newDate = new Date(
       calendarDate.getFullYear(),
@@ -12833,6 +12858,36 @@ function ProjectApp() {
               )}
               <div className="ml-auto flex items-center gap-1">
                 {isEpic && epicResources.length > 0 && renderResourceBadges(epicResources)}
+                {!task.isParent && (
+                  <>
+                    <input
+                      type="date"
+                      value={formatDateInput(task.startDate)}
+                      onChange={(event) => updateTaskStartDateInline(task, event.target.value)}
+                      onMouseDown={stopMouseDown}
+                      onClick={(event) => event.stopPropagation()}
+                      data-testid="gantt-task-start-date-input"
+                      data-task-id={task.id}
+                      aria-label={`Дата старта задачи «${task.name}»`}
+                      className="h-5 w-[104px] flex-shrink-0 rounded-md border border-brand-gray px-1 text-[9px] text-brand-black/80 focus:outline-none focus:border-brand-yellow"
+                    />
+                    <button
+                      type="button"
+                      onMouseDown={stopMouseDown}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        jumpToTaskStartDate(task);
+                      }}
+                      data-testid="gantt-task-jump-button"
+                      data-task-id={task.id}
+                      aria-label={`Перейти к старту задачи «${task.name}» на таймлайне`}
+                      title="Перейти к дате старта на таймлайне"
+                      className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border border-brand-gray bg-white text-brand-black/60 hover:bg-surface-muted hover:text-brand-black transition-colors"
+                    >
+                      <span aria-hidden="true" className="text-[10px] leading-none">↦</span>
+                    </button>
+                  </>
+                )}
                 <button
                   onClick={() => setTaskToDelete(task)}
                   className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 hover:bg-red-100 rounded"

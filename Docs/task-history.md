@@ -102,3 +102,21 @@
 - resume_command: -
 
 <!-- /TASK:9483-merge-main-20260224 -->
+
+## Task 20260224-140947-dae5 — Кнопка перемещения к задаче
+<!-- TASK:20260224-140947-dae5 -->
+- Task ID: `20260224-140947-dae5`
+- Title: Кнопка перемещения к задаче
+- Branch: `codex/20260224-140947-dae5-knopka-peremescheniya-k-zadache`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260224-140947-dae5/gantt-bb`
+- Created At: 2026-02-24 14:09:47
+- Base Ref: `origin/main`
+- Start SHA: `553cba68d98ee60daaf5edcfc58c93e57565532e`
+
+### QA_CHECKPOINT — 2026-02-24 14:14:18
+- status: PASS
+- head_sha: 553cba68d98ee60daaf5edcfc58c93e57565532e
+- qa_last_pass_at: 2026-02-24 14:14:18
+
+<!-- /TASK:20260224-140947-dae5 -->
+
