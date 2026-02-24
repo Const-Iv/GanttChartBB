@@ -133,6 +133,22 @@
 - reason: Cannot read properties of null (reading 'trim')
 - resume_command: npm run task:merge:main -- --task-id 20260224-140656-a110
 
+### MERGE_MAIN — 2026-02-24 15:51:49
+- mode: manual-publish
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260224-140656-a110-ui-filtr
+- source_ref: codex/20260224-140656-a110-ui-filtr
+- merge_commit_sha: 878bc6ef258635356a072a4028df01dfc0b61649
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-02-24 15:52:03
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 878bc6ef258635356a072a4028df01dfc0b61649
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260224-140656-a110 -->
 
 ## Task 20260224-140947-dae5 — Кнопка перемещения к задаче
