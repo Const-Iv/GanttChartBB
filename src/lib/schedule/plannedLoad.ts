@@ -1,6 +1,7 @@
 import type { Task, TaskAssignment } from "@/lib/types";
 
 export type PlannedResourceLoadMap = Map<string, Record<string, number>>;
+export type DailyLoadByDate = Record<string, number>;
 
 type ResourceCalendarLike = {
   workingHoursPerDay: number;
@@ -15,6 +16,28 @@ type BuildPlannedResourceLoadParams = {
   getResourceCalendar: (resourceId: string, date: Date) => ResourceCalendarLike;
   isResourceAvailableOnDate: (resourceId: string, date: Date) => boolean;
   formatDateKey: (date: Date) => string;
+};
+
+type ResolveResourceLoadHoursForDateParams = {
+  dateKey: string;
+  actualLoad: DailyLoadByDate;
+  plannedLoad: DailyLoadByDate;
+};
+
+const hasOwnDateEntry = (loadByDate: DailyLoadByDate, dateKey: string) =>
+  Object.prototype.hasOwnProperty.call(loadByDate, dateKey);
+
+export const resolveResourceLoadHoursForDate = ({
+  dateKey,
+  actualLoad,
+  plannedLoad,
+}: ResolveResourceLoadHoursForDateParams): number => {
+  if (hasOwnDateEntry(actualLoad, dateKey)) {
+    const actualHours = actualLoad[dateKey];
+    return Number.isFinite(actualHours) ? actualHours : 0;
+  }
+  const plannedHours = plannedLoad[dateKey];
+  return Number.isFinite(plannedHours) ? plannedHours : 0;
 };
 
 const getAssignmentDailyCapacity = (

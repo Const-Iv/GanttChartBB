@@ -92,7 +92,7 @@ export const openProjectWorkspace = async (page: Page) => {
     await page.getByRole("button", { name: "Создать" }).click();
   }
 
-  await expect(page.getByRole("button", { name: "Гант" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Гант", exact: true })).toBeVisible({ timeout: 20_000 });
 };
 
 export const openTasksTab = async (page: Page) => {

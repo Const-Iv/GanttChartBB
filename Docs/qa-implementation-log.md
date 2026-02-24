@@ -901,3 +901,164 @@
 
 - Added tracked baseline file `Docs/qa-perf-baseline.json` and unignore rule in `.gitignore` (`!Docs/qa-perf-baseline.json`) from task package.
 - New baseline exception IDs were not introduced.
+
+## 2026-02-24 10:52 MSK — Bugfix: загрузка сотрудника показывала `0ч` при пересечении задач из-за факта на других датах
+
+- Plan: `N/A` (Default mode bugfix, без plan-файла)
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: исправить выбор источника часов в heatmap загрузки сотрудника (план vs факт) для сценария, где факт есть в другие дни, а на текущий день есть только план
+- Source: user report in chat (скрин с задачами “Новая задача три/четыре”, по 2ч каждая, ожидание 4ч в день)
+- Environment: local dev workspace `gantt-bb`, `HEAD` = `93034b34`
+- Severity: `P1` (ошибка пользовательской математики загрузки в основном UI)
+- Rollback command:
+  - `git checkout -- src/app/page.tsx src/lib/schedule/plannedLoad.ts src/lib/schedule/plannedLoad.test.ts Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Bugfix workflow evidence
+
+1. Intake / reproduction contract
+- Expected: если у ресурса на конкретный день нет факта, но есть план (например, две пересечённые задачи по 2ч), в heatmap должно показываться `4.0ч`.
+- Actual: при наличии любых fact-часов у ресурса на других датах `getResourceLoadForDate` переключался в режим “только факт” глобально и возвращал `0ч` для дней без fact-записи.
+
+2. Root cause
+- Root cause pattern: day-agnostic fallback condition.
+- Evidence: `src/app/page.tsx` использовал `hasAnyActual = Object.keys(actualLoad).length > 0` и затем выбирал только `actualLoad[dateKey]`, игнорируя `plannedLoad[dateKey]` на этой дате.
+
+3. Test-first / regression approach
+- Strict failing-first: `SKIP` (непрактично напрямую, т.к. дефект жил в локальной функции внутри `page.tsx` без тестируемого API).
+- Compensation: вынесен чистый resolver `resolveResourceLoadHoursForDate` в `src/lib/schedule/plannedLoad.ts` и добавлены регрессионные тесты на проблемный сценарий.
+
+4. Fix strategy (minimal risk)
+- Minimal fix: заменить глобальную проверку “есть ли факт вообще” на проверку “есть ли факт на конкретную дату”.
+- Non-goals: не менять модель планирования, не сглаживать overlap, не менять правила распределения часов между задачами.
+
+5. QA matrix (bug scenario + nearby regressions)
+- Bug scenario: `actual` есть только на соседнем дне, на целевом дне только `planned` -> должен браться `planned`.
+- Happy path: `actual` есть на целевом дне -> должен приоритетно браться `actual`.
+- Edge case 1: overlap двух задач по 2ч в один день -> planned-сумма `4ч`.
+- Edge case 2: перенос зависимой задачи на тот же день -> дата загрузки обновляется, старый день очищается.
+
+### Stage history
+
+1. Stage: Target regression tests for load resolver/planned overlap
+- Command: `npm test -- src/lib/schedule/plannedLoad.test.ts --run`
+- Result: `PASS` (`5/5`)
+
+2. Stage: Type safety
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+3. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+
+4. Stage: PR smoke gate
+- Command: `npm run qa:smoke:pr`
+- Result: `PASS` (`1 passed`)
+
+5. Stage: PR contracts/security/coverage/perf gates
+- Command: `npm run qa:contracts`
+- Result: `PASS`
+- Command: `npm run qa:security`
+- Result: `PASS`
+- Command: `npm run qa:coverage:critical`
+- Result: `PASS`
+- Command: `npm run qa:perf:critical`
+- Result: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` not changed.
+- New baseline exception IDs were not introduced.
+
+## 2026-02-24 11:10 MSK — Feature: быстрый доступ к дате старта задачи и jump-кнопка в Ганте
+
+- Plan: `plans/2026-02-24-1103-gantt-task-start-jump.md`
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: inline-редактирование даты старта в строке задачи, мини-кнопка перехода к стартовой дате, `data-testid` для e2e, новый nightly e2e-сценарий
+- Rollback command:
+  - `git checkout -- src/app/page.tsx tests/e2e/nightly-full.spec.ts plans/2026-02-24-1103-gantt-task-start-jump.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: UI implementation in Gantt task row
+- Command: file edits in `src/app/page.tsx`
+- Result: `PASS`
+- Notes: added inline start-date input + jump button only for non-parent tasks, handlers `updateTaskStartDateInline`/`jumpToTaskStartDate`, and `data-testid="gantt-scroll-container"`.
+
+2. Stage: E2E regression implementation
+- Command: file edits in `tests/e2e/nightly-full.spec.ts`
+- Result: `PASS`
+- Notes: added scenario `Nightly: inline start-date edit and jump-to-date button` with no-autoscroll assertion and explicit jump-scroll assertion.
+
+3. Stage: Type safety verification
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: gate passed all hard stages; repository keeps non-blocking lint warnings.
+
+5. Stage: PR smoke gate
+- Command: `npm run qa:smoke:pr` (attempt #1)
+- Result: `FAIL`
+- Failure summary: strict locator collision for `getByRole("button", { name: "Гант" })` because new jump button aria-label contained token `Гант`.
+- Scope classification: `task-introduced`.
+- Fix:
+  - changed jump-button `aria-label` to neutral phrasing without token `Гант`;
+  - hardened e2e locators to `exact: true` for tab button `Гант` in `tests/e2e/helpers.ts`, `tests/e2e/pr-smoke.spec.ts`, `tests/e2e/nightly-full.spec.ts`.
+- Command: `npm run qa:smoke:pr` (attempt #2)
+- Result: `PASS`
+
+6. Stage: API parity gate
+- Command: `npm run qa:contracts`
+- Result: `PASS`
+
+7. Stage: Security gate
+- Command: `npm run qa:security`
+- Result: `PASS`
+
+8. Stage: Critical coverage gate
+- Command: `npm run qa:coverage:critical`
+- Result: `PASS`
+
+9. Stage: Critical performance gate
+- Command: `npm run qa:perf:critical`
+- Result: `PASS`
+
+10. Stage: Nightly E2E gate
+- Command: `npm run qa:e2e:nightly`
+- Result: `PASS` (`4/4`)
+
+11. Stage: Manual vs headless QA status
+- Interactive manual checks: `PASS` (headed browser runs completed).
+- Headless automation: `PASS` (`qa:smoke:pr`, `qa:e2e:nightly`).
+
+12. Stage: Interactive headed check (targeted scenario)
+- Command: `npx playwright test tests/e2e/nightly-full.spec.ts --project=chromium --headed --grep \"inline start-date edit and jump-to-date button\" --reporter=line`
+- Result: `PASS`
+- Notes: confirmed interactive execution path for new control in headed mode.
+
+13. Stage: Interactive manual matrix (rich project dataset)
+- Command: `node /tmp/gantt-interactive-manual-check-rich.mjs | tee /tmp/gantt-interactive-manual-check-rich.json`
+- Result: `PASS`
+- Notes:
+  - `longRangeJump.status=PASS`
+  - `dependencies.status=PASS` (`depCount=1` and `depCount=0`)
+  - `subtaskVsEpicControls.status=PASS`
+  - screenshot artifact: `/tmp/gantt-interactive-manual-check-rich.png`
+
+14. Stage: Smoke re-run after locator hardening
+- Command: `npm run qa:smoke:pr`
+- Result: `PASS`
+- Notes: подтверждён стабильный проход после перевода локаторов таба `Гант` на `exact: true`.
+
+15. Stage: Nightly re-run after locator hardening
+- Command: `npm run qa:e2e:nightly`
+- Result: `PASS` (`4/4`)
+- Notes: подтверждён проход полного nightly browser-suite после обновления локаторов.
+
+### baseline debt changes
+
+- Baseline register file `Docs/qa-baseline.md` not changed in this task.
+- New baseline exception IDs were not introduced.

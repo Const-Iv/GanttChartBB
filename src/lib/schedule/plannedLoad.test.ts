@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Task, TaskAssignment } from "@/lib/types";
 import { formatDateKey, getTaskWorkingDates } from "@/lib/schedule/dates";
-import { buildPlannedResourceLoadMap } from "@/lib/schedule/plannedLoad";
+import { buildPlannedResourceLoadMap, resolveResourceLoadHoursForDate } from "@/lib/schedule/plannedLoad";
 
 const createTask = (id: string, overrides: Partial<Task> = {}): Task => ({
   id,
@@ -133,5 +133,25 @@ describe("buildPlannedResourceLoadMap", () => {
 
     const loadByDate = map.get(resourceId) || {};
     expect(loadByDate["2026-02-23"] ?? 0).toBe(0);
+  });
+});
+
+describe("resolveResourceLoadHoursForDate", () => {
+  it("uses planned load for day when actual exists only on other dates", () => {
+    const hours = resolveResourceLoadHoursForDate({
+      dateKey: "2026-02-24",
+      actualLoad: { "2026-02-23": 2 },
+      plannedLoad: { "2026-02-24": 4 },
+    });
+    expect(hours).toBe(4);
+  });
+
+  it("prioritizes actual load for the same date", () => {
+    const hours = resolveResourceLoadHoursForDate({
+      dateKey: "2026-02-23",
+      actualLoad: { "2026-02-23": 1.5 },
+      plannedLoad: { "2026-02-23": 4 },
+    });
+    expect(hours).toBe(1.5);
   });
 });

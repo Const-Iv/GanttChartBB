@@ -174,6 +174,16 @@ Entries:
   - Root cause pattern: Принудительное добавление ignored-файла (`git add -f`) может случайно утечь локальные операционные инструкции в удаленную историю.
   - Prevention rule: Для локально-чувствительных инструкций использовать только git-ignored хранение; при коммитах никогда не применять `git add -f` к таким файлам.
   - Verification check: `git status --ignored=matching -- Docs/Инструкция по деплою проекта _Gantt-bb_.md` показывает `!!`, а в `git diff --name-only --cached` файл отсутствует.
+- 2026-02-24
+  - Context: В heatmap загрузки сотрудника день с планом показывался как `0ч`, если у сотрудника был факт на других датах.
+  - Root cause pattern: Выбор источника часов (actual/planned) выполнялся по признаку непустого `actual`-map ресурса, а не по наличию значения на конкретную дату.
+  - Prevention rule: Для daily load fallback выбирать источник строго per-date (`hasOwnProperty(dateKey)`): `actual` только при наличии записи на эту дату, иначе `planned`.
+  - Verification check: `src/lib/schedule/plannedLoad.test.ts` содержит регрессию “actual only on other date -> use planned for target date”.
+- 2026-02-24
+  - Context: После добавления mini jump-кнопки в строку задачи `qa:smoke:pr` упал на неоднозначном `getByRole("button", { name: "Гант" })`.
+  - Root cause pattern: Новый `aria-label` содержал токен существующей навигации (`Гант`), из-за чего broad role/name locator начал матчить новый control.
+  - Prevention rule: Для новых icon-only кнопок использовать `aria-label`, который не дублирует generic названия табов/глобальной навигации, и обязательно прогонять smoke после изменения доступных имен.
+  - Verification check: `npm run qa:smoke:pr` проходит после нейтрального `aria-label` без токена `Гант`.
 
 ## Project Notes
 
@@ -304,3 +314,13 @@ Entries:
   - Decision: Brought back `plannedLoad` helper + tests + related UI/e2e updates from stash into `main`, preserving newer deploy-governance rules.
   - Impact: Heatmap/load calculations now use the same planned-allocation model as Gantt move flow; PR smoke and deterministic gate are green.
   - Follow-up: After production confirmation, safely drop stale c619 stash entry to avoid reapplying obsolete snapshots.
+- 2026-02-24
+  - Task: Fix employee load display when task overlaps exist and actual data is present on other days.
+  - Decision: Added `resolveResourceLoadHoursForDate` and switched page load lookup to date-level fallback (`actual` for same day, otherwise `planned`), plus regression tests.
+  - Impact: Пересечение задач (например 2ч + 2ч) снова корректно отображается в блоке загрузки, даже если у сотрудника есть fact-данные в истории.
+  - Follow-up: При следующем UI smoke добавить явный кейс “actual on D1 + planned on D2” в e2e-путь heatmap.
+- 2026-02-24
+  - Task: Add inline start-date field and jump-to-start control in Gantt task row.
+  - Decision: Added non-parent task controls (`type=date` + mini jump button), wired inline update through `manual-start` semantics, and stabilized e2e via `data-testid` for row controls and scroll container.
+  - Impact: В длинных таймлайнах теперь можно быстро редактировать дату старта и перейти к задаче в календарной сетке без ручной прокрутки.
+  - Follow-up: При будущей декомпозиции `src/app/page.tsx` вынести row-controls в отдельный компонент и закрыть visual regression snapshot для top-row плотности.

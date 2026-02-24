@@ -2,6 +2,13 @@ import { expect, test } from "@playwright/test";
 
 import { openProjectWorkspace } from "./helpers";
 
+const formatDateInput = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
 test("Nightly: segment drag/drop + dependency controls", async ({ page }) => {
   await openProjectWorkspace(page);
 
@@ -46,6 +53,44 @@ test("Nightly: segment drag/drop + dependency controls", async ({ page }) => {
   }
 });
 
+test("Nightly: inline start-date edit and jump-to-date button", async ({ page }) => {
+  await openProjectWorkspace(page);
+
+  await expect(page.getByRole("button", { name: "Старт", exact: true })).toBeVisible({ timeout: 60_000 });
+  const startDateInput = page.getByTestId("gantt-task-start-date-input").first();
+  await expect(startDateInput).toBeVisible({ timeout: 60_000 });
+  const taskId = await startDateInput.getAttribute("data-task-id");
+  if (!taskId) {
+    throw new Error("Не удалось получить data-task-id для поля даты старта.");
+  }
+
+  const scrollContainer = page.getByTestId("gantt-scroll-container");
+  await expect(scrollContainer).toBeVisible();
+  const scrollBefore = await scrollContainer.evaluate((element) => element.scrollLeft);
+
+  const currentValue = await startDateInput.inputValue();
+  const currentDate = new Date(`${currentValue}T00:00:00`);
+  if (!currentValue || Number.isNaN(currentDate.getTime())) {
+    throw new Error(`Некорректная дата старта: "${currentValue}"`);
+  }
+  currentDate.setDate(currentDate.getDate() + 14);
+  await startDateInput.fill(formatDateInput(currentDate));
+  await startDateInput.press("Tab");
+
+  const scrollAfterDateChange = await scrollContainer.evaluate((element) => element.scrollLeft);
+  expect(Math.abs(scrollAfterDateChange - scrollBefore)).toBeLessThanOrEqual(1);
+
+  const jumpButton = page.locator(
+    `[data-testid='gantt-task-jump-button'][data-task-id='${taskId}']`
+  ).first();
+  await expect(jumpButton).toBeVisible();
+  await jumpButton.click();
+
+  await expect
+    .poll(async () => scrollContainer.evaluate((element) => element.scrollLeft))
+    .toBeGreaterThan(scrollAfterDateChange + 1);
+});
+
 test("Nightly: save/load snapshot flow", async ({ page }) => {
   await openProjectWorkspace(page);
 
@@ -65,7 +110,7 @@ test("Nightly: save/load snapshot flow", async ({ page }) => {
 
   await expect(page.getByText("Подтвердить загрузку")).toBeVisible();
   await page.getByRole("button", { name: "Продолжить" }).click();
-  await expect(page.getByRole("button", { name: "Гант" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Гант", exact: true })).toBeVisible();
 });
 
 test("Nightly: scenario metrics availability", async ({ page }) => {

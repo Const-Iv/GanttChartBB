@@ -40,7 +40,7 @@ test("PR smoke: tasks segments, popup edit, sync check", async ({ page }) => {
     .not.toBe(statusBefore);
   await expect.poll(async () => progressInput.inputValue()).not.toBe(progressBefore);
 
-  await page.getByRole("button", { name: "Гант" }).first().click();
+  await page.getByRole("button", { name: "Гант", exact: true }).first().click();
   await expect(page.getByRole("button", { name: "Старт", exact: true })).toBeVisible({ timeout: 60_000 });
   const ganttBar = page.locator("[data-gantt-bar='true']:visible").first();
   await expect(ganttBar).toBeVisible({ timeout: 60_000 });
