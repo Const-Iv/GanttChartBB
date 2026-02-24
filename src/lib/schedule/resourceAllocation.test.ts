@@ -1,0 +1,277 @@
+import { describe, expect, it } from "vitest";
+
+import { calculatePlannedResourceAllocation } from "@/lib/schedule/resourceAllocation";
+import type { Group, Resource, Task, TaskAssignment } from "@/lib/types";
+
+const createTask = (overrides: Partial<Task>): Task => ({
+  id: overrides.id ?? "task-1",
+  name: overrides.name ?? "Task",
+  startDate: overrides.startDate ?? new Date("2026-02-25T00:00:00"),
+  duration: overrides.duration ?? 1,
+  dependencies: overrides.dependencies ?? [],
+  status: overrides.status ?? "todo",
+  groupId: overrides.groupId ?? "group-1",
+  parentId: overrides.parentId ?? null,
+  isParent: overrides.isParent ?? false,
+  isCollapsed: overrides.isCollapsed ?? false,
+  level: overrides.level ?? 0,
+  order: overrides.order ?? 1,
+  taskTypeId: overrides.taskTypeId ?? null,
+  workUnits: overrides.workUnits ?? 1,
+  work: overrides.work ?? 1,
+  assignedResources: overrides.assignedResources ?? ["res-1"],
+  constraintType: overrides.constraintType ?? "ASAP",
+  constraintDate: overrides.constraintDate ?? null,
+  progress: overrides.progress ?? 0,
+  actualStart: overrides.actualStart ?? null,
+  actualFinish: overrides.actualFinish ?? null,
+  breakDates: overrides.breakDates ?? [],
+  manualWorkingDates: overrides.manualWorkingDates ?? [],
+  segments: overrides.segments,
+});
+
+const makeAssignmentsByTask = (assignments: TaskAssignment[]) => {
+  const map = new Map<string, TaskAssignment[]>();
+  assignments.forEach((assignment) => {
+    const items = map.get(assignment.taskId) || [];
+    items.push(assignment);
+    map.set(assignment.taskId, items);
+  });
+  return map;
+};
+
+const makeAssignmentsByResource = (assignments: TaskAssignment[]) => {
+  const map = new Map<string, TaskAssignment[]>();
+  assignments.forEach((assignment) => {
+    const items = map.get(assignment.resourceId) || [];
+    items.push(assignment);
+    map.set(assignment.resourceId, items);
+  });
+  return map;
+};
+
+describe("resourceAllocation", () => {
+  it("keeps overlapping planned work on the same day (overload is not auto-trimmed)", () => {
+    const resources: Resource[] = [
+      {
+        id: "res-1",
+        firstName: "Петр",
+        lastName: "Палыч",
+        nickname: "",
+        roleId: null,
+        color: "#000000",
+        maxUnits: 5,
+        hourlyRate: 100,
+        isActive: true,
+      },
+    ];
+
+    const groups: Group[] = [{ id: "group-1", name: "G", color: "#000", isCollapsed: false, order: 0 }];
+    const tasks: Task[] = [
+      createTask({
+        id: "task-1",
+        order: 1,
+        startDate: new Date("2026-02-24T00:00:00"),
+        duration: 1,
+        work: 1,
+      }),
+      createTask({
+        id: "task-2",
+        order: 2,
+        startDate: new Date("2026-02-24T00:00:00"),
+        duration: 1,
+        work: 1,
+      }),
+    ];
+
+    const assignments: TaskAssignment[] = [
+      { taskId: "task-1", resourceId: "res-1", units: 100, actualHours: 0 },
+      { taskId: "task-2", resourceId: "res-1", units: 100, actualHours: 0 },
+    ];
+
+    const result = calculatePlannedResourceAllocation({
+      activeResources: resources,
+      tasks,
+      groups,
+      assignmentsByResourceIdMap: makeAssignmentsByResource(assignments),
+      assignmentsByTaskIdMap: makeAssignmentsByTask(assignments),
+      resourceByIdMap: new Map(resources.map((resource) => [resource.id, resource])),
+      getTaskWorkHours: (task) => task.work ?? 0,
+      getResourceCalendar: () => ({ workingHoursPerDay: 1 }),
+      isResourceAvailableOnDate: () => true,
+      maxAllocationDays: 30,
+      skipParentTasks: true,
+    });
+
+    const load = result.resourceLoadMap.get("res-1") || {};
+    expect(load["2026-02-24"]).toBe(2);
+    expect(result.spilloverByTaskId.size).toBe(0);
+  });
+
+  it("keeps total 3h when 2h task and 1h task start on the same date for 1h/day resource", () => {
+    const resources: Resource[] = [
+      {
+        id: "res-1",
+        firstName: "Иван",
+        lastName: "Саныч",
+        nickname: "",
+        roleId: null,
+        color: "#000000",
+        maxUnits: 5,
+        hourlyRate: 100,
+        isActive: true,
+      },
+    ];
+
+    const groups: Group[] = [{ id: "group-1", name: "G", color: "#000", isCollapsed: false, order: 0 }];
+    const tasks: Task[] = [
+      createTask({
+        id: "task-1",
+        order: 1,
+        startDate: new Date("2026-02-24T00:00:00"),
+        duration: 2,
+        work: 2,
+      }),
+      createTask({
+        id: "task-2",
+        order: 2,
+        startDate: new Date("2026-02-24T00:00:00"),
+        duration: 1,
+        work: 1,
+      }),
+    ];
+
+    const assignments: TaskAssignment[] = [
+      { taskId: "task-1", resourceId: "res-1", units: 100, actualHours: 0 },
+      { taskId: "task-2", resourceId: "res-1", units: 100, actualHours: 0 },
+    ];
+
+    const result = calculatePlannedResourceAllocation({
+      activeResources: resources,
+      tasks,
+      groups,
+      assignmentsByResourceIdMap: makeAssignmentsByResource(assignments),
+      assignmentsByTaskIdMap: makeAssignmentsByTask(assignments),
+      resourceByIdMap: new Map(resources.map((resource) => [resource.id, resource])),
+      getTaskWorkHours: (task) => task.work ?? 0,
+      getResourceCalendar: () => ({ workingHoursPerDay: 1 }),
+      isResourceAvailableOnDate: () => true,
+      maxAllocationDays: 30,
+      skipParentTasks: true,
+    });
+
+    const load = result.resourceLoadMap.get("res-1") || {};
+    expect(load["2026-02-24"]).toBe(2);
+    expect(load["2026-02-25"]).toBe(1);
+    expect(result.spilloverByTaskId.size).toBe(0);
+
+    const task1Load = result.taskResourceLoadMap.get("task-1")?.get("res-1") || {};
+    const task2Load = result.taskResourceLoadMap.get("task-2")?.get("res-1") || {};
+    expect(task1Load["2026-02-24"]).toBe(1);
+    expect(task1Load["2026-02-25"]).toBe(1);
+    expect(task2Load["2026-02-24"]).toBe(1);
+  });
+
+  it("distributes 2h + 1h over 25/26/27 Feb for resource with 1h per day", () => {
+    const resources: Resource[] = [
+      {
+        id: "res-1",
+        firstName: "Петр",
+        lastName: "Палыч",
+        nickname: "",
+        roleId: null,
+        color: "#000000",
+        maxUnits: 5,
+        hourlyRate: 100,
+        isActive: true,
+      },
+    ];
+
+    const groups: Group[] = [{ id: "group-1", name: "G", color: "#000", isCollapsed: false, order: 0 }];
+    const tasks: Task[] = [
+      createTask({
+        id: "task-1",
+        order: 1,
+        startDate: new Date("2026-02-25T00:00:00"),
+        duration: 2,
+        work: 2,
+      }),
+      createTask({
+        id: "task-2",
+        order: 2,
+        startDate: new Date("2026-02-27T00:00:00"),
+        duration: 1,
+        work: 1,
+      }),
+    ];
+
+    const assignments: TaskAssignment[] = [
+      { taskId: "task-1", resourceId: "res-1", units: 100, actualHours: 0 },
+      { taskId: "task-2", resourceId: "res-1", units: 100, actualHours: 0 },
+    ];
+
+    const result = calculatePlannedResourceAllocation({
+      activeResources: resources,
+      tasks,
+      groups,
+      assignmentsByResourceIdMap: makeAssignmentsByResource(assignments),
+      assignmentsByTaskIdMap: makeAssignmentsByTask(assignments),
+      resourceByIdMap: new Map(resources.map((resource) => [resource.id, resource])),
+      getTaskWorkHours: (task) => task.work ?? 0,
+      getResourceCalendar: () => ({ workingHoursPerDay: 1 }),
+      isResourceAvailableOnDate: () => true,
+      maxAllocationDays: 30,
+      skipParentTasks: true,
+    });
+
+    const load = result.resourceLoadMap.get("res-1") || {};
+    expect(load["2026-02-25"]).toBe(1);
+    expect(load["2026-02-26"]).toBe(1);
+    expect(load["2026-02-27"]).toBe(1);
+    expect(result.spilloverByTaskId.size).toBe(0);
+  });
+
+  it("writes spillover when task window is shorter than required hours", () => {
+    const resources: Resource[] = [
+      {
+        id: "res-1",
+        firstName: "Петр",
+        lastName: "Палыч",
+        nickname: "",
+        roleId: null,
+        color: "#000000",
+        maxUnits: 5,
+        hourlyRate: 100,
+        isActive: true,
+      },
+    ];
+    const groups: Group[] = [{ id: "group-1", name: "G", color: "#000", isCollapsed: false, order: 0 }];
+    const tasks: Task[] = [
+      createTask({
+        id: "task-1",
+        startDate: new Date("2026-02-25T00:00:00"),
+        duration: 1,
+        work: 2,
+      }),
+    ];
+    const assignments: TaskAssignment[] = [{ taskId: "task-1", resourceId: "res-1", units: 100, actualHours: 0 }];
+
+    const result = calculatePlannedResourceAllocation({
+      activeResources: resources,
+      tasks,
+      groups,
+      assignmentsByResourceIdMap: makeAssignmentsByResource(assignments),
+      assignmentsByTaskIdMap: makeAssignmentsByTask(assignments),
+      resourceByIdMap: new Map(resources.map((resource) => [resource.id, resource])),
+      getTaskWorkHours: (task) => task.work ?? 0,
+      getResourceCalendar: () => ({ workingHoursPerDay: 1 }),
+      isResourceAvailableOnDate: () => true,
+      maxAllocationDays: 30,
+      skipParentTasks: true,
+    });
+
+    const load = result.resourceLoadMap.get("res-1") || {};
+    expect(load["2026-02-25"]).toBe(1);
+    expect(result.spilloverByTaskId.get("task-1")).toBe(1);
+  });
+});

@@ -94,9 +94,14 @@ import { withBasePath } from "@/lib/assetPath";
 import { buildPlanFactByPeriods, reconcilePlanVsFact, type PlanFactDimension } from "@/lib/reconciliation";
 import { buildAnalysisPlanDailyMap, comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
-import { getFsRequiredStart, getTaskCompletionDay } from "@/lib/schedule/dependencyRules";
+import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
+import { calculatePlannedResourceAllocation } from "@/lib/schedule/resourceAllocation";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import { calculateResourceBasedSchedule, isScheduleOutdated } from "@/lib/scenarios/calculateResourceBasedSchedule";
+import {
+  isTaskCanonicalScheduleConsistent,
+  syncTaskToCanonicalSchedule,
+} from "@/lib/schedule/taskCanonical";
 import { validateSchedule, autoFixScheduleErrors } from "@/lib/scenarios/validateSchedule";
 import ProjectsList from "@/app/_components/ProjectsList";
 import {
@@ -1619,21 +1624,8 @@ function ProjectApp() {
       ? mergeEpicTemplates(snapshot.epicTemplates ?? [])
       : cloneEpicTemplates(snapshot.epicTemplates ?? []);
     const tasksDataNext = lockCompletedTasksWork(snapshot.tasksData, workNormsNext).map(task => {
-      if (task.segments && task.segments.length > 0) {
-        const schedule = buildTaskScheduleFromSegments(task.segments, task.manualWorkingDates);
-        const nextProgress = calculateTaskProgressFromSegments(schedule.segments);
-        return {
-          ...task,
-          startDate: schedule.startDate,
-          duration: schedule.duration,
-          breakDates: schedule.breakDates,
-          manualWorkingDates: schedule.manualWorkingDates,
-          segments: schedule.segments,
-          progress: nextProgress,
-          status: deriveTaskStatusFromProgress(nextProgress),
-        };
-      }
-      return task;
+      const synced = syncTaskToCanonicalSchedule(task);
+      return synced.task;
     });
     const resourcesNext = snapshot.resources.map(resource => {
       const nickname = (resource.nickname || "").trim();
@@ -1652,7 +1644,6 @@ function ProjectApp() {
       resources: resourcesNext,
     };
   }, [
-    buildTaskScheduleFromSegments,
     cloneEpicTemplates,
     defaultNicknameByKey,
     lockCompletedTasksWork,
@@ -5624,18 +5615,18 @@ function ProjectApp() {
     taskList.map(task => {
       if (task.isParent) return task;
       const workHours = getTaskWorkHours(task);
-      if (workHours <= 0) return task;
+      if (workHours <= 0) return syncTaskToCanonicalSchedule(task).task;
       const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
       if (dailyCapacity <= 0) {
-        return { ...task, work: workHours };
+        return syncTaskToCanonicalSchedule({ ...task, work: workHours }).task;
       }
       const computedDuration = Math.max(1, Math.ceil(workHours / dailyCapacity));
       // Не уменьшаем существующую duration, если она больше вычисленной
       // (например, для задач из сценария с учётом занятости ресурса)
       if (task.duration >= computedDuration) {
-        return { ...task, work: workHours };
+        return syncTaskToCanonicalSchedule({ ...task, work: workHours }).task;
       }
-      return { ...task, duration: computedDuration, work: workHours };
+      return syncTaskToCanonicalSchedule({ ...task, duration: computedDuration, work: workHours }).task;
     });
 
   const tasksForSchedule = useMemo(() => {
@@ -5645,108 +5636,26 @@ function ProjectApp() {
     }
     const resourceByIdMap = new Map(resources.map(resource => [resource.id, resource]));
 
-    const computePlannedSpilloverByTaskId = (scheduledTasks: Task[]) => {
-      const spillover = new Map<string, number>();
-      const load = new Map<string, Record<string, number>>();
-      activeResources.forEach(resource => load.set(resource.id, {}));
-
-      const groupOrder = new Map(groups.map(group => [group.id, group.order]));
-      const taskOrderIndex = new Map(
-        [...scheduledTasks]
-          .sort((a, b) => {
-            const groupDiff = (groupOrder.get(a.groupId) ?? 0) - (groupOrder.get(b.groupId) ?? 0);
-            if (groupDiff !== 0) return groupDiff;
-            if (a.order !== b.order) return a.order - b.order;
-            return a.level - b.level;
-          })
-          .map((task, index) => [task.id, index])
-      );
-
-      const tasksById = new Map(scheduledTasks.map(task => [task.id, task]));
-
-      activeResources.forEach(resource => {
-        const resourceAssignments = (assignmentsByResourceIdMap.get(resource.id) || [])
-          .map(assignment => ({
-            assignment,
-            task: tasksById.get(assignment.taskId),
-          }))
-          .filter(item => item.task);
-
-        resourceAssignments.sort((a, b) => {
-          const aIndex = taskOrderIndex.get(a.task!.id) ?? 0;
-          const bIndex = taskOrderIndex.get(b.task!.id) ?? 0;
-          return aIndex - bIndex;
-        });
-
-        const resourceLoad = load.get(resource.id) ?? {};
-
-        resourceAssignments.forEach(({ assignment, task }) => {
-          if (!task) return;
-          if (task.isParent) return;
-
-          const taskAssignments = assignmentsByTaskIdMap.get(task.id) || [];
-          if (taskAssignments.length === 0) return;
-
-          const taskWorkHours = getTaskWorkHours(task);
-          const taskDailyCapacities = taskAssignments.map(item => {
-            const taskResource = resourceByIdMap.get(item.resourceId);
-            if (!taskResource || taskResource.isActive === false) return 0;
-            const taskCalendar = getResourceCalendar(taskResource.id, task.startDate);
-            return (item.units / 100) * taskCalendar.workingHoursPerDay;
-          });
-          const totalDailyCapacity = taskDailyCapacities.reduce((sum, value) => sum + value, 0);
-          const baseResourceCalendar = getResourceCalendar(resource.id, task.startDate);
-          const baseResourceDailyCapacity = baseResourceCalendar.workingHoursPerDay;
-          const taskDailyCapacity = (assignment.units / 100) * baseResourceDailyCapacity;
-          if (taskDailyCapacity <= 0) return;
-
-          let totalHours = 0;
-          if (taskWorkHours > 0 && totalDailyCapacity > 0) {
-            totalHours = taskWorkHours * (taskDailyCapacity / totalDailyCapacity);
-          } else if (taskWorkHours <= 0) {
-            totalHours = task.duration * taskDailyCapacity;
-          }
-          if (totalHours <= 0) return;
-
-          const taskWorkingDates = getTaskWorkingDates(task);
-          let remainingHours = totalHours;
-          const cappedWorkingDays = Math.min(taskWorkingDates.length, MAX_LEVELING_ALLOCATION_DAYS);
-
-          for (let dayIndex = 0; dayIndex < cappedWorkingDays; dayIndex += 1) {
-            const workDate = taskWorkingDates[dayIndex];
-            if (remainingHours <= 0) break;
-            if (!isResourceAvailableOnDate(resource.id, workDate)) continue;
-            const dateKey = formatDateKey(workDate);
-            const usedHours = resourceLoad[dateKey] || 0;
-            const resourceDailyCapacity = getResourceCalendar(resource.id, workDate).workingHoursPerDay;
-            if (resourceDailyCapacity <= 0) continue;
-            const taskDailyCapacityForDate = (assignment.units / 100) * resourceDailyCapacity;
-            const remainingCapacity = Math.max(0, resourceDailyCapacity - usedHours);
-            const availableForTask = Math.min(remainingCapacity, taskDailyCapacityForDate);
-            if (availableForTask <= 0) continue;
-            const allocation = Math.min(remainingHours, availableForTask);
-            resourceLoad[dateKey] = usedHours + allocation;
-            remainingHours -= allocation;
-          }
-
-          if (remainingHours > 0) {
-            spillover.set(task.id, (spillover.get(task.id) || 0) + remainingHours);
-          }
-        });
-
-        load.set(resource.id, resourceLoad);
-      });
-
-      return spillover;
-    };
-
     let current = base;
     let lastSpillJson = "";
     let progress = createLevelingProgressState();
 
     for (let iteration = 0; iteration < MAX_LEVELING_ITERATIONS; iteration += 1) {
-      const scheduled = calculateSchedule(current, projectStartDate);
-      const spillover = computePlannedSpilloverByTaskId(scheduled);
+      const scheduled = calculateSchedule(current, projectStartDate).map(task => syncTaskToCanonicalSchedule(task).task);
+      const plannedAllocation = calculatePlannedResourceAllocation({
+        activeResources,
+        tasks: scheduled,
+        groups,
+        assignmentsByResourceIdMap,
+        assignmentsByTaskIdMap,
+        resourceByIdMap,
+        getTaskWorkHours,
+        getResourceCalendar,
+        isResourceAvailableOnDate,
+        maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
+        skipParentTasks: true,
+      });
+      const spillover = plannedAllocation.spilloverByTaskId;
       if (spillover.size === 0) break;
 
       const spillJson = JSON.stringify([...spillover.entries()].sort(([a], [b]) => a.localeCompare(b)));
@@ -5767,10 +5676,10 @@ function ProjectApp() {
           ...task,
           duration: clampTaskDurationForLeveling(task.duration, extraDays),
         };
-      });
+      }).map(task => syncTaskToCanonicalSchedule(task).task);
     }
 
-    return current;
+    return current.map(task => syncTaskToCanonicalSchedule(task).task);
   }, [
     activeResources,
     assignmentsByResourceIdMap,
@@ -5786,7 +5695,20 @@ function ProjectApp() {
 
   // Автоматический пересчет расписания при изменении задач (Forward Pass algorithm)
   const tasks = useMemo(() => {
-    return calculateSchedule(tasksForSchedule, projectStartDate);
+    const scheduled = calculateSchedule(tasksForSchedule, projectStartDate);
+    const synced = scheduled.map(task => syncTaskToCanonicalSchedule(task).task);
+    if (process.env.NODE_ENV !== "production") {
+      const mismatchCount = synced.reduce(
+        (count, task) => (task.isParent || isTaskCanonicalScheduleConsistent(task) ? count : count + 1),
+        0
+      );
+      if (mismatchCount > 0) {
+        console.warn("[canonical-schedule] Обнаружены несогласованные задачи после синхронизации", {
+          mismatchCount,
+        });
+      }
+    }
+    return synced;
   }, [tasksForSchedule, projectStartDate]);
 
   const ganttSelectedGroupIdsForFilter = useMemo(() => {
@@ -6476,28 +6398,21 @@ function ProjectApp() {
             actualStart,
           });
         }
-        
-        // Мягкая проверка: для FS с lag=0 проверяем загрузку ресурса при старте в тот же день
-        if (dep.type === "FS" && (dep.lag || 0) === 0) {
-          const predecessorCompletionDay = getTaskCompletionDay(predecessor);
-          // Если задача начинается в день завершения predecessor - проверяем загрузку
-          if (normalizeDate(actualStart).getTime() === normalizeDate(predecessorCompletionDay).getTime()) {
-            const resourceCheck = getResourceFreeTimeOnDate(task, actualStart);
-            if (!resourceCheck.hasFreeTime) {
-              violations.push({
-                kind: "resource_overload",
-                date: actualStart,
-                isBlocking: false, // Мягкое нарушение - не блокирует перенос
-                details: resourceCheck.details.map(d => ({
-                  resourceId: d.resourceId,
-                  name: d.name,
-                  requiredHours: d.required,
-                  availableHours: d.available,
-                })),
-              });
-            }
-          }
-        }
+      });
+    }
+
+    const resourceCheck = getResourceFreeTimeOnDate(effectiveTask, actualStart);
+    if (!resourceCheck.hasFreeTime) {
+      violations.push({
+        kind: "resource_overload",
+        date: actualStart,
+        isBlocking: false,
+        details: resourceCheck.details.map(d => ({
+          resourceId: d.resourceId,
+          name: d.name,
+          requiredHours: d.required,
+          availableHours: d.available,
+        })),
       });
     }
 
@@ -7051,9 +6966,10 @@ function ProjectApp() {
   const updateTaskBreakDates = (taskId: string, breakDates: string[]) => {
     const normalized = normalizeBreakDates(breakDates);
     setTasksData(prevTasks =>
-      prevTasks.map(task =>
-        task.id === taskId ? { ...task, breakDates: normalized } : task
-      )
+      prevTasks.map(task => {
+        if (task.id !== taskId) return task;
+        return syncTaskToCanonicalSchedule({ ...task, breakDates: normalized }).task;
+      })
     );
   };
 
@@ -7076,18 +6992,7 @@ function ProjectApp() {
         if (changes.manualWorkingDates) {
           next.manualWorkingDates = normalizeManualWorkingDates(changes.manualWorkingDates);
         }
-        if (task.segments && task.segments.length === 1) {
-          const single = task.segments[0];
-          next.segments = [
-            {
-              ...single,
-              startDate: next.startDate,
-              duration: next.duration,
-              status: normalizeSegmentStatus(single.status),
-            },
-          ];
-        }
-        return next;
+        return syncTaskToCanonicalSchedule(next).task;
       })
     );
   };
@@ -10685,105 +10590,30 @@ function ProjectApp() {
   const plannedResourceLoad = useMemo(() => {
     const load = new Map<string, Record<string, number>>();
     activeResources.forEach(resource => load.set(resource.id, {}));
+    const taskResourceLoadMap = new Map<string, Map<string, Record<string, number>>>();
     const spilloverByTaskId = new Map<string, number>();
     if (shouldUseLightweightResourceCalcs) {
-      return { resourceLoadMap: load, spilloverByTaskId };
+      return { resourceLoadMap: load, taskResourceLoadMap, spilloverByTaskId };
     }
-    const resourceByIdMap = new Map(resources.map(resource => [resource.id, resource]));
-
-    const groupOrder = new Map(groups.map(group => [group.id, group.order]));
-    const taskOrderIndex = new Map(
-      [...tasks]
-        .sort((a, b) => {
-          const groupDiff = (groupOrder.get(a.groupId) ?? 0) - (groupOrder.get(b.groupId) ?? 0);
-          if (groupDiff !== 0) return groupDiff;
-          if (a.order !== b.order) return a.order - b.order;
-          return a.level - b.level;
-        })
-        .map((task, index) => [task.id, index])
-    );
-
-    const tasksById = new Map(tasks.map(task => [task.id, task]));
-
-    activeResources.forEach(resource => {
-      const resourceAssignments = (assignmentsByResourceIdMap.get(resource.id) || [])
-        .map(assignment => ({
-          assignment,
-          task: tasksById.get(assignment.taskId),
-        }))
-        .filter(item => item.task);
-
-      resourceAssignments.sort((a, b) => {
-        const aIndex = taskOrderIndex.get(a.task!.id) ?? 0;
-        const bIndex = taskOrderIndex.get(b.task!.id) ?? 0;
-        return aIndex - bIndex;
-      });
-
-      const resourceLoad = load.get(resource.id) ?? {};
-
-      resourceAssignments.forEach(({ assignment, task }) => {
-        if (!task) return;
-        const taskAssignments = assignmentsByTaskIdMap.get(task.id) || [];
-        if (taskAssignments.length === 0) return;
-
-        const taskWorkHours = getTaskWorkHours(task);
-        const taskDailyCapacities = taskAssignments.map(item => {
-          const taskResource = resourceByIdMap.get(item.resourceId);
-          if (!taskResource || taskResource.isActive === false) return 0;
-          const taskCalendar = getResourceCalendar(taskResource.id, task.startDate);
-          return (item.units / 100) * taskCalendar.workingHoursPerDay;
-        });
-        const totalDailyCapacity = taskDailyCapacities.reduce((sum, value) => sum + value, 0);
-        const baseResourceCalendar = getResourceCalendar(resource.id, task.startDate);
-        const baseResourceDailyCapacity = baseResourceCalendar.workingHoursPerDay;
-        const taskDailyCapacity = (assignment.units / 100) * baseResourceDailyCapacity;
-        if (taskDailyCapacity <= 0) return;
-
-        let totalHours = 0;
-        if (taskWorkHours > 0 && totalDailyCapacity > 0) {
-          totalHours = taskWorkHours * (taskDailyCapacity / totalDailyCapacity);
-        } else if (taskWorkHours <= 0) {
-          totalHours = task.duration * taskDailyCapacity;
-        }
-        if (totalHours <= 0) return;
-
-        const taskWorkingDates = getTaskWorkingDates(task);
-        let remainingHours = totalHours;
-        const cappedWorkingDays = Math.min(taskWorkingDates.length, MAX_LEVELING_ALLOCATION_DAYS);
-
-        // КЛЮЧЕВОЕ ПРАВИЛО: плановая аллокация НЕ может выходить за окно задачи (start + duration)
-        // Если часов не хватает (из-за перегруза ресурса), фиксируем spillover.
-        for (let dayIndex = 0; dayIndex < cappedWorkingDays; dayIndex += 1) {
-          const workDate = taskWorkingDates[dayIndex];
-          if (remainingHours <= 0) break;
-          if (!isResourceAvailableOnDate(resource.id, workDate)) continue;
-          const dateKey = formatDateKey(workDate);
-          const usedHours = resourceLoad[dateKey] || 0;
-          const resourceDailyCapacity = getResourceCalendar(resource.id, workDate).workingHoursPerDay;
-          if (resourceDailyCapacity <= 0) continue;
-          const taskDailyCapacityForDate = (assignment.units / 100) * resourceDailyCapacity;
-          const remainingCapacity = Math.max(0, resourceDailyCapacity - usedHours);
-          const availableForTask = Math.min(remainingCapacity, taskDailyCapacityForDate);
-          if (availableForTask <= 0) continue;
-          const allocation = Math.min(remainingHours, availableForTask);
-          resourceLoad[dateKey] = usedHours + allocation;
-          remainingHours -= allocation;
-        }
-
-        if (remainingHours > 0) {
-          spilloverByTaskId.set(task.id, (spilloverByTaskId.get(task.id) || 0) + remainingHours);
-        }
-      });
-
-      load.set(resource.id, resourceLoad);
+    return calculatePlannedResourceAllocation({
+      activeResources,
+      tasks,
+      groups,
+      assignmentsByResourceIdMap,
+      assignmentsByTaskIdMap,
+      resourceByIdMap: resourceById,
+      getTaskWorkHours,
+      getResourceCalendar,
+      isResourceAvailableOnDate,
+      maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
+      skipParentTasks: true,
     });
-
-    return { resourceLoadMap: load, spilloverByTaskId };
   }, [
     activeResources,
     assignmentsByResourceIdMap,
     assignmentsByTaskIdMap,
     groups,
+    resourceById,
     resourceCalendars,
     resourceLoads,
     resources,
@@ -10792,6 +10622,7 @@ function ProjectApp() {
   ]);
 
   const resourceLoadMap = plannedResourceLoad.resourceLoadMap;
+  const taskResourceLoadMap = plannedResourceLoad.taskResourceLoadMap;
   const plannedSpilloverByTaskId = plannedResourceLoad.spilloverByTaskId;
 
   const resourceActualDailyMap = useMemo(() => {
@@ -10856,8 +10687,8 @@ function ProjectApp() {
     const dateKey = formatDateKey(date);
     const actualLoad = resourceActualDailyMap.get(resourceId) || {};
     const plannedLoad = resourceLoadMap.get(resourceId) || {};
-    const hasAnyActual = Object.keys(actualLoad).length > 0;
-    const totalHours = (hasAnyActual ? actualLoad[dateKey] : plannedLoad[dateKey]) || 0;
+    const hasActualOnDate = Object.prototype.hasOwnProperty.call(actualLoad, dateKey);
+    const totalHours = (hasActualOnDate ? actualLoad[dateKey] : plannedLoad[dateKey]) || 0;
     return {
       totalHours,
       percent: (totalHours / dailyCapacity) * 100,
@@ -10867,20 +10698,55 @@ function ProjectApp() {
   const getResourceLoadPercent = (resourceId: string, date: Date) =>
     getResourceLoadForDate(resourceId, date).percent;
 
+  const getTaskAssignmentRequiredHoursOnDate = (task: Task, assignment: TaskAssignment, date: Date) => {
+    const taskAssignments = getTaskAssignments(task.id);
+    if (taskAssignments.length === 0) return 0;
+
+    const taskWorkHours = getTaskWorkHours(task);
+    const dailyCapacities = taskAssignments.map((item) => {
+      const taskResource = resourceById.get(item.resourceId);
+      if (!taskResource || taskResource.isActive === false) return 0;
+      const calendar = getResourceCalendar(item.resourceId, date);
+      return (item.units / 100) * calendar.workingHoursPerDay;
+    });
+    const totalDailyCapacity = dailyCapacities.reduce((sum, value) => sum + value, 0);
+
+    const assignmentResource = resourceById.get(assignment.resourceId);
+    if (!assignmentResource || assignmentResource.isActive === false) return 0;
+    const assignmentCalendar = getResourceCalendar(assignment.resourceId, date);
+    const assignmentDailyCapacity = (assignment.units / 100) * assignmentCalendar.workingHoursPerDay;
+    if (assignmentDailyCapacity <= 0) return 0;
+
+    if (taskWorkHours > 0 && totalDailyCapacity > 0) {
+      const assignmentTotalHours = taskWorkHours * (assignmentDailyCapacity / totalDailyCapacity);
+      return Math.min(assignmentTotalHours, assignmentDailyCapacity);
+    }
+    if (taskWorkHours <= 0) {
+      return assignmentDailyCapacity;
+    }
+    return 0;
+  };
+
   // Проверяет, есть ли у исполнителей задачи свободное время в указанный день
+  // с учетом того, что собственная нагрузка этой задачи не должна считаться "чужой" занятостью.
   const getResourceFreeTimeOnDate = (task: Task, date: Date): {
     hasFreeTime: boolean;
     details: Array<{ resourceId: string; name: string; available: number; required: number }>;
   } => {
-    const taskAssignments = assignments.filter(a => a.taskId === task.id);
+    const taskAssignments = getTaskAssignments(task.id);
     if (taskAssignments.length === 0) return { hasFreeTime: true, details: [] };
+    const dateKey = formatDateKey(date);
 
     const details = taskAssignments.map(assignment => {
-      const resource = resources.find(r => r.id === assignment.resourceId);
+      const resource = resourceById.get(assignment.resourceId);
       const calendar = getResourceCalendar(assignment.resourceId, date);
       const loadData = getResourceLoadForDate(assignment.resourceId, date);
-      const available = Math.max(0, calendar.workingHoursPerDay - loadData.totalHours);
-      const required = (assignment.units / 100) * calendar.workingHoursPerDay;
+      const taskLoadByResource = taskResourceLoadMap.get(task.id);
+      const ownHoursForDate = taskLoadByResource?.get(assignment.resourceId)?.[dateKey] || 0;
+      const occupiedByOthers = Math.max(0, loadData.totalHours - ownHoursForDate);
+      const isAvailable = isResourceAvailableOnDate(assignment.resourceId, date);
+      const available = isAvailable ? Math.max(0, calendar.workingHoursPerDay - occupiedByOthers) : 0;
+      const required = getTaskAssignmentRequiredHoursOnDate(task, assignment, date);
       return {
         resourceId: assignment.resourceId,
         name: resource ? `${resource.firstName} ${resource.lastName}` : 'Неизвестный',
@@ -10889,43 +10755,45 @@ function ProjectApp() {
       };
     });
 
-    const hasFreeTime = details.every(d => d.available >= d.required);
+    const hasFreeTime = details.every(d => d.required <= 0 || d.available + 0.0001 >= d.required);
     return { hasFreeTime, details };
   };
 
-  // Проверка перегрузки ресурса для задач с FS зависимостью с lag=0
+  // Проверка перегрузки ресурса в текущем стартовом дне задачи.
   // Этот useMemo должен быть после getResourceFreeTimeOnDate
   const resourceOverloadByTaskId = useMemo(() => {
     const map = new Map<string, TaskViolation>();
     tasks.forEach(task => {
+      if (task.isParent) return;
+      const taskAssignments = getTaskAssignments(task.id);
+      if (taskAssignments.length === 0) return;
       const actualStart = new Date(task.startDate);
-      task.dependencies.forEach(dep => {
-        if (dep.type === "FS" && (dep.lag || 0) === 0) {
-          const predecessor = tasksById.get(dep.predecessorId);
-          if (!predecessor) return;
-          const predecessorCompletionDay = getTaskCompletionDay(predecessor);
-          // Если задача начинается в день завершения predecessor - проверяем загрузку
-          if (normalizeDate(actualStart).getTime() === normalizeDate(predecessorCompletionDay).getTime()) {
-            const resourceCheck = getResourceFreeTimeOnDate(task, actualStart);
-            if (!resourceCheck.hasFreeTime) {
-              map.set(task.id, {
-                kind: "resource_overload",
-                date: actualStart,
-                isBlocking: false,
-                details: resourceCheck.details.map(d => ({
-                  resourceId: d.resourceId,
-                  name: d.name,
-                  requiredHours: d.required,
-                  availableHours: d.available,
-                })),
-              });
-            }
-          }
-        }
+      const resourceCheck = getResourceFreeTimeOnDate(task, actualStart);
+      if (resourceCheck.hasFreeTime) return;
+      map.set(task.id, {
+        kind: "resource_overload",
+        date: actualStart,
+        isBlocking: false,
+        details: resourceCheck.details.map(d => ({
+          resourceId: d.resourceId,
+          name: d.name,
+          requiredHours: d.required,
+          availableHours: d.available,
+        })),
       });
     });
     return map;
-  }, [tasks, tasksById, assignments, resources, resourceCalendars, resourceLoads, resourceLoadMap, resourceActualDailyMap]);
+  }, [
+    assignmentsByTaskIdMap,
+    resourceActualDailyMap,
+    resourceById,
+    resourceCalendars,
+    resourceLoads,
+    resourceLoadMap,
+    resources,
+    taskResourceLoadMap,
+    tasks,
+  ]);
 
   const formatHoursLabel = (hours: number) => {
     const rounded = Math.round(hours * 10) / 10;

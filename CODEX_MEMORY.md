@@ -57,6 +57,21 @@ Template:
 
 Entries:
 - 2026-02-24
+  - Context: Пользователь показал кейс, где при переносе задачи на занятый день не появлялось предупреждение, а в heatmap терялась часть плановых часов относительно баров Ганта.
+  - Root cause pattern: Проверка перегруза была привязана к частному dependency-сценарию (`FS+lag=0`), а расчет доступности считал собственные часы задачи как внешнюю занятость; параллельно плановая аллокация обрезала часы по дневной емкости.
+  - Prevention rule: Для move/resize-start проверять перегруз ресурса независимо от типа зависимости и считать доступность как `capacity - (totalLoad - ownTaskLoad)`; в planned allocation не обрезать часы по capacity, перегруз отражать предупреждением/индикатором.
+  - Verification check: `resourceAllocation.test.ts` содержит регрессию на сохранение `3ч` при overlap (`2ч + 1ч`), `taskCanonical/resourceAllocation` tests PASS, `npm run qa:agent` PASS.
+- 2026-02-24
+  - Context: Headless browser QA по кейсу `25/26/27` падал на финальной проверке при визуально корректном состоянии (`1.0ч` и корректные бары).
+  - Root cause pattern: Диагностический селектор строки ресурса цеплялся за popup назначения (`Остальные`) вместо heatmap-строки, а открытый popup вносил дополнительную неоднозначность.
+  - Prevention rule: Для UI-инвариантов heatmap в e2e использовать селекторы, привязанные к структуре heatmap (`sticky left-0` ячейка строки), и перед финальными замерами принудительно закрывать popup/overlay (`Escape`).
+  - Verification check: Browser-check сохраняет `task1Covers26=true`, `task2Covers27=true`, `heatmap25/26/27=1.0ч` в `/tmp/gantt-load-sync-check.json`.
+- 2026-02-24
+  - Context: Периодический рассинхрон между heatmap загрузки и визуалом бара Ганта в сценарии `2ч + 1ч` при ресурсе `1ч/день` (`25.02/26.02/27.02`).
+  - Root cause pattern: Расчет окна/рабочих дат задачи и расчет resource allocation выполнялись разными путями; при legacy-конфликте `segments` и канонического окна данные в UI расходились.
+  - Prevention rule: Для любой операции, меняющей тайминг задачи (`startDate/duration/breakDates/manualWorkingDates`), обязательно завершать изменение через единый sync-helper (`syncTaskToCanonicalSchedule`); heatmap/spillover считать только через единый модуль allocation.
+  - Verification check: `taskCanonical.test.ts` и `resourceAllocation.test.ts` проходят на регрессии `25.02/26.02/27.02`; `qa:agent` PASS; dev-инвариант `isTaskCanonicalScheduleConsistent` не сигнализирует рассинхрон после пересчета.
+- 2026-02-24
   - Context: В preview-gate пользователю выдавались статические `localhost:3000/4000`, хотя реальный порт frontend/backend в worktree отличался или backend не поднимался.
   - Root cause pattern: URL предпросмотра сохранялись как defaults и не переопределялись по фактическому запуску `dev:all`; параллельно `git status --porcelain` обрабатывался через `.trim()`, что ломало allowlist `Docs/task-history.md`.
   - Prevention rule: В finish preview-gate всегда резолвить URL из runtime-лога `dev:all` и выводить backend как `не поднят` с причиной, если старт неуспешен; для porcelain-статуса использовать только trim trailing whitespace (никогда не убирать ведущие пробелы статус-маркера).
@@ -282,6 +297,16 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-24
+  - Task: Fix move-overload warnings and planned-hour loss between heatmap and Gantt.
+  - Decision: Extended planned allocation with `taskResourceLoadMap`, removed capacity auto-trim in allocation, generalized overload detection for backward moves, and switched daily load fallback to per-date `actual/planned`.
+  - Impact: Перенос на перегруженный день теперь стабильно попадает в предупреждение, а суммарные плановые часы не теряются и остаются согласованными между загрузкой и визуалом Ганта.
+  - Follow-up: Прогнать интерактивную ручную проверку пользовательского сценария на UI (`24/25/26/27.02.2026`, ресурс `1ч/день`) и зафиксировать скрин-артефакт.
+- 2026-02-24
+  - Task: Unify canonical task schedule and planned resource allocation for heatmap/Gantt consistency.
+  - Decision: Added `src/lib/schedule/taskCanonical.ts` (single canonical sync for task window + segments), added `src/lib/schedule/resourceAllocation.ts` (single planned allocation engine), and integrated both into `src/app/page.tsx` for snapshot normalization, timing updates, auto-duration leveling, and planned load calculation.
+  - Impact: Gantt bar dates and load heatmap are now derived from one scheduling basis; legacy conflicts are auto-healed on load/update without API/DB contract changes.
+  - Follow-up: Добавить браузерный e2e smoke на кейс `25.02/26.02/27.02` (ресурс `1ч/день`, задачи `2ч` + `1ч`) для визуальной фиксации регрессии.
 - 2026-02-24
   - Task: Remove visual dependency arrows from Gantt timeline.
   - Decision: Deleted dependency path calculation and SVG dependency overlay in `src/app/page.tsx`, preserving dependency data/edit flows.

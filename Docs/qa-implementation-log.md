@@ -1,5 +1,116 @@
 # QA implementation log
 
+## 2026-02-24 17:48 MSK — Browser QA follow-up: проверка кейса 25/26/27 для синхронизации «Загрузка ↔ Гант»
+
+- Plan: follow-up from user chat (`1`) in Default mode
+- Commit: `pending`
+- Scope: browser-level verification only (без изменений production-кода)
+- Scenario:
+  - ресурс `Петр Палыч` c `5.0 ч/нед` (`1ч/день`),
+  - `Новая задача 1`: `2ч`, старт `25.02.2026`,
+  - `Новая задача 2`: `1ч`, старт `27.02.2026`.
+
+### Stage history
+
+1. Stage: Headless browser verification (Playwright, Chromium)
+- Command: `npx playwright test tests/e2e/.tmp-gantt-load-sync-check.spec.ts --config=playwright.config.ts --project=chromium --reporter=line`
+- Result: `PASS`
+- Assertions:
+  - `task1Covers26 = true` (бар задачи 1 перекрывает колонку `26.02`),
+  - `task2Covers27 = true` (задача 2 на `27.02`),
+  - `heatmap25 = 1.0ч`, `heatmap26 = 1.0ч`, `heatmap27 = 1.0ч`.
+- Artifacts:
+  - `/tmp/gantt-load-sync-check.json`
+  - `/tmp/gantt-load-sync-check.png`
+
+### Manual vs headless verification
+
+- Interactive manual: `SKIP` (интерактивная ручная проверка в GUI не запускалась в этой сессии).
+- Headless automation: `PASS` (реальный браузерный сценарий с проверкой целевых дат).
+
+### baseline debt changes
+
+- `None` (`Docs/qa-baseline.md` не изменялся; новых baseline-исключений нет).
+
+## 2026-02-24 17:30 MSK — Bugfix P1: единый канонический расчет расписания для согласования «Загрузка» и Ганта
+
+- Plan: user-provided implementation plan in chat (Default mode, bugfix без отдельного `plans/*.md`)
+- Commit: `pending`
+- Scope:
+  - `src/lib/schedule/taskCanonical.ts`
+  - `src/lib/schedule/resourceAllocation.ts`
+  - `src/lib/schedule/taskCanonical.test.ts`
+  - `src/lib/schedule/resourceAllocation.test.ts`
+  - `src/app/page.tsx`
+- Intake:
+  - Source: пользовательский баг-репорт + скриншот в чате.
+  - Environment: `codex/*` worktree, frontend schedule/load pipeline.
+  - Severity: `P1` (периодический рассинхрон UI в ключевом плановом сценарии).
+- Rollback command:
+  - `git checkout -- src/app/page.tsx src/lib/schedule/taskCanonical.ts src/lib/schedule/resourceAllocation.ts src/lib/schedule/taskCanonical.test.ts src/lib/schedule/resourceAllocation.test.ts CODEX_MEMORY.md Docs/qa-implementation-log.md .memory-bank/architecture-map.md .memory-bank/code-rules.md`
+
+### Reproduction
+
+1. Кейс воспроизведения: сотрудник с недельной загрузкой `5ч` (фактически `1ч/день`), задачи `2ч` и `1ч` в диапазоне `25.02.2026`–`27.02.2026`.
+- Ожидалось: бар Ганта и heatmap показывают одни и те же рабочие даты (`25.02`, `26.02`, `27.02`).
+- Фактически до исправления: периодически возникал разъезд между отображением бара и блоком загрузки.
+
+### Root cause
+
+- В коде существовали дублирующие пути расчета:
+  - отдельная нормализация `segments`/окна задачи для рендера;
+  - отдельный расчет resource-load/spillover.
+- При legacy-конфликтах (`duration/breakDates/manualWorkingDates` vs `segments`) бар мог визуализироваться не по тем же данным, что использовались для загрузки.
+
+### Test-first
+
+- Добавлены регрессионные unit-тесты для воспроизведения и фиксации инварианта:
+  - `src/lib/schedule/taskCanonical.test.ts`
+  - `src/lib/schedule/resourceAllocation.test.ts`
+- Зафиксированы кейсы:
+  - `2ч` задачи на ресурсе `1ч/день` занимают `25.02.2026` + `26.02.2026`;
+  - `1ч` следующей задачи попадает на `27.02.2026`;
+  - legacy-конфликт window/segments автосинхронизируется.
+
+### Fix strategy and non-goals
+
+- Strategy:
+  - введен канонический sync-helper расписания задачи (`syncTaskToCanonicalSchedule`);
+  - введен единый модуль распределения плановых часов (`calculatePlannedResourceAllocation`);
+  - интеграция в `page.tsx`: нормализация snapshot, ветки изменения тайминга, авто-длительности, расчет heatmap/spillover, dev-invariant лог.
+- Non-goals:
+  - без изменения API/БД-контрактов (`/api/*`, `/gant/api/*`);
+  - без миграций хранилища.
+
+### Stage history
+
+1. Stage: Targeted schedule regression tests
+- Command: `npm test -- --run src/lib/schedule/taskCanonical.test.ts src/lib/schedule/resourceAllocation.test.ts`
+- Result: `PASS` (`5/5` tests).
+
+2. Stage: Type safety gate
+- Command: `npm run typecheck`
+- Result: `PASS`.
+
+3. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`.
+- Notes: lint/typecheck/tests/build прошли; lint warnings остаются baseline non-blocking (`0 errors`).
+
+### Manual vs headless verification
+
+- Interactive manual: `SKIP` (ручная браузерная проверка этого кейса в текущей сессии не запускалась).
+- Headless automation: `PASS` (таргетные регрессии + `typecheck` + полный `qa:agent`).
+
+### baseline debt changes
+
+- `None` (`Docs/qa-baseline.md` не изменялся; новых baseline-исключений нет).
+
+### Codex applicability check
+
+- `PASS`: новые/уточненные устойчивые правила по каноническому расчету зафиксированы в Codex-primary memory (`.memory-bank/*` + `CODEX_MEMORY.md`).
+- `PASS`: mandatory-правил, оставшихся только в `.cursorrules`, для этой задачи нет.
+
 ## 2026-02-24 16:27 MSK — Hide dependency arrows in Gantt timeline
 
 - Plan: user chat request (Default mode, no dedicated `plans/*.md`)
@@ -1414,6 +1525,106 @@
 
 - Interactive manual checks: `SKIP` (в этой сессии не запускались).
 - Headless automation: `PASS` (серия целевых Playwright-репро-скриптов).
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-02-24 18:25 MSK — Bugfix P1: перегруз при переносе задач и расхождение heatmap/Gantt
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `src/lib/schedule/resourceAllocation.ts`, `src/lib/schedule/resourceAllocation.test.ts`
+- Intake:
+  - Source: пользовательский отчёт по 3 скриншотам (перенос задач на `24/25.02.2026`, ресурс `1ч/день`).
+  - Environment: локальный dev (`localhost:3000`, backend `localhost:4000`), ветка `codex/*`.
+  - Severity: `P1` (ошибки в планировании загрузки и в UX предупреждений).
+
+### Reproduction
+
+1. Базовый кейс: задача `2ч` + задача `1ч`, у ресурса `5ч/нед` (`1ч/день`) — изначально корректно.
+2. Перенос второй задачи на занятый день (`25.02.2026`) не показывал предупреждение о нехватке часов.
+3. При переносе на `24.02.2026` возникал рассинхрон: баров/длительности больше, чем часов в heatmap (пропадал 1 час).
+- Ожидалось: предупреждение с выбором (отмена/принудительно), и единый расчет часов между Гантом и загрузкой.
+- Фактически: предупреждение не появлялось, плановые часы частично «обрезались».
+
+### Root cause
+
+- Проверка `resource_overload` в `getMoveViolationsForStart` была ограничена узким условием `FS + lag=0`.
+- Индикатор `resourceOverloadByTaskId` использовал ту же узкую FS-логику.
+- Плановый allocation резал часы лимитом свободной емкости дня, что вызывало spillover/искусственное увеличение длительности и расхождение с визуалом.
+- В `getResourceLoadForDate` fallback выбирался по признаку «есть ли любые actual-данные», а не по конкретной дате, что могло обнулять planned на части дней.
+
+### Test-first
+
+- Добавлен/обновлен регрессионный unit-тест: `src/lib/schedule/resourceAllocation.test.ts` (кейс сохранения всех `3ч` при совместном старте задач и ресурсной емкости `1ч/день`).
+
+### Fix strategy and non-goals
+
+- Strategy:
+  - Расширить проверку перегруза при переносе на любой перенос влево, независимо от типа зависимости.
+  - Для проверки доступности учитывать загрузку «других задач», не считая текущую задачу как внешний конфликт.
+  - Считать planned load без auto-trim по дневной емкости (перегруз отображаем как факт, а не теряем часы).
+  - Исправить per-date fallback `actual/planned` для heatmap.
+  - Добавить детализацию per-task/per-resource/per-day в allocation (`taskResourceLoadMap`) для корректных проверок перегруза.
+- Non-goals:
+  - Не менять API/БД контракты.
+  - Не делать крупный рефактор `page.tsx` за рамками bugfix.
+
+### Stage history
+
+1. Stage: Implement unified overload checks in UI move flow
+- Command: file edits in `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - `getMoveViolationsForStart` теперь добавляет `resource_overload` без FS-ограничения.
+  - `resourceOverloadByTaskId` пересчитан как общий контроль стартового дня задачи.
+
+2. Stage: Implement canonical per-task allocation trace
+- Command: file edits in `src/lib/schedule/resourceAllocation.ts`
+- Result: `PASS`
+- Notes:
+  - В return добавлен `taskResourceLoadMap`.
+  - Плановые часы больше не обрезаются по `remainingCapacity` дня.
+
+3. Stage: Regression tests
+- Command: `npm test -- --run src/lib/schedule/taskCanonical.test.ts src/lib/schedule/resourceAllocation.test.ts`
+- Result: `PASS` (`7 passed`)
+
+4. Stage: Typecheck
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: `lint/typecheck/tests/build` прошли; lint warnings остались baseline non-blocking.
+
+### QA matrix
+
+- Bug scenario: `PASS` (покрыт регрессией allocation + общим overload-check в коде).
+- Happy path: `PASS` (базовый расчет `2ч + 1ч` на `25/26/27` сохранен тестами).
+- Edge cases: `PASS`
+  - overlapping задачи в один день больше не теряют часы в heatmap;
+  - проверка перегруза корректно учитывает «чужую» загрузку без само-дублирования задачи.
+- Nearby risks: `PASS` (полный `qa:agent` green).
+
+### Codex applicability check
+
+- Verified: новых process/git/QA правил не вводилось; действующие правила остаются в `AGENTS.md` и `.memory-bank/*`.
+- Verified: mandatory-правил, оставшихся только в `.cursorrules`, по этому bugfix нет.
+
+### Rollout and rollback
+
+- Safe rollout: стандартный деплой текущей ветки; ручная проверка сценария пользователя в UI (`24/25/26/27.02.2026`, ресурс `1ч/день`, задачи `2ч` и `1ч`).
+- Rollback command:
+  - `git checkout -- src/app/page.tsx src/lib/schedule/resourceAllocation.ts src/lib/schedule/resourceAllocation.test.ts Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не запускались мной интерактивно).
+- Headless automation: `PASS` (`taskCanonical/resourceAllocation` tests + `typecheck` + `qa:agent`).
 
 ### baseline debt changes
 
