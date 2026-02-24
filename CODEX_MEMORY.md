@@ -48,7 +48,8 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is sensitive/local-only and must remain git-ignored (never force-add/push).
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
 - TRIZ escalation is mandatory on trigger conditions (`qa_repeat_stage`, `qa_chunk_exhausted`, `cross_module_conflict`, `historical_recurrence`), with evidence in runtime-history (`TRIZ_TRIGGER`) and `Docs/triz-usage-log.md`.
-- Every final technical response must include a `TRIZ-вклад` block; if TRIZ was not used, explicitly state `не применялось (триггер не сработал)`.
+- `TRIZ-вклад` is reported once per completed task in the final completion response; do not duplicate it in commit messages or intermediate commit reports. If TRIZ was not used, explicitly state `не применялось (триггер не сработал)`.
+- If QA creates temporary test projects/tasks/fixtures, cleanup is mandatory at the end of checks, and cleanup result must be captured in QA evidence/logs.
 
 ## Learned Rules
 
@@ -60,6 +61,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-02-24
+  - Context: Пользователь уточнил, что TRIZ-вклад не нужно повторять в коммитах, и потребовал обязательную подчистку тестовых сущностей после QA.
+  - Root cause pattern: QA/отчётный процесс допускал информационный шум (дубли TRIZ в commit-контексте) и накопление временных данных (QA-проекты/задачи) в БД.
+  - Prevention rule: Фиксировать `TRIZ-вклад` только один раз в финальном ответе по завершению задачи; при QA с созданием временных сущностей всегда выполнять cleanup и логировать результат.
+  - Verification check: В правилах нет требования дублировать TRIZ в commit message; e2e QA-хелпер удаляет созданный QA-проект через API после теста и падение cleanup становится видимым в прогоне.
 - 2026-02-24
   - Context: `task:finish:core` падал на auto-merge/publish, потому что `Docs/task-history.md` постоянно оставался dirty в `main`.
   - Root cause pattern: Журнал событий конвейера велся в git-tracked docs-файле, что создавало системный конфликт между runtime-логированием и merge/pull стадиями.
@@ -296,6 +302,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-24
+  - Task: Align TRIZ reporting scope and enforce QA test-data cleanup.
+  - Decision: Updated governance rules so `TRIZ-вклад` is emitted once per completed task, and added Playwright helper flow (`withQaWorkspace` + API cleanup) to remove temporary QA projects after e2e checks.
+  - Impact: Финальные отчеты стали менее шумными (без дублирования TRIZ в commit-контексте), а smoke/nightly проверки перестают оставлять тестовый мусор в рабочей БД.
+  - Follow-up: При расширении e2e-сценариев использовать `withQaWorkspace` как стандартный entrypoint для автоподчистки тестовых сущностей.
 - 2026-02-24
   - Task: Eliminate persistent `Docs/task-history.md` unstaged blocker in finish/merge conveyor.
   - Decision: Migrated conveyor history to runtime NDJSON (`.git/codex-task-pipeline/history/events.ndjson`), added `task:history sync` snapshot flow, wired pre-commit sync in `task:finish:core`, replaced main-stage stash/pop with legacy archive+restore normalization, and updated ledger to consume runtime history.

@@ -101,6 +101,7 @@ For tasks with a plan file, each plan must include:
 - Expected outcomes for each check.
 - Actual results captured during execution.
 - For implementation tasks, run deterministic gate `npm run qa:agent` before completion.
+- Если в ходе QA были созданы временные тестовые проекты/задачи/фикстуры, обязательно удалить их в конце проверки (подчистка БД) и зафиксировать результат cleanup в QA-логах.
 - Вести реестр baseline-исключений в `Docs/qa-baseline.md`; любые новые исключения фиксировать отдельным diff.
 - В `Docs/qa-implementation-log.md` отдельно фиксировать изменения baseline-долга (`baseline debt changes`).
 - `qa:pr` допустим как усиленный QA-профиль по отдельному запросу, но не является обязательным этапом chat-conveyor.
@@ -129,7 +130,7 @@ For tasks with a plan file, each plan must include:
 - If an explicit TRIZ solution is provided, conveyor should record:
   - `TRIZ_APPLIED` in runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`
   - detailed note in `Docs/triz-usage-log.md`
-- In every final technical response, assistant must include a `TRIZ-вклад` block:
+- TRIZ-блок в ответе фиксируется один раз при финальном завершении задачи (не дублировать в commit message и промежуточных commit-отчётах):
   - `TRIZ-вклад: применено | не применялось`
   - `Противоречие`
   - `Какие принципы/подходы использованы`
@@ -180,6 +181,7 @@ For tasks with a plan file, each plan must include:
 - `<type>`: one of `feat:`, `fix:`, `docs:`, `refactor:`.
 - `<description>`: concise English description of completed change.
 - `<qa-result>`: `билд прошел` or `билд не прошел`.
+- TRIZ-сводка не включается в commit message (она дается один раз в финальном ответе по задаче).
 
 ## Bugfix Workflow (Mandatory, No Plan Gate)
 

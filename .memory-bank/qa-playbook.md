@@ -84,6 +84,7 @@ If backend/API behavior changed:
 - Record residual risk when full verification is not possible.
 - Update `Docs/qa-implementation-log.md` with commit-stage history, failures, fixes, and rollback command.
 - Record all temporary lint/QA exceptions in `Docs/qa-baseline.md` and mirror changes in `Docs/qa-implementation-log.md` under `baseline debt changes`.
+- If QA creates temporary projects/tasks/fixtures, remove them after checks and record cleanup result in `Docs/qa-implementation-log.md` (status + what was deleted).
 
 ## PR QA Gate
 

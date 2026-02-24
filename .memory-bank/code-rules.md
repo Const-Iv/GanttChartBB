@@ -29,6 +29,7 @@
 - Plan files must be text-first and readable as plain documents with explicit status checkboxes (`[ ] Не начато`, `[ ] В процессе`, `[ ] Завершено`).
 - If a process/git/QA rule changes, update Codex-primary rule files in the same task and verify no mandatory rule is left only in `.cursorrules`.
 - For implementation tasks, use deterministic gate `npm run qa:agent` before completion.
+- If QA creates temporary test entities (projects/tasks/fixtures), cleanup is mandatory before finishing QA; record cleanup result in `Docs/qa-implementation-log.md`.
 - In Default-mode chat conveyor, map semantic commands to scripts:
   - `Создай новый worktree "<title>"` -> `npm run task:start -- --title "<title>" --seed-message "<full-request>"` (if repo is dirty, add `--allow-dirty` automatically and warn user).
   - `Заверши задачу` -> `npm run task:finish:core`.
@@ -53,7 +54,7 @@
 - For parsing `git status --porcelain`, never use full `.trim()` on raw output; preserve leading status-marker spaces (use trailing-whitespace normalization only), otherwise first-line paths can be corrupted.
 - For each relevant commit/stage, update `Docs/qa-implementation-log.md` with failure/fix/rollback data.
 - Use commit message format: `MVP <version> <type> <description> | <qa-result>`, where `<type>` is `feat:`/`fix:`/`docs:`/`refactor:` and `<qa-result>` is `билд прошел` or `билд не прошел`.
-- In every final technical response, always include `TRIZ-вклад` block:
+- Include `TRIZ-вклад` block once per completed task in the final completion response (do not duplicate in commit messages or intermediate commit reports):
   - `TRIZ-вклад: применено | не применялось`
   - `Противоречие`
   - `Какие принципы/подходы использованы`

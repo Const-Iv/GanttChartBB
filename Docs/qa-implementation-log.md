@@ -1889,3 +1889,57 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-02-24 23:10 MSK — Governance update: single TRIZ block + QA test-data cleanup
+
+- Plan: `N/A` (режим Default, без plan-файла)
+- Commit: `pending`
+- Scope: `AGENTS.md`, `.memory-bank/*`, `CODEX_MEMORY.md`, `.cursorrules`, `tests/e2e/*`
+- Intake:
+  - Source: пользовательская корректировка в чате.
+  - Environment: локальный репозиторий `gantt-bb`.
+  - Severity: `P2` (процессный долг + риск захламления БД тестовыми сущностями).
+
+### Stage history
+
+1. Stage: Rule sync (Codex-primary)
+- Command: file edits in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`
+- Result: `PASS`
+- Notes:
+  - `TRIZ-вклад` зафиксирован как единоразовый блок в финальном ответе по завершению задачи (без дублирования в commit-контексте).
+  - Добавлено обязательное требование cleanup временных QA-проектов/задач/фикстур с фиксацией результата.
+
+2. Stage: Mirror sync
+- Command: file edit in `.cursorrules`
+- Result: `PASS`
+- Notes: mirror синхронизирован с Codex-primary, без уникальных mandatory-правил.
+
+3. Stage: QA cleanup implementation (e2e)
+- Command: file edits in `tests/e2e/helpers.ts`, `tests/e2e/pr-smoke.spec.ts`, `tests/e2e/nightly-full.spec.ts`
+- Result: `PASS`
+- Notes:
+  - Добавлен `withQaWorkspace` и `cleanupQaWorkspace` (удаление временного QA-проекта через backend API после теста).
+  - Smoke-сценарий стабилизирован под fresh-project поток (динамическая проверка горизонтального скролла + fallback на создание задач).
+
+4. Stage: Verification
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+5. Stage: Browser smoke verification
+- Command: `npm run qa:smoke:pr`
+- Result: `PASS`
+
+6. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: `lint/typecheck/tests/build` прошли; lint warnings остались baseline non-blocking.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не запускались).
+- Headless automation: `PASS` (`typecheck` + `qa:smoke:pr` + `qa:agent`).
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.

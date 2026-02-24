@@ -77,13 +77,30 @@ const findTaskRowByName = async (page: Page, taskName: string) => {
   throw new Error(`Не найдена строка задачи для имени "${taskName}"`);
 };
 
-export const openProjectWorkspace = async (page: Page) => {
+export type QaWorkspaceHandle = {
+  projectId: string | null;
+  createdByQa: boolean;
+};
+
+const extractProjectIdFromUrl = (urlString: string): string | null => {
+  const match = urlString.match(/\/p\/([^/]+)\//);
+  if (!match || !match[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+};
+
+export const openProjectWorkspace = async (page: Page): Promise<QaWorkspaceHandle> => {
   await page.goto("/gant/", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();
+  let createdByQa = false;
 
   // Deterministic e2e path: start from a fresh project snapshot instead of random existing data.
   const createButton = await firstVisible(page.getByRole("button", { name: "Новый проект" }));
   if (createButton) {
+    createdByQa = true;
     await createButton.click();
     await page.getByPlaceholder("Введите название").fill(`QA project ${Date.now()}`);
     await page.getByRole("button", { name: "Создать" }).click();
@@ -96,6 +113,62 @@ export const openProjectWorkspace = async (page: Page) => {
   }
 
   await expect(page.getByRole("button", { name: "Гант", exact: true })).toBeVisible({ timeout: 20_000 });
+  return {
+    projectId: extractProjectIdFromUrl(page.url()),
+    createdByQa,
+  };
+};
+
+export const cleanupQaWorkspace = async (page: Page, workspace: QaWorkspaceHandle): Promise<void> => {
+  if (!workspace.createdByQa || !workspace.projectId) {
+    return;
+  }
+
+  const encodedProjectId = encodeURIComponent(workspace.projectId);
+  const cleanupUrls = [
+    `http://localhost:4000/api/projects/${encodedProjectId}`,
+    `http://127.0.0.1:4000/api/projects/${encodedProjectId}`,
+  ];
+  const errors: string[] = [];
+
+  for (const url of cleanupUrls) {
+    try {
+      const response = await page.request.delete(url);
+      if (response.ok() || response.status() === 404) {
+        return;
+      }
+      errors.push(`${url} -> HTTP ${response.status()}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      errors.push(`${url} -> ${message}`);
+    }
+  }
+
+  throw new Error(
+    `Не удалось удалить временный QA-проект "${workspace.projectId}" после теста: ${errors.join("; ")}`
+  );
+};
+
+export const withQaWorkspace = async <T>(page: Page, run: () => Promise<T>): Promise<T> => {
+  const workspace = await openProjectWorkspace(page);
+  let runFailed = false;
+
+  try {
+    return await run();
+  } catch (error) {
+    runFailed = true;
+    throw error;
+  } finally {
+    try {
+      await cleanupQaWorkspace(page, workspace);
+    } catch (cleanupError) {
+      if (!runFailed) {
+        throw cleanupError;
+      }
+      const message = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
+      console.warn(`[qa-cleanup] ${message}`);
+    }
+  }
 };
 
 export const openTasksTab = async (page: Page) => {

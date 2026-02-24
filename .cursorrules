@@ -17,4 +17,5 @@
 - Локальная инструкция `Docs/Инструкция по деплою проекта _Gantt-bb_.md` не должна коммититься/пушиться (файл остается ignored, без `git add -f`).
 - `task:start` делает best-effort автопереход в новый чат (открытие worktree + `Cmd+N`) и отправляет seed-сообщение; если не удалось, агент обязан явно попросить ручной переход/досыл запроса.
 - Для команды `Создай новый worktree` при dirty working tree запуск не блокируется: агент автоматически добавляет `--allow-dirty` и сообщает предупреждение о незакоммиченных изменениях.
-- TRIZ escalation mirror: при триггерах (`qa_repeat_stage`, `qa_chunk_exhausted`, `cross_module_conflict`, `historical_recurrence`) конвейер фиксирует `TRIZ_TRIGGER` в `Docs/task-history.md` и запись в `Docs/triz-usage-log.md`; финальный тех-ответ содержит блок `TRIZ-вклад`.
+- TRIZ escalation mirror: при триггерах (`qa_repeat_stage`, `qa_chunk_exhausted`, `cross_module_conflict`, `historical_recurrence`) конвейер фиксирует `TRIZ_TRIGGER` в `Docs/task-history.md` и запись в `Docs/triz-usage-log.md`; блок `TRIZ-вклад` дается один раз в финальном ответе по завершению задачи (без дублей в commit-контексте).
+- QA mirror: если в проверках создаются временные тестовые проекты/задачи/фикстуры, их обязательно удалить после QA и зафиксировать результат cleanup в QA-логах.
