@@ -256,6 +256,11 @@ Entries:
   - Root cause pattern: Фраза «слей в мейн» была интерпретирована как публикация в удаленный `main` без отдельного подтверждения.
   - Prevention rule: Если пользователь пишет «слей в мейн» без явного указания на push/remote, выполнять merge/cherry-pick только в локальный `main` worktree; push делать только по отдельной команде.
   - Verification check: Перед завершением операции проверять, что локальный `main` содержит нужный commit, а `origin/main` не изменялся, если push не запрашивался.
+- 2026-02-24
+  - Context: После крупного рефакторинга `src/app/page.tsx` пропали критичные контролы строки задачи (inline дата старта и jump-кнопка на таймлайн).
+  - Root cause pattern: Поведенческий UI-регресс в плотном монолитном файле не был зафиксирован контрактной проверкой на наличие ключевых task-card контролов.
+  - Prevention rule: При любом рефакторинге task-card секции явно проверять сохранность контролов `gantt-task-start-date-input` и `gantt-task-jump-button` (или эквивалентных) до завершения задачи.
+  - Verification check: В коде присутствуют оба data-testid, а `task:qa:agent` проходит после изменений.
 
 ## Project Notes
 
@@ -292,6 +297,11 @@ Entries:
   - Decision: Extended finish flow with deterministic `codex/* -> local main` merge step, state fields (`localMainMergeStatus/localMainMergeCommitSha/localMainMergedAt`), and `MERGE_MAIN` history event (`mode=auto-local`).
   - Impact: Command `Заверши задачу` now completes local integration into `main` without separate manual merge command; cleanup remains explicitly confirmed.
   - Follow-up: Decide whether `task:merge:main` should be kept only for remote publication (`origin/main`) or simplified for already locally merged tasks.
+- 2026-02-24
+  - Task: Restore task row controls for start date editing and jump-to-timeline.
+  - Decision: Reintroduced `updateTaskStartDateInline` / `jumpToTaskStartDate` and restored inline date input + mini jump button between task title and delete control.
+  - Impact: Возвращён прямой UX-поток управления стартом задачи из карточки и быстрый переход к дате задачи на таймлайне.
+  - Follow-up: Добавить узкий UI smoke/assert на присутствие этих контролов в task-card, чтобы исключить повторный регресс при рефакторингах.
 - 2026-02-24
   - Task: Implement universal task conveyor updates (QA checkpoint wrapper + conditional finish QA + merge-to-main command).
   - Decision: Added `task:qa:agent` and `task:merge:main`, updated `task:start` state schema, and extended `task:finish:core` with SHA-based QA reuse.

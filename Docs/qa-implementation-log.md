@@ -1645,6 +1645,53 @@
 - Command: `npm run qa:agent`
 - Result: `PASS`
 - Notes: `lint/typecheck/tests/build` прошли; lint warnings остались baseline non-blocking.
+## 2026-02-24 14:15 MSK — Restore task card start-date controls (inline date + jump button)
+
+- Plan: `N/A` (bugfix в режиме Default, без plan-файла)
+- Commit: `pending`
+- Scope: восстановление двух UI-блоков в строке задачи между названием и кнопкой удаления
+- Intake:
+  - Source: пользовательский отчёт в чате.
+  - Environment: ветка `codex/20260224-140947-dae5-knopka-peremescheniya-k-zadache`, файл `src/app/page.tsx`.
+  - Severity: `P2` (потеря важного UX-контрола без деградации данных).
+- Rollback command:
+  - `git checkout -- src/app/page.tsx Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: Reproduction + root cause confirmation
+- Command: `git show 69822fdf -- src/app/page.tsx`, `git show 0745dff8 -- src/app/page.tsx`, локальный diff/inspection
+- Result: `PASS` (дефект подтверждён)
+- Notes:
+  - В `MVP 2.49` были `updateTaskStartDateInline`, `jumpToTaskStartDate`, `input[type=date]` и mini jump-button в header-части карточки задачи.
+  - В `MVP 2.51` эти блоки были удалены при крупном рефакторинге `page.tsx`.
+
+2. Stage: Fix implementation
+- Command: file edits in `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - Восстановлен inline date input старта задачи в блоке между названием и `Удалить`.
+  - Восстановлена mini кнопка перехода к дате старта на таймлайне (`jumpToTaskStartDate` -> `scrollToDayIndex(getDayIndexFromDate(task.startDate))`).
+  - При вводе даты вручную сохраняется `MSO`-constraint и `manualWorkingDates` через `applyTaskTimingChange`.
+
+3. Stage: Deterministic QA gate (attempt 1)
+- Command: `npm run task:qa:agent`
+- Result: `FAIL` (environment/bootstrap)
+- Failure summary: отсутствовал `node_modules/eslint/bin/eslint.js` (зависимости не установлены в worktree).
+
+4. Stage: Environment bootstrap
+- Command: `npm ci`
+- Result: `PASS`
+
+5. Stage: Deterministic QA gate (attempt 2)
+- Command: `npm run task:qa:agent`
+- Result: `PASS`
+- Notes: lint/typecheck/tests/build прошли; lint warnings остались baseline non-blocking.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в текущей сессии не запускались).
+- Headless automation: `PASS` (`task:qa:agent` после bootstrap окружения).
 
 ### baseline debt changes
 

@@ -150,7 +150,6 @@
 - resume_command: -
 
 <!-- /TASK:20260224-140656-a110 -->
-
 ## Task 20260224-140947-dae5 — Кнопка перемещения к задаче
 <!-- TASK:20260224-140947-dae5 -->
 - Task ID: `20260224-140947-dae5`
@@ -169,5 +168,10 @@
 - base_ref: origin/main
 - start_sha: 553cba68d98ee60daaf5edcfc58c93e57565532e
 - seed_message_preview: Создай новый worktree "Кнопка перемещения к задаче"
+
+### QA_CHECKPOINT — 2026-02-24 14:14:18
+- status: PASS
+- head_sha: 553cba68d98ee60daaf5edcfc58c93e57565532e
+- qa_last_pass_at: 2026-02-24 14:14:18
 
 <!-- /TASK:20260224-140947-dae5 -->
