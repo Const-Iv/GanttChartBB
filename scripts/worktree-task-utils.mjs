@@ -38,6 +38,7 @@ const CYRILLIC_TO_LATIN = {
 
 const MVP_VERSION_PATTERN = /\bMVP\s+(\d+(?:\.\d+)?)/i;
 const DOC_ONLY_PATH_PATTERN = /^(Docs\/|plans\/|\.memory-bank\/|AGENTS\.md$|CODEX_MEMORY\.md$|\.cursorrules$|README\.md$)/i;
+export const TASK_HISTORY_PATH = "Docs/task-history.md";
 
 export const toIsoDateTime = (date = new Date()) => {
   const year = date.getFullYear();
@@ -143,6 +144,60 @@ export const inferCommitDescription = ({ type, title }) => {
 
   const normalizedType = ["feat", "fix", "docs", "refactor"].includes(type) ? type : "feat";
   return DEFAULT_DESCRIPTION_BY_TYPE[normalizedType];
+};
+
+/**
+ * @param {string} rawPath
+ * @returns {string}
+ */
+const normalizePorcelainPath = (rawPath) => {
+  const trimmed = rawPath.trim();
+  if (trimmed.length === 0) {
+    return "";
+  }
+
+  const unquoted =
+    trimmed.startsWith("\"") && trimmed.endsWith("\"")
+      ? trimmed.slice(1, -1).replaceAll('\\"', '"')
+      : trimmed;
+
+  return unquoted.replace(/\\/g, "/");
+};
+
+/**
+ * @param {string | null | undefined} statusOutput
+ * @returns {string[]}
+ */
+export const parseChangedFilesFromPorcelain = (statusOutput) => {
+  return (statusOutput ?? "")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => line.length >= 4)
+    .map((line) => {
+      const payload = line.slice(3).trim();
+      const renamed = payload.includes("->")
+        ? payload.split("->").map((part) => part.trim()).at(-1) ?? payload
+        : payload;
+      return normalizePorcelainPath(renamed);
+    })
+    .filter((filePath) => filePath.length > 0);
+};
+
+/**
+ * @param {{ statusOutput?: string | null; allowedFiles?: string[] }} params
+ * @returns {{ changedFiles: string[]; allowedDirtyFiles: string[]; blockingFiles: string[] }}
+ */
+export const splitDirtyFilesByAllowlist = ({ statusOutput, allowedFiles = [] }) => {
+  const changedFiles = parseChangedFilesFromPorcelain(statusOutput);
+  const allowSet = new Set(allowedFiles.map((filePath) => filePath.replace(/\\/g, "/")));
+  const blockingFiles = changedFiles.filter((filePath) => !allowSet.has(filePath));
+  const allowedDirtyFiles = changedFiles.filter((filePath) => allowSet.has(filePath));
+
+  return {
+    changedFiles,
+    allowedDirtyFiles,
+    blockingFiles,
+  };
 };
 
 const normalizeHistoryValue = (value) => {

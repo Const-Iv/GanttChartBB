@@ -101,6 +101,7 @@ Mandatory order for nightly pipeline:
 - If all 3 attempts fail, ask user whether to `повторить` (another 3-attempt chunk) or `пропустить`.
 - If user selects `пропустить`, continue commit/push with QA result `билд не прошел` and record decision in `Docs/task-history.md`.
 - After commit/push, automatically merge task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` under main-publish lock.
+- In local `main` cleanliness preflight for publish/merge, allow dirty state only for `Docs/task-history.md`; wrap `pull --ff-only origin main` with temporary stash/pop for this file and stop on any other modified file.
 - If publish fails, require explicit resume command `npm run task:finish:core -- --publish-main retry` before cleanup is allowed.
 - Always record each attempt as `QA_ATTEMPT #n` in `Docs/task-history.md`.
 

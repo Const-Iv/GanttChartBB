@@ -1471,3 +1471,182 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-02-24 16:05 MSK — Bugfix: unblock merge/publish when only `Docs/task-history.md` is dirty
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: preflight-проверки чистоты дерева для `task:merge:main` и `task:finish:core`
+- Intake:
+  - Source: пользовательский отчёт в чате (`task-history.md` часто висит и прерывает процессы).
+  - Environment: локальный `main`, конвейерные скрипты `scripts/worktree-merge-main.mjs` и `scripts/worktree-finish-core.mjs`.
+  - Severity: `P2` (частые прерывания автоматизации без потери данных).
+
+### Reproduction
+
+1. Запустить `npm run task:merge:main` при единственном локальном изменении `Docs/task-history.md`.
+- Ожидалось: продолжение конвейера merge/publish.
+- Фактически: ранний stop на strict dirty-check (`Рабочее дерево не чистое`).
+
+### Root cause
+
+- Preflight dirty-check в merge/publish стадиях воспринимал системный журнал `Docs/task-history.md` как обычное блокирующее изменение.
+
+### Test-first
+
+- Добавлены unit-тесты для парсинга `git status --porcelain` и allowlist-фильтрации dirty-файлов в `scripts/worktree-task-utils.test.ts`.
+
+### Fix strategy and non-goals
+
+- Strategy: внедрить allowlist-логику (`Docs/task-history.md`) только для preflight merge/publish на `main`.
+- Non-goals: не ослаблять блокировку для любых других файлов; не менять commit/push семантику конвейера.
+
+### Stage history
+
+1. Stage: Implement allowlist helper + tests
+- Command: file edits in `scripts/worktree-task-utils.mjs`, `scripts/worktree-task-utils.test.ts`
+- Result: `PASS`
+- Notes:
+  - Добавлены `parseChangedFilesFromPorcelain` и `splitDirtyFilesByAllowlist`.
+  - Зафиксирован allowlist-path `Docs/task-history.md`.
+
+2. Stage: Wire preflight in conveyor scripts
+- Command: file edits in `scripts/worktree-merge-main.mjs`, `scripts/worktree-finish-core.mjs`
+- Result: `PASS`
+- Notes:
+  - Dirty-check теперь игнорирует только `Docs/task-history.md`.
+  - При любых других изменениях выводится явный список блокирующих файлов.
+
+3. Stage: Governance sync
+- Command: file edits in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`
+- Result: `PASS`
+- Notes:
+  - Новое правило закреплено в Codex-primary источниках.
+
+4. Stage: Unit QA
+- Command: `npm test -- scripts/worktree-task-utils.test.ts --run`
+- Result: `PASS` (`6 passed`)
+
+5. Stage: Conveyor behavior check (negative control)
+- Command: `npm run task:merge:main`
+- Result: `FAIL` (ожидаемо)
+- Notes:
+  - Скрипт остановился по измененным рабочим файлам задачи (не allowlist), что подтверждает сохранение строгой блокировки для неразрешенных файлов.
+
+### Rollout and rollback
+
+- Safe rollout: обычный merge в task-ветку с последующим использованием конвейера.
+- Rollback command:
+  - `git checkout -- scripts/worktree-task-utils.mjs scripts/worktree-task-utils.test.ts scripts/worktree-merge-main.mjs scripts/worktree-finish-core.mjs AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md CODEX_MEMORY.md Docs/qa-implementation-log.md`
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (не запускались).
+- Headless automation: `PASS` (unit-тесты), `PASS(expected fail)` для negative-control прогона `task:merge:main`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-02-24 16:12 MSK — Bugfix: auto-stash `Docs/task-history.md` around pull in main conveyor
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: стабилизация `pull --ff-only origin main` в `task:merge:main` и `task:finish:core`
+- Intake:
+  - Source: пользовательский follow-up в чате (`давай` после предложения добавить auto-stash).
+  - Environment: локальный `main`, скрипты `scripts/worktree-merge-main.mjs` и `scripts/worktree-finish-core.mjs`.
+  - Severity: `P2` (частые остановки конвейера на системном логе).
+
+### Reproduction
+
+1. При dirty-only `Docs/task-history.md` конвейер пропускал preflight, но `pull --ff-only origin main` мог завершаться ошибкой из-за локального изменения того же файла.
+- Ожидалось: безручной проход pull-синхронизации в штатном конвейере.
+- Фактически: требовался ручной `stash`/`pop`.
+
+### Root cause
+
+- Недостаточно разрешить файл в preflight: для `pull` нужна изоляция локального изменения лога от входящих изменений `origin/main`.
+
+### Test-first
+
+- Использованы существующие unit-тесты утилит + синтакс-проверка скриптов; добавление интеграционного git-sandbox теста зафиксировано как follow-up.
+
+### Fix strategy and non-goals
+
+- Strategy: перед `pull --ff-only origin main` делать временный `git stash push -- Docs/task-history.md`, после `pull` выполнять `git stash pop <ref>`; при ошибке восстановления завершать с явной командой ручного восстановления.
+- Non-goals: не изменять поведение для других файлов и не ослаблять clean-gate beyond `Docs/task-history.md`.
+
+### Stage history
+
+1. Stage: Implement auto-stash helper in merge script
+- Command: file edits in `scripts/worktree-merge-main.mjs`
+- Result: `PASS`
+- Notes:
+  - Добавлены helper-ы `stashTaskHistoryBeforePull`/`restoreTaskHistoryAfterPull`.
+  - `pull` обернут в flow с попыткой восстановления stash в success/error ветках.
+
+2. Stage: Implement auto-stash helper in finish script
+- Command: file edits in `scripts/worktree-finish-core.mjs`
+- Result: `PASS`
+- Notes:
+  - Общий helper `pullMainWithTaskHistoryAutostash` применен в `performLocalMainMerge` и `performMainPublish`.
+
+3. Stage: Governance sync
+- Command: file edits in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`
+- Result: `PASS`
+- Notes:
+  - Правило stash/pop закреплено в Codex-primary источниках.
+
+4. Stage: Syntax checks
+- Command: `node --check scripts/worktree-merge-main.mjs` + `node --check scripts/worktree-finish-core.mjs`
+- Result: `PASS`
+
+5. Stage: Unit QA
+- Command: `npm test -- scripts/worktree-task-utils.test.ts --run`
+- Result: `PASS` (`6 passed`)
+
+### Rollout and rollback
+
+- Safe rollout: обычный merge в рабочую ветку и использование стандартных chat-conveyor команд.
+- Rollback command:
+  - `git checkout -- scripts/worktree-merge-main.mjs scripts/worktree-finish-core.mjs AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md CODEX_MEMORY.md Docs/qa-implementation-log.md`
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (не запускались).
+- Headless automation: `PASS` (node syntax checks + unit tests).
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-02-24 16:16 MSK — QA follow-up: `never[]` type inference fix for task-utils
+
+- Plan: `N/A` (bugfix follow-up in Default mode)
+- Commit: `pending`
+- Scope: `scripts/worktree-task-utils.mjs` JSDoc typing for TS compatibility
+
+### Stage history
+
+1. Stage: Deterministic gate (first run)
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure summary: `scripts/worktree-task-utils.test.ts(81,22): Type 'string' is not assignable to type 'never'`.
+
+2. Stage: Root-cause fix
+- Command: file edits in `scripts/worktree-task-utils.mjs`
+- Result: `PASS`
+- Notes: Добавлены JSDoc-типы для `normalizePorcelainPath`, `parseChangedFilesFromPorcelain`, `splitDirtyFilesByAllowlist`.
+
+3. Stage: Deterministic gate (re-run)
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: `lint/typecheck/tests/build` прошли; lint warnings остались baseline non-blocking.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.

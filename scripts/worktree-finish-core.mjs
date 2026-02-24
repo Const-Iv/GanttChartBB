@@ -9,6 +9,8 @@ import {
   inferCommitDescription,
   inferCommitType,
   nextMvpVersionFromLogLine,
+  splitDirtyFilesByAllowlist,
+  TASK_HISTORY_PATH,
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
 import { appendTaskHistoryEvent, resolveRepoRoot } from "./worktree-history.mjs";
@@ -145,6 +147,104 @@ const getHeadSha = (repoRoot) => {
 
 const getWorkingTreeStatus = (repoRoot) => {
   return runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout.trim();
+};
+
+const findTaskHistoryStashRef = (repoRoot, marker) => {
+  const output = runCommand("git", ["stash", "list", "--format=%gd%x09%s"], { cwd: repoRoot }).stdout
+    .trim();
+  if (output.length === 0) {
+    return null;
+  }
+
+  const line = output
+    .split("\n")
+    .find((entry) => entry.includes(marker));
+  if (!line) {
+    return null;
+  }
+
+  return line.split("\t")[0]?.trim() || null;
+};
+
+const stashTaskHistoryBeforePull = ({ repoRoot }) => {
+  const marker = `codex-task-history-autostash-${Date.now()}-${process.pid}`;
+  const stashResult = runCommand(
+    "git",
+    ["stash", "push", "-m", marker, "--", TASK_HISTORY_PATH],
+    { cwd: repoRoot, allowFailure: true, stdio: "inherit" },
+  );
+  if (stashResult.status !== 0) {
+    throw new Error(`Не удалось временно убрать ${TASK_HISTORY_PATH} в stash перед pull.`);
+  }
+
+  const stashRef = findTaskHistoryStashRef(repoRoot, marker);
+  if (!stashRef) {
+    throw new Error(
+      `Не удалось определить stash для ${TASK_HISTORY_PATH} перед pull. Повторите после проверки git stash list.`,
+    );
+  }
+
+  console.warn(`[worktree-finish-core] Временный stash ${stashRef} для ${TASK_HISTORY_PATH} перед pull.`);
+  return stashRef;
+};
+
+const restoreTaskHistoryAfterPull = ({ repoRoot, stashRef }) => {
+  if (!stashRef) {
+    return;
+  }
+
+  const popResult = runCommand("git", ["stash", "pop", stashRef], {
+    cwd: repoRoot,
+    allowFailure: true,
+    stdio: "inherit",
+  });
+  if (popResult.status !== 0) {
+    throw new Error(
+      `Не удалось автоматически восстановить ${TASK_HISTORY_PATH} из ${stashRef}. ` +
+      `Выполните вручную: git stash pop ${stashRef}`,
+    );
+  }
+
+  console.warn(`[worktree-finish-core] Восстановлен ${TASK_HISTORY_PATH} из ${stashRef} после pull.`);
+};
+
+const pullMainWithTaskHistoryAutostash = ({ repoRoot, blockingMessagePrefix }) => {
+  const dirtyStatus = getWorkingTreeStatus(repoRoot);
+  const dirtyFiles = splitDirtyFilesByAllowlist({
+    statusOutput: dirtyStatus,
+    allowedFiles: [TASK_HISTORY_PATH],
+  });
+  if (dirtyFiles.blockingFiles.length > 0) {
+    throw new Error(
+      `${blockingMessagePrefix} Блокирующие изменения: ${dirtyFiles.blockingFiles.join(", ")}.`,
+    );
+  }
+
+  let stashRef = null;
+  const hasOnlyTaskHistoryDirty = dirtyFiles.allowedDirtyFiles.includes(TASK_HISTORY_PATH);
+  if (hasOnlyTaskHistoryDirty) {
+    stashRef = stashTaskHistoryBeforePull({ repoRoot });
+  }
+
+  try {
+    runCommand("git", ["pull", "--ff-only", "origin", "main"], { cwd: repoRoot, stdio: "inherit" });
+  } catch (pullError) {
+    if (stashRef) {
+      try {
+        restoreTaskHistoryAfterPull({ repoRoot, stashRef });
+      } catch (restoreError) {
+        throw new Error(
+          `${pullError instanceof Error ? pullError.message : String(pullError)} ` +
+          `Дополнительно: ${restoreError instanceof Error ? restoreError.message : String(restoreError)}`,
+        );
+      }
+    }
+    throw pullError;
+  }
+
+  if (stashRef) {
+    restoreTaskHistoryAfterPull({ repoRoot, stashRef });
+  }
 };
 
 const ensureStateDefaults = (state) => {
@@ -810,13 +910,11 @@ const performLocalMainMerge = ({ repoRoot, state, statePath }) => {
     );
   }
 
-  const dirtyStatus = getWorkingTreeStatus(controlRoot);
-  if (dirtyStatus.length > 0) {
-    throw new Error("Основной локальный worktree не чистый. Завершите изменения перед авто-merge в main.");
-  }
-
   runCommand("git", ["fetch", "origin"], { cwd: controlRoot, stdio: "inherit" });
-  runCommand("git", ["pull", "--ff-only", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
+  pullMainWithTaskHistoryAutostash({
+    repoRoot: controlRoot,
+    blockingMessagePrefix: "Основной локальный worktree не чистый.",
+  });
 
   if (!state.commitSha) {
     throw new Error("Невозможно выполнить auto-merge в main: отсутствует commitSha задачи.");
@@ -914,7 +1012,10 @@ const performMainPublish = ({ repoRoot, state, statePath }) => {
     allowFailure: true,
   });
   if (publishedAlready.status === 0) {
-    runCommand("git", ["pull", "--ff-only", "origin", "main"], { cwd: controlRoot, stdio: "inherit" });
+    pullMainWithTaskHistoryAutostash({
+      repoRoot: controlRoot,
+      blockingMessagePrefix: "Основной локальный worktree не чистый.",
+    });
     if (state.localMainMergeStatus !== "done") {
       markLocalMainMergeDone({
         controlRoot,

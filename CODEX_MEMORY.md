@@ -41,6 +41,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Conveyor start must attempt auto-open of a new Codex chat for the created worktree and surface a manual-switch warning if automation fails.
 - Conveyor start must pass and auto-send the full seed request to the newly opened chat so work can continue there without manual retyping.
 - Conveyor merge-to-main fallback command must execute `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent -> push origin main` with stop-on-error and retry command output.
+- Conveyor cleanliness checks in local `main` publish/merge stages must ignore dirty state caused only by `Docs/task-history.md` and perform temporary stash/pop around `pull --ff-only origin main`; any other modified file stays blocking.
 - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) must map to `npm run deploy:agent` with strict step order `1 -> 2`, stop-on-error, and resume command from failed step.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is sensitive/local-only and must remain git-ignored (never force-add/push).
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
@@ -55,6 +56,21 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-02-24
+  - Context: `qa:agent` упал на `typecheck` в `scripts/worktree-task-utils.test.ts` с `Type 'string' is not assignable to type 'never'` после добавления allowlist helper.
+  - Root cause pattern: JavaScript helper с default `[]` без JSDoc при импорте в TypeScript может быть выведен как `never[]`, ломая типизацию вызовов.
+  - Prevention rule: Для JS-export функций, которые используются в TypeScript, всегда добавлять JSDoc-типы параметров/returns, особенно для default empty arrays/objects.
+  - Verification check: `npm run qa:agent` проходит `typecheck` после добавления JSDoc; в `splitDirtyFilesByAllowlist` `allowedFiles` выводится как `string[]`.
+- 2026-02-24
+  - Context: После разрешения `Docs/task-history.md` как non-blocking выяснилось, что `pull --ff-only origin main` все равно может падать на этом локальном изменении.
+  - Root cause pattern: Условие preflight было ослаблено, но синхронизация с удаленным `main` не изолировала локальную правку системного лога от pull-обновления того же файла.
+  - Prevention rule: Для merge/publish стадий в `main` перед `pull --ff-only origin main` автоматически stash-ить только `Docs/task-history.md` и после pull выполнять pop; при ошибке pop завершать с явной командой ручного восстановления.
+  - Verification check: При dirty-only `Docs/task-history.md` конвейер проходит стадию pull, а локальные изменения в журнале возвращаются автоматически или выдается явный restore-command.
+- 2026-02-24
+  - Context: Пользователь сообщил, что `Docs/task-history.md` часто остается измененным и прерывает `task:merge:main`/publish preflight по dirty-check.
+  - Root cause pattern: Строгая проверка чистоты дерева не различала системный журнал конвейера и реальные рабочие изменения.
+  - Prevention rule: В preflight merge/publish разрешать незакоммиченный dirty-state только для `Docs/task-history.md`, но блокировать любой другой измененный файл с явным списком блокеров.
+  - Verification check: `task:merge:main` и `task:finish:core` продолжают работу при единственном dirty-файле `Docs/task-history.md` и завершаются ошибкой при наличии иных файлов.
 - 2026-02-24
   - Context: Пользователь изменил целевой поток на `worktree -> local main -> origin/main` и попросил перенести git-publish из deploy в conveyor работы с worktree.
   - Root cause pattern: Разделение merge и publish по разным конвейерам усложняет параллельную работу: merge происходит в finish, а публикация откладывается до deploy, что создает разрыв в трассировке.
@@ -251,6 +267,16 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-24
+  - Task: Add task-history auto-stash around pull in merge/publish conveyor.
+  - Decision: Implemented temporary stash/pop for `Docs/task-history.md` before/after `pull --ff-only origin main` in `task:merge:main` and `task:finish:core`, preserving strict block for all other files.
+  - Impact: Конвейер main-sync устойчив к «висящему» task-history и не требует ручного stashing в штатном сценарии.
+  - Follow-up: Добавить интеграционный тест с эмуляцией конкурирующего обновления `Docs/task-history.md` между локальным и origin/main.
+- 2026-02-24
+  - Task: Unblock merge/publish conveyor when only task history log is dirty.
+  - Decision: Added allowlist-based dirty-file preflight (`Docs/task-history.md`) in `task:merge:main` and `task:finish:core`, plus shared porcelain parser tests.
+  - Impact: Авто-конвейер больше не прерывается на системном логе, но сохраняет строгую блокировку для любых других локальных изменений.
+  - Follow-up: Добавить интеграционный тест на preflight-поведение в git-sandbox для `task:merge:main` и `task:finish:core`.
 - 2026-02-24
   - Task: Move git publish from deploy conveyor into worktree finish conveyor.
   - Decision: Implemented `task:finish:core` locked section (`fetch/pull -> merge local main -> qa:agent(main) -> push origin/main`) with new resume flag `--publish-main retry`, and switched `deploy:agent` to rollout-only steps `1 -> 2`.

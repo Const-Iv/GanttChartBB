@@ -7,6 +7,7 @@
 - Do not change API response contracts without explicit plan scope and approval.
 - For bugfixes, keep the change minimal and avoid unrelated refactors.
 - Prefer existing abstractions over creating duplicate logic.
+- For JavaScript utility exports consumed by TypeScript, add explicit JSDoc types (especially for default empty arrays/objects) to prevent `never[]`/over-narrowed inference in `typecheck`.
 - For Codex sessions, mandatory governance rules must exist in `AGENTS.md` and/or `.memory-bank/*`; do not rely on `.cursorrules` as a sole source.
 
 ## UI and Data Rules
@@ -45,6 +46,7 @@
 - After `task:finish:core` commit/push, auto-merge task branch into local `main` and publish `origin/main` before cleanup confirmation.
 - Before cleanup in conveyor finish flow, always require explicit user confirmation.
 - For conveyor merge fallback flow, run `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent -> push origin main` and stop-on-error with retry command.
+- For conveyor cleanliness checks in local `main` publish/merge stages, treat dirty state caused only by `Docs/task-history.md` as non-blocking and wrap `pull --ff-only origin main` with temporary stash/pop for this file; any other modified file remains blocking.
 - For each relevant commit/stage, update `Docs/qa-implementation-log.md` with failure/fix/rollback data.
 - Use commit message format: `MVP <version> <type> <description> | <qa-result>`, where `<type>` is `feat:`/`fix:`/`docs:`/`refactor:` and `<qa-result>` is `билд прошел` or `билд не прошел`.
 - If planned result includes a table, define:

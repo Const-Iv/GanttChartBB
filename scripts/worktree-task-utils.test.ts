@@ -3,7 +3,10 @@ import {
   formatHistoryEventBlock,
   inferCommitType,
   nextMvpVersionFromLogLine,
+  parseChangedFilesFromPorcelain,
   slugifyTaskTitle,
+  splitDirtyFilesByAllowlist,
+  TASK_HISTORY_PATH,
 } from "./worktree-task-utils.mjs";
 
 describe("worktree-task-utils", () => {
@@ -52,5 +55,33 @@ describe("worktree-task-utils", () => {
     expect(block).toContain("- status: FAIL");
     expect(block).toContain("- exit_code: 1");
   });
-});
 
+  it("parses changed files from git status porcelain", () => {
+    const changed = parseChangedFilesFromPorcelain([
+      " M Docs/task-history.md",
+      "R  src/old.ts -> src/new.ts",
+      "?? scripts/tmp.mjs",
+    ].join("\n"));
+
+    expect(changed).toEqual([
+      "Docs/task-history.md",
+      "src/new.ts",
+      "scripts/tmp.mjs",
+    ]);
+  });
+
+  it("allows task-history as non-blocking dirty file", () => {
+    const status = [
+      " M Docs/task-history.md",
+      " M src/app/page.tsx",
+    ].join("\n");
+
+    const result = splitDirtyFilesByAllowlist({
+      statusOutput: status,
+      allowedFiles: [TASK_HISTORY_PATH],
+    });
+
+    expect(result.allowedDirtyFiles).toEqual(["Docs/task-history.md"]);
+    expect(result.blockingFiles).toEqual(["src/app/page.tsx"]);
+  });
+});

@@ -69,6 +69,7 @@ Execution protocol:
    - if user selects `пропустить`, continue finish flow with `билд не прошел`;
    - run commit/push automatically with mandatory commit format;
    - after commit/push, run critical section with lock `main-publish.lock`: `fetch` -> `pull --ff-only origin main` -> merge `codex/* -> local main` -> `qa:agent` on local `main` -> `push origin main`;
+   - for local `main` cleanliness gate in publish stage, allow non-blocking dirty state only for `Docs/task-history.md`; before `pull --ff-only origin main` temporarily stash this file and auto-restore it after pull; any other modified file must still stop the flow;
    - if publish stage fails, keep finish open and require explicit retry command `npm run task:finish:core -- --publish-main retry`;
    - before cleanup, ask for explicit confirmation;
    - on cleanup confirmation, delete only local worktree and local branch (remote branch stays);
@@ -76,6 +77,7 @@ Execution protocol:
 
 3. Merge semantic command:
    - map semantic merge request to `npm run task:merge:main` (optionally `--task-id` or `--branch`);
+   - for merge preflight cleanliness gate, allow non-blocking dirty state only for `Docs/task-history.md`; before `pull --ff-only origin main` temporarily stash this file and auto-restore it after pull; any other modified file must stop merge/publish;
    - run fallback merge+publish pipeline strictly in order: `git fetch` -> `git pull --ff-only origin main` -> `git merge --no-ff <local-or-origin/codex-branch>` -> `npm run qa:agent` -> `git push origin main`;
    - stop immediately on merge conflict or QA failure, print reason + retry command, and wait for user decision;
    - after successful push, mark task state merge/publish fields and write `MERGE_MAIN` + `PUSH_MAIN` to `Docs/task-history.md`.
