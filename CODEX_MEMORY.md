@@ -324,3 +324,8 @@ Entries:
   - Decision: Added non-parent task controls (`type=date` + mini jump button), wired inline update through `manual-start` semantics, and stabilized e2e via `data-testid` for row controls and scroll container.
   - Impact: В длинных таймлайнах теперь можно быстро редактировать дату старта и перейти к задаче в календарной сетке без ручной прокрутки.
   - Follow-up: При будущей декомпозиции `src/app/page.tsx` вынести row-controls в отдельный компонент и закрыть visual regression snapshot для top-row плотности.
+- 2026-02-24
+  - Task: Validate report about manual drag lock after moving task start date via calendar/date input.
+  - Decision: Ran targeted headless reproduction matrix on fresh route-based project snapshots (`/gant/p/<id>`); no functional lock found.
+  - Impact: Confirmed expected behavior: normal drag works after calendar/date edits; backward drag on predecessor tasks opens chain-move guard (`Есть зависимые задачи`) and requires explicit confirmation.
+  - Follow-up: If user still sees lock, collect exact task id + direction (+/-) + modal/screenshot to isolate non-standard dataset conditions.
