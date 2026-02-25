@@ -310,6 +310,11 @@ Entries:
   - Root cause pattern: Поведенческий UI-регресс в плотном монолитном файле не был зафиксирован контрактной проверкой на наличие ключевых task-card контролов.
   - Prevention rule: При любом рефакторинге task-card секции явно проверять сохранность контролов `gantt-task-start-date-input` и `gantt-task-jump-button` (или эквивалентных) до завершения задачи.
   - Verification check: В коде присутствуют оба data-testid, а `task:qa:agent` проходит после изменений.
+- 2026-02-25
+  - Context: В новом worktree первый запуск `qa:agent` упал на `MODULE_NOT_FOUND` (`node_modules/eslint/bin/eslint.js`), хотя кодовые изменения были корректными.
+  - Root cause pattern: QA запускался до preflight-проверки зависимостей, и сбой окружения маскировал фактический статус задачи.
+  - Prevention rule: Перед первым `qa:agent` в каждом новом worktree выполнять preflight `test -d node_modules || npm ci`.
+  - Verification check: После preflight `npm run qa:agent` проходит lint/typecheck/tests/build в текущем worktree.
 
 ## Project Notes
 
@@ -564,3 +569,8 @@ Entries:
   - Decision: Added TRIZ knowledge-pack (`research/triz/*`), conveyor trigger engine (`scripts/triz-trigger.mjs`), state fields/events (`TRIZ_TRIGGER`/`TRIZ_APPLIED`), and synchronized mandatory rules in AGENTS/memory/mirror docs.
   - Impact: Repeated and cross-module issues now auto-escalate to TRIZ with traceable evidence in `Docs/task-history.md` and `Docs/triz-usage-log.md`.
   - Follow-up: Add integration test that simulates historical recurrence detection from real ledger/QA-log dataset.
+- 2026-02-25
+  - Task: Add epic-level bulk units input in scenario editor.
+  - Decision: Added `updateScenarioEpicUnits` and a new control `Единиц всем` in epic header, with propagation of entered value to every task line within the selected epic.
+  - Impact: Пользователь задает количество единиц один раз на уровне эпика вместо ручного редактирования каждой строки задачи.
+  - Follow-up: Добавить UI smoke/e2e-проверку массового обновления units по эпику (включая mixed-state placeholder `разные`).

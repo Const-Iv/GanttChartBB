@@ -31,3 +31,11 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["import","codexmemory","qaimplementationlog"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"import"},{"source":"Docs/change-ledger.md","token":"import"}]}}
 
+## 2026-02-25 10:54:42 — TRIZ_TRIGGER
+- Task ID: 20260225-104341-6ee5
+- Branch: codex/20260225-104341-6ee5-stsenarii-2
+- Title: сценарии 2
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["сценарии","codexmemory"],"matches":[{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"сценарии"},{"source":"plans/smooth-segment-drag_5b05f682.plan.md","token":"сценарии"},{"source":"Docs/qa-implementation-log.md","token":"сценарии"}]}}
