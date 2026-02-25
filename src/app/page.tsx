@@ -2395,6 +2395,23 @@ function ProjectApp() {
     resourceCalendars: scenarioResourceCalendarsView,
   } = scenarioCatalogView;
 
+  const getScenarioDefaultUnitsForTaskType = useCallback((taskTypeId: string): number => {
+    if (!taskTypeId) return 0;
+    const norm = scenarioWorkNormsView.find(item => item.taskTypeId === taskTypeId) ?? null;
+    if (typeof norm?.unitCount === "number" && Number.isFinite(norm.unitCount) && norm.unitCount > 0) {
+      return Math.max(1, Math.round(norm.unitCount));
+    }
+    const taskType = scenarioTaskTypesView.find(item => item.id === taskTypeId) ?? null;
+    if (
+      typeof taskType?.defaultUnits === "number" &&
+      Number.isFinite(taskType.defaultUnits) &&
+      taskType.defaultUnits > 0
+    ) {
+      return Math.max(1, Math.round(taskType.defaultUnits));
+    }
+    return 0;
+  }, [scenarioTaskTypesView, scenarioWorkNormsView]);
+
   const handleCreateNewScenario = () => {
     setEditingScenario(null);
     setScenarioNameDraft("Новый сценарий");
@@ -2763,11 +2780,14 @@ function ProjectApp() {
     template.tasks.forEach((templateTask, index) => {
       const lineId = `line-${baseTime}-${index}`;
       const taskType = taskTypes.find(tt => tt.id === templateTask.taskTypeId);
+      const defaultUnits = templateTask.taskTypeId
+        ? getScenarioDefaultUnitsForTaskType(templateTask.taskTypeId)
+        : 0;
       newLines.push({
         id: lineId,
         taskTypeId: templateTask.taskTypeId || "",
         title: templateTask.title || taskType?.name || "",
-        units: 1,
+        units: defaultUnits > 0 ? defaultUnits : 1,
         customHoursPerUnit: undefined,
         workNormId: undefined,
         epicId, // Привязка к эпику
@@ -19942,7 +19962,7 @@ function ProjectApp() {
                                       const nextUnits =
                                         line.units > 0
                                           ? line.units
-                                          : Math.max(0, Math.round(matched.defaultUnits ?? 0));
+                                          : getScenarioDefaultUnitsForTaskType(matched.id);
                                       updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });
                                     } else {
                                       updateScenarioLine(line.id, { title: nextTitle, taskTypeId: "" });
@@ -20300,7 +20320,7 @@ function ProjectApp() {
                                               const nextUnits =
                                                 line.units > 0
                                                   ? line.units
-                                                  : Math.max(0, Math.round(matched.defaultUnits ?? 0));
+                                                  : getScenarioDefaultUnitsForTaskType(matched.id);
                                               updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });
                                             } else {
                                               updateScenarioLine(line.id, { title: nextTitle, taskTypeId: "" });

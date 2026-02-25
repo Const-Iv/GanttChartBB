@@ -316,6 +316,11 @@ Entries:
   - Prevention rule: Перед первым `qa:agent` в каждом новом worktree выполнять preflight `test -d node_modules || npm ci`.
   - Verification check: После preflight `npm run qa:agent` проходит lint/typecheck/tests/build в текущем worktree.
 
+- 2026-02-25
+  - Context: `qa:agent` дважды падал на `perf-critical` (`calculateScenarioMetrics` > +20%), при этом isolated запуск `npm test -- src/lib/perf/perf-critical.test.ts` проходил.
+  - Root cause pattern: Микро-бенчмарк в составе полного test-run чувствителен к шуму окружения и может давать ложный FAIL без функциональной регрессии в измененных модулях.
+  - Prevention rule: При падении `qa:agent` только на `perf-critical` обязательно запускать isolated perf test и классифицировать результат как `baseline/environment` до принятия решения о кодовом rollback.
+  - Verification check: В QA-отчете должны быть обе записи: `qa:agent FAIL (perf-critical)` и `isolated perf PASS/FAIL` с явной классификацией причины.
 ## Project Notes
 
 Template:
@@ -574,3 +579,8 @@ Entries:
   - Decision: Added `updateScenarioEpicUnits` and a new control `Единиц всем` in epic header, with propagation of entered value to every task line within the selected epic.
   - Impact: Пользователь задает количество единиц один раз на уровне эпика вместо ручного редактирования каждой строки задачи.
   - Follow-up: Добавить UI smoke/e2e-проверку массового обновления units по эпику (включая mixed-state placeholder `разные`).
+- 2026-02-25
+  - Task: Auto-fill scenario line units from catalog norms.
+  - Decision: Added `getScenarioDefaultUnitsForTaskType` in `src/app/page.tsx` (priority: `workNorm.unitCount` -> `taskType.defaultUnits`) and applied it when matching task type by title and when adding tasks from epic templates.
+  - Impact: Новые строки сценария сразу получают `кол-во единиц` из норматива, и итоговые часы/стоимость считаются сразу без ручного ввода units.
+  - Follow-up: При необходимости отдельно мигрировать legacy-сценарии с `units=0`, чтобы они подхватывали актуальные нормы автоматически.

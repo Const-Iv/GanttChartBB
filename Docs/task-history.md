@@ -150,6 +150,7 @@
 - resume_command: -
 
 <!-- /TASK:20260224-140656-a110 -->
+
 ## Task 20260224-140947-dae5 — Кнопка перемещения к задаче
 <!-- TASK:20260224-140947-dae5 -->
 - Task ID: `20260224-140947-dae5`
@@ -235,7 +236,7 @@
 - status: PASS
 - exit_code: 0
 - first_failed_stage: -
-- failed_stages: 
+- failed_stages: -
 
 ### MERGE_MAIN — 2026-02-24 17:36:18
 - mode: auto-local
@@ -253,41 +254,6 @@
 - resume_command: -
 
 <!-- /TASK:20260224-170433-6f85 -->
-## Task 20260224-170017-1bef — Соотвествие Визуала ганта и загрузки сотрудника
-<!-- TASK:20260224-170017-1bef -->
-- Task ID: `20260224-170017-1bef`
-- Title: Соотвествие Визуала ганта и загрузки сотрудника
-- Branch: `codex/20260224-170017-1bef-sootvestvie-vizuala-ganta-i-zagruzki-sotrudnika`
-- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260224-170017-1bef/gantt-bb`
-- Created At: 2026-02-24 17:00:17
-- Base Ref: `origin/main`
-- Start SHA: `46b334fa2b45d060b7474dde0899eba32c2caf61`
-
-### PREVIEW_READY — 2026-02-24 18:25:19
-- status: RUNNING
-- pid: 65499
-- frontend_url: http://localhost:3001/gant
-- backend_url: -
-- backend_issue: EADDRINUSE:4000
-- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260224-170017-1bef-sootvestvie-vizuala-ganta-i-zagruzki-sotrudnika-dev-all.log
-
-### USER_DECISION — 2026-02-24 18:26:06
-- decision: preview_ok
-- reason: local_preview_gate
-
-### QA_ATTEMPT #1 — 2026-02-24 18:26:18
-- status: PASS
-- exit_code: 0
-
-### MERGE_MAIN — 2026-02-24 18:26:23
-- mode: auto-local
-- status: FAIL
-- source_branch: codex/20260224-170017-1bef-sootvestvie-vizuala-ganta-i-zagruzki-sotrudnika
-- merge_commit_sha: -
-- reason: Авто-merge codex/20260224-170017-1bef-sootvestvie-vizuala-ganta-i-zagruzki-sotrudnika -> main завершился с ошибкой. Разрешите конфликт и повторите.
-- resume_command: npm run task:finish:core -- --publish-main retry
-
-<!-- /TASK:20260224-170017-1bef -->
 
 ## Task 20260225-102935-1c1f — Bug import CSV
 <!-- TASK:20260225-102935-1c1f -->
@@ -332,7 +298,113 @@
 - first_failed_stage: -
 - failed_stages: -
 
+### COMMIT_PUSH — 2026-02-25 10:48:26
+- qa_status: PASS
+- commit_sha: e6c7460298d31d364f63c85dc662358f5e2e5f4d
+- commit_message: MVP 2.60 fix: bug import csv | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, src/app/page.tsx
+- push_status: ok
+
+### QA_ATTEMPT #2 — 2026-02-25 10:49:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### QA_REUSE — 2026-02-25 10:50:40
+- status: PASS
+- head_sha: e6c7460298d31d364f63c85dc662358f5e2e5f4d
+- qa_last_pass_at: 2026-02-25 10:49:06
+
+### MERGE_MAIN — 2026-02-25 10:50:42
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260225-102935-1c1f-bug-import-csv
+- merge_commit_sha: 99a2dee5ff7ef11a92e9fbe978eb6afa0ec8ccca
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-02-25 10:50:59
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 99a2dee5ff7ef11a92e9fbe978eb6afa0ec8ccca
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-02-25 10:52:35
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-02-25 10:52:35
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: e6c7460298d31d364f63c85dc662358f5e2e5f4d
+- cleanup_status: done
+
 <!-- /TASK:20260225-102935-1c1f -->
+
+## Task 20260225-103603-c1e3 — Scenarios
+<!-- TASK:20260225-103603-c1e3 -->
+- Task ID: `20260225-103603-c1e3`
+- Title: Scenarios
+- Branch: `codex/20260225-103603-c1e3-scenarios`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260225-103603-c1e3/gantt-bb`
+- Created At: 2026-02-25 10:36:03
+- Base Ref: `origin/main`
+- Start SHA: `ee9e72e34b4b5907e65736820a4ffbd86f1fcefa`
+
+### START — 2026-02-25 10:36:03
+- task_id: 20260225-103603-c1e3
+- title: Scenarios
+- branch: codex/20260225-103603-c1e3-scenarios
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260225-103603-c1e3/gantt-bb
+- base_ref: origin/main
+- start_sha: ee9e72e34b4b5907e65736820a4ffbd86f1fcefa
+- seed_message_preview: Создай новый worktree "Scenarios"
+
+### PREVIEW_READY — 2026-02-25 11:20:30
+- status: RUNNING
+- pid: 82360
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260225-103603-c1e3-scenarios-dev-all.log
+
+### USER_DECISION — 2026-02-25 11:22:34
+- decision: preview_skip
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-02-25 11:22:49
+- status: required
+- reasons: historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, src/app/page.tsx
+- details: {"historicalRecurrence":{"matched":true,"tokens":["scenarios","codexmemory","qaimplementationlog"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_ATTEMPT #1 — 2026-02-25 11:22:49
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### COMMIT_PUSH — 2026-02-25 11:22:50
+- qa_status: PASS
+- commit_sha: e41efb18f7f7b3d9621325ef863e91c147ce3003
+- commit_message: MVP 2.60 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-02-25 11:22:52
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260225-103603-c1e3-scenarios
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260225-103603-c1e3-scenarios -> main завершился с ошибкой. Разрешите конфликт и повторите.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+<!-- /TASK:20260225-103603-c1e3 -->
 
 ## Task 20260225-104341-6ee5 — сценарии 2
 <!-- TASK:20260225-104341-6ee5 -->
@@ -376,5 +448,59 @@
 - exit_code: 0
 - first_failed_stage: -
 - failed_stages: -
+
+### COMMIT_PUSH — 2026-02-25 10:54:43
+- qa_status: PASS
+- commit_sha: eac599c1a29970318c5816fd52da80ee5f8d37a2
+- commit_message: MVP 2.60 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/task-history.md, Docs/triz-usage-log.md, src/app/page.tsx
+- push_status: ok
+
+### QA_ATTEMPT #2 — 2026-02-25 10:57:41
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### MERGE_MAIN — 2026-02-25 10:57:44
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260225-104341-6ee5-stsenarii-2
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260225-104341-6ee5-stsenarii-2 -> main завершился с ошибкой. Разрешите конфликт и повторите.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_REUSE — 2026-02-25 10:59:01
+- status: PASS
+- head_sha: eac599c1a29970318c5816fd52da80ee5f8d37a2
+- qa_last_pass_at: 2026-02-25 10:57:41
+
+### MERGE_MAIN — 2026-02-25 10:59:03
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260225-104341-6ee5-stsenarii-2
+- merge_commit_sha: e54ed23bcd53eb15861d969332ab2ea4e0f702b7
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-02-25 10:59:20
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: e54ed23bcd53eb15861d969332ab2ea4e0f702b7
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-02-25 11:19:37
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-02-25 11:19:37
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: eac599c1a29970318c5816fd52da80ee5f8d37a2
+- cleanup_status: done
 
 <!-- /TASK:20260225-104341-6ee5 -->
