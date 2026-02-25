@@ -1,5 +1,56 @@
 # QA implementation log
 
+## 2026-02-25 13:42 MSK — Feature: автоотчеты period plan/fact (Daily, Weekly, Cycle, Quarter)
+
+- Plan: user-provided implementation plan in chat (Default mode, implementation by explicit request)
+- Commit: `pending`
+- Scope:
+  - `src/lib/reports/periodReports.ts`
+  - `src/lib/reports/periodReports.test.ts`
+  - `src/app/page.tsx`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Rollback command:
+  - `git checkout -- src/lib/reports/periodReports.ts src/lib/reports/periodReports.test.ts src/app/page.tsx Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: Deterministic QA gate (post-implementation)
+- Command: `npm run qa:agent`
+- Result: `PASS` (lint/typecheck/tests/build green; baseline lint warnings only, `0 errors`).
+
+2. Stage: Deterministic QA gate (final, after cleanup of new warning)
+- Command: `npm run qa:agent`
+- Result: `PASS` (lint/typecheck/tests/build green; baseline lint warnings only, `0 errors`).
+
+3. Stage: Deterministic QA gate (final after baseline auto-pick refinement)
+- Command: `npm run qa:agent`
+- Result: `PASS` (lint/typecheck/tests/build green; baseline lint warnings only, `0 errors`).
+
+4. Stage: Local preview runtime check
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime URLs:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+
+### QA matrix summary
+
+- Plan generation by period (day/week/cycle/quarter): `PASS` (unit tests + compile/runtime checks).
+- Plan-fact calculations (progress/cost/cost-per-1%): `PASS` (unit tests include positive/zero/negative delta behavior).
+- Markdown generation and export wiring: `PASS` (state handlers compiled, runtime preview started successfully).
+- Regression risk near existing analytics blocks: `PASS` (existing analytics sections preserved; no API contract changes).
+
+### Manual vs headless verification
+
+- Interactive manual: `SKIP` (ручные UI-сценарии в браузере не выполнялись в этом запуске).
+- Headless automation: `PASS` (`qa:agent` + unit tests in suite).
+
+### Cleanup / baseline debt changes
+
+- QA cleanup: временные тестовые проекты/задачи/фикстуры в БД не создавались, cleanup не требовался.
+- Baseline debt changes: `None` (`Docs/qa-baseline.md` unchanged).
+
 ## 2026-02-25 12:16 MSK — Bugfix P1: единый расчёт сценарных часов и корректная укладка при переносе в проект
 
 - Plan: user-provided implementation plan in chat (Default mode, bugfix без отдельного `plans/*.md`)

@@ -93,6 +93,18 @@ import taskGroupMap from "@/lib/taskGroupMap.json";
 import { withBasePath } from "@/lib/assetPath";
 import { buildPlanFactByPeriods, reconcilePlanVsFact, type PlanFactDimension } from "@/lib/reconciliation";
 import { buildAnalysisPlanDailyMap, comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
+import {
+  buildAutoPlanBaselinePrefix,
+  buildPeriodPlanFactReport,
+  buildPeriodPlanReport,
+  buildPeriodReportMarkdown,
+  createAutoPlanBaselineName,
+  resolveReportRange,
+  type PeriodPlanFactReport,
+  type PeriodPlanReport,
+  type PeriodReportKind,
+  type PeriodReportRange,
+} from "@/lib/reports/periodReports";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 import { calculatePlannedResourceAllocation } from "@/lib/schedule/resourceAllocation";
@@ -1236,6 +1248,22 @@ function ProjectApp() {
   const [planFactPeriodKind, setPlanFactPeriodKind] = useState<"week" | "cycle" | "quarter" | "year">("cycle");
   const [planFactDimension, setPlanFactDimension] = useState<PlanFactDimension>("resource");
   const [planFactMetric, setPlanFactMetric] = useState<"progress" | "load" | "budget">("budget");
+  const [periodReportKind, setPeriodReportKind] = useState<PeriodReportKind>("cycle");
+  const [periodReportDay, setPeriodReportDay] = useState(() => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  });
+  const [periodReportPeriodId, setPeriodReportPeriodId] = useState<string>("");
+  const [periodPlanReport, setPeriodPlanReport] = useState<PeriodPlanReport | null>(null);
+  const [periodPlanFactReport, setPeriodPlanFactReport] = useState<PeriodPlanFactReport | null>(null);
+  const [periodReportMarkdown, setPeriodReportMarkdown] = useState("");
+  const [periodReportMarkdownTitle, setPeriodReportMarkdownTitle] = useState("");
+  const [periodReportMarkdownOpen, setPeriodReportMarkdownOpen] = useState(false);
+  const [periodReportLoading, setPeriodReportLoading] = useState(false);
+  const [periodReportError, setPeriodReportError] = useState<string | null>(null);
 
   const mainTabs = [
     { id: "gantt", label: "Гант" },
@@ -2268,6 +2296,7 @@ function ProjectApp() {
   const refreshPlanBaselines = useCallback(async () => {
     const items = await listPlanBaselines(projectId);
     setPlanBaselines(items);
+    return items;
   }, [projectId]);
 
   const handleSelectPlanBaseline = (id: string) => {
@@ -2285,6 +2314,180 @@ function ProjectApp() {
     setSelectedPlanBaselineId("");
     setSelectedPlanBaseline(null);
     await refreshPlanBaselines();
+  };
+
+  const renderReportRangeLabel = (range: PeriodReportRange | null) => {
+    if (!range) return "—";
+    return `${range.label} (${formatShortDateWithYear(range.startDate)} — ${formatShortDateWithYear(range.endDate)})`;
+  };
+
+  const setPeriodReportMarkdownState = (
+    mode: "plan" | "plan-fact",
+    range: PeriodReportRange,
+    planReport: PeriodPlanReport | null,
+    planFactReport: PeriodPlanFactReport | null
+  ) => {
+    const markdown = buildPeriodReportMarkdown({
+      generatedAt: new Date(),
+      mode,
+      range,
+      planReport,
+      planFactReport,
+    });
+    setPeriodReportMarkdown(markdown);
+    setPeriodReportMarkdownTitle(mode === "plan" ? `План периода ${range.label}` : `План-факт ${range.label}`);
+    setPeriodReportMarkdownOpen(true);
+  };
+
+  const findLatestAutoPlanBaseline = (items: PlanBaselineSummary[], autoPrefix: string) => {
+    return (
+      items
+        .filter(item => item.name.startsWith(autoPrefix))
+        .slice()
+        .sort((a, b) => {
+          const at = Number.isFinite(new Date(a.createdAt).getTime()) ? new Date(a.createdAt).getTime() : 0;
+          const bt = Number.isFinite(new Date(b.createdAt).getTime()) ? new Date(b.createdAt).getTime() : 0;
+          if (at !== bt) return bt - at;
+          return b.id.localeCompare(a.id, "ru", { sensitivity: "base" });
+        })[0] || null
+    );
+  };
+
+  const resolveBaselineForPeriodReport = async (range: PeriodReportRange): Promise<ProjectSnapshot | null> => {
+    const autoPrefix = buildAutoPlanBaselinePrefix(range);
+    let autoBaseline = findLatestAutoPlanBaseline(planBaselines, autoPrefix);
+    if (!autoBaseline) {
+      const refreshed = await refreshPlanBaselines();
+      autoBaseline = findLatestAutoPlanBaseline(refreshed, autoPrefix);
+    }
+
+    if (autoBaseline) {
+      const loadedAuto = await loadPlanBaseline(autoBaseline.id, projectId);
+      if (loadedAuto) {
+        setSelectedPlanBaselineId(autoBaseline.id);
+        setSelectedPlanBaseline(loadedAuto);
+        return loadedAuto;
+      }
+    }
+
+    if (selectedPlanBaseline) {
+      return selectedPlanBaseline;
+    }
+
+    if (selectedPlanBaselineId) {
+      const loadedSelected = await loadPlanBaseline(selectedPlanBaselineId, projectId);
+      if (loadedSelected) {
+        setSelectedPlanBaseline(loadedSelected);
+        return loadedSelected;
+      }
+    }
+
+    return null;
+  };
+
+  const handleGeneratePeriodPlan = async () => {
+    if (!selectedPeriodReportRange) {
+      setPeriodReportError("Не удалось определить период отчета.");
+      return;
+    }
+
+    setPeriodReportLoading(true);
+    setPeriodReportError(null);
+    try {
+      const baselineName = createAutoPlanBaselineName(selectedPeriodReportRange);
+      const created = await createPlanBaseline(baselineName, currentSnapshotForAnalytics, projectId);
+      if (!created) {
+        setPeriodReportError("Не удалось зафиксировать baseline для выбранного периода.");
+        return;
+      }
+
+      setSelectedPlanBaselineId(created.id);
+      setSelectedPlanBaseline(currentSnapshotForAnalytics);
+      await refreshPlanBaselines();
+
+      const planReport = buildPeriodPlanReport({
+        baseline: currentSnapshotForAnalytics,
+        range: selectedPeriodReportRange,
+      });
+      setPeriodPlanReport(planReport);
+      setPeriodPlanFactReport(null);
+      setPeriodReportMarkdownState("plan", selectedPeriodReportRange, planReport, null);
+    } catch (error) {
+      console.warn("Не удалось сформировать план периода.", error);
+      setPeriodReportError("Не удалось сформировать план периода.");
+    } finally {
+      setPeriodReportLoading(false);
+    }
+  };
+
+  const handleGeneratePeriodPlanFact = async () => {
+    if (!selectedPeriodReportRange) {
+      setPeriodReportError("Не удалось определить период отчета.");
+      return;
+    }
+
+    setPeriodReportLoading(true);
+    setPeriodReportError(null);
+    try {
+      const baselineSnapshot = await resolveBaselineForPeriodReport(selectedPeriodReportRange);
+      if (!baselineSnapshot) {
+        setPeriodReportError(
+          "Не найден baseline для выбранного периода. Сначала сформируйте план периода или выберите baseline вручную."
+        );
+        return;
+      }
+
+      const planReport = buildPeriodPlanReport({
+        baseline: baselineSnapshot,
+        range: selectedPeriodReportRange,
+      });
+      const planFactReport = buildPeriodPlanFactReport({
+        baseline: baselineSnapshot,
+        current: currentSnapshotForAnalytics,
+        range: selectedPeriodReportRange,
+      });
+
+      setPeriodPlanReport(planReport);
+      setPeriodPlanFactReport(planFactReport);
+      setPeriodReportMarkdownState("plan-fact", selectedPeriodReportRange, planReport, planFactReport);
+    } catch (error) {
+      console.warn("Не удалось сформировать план-факт отчёт.", error);
+      setPeriodReportError("Не удалось сформировать план-факт отчёт.");
+    } finally {
+      setPeriodReportLoading(false);
+    }
+  };
+
+  const handleCopyPeriodReportMarkdown = async () => {
+    if (!periodReportMarkdown) {
+      setPeriodReportError("Текст отчета пуст.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(periodReportMarkdown);
+      setPeriodReportError(null);
+    } catch (error) {
+      console.warn("Не удалось скопировать текст отчета.", error);
+      setPeriodReportError("Не удалось скопировать текст отчета в буфер обмена.");
+    }
+  };
+
+  const handleDownloadPeriodReportMarkdown = () => {
+    if (!periodReportMarkdown) {
+      setPeriodReportError("Текст отчета пуст.");
+      return;
+    }
+    const title = periodReportMarkdownTitle || "Period Report";
+    const fileName = `${sanitizeFileName(title)}_${formatFileTimestamp(new Date())}.md`;
+    const blob = new Blob([periodReportMarkdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   };
 
   // ============ Scenario Management Functions ============
@@ -11428,6 +11631,40 @@ function ProjectApp() {
     [reportingPeriods]
   );
 
+  const periodReportPeriods = useMemo(
+    () =>
+      reportingPeriods
+        .filter(period => period.kind === periodReportKind)
+        .slice()
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    [periodReportKind, reportingPeriods]
+  );
+
+  useEffect(() => {
+    if (periodReportKind === "day") {
+      if (periodReportPeriodId) setPeriodReportPeriodId("");
+      return;
+    }
+    if (periodReportPeriods.length === 0) {
+      if (periodReportPeriodId) setPeriodReportPeriodId("");
+      return;
+    }
+    const hasSelected = periodReportPeriods.some(period => period.id === periodReportPeriodId);
+    if (!hasSelected) {
+      setPeriodReportPeriodId(periodReportPeriods[0].id);
+    }
+  }, [periodReportKind, periodReportPeriodId, periodReportPeriods]);
+
+  const selectedPeriodReportRange = useMemo<PeriodReportRange | null>(() => {
+    const dayDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(periodReportDay) ? parseDateKey(periodReportDay) : null;
+    return resolveReportRange({
+      kind: periodReportKind,
+      reportingPeriods,
+      periodId: periodReportKind === "day" ? undefined : periodReportPeriodId || undefined,
+      dayDate,
+    });
+  }, [periodReportDay, periodReportKind, periodReportPeriodId, reportingPeriods]);
+
   const cycleOrderById = useMemo(() => {
     const map = new Map<string, number>();
     reportingPeriods
@@ -18398,6 +18635,49 @@ function ProjectApp() {
         </div>
       )}
 
+      {periodReportMarkdownOpen && (
+        <div className="fixed inset-0 bg-black/40 z-[1700] flex items-center justify-center">
+          <div className="bg-white rounded-lg p-4 shadow-xl w-full max-w-4xl max-h-[80vh] overflow-hidden flex flex-col gap-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-brand-black">Текст отчета</h3>
+                <div className="text-[10px] text-brand-black/60">{periodReportMarkdownTitle || "Периодический отчет"}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPeriodReportMarkdownOpen(false)}
+                className="px-2 py-1 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-brand-gray/20"
+              >
+                Закрыть
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyPeriodReportMarkdown}
+                className="px-3 py-1.5 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-brand-gray/20"
+              >
+                Копировать
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadPeriodReportMarkdown}
+                className="px-3 py-1.5 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-brand-gray/20"
+              >
+                Скачать .md
+              </button>
+            </div>
+
+            <textarea
+              readOnly
+              value={periodReportMarkdown}
+              className="w-full flex-1 min-h-[320px] text-[11px] font-mono border border-brand-gray rounded p-3 bg-surface-muted/20 text-brand-black"
+            />
+          </div>
+        </div>
+      )}
+
       {activeTab === "budget" && (
         <div className="order-30 flex-1 overflow-auto bg-white">
           <div className="p-6 space-y-6">
@@ -18589,6 +18869,316 @@ function ProjectApp() {
               <span className="text-[10px] text-brand-black/60">
                 Факт до последней даты ввода, далее план по загрузке и ставкам
               </span>
+            </div>
+
+            <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                <span>Автоотчет периода</span>
+                <span className="text-[10px] font-normal text-brand-black/60">
+                  Формирование плана и план-факта по Daily/Weekly/Cycle/Quarter
+                </span>
+              </div>
+
+              <div className="p-4 space-y-4">
+                <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                  <label className="flex items-center gap-1">
+                    <span className="text-brand-black/60">Тип периода</span>
+                    <select
+                      value={periodReportKind}
+                      onChange={(event) => setPeriodReportKind(event.target.value as PeriodReportKind)}
+                      className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                    >
+                      <option value="day">Daily</option>
+                      <option value="week">Weekly</option>
+                      <option value="cycle">Cycle</option>
+                      <option value="quarter">Quarter</option>
+                    </select>
+                  </label>
+
+                  {periodReportKind === "day" ? (
+                    <label className="flex items-center gap-1">
+                      <span className="text-brand-black/60">Дата</span>
+                      <input
+                        type="date"
+                        value={periodReportDay}
+                        onChange={(event) => setPeriodReportDay(event.target.value)}
+                        className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                      />
+                    </label>
+                  ) : (
+                    <label className="flex items-center gap-1">
+                      <span className="text-brand-black/60">Период</span>
+                      <select
+                        value={periodReportPeriodId}
+                        onChange={(event) => setPeriodReportPeriodId(event.target.value)}
+                        className="min-w-44 rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                      >
+                        {periodReportPeriods.map(period => (
+                          <option key={period.id} value={period.id}>
+                            {period.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  <span className="text-brand-black/50">
+                    {renderReportRangeLabel(selectedPeriodReportRange)}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleGeneratePeriodPlan}
+                    disabled={periodReportLoading || !selectedPeriodReportRange}
+                    className="px-3 py-1.5 rounded border border-brand-yellow/70 text-[10px] text-brand-black bg-brand-yellow/30 hover:bg-brand-yellow/50 disabled:opacity-50"
+                  >
+                    Сформировать план периода
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGeneratePeriodPlanFact}
+                    disabled={periodReportLoading || !selectedPeriodReportRange}
+                    className="px-3 py-1.5 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+                  >
+                    Сформировать план-факт
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPeriodReportMarkdownOpen(true)}
+                    disabled={!periodReportMarkdown}
+                    className="px-3 py-1.5 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+                  >
+                    Открыть текст отчета
+                  </button>
+                  {periodReportLoading && (
+                    <span className="text-[10px] text-brand-black/60">Формирование...</span>
+                  )}
+                  {periodReportError && (
+                    <span className="text-[10px] text-red-600">{periodReportError}</span>
+                  )}
+                </div>
+
+                {periodPlanReport && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[10px]">
+                      <div className="rounded border border-brand-gray/60 bg-white p-3">
+                        <div className="text-brand-black/60 mb-1">План</div>
+                        <div className="text-brand-black">
+                          {formatLoadValue(periodPlanReport.summary.plannedHours)} ч •{" "}
+                          {formatMoney(periodPlanReport.summary.plannedCost)}
+                        </div>
+                      </div>
+                      <div className="rounded border border-brand-gray/60 bg-white p-3">
+                        <div className="text-brand-black/60 mb-1">Прогресс (план)</div>
+                        <div className="text-brand-black">
+                          {periodPlanReport.summary.plannedProgressStart === null ||
+                          periodPlanReport.summary.plannedProgressEnd === null ||
+                          periodPlanReport.summary.plannedProgressDelta === null
+                            ? "—"
+                            : `${periodPlanReport.summary.plannedProgressStart.toFixed(2)}% -> ${periodPlanReport.summary.plannedProgressEnd.toFixed(2)}% (Δ ${periodPlanReport.summary.plannedProgressDelta.toFixed(2)}%)`}
+                        </div>
+                      </div>
+                      <div className="rounded border border-brand-gray/60 bg-white p-3">
+                        <div className="text-brand-black/60 mb-1">Себестоимость 1%</div>
+                        <div className="text-brand-black">
+                          {periodPlanReport.summary.plannedCostPer1Percent === null
+                            ? "—"
+                            : formatMoney(periodPlanReport.summary.plannedCostPer1Percent)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="border border-brand-gray rounded-md overflow-hidden">
+                      <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                        План по группам
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="border-b border-brand-gray/60 bg-white">
+                              <th className="px-3 py-2 text-left">Группа</th>
+                              <th className="px-3 py-2 text-right">План, ч</th>
+                              <th className="px-3 py-2 text-right">План, $</th>
+                              <th className="px-3 py-2 text-right">План, %</th>
+                              <th className="px-3 py-2 text-right">Себестоимость 1%</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {periodPlanReport.groupRows.map(row => (
+                              <tr key={row.groupId} className="border-b border-brand-gray/60">
+                                <td className="px-3 py-2 text-brand-black">{row.groupLabel}</td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatLoadValue(row.plannedHours)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatMoney(row.plannedCost)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {row.plannedProgressStart === null ||
+                                  row.plannedProgressEnd === null ||
+                                  row.plannedProgressDelta === null
+                                    ? "—"
+                                    : `${row.plannedProgressStart.toFixed(2)} -> ${row.plannedProgressEnd.toFixed(2)} (Δ ${row.plannedProgressDelta.toFixed(2)})`}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {row.plannedCostPer1Percent === null ? "—" : formatMoney(row.plannedCostPer1Percent)}
+                                </td>
+                              </tr>
+                            ))}
+                            {periodPlanReport.groupRows.length === 0 && (
+                              <tr>
+                                <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
+                                  Нет данных по группам
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="border border-brand-gray rounded-md overflow-hidden">
+                      <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                        Кто что делает (сотрудник → задачи)
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="border-b border-brand-gray/60 bg-white">
+                              <th className="px-3 py-2 text-left">Сотрудник</th>
+                              <th className="px-3 py-2 text-left">Задача</th>
+                              <th className="px-3 py-2 text-left">Группа</th>
+                              <th className="px-3 py-2 text-right">План, ч</th>
+                              <th className="px-3 py-2 text-right">План, $</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {periodPlanReport.resourceTaskRows.map(row => (
+                              <tr key={`${row.resourceId}-${row.taskId}`} className="border-b border-brand-gray/60">
+                                <td className="px-3 py-2 text-brand-black">{row.resourceLabel}</td>
+                                <td className="px-3 py-2 text-brand-black/80">{row.taskLabel}</td>
+                                <td className="px-3 py-2 text-brand-black/70">{row.groupLabel}</td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatLoadValue(row.plannedHours)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatMoney(row.plannedCost)}
+                                </td>
+                              </tr>
+                            ))}
+                            {periodPlanReport.resourceTaskRows.length === 0 && (
+                              <tr>
+                                <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
+                                  Нет задач в выбранном периоде
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {periodPlanFactReport && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[10px]">
+                      <div className="rounded border border-brand-gray/60 bg-white p-3">
+                        <div className="text-brand-black/60 mb-1">Часы</div>
+                        <div className="text-brand-black">
+                          План: {formatLoadValue(periodPlanFactReport.summary.plannedHours)} • Факт:{" "}
+                          {formatLoadValue(periodPlanFactReport.summary.actualHours)} • Δ{" "}
+                          {formatLoadValue(periodPlanFactReport.summary.deltaHours)}
+                        </div>
+                      </div>
+                      <div className="rounded border border-brand-gray/60 bg-white p-3">
+                        <div className="text-brand-black/60 mb-1">Бюджет total</div>
+                        <div className="text-brand-black">
+                          План: {formatMoney(periodPlanFactReport.summary.plannedCost)} • Факт:{" "}
+                          {formatMoney(periodPlanFactReport.summary.actualCost)} • Δ{" "}
+                          {formatMoney(periodPlanFactReport.summary.deltaCost)}
+                        </div>
+                      </div>
+                      <div className="rounded border border-brand-gray/60 bg-white p-3">
+                        <div className="text-brand-black/60 mb-1">Себестоимость 1%</div>
+                        <div className="text-brand-black">
+                          План:{" "}
+                          {periodPlanFactReport.summary.plannedCostPer1Percent === null
+                            ? "—"
+                            : formatMoney(periodPlanFactReport.summary.plannedCostPer1Percent)}{" "}
+                          • Факт:{" "}
+                          {periodPlanFactReport.summary.actualCostPer1Percent === null
+                            ? "—"
+                            : formatMoney(periodPlanFactReport.summary.actualCostPer1Percent)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="border border-brand-gray rounded-md overflow-hidden">
+                      <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                        План-факт по группам
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="border-b border-brand-gray/60 bg-white">
+                              <th className="px-3 py-2 text-left">Группа</th>
+                              <th className="px-3 py-2 text-right">План, ч</th>
+                              <th className="px-3 py-2 text-right">Факт, ч</th>
+                              <th className="px-3 py-2 text-right">Δ, ч</th>
+                              <th className="px-3 py-2 text-right">План, $</th>
+                              <th className="px-3 py-2 text-right">Факт, $</th>
+                              <th className="px-3 py-2 text-right">Δ, $</th>
+                              <th className="px-3 py-2 text-right">Себест. 1% план</th>
+                              <th className="px-3 py-2 text-right">Себест. 1% факт</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {periodPlanFactReport.groupRows.map(row => (
+                              <tr key={row.groupId} className="border-b border-brand-gray/60">
+                                <td className="px-3 py-2 text-brand-black">{row.groupLabel}</td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatLoadValue(row.plannedHours)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatLoadValue(row.actualHours)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatLoadValue(row.deltaHours)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatMoney(row.plannedCost)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatMoney(row.actualCost)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {formatMoney(row.deltaCost)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {row.plannedCostPer1Percent === null ? "—" : formatMoney(row.plannedCostPer1Percent)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {row.actualCostPer1Percent === null ? "—" : formatMoney(row.actualCostPer1Percent)}
+                                </td>
+                              </tr>
+                            ))}
+                            {periodPlanFactReport.groupRows.length === 0 && (
+                              <tr>
+                                <td colSpan={9} className="px-3 py-4 text-center text-brand-black/40">
+                                  Нет данных для выбранного периода
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
