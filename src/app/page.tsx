@@ -2690,6 +2690,13 @@ function ProjectApp() {
     );
   };
 
+  const updateScenarioEpicUnits = (epicId: string, units: number) => {
+    const normalizedUnits = Number.isFinite(units) ? Math.max(0, Math.round(units)) : 0;
+    setScenarioLines(lines =>
+      lines.map(line => (line.epicId === epicId ? { ...line, units: normalizedUnits } : line))
+    );
+  };
+
   const createScenarioLine = (predecessorLineId: string | null): ScenarioLine => {
     const createdAt = Date.now();
     return {
@@ -20129,6 +20136,21 @@ function ProjectApp() {
                         {/* Эпики с их задачами */}
                         {scenarioEpics.map(epic => {
                           const epicLines = scenarioLines.filter(line => line.epicId === epic.id);
+                          const epicUniformUnits =
+                            epicLines.length === 0
+                              ? null
+                              : (() => {
+                                  const firstUnits = Number.isFinite(epicLines[0].units)
+                                    ? Math.max(0, Math.round(epicLines[0].units))
+                                    : 0;
+                                  const allSame = epicLines.every(line => {
+                                    const lineUnits = Number.isFinite(line.units)
+                                      ? Math.max(0, Math.round(line.units))
+                                      : 0;
+                                    return lineUnits === firstUnits;
+                                  });
+                                  return allSame ? firstUnits : null;
+                                })();
                           const epicTotalHours = epicLines.reduce((sum, line) => {
                             const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
                             return sum + getScenarioLineTotalHours(line, norm);
@@ -20167,6 +20189,24 @@ function ProjectApp() {
                                       className="flex-1 text-xs font-semibold border border-transparent hover:border-brand-gray rounded px-2 py-1 bg-transparent focus:bg-white focus:border-brand-gray"
                                       title="Название эпика"
                                     />
+                                    <label className="flex items-center gap-1 rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black/70">
+                                      <span className="whitespace-nowrap">Единиц всем:</span>
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        value={epicUniformUnits ?? ""}
+                                        onChange={(e) => {
+                                          const parsed = parseFloat(e.target.value);
+                                          const units = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+                                          updateScenarioEpicUnits(epic.id, units);
+                                        }}
+                                        className="w-16 text-right px-1 py-0.5 border border-brand-gray rounded text-xs bg-white"
+                                        placeholder="разные"
+                                        disabled={epicLines.length === 0}
+                                        title="Массово установить единицы для всех задач в эпике"
+                                      />
+                                    </label>
                                     <span className="text-[10px] text-brand-black/60">
                                       {epicLines.length} задач
                                     </span>
