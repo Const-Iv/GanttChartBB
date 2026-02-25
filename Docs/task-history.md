@@ -504,3 +504,48 @@
 - cleanup_status: done
 
 <!-- /TASK:20260225-104341-6ee5 -->
+
+## Task 20260225-114705-c7ec — нормативы перенос
+<!-- TASK:20260225-114705-c7ec -->
+- Task ID: `20260225-114705-c7ec`
+- Title: нормативы перенос
+- Branch: `codex/20260225-114705-c7ec-normativy-perenos`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260225-114705-c7ec/gantt-bb`
+- Created At: 2026-02-25 11:47:05
+- Base Ref: `origin/main`
+- Start SHA: `3a308fd2b16b3e63e5d5941ace7e5ce501c5a687`
+
+### START — 2026-02-25 11:47:05
+- task_id: 20260225-114705-c7ec
+- title: нормативы перенос
+- branch: codex/20260225-114705-c7ec-normativy-perenos
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260225-114705-c7ec/gantt-bb
+- base_ref: origin/main
+- start_sha: 3a308fd2b16b3e63e5d5941ace7e5ce501c5a687
+- seed_message_preview: Создай новый worktree "нормативы перенос"
+
+### PREVIEW_READY — 2026-02-25 11:58:22
+- status: RUNNING
+- pid: 27983
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260225-114705-c7ec-normativy-perenos-dev-all.log
+
+### USER_DECISION — 2026-02-25 11:58:45
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-02-25 11:59:00
+- status: required
+- reasons: historical_recurrence
+- changed_files: CODEX_MEMORY.md, src/app/page.tsx
+- details: {"historicalRecurrence":{"matched":true,"tokens":["нормативы","перенос","codexmemory"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перенос"},{"source":"Docs/qa-implementation-log.md","token":"перенос"}]}}
+
+### QA_ATTEMPT #1 — 2026-02-25 11:59:00
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260225-114705-c7ec -->

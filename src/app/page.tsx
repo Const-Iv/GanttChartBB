@@ -397,7 +397,7 @@ type CrewHistoryKind = "load" | "rate" | "payment";
 
 type AppTab = HistoryTab;
 
-type DictTab = "roles" | "team" | "taskTypes" | "norms" | "epicTypes" | "services";
+type DictTab = "roles" | "team" | "taskTypes" | "epicTypes" | "services";
 
 type CrewHistoryConfirm = {
   kind: CrewHistoryKind;
@@ -16345,13 +16345,12 @@ function ProjectApp() {
                 { id: "team", label: "Команда" },
                 { id: "taskTypes", label: "Типы задач" },
                 { id: "epicTypes", label: "Типы эпиков" },
-                { id: "norms", label: "Нормативы" },
                 { id: "services", label: "Сервисы" },
               ].map(tab => (
                 <button
                   key={tab.id}
                   onClick={() => {
-                    const next = tab.id as "roles" | "team" | "taskTypes" | "norms" | "epicTypes" | "services";
+                    const next = tab.id as DictTab;
                     setDictTab(next);
                     if (next === "team") {
                       setActiveTab("team");
@@ -16430,71 +16429,27 @@ function ProjectApp() {
                     + Тип
                   </button>
                 </div>
-                {taskTypes.map(taskType => (
-                  <div key={taskType.id} className="border border-brand-gray rounded p-2 mb-2">
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={taskType.name}
-                        onChange={(e) => updateTaskTypeEntry(taskType.id, { name: e.target.value })}
-                        className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
-                      />
-                      <button
-                        onClick={() => deleteTaskType(taskType.id)}
-                        className="text-[10px] text-red-500 hover:text-red-600"
-                      >
-                        Удалить
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-2 mt-2">
-                      {roles.map(role => {
-                        const isPreferred = taskType.preferredRoleIds.includes(role.id);
-                        return (
-                          <label key={role.id} className="flex items-center gap-1 text-[10px] text-brand-black/70">
-                            <input
-                              type="checkbox"
-                              checked={isPreferred}
-                              onChange={() => {
-                                const nextIds = isPreferred
-                                  ? taskType.preferredRoleIds.filter(id => id !== role.id)
-                                  : [...taskType.preferredRoleIds, role.id];
-                                updateTaskTypeEntry(taskType.id, { preferredRoleIds: nextIds });
-                              }}
-                              className="w-3 h-3 cursor-pointer"
-                            />
-                            {role.name}
-                          </label>
-                        );
-                      })}
-                      {roles.length === 0 && (
-                        <span className="text-[10px] text-brand-black/40">
-                          Сначала добавьте роли
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-                {taskTypes.length === 0 && (
-                  <div className="text-[10px] text-brand-black/40">
-                    Добавьте типы задач
-                  </div>
-                )}
-              </div>
-            )}
-
-            {dictTab === "norms" && (
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-semibold text-brand-black">Нормативы</span>
-                </div>
                 {taskTypes.map(taskType => {
                   const norm = getWorkNormForTaskType(taskType.id);
+
                   return (
                     <div key={taskType.id} className="border border-brand-gray rounded p-2 mb-2">
-                      <div className="text-xs font-semibold text-brand-black">
-                        {taskType.name}
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={taskType.name}
+                          onChange={(e) => updateTaskTypeEntry(taskType.id, { name: e.target.value })}
+                          className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
+                        />
+                        <button
+                          onClick={() => deleteTaskType(taskType.id)}
+                          className="text-[10px] text-red-500 hover:text-red-600"
+                        >
+                          Удалить
+                        </button>
                       </div>
-                      <div className="flex items-center gap-2 mt-2">
+                      <div className="flex flex-wrap items-center gap-2 mt-2">
+                        <span className="text-[10px] font-semibold text-brand-black/70">Норматив:</span>
                         <input
                           type="text"
                           inputMode="decimal"
@@ -16504,8 +16459,8 @@ function ProjectApp() {
                             if (parsed === null) return;
                             upsertWorkNorm(taskType.id, { unitCount: Math.max(0, roundTo(parsed, 1)) });
                           }}
-                          className="flex-1 text-xs border border-brand-gray rounded px-2 py-1"
-                          placeholder="Кол-во единиц"
+                          className="w-24 text-xs border border-brand-gray rounded px-2 py-1"
+                          placeholder="Кол-во"
                           title="Количество единиц измерения"
                         />
                         <input
@@ -16515,21 +16470,24 @@ function ProjectApp() {
                           onChange={(e) =>
                             upsertWorkNorm(taskType.id, { unitName: e.target.value.slice(0, 15) })
                           }
-                          className="w-28 text-xs border border-brand-gray rounded px-2 py-1"
+                          className="w-24 text-xs border border-brand-gray rounded px-2 py-1"
                           placeholder="Единица"
                           title="Единица измерения (до 15 символов)"
                         />
                         <input
-                        type="text"
-                        inputMode="decimal"
-                        value={formatDecimalInput(norm ? norm.minutesPerUnit : null, 1)}
-                        onChange={(e) => {
-                          const parsed = parseLocaleNumber(e.target.value);
-                          if (parsed === null) return;
-                          upsertWorkNorm(taskType.id, { minutesPerUnit: Math.max(0, roundTo(parsed, 1)) });
-                        }}
+                          type="text"
+                          inputMode="decimal"
+                          value={formatDecimalInput(norm ? norm.minutesPerUnit : null, 1)}
+                          onChange={(e) => {
+                            const parsed = parseLocaleNumber(e.target.value);
+                            if (parsed === null) return;
+                            upsertWorkNorm(taskType.id, {
+                              minutesPerUnit: Math.max(0, roundTo(parsed, 1)),
+                            });
+                          }}
                           className="w-16 text-xs border border-brand-gray rounded px-2 py-1"
                           placeholder="Мин"
+                          title="Минут на единицу"
                         />
                         <span className="text-[10px] text-brand-black/40">
                           мин/{norm?.unitName || "ед"}
@@ -16539,8 +16497,34 @@ function ProjectApp() {
                             onClick={() => deleteWorkNorm(taskType.id)}
                             className="text-[10px] text-red-500 hover:text-red-600"
                           >
-                            Удалить
+                            Удалить норматив
                           </button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {roles.map(role => {
+                          const isPreferred = taskType.preferredRoleIds.includes(role.id);
+                          return (
+                            <label key={role.id} className="flex items-center gap-1 text-[10px] text-brand-black/70">
+                              <input
+                                type="checkbox"
+                                checked={isPreferred}
+                                onChange={() => {
+                                  const nextIds = isPreferred
+                                    ? taskType.preferredRoleIds.filter(id => id !== role.id)
+                                    : [...taskType.preferredRoleIds, role.id];
+                                  updateTaskTypeEntry(taskType.id, { preferredRoleIds: nextIds });
+                                }}
+                                className="w-3 h-3 cursor-pointer"
+                              />
+                              {role.name}
+                            </label>
+                          );
+                        })}
+                        {roles.length === 0 && (
+                          <span className="text-[10px] text-brand-black/40">
+                            Сначала добавьте роли
+                          </span>
                         )}
                       </div>
                     </div>
@@ -16548,7 +16532,7 @@ function ProjectApp() {
                 })}
                 {taskTypes.length === 0 && (
                   <div className="text-[10px] text-brand-black/40">
-                    Сначала добавьте типы задач
+                    Добавьте типы задач
                   </div>
                 )}
               </div>
@@ -16567,7 +16551,7 @@ function ProjectApp() {
                 </div>
 
                 <div className="border border-brand-gray rounded p-3 mb-4 space-y-3">
-                  <div className="text-xs font-semibold text-brand-black">Быстрое создание эпика</div>
+                  <div className="text-xs font-semibold text-brand-black">Быстрое создание эпика в проект</div>
                   <div className="grid grid-cols-3 gap-2 items-end">
                     <div className="col-span-2">
                       <div className="text-[10px] text-brand-black/60 mb-1">Тип эпика</div>
@@ -16722,15 +16706,13 @@ function ProjectApp() {
                 { id: "team", label: "Команда" },
                 { id: "taskTypes", label: "Типы задач" },
                 { id: "epicTypes", label: "Типы эпиков" },
-                { id: "norms", label: "Нормативы" },
                 { id: "services", label: "Сервисы" },
               ].map(tab => (
                 <button
                   key={`dict-team-${tab.id}`}
                   type="button"
                   onClick={() => {
-                    const next =
-                      tab.id as "roles" | "team" | "taskTypes" | "norms" | "epicTypes" | "services";
+                    const next = tab.id as DictTab;
                     setDictTab(next);
                     if (next === "team") {
                       setActiveTab("team");
@@ -17673,15 +17655,13 @@ function ProjectApp() {
                 { id: "team", label: "Команда" },
                 { id: "taskTypes", label: "Типы задач" },
                 { id: "epicTypes", label: "Типы эпиков" },
-                { id: "norms", label: "Нормативы" },
                 { id: "services", label: "Сервисы" },
               ].map(tab => (
                 <button
                   key={`dict-services-${tab.id}`}
                   type="button"
                   onClick={() => {
-                    const next =
-                      tab.id as "roles" | "team" | "taskTypes" | "norms" | "epicTypes" | "services";
+                    const next = tab.id as DictTab;
                     setDictTab(next);
                     if (next === "team") {
                       setActiveTab("team");
