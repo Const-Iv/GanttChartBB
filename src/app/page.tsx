@@ -104,6 +104,19 @@ import {
 } from "@/lib/schedule/taskCanonical";
 import { validateSchedule, autoFixScheduleErrors } from "@/lib/scenarios/validateSchedule";
 import ProjectsList from "@/app/_components/ProjectsList";
+import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
+import {
+  buildScenarioComparisonRows,
+  selectTopScenarioRows,
+  type ScenarioComparisonRow,
+  type TopMetric,
+} from "@/lib/scenarios/comparisonAnalysis";
+import {
+  optimizeScenarioTeam,
+  type OptimizationAction,
+  type ScenarioOptimizationMode,
+  type ScenarioOptimizationResult,
+} from "@/lib/scenarios/optimizer";
 import {
   getScenarioLineDefaultRate,
   getScenarioLineHoursPerUnit,
@@ -112,6 +125,7 @@ import {
   getScenarioLineTotalHours,
   getScenarioLineUnits,
 } from "@/lib/scenarios/lineMath";
+import { resolveScenarioTransferAssignmentUnits } from "@/lib/scenarios/transferUnits";
 import {
   addCalendarDays,
   alignToTaskWorkingDayBackward,
@@ -449,6 +463,14 @@ type BudgetDetailRow = {
   actualCost: number;
   variance: number;
   groupOrder: number;
+};
+
+type ScenarioOptimizerDialogState = {
+  scenarioId: string;
+  scenarioName: string;
+  mode: ScenarioOptimizationMode;
+  result: ScenarioOptimizationResult | null;
+  error: string | null;
 };
 
 // Константы для строгого выравнивания
@@ -871,6 +893,11 @@ function ProjectApp() {
   const [scenarioMetricsLoading, setScenarioMetricsLoading] = useState(false);
   const [comparisonLoading, setComparisonLoading] = useState(false);
   const [comparisonData, setComparisonData] = useState<Array<{ scenario: Scenario; metrics: ScenarioMetrics }>>([]);
+  const [comparisonBaselineScenarioId, setComparisonBaselineScenarioId] = useState<string>("");
+  const [comparisonTopMetric, setComparisonTopMetric] = useState<TopMetric>("balance");
+  const [comparisonExpandedRoleRows, setComparisonExpandedRoleRows] = useState<Record<string, boolean>>({});
+  const [scenarioOptimizerDialog, setScenarioOptimizerDialog] = useState<ScenarioOptimizerDialogState | null>(null);
+  const [scenarioOptimizerLoading, setScenarioOptimizerLoading] = useState(false);
   const scenarioMetricsWorkerRef = useRef<Worker | null>(null);
   const scenarioMetricsResolversRef = useRef(
     new Map<string, (results: Record<string, ScenarioMetrics>) => void>()
@@ -2901,8 +2928,8 @@ function ProjectApp() {
 
   const buildScenarioCalcContext = useCallback(
     (startDate: Date, catalogOverride?: ScenarioCatalog | null) => {
-      // Сценарии всегда используют каталог проекта (catalogOverride игнорируется для совместимости)
-      const catalog = buildScenarioCatalogSnapshot();
+      // Сценарии всегда используют проектный каталог; catalogOverride нужен для локального "what-if" пересчета.
+      const catalog = catalogOverride ? cloneScenarioCatalog(catalogOverride) : buildScenarioCatalogSnapshot();
       return {
         projectStartDate: startDate,
         groups: groups.map(group => ({ id: group.id })),
@@ -2913,7 +2940,7 @@ function ProjectApp() {
         resourceCalendars: catalog.resourceCalendars,
       };
     },
-    [buildScenarioCatalogSnapshot, groups]
+    [buildScenarioCatalogSnapshot, cloneScenarioCatalog, groups]
   );
 
   const getScenarioCalcContextFingerprint = useCallback(
@@ -2988,104 +3015,115 @@ function ProjectApp() {
     scenarioStartDateDraft,
   ]);
 
-  const loadScenariosForComparison = useCallback(async () => {
-    if (selectedScenarioIds.length === 0) {
-      setComparisonData([]);
-      setComparisonLoading(false);
-      return;
-    }
-    setComparisonLoading(true);
-    const fetched = await Promise.all(selectedScenarioIds.map(id => getScenario(id, projectId)));
-    const scenariosLoaded = fetched.filter(Boolean) as Scenario[];
-
-    const emptyMetrics: ScenarioMetrics = {
-      totalHours: 0,
-      totalCost: 0,
-      hoursByRole: {},
-      costByRole: {},
-      forecastStart: new Date(projectStartDate),
-      forecastFinish: new Date(projectStartDate),
-      forecastDurationDays: 1,
-      forecastCalendarDurationDays: 1,
-    };
-
-    const groupsByContext = new Map<
-      string,
-      { startDate: Date; catalog: ScenarioCatalog; items: Array<{ key: string; lines: ScenarioLine[]; hash: string }> }
-    >();
-    const cachedMetricsById = new Map<string, ScenarioMetrics>();
-
-    // Все сценарии используют каталог проекта
-    const projectCatalog = buildScenarioCatalogSnapshot();
-
-    scenariosLoaded.forEach(scenario => {
-      const scenarioStartDate = new Date(scenario.startDate ?? projectStartDate);
-      const normalizedLines = normalizeScenarioLines(scenario.lines);
-      // Сценарии всегда используют каталог проекта (игнорируем scenario.catalog)
-      const contextFingerprint = getScenarioCalcContextFingerprint(scenarioStartDate, projectCatalog);
-      const hash = `${contextFingerprint}|${JSON.stringify(normalizedLines)}`;
-      const cached = scenarioMetricsCacheRef.current.get(scenario.id) || null;
-      if (cached && cached.hash === hash) {
-        cachedMetricsById.set(scenario.id, cached.metrics);
+  const loadScenariosForComparison = useCallback(
+    async (options?: { scenariosOverride?: Scenario[]; catalogOverride?: ScenarioCatalog | null }) => {
+      if (selectedScenarioIds.length === 0) {
+        setComparisonData([]);
+        setComparisonLoading(false);
         return;
       }
-      const bucket = groupsByContext.get(contextFingerprint) || {
-        startDate: scenarioStartDate,
-        catalog: projectCatalog,
-        items: [],
-      };
-      bucket.items.push({ key: scenario.id, lines: normalizedLines, hash });
-      groupsByContext.set(contextFingerprint, bucket);
-    });
 
-    const computedById: Record<string, ScenarioMetrics> = {};
-    for (const bucket of groupsByContext.values()) {
-      const requestId = `compare-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const computed = await runScenarioMetrics(
-        bucket.items.map(item => ({ key: item.key, lines: item.lines })),
-        bucket.startDate,
-        requestId,
-        bucket.catalog
-      );
-      bucket.items.forEach(item => {
-        const metrics = computed[item.key];
-        if (metrics) {
-          scenarioMetricsCacheRef.current.set(item.key, { hash: item.hash, metrics });
-          computedById[item.key] = metrics;
-        }
-      });
-    }
+      setComparisonLoading(true);
+      try {
+        const scenariosLoaded =
+          options?.scenariosOverride ??
+          ((await Promise.all(selectedScenarioIds.map(id => getScenario(id, projectId)))).filter(
+            Boolean
+          ) as Scenario[]);
 
-    const loaded: Array<{ scenario: Scenario; metrics: ScenarioMetrics }> = scenariosLoaded.map(scenario => {
-      const computedMetrics = cachedMetricsById.get(scenario.id) || computedById[scenario.id] || emptyMetrics;
-      const savedSchedule = scenario.calculatedSchedule;
-      
-      // Если есть сохранённый расчёт - используем его данные для дат и рабочих дней
-      // totalHours и totalCost берём из computed (они считаются одинаково)
-      if (savedSchedule) {
-        const metrics: ScenarioMetrics = {
-          ...computedMetrics,
-          forecastStart: new Date(savedSchedule.forecastStart),
-          forecastFinish: new Date(savedSchedule.forecastFinish),
-          forecastDurationDays: savedSchedule.totalDurationDays,
-          forecastCalendarDurationDays: savedSchedule.totalCalendarDays,
+        const emptyMetrics: ScenarioMetrics = {
+          totalHours: 0,
+          totalCost: 0,
+          hoursByRole: {},
+          costByRole: {},
+          forecastStart: new Date(projectStartDate),
+          forecastFinish: new Date(projectStartDate),
+          forecastDurationDays: 1,
+          forecastCalendarDurationDays: 1,
         };
-        return { scenario, metrics };
+
+        const groupsByContext = new Map<
+          string,
+          { startDate: Date; catalog: ScenarioCatalog; items: Array<{ key: string; lines: ScenarioLine[]; hash: string }> }
+        >();
+        const cachedMetricsById = new Map<string, ScenarioMetrics>();
+        const comparisonCatalog = options?.catalogOverride
+          ? cloneScenarioCatalog(options.catalogOverride)
+          : buildScenarioCatalogSnapshot();
+
+        scenariosLoaded.forEach(scenario => {
+          const scenarioStartDate = new Date(scenario.startDate ?? projectStartDate);
+          const normalizedLines = normalizeScenarioLines(scenario.lines);
+          const contextFingerprint = getScenarioCalcContextFingerprint(scenarioStartDate, comparisonCatalog);
+          const hash = `${contextFingerprint}|${JSON.stringify(normalizedLines)}`;
+          const cached = scenarioMetricsCacheRef.current.get(scenario.id) || null;
+          if (cached && cached.hash === hash) {
+            cachedMetricsById.set(scenario.id, cached.metrics);
+            return;
+          }
+          const bucket = groupsByContext.get(contextFingerprint) || {
+            startDate: scenarioStartDate,
+            catalog: comparisonCatalog,
+            items: [],
+          };
+          bucket.items.push({ key: scenario.id, lines: normalizedLines, hash });
+          groupsByContext.set(contextFingerprint, bucket);
+        });
+
+        const computedById: Record<string, ScenarioMetrics> = {};
+        for (const bucket of groupsByContext.values()) {
+          const requestId = `compare-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          const computed = await runScenarioMetrics(
+            bucket.items.map(item => ({ key: item.key, lines: item.lines })),
+            bucket.startDate,
+            requestId,
+            bucket.catalog
+          );
+          bucket.items.forEach(item => {
+            const metrics = computed[item.key];
+            if (!metrics) return;
+            scenarioMetricsCacheRef.current.set(item.key, { hash: item.hash, metrics });
+            computedById[item.key] = metrics;
+          });
+        }
+
+        const loaded: Array<{ scenario: Scenario; metrics: ScenarioMetrics }> = scenariosLoaded.map(scenario => {
+          const computedMetrics = cachedMetricsById.get(scenario.id) || computedById[scenario.id] || emptyMetrics;
+          const savedSchedule = scenario.calculatedSchedule;
+
+          // Если есть сохранённый расчёт - используем его даты/рабочие дни (часы и стоимость берём из пересчёта).
+          if (savedSchedule) {
+            const metrics: ScenarioMetrics = {
+              ...computedMetrics,
+              forecastStart: new Date(savedSchedule.forecastStart),
+              forecastFinish: new Date(savedSchedule.forecastFinish),
+              forecastDurationDays: savedSchedule.totalDurationDays,
+              forecastCalendarDurationDays: savedSchedule.totalCalendarDays,
+            };
+            return { scenario, metrics };
+          }
+
+          return { scenario, metrics: computedMetrics };
+        });
+        setComparisonData(loaded);
+      } catch (error) {
+        console.error("Ошибка загрузки сравнения сценариев:", error);
+        setComparisonData([]);
+      } finally {
+        setComparisonLoading(false);
       }
-      
-      return { scenario, metrics: computedMetrics };
-    });
-    setComparisonData(loaded);
-    setComparisonLoading(false);
-  }, [
-    buildScenarioCatalogSnapshot,
-    getScenarioCalcContextFingerprint,
-    normalizeScenarioLines,
-    projectId,
-    projectStartDate,
-    runScenarioMetrics,
-    selectedScenarioIds,
-  ]);
+    },
+    [
+      buildScenarioCatalogSnapshot,
+      cloneScenarioCatalog,
+      getScenarioCalcContextFingerprint,
+      normalizeScenarioLines,
+      projectId,
+      projectStartDate,
+      runScenarioMetrics,
+      selectedScenarioIds,
+    ]
+  );
 
   useEffect(() => {
     if (activeTab !== "scenarios") return;
@@ -3094,6 +3132,282 @@ function ProjectApp() {
     }, 150);
     return () => clearTimeout(timer);
   }, [activeTab, loadScenariosForComparison, selectedScenarioIds]);
+
+  useEffect(() => {
+    if (comparisonData.length === 0) {
+      setComparisonBaselineScenarioId("");
+      setComparisonExpandedRoleRows({});
+      return;
+    }
+    if (comparisonData.some(item => item.scenario.id === comparisonBaselineScenarioId)) return;
+    setComparisonBaselineScenarioId(comparisonData[0].scenario.id);
+  }, [comparisonBaselineScenarioId, comparisonData]);
+
+  const comparisonRows = useMemo<ScenarioComparisonRow[]>(() => {
+    if (comparisonData.length === 0) return [];
+    return buildScenarioComparisonRows({
+      items: comparisonData,
+      catalog: scenarioCatalogView,
+      serviceExpenses,
+      projectStartDate,
+      baselineScenarioId: comparisonBaselineScenarioId || null,
+    });
+  }, [
+    comparisonBaselineScenarioId,
+    comparisonData,
+    projectStartDate,
+    scenarioCatalogView,
+    serviceExpenses,
+  ]);
+
+  const comparisonTopRows = useMemo(
+    () => selectTopScenarioRows(comparisonRows, comparisonTopMetric, 2),
+    [comparisonRows, comparisonTopMetric]
+  );
+
+  useEffect(() => {
+    const validScenarioIds = new Set(comparisonRows.map(row => row.scenarioId));
+    setComparisonExpandedRoleRows(prev => {
+      const next: Record<string, boolean> = {};
+      let changed = false;
+      Object.entries(prev).forEach(([scenarioId, expanded]) => {
+        if (!validScenarioIds.has(scenarioId)) {
+          changed = true;
+          return;
+        }
+        next[scenarioId] = expanded;
+      });
+      return changed ? next : prev;
+    });
+  }, [comparisonRows]);
+
+  const evaluateScenarioOptimization = useCallback(
+    (
+      scenarioId: string,
+      mode: ScenarioOptimizationMode
+    ): { result: ScenarioOptimizationResult | null; error: string | null } => {
+      const target = comparisonData.find(item => item.scenario.id === scenarioId) ?? null;
+      if (!target) {
+        return {
+          result: null,
+          error: "Сценарий не найден в текущем наборе сравнения.",
+        };
+      }
+      try {
+        const baselineRow =
+          comparisonRows.find(row => row.scenarioId === comparisonBaselineScenarioId) ??
+          comparisonRows[0] ??
+          null;
+        const result = optimizeScenarioTeam({
+          scenario: target.scenario,
+          projectStartDate,
+          catalog: scenarioCatalogView,
+          serviceExpenses,
+          mode,
+          baselineForBalance: baselineRow,
+        });
+        return { result, error: null };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Не удалось рассчитать оптимизацию.";
+        return { result: null, error: message };
+      }
+    },
+    [
+      comparisonBaselineScenarioId,
+      comparisonData,
+      comparisonRows,
+      projectStartDate,
+      scenarioCatalogView,
+      serviceExpenses,
+    ]
+  );
+
+  const toggleComparisonRoleRow = (scenarioId: string) => {
+    setComparisonExpandedRoleRows(prev => ({
+      ...prev,
+      [scenarioId]: !prev[scenarioId],
+    }));
+  };
+
+  const openScenarioOptimizer = (scenarioId: string, scenarioName: string) => {
+    setScenarioOptimizerLoading(true);
+    const optimization = evaluateScenarioOptimization(scenarioId, "balance");
+    setScenarioOptimizerDialog({
+      scenarioId,
+      scenarioName,
+      mode: "balance",
+      result: optimization.result,
+      error: optimization.error,
+    });
+    setScenarioOptimizerLoading(false);
+  };
+
+  const runScenarioOptimizer = (mode: ScenarioOptimizationMode) => {
+    if (!scenarioOptimizerDialog) return;
+    setScenarioOptimizerLoading(true);
+    const optimization = evaluateScenarioOptimization(scenarioOptimizerDialog.scenarioId, mode);
+    setScenarioOptimizerDialog(prev =>
+      prev
+        ? {
+            ...prev,
+            mode,
+            result: optimization.result,
+            error: optimization.error,
+          }
+        : prev
+    );
+    setScenarioOptimizerLoading(false);
+  };
+
+  const applyScenarioOptimization = async () => {
+    if (!scenarioOptimizerDialog?.result) return;
+    const optimizationResult = scenarioOptimizerDialog.result;
+    const targetScenario = comparisonData.find(item => item.scenario.id === scenarioOptimizerDialog.scenarioId)?.scenario;
+    if (!targetScenario) {
+      setScenarioOptimizerDialog(prev =>
+        prev
+          ? {
+              ...prev,
+              error: "Сценарий не найден для применения изменений.",
+            }
+          : prev
+      );
+      return;
+    }
+
+    const upsertById = <T extends { id: string }>(base: T[], patch: T[]): T[] => {
+      if (patch.length === 0) return base.map(item => ({ ...item }));
+      const next = base.map(item => ({ ...item }));
+      patch.forEach(item => {
+        const index = next.findIndex(existing => existing.id === item.id);
+        if (index >= 0) {
+          next[index] = { ...item };
+          return;
+        }
+        next.push({ ...item });
+      });
+      return next;
+    };
+
+    const upsertCalendars = (
+      base: ResourceCalendar[],
+      patch: ResourceCalendar[]
+    ): ResourceCalendar[] => {
+      const next = base.map(calendar => ({
+        ...calendar,
+        workingDays: [...calendar.workingDays],
+        exceptions: calendar.exceptions.map(exception => ({ ...exception })),
+      }));
+      patch.forEach(calendar => {
+        const normalized = {
+          ...calendar,
+          workingDays: [...calendar.workingDays],
+          exceptions: calendar.exceptions.map(exception => ({ ...exception })),
+        };
+        const index = next.findIndex(existing => existing.resourceId === calendar.resourceId);
+        if (index >= 0) {
+          next[index] = normalized;
+          return;
+        }
+        next.push(normalized);
+      });
+      return next;
+    };
+
+    const nextResources = upsertById(resources, optimizationResult.applyPatch.resourcesUpsert);
+    const nextResourceRates = upsertById(resourceRates, optimizationResult.applyPatch.resourceRatesUpsert);
+    const nextResourceLoads = upsertById(resourceLoads, optimizationResult.applyPatch.resourceLoadsUpsert);
+    const nextResourceCalendars = upsertCalendars(resourceCalendars, optimizationResult.applyPatch.resourceCalendarsUpsert);
+
+    const assignmentByLineId = new Map(
+      optimizationResult.applyPatch.lineAssignments.map(item => [item.lineId, item.resourceId] as const)
+    );
+    const nextScenarioLines = targetScenario.lines.map(line => {
+      if (!assignmentByLineId.has(line.id)) return line;
+      const nextResourceId = assignmentByLineId.get(line.id) ?? null;
+      return {
+        ...line,
+        assignments: nextResourceId ? [{ resourceId: nextResourceId }] : [],
+      };
+    });
+
+    const nextScenarioStartDate = new Date(targetScenario.startDate ?? projectStartDate);
+    setScenarioOptimizerLoading(true);
+    try {
+      const updatedScenario = await updateScenario(
+        targetScenario.id,
+        targetScenario.name,
+        nextScenarioLines,
+        nextScenarioStartDate,
+        undefined,
+        projectId,
+        null
+      );
+      if (!updatedScenario) {
+        throw new Error("Не удалось сохранить обновленный сценарий.");
+      }
+
+      setResources(nextResources);
+      setResourceRates(nextResourceRates);
+      setResourceLoads(nextResourceLoads);
+      setResourceCalendars(nextResourceCalendars);
+
+      if (editingScenario?.id === updatedScenario.id) {
+        setEditingScenario(updatedScenario);
+        setScenarioLines(normalizeScenarioLines(updatedScenario.lines));
+        setScenarioCalculatedSchedule(updatedScenario.calculatedSchedule ?? null);
+      }
+
+      const refreshedCatalog = cloneScenarioCatalog(scenarioCatalogView);
+      refreshedCatalog.resources = nextResources.map(resource => ({ ...resource }));
+      refreshedCatalog.resourceRates = nextResourceRates.map(entry => ({ ...entry }));
+      refreshedCatalog.resourceLoads = nextResourceLoads.map(entry => ({ ...entry }));
+      refreshedCatalog.resourceCalendars = nextResourceCalendars.map(calendar => ({
+        ...calendar,
+        workingDays: [...calendar.workingDays],
+        exceptions: calendar.exceptions.map(exception => ({ ...exception })),
+      }));
+
+      const scenariosOverride = comparisonData.map(item =>
+        item.scenario.id === updatedScenario.id
+          ? {
+              ...item.scenario,
+              lines: nextScenarioLines,
+              calculatedSchedule: null,
+            }
+          : item.scenario
+      );
+
+      await refreshScenarios();
+      await loadScenariosForComparison({
+        catalogOverride: refreshedCatalog,
+        scenariosOverride,
+      });
+      setScenarioOptimizerDialog(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Не удалось применить рекомендации оптимизатора.";
+      setScenarioOptimizerDialog(prev =>
+        prev
+          ? {
+              ...prev,
+              error: message,
+            }
+          : prev
+      );
+    } finally {
+      setScenarioOptimizerLoading(false);
+    }
+  };
+
+  const formatOptimizationAction = (action: OptimizationAction): string => {
+    if (action.type === "load_change") {
+      return `${action.resourceName}: загрузка ${roundScenarioNumber(action.from)} → ${roundScenarioNumber(action.to)} ч/нед`;
+    }
+    if (action.type === "add_hire") {
+      return `${action.roleName}: нанять ${action.resourceName} (${formatMoney(action.hourlyRate)}/ч, ${roundScenarioNumber(action.loadHoursPerWeek)} ч/нед)`;
+    }
+    return `${action.roleName}: "${action.lineTitle}" - ${action.fromResourceName} -> ${action.toResourceName}`;
+  };
 
   const convertScenarioToProject = async (
     scenarioId: string,
@@ -3254,9 +3568,9 @@ function ProjectApp() {
         ? getCatalogResourceCalendar(resolvedResourceId, scenarioStartDate)
         : null;
 
-      // Загрузка теперь берется из каталога (resourceLoads), а не из assignment
-      // Используем 100% загрузки по умолчанию
-      const resolvedUnits = 100;
+      // Загрузка теперь берется из каталога (resourceLoads), а не из assignment.
+      // По умолчанию оставляем 100%, но для рассчитанных слотов уточняем units ниже.
+      const defaultAssignmentUnits = 100;
 
       const baseName = (line.title || "").trim() || taskType?.name || "Задача";
       const unitTaskIds = unitTaskIdsByLineId.get(line.id) || [];
@@ -3284,7 +3598,7 @@ function ProjectApp() {
 
         let duration = Math.max(1, Math.ceil(hoursPerUnit / HOURS_PER_DAY));
         if (resolvedResourceId && scenarioCalendar) {
-          const dailyCapacity = Math.max(0, (resolvedUnits / 100) * (scenarioCalendar.workingHoursPerDay || 0));
+          const dailyCapacity = Math.max(0, (defaultAssignmentUnits / 100) * (scenarioCalendar.workingHoursPerDay || 0));
           if (dailyCapacity > 0) {
             duration = Math.max(1, Math.ceil(hoursPerUnit / dailyCapacity));
           }
@@ -3310,6 +3624,18 @@ function ProjectApp() {
         // Fallback-ветку выравниваем по рабочему дню проекта, чтобы не создавать задачи на выходные.
         if (!calculatedSlot) {
           taskStartDate = alignToWorkingDayForward(taskStartDate);
+        }
+
+        let assignmentUnits = defaultAssignmentUnits;
+        if (resolvedResourceId && calculatedSlot) {
+          const slotDateKeys = Object.keys(calculatedSlot.hoursPerDay).sort();
+          const slotReferenceDate = slotDateKeys[0] ? parseDateKey(slotDateKeys[0]) : taskStartDate;
+          const slotCalendar = getCatalogResourceCalendar(resolvedResourceId, slotReferenceDate);
+          assignmentUnits = resolveScenarioTransferAssignmentUnits(
+            calculatedSlot,
+            slotCalendar.workingHoursPerDay,
+            defaultAssignmentUnits
+          );
         }
 
         // Используем ASAP для автоматического планирования
@@ -3357,7 +3683,7 @@ function ProjectApp() {
           newAssignments.push({
             taskId,
             resourceId: resolvedResourceId,
-            units: resolvedUnits,
+            units: assignmentUnits,
             actualHours: 0,
           });
         }
@@ -10869,6 +11195,27 @@ function ProjectApp() {
     }).format(rounded);
   };
 
+  const getComparisonDeltaClassName = (delta: number) => {
+    if (delta > 0.0001) return "text-red-600";
+    if (delta < -0.0001) return "text-green-700";
+    return "text-brand-black/50";
+  };
+
+  const formatComparisonSigned = (value: number, fractionDigits = 0) => {
+    const rounded = roundHoursValue(value, fractionDigits);
+    if (Math.abs(rounded) < 0.0001) return "0";
+    const sign = rounded > 0 ? "+" : "";
+    return `${sign}${rounded.toFixed(fractionDigits)}`;
+  };
+
+  const formatComparisonDaysDelta = (delta: number) => `${formatComparisonSigned(delta, 0)} дн`;
+
+  const formatComparisonMoneyDelta = (delta: number) => {
+    if (Math.abs(delta) < 0.0001) return formatMoney(0);
+    const sign = delta > 0 ? "+" : "-";
+    return `${sign}${formatMoney(Math.abs(delta))}`;
+  };
+
   const formatRate = (value: number) => {
     const rounded = Math.round((value || 0) * 10) / 10;
     // Всегда показываем десятые (1 знак после запятой)
@@ -14753,6 +15100,158 @@ function ProjectApp() {
                 }`}
               >
                 Подтвердить перенос
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {scenarioOptimizerDialog && (
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
+          <div className="w-full max-w-3xl rounded-lg border border-brand-gray bg-white p-4 shadow-xl">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-brand-black">
+                  Оптимизация сценария: {scenarioOptimizerDialog.scenarioName}
+                </h3>
+                <p className="text-[10px] text-brand-black/60">
+                  Режим: бюджет, срок или баланс бюджета и срока.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScenarioOptimizerDialog(null)}
+                className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-surface-muted"
+              >
+                Закрыть
+              </button>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {([
+                { mode: "duration", label: "По сроку" },
+                { mode: "budget", label: "По бюджету" },
+                { mode: "balance", label: "Баланс" },
+              ] as Array<{ mode: ScenarioOptimizationMode; label: string }>).map(item => (
+                <button
+                  key={`optimizer-mode-${item.mode}`}
+                  type="button"
+                  onClick={() => runScenarioOptimizer(item.mode)}
+                  disabled={scenarioOptimizerLoading}
+                  className={`px-2 py-1 text-[10px] rounded border transition-colors ${
+                    scenarioOptimizerDialog.mode === item.mode
+                      ? "border-brand-black bg-brand-black text-white"
+                      : "border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                  } ${scenarioOptimizerLoading ? "opacity-60 cursor-wait" : ""}`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            {scenarioOptimizerLoading && (
+              <div className="mt-3 text-[11px] text-brand-black/60">
+                Выполняю математический расчет оптимизации…
+              </div>
+            )}
+
+            {scenarioOptimizerDialog.error && (
+              <div className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-600">
+                {scenarioOptimizerDialog.error}
+              </div>
+            )}
+
+            {scenarioOptimizerDialog.result && (() => {
+              const result = scenarioOptimizerDialog.result;
+              const durationDelta = result.after.durationDays - result.before.durationDays;
+              const budgetDelta = result.after.totalBudget - result.before.totalBudget;
+              const costPerPercentDelta = result.after.costPerPercent - result.before.costPerPercent;
+              return (
+                <div className="mt-3 space-y-3">
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="rounded border border-brand-gray/70 bg-surface-muted/35 p-3">
+                      <h4 className="text-[11px] font-semibold text-brand-black">До</h4>
+                      <div className="mt-2 space-y-1 text-[11px] text-brand-black/80">
+                        <div>Финиш: {formatShortDateWithYear(result.before.finishDate)}</div>
+                        <div>Раб. дни: {result.before.durationDays}</div>
+                        <div>Бюджет: {formatMoney(result.before.totalBudget)}</div>
+                        <div>Стоимость 1%: {formatMoney(result.before.costPerPercent)}</div>
+                      </div>
+                    </div>
+                    <div className="rounded border border-brand-gray/70 bg-white p-3">
+                      <h4 className="text-[11px] font-semibold text-brand-black">После</h4>
+                      <div className="mt-2 space-y-1 text-[11px] text-brand-black/80">
+                        <div>Финиш: {formatShortDateWithYear(result.after.finishDate)}</div>
+                        <div>
+                          Раб. дни: {result.after.durationDays}{" "}
+                          <span className={getComparisonDeltaClassName(durationDelta)}>
+                            ({formatComparisonDaysDelta(durationDelta)})
+                          </span>
+                        </div>
+                        <div>
+                          Бюджет: {formatMoney(result.after.totalBudget)}{" "}
+                          <span className={getComparisonDeltaClassName(budgetDelta)}>
+                            ({formatComparisonMoneyDelta(budgetDelta)})
+                          </span>
+                        </div>
+                        <div>
+                          Стоимость 1%: {formatMoney(result.after.costPerPercent)}{" "}
+                          <span className={getComparisonDeltaClassName(costPerPercentDelta)}>
+                            ({formatComparisonMoneyDelta(costPerPercentDelta)})
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded border border-brand-gray/70 bg-white p-3">
+                    <h4 className="text-[11px] font-semibold text-brand-black">
+                      Рекомендации ({result.actions.length})
+                    </h4>
+                    {result.actions.length === 0 ? (
+                      <div className="mt-2 text-[10px] text-brand-black/60">
+                        Улучшения не найдены в рамках текущих лимитов.
+                      </div>
+                    ) : (
+                      <ul className="mt-2 space-y-1 text-[11px] text-brand-black/80">
+                        {result.actions.map((action, index) => (
+                          <li key={`optimizer-action-${index}`}>• {formatOptimizationAction(action)}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="mt-3 rounded border border-brand-yellow/40 bg-brand-yellow/10 px-2 py-2 text-[10px] text-brand-black/70">
+                      {result.v1LimitNote}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setScenarioOptimizerDialog(null)}
+                className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={applyScenarioOptimization}
+                disabled={
+                  scenarioOptimizerLoading ||
+                  !scenarioOptimizerDialog.result ||
+                  scenarioOptimizerDialog.result.actions.length === 0
+                }
+                className={`px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold ${
+                  scenarioOptimizerLoading ||
+                  !scenarioOptimizerDialog.result ||
+                  scenarioOptimizerDialog.result.actions.length === 0
+                    ? "opacity-50 cursor-not-allowed"
+                    : "hover:bg-brand-yellow/80"
+                }`}
+              >
+                Применить
               </button>
             </div>
           </div>
@@ -20662,7 +21161,7 @@ function ProjectApp() {
                       <h4 className="text-xs font-semibold text-brand-black">Сравнение</h4>
                       <button
                         type="button"
-                        onClick={loadScenariosForComparison}
+                        onClick={() => loadScenariosForComparison()}
                         className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
                       >
                         Обновить
@@ -20684,46 +21183,224 @@ function ProjectApp() {
                       </div>
                     )}
 
-                    {!comparisonLoading && comparisonData.length > 0 && (
-                      <div className="mt-3 overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr className="border-b border-brand-gray">
-                              <th className="text-left py-2 px-2 text-brand-black/60 font-medium">Сценарий</th>
-                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Старт</th>
-                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Дедлайн</th>
-                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Календ. дни</th>
-                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Раб. дни</th>
-                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Часы</th>
-                              <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Бюджет, $</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {comparisonData.map(({ scenario, metrics }) => (
-                              <tr key={`cmp-${scenario.id}`} className="border-b border-brand-gray/50">
-                                <td className="py-2 px-2 text-brand-black">{scenario.name}</td>
-                                <td className="py-2 px-2 text-right text-brand-black">
-                                  {formatShortDateWithYear(new Date(scenario.startDate ?? projectStartDate))}
-                                </td>
-                                <td className="py-2 px-2 text-right text-brand-black">
-                                  {formatShortDateWithYear(metrics.forecastFinish)}
-                                </td>
-                                <td className="py-2 px-2 text-right text-brand-black">
-                                  {metrics.forecastCalendarDurationDays}
-                                </td>
-                                <td className="py-2 px-2 text-right text-brand-black">
-                                  {metrics.forecastDurationDays}
-                                </td>
-                                <td className="py-2 px-2 text-right text-brand-black">
-                                  {metrics.totalHours.toFixed(1)}
-                                </td>
-                                <td className="py-2 px-2 text-right text-brand-black">
-                                  {formatMoney(metrics.totalCost)}
-                                </td>
+                    {!comparisonLoading && comparisonRows.length > 0 && (
+                      <div className="mt-3 space-y-4">
+                        <div className="flex flex-wrap items-center gap-3 rounded-md border border-brand-gray/70 bg-surface-muted/40 px-3 py-2 text-[10px]">
+                          <label className="flex items-center gap-2">
+                            <span className="text-brand-black/60">Baseline:</span>
+                            <select
+                              value={comparisonBaselineScenarioId}
+                              onChange={event => setComparisonBaselineScenarioId(event.target.value)}
+                              className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black"
+                            >
+                              {comparisonRows.map(row => (
+                                <option key={`baseline-opt-${row.scenarioId}`} value={row.scenarioId}>
+                                  {row.scenarioName}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="flex items-center gap-2">
+                            <span className="text-brand-black/60">Top-2 метрика:</span>
+                            <select
+                              value={comparisonTopMetric}
+                              onChange={event => setComparisonTopMetric(event.target.value as TopMetric)}
+                              className="rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black"
+                            >
+                              <option value="balance">Баланс (бюджет/срок)</option>
+                              <option value="duration">Срок</option>
+                              <option value="budget">Бюджет</option>
+                              <option value="cost_per_percent">Стоимость 1%</option>
+                            </select>
+                          </label>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                          <table className="min-w-[1100px] w-full text-xs">
+                            <thead>
+                              <tr className="border-b border-brand-gray">
+                                <th className="text-left py-2 px-2 text-brand-black/60 font-medium">Сценарий</th>
+                                <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Старт</th>
+                                <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Финиш / Δ</th>
+                                <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Календ. дни / Δ</th>
+                                <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Раб. дни / Δ</th>
+                                <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Часы</th>
+                                <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Бюджет / Δ</th>
+                                <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-32">Стоимость 1% / Δ</th>
+                                <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-28">Команда</th>
+                                <th className="text-right py-2 px-2 text-brand-black/60 font-medium w-24">Действия</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody>
+                              {comparisonRows.map(row => {
+                                const isBaseline = row.scenarioId === comparisonBaselineScenarioId;
+                                const isExpanded = Boolean(comparisonExpandedRoleRows[row.scenarioId]);
+                                return (
+                                  <React.Fragment key={`cmp-row-${row.scenarioId}`}>
+                                    <tr
+                                      className={`border-b border-brand-gray/50 ${
+                                        isBaseline ? "bg-brand-yellow/10" : "bg-white"
+                                      }`}
+                                    >
+                                      <td className="py-2 px-2 text-brand-black">
+                                        <div className="flex items-center gap-2">
+                                          <button
+                                            type="button"
+                                            onClick={() => toggleComparisonRoleRow(row.scenarioId)}
+                                            className="inline-flex h-6 w-6 items-center justify-center rounded border border-brand-gray bg-white text-brand-black/70 hover:bg-accent-soft"
+                                            title={isExpanded ? "Скрыть детали по ролям" : "Показать детали по ролям"}
+                                          >
+                                            {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                                          </button>
+                                          <div>
+                                            <div className="font-medium">{row.scenarioName}</div>
+                                            <div className="text-[10px] text-brand-black/55">
+                                              {isBaseline ? "Baseline" : `Balance score: ${row.balanceScore.toFixed(3)}`}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      </td>
+                                      <td className="py-2 px-2 text-right text-brand-black">
+                                        {formatShortDateWithYear(row.startDate)}
+                                      </td>
+                                      <td className="py-2 px-2 text-right text-brand-black">
+                                        <div>{formatShortDateWithYear(row.finishDate)}</div>
+                                        <div className={`text-[10px] ${getComparisonDeltaClassName(row.delta.finishDateDays)}`}>
+                                          {isBaseline ? "baseline" : formatComparisonDaysDelta(row.delta.finishDateDays)}
+                                        </div>
+                                      </td>
+                                      <td className="py-2 px-2 text-right text-brand-black">
+                                        <div>{row.calendarDays}</div>
+                                        <div className={`text-[10px] ${getComparisonDeltaClassName(row.delta.calendarDays)}`}>
+                                          {isBaseline ? "baseline" : formatComparisonDaysDelta(row.delta.calendarDays)}
+                                        </div>
+                                      </td>
+                                      <td className="py-2 px-2 text-right text-brand-black">
+                                        <div>{row.durationDays}</div>
+                                        <div className={`text-[10px] ${getComparisonDeltaClassName(row.delta.durationDays)}`}>
+                                          {isBaseline ? "baseline" : formatComparisonDaysDelta(row.delta.durationDays)}
+                                        </div>
+                                      </td>
+                                      <td className="py-2 px-2 text-right text-brand-black">
+                                        {formatHoursValue(row.totalHours)}
+                                      </td>
+                                      <td className="py-2 px-2 text-right text-brand-black">
+                                        <div>{formatMoney(row.totalBudget)}</div>
+                                        <div className={`text-[10px] ${getComparisonDeltaClassName(row.delta.budget)}`}>
+                                          {isBaseline ? "baseline" : formatComparisonMoneyDelta(row.delta.budget)}
+                                        </div>
+                                      </td>
+                                      <td className="py-2 px-2 text-right text-brand-black">
+                                        <div>{formatMoney(row.costPerPercent)}</div>
+                                        <div className={`text-[10px] ${getComparisonDeltaClassName(row.delta.costPerPercent)}`}>
+                                          {isBaseline ? "baseline" : formatComparisonMoneyDelta(row.delta.costPerPercent)}
+                                        </div>
+                                      </td>
+                                      <td className="py-2 px-2 text-right text-brand-black">
+                                        <div>{row.totalHeadcount} чел</div>
+                                        <div className="text-[10px] text-brand-black/55">
+                                          {formatLoadValue(row.totalWeeklyLoadHours)} ч/нед
+                                        </div>
+                                      </td>
+                                      <td className="py-2 px-2 text-right">
+                                        <button
+                                          type="button"
+                                          onClick={() => openScenarioOptimizer(row.scenarioId, row.scenarioName)}
+                                          className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                                        >
+                                          Оптимизировать
+                                        </button>
+                                      </td>
+                                    </tr>
+                                    {isExpanded && (
+                                      <tr className="border-b border-brand-gray/30 bg-surface-muted/35">
+                                        <td colSpan={10} className="px-3 py-3">
+                                          <div className="grid gap-3 xl:grid-cols-2">
+                                            <div className="rounded border border-brand-gray/60 bg-white p-2">
+                                              <h6 className="text-[11px] font-semibold text-brand-black">Распределение по ролям</h6>
+                                              {row.roleBreakdown.length === 0 ? (
+                                                <div className="mt-2 text-[10px] text-brand-black/60">Нет назначений по ролям.</div>
+                                              ) : (
+                                                <div className="mt-2 overflow-x-auto">
+                                                  <table className="w-full text-[10px]">
+                                                    <thead>
+                                                      <tr className="border-b border-brand-gray/50">
+                                                        <th className="px-1 py-1 text-left font-medium text-brand-black/60">Роль</th>
+                                                        <th className="px-1 py-1 text-right font-medium text-brand-black/60">Сотр.</th>
+                                                        <th className="px-1 py-1 text-right font-medium text-brand-black/60">Ч/нед</th>
+                                                        <th className="px-1 py-1 text-right font-medium text-brand-black/60">$/нед</th>
+                                                        <th className="px-1 py-1 text-right font-medium text-brand-black/60">Труд, $</th>
+                                                      </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                      {row.roleBreakdown.map(role => (
+                                                        <tr key={`role-breakdown-${row.scenarioId}-${role.roleId}`} className="border-b border-brand-gray/30">
+                                                          <td className="px-1 py-1 text-brand-black">
+                                                            <span className="inline-flex items-center gap-1">
+                                                              <span
+                                                                className="inline-block h-2.5 w-2.5 rounded-full"
+                                                                style={{ backgroundColor: role.roleColor }}
+                                                              />
+                                                              {role.roleName}
+                                                            </span>
+                                                          </td>
+                                                          <td className="px-1 py-1 text-right text-brand-black">{role.headcount}</td>
+                                                          <td className="px-1 py-1 text-right text-brand-black">{formatLoadValue(role.weeklyLoadHours)}</td>
+                                                          <td className="px-1 py-1 text-right text-brand-black">{formatMoney(role.weeklyCapacityCost)}</td>
+                                                          <td className="px-1 py-1 text-right text-brand-black">{formatMoney(role.capacityCost)}</td>
+                                                        </tr>
+                                                      ))}
+                                                    </tbody>
+                                                  </table>
+                                                </div>
+                                              )}
+                                            </div>
+
+                                            <div className="rounded border border-brand-gray/60 bg-white p-2">
+                                              <h6 className="text-[11px] font-semibold text-brand-black">Cash flow по месяцам</h6>
+                                              {row.cashFlow.length === 0 ? (
+                                                <div className="mt-2 text-[10px] text-brand-black/60">Нет данных по месяцам.</div>
+                                              ) : (
+                                                <div className="mt-2 max-h-44 overflow-y-auto overflow-x-auto">
+                                                  <table className="w-full text-[10px]">
+                                                    <thead>
+                                                      <tr className="border-b border-brand-gray/50">
+                                                        <th className="px-1 py-1 text-left font-medium text-brand-black/60">Месяц</th>
+                                                        <th className="px-1 py-1 text-right font-medium text-brand-black/60">Команда</th>
+                                                        <th className="px-1 py-1 text-right font-medium text-brand-black/60">Сервисы</th>
+                                                        <th className="px-1 py-1 text-right font-medium text-brand-black/60">Итого</th>
+                                                      </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                      {row.cashFlow.map(month => (
+                                                        <tr key={`cashflow-${row.scenarioId}-${month.monthKey}`} className="border-b border-brand-gray/30">
+                                                          <td className="px-1 py-1 text-brand-black">{month.monthLabel}</td>
+                                                          <td className="px-1 py-1 text-right text-brand-black">{formatMoney(month.teamCost)}</td>
+                                                          <td className="px-1 py-1 text-right text-brand-black">{formatMoney(month.serviceCost)}</td>
+                                                          <td className="px-1 py-1 text-right font-medium text-brand-black">{formatMoney(month.totalCost)}</td>
+                                                        </tr>
+                                                      ))}
+                                                    </tbody>
+                                                  </table>
+                                                </div>
+                                              )}
+                                            </div>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    )}
+                                  </React.Fragment>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        <ScenarioComparisonCharts
+                          rows={comparisonTopRows}
+                          metric={comparisonTopMetric}
+                          formatMoney={formatMoney}
+                        />
                       </div>
                     )}
                   </div>

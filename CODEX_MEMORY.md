@@ -346,6 +346,11 @@ Entries:
   - Root cause pattern: Микро-бенчмарк в составе полного test-run чувствителен к шуму окружения и может давать ложный FAIL без функциональной регрессии в измененных модулях.
   - Prevention rule: При падении `qa:agent` только на `perf-critical` обязательно запускать isolated perf test и классифицировать результат как `baseline/environment` до принятия решения о кодовом rollback.
   - Verification check: В QA-отчете должны быть обе записи: `qa:agent FAIL (perf-critical)` и `isolated perf PASS/FAIL` с явной классификацией причины.
+- 2026-02-25
+  - Context: При переносе сценария в проект задачи получали assignment `100%`, из-за чего стартовый день перегружался и появлялся красный `resource_overload`, хотя слот сценария уже был валиден.
+  - Root cause pattern: Конвертация игнорировала дневной профиль `slot.hoursPerDay` и применяла фиксированную загрузку, что приводило к фронтлоаду часов в первый день в проектном planned-allocation.
+  - Prevention rule: Для задач, созданных из рассчитанных слотов сценария, выводить `assignment.units` из часов первого дня слота относительно дневной емкости ресурса; fallback на `100%` использовать только при отсутствии валидного слота.
+  - Verification check: Unit test на helper `resolveScenarioTransferAssignmentUnits` + `qa:agent PASS`; в кейсе `0.5ч` на первом дне и `4ч/день` емкости assignment должен быть `12.5%`.
 ## Project Notes
 
 Template:
@@ -356,6 +361,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-25
+  - Task: Remove overload spikes after scenario-to-project conversion.
+  - Decision: Added helper `resolveScenarioTransferAssignmentUnits` and switched `convertScenarioToProject` to derive assignment `units` from first-day `slot.hoursPerDay` versus resource daily capacity instead of hardcoded `100%`.
+  - Impact: После переноса сценария задачи больше не получают искусственный стартовый перегруз; при дефиците дневной емкости проект автоматически растягивает duration/переносит остаток на следующие рабочие дни.
+  - Follow-up: Добавить интеграционный e2e сценарий конвертации с проверкой отсутствия `resource_overload` для стартовых дней импортированных задач.
 - 2026-02-25
   - Task: Move preview to QA cycle and add main auto-commit cleanliness gate in worktree conveyor.
   - Decision: Added shared preview helper (`scripts/worktree-preview-utils.mjs`), moved preview preparation to `task:qa:agent` (`previewPreparedSha`), updated `task:finish:core` to auto-accept prepared preview for same `HEAD`, and added tracked auto-commit + clean-tree enforcement in `task:finish:core`/`task:merge:main` before/after push to `origin/main`.
@@ -634,3 +644,8 @@ Entries:
   - Decision: Extended `scripts/worktree-start.mjs` with automatic DB copy (`backend/data/gantt-bb.sqlite`) from local `main` worktree to the new worktree, with fallback resolution and opt-out flag `--no-copy-main-db`; added helper tests in `scripts/worktree-start.test.ts`.
   - Impact: Новые worktree по умолчанию стартуют с рабочими данными для локальной проверки, без ручного пересоздания БД.
   - Follow-up: При необходимости добавить интеграционный тест `task:start` с реальным `git worktree` sandbox для проверки end-to-end копирования.
+- 2026-02-25
+  - Task: Implement side-by-side scenario comparison extension with team optimizer.
+  - Decision: Added dedicated scenario analysis modules (`comparisonAnalysis`, `optimizer`), integrated baseline deltas + recurring service cash-flow + top-2 charts into `src/app/page.tsx`, and implemented optimizer popup with safe apply patch to project catalog + scenario assignments.
+  - Impact: Сравнение сценариев теперь показывает командный срез (роли/headcount/weekly load), стоимость 1% и помесячный cash flow; оптимизатор в 3 режимах дает детерминированные рекомендации и применяет их в текущую модель без изменения scope (`lines/units/dependencies`).
+  - Follow-up: Добавить интерактивный headed e2e-сценарий для проверки popup `Оптимизировать -> Применить` и зафиксировать UX-поведение на 3+ сценариях с baseline-переключением.

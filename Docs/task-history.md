@@ -759,3 +759,64 @@
 - failed_stages: -
 
 <!-- /TASK:20260225-122400-591b -->
+
+## Task 20260225-130428-6bd2 — сравнение сценариев
+<!-- TASK:20260225-130428-6bd2 -->
+- Task ID: `20260225-130428-6bd2`
+- Title: сравнение сценариев
+- Branch: `codex/20260225-130428-6bd2-sravnenie-stsenariev`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260225-130428-6bd2/gantt-bb`
+- Created At: 2026-02-25 13:04:29
+- Base Ref: `origin/main`
+- Start SHA: `86bf24f290a74776ab45648d2a37f89c96679584`
+
+### START — 2026-02-25 13:04:29
+- task_id: 20260225-130428-6bd2
+- title: сравнение сценариев
+- branch: codex/20260225-130428-6bd2-sravnenie-stsenariev
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260225-130428-6bd2/gantt-bb
+- base_ref: origin/main
+- start_sha: 86bf24f290a74776ab45648d2a37f89c96679584
+- seed_message_preview: Создай новый worktree "сравнение сценариев"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-02-25 14:51:40
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### TRIZ_TRIGGER — 2026-02-25 14:51:40
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/scenarios/transferUnits.test.ts, src/lib/scenarios/transferUnits.ts, plans/2026-02-25-1328-side-by-side-optimizer.md, src/app/_components/ScenarioComparisonCharts.tsx, src/lib/scenarios/comparisonAnalysis.test.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/optimizer.test.ts, src/lib/scenarios/optimizer.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сравнение","сценариев","coderules","codexmemory","qaimplementationlog","trizusagelog","scenarios","transferunitstest","transferunits","202602251328sidebysideoptimizer","components","scenariocomparisoncharts","comparisonanalysistest","comparisonanalysis","optimizertest","optimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-02-25 14:51:40
+- status: PASS
+- head_sha: 86bf24f290a74776ab45648d2a37f89c96679584
+- qa_last_pass_at: 2026-02-25 14:51:40
+
+### PREVIEW_READY — 2026-02-25 14:51:41
+- source: qa_cycle
+- status: RUNNING
+- pid: 8504
+- frontend_url: http://localhost:3002/gant
+- backend_url: -
+- backend_issue: EADDRINUSE:4000
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260225-130428-6bd2-sravnenie-stsenariev-dev-all.log
+- prepared_sha: 86bf24f290a74776ab45648d2a37f89c96679584
+
+### USER_DECISION — 2026-02-25 14:51:47
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 86bf24f290a74776ab45648d2a37f89c96679584
+
+### QA_REUSE — 2026-02-25 14:51:47
+- status: PASS
+- head_sha: 86bf24f290a74776ab45648d2a37f89c96679584
+- qa_last_pass_at: 2026-02-25 14:51:40
+
+<!-- /TASK:20260225-130428-6bd2 -->
