@@ -9,13 +9,53 @@ const projectsRouter = require("./routes/projects");
 const { initDb } = require("./db");
 
 const PORT = process.env.PORT || 4000;
+const isProductionRuntime = process.env.NODE_ENV === "production";
+
+const parseCorsOrigins = () => {
+  const raw = (process.env.FRONTEND_ORIGIN || "").trim();
+  if (!raw) return null;
+  return raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+};
+
+const resolveCorsOriginSetting = () => {
+  const origins = parseCorsOrigins();
+  if (!origins || origins.length === 0) {
+    return "*";
+  }
+  if (origins.includes("*")) {
+    return "*";
+  }
+  return (origin, callback) => {
+    if (!origin || origins.includes(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error(`Origin not allowed by CORS: ${origin}`));
+  };
+};
+
+const assertProductionCorsPolicy = () => {
+  if (!isProductionRuntime) {
+    return;
+  }
+  const origins = parseCorsOrigins();
+  if (!origins || origins.length === 0) {
+    throw new Error("FRONTEND_ORIGIN must be set in production.");
+  }
+  if (origins.includes("*")) {
+    throw new Error("FRONTEND_ORIGIN cannot be '*' in production.");
+  }
+};
 
 const createApp = () => {
   const app = express();
 
   app.use(
     cors({
-      origin: process.env.FRONTEND_ORIGIN || "*",
+      origin: resolveCorsOriginSetting(),
     })
   );
   app.use(express.json({ limit: "10mb" }));
@@ -46,7 +86,13 @@ const createApp = () => {
 };
 
 const startServer = () => {
-  initDb();
+  assertProductionCorsPolicy();
+  const migrationStatus = initDb();
+  if (migrationStatus?.pending?.length > 0) {
+    throw new Error(
+      "Pending DB migrations detected. Run manual migration before startup."
+    );
+  }
   const app = createApp();
   return app.listen(PORT, () => {
      

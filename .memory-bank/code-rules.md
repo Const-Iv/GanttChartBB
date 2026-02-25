@@ -50,6 +50,9 @@
   - Semantic merge requests (`слей в main` / `влей в main` / `merge в main`) -> `npm run task:merge:main`.
   - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) -> `npm run deploy:agent`.
 - During implementation in `codex/*`, use `npm run task:qa:agent` to store QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepare preview checkpoint (`previewPreparedSha` + runtime URLs) for current `HEAD`.
+- Local DB reverse-sync from task worktree to local `main` must be manual-only via `npm run task:db:promote-local -- --task-id <id>|--from-path <path> [--dry-run] [--yes]`; do not auto-copy DB in `task:finish:core`/`task:merge:main`.
+- Production DB schema updates are manual-only via `npm run db:prod:status|backup|migrate|restore`; `task:*` and `deploy:agent` must never auto-apply migrations.
+- `deploy:agent` step 1 must fail fast when pending migrations exist and print manual remediation command `npm run db:prod:migrate -- --label <release-tag>`.
 - Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a snapshot built via `npm run task:history -- sync`.
 - Before `git add/commit` in `codex/*` finish flow, run `npm run task:history -- sync --task-id <task-id>`.
 - In `task:finish:core`, if preview was prepared in `task:qa:agent` for current `HEAD` (`previewPreparedSha` matches), skip repeated `--preview ok|skip` prompt and treat finish start as implicit approval; if preview checkpoint is missing/stale, run fallback local preview gate (`npm run dev:all`) with explicit `--preview ok|skip`.
@@ -61,6 +64,7 @@
 - If main publish fails, require explicit resume `npm run task:finish:core -- --publish-main retry` and block cleanup until publish succeeds.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` must remain local-only (ignored by git) and must not be force-added or pushed.
 - If deploy fails at any step, stop immediately, report `FAILED_STEP` + reason + resume command, and wait for explicit user decision.
+- In production runtime, `FRONTEND_ORIGIN` is mandatory and wildcard `*` is forbidden.
 - `task:start` must attempt to open a new Codex chat in created worktree and auto-send seed message (best effort). If automation fails, assistant must explicitly tell user to switch manually and resend message.
 - For conveyor finish flow, first compare `HEAD` with `qaLastPassSha`: if equal, skip repeated QA and log `QA_REUSE`; otherwise run QA in 3-attempt chunks.
 - If user selects `пропустить` after QA failures, keep finish flow moving and commit with `| билд не прошел`.

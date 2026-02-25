@@ -1,6 +1,6 @@
 # Task History
 
-Журнал автоматического конвейера worktree-задач (`START`, `PREVIEW_READY`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `TRIZ_TRIGGER`, `TRIZ_APPLIED`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH`).
+Журнал автоматического конвейера worktree-задач (`START`, `PREVIEW_READY`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `TRIZ_TRIGGER`, `TRIZ_APPLIED`, `USER_DECISION`, `DB_PROMOTE_LOCAL`, `DB_PROMOTE_LOCAL_ROLLBACK`, `DB_PROD_BACKUP`, `DB_PROD_MIGRATE`, `DB_PROD_RESTORE`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH`).
 
 ## Task 20260220-230038-dab9 — Cursor-Codex. Я хочу полностью берить из курсора на кодекс. В папке проекта я еще вижу есть файл правила курсора, курсор Rules. И к ним периодически обращается агент. Думаю, что это лишнее. Давай посмотрим и изменим файлы так, чтобы они использовались именно кодексом.
 <!-- TASK:20260220-230038-dab9 -->
@@ -871,52 +871,58 @@
 
 <!-- /TASK:20260225-132343-aab7 -->
 
-## Task 20260225-161455-a020 — Vibe Coding Standing Orders
-<!-- TASK:20260225-161455-a020 -->
-- Task ID: `20260225-161455-a020`
-- Title: Vibe Coding Standing Orders
-- Branch: `codex/20260225-161455-a020-vibe-coding-standing-orders`
-- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260225-161455-a020/gantt-bb`
-- Created At: 2026-02-25 16:14:56
+## Task 20260225-170528-bdb6 — DB policy hardening manual-only prod and local promote
+<!-- TASK:20260225-170528-bdb6 -->
+- Task ID: `20260225-170528-bdb6`
+- Title: DB policy hardening manual-only prod and local promote
+- Branch: `codex/20260225-170453-bdb6-manual-prod-db-policy`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/bdb6/gantt-bb`
+- Created At: 2026-02-25 17:05:28
 - Base Ref: `origin/main`
 - Start SHA: `008a42a9751d0e09397f68a34cc7d67d597055e7`
 
-### START — 2026-02-25 16:14:56
-- task_id: 20260225-161455-a020
-- title: Vibe Coding Standing Orders
-- branch: codex/20260225-161455-a020-vibe-coding-standing-orders
-- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260225-161455-a020/gantt-bb
+### START — 2026-02-25 17:05:28
+- task_id: 20260225-170528-bdb6
+- title: DB policy hardening manual-only prod and local promote
+- branch: codex/20260225-170453-bdb6-manual-prod-db-policy
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/bdb6/gantt-bb
 - base_ref: origin/main
 - start_sha: 008a42a9751d0e09397f68a34cc7d67d597055e7
-- seed_message_preview: Создай новый worktree "Vibe Coding Standing Orders"
-- db_bootstrap_status: copied
-- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
-- db_bootstrap_reason: -
+- seed_message_preview: Заверши задачу
+- db_bootstrap_status: not_copied
+- db_bootstrap_source: -
+- db_bootstrap_reason: manual-state-bootstrap
 
-### PREVIEW_READY — 2026-02-25 16:35:09
+### PREVIEW_READY — 2026-02-25 17:05:35
 - source: finish_gate
 - status: RUNNING
-- pid: 95496
+- pid: 17655
 - frontend_url: http://localhost:3000/gant
 - backend_url: http://localhost:4000/api/health
 - backend_issue: -
-- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260225-161455-a020-vibe-coding-standing-orders-dev-all.log
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260225-170453-bdb6-manual-prod-db-policy-dev-all.log
 - prepared_sha: -
 
-### USER_DECISION — 2026-02-25 16:35:40
+### USER_DECISION — 2026-02-25 17:05:39
 - decision: preview_ok
 - reason: local_preview_gate
 
-### TRIZ_TRIGGER — 2026-02-25 16:35:56
+### TRIZ_TRIGGER — 2026-02-25 17:05:46
 - status: required
-- reasons: historical_recurrence
-- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, plans/_bugfix_template.md, plans/_template.md
-- details: {"historicalRecurrence":{"matched":true,"tokens":["coding","standing","orders","coderules","qaplaybook","agents","codexmemory","bugfixtemplate","template"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, DEPLOY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, README.md, backend/Dockerfile, backend/docker-compose.yml, backend/package.json, backend/src/db.js, backend/src/index.js, package.json, scripts/deploy-agent.mjs, scripts/deploy-agent.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-history.mjs, scripts/worktree-merge-main.mjs, scripts/worktree-qa-agent.mjs, scripts/worktree-start.mjs, backend/src/db-cli.js, backend/src/db-maintenance.js, scripts/db-maintenance.test.ts, scripts/db-prod-agent.mjs, scripts/db-prod-agent.test.ts, scripts/task-db-promote-local.mjs, scripts/task-db-promote-local.test.ts
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["policy","hardening","manual","local","promote","coderules","projectcontext","qaplaybook","agents","codexmemory","deploy","qaimplementationlog","taskhistory","trizusagelog","readme","dockerfile","dockercompose","package","deployagent","deployagenttest","worktreefinishcore","worktreehistory","worktreemergemain","worktreeqaagent","worktreestart","dbcli","dbmaintenance","dbmaintenancetest","dbprodagent","dbprodagenttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"manual"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"policy"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
 
-### QA_ATTEMPT #1 — 2026-02-25 16:35:56
+### QA_ATTEMPT #1 — 2026-02-25 17:05:46
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### QA_ATTEMPT #2 — 2026-02-25 17:06:00
 - status: PASS
 - exit_code: 0
 - first_failed_stage: -
 - failed_stages: -
 
-<!-- /TASK:20260225-161455-a020 -->
+<!-- /TASK:20260225-170528-bdb6 -->

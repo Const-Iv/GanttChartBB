@@ -37,14 +37,30 @@ docker compose up -d --build
 - Healthcheck: `http://<server>:4000/api/health`
 - SQLite хранится в Docker volume (переживает рестарты/пересборки контейнера).
 
+## Backend: ручные операции с БД (обязательно отдельно от deploy)
+
+Прод-миграции выполняются только вручную отдельными командами.
+
+Локально в репозитории:
+
+```bash
+npm run db:prod:status
+npm run db:prod:backup -- --label <release-tag>
+npm run db:prod:migrate -- --label <release-tag>
+# при необходимости откат
+npm run db:prod:restore -- --backup <backup-file>
+```
+
 ## Backend: (опционально) `.env` в `/srv/gant/backend/backend`
 
-**Не обязательно.** Но на сервере лучше ограничить CORS:
+На сервере обязательно задать CORS-origin и strict DB policy:
 
 Создай `.env` рядом с `docker-compose.yml`:
 
 ```bash
 FRONTEND_ORIGIN=https://your-frontend-domain
+DB_AUTO_MIGRATE=0
+DB_STRICT_SCHEMA=1
 ```
 
 
@@ -55,8 +71,10 @@ cd /srv/gant/backend
 git pull
 
 cd backend
-docker compose up -d --build
+docker compose up -d
 ```
+
+`deploy:agent` останавливается, если на сервере есть pending migrations, и выводит команду ручного исправления `npm run db:prod:migrate -- --label <release-tag>`.
 
 
 
@@ -112,6 +130,5 @@ location /gant/ {
   try_files $uri $uri/ /gant/index.html;
 }
 ```
-
 
 

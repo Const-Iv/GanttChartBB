@@ -144,12 +144,30 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["bottleneck","codexmemory","qaimplementationlog","analytics"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"bottleneck"}]}}
-## 2026-02-25 16:35:56 — TRIZ_TRIGGER
-- Task ID: 20260225-161455-a020
-- Branch: codex/20260225-161455-a020-vibe-coding-standing-orders
-- Title: Vibe Coding Standing Orders
+
+## 2026-02-25 16:58:47 — TRIZ_TRIGGER
+- Task ID: manual-db-policy-20260225
+- Branch: bdb6 (worktree)
+- Title: manual-only prod DB + local promote
 - Status: required
 - Reasons: historical_recurrence
+- Summary: Перед финализацией выполнен history-scan по DB/worktree конвейеру; подтверждена повторяемость класса рисков "авто-изменение схемы и рассинхрон локальных БД".
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"локальная БД"},{"source":"Docs/change-ledger.md","token":"worktree"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"pipeline"}]}}
+
+## 2026-02-25 16:58:48 — TRIZ_APPLIED
+- Task ID: manual-db-policy-20260225
+- Branch: bdb6 (worktree)
+- Title: manual-only prod DB + local promote
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены принципы TRIZ для разделения контуров локальной и прод БД и для обратимой ручной DB-операции.
+- Details: {"contradiction":"нужно быстро обновлять среду разработки и одновременно исключить риск автоматического изменения рабочей прод-БД","principles":["1: сегментация (раздельные команды local promote и prod migrate)","10: предварительное действие (backup+integrity-check до миграции/копирования)","11: заранее подстраховаться (rollback как обязательный шаг)","15: динамичность (strict startup policy зависит от окружения)"],"resolved":"автоматика миграций убрана из deploy/startup, добавлены manual-only db:prod:* и task:db:promote-local с lock/backup/verify/rollback"}
+## 2026-02-25 17:05:46 — TRIZ_TRIGGER
+- Task ID: 20260225-170528-bdb6
+- Branch: codex/20260225-170453-bdb6-manual-prod-db-policy
+- Title: DB policy hardening manual-only prod and local promote
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["coding","standing","orders","coderules","qaplaybook","agents","codexmemory","bugfixtemplate","template"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["policy","hardening","manual","local","promote","coderules","projectcontext","qaplaybook","agents","codexmemory","deploy","qaimplementationlog","taskhistory","trizusagelog","readme","dockerfile","dockercompose","package","deployagent","deployagenttest","worktreefinishcore","worktreehistory","worktreemergemain","worktreeqaagent","worktreestart","dbcli","dbmaintenance","dbmaintenancetest","dbprodagent","dbprodagenttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"manual"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"policy"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
 

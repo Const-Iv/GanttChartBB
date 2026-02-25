@@ -17,6 +17,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4000
 ENV DB_PATH=/data/gantt-bb.sqlite
+ENV DB_AUTO_MIGRATE=0
+ENV DB_STRICT_SCHEMA=1
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
@@ -27,4 +29,3 @@ RUN mkdir -p /data
 EXPOSE 4000
 
 CMD ["node", "src/index.js"]
-

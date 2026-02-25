@@ -23,7 +23,7 @@ const VALID_SOURCES = new Set(["runtime", "docs"]);
 const HISTORY_HEADER = [
   "# Task History",
   "",
-  "Журнал автоматического конвейера worktree-задач (`START`, `PREVIEW_READY`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `TRIZ_TRIGGER`, `TRIZ_APPLIED`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH`).",
+  "Журнал автоматического конвейера worktree-задач (`START`, `PREVIEW_READY`, `QA_CHECKPOINT`, `QA_REUSE`, `QA_ATTEMPT`, `TRIZ_TRIGGER`, `TRIZ_APPLIED`, `USER_DECISION`, `DB_PROMOTE_LOCAL`, `DB_PROMOTE_LOCAL_ROLLBACK`, `DB_PROD_BACKUP`, `DB_PROD_MIGRATE`, `DB_PROD_RESTORE`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH`).",
   "",
 ].join("\n");
 

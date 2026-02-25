@@ -1811,6 +1811,89 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-02-25 16:56 MSK — DB policy hardening (manual-only prod) + local promote
+
+- Plan: `N/A` (режим Default, реализация по утвержденному в чате плану)
+- Commit: `pending`
+- Scope:
+  - `backend/src/db.js`
+  - `backend/src/index.js`
+  - `backend/src/db-cli.js`
+  - `backend/src/db-maintenance.js`
+  - `backend/package.json`
+  - `backend/docker-compose.yml`
+  - `backend/Dockerfile`
+  - `scripts/deploy-agent.mjs`
+  - `scripts/db-prod-agent.mjs`
+  - `scripts/task-db-promote-local.mjs`
+  - `scripts/worktree-start.mjs`
+  - `scripts/worktree-qa-agent.mjs`
+  - `scripts/worktree-finish-core.mjs`
+  - `scripts/worktree-merge-main.mjs`
+  - `scripts/worktree-history.mjs`
+  - `scripts/deploy-agent.test.ts`
+  - `scripts/db-prod-agent.test.ts`
+  - `scripts/task-db-promote-local.test.ts`
+  - `scripts/db-maintenance.test.ts`
+  - `package.json`
+  - `README.md`
+  - `DEPLOY.md`
+  - `AGENTS.md`
+  - `.memory-bank/code-rules.md`
+  - `.memory-bank/project-context.md`
+  - `.memory-bank/qa-playbook.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/task-history.md`
+  - `Docs/triz-usage-log.md`
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edits (backend DB runtime/migrations/CORS, root scripts, tests, docs/governance)
+- Result: `PASS`
+- Notes:
+  - Прод-миграции вынесены в manual-only поток через `db:prod:*`.
+  - Добавлен строгий startup policy: pending migrations в production => fail-fast с инструкцией.
+  - Добавлен ручной локальный reverse-sync: `task:db:promote-local` (lock + backup + integrity + rollback).
+  - `deploy:agent` больше не запускает миграции, добавлен preflight pending migrations.
+
+2. Stage: Targeted tests after db-cli status semantics
+- Command: `npm test -- scripts/deploy-agent.test.ts scripts/db-prod-agent.test.ts scripts/db-maintenance.test.ts scripts/task-db-promote-local.test.ts --run`
+- Result: `PASS`
+- Notes: `4 files / 13 tests` passed.
+
+3. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline),
+  - `typecheck` PASS,
+  - `tests` PASS (`36 files / 149 tests`),
+  - `build` PASS.
+  - Повторный прогон после удаления неиспользуемой переменной в `backend/src/db.js` также `PASS`.
+
+4. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime URLs:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+- Notes: backend поднялся корректно (`Backend listening on http://localhost:4000`), после проверки процесс остановлен (`SIGINT`).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не выполнялись).
+- Headless automation: `PASS` (таргетные тесты + `qa:agent`).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры не создавались. Cleanup не требовался.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-02-25 13:49 MSK — Feature: side-by-side сравнение сценариев + оптимизатор команды
 
 - Plan: `plans/2026-02-25-1328-side-by-side-optimizer.md`

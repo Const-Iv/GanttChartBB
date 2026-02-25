@@ -33,6 +33,8 @@
 - Conveyor QA checkpoint: `npm run task:qa:agent`
 - Conveyor finish: `npm run task:finish:core`
 - Conveyor merge to main: `npm run task:merge:main [-- --task-id <id>|--branch <codex/*>]`
+- Local DB promote (task worktree -> local main): `npm run task:db:promote-local -- --task-id <id>|--from-path <path> [--dry-run] [--yes]`
+- Prod DB status/backup/migrate/restore: `npm run db:prod:status|backup|migrate|restore -- [args]`
 - Conveyor history (runtime by default): `npm run task:history -- tail --lines 80 [--source runtime|docs]`
 - Conveyor history snapshot sync: `npm run task:history -- sync [--task-id <id>] [--dry-run]`
 - Change ledger rebuild: `npm run task:ledger -- rebuild --include-wip --write-docs`
@@ -46,15 +48,16 @@
 - Note: conveyor events are written to runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a snapshot updated via `task:history sync` (automatically before commit in `codex/*`).
 - Note: if `origin/main` publish fails in finish flow, resume with `npm run task:finish:core -- --publish-main retry`.
 - Note: `task:merge:main` is fallback merge+publish command (`fetch/pull -> merge -> qa:agent -> [auto-commit tracked changes if any] -> push origin/main`) and must run from local `main`; for legacy dirty `Docs/task-history.md` conveyor auto-archives and restores file from `HEAD` before pull.
-- Note: `deploy:agent` now performs rollout only (backend/frontend), without git sync/push.
+- Note: `deploy:agent` now performs rollout only (backend/frontend), without git sync/push and without DB auto-migrations.
 
 ## Environment Notes
 
 - Frontend API URL override: `NEXT_PUBLIC_API_URL` in `.env.local`.
 - Backend defaults:
   - `PORT=4000`
-  - `FRONTEND_ORIGIN=*`
+  - `FRONTEND_ORIGIN` must be explicitly set in production (wildcard `*` is forbidden).
   - `DB_PATH` defaults to SQLite file in backend data folder.
+  - `DB_AUTO_MIGRATE=0` and `DB_STRICT_SCHEMA=1` in production (manual migrations only).
 
 ## Operational Constraints
 

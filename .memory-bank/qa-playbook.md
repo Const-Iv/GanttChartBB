@@ -140,3 +140,12 @@ Mandatory order for nightly pipeline:
 - 5. `git push origin main`
 - If merge or QA fails, stop immediately, print reason + retry command.
 - Record merge/publish outcomes in runtime-history as `MERGE_MAIN` and `PUSH_MAIN`.
+
+## Production DB Safety Gate
+
+- Production DB migrations are manual-only (`npm run db:prod:status|backup|migrate|restore`).
+- `deploy:agent` must run pending-migration preflight and fail fast with remediation command when pending migrations exist.
+- Mandatory prod DB flow before backend rollout:
+  1. `npm run db:prod:status`
+  2. `npm run db:prod:migrate -- --label <release-tag>` (includes backup/verify/rollback)
+  3. `npm run deploy:agent`

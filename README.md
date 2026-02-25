@@ -55,8 +55,9 @@ npm run qa:agent
 2. В процессе реализации запускать `npm run task:qa:agent` для сохранения QA-checkpoint (`qaLastPassSha`) и подготовки preview-checkpoint (`previewPreparedSha` + runtime URL).
 3. `npm run task:finish:core` -> если `HEAD == previewPreparedSha`, finish идет без повторного preview-confirm; если checkpoint отсутствует/устарел, срабатывает fallback preview-gate (`--preview ok`/`--preview skip`)
 4. При сбое publish в finish: `npm run task:finish:core -- --publish-main retry`
-5. (опционально, fallback) `npm run task:merge:main -- --task-id <task-id>` (или `--branch <codex/*>`)
-6. Деплой в окружения: `npm run deploy:agent` (только шаги rollout `1 -> 2`)
+5. Для ручной синхронизации локальной БД `worktree -> local main`: `npm run task:db:promote-local -- --task-id <task-id> --yes` (или `--from-path <path>`)
+6. (опционально, fallback) `npm run task:merge:main -- --task-id <task-id>` (или `--branch <codex/*>`)
+7. Деплой в окружения: `npm run deploy:agent` (только шаги rollout `1 -> 2`, без DB auto-migrate)
 
 Поведение `task:finish:core`:
 - использует preview, подготовленный в `task:qa:agent`; при совпадении `HEAD == previewPreparedSha` не требует повторного `--preview ok/--preview skip`;
@@ -73,6 +74,15 @@ npm run qa:agent
 - при ошибке останавливается и выводит команду повтора.
 
 `npm run deploy:agent` выполняет только rollout на сервера (backend/frontend), без git sync/push.
+
+## Ручные операции с БД (prod/manual-only)
+
+- Проверка статуса миграций: `npm run db:prod:status`
+- Backup прод-БД: `npm run db:prod:backup -- --label <release-tag>`
+- Миграции прод-БД: `npm run db:prod:migrate -- --label <release-tag>`
+- Restore прод-БД: `npm run db:prod:restore -- --backup <backup-file>`
+
+Важно: прод-миграции не запускаются автоматически ни из `task:*`, ни из `deploy:agent`, ни из backend startup в production strict-режиме.
 
 Подробная пользовательская памятка в табличном формате: `Docs/task-conveyor-user-guide.md`.
 

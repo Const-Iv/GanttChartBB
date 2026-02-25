@@ -57,6 +57,8 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Conveyor merge-to-main fallback command must execute `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent -> push origin main` with stop-on-error and retry command output.
 - Conveyor cleanliness checks in local `main` publish/merge stages must allow only legacy dirty `Docs/task-history.md`: archive local copy to `.git/codex-task-pipeline/history/legacy/*`, restore file from `HEAD`, and continue pull; any other modified file stays blocking.
 - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) must map to `npm run deploy:agent` with strict step order `1 -> 2`, stop-on-error, and resume command from failed step.
+- Production DB schema updates are manual-only via `npm run db:prod:status|backup|migrate|restore`; neither `task:*` nor `deploy:agent` nor backend production startup may auto-apply migrations.
+- Local DB reverse-sync (`worktree -> local main`) is manual-only via `npm run task:db:promote-local`; finish/merge conveyors must not auto-copy SQLite snapshots.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is sensitive/local-only and must remain git-ignored (never force-add/push).
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
 - TRIZ escalation is mandatory on trigger conditions (`qa_repeat_stage`, `qa_chunk_exhausted`, `cross_module_conflict`, `historical_recurrence`), with evidence in runtime-history (`TRIZ_TRIGGER`) and `Docs/triz-usage-log.md`.
@@ -73,6 +75,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-02-25
+  - Context: Появился риск неявных изменений production SQLite при деплое и старте backend, что конфликтует с требованием ручного контроля рабочей структуры БД.
+  - Root cause pattern: Автоматический schema-bootstrap в runtime и отсутствие явного DB preflight в deploy-конвейере смешивают rollout кода и lifecycle миграций.
+  - Prevention rule: Для production запускать миграции только вручную через `db:prod:*`; в deploy добавлять fail-fast preflight на pending migrations, а backend startup в strict режиме должен завершаться ошибкой до запуска API.
+  - Verification check: `deploy:agent` останавливается при `pendingCount > 0` с командой `db:prod:migrate`; `db-cli status/migrate` и startup strict-mode не выполняют автомиграции.
 - 2026-02-25
   - Context: Пользователь сообщил о расхождении часов между сценарием и проектом (`unitCount=10`, `minutesPerUnit=2`, `5 эпиков`) и о ложной загрузке `10ч` в день после переноса.
   - Root cause pattern: Разные контуры использовали разные источники истины (в сценарии формула без `unitCount`, в проекте fallback от округлённых сегментов `duration × capacity`, в переносе — дата проекта вместо даты сценария).
@@ -373,6 +380,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-25
+  - Task: Separate local/prod DB lifecycle and enforce manual-only production migrations.
+  - Decision: Added backend migration/status CLI (`db:status`, `db:migrate`, `db:integrity-check`, `db:backup`, `db:restore`), root DB agents (`db:prod:*`, `task:db:promote-local`), deploy preflight on pending migrations, and strict production startup policy (`DB_STRICT_SCHEMA=1`, `DB_AUTO_MIGRATE=0`, non-wildcard `FRONTEND_ORIGIN`).
+  - Impact: Production DB schema cannot be changed implicitly by `task:*`, `deploy:agent`, or backend startup; local reverse-sync `worktree -> main` is explicit and protected by lock/backup/integrity-check/rollback.
+  - Follow-up: Add integration test that simulates pending prod migrations in deploy preflight and validates explicit stop with remediation command.
 - 2026-02-25
   - Task: Fix Turbopack root inference crash in dev/build/start scripts.
   - Decision: Updated `package.json` to run Next with explicit project dir (`next dev .`, `next build .`, `next start .`) instead of implicit cwd-only resolution.

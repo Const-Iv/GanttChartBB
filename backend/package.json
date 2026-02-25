@@ -4,7 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "node src/index.js",
-    "start": "node src/index.js"
+    "start": "node src/index.js",
+    "db:status": "node src/db-cli.js status",
+    "db:migrate": "node src/db-cli.js migrate",
+    "db:integrity-check": "node src/db-cli.js integrity-check",
+    "db:backup": "node src/db-cli.js backup",
+    "db:restore": "node src/db-cli.js restore"
   },
   "dependencies": {
     "better-sqlite3": "^11.8.0",
