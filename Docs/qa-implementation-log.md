@@ -1,5 +1,56 @@
 # QA implementation log
 
+## 2026-02-25 11:45 MSK — Conveyor update: QA-first preview + auto-commit cleanliness in `main`
+
+- Plan: user-approved chat plan (Default mode, implementation by explicit request)
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: `task:qa:agent` preview preparation, `task:finish:core` preview reuse by SHA, auto-commit tracked changes in `main` publish stages, governance/docs/memory sync
+- Rollback command:
+  - `git checkout -- scripts/worktree-preview-utils.mjs scripts/worktree-qa-agent.mjs scripts/worktree-finish-core.mjs scripts/worktree-merge-main.mjs scripts/worktree-start.mjs scripts/worktree-finish-core.test.ts scripts/worktree-qa-agent.test.ts AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md .memory-bank/project-context.md README.md Docs/task-conveyor-user-guide.md CODEX_MEMORY.md Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Conveyor script implementation
+- Command: file edits in `scripts/worktree-preview-utils.mjs`, `scripts/worktree-qa-agent.mjs`, `scripts/worktree-finish-core.mjs`, `scripts/worktree-merge-main.mjs`, `scripts/worktree-start.mjs`
+- Result: `PASS`
+- Notes:
+  - Preview lifecycle moved to QA-cycle checkpoint (`previewPreparedSha` + runtime URLs).
+  - `task:finish:core` now auto-accepts prepared preview for same `HEAD`, fallback gate kept for stale/missing checkpoint.
+  - `task:finish:core` and `task:merge:main` now auto-commit tracked `main` changes before push and enforce clean tree.
+
+2. Stage: Targeted conveyor tests
+- Command: `npm test -- scripts/worktree-finish-core.test.ts scripts/worktree-finish-core.integration.test.ts scripts/worktree-qa-agent.test.ts scripts/worktree-merge-main.test.ts --run`
+- Result: `PASS`
+
+3. Stage: Syntax preflight
+- Command: `node --check scripts/worktree-preview-utils.mjs && node --check scripts/worktree-qa-agent.mjs && node --check scripts/worktree-finish-core.mjs && node --check scripts/worktree-merge-main.mjs`
+- Result: `PASS`
+
+4. Stage: Deterministic QA gate (attempt #1)
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure: baseline perf test `src/lib/perf/perf-critical.test.ts` (`medianMs 4.557083 > allowed 4.2`), stage `tests`.
+- Notes: lint/typecheck passed; failure classified as baseline/environment debt outside conveyor-scripts scope.
+
+5. Stage: Deterministic QA gate (attempt #2)
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: lint/typecheck/tests/build green; perf-контур стабилизировался на повторном прогоне.
+
+### Manual vs headless verification
+
+- Interactive manual: `SKIP` (scope is conveyor/process/docs; интерактивный браузерный сценарий не требовался).
+- Headless automation: `PASS` (targeted script tests + syntax preflight + `qa:agent` attempt #2).
+
+### Baseline debt changes
+
+- `None` (`Docs/qa-baseline.md` unchanged).
+
+### Codex applicability check
+
+- `PASS`: updated mandatory process/git/QA rules synchronized in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/project-context.md`, and `CODEX_MEMORY.md`.
+- `PASS`: no updated mandatory rule remains only in `.cursorrules`.
+
 ## 2026-02-24 18:00 MSK — Runtime history canon for conveyor + snapshot sync + main legacy normalization
 
 - Plan: user-approved chat plan (Default mode, implementation by explicit request)

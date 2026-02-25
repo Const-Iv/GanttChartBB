@@ -8,6 +8,10 @@ import { pathToFileURL } from "node:url";
 import { encodeBranchName, parseChangedFilesFromPorcelain, toIsoDateTime } from "./worktree-task-utils.mjs";
 import { appendTaskHistoryEvent, resolveRepoRoot } from "./worktree-history.mjs";
 import {
+  ensurePreviewDefaults,
+  ensurePreviewServerSession,
+} from "./worktree-preview-utils.mjs";
+import {
   appendTrizUsageLog,
   ensureTrizDefaults,
   evaluateTrizTriggers,
@@ -166,33 +170,13 @@ export const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "mainPublishQaStatus")) {
     next.mainPublishQaStatus = null;
   }
-  if (!Object.hasOwn(next, "previewStatus")) {
-    next.previewStatus = null;
+  if (!Object.hasOwn(next, "mainAutoCommitSha")) {
+    next.mainAutoCommitSha = null;
   }
-  if (!Object.hasOwn(next, "pendingPreviewDecision")) {
-    next.pendingPreviewDecision = false;
+  if (!Object.hasOwn(next, "mainAutoCommitAt")) {
+    next.mainAutoCommitAt = null;
   }
-  if (!Object.hasOwn(next, "previewPid")) {
-    next.previewPid = null;
-  }
-  if (!Object.hasOwn(next, "previewStartedAt")) {
-    next.previewStartedAt = null;
-  }
-  if (!Object.hasOwn(next, "previewFrontendUrl")) {
-    next.previewFrontendUrl = "http://localhost:3000/gant";
-  }
-  if (!Object.hasOwn(next, "previewBackendUrl")) {
-    next.previewBackendUrl = "http://localhost:4000/api/health";
-  }
-  if (!Object.hasOwn(next, "previewBackendIssue")) {
-    next.previewBackendIssue = null;
-  }
-  if (!Object.hasOwn(next, "previewResolvedAt")) {
-    next.previewResolvedAt = null;
-  }
-  if (!Object.hasOwn(next, "previewLogPath")) {
-    next.previewLogPath = null;
-  }
+  ensurePreviewDefaults(next);
   ensureTrizDefaults(next);
   return next;
 };
@@ -203,6 +187,67 @@ export const applyQaCheckpoint = (state, headSha, timestamp) => {
   state.qaFinalStatus = "pass";
   state.pendingQaDecision = false;
   return state;
+};
+
+const appendPreviewReadyEvent = ({ repoRoot, state }) => {
+  appendTaskHistoryEvent({
+    repoRoot,
+    taskId: state.taskId,
+    title: state.title,
+    branch: state.branch,
+    worktreePath: state.worktreePath,
+    createdAt: state.createdAt,
+    baseRef: state.baseRef,
+    startedSha: state.startedSha,
+    eventName: "PREVIEW_READY",
+    eventTimestamp: toIsoDateTime(new Date()),
+    fields: {
+      source: "qa_cycle",
+      status: "RUNNING",
+      pid: state.previewPid ?? "-",
+      frontend_url: state.previewFrontendUrl,
+      backend_url: state.previewBackendUrl ?? "-",
+      backend_issue: state.previewBackendIssue ?? "-",
+      log_path: state.previewLogPath ?? "-",
+      prepared_sha: state.previewPreparedSha ?? "-",
+    },
+  });
+};
+
+const preparePreviewAfterQaPass = ({ repoRoot, commonDir, state, statePath, headSha, timestamp }) => {
+  const session = ensurePreviewServerSession({
+    repoRoot,
+    commonDir,
+    state,
+  });
+
+  state.previewStatus = "prepared";
+  state.pendingPreviewDecision = false;
+  state.previewPid = session.pid;
+  state.previewStartedAt = session.startedAt;
+  state.previewFrontendUrl = session.frontendUrl;
+  state.previewBackendUrl = session.backendUrl;
+  state.previewBackendIssue = session.backendIssue;
+  state.previewResolvedAt = session.resolvedAt;
+  state.previewLogPath = session.logPath;
+  state.previewPreparedSha = headSha;
+  state.previewPreparedAt = timestamp;
+  state.previewPreparedBy = "task:qa:agent";
+  saveState(statePath, state);
+
+  appendPreviewReadyEvent({
+    repoRoot,
+    state,
+  });
+
+  console.log("[worktree-qa-agent] Local preview prepared:");
+  console.log(`- Frontend: ${state.previewFrontendUrl}`);
+  if (state.previewBackendUrl) {
+    console.log(`- Backend health: ${state.previewBackendUrl}`);
+  } else {
+    console.log(`- Backend health: не поднят (${state.previewBackendIssue ?? "backend_url_not_detected"})`);
+  }
+  console.log(`- Dev log: ${state.previewLogPath}`);
 };
 
 const run = () => {
@@ -342,6 +387,15 @@ const run = () => {
         head_sha: headSha,
         qa_last_pass_at: now,
       },
+    });
+
+    preparePreviewAfterQaPass({
+      repoRoot,
+      commonDir,
+      state,
+      statePath,
+      headSha,
+      timestamp: now,
     });
   }
 

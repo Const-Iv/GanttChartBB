@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import {
   encodeBranchName,
@@ -15,6 +15,13 @@ import {
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
 import { appendTaskHistoryEvent, resolveRepoRoot, syncTaskHistorySnapshot } from "./worktree-history.mjs";
+import {
+  ensurePreviewDefaults,
+  ensurePreviewServerSession,
+  isProcessRunning,
+  parsePreviewRuntimeInfoFromLog,
+  stopPreviewServer,
+} from "./worktree-preview-utils.mjs";
 import {
   appendTrizUsageLog,
   ensureTrizDefaults,
@@ -32,12 +39,6 @@ const EXIT_NEEDS_MAIN_PUBLISH_RETRY = 50;
 const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
 const MAIN_PUBLISH_LOCK_POLL_MS = 500;
 const MAIN_PUBLISH_LOCK_STALE_MS = 30 * 60 * 1000;
-const PREVIEW_DISCOVERY_WAIT_MS = 15_000;
-const PREVIEW_DISCOVERY_POLL_MS = 500;
-
-const FRONTEND_LOCAL_URL_PATTERN = /Local:\s*(https?:\/\/(?:localhost|127\.0\.0\.1):\d+)/i;
-const BACKEND_LOCAL_URL_PATTERN = /Backend listening on\s*(https?:\/\/(?:localhost|127\.0\.0\.1):\d+)/i;
-const PORT_IN_USE_PATTERN = /EADDRINUSE[\s\S]*?(?:port|:)\s*(\d{2,5})/i;
 
 const parseArgs = (argv) => {
   const parsed = {
@@ -266,33 +267,13 @@ const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "mainPublishQaStatus")) {
     next.mainPublishQaStatus = null;
   }
-  if (!Object.hasOwn(next, "previewStatus")) {
-    next.previewStatus = null;
+  if (!Object.hasOwn(next, "mainAutoCommitSha")) {
+    next.mainAutoCommitSha = null;
   }
-  if (!Object.hasOwn(next, "pendingPreviewDecision")) {
-    next.pendingPreviewDecision = false;
+  if (!Object.hasOwn(next, "mainAutoCommitAt")) {
+    next.mainAutoCommitAt = null;
   }
-  if (!Object.hasOwn(next, "previewPid")) {
-    next.previewPid = null;
-  }
-  if (!Object.hasOwn(next, "previewStartedAt")) {
-    next.previewStartedAt = null;
-  }
-  if (!Object.hasOwn(next, "previewFrontendUrl")) {
-    next.previewFrontendUrl = "http://localhost:3000/gant";
-  }
-  if (!Object.hasOwn(next, "previewBackendUrl")) {
-    next.previewBackendUrl = "http://localhost:4000/api/health";
-  }
-  if (!Object.hasOwn(next, "previewBackendIssue")) {
-    next.previewBackendIssue = null;
-  }
-  if (!Object.hasOwn(next, "previewResolvedAt")) {
-    next.previewResolvedAt = null;
-  }
-  if (!Object.hasOwn(next, "previewLogPath")) {
-    next.previewLogPath = null;
-  }
+  ensurePreviewDefaults(next);
   ensureTrizDefaults(next);
   return next;
 };
@@ -300,6 +281,24 @@ const ensureStateDefaults = (state) => {
 const getChangedFiles = (repoRoot) => {
   const status = runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout;
   return parseChangedFilesFromPorcelain(status);
+};
+
+const getTrackedChangedFiles = (repoRoot) => {
+  const status = runCommand(
+    "git",
+    ["status", "--porcelain", "--untracked-files=no"],
+    { cwd: repoRoot },
+  ).stdout;
+  return parseChangedFilesFromPorcelain(status);
+};
+
+const ensureWorkingTreeClean = ({ repoRoot, contextLabel }) => {
+  const changedFiles = getChangedFiles(repoRoot);
+  if (changedFiles.length > 0) {
+    throw new Error(
+      `${contextLabel} Рабочее дерево осталось грязным: ${changedFiles.join(", ")}.`,
+    );
+  }
 };
 
 const qaResultLabel = (status) => (status === "pass" ? "билд прошел" : "билд не прошел");
@@ -313,111 +312,6 @@ const requestQaDecision = (state, statePath) => {
   console.log("- Повторить:   npm run task:finish:core -- --decision retry");
   console.log("- Пропустить:  npm run task:finish:core -- --decision skip");
   process.exit(EXIT_NEEDS_QA_DECISION);
-};
-
-const isProcessRunning = (pid) => {
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return false;
-  }
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const stopPreviewServer = (state) => {
-  const pid = state.previewPid;
-  if (!Number.isInteger(pid) || pid <= 0) {
-    state.previewPid = null;
-    return;
-  }
-
-  try {
-    if (process.platform === "win32") {
-      process.kill(pid, "SIGTERM");
-    } else {
-      process.kill(-pid, "SIGTERM");
-    }
-  } catch {
-    // Ignore stop errors; process may already be terminated.
-  }
-
-  state.previewPid = null;
-};
-
-const trimTrailingSlash = (value) => value.replace(/\/+$/g, "");
-const waitSync = (ms) => {
-  const buffer = new SharedArrayBuffer(4);
-  const view = new Int32Array(buffer);
-  Atomics.wait(view, 0, 0, ms);
-};
-
-const parsePreviewRuntimeInfoFromLog = (logOutput) => {
-  const normalizedLog = logOutput ?? "";
-  const frontendMatch = normalizedLog.match(FRONTEND_LOCAL_URL_PATTERN);
-  const backendMatch = normalizedLog.match(BACKEND_LOCAL_URL_PATTERN);
-  const portConflict = normalizedLog.match(PORT_IN_USE_PATTERN);
-
-  return {
-    frontendBaseUrl: frontendMatch?.[1] ?? null,
-    backendBaseUrl: backendMatch?.[1] ?? null,
-    backendIssue: backendMatch?.[1]
-      ? null
-      : (portConflict?.[1] ? `EADDRINUSE:${portConflict[1]}` : null),
-  };
-};
-
-const resolvePreviewRuntimeInfo = ({ logPath }) => {
-  const startedAt = Date.now();
-  let frontendBaseUrl = null;
-  let backendBaseUrl = null;
-  let backendIssue = null;
-
-  while (Date.now() - startedAt < PREVIEW_DISCOVERY_WAIT_MS) {
-    let logOutput = "";
-    try {
-      logOutput = fs.readFileSync(logPath, "utf8");
-    } catch {
-      logOutput = "";
-    }
-
-    const parsed = parsePreviewRuntimeInfoFromLog(logOutput);
-    if (parsed.frontendBaseUrl) {
-      frontendBaseUrl = parsed.frontendBaseUrl;
-    }
-    if (parsed.backendBaseUrl) {
-      backendBaseUrl = parsed.backendBaseUrl;
-    }
-    if (parsed.backendIssue) {
-      backendIssue = parsed.backendIssue;
-    }
-    if (parsed.backendBaseUrl) {
-      backendIssue = null;
-    }
-
-    if (frontendBaseUrl && (backendBaseUrl || backendIssue)) {
-      break;
-    }
-
-    if (Date.now() - startedAt < PREVIEW_DISCOVERY_WAIT_MS) {
-      waitSync(PREVIEW_DISCOVERY_POLL_MS);
-      continue;
-    }
-    break;
-  }
-
-  const frontendUrl = `${trimTrailingSlash(frontendBaseUrl ?? "http://localhost:3000")}/gant`;
-  const backendUrl = backendBaseUrl
-    ? `${trimTrailingSlash(backendBaseUrl)}/api/health`
-    : null;
-
-  return {
-    frontendUrl,
-    backendUrl,
-    backendIssue: backendIssue ?? (backendUrl ? null : "backend_url_not_detected"),
-  };
 };
 
 const requestPreviewDecision = ({ state, statePath }) => {
@@ -441,7 +335,7 @@ const requestPreviewDecision = ({ state, statePath }) => {
   process.exit(EXIT_NEEDS_PREVIEW_DECISION);
 };
 
-const appendPreviewReadyEvent = ({ repoRoot, state }) => {
+const appendPreviewReadyEvent = ({ repoRoot, state, source }) => {
   appendTaskHistoryEvent({
     repoRoot,
     taskId: state.taskId,
@@ -454,60 +348,40 @@ const appendPreviewReadyEvent = ({ repoRoot, state }) => {
     eventName: "PREVIEW_READY",
     eventTimestamp: toIsoDateTime(new Date()),
     fields: {
+      source,
       status: "RUNNING",
       pid: state.previewPid ?? "-",
       frontend_url: state.previewFrontendUrl,
       backend_url: state.previewBackendUrl ?? "-",
       backend_issue: state.previewBackendIssue ?? "-",
       log_path: state.previewLogPath ?? "-",
+      prepared_sha: state.previewPreparedSha ?? "-",
     },
   });
 };
 
-const ensurePreviewServer = ({ repoRoot, commonDir, state, statePath }) => {
-  if (state.previewStatus === "running" && isProcessRunning(state.previewPid)) {
-    return;
-  }
-
-  stopPreviewServer(state);
-
-  const previewDir = path.join(commonDir, "codex-task-pipeline", "preview");
-  fs.mkdirSync(previewDir, { recursive: true });
-
-  const logPath = path.join(previewDir, `${encodeBranchName(state.branch)}-dev-all.log`);
-  const logFd = fs.openSync(logPath, "a");
-  const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-  const child = spawn(npmCommand, ["run", "dev:all"], {
-    cwd: repoRoot,
-    detached: true,
-    stdio: ["ignore", logFd, logFd],
-    env: process.env,
+const ensurePreviewServer = ({ repoRoot, commonDir, state, statePath, source }) => {
+  const previewSession = ensurePreviewServerSession({
+    repoRoot,
+    commonDir,
+    state,
   });
-  fs.closeSync(logFd);
 
-  if (!Number.isInteger(child.pid) || child.pid <= 0) {
-    throw new Error("Не удалось запустить предпросмотр через npm run dev:all.");
-  }
-
-  child.unref();
-
-  state.previewStatus = "running";
-  state.pendingPreviewDecision = true;
-  state.previewPid = child.pid;
-  state.previewStartedAt = toIsoDateTime(new Date());
-  const previewInfo = resolvePreviewRuntimeInfo({
-    logPath,
-  });
-  state.previewFrontendUrl = previewInfo.frontendUrl;
-  state.previewBackendUrl = previewInfo.backendUrl;
-  state.previewBackendIssue = previewInfo.backendIssue;
-  state.previewResolvedAt = toIsoDateTime(new Date());
-  state.previewLogPath = logPath;
+  state.previewStatus = source === "qa_cycle" ? "prepared" : "running";
+  state.pendingPreviewDecision = source === "finish_gate";
+  state.previewPid = previewSession.pid;
+  state.previewStartedAt = previewSession.startedAt;
+  state.previewFrontendUrl = previewSession.frontendUrl;
+  state.previewBackendUrl = previewSession.backendUrl;
+  state.previewBackendIssue = previewSession.backendIssue;
+  state.previewResolvedAt = previewSession.resolvedAt;
+  state.previewLogPath = previewSession.logPath;
   saveState(statePath, state);
 
   appendPreviewReadyEvent({
     repoRoot,
     state,
+    source,
   });
 };
 
@@ -544,6 +418,40 @@ const ensurePreviewGate = ({ repoRoot, commonDir, state, statePath, previewDecis
     return;
   }
 
+  const headSha = getHeadSha(repoRoot);
+  const qaPreparedForHead = state.previewPreparedBy === "task:qa:agent"
+    && state.previewPreparedSha === headSha;
+  if (
+    qaPreparedForHead
+    && !state.pendingPreviewDecision
+    && state.previewStatus !== "approved"
+    && state.previewStatus !== "skipped"
+  ) {
+    state.pendingPreviewDecision = false;
+    state.previewStatus = "approved";
+    stopPreviewServer(state);
+    saveState(statePath, state);
+
+    appendTaskHistoryEvent({
+      repoRoot,
+      taskId: state.taskId,
+      title: state.title,
+      branch: state.branch,
+      worktreePath: state.worktreePath,
+      createdAt: state.createdAt,
+      baseRef: state.baseRef,
+      startedSha: state.startedSha,
+      eventName: "USER_DECISION",
+      eventTimestamp: toIsoDateTime(new Date()),
+      fields: {
+        decision: "preview_ok_auto",
+        reason: "preview_prepared_in_task_qa_agent",
+        prepared_sha: state.previewPreparedSha ?? "-",
+      },
+    });
+    return;
+  }
+
   if (state.pendingPreviewDecision) {
     if (previewDecision === "ok" || previewDecision === "skip") {
       applyPreviewDecision({
@@ -566,6 +474,7 @@ const ensurePreviewGate = ({ repoRoot, commonDir, state, statePath, previewDecis
     commonDir,
     state,
     statePath,
+    source: "finish_gate",
   });
   requestPreviewDecision({ state, statePath });
 };
@@ -837,6 +746,61 @@ const getCommitChangedFiles = (repoRoot, sha) => {
     .filter((line) => line.length > 0);
 };
 
+const maybeAutoCommitMainTrackedChanges = ({ controlRoot, state, statePath }) => {
+  const trackedDirtyFiles = getTrackedChangedFiles(controlRoot);
+  if (trackedDirtyFiles.length === 0) {
+    state.mainAutoCommitSha = null;
+    state.mainAutoCommitAt = null;
+    saveState(statePath, state);
+    return {
+      applied: false,
+      commitSha: null,
+      commitMessage: null,
+      changedFiles: [],
+    };
+  }
+
+  const commitType = inferCommitType({
+    title: `${state.title} main autocommit`,
+    changedFiles: trackedDirtyFiles,
+  });
+  const version = getNextVersion(controlRoot);
+  const commitMessage = `MVP ${version} ${commitType}: auto commit main tracked updates | билд прошел`;
+
+  runCommand("git", ["add", "-u"], { cwd: controlRoot, stdio: "inherit" });
+
+  const stagedCheck = runCommand("git", ["diff", "--cached", "--quiet"], {
+    cwd: controlRoot,
+    allowFailure: true,
+  });
+  if (stagedCheck.status === 0) {
+    state.mainAutoCommitSha = null;
+    state.mainAutoCommitAt = null;
+    saveState(statePath, state);
+    return {
+      applied: false,
+      commitSha: null,
+      commitMessage: null,
+      changedFiles: trackedDirtyFiles,
+    };
+  }
+
+  runCommand("git", ["commit", "-m", commitMessage], { cwd: controlRoot, stdio: "inherit" });
+
+  const commitSha = getLatestCommitSha(controlRoot);
+  const committedFiles = getCommitChangedFiles(controlRoot, commitSha);
+  state.mainAutoCommitSha = commitSha;
+  state.mainAutoCommitAt = toIsoDateTime(new Date());
+  saveState(statePath, state);
+
+  return {
+    applied: true,
+    commitSha,
+    commitMessage,
+    changedFiles: committedFiles,
+  };
+};
+
 const performCommitAndPush = ({ repoRoot, state, statePath, forcedType, forcedDescription }) => {
   syncTaskHistorySnapshot({
     repoRoot,
@@ -951,6 +915,8 @@ const appendPushMainEvent = ({ controlRoot, state, status, qaStatus, commitSha, 
       status,
       qa_status: qaStatus ?? "-",
       commit_sha: commitSha ?? "-",
+      autocommit_applied: state.mainAutoCommitSha ? "true" : "false",
+      autocommit_sha: state.mainAutoCommitSha ?? "-",
       reason: reason ?? "-",
       resume_command: resumeCommand ?? "-",
     },
@@ -1246,6 +1212,10 @@ const performMainPublish = ({ repoRoot, commonDir, state, statePath }) => {
     throw new Error("Невозможно опубликовать main: отсутствует commitSha задачи.");
   }
 
+  state.mainAutoCommitSha = null;
+  state.mainAutoCommitAt = null;
+  saveState(statePath, state);
+
   runCommand("git", ["fetch", "origin"], { cwd: controlRoot, stdio: "inherit" });
 
   const publishedAlready = runCommand("git", ["merge-base", "--is-ancestor", state.commitSha, "origin/main"], {
@@ -1266,6 +1236,10 @@ const performMainPublish = ({ repoRoot, commonDir, state, statePath }) => {
         status: "SUCCESS_ALREADY",
       });
     }
+    ensureWorkingTreeClean({
+      repoRoot: controlRoot,
+      contextLabel: "После синхронизации опубликованного main",
+    });
     markMainPublishDone({
       controlRoot,
       state,
@@ -1303,6 +1277,16 @@ const performMainPublish = ({ repoRoot, commonDir, state, statePath }) => {
   state.mainPublishQaStatus = "pass";
   saveState(statePath, state);
 
+  maybeAutoCommitMainTrackedChanges({
+    controlRoot,
+    state,
+    statePath,
+  });
+  ensureWorkingTreeClean({
+    repoRoot: controlRoot,
+    contextLabel: "Перед push в origin/main",
+  });
+
   const pushResult = runCommand("git", ["push", "origin", "main"], {
     cwd: controlRoot,
     allowFailure: true,
@@ -1319,6 +1303,11 @@ const performMainPublish = ({ repoRoot, commonDir, state, statePath }) => {
     });
     throw new Error(reason);
   }
+
+  ensureWorkingTreeClean({
+    repoRoot: controlRoot,
+    contextLabel: "После push в origin/main",
+  });
 
   markMainPublishDone({
     controlRoot,

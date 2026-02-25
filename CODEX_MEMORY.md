@@ -33,10 +33,11 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - In Codex collaboration mode `Default`, plan creation is optional and done only by explicit user request.
 - In Default-mode chat conveyor, `Создай новый worktree "<title>"`, `Заверши задачу`, and semantic merge requests (`слей в main`) must be handled through task scripts with state + history logging.
 - For `Создай новый worktree "<title>"`, when repository is dirty the conveyor must still proceed by adding `--allow-dirty` automatically and warning user about uncommitted changes.
-- During implementation in `codex/*`, run `task:qa:agent` to store QA checkpoint (`qaLastPassSha`) for current `HEAD`.
-- Conveyor finish flow must start local preview gate (`npm run dev:all`), print actual runtime URLs from that preview session (and `не поднят` + reason if backend failed), and continue only after explicit user decision (`--preview ok` or `--preview skip`).
+- During implementation in `codex/*`, run `task:qa:agent` to store QA checkpoint (`qaLastPassSha`) and prepare preview checkpoint (`previewPreparedSha` + runtime URLs) for current `HEAD`.
+- Conveyor finish flow must reuse prepared preview when `HEAD == previewPreparedSha` (implicit approval, no repeated `--preview ok|skip`); if preview checkpoint is missing/stale, fallback to explicit preview gate (`npm run dev:all` + `--preview ok|skip`).
 - Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) when available; otherwise run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
 - Conveyor finish flow must auto-merge committed `codex/*` task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` before cleanup confirmation.
+- In local `main` publish stages (`task:finish:core`/`task:merge:main`), auto-commit tracked post-merge changes (if any) with mandatory MVP format before push, then enforce clean working tree.
 - If `origin/main` publish fails in finish flow, cleanup must be blocked until explicit retry `npm run task:finish:core -- --publish-main retry`.
 - Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` must be updated via `task:history sync` (snapshot mode).
 - Before `git add/commit` in `codex/*`, finish flow must run `task:history sync --task-id <task-id>`.
@@ -61,6 +62,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-02-25
+  - Context: Пользователь потребовал, чтобы локальный preview поднимался до команды `Заверши задачу`, а после merge/publish в `main` дерево оставалось чистым за счет автокоммита.
+  - Root cause pattern: Preview-gate был привязан только к `task:finish:core`, что вынуждало подтверждать проверку в конце; publish-пайплайн в `main` не имел встроенного автокоммита tracked-изменений.
+  - Prevention rule: Поднимать preview в `task:qa:agent` и сохранять `previewPreparedSha`; в `task:finish:core` при совпадении `HEAD` и `previewPreparedSha` пропускать повторный preview-prompt. В publish-стадиях `main` (`task:finish:core` и `task:merge:main`) перед push автокоммитить tracked-изменения и валидировать чистое дерево после push.
+  - Verification check: `task:qa:agent` пишет `PREVIEW_READY (source=qa_cycle)` и `previewPreparedSha`; `task:finish:core` пишет `preview_ok_auto` без запроса `--preview ok|skip` при том же `HEAD`; `PUSH_MAIN` содержит `autocommit_applied/autocommit_sha`, а `git status --porcelain` в `main` пустой после publish.
 - 2026-02-25
   - Context: Пользователь сообщил, что после CSV-импорта (Budget/Time Doctor) все задачи получают старт проекта и пустые часы в карточке.
   - Root cause pattern: Импорт создавал/обновлял задачи с `constraintType: ASAP` без `constraintDate` и без заполненного `task.work`, поэтому forward-pass перезаписывал старт, а UI не показывал часы.
@@ -331,6 +337,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-25
+  - Task: Move preview to QA cycle and add main auto-commit cleanliness gate in worktree conveyor.
+  - Decision: Added shared preview helper (`scripts/worktree-preview-utils.mjs`), moved preview preparation to `task:qa:agent` (`previewPreparedSha`), updated `task:finish:core` to auto-accept prepared preview for same `HEAD`, and added tracked auto-commit + clean-tree enforcement in `task:finish:core`/`task:merge:main` before/after push to `origin/main`.
+  - Impact: Пользователь проверяет frontend/backend до команды `Заверши задачу`, финализация не дублирует preview-подтверждение на неизменном `HEAD`, а локальный `main` после publish остается чистым с явной трассировкой автокоммита в runtime-history/state.
+  - Follow-up: Добавить интеграционный тест `task:finish:core` на автопереход `previewPreparedSha==HEAD` без `--preview ok|skip` и отдельный sandbox-тест на автокоммит tracked-изменений в `main` перед push.
 - 2026-02-25
   - Task: Fix CSV import schedule anchoring and task hours for Budget + Time Doctor flows.
   - Decision: Updated import builders in `src/app/page.tsx` to persist imported start via `constraintDate` (for `ASAP`) and populate `task.work` from aggregated CSV hours for created/follow-up tasks; for updated Time Doctor `ASAP` tasks, refresh `constraintDate` on recomputed schedule.

@@ -21,6 +21,8 @@ describe("worktree-qa-agent helpers", () => {
     expect(state.mainPublishCommitSha).toBeNull();
     expect(state.mainPublishedAt).toBeNull();
     expect(state.mainPublishQaStatus).toBeNull();
+    expect(state.mainAutoCommitSha).toBeNull();
+    expect(state.mainAutoCommitAt).toBeNull();
     expect(state.previewStatus).toBeNull();
     expect(state.pendingPreviewDecision).toBe(false);
     expect(state.previewPid).toBeNull();
@@ -30,6 +32,9 @@ describe("worktree-qa-agent helpers", () => {
     expect(state.previewBackendIssue).toBeNull();
     expect(state.previewResolvedAt).toBeNull();
     expect(state.previewLogPath).toBeNull();
+    expect(state.previewPreparedSha).toBeNull();
+    expect(state.previewPreparedAt).toBeNull();
+    expect(state.previewPreparedBy).toBeNull();
     expect(state.trizStatus).toBe("not_needed");
     expect(state.trizTriggerReasons).toEqual([]);
     expect(state.trizTriggeredAt).toBeNull();

@@ -110,13 +110,15 @@ Mandatory order for nightly pipeline:
 ## Conveyor Finish QA (Default Mode)
 
 - For chat command `Заверши задачу`, first compare current `HEAD` with QA checkpoint (`qaLastPassSha`) from task state.
-- Before QA/commit, run preview gate: launch `npm run dev:all`, provide actual frontend/backend URLs resolved from the running preview session (do not print static defaults); if backend did not start, report `не поднят` with reason; continue only after explicit user decision (`--preview ok` or `--preview skip`).
+- Preview should be prepared in QA cycle via `npm run task:qa:agent` (`previewPreparedSha` + actual frontend/backend runtime URLs).
+- In `task:finish:core`, if `HEAD == previewPreparedSha` (prepared by `task:qa:agent`), skip repeated preview confirmation; if checkpoint is missing/stale, run fallback preview gate with explicit `--preview ok|skip`.
 - If `HEAD == qaLastPassSha`, skip repeated QA run and record `QA_REUSE` in runtime-history.
 - If checkpoint is missing or SHA differs, run `npm run qa:agent` in chunks of 3 attempts.
 - If all 3 attempts fail, ask user whether to `повторить` (another 3-attempt chunk) or `пропустить`.
 - If user selects `пропустить`, continue commit/push with QA result `билд не прошел` and record decision in runtime-history.
 - Before `git add/commit` in `codex/*`, run `npm run task:history -- sync --task-id <task-id>` to update `Docs/task-history.md` snapshot from runtime-history.
 - After commit/push, automatically merge task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` under main-publish lock.
+- Before push in local `main` publish stages, auto-commit any tracked post-merge changes (if present) with mandatory MVP commit format; after push, enforce clean working tree.
 - In local `main` cleanliness preflight for publish/merge, allow only legacy dirty `Docs/task-history.md`: archive copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, restore file from `HEAD`, then continue `pull --ff-only`; stop on any other modified file.
 - If publish fails, require explicit resume command `npm run task:finish:core -- --publish-main retry` before cleanup is allowed.
 - Always record each attempt as `QA_ATTEMPT #n` in runtime-history.

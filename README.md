@@ -51,18 +51,19 @@ npm run qa:agent
 Базовый сценарий без ручных git-команд:
 
 1. `npm run task:start -- --title "<задача>" --seed-message "<полный запрос>"`
-2. В процессе реализации запускать `npm run task:qa:agent` для сохранения QA-checkpoint (`qaLastPassSha`).
-3. `npm run task:finish:core` -> дождаться preview-gate (`npm run dev:all`) и подтвердить `--preview ok`/`--preview skip`
+2. В процессе реализации запускать `npm run task:qa:agent` для сохранения QA-checkpoint (`qaLastPassSha`) и подготовки preview-checkpoint (`previewPreparedSha` + runtime URL).
+3. `npm run task:finish:core` -> если `HEAD == previewPreparedSha`, finish идет без повторного preview-confirm; если checkpoint отсутствует/устарел, срабатывает fallback preview-gate (`--preview ok`/`--preview skip`)
 4. При сбое publish в finish: `npm run task:finish:core -- --publish-main retry`
 5. (опционально, fallback) `npm run task:merge:main -- --task-id <task-id>` (или `--branch <codex/*>`)
 6. Деплой в окружения: `npm run deploy:agent` (только шаги rollout `1 -> 2`)
 
 Поведение `task:finish:core`:
-- перед QA/commit автоматически запускает `npm run dev:all`, показывает актуальные URL текущей preview-сессии (если backend не поднялся, явно пишет причину) и ждёт решение `--preview ok`/`--preview skip`;
+- использует preview, подготовленный в `task:qa:agent`; при совпадении `HEAD == previewPreparedSha` не требует повторного `--preview ok/--preview skip`;
+- если preview-checkpoint отсутствует или не совпадает с текущим `HEAD`, запускает fallback preview-gate (`npm run dev:all` + `--preview ok|skip`);
 - если `HEAD == qaLastPassSha`, повторный `qa:agent` не запускается (логируется `QA_REUSE`);
 - иначе запускается стандартный QA-цикл с решениями `retry/skip` после 3 неуспешных попыток;
 - перед `git add/commit` в `codex/*` автоматически синхронизирует snapshot истории `npm run task:history -- sync --task-id <task-id>`;
-- после commit/push автоматически выполняется locked-sequence: `fetch/pull origin main -> merge codex/* -> qa:agent(main) -> push origin/main`;
+- после commit/push автоматически выполняется locked-sequence: `fetch/pull origin main -> merge codex/* -> qa:agent(main) -> auto-commit tracked changes (если появились) -> push origin/main`;
 - если publish в `origin/main` падает, cleanup блокируется до явного `--publish-main retry`.
 
 Поведение `task:merge:main`:

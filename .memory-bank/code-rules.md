@@ -36,12 +36,13 @@
   - `Заверши задачу` -> `npm run task:finish:core`.
   - Semantic merge requests (`слей в main` / `влей в main` / `merge в main`) -> `npm run task:merge:main`.
   - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) -> `npm run deploy:agent`.
-- During implementation in `codex/*`, use `npm run task:qa:agent` to store QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) for current `HEAD`.
+- During implementation in `codex/*`, use `npm run task:qa:agent` to store QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepare preview checkpoint (`previewPreparedSha` + runtime URLs) for current `HEAD`.
 - Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a snapshot built via `npm run task:history -- sync`.
 - Before `git add/commit` in `codex/*` finish flow, run `npm run task:history -- sync --task-id <task-id>`.
-- Before `task:finish:core` QA/commit stages, run local preview gate: start `npm run dev:all`, publish actual runtime URLs from the current preview session (no static placeholders); if backend failed to start, report `не поднят` with reason; continue only after explicit `--preview ok` or `--preview skip`.
+- In `task:finish:core`, if preview was prepared in `task:qa:agent` for current `HEAD` (`previewPreparedSha` matches), skip repeated `--preview ok/skip` prompt and treat finish start as implicit approval; if preview checkpoint is missing/stale, run fallback local preview gate with explicit `--preview ok|skip`.
 - Deploy conveyor must run strict ordered steps `1 -> 2` with automatic transition only on success.
 - In `task:finish:core`, after commit/push in `origin/codex/*`, run locked main-publish critical section: `fetch -> pull --ff-only origin main -> merge codex/* -> qa:agent on local main -> push origin main`.
+- In local `main` publish stages (`task:finish:core` and `task:merge:main`), if tracked changes appear after merge/qa, auto-commit them with mandatory MVP format before push and enforce clean working tree after push.
 - If main publish fails, require explicit resume `npm run task:finish:core -- --publish-main retry` and block cleanup until publish succeeds.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` must remain local-only (ignored by git) and must not be force-added or pushed.
 - If deploy fails at any step, stop immediately, report `FAILED_STEP` + reason + resume command, and wait for explicit user decision.

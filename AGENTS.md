@@ -61,7 +61,9 @@ Execution protocol:
 
 2. `Заверши задачу`:
    - validate that current branch is `codex/*` and not `main`;
-   - before QA/commit, start local preview (`npm run dev:all`), detect and provide actual runtime URLs for this preview session (frontend and backend health; if backend failed to start, report `не поднят` with reason), and wait for user decision `--preview ok` (continue) or `--preview skip`;
+   - before `Заверши задачу`, preview must be prepared in QA cycle: `task:qa:agent` starts local preview (`npm run dev:all`) and stores actual runtime URLs (frontend + backend health; if backend failed to start, report `не поднят` with reason);
+   - when current `HEAD == previewPreparedSha` from state (prepared by `task:qa:agent`), treat `Заверши задачу` as implicit preview approval and skip repeated `--preview ok/--preview skip` gate;
+   - if preview checkpoint is missing/stale for current `HEAD`, run fallback preview gate in `task:finish:core`: start local preview and request explicit `--preview ok` or `--preview skip`;
    - before finish gate, compare current `HEAD` with saved QA checkpoint (`qaLastPassSha`);
    - if `HEAD == qaLastPassSha`, skip repeated `qa:agent` run and write `QA_REUSE`;
    - if checkpoint is missing or SHA differs, run QA cycle in chunks of 3 attempts (`npm run qa:agent`);
@@ -70,6 +72,7 @@ Execution protocol:
    - before `git add/commit` in `codex/*`, run `npm run task:history -- sync --task-id <task-id>` to refresh `Docs/task-history.md` snapshot from runtime-history;
    - run commit/push automatically with mandatory commit format;
    - after commit/push, run critical section with lock `main-publish.lock`: `fetch` -> `pull --ff-only origin main` -> merge `codex/* -> local main` -> `qa:agent` on local `main` -> `push origin main`;
+   - in local `main` publish stage, if tracked changes appear after merge/qa, auto-commit them using mandatory MVP commit format before push (`mainAutoCommit*` in task state), then enforce clean working tree;
    - for local `main` cleanliness gate in publish stage, allow only legacy dirty `Docs/task-history.md`: archive local copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, auto-restore file from `HEAD`, then continue pull; any other modified file must still stop the flow;
    - if publish stage fails, keep finish open and require explicit retry command `npm run task:finish:core -- --publish-main retry`;
    - before cleanup, ask for explicit confirmation;
@@ -161,7 +164,7 @@ For tasks with a plan file, each plan must include:
 - `npm run qa:nightly`: nightly-пайплайн (full e2e + contracts/security/coverage/perf).
 - `npm run deploy:agent`: stepwise deploy conveyor (`1: backend` -> `2: frontend`) with stop-on-error and resume from failed step.
 - `npm run quality:gate`: alias for `qa:agent`.
-- `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) for current `codex/*` task state.
+- `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepares local preview checkpoint (`previewPreparedSha` + runtime URLs) for current `codex/*` task state.
 - `npm run task:merge:main`: fallback merge+publish command for completed `codex/*` task branch (`fetch/pull -> merge -> qa:agent -> push origin main`).
 - `npm run task:history -- tail --lines N [--source runtime|docs]`: show recent task pipeline events (default source: runtime).
 - `npm run task:history -- sync [--task-id <id>] [--dry-run]`: build/update `Docs/task-history.md` snapshot from runtime-history.
@@ -171,7 +174,7 @@ For tasks with a plan file, each plan must include:
 - `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`: show detailed ledger entry (`--patch` for full diff).
 - `npm run task:finish:core -- --decision retry|skip`: continue finish flow after QA chunk decision.
 - `npm run task:finish:core -- --publish-main retry`: resume failed `origin/main` publish stage after local merge/qa in main worktree.
-- `npm run task:finish:core -- --preview ok|skip`: continue finish flow after local preview gate (`npm run dev:all`).
+- `npm run task:finish:core -- --preview ok|skip`: continue finish flow for fallback preview gate only (used when preview checkpoint is missing/stale for current `HEAD`).
 - `npm run task:finish:core -- --cleanup yes|no`: confirm cleanup after merge + publish (`codex/* -> local main -> origin/main`).
 
 ## Commit Message Rules (Mandatory)
