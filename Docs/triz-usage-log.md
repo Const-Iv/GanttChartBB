@@ -144,3 +144,12 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["bottleneck","codexmemory","qaimplementationlog","analytics"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"bottleneck"}]}}
+## 2026-02-25 16:35:56 — TRIZ_TRIGGER
+- Task ID: 20260225-161455-a020
+- Branch: codex/20260225-161455-a020-vibe-coding-standing-orders
+- Title: Vibe Coding Standing Orders
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["coding","standing","orders","coderules","qaplaybook","agents","codexmemory","bugfixtemplate","template"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+

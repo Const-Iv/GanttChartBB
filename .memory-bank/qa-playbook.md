@@ -90,6 +90,7 @@ If backend/API behavior changed:
 - Update `Docs/qa-implementation-log.md` with commit-stage history, failures, fixes, and rollback command.
 - Record all temporary lint/QA exceptions in `Docs/qa-baseline.md` and mirror changes in `Docs/qa-implementation-log.md` under `baseline debt changes`.
 - If QA creates temporary projects/tasks/fixtures, remove them after checks and record cleanup result in `Docs/qa-implementation-log.md` (status + what was deleted).
+- Record `Standing Orders compliance (soft)` with `PASS`/`FAIL` for: pre-change explanation, no placeholders, secret redaction, diff-first/full-file-on-request policy, and no unauthorized data/function deletion; add remediation note when `FAIL`.
 
 ## PR QA Gate
 

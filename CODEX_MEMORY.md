@@ -28,6 +28,13 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Do not change API response contracts without explicit plan scope and approval.
 - Do not silence errors (`catch {}`) without logging and rationale.
 - Keep fixes minimal: avoid unrelated refactors in bugfix tasks.
+- Prefer the simplest viable implementation first; avoid new heavyweight dependencies unless explicitly requested or technically justified.
+- Before mutating files, provide a short explanation of what will change and why.
+- Do not present placeholder snippets (`// ... existing code`, omitted blocks) as completed implementation.
+- Use `diff-first` output by default and provide full file content only on explicit user request.
+- Never expose secrets (passwords, tokens, API keys, private keys, connection strings) in chat/log excerpts; mask or redact sensitive values.
+- Never delete user data or existing functionality without explicit user instruction and rollback-ready notes.
+- Keep dialog language in Russian unless asked otherwise; keep code/comments/identifiers in English.
 - For Codex work, governance changes are complete only when rules are stored in `AGENTS.md` and/or `.memory-bank/*`; `.cursorrules` cannot be the only mandatory source.
 - Planning workflow (`plan -> approval -> implementation`) is mandatory only in Codex collaboration mode `Plan` (for feature/refactor/behavior-change tasks).
 - In Codex collaboration mode `Default`, plan creation is optional and done only by explicit user request.
@@ -669,3 +676,8 @@ Entries:
   - Decision: Added `src/lib/analytics/bottleneck.ts` with pure calculations for CP load %, backlog days, deadline-impact Top-3 (+1 day simulation), and weekly resource heatmap; integrated controls and result tables in `src/app/page.tsx` Analytics tab.
   - Impact: Пользователь получает автоматический анализ узких мест по ресурсам и задачам с переключением «история vs прогноз» без изменений backend/API контрактов.
   - Follow-up: При следующем цикле добавить headless UI smoke для переключения режимов bottleneck и валидации weekly heatmap tooltip-данных.
+- 2026-02-25
+  - Task: Integrate Vibe UX/Safety standing orders into Codex-primary governance.
+  - Decision: Added mandatory Vibe UX/Safety rules to `AGENTS.md` and `.memory-bank/code-rules.md`, added soft compliance capture in `.memory-bank/qa-playbook.md` and both plan templates, and kept `.cursorrules` as mirror-only.
+  - Impact: Agent communication became more predictable (`diff-first`, no placeholders, brief pre-change explanation) with stronger safety against secret leakage and unintended data/function deletion.
+  - Follow-up: Periodically audit plan/QA artifacts for `Standing Orders compliance (soft)` drift and tighten automation only if repeated non-compliance appears.

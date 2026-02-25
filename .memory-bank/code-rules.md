@@ -14,6 +14,16 @@
 - For JavaScript utility exports consumed by TypeScript, add explicit JSDoc types (especially for default empty arrays/objects) to prevent `never[]`/over-narrowed inference in `typecheck`.
 - For Codex sessions, mandatory governance rules must exist in `AGENTS.md` and/or `.memory-bank/*`; do not rely on `.cursorrules` as a sole source.
 
+## Assistant UX/Safety Rules
+
+- Prefer the simplest viable implementation; avoid introducing new heavy dependencies unless explicitly requested or technically justified.
+- Before mutating files, state briefly what will change and why.
+- Do not output placeholder implementations (`// ... existing code`, omitted blocks) for completed work.
+- Default to `diff-first` output; provide full file content only on explicit user request.
+- Never reveal secrets (passwords, tokens, API keys, private keys, connection strings); redact sensitive values in logs/snippets.
+- Do not delete user data or existing functionality without explicit instruction and rollback-ready notes.
+- Keep communication in Russian by default; keep code/comments/identifiers in English.
+
 ## UI and Data Rules
 
 - Every table must have explicit, readable column labels.
