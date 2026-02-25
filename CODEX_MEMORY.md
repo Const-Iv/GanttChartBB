@@ -66,6 +66,11 @@ Template:
 
 Entries:
 - 2026-02-25
+  - Context: Пользователь сообщил о расхождении часов между сценарием и проектом (`unitCount=10`, `minutesPerUnit=2`, `5 эпиков`) и о ложной загрузке `10ч` в день после переноса.
+  - Root cause pattern: Разные контуры использовали разные источники истины (в сценарии формула без `unitCount`, в проекте fallback от округлённых сегментов `duration × capacity`, в переносе — дата проекта вместо даты сценария).
+  - Prevention rule: Для сценарных строк и переноса использовать единый helper часов (`unitCount × minutesPerUnit / 60`) и считать перенос от `scenario.startDate`; сегментные часы учитывать только при явно заданных `segments.loadHours`, иначе брать `task.work`/норматив.
+  - Verification check: Регрессии в `calculateScenarioMetrics.test.ts`, `calculateResourceBasedSchedule.test.ts`, `resourceAllocation.test.ts` + `qa:agent` PASS.
+- 2026-02-25
   - Context: Пользователь потребовал, чтобы локальный preview поднимался до команды `Заверши задачу`, а после merge/publish в `main` дерево оставалось чистым за счет автокоммита.
   - Root cause pattern: Preview-gate был привязан только к `task:finish:core`, что вынуждало подтверждать проверку в конце; publish-пайплайн в `main` не имел встроенного автокоммита tracked-изменений.
   - Prevention rule: Поднимать preview в `task:qa:agent` и сохранять `previewPreparedSha`; в `task:finish:core` при совпадении `HEAD` и `previewPreparedSha` пропускать повторный preview-prompt. В publish-стадиях `main` (`task:finish:core` и `task:merge:main`) перед push автокоммитить tracked-изменения и валидировать чистое дерево после push.
@@ -613,3 +618,8 @@ Entries:
   - Decision: Removed standalone `Нормативы` tab from dictionary navigation and embedded norm fields (`кол-во`, `единица`, `мин/ед`) directly into each task type card in `src/app/page.tsx`; renamed heading to `Быстрое создание эпика в проект`.
   - Impact: Редактирование норматива стало контекстным рядом с конкретным типом задачи, без переключения между вкладками.
   - Follow-up: При следующем UI-smoke проверить удобство ввода нормативов на узкой ширине экрана.
+- 2026-02-25
+  - Task: Fix scenario-to-project hour mismatch and packing for low-capacity resources.
+  - Decision: Unified scenario math through `getScenarioNormHoursPerTask`, switched conversion base date to `scenario.startDate` (fallback `projectStartDate`), preserved slot start dates without global weekend forcing, and prevented implicit segment hydration from overriding tiny `task.work` values.
+  - Impact: Сценарий и проект теперь используют одинаковую базу расчёта часов; малые часы не превращаются в искусственные `duration × capacity`, а перенос остаётся плотным в рамках календаря ресурса.
+  - Follow-up: Добавить целевой headless UI-сценарий с кейсом `unitCount=10/minutes=2/5 эпиков/10ч-нед`, чтобы автоматически проверять совпадение сумм между вкладкой сценариев и Гантом проекта.

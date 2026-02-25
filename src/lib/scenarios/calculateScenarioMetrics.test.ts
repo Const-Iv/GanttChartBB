@@ -40,13 +40,28 @@ describe("calculateScenarioMetrics (Scenario Estimation)", () => {
     resourceCalendars,
   };
 
-  it("считает totalHours по нормативу: units × (minutesPerUnit/60)", () => {
+  it("считает totalHours по нормативу: units × (unitCount × minutesPerUnit/60)", () => {
     const metrics = calculateScenarioMetrics(
       [{ id: "l-1", taskTypeId: "tt-1", units: 2, assignments: [], dependencies: [] }],
       context
     );
     expect(metrics.totalHours).toBeCloseTo(2, 6);
     expect(metrics.totalCost).toBeCloseTo(20, 6);
+  });
+
+  it("учитывает unitCount норматива: 5 задач × (10 × 2 мин / 60) = 1.666ч", () => {
+    const contextWithUnitCountNorm = {
+      ...context,
+      workNorms: [
+        { id: "wn-1", taskTypeId: "tt-1", unitCount: 10, unitName: "мин видео", minutesPerUnit: 2 },
+      ],
+    };
+    const metrics = calculateScenarioMetrics(
+      [{ id: "l-1", taskTypeId: "tt-1", units: 5, assignments: [{ resourceId: "res-1" }], dependencies: [] }],
+      contextWithUnitCountNorm
+    );
+    expect(metrics.totalHours).toBeCloseTo(1.6666667, 6);
+    expect(metrics.totalCost).toBeCloseTo(16.6666667, 6);
   });
 
   it("считает totalHours с customHoursPerUnit как часы/ед: units × customHoursPerUnit", () => {
@@ -158,4 +173,3 @@ describe("calculateScenarioMetrics (Scenario Estimation)", () => {
     expect(metrics.totalCost).toBeCloseTo(120, 6);
   });
 });
-

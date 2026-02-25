@@ -283,4 +283,60 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
     expect(slot2?.startDate).toBe("2026-02-03");
     expect(slot2?.endDate).toBe("2026-02-04");
   });
+
+  it("плотно упаковывает малые нормативные задачи в день и переносит остаток на следующий рабочий день", () => {
+    const projectStartDate = new Date(2026, 1, 2); // 2026-02-02 (Mon)
+    const resourceCalendars: ResourceCalendar[] = [
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, exceptions: [] },
+    ];
+    const resourceLoads: ResourceLoadEntry[] = [
+      { id: "load-4", resourceId: "res-1", effectiveDate: new Date(2026, 1, 2), maxUnits: 10 }, // 2h/day
+    ];
+    const workNormsWithUnitCount: WorkNorm[] = [
+      { id: "wn-1", taskTypeId: "tt-1", unitCount: 10, unitName: "мин видео", minutesPerUnit: 2 }, // 0.333ч на задачу
+    ];
+
+    const schedule = calculateResourceBasedSchedule(
+      [
+        {
+          id: "l-1",
+          taskTypeId: "tt-1",
+          units: 5, // 1.666ч
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+        },
+        {
+          id: "l-2",
+          taskTypeId: "tt-1",
+          units: 2, // 0.666ч
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+        },
+      ],
+      {
+        projectStartDate,
+        taskTypes,
+        workNorms: workNormsWithUnitCount,
+        resources: [baseResource],
+        resourceLoads,
+        resourceCalendars,
+      }
+    );
+
+    expect(schedule.slots).toHaveLength(7);
+
+    const line1Slots = schedule.slots.filter(s => s.lineId === "l-1");
+    expect(line1Slots).toHaveLength(5);
+    line1Slots.forEach(slot => {
+      expect(slot.startDate).toBe("2026-02-02");
+      expect(slot.endDate).toBe("2026-02-02");
+    });
+
+    const line2Unit1 = schedule.slots.find(s => s.lineId === "l-2" && s.unitIndex === 0);
+    const line2Unit2 = schedule.slots.find(s => s.lineId === "l-2" && s.unitIndex === 1);
+    expect(line2Unit1?.startDate).toBe("2026-02-02");
+    expect(line2Unit1?.endDate).toBe("2026-02-02");
+    expect(line2Unit2?.startDate).toBe("2026-02-03");
+    expect(line2Unit2?.endDate).toBe("2026-02-03");
+  });
 });
