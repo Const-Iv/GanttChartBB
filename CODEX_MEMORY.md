@@ -35,6 +35,9 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - For `Создай новый worktree "<title>"`, when repository is dirty the conveyor must still proceed by adding `--allow-dirty` automatically and warning user about uncommitted changes.
 - During implementation in `codex/*`, run `task:qa:agent` to store QA checkpoint (`qaLastPassSha`) for current `HEAD`.
 - Conveyor finish flow must start local preview gate (`npm run dev:all`), print actual runtime URLs from that preview session (and `не поднят` + reason if backend failed), and continue only after explicit user decision (`--preview ok` or `--preview skip`).
+- In Default-mode implementation/bugfix completion replies (outside explicit conveyor commands), run `npm run dev:all` before final report and provide factual frontend/backend URLs (or `не поднят` + concrete reason).
+- For preview startup, if dependencies are missing, attempt auto-recovery first (`npm ci` and `npm --prefix backend ci` when backend deps are missing) before reporting startup failure.
+- `qa:agent` must run dependency preflight and auto-run `npm ci` when required `node_modules/*` runtime files are missing; fail only if recovery did not restore dependencies.
 - Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) when available; otherwise run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
 - Conveyor finish flow must auto-merge committed `codex/*` task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` before cleanup confirmation.
 - If `origin/main` publish fails in finish flow, cleanup must be blocked until explicit retry `npm run task:finish:core -- --publish-main retry`.
@@ -61,6 +64,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-02-25
+  - Context: Пользователь зафиксировал, что агент завершал задачи без поднятого preview (frontend/backend URL не сообщались), а QA падал на отсутствующих зависимостях, хотя достаточно было установить пакеты.
+  - Root cause pattern: Runtime preview и dependency preflight не были универсальным обязательным шагом для каждого completion/QA запуска.
+  - Prevention rule: Перед финальным отчетом implementation/bugfix всегда запускать `npm run dev:all` и публиковать фактические URL; в `qa:agent` автоматически выполнять `npm ci` при отсутствии обязательных `node_modules/*` файлов.
+  - Verification check: Финальный отчет содержит frontend/backend URL или `не поднят` с причиной; `qa:agent` перед stage loop выполняет dependency preflight и не падает на `MODULE_NOT_FOUND`, если установка зависимостей успешна.
 - 2026-02-25
   - Context: Пользователь сообщил, что после CSV-импорта (Budget/Time Doctor) все задачи получают старт проекта и пустые часы в карточке.
   - Root cause pattern: Импорт создавал/обновлял задачи с `constraintType: ASAP` без `constraintDate` и без заполненного `task.work`, поэтому forward-pass перезаписывал старт, а UI не показывал часы.
@@ -331,6 +339,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-25
+  - Task: Add dependency preflight and mandatory runtime preview reporting for task completion.
+  - Decision: Added `scripts/dependency-preflight.mjs`, integrated dependency recovery into `scripts/deterministic-feedback-loop.mjs` and preview bootstrap in `scripts/worktree-finish-core.mjs`, and synced governance rules in `AGENTS.md` + `.memory-bank/*`.
+  - Impact: QA now auto-recovers missing root dependencies via `npm ci`, and completion flow consistently provides actionable frontend/backend runtime URLs for manual validation.
+  - Follow-up: Добавить integration-тест сценария preview-start при отсутствующих `backend/node_modules`, чтобы зафиксировать auto-recovery для backend зависимости.
 - 2026-02-25
   - Task: Fix CSV import schedule anchoring and task hours for Budget + Time Doctor flows.
   - Decision: Updated import builders in `src/app/page.tsx` to persist imported start via `constraintDate` (for `ASAP`) and populate `task.work` from aggregated CSV hours for created/follow-up tasks; for updated Time Doctor `ASAP` tasks, refresh `constraintDate` on recomputed schedule.

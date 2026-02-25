@@ -1,0 +1,127 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  describeDependencyPreflightFailure,
+  ensureDependenciesInstalled,
+  isDependencyPreflightSuccessful,
+  resolveMissingDependencyFiles,
+} from "./dependency-preflight.mjs";
+
+const tempDirs: string[] = [];
+
+const createTempRoot = () => {
+  const dirPath = fs.mkdtempSync(path.join(os.tmpdir(), "dependency-preflight-"));
+  tempDirs.push(dirPath);
+  return dirPath;
+};
+
+const createFile = (rootPath: string, relativeFilePath: string) => {
+  const fullPath = path.join(rootPath, relativeFilePath);
+  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+  fs.writeFileSync(fullPath, "ok\n", "utf8");
+};
+
+afterEach(() => {
+  for (const dirPath of tempDirs.splice(0, tempDirs.length)) {
+    fs.rmSync(dirPath, { recursive: true, force: true });
+  }
+});
+
+describe("dependency preflight", () => {
+  it("detects missing dependency files", () => {
+    const rootPath = createTempRoot();
+    createFile(rootPath, "node_modules/eslint/bin/eslint.js");
+
+    const missing = resolveMissingDependencyFiles({
+      repoRoot: rootPath,
+      requiredFiles: [
+        "node_modules/eslint/bin/eslint.js",
+        "node_modules/typescript/bin/tsc",
+      ],
+    });
+
+    expect(missing).toEqual(["node_modules/typescript/bin/tsc"]);
+  });
+
+  it("returns ready and skips installer when files already exist", () => {
+    const rootPath = createTempRoot();
+    createFile(rootPath, "node_modules/eslint/bin/eslint.js");
+
+    const runInstall = vi.fn(() => ({ status: 0 }));
+    const result = ensureDependenciesInstalled({
+      repoRoot: rootPath,
+      requiredFiles: ["node_modules/eslint/bin/eslint.js"],
+      installArgs: ["ci"],
+      label: "qa:agent",
+      stdio: "pipe",
+      runInstall,
+      logger: () => {},
+    });
+
+    expect(result.status).toBe("ready");
+    expect(isDependencyPreflightSuccessful(result.status)).toBe(true);
+    expect(runInstall).not.toHaveBeenCalled();
+  });
+
+  it("installs missing dependencies when installer succeeds", () => {
+    const rootPath = createTempRoot();
+    const requiredFile = "node_modules/typescript/bin/tsc";
+
+    const result = ensureDependenciesInstalled({
+      repoRoot: rootPath,
+      requiredFiles: [requiredFile],
+      installArgs: ["ci"],
+      label: "qa:agent",
+      stdio: "pipe",
+      runInstall: () => {
+        createFile(rootPath, requiredFile);
+        return { status: 0 };
+      },
+      logger: () => {},
+    });
+
+    expect(result.status).toBe("installed");
+    expect(isDependencyPreflightSuccessful(result.status)).toBe(true);
+    expect(result.missingBefore).toEqual([requiredFile]);
+    expect(result.missingAfter).toEqual([]);
+  });
+
+  it("reports installer failure when npm ci exits non-zero", () => {
+    const rootPath = createTempRoot();
+
+    const result = ensureDependenciesInstalled({
+      repoRoot: rootPath,
+      requiredFiles: ["node_modules/typescript/bin/tsc"],
+      installArgs: ["ci"],
+      label: "qa:agent",
+      stdio: "pipe",
+      runInstall: () => ({ status: 1 }),
+      logger: () => {},
+    });
+
+    expect(result.status).toBe("install_failed");
+    expect(isDependencyPreflightSuccessful(result.status)).toBe(false);
+    expect(describeDependencyPreflightFailure(result)).toContain("npm ci failed");
+  });
+
+  it("reports unresolved dependencies after successful installer exit", () => {
+    const rootPath = createTempRoot();
+    const requiredFile = "node_modules/vitest/vitest.mjs";
+
+    const result = ensureDependenciesInstalled({
+      repoRoot: rootPath,
+      requiredFiles: [requiredFile],
+      installArgs: ["ci"],
+      label: "qa:agent",
+      stdio: "pipe",
+      runInstall: () => ({ status: 0 }),
+      logger: () => {},
+    });
+
+    expect(result.status).toBe("missing_after_install");
+    expect(isDependencyPreflightSuccessful(result.status)).toBe(false);
+    expect(describeDependencyPreflightFailure(result)).toContain(requiredFile);
+  });
+});

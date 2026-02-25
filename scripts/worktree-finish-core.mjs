@@ -22,6 +22,13 @@ import {
   markTrizApplied,
   markTrizRequired,
 } from "./triz-trigger.mjs";
+import {
+  describeDependencyPreflightFailure,
+  ensureDependenciesInstalled,
+  isDependencyPreflightSuccessful,
+  PREVIEW_BACKEND_REQUIRED_FILES,
+  PREVIEW_ROOT_REQUIRED_FILES,
+} from "./dependency-preflight.mjs";
 
 const EXIT_MISSING_STATE = 22;
 const EXIT_NEEDS_QA_DECISION = 30;
@@ -464,12 +471,39 @@ const appendPreviewReadyEvent = ({ repoRoot, state }) => {
   });
 };
 
+const ensurePreviewDependencies = (repoRoot) => {
+  const frontendPreflight = ensureDependenciesInstalled({
+    repoRoot,
+    requiredFiles: PREVIEW_ROOT_REQUIRED_FILES,
+    installArgs: ["ci"],
+    label: "preview/frontend",
+    stdio: "inherit",
+  });
+  if (!isDependencyPreflightSuccessful(frontendPreflight.status)) {
+    const reason = describeDependencyPreflightFailure(frontendPreflight);
+    throw new Error(`Не удалось подготовить frontend-зависимости для preview: ${reason}`);
+  }
+
+  const backendPreflight = ensureDependenciesInstalled({
+    repoRoot,
+    requiredFiles: PREVIEW_BACKEND_REQUIRED_FILES,
+    installArgs: ["--prefix", "backend", "ci"],
+    label: "preview/backend",
+    stdio: "inherit",
+  });
+  if (!isDependencyPreflightSuccessful(backendPreflight.status)) {
+    const reason = describeDependencyPreflightFailure(backendPreflight);
+    throw new Error(`Не удалось подготовить backend-зависимости для preview: ${reason}`);
+  }
+};
+
 const ensurePreviewServer = ({ repoRoot, commonDir, state, statePath }) => {
   if (state.previewStatus === "running" && isProcessRunning(state.previewPid)) {
     return;
   }
 
   stopPreviewServer(state);
+  ensurePreviewDependencies(repoRoot);
 
   const previewDir = path.join(commonDir, "codex-task-pipeline", "preview");
   fs.mkdirSync(previewDir, { recursive: true });

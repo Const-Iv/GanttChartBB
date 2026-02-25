@@ -40,6 +40,8 @@
 - Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a snapshot built via `npm run task:history -- sync`.
 - Before `git add/commit` in `codex/*` finish flow, run `npm run task:history -- sync --task-id <task-id>`.
 - Before `task:finish:core` QA/commit stages, run local preview gate: start `npm run dev:all`, publish actual runtime URLs from the current preview session (no static placeholders); if backend failed to start, report `не поднят` with reason; continue only after explicit `--preview ok` or `--preview skip`.
+- In Default-mode completion replies (outside explicit conveyor command), for implementation/bugfix tasks run `npm run dev:all` before final report and provide factual frontend/backend URLs (or `не поднят` + concrete reason for backend failure).
+- For local preview start, if dependencies are missing, auto-run recovery (`npm ci` and `npm --prefix backend ci` when backend deps are missing) before reporting a preview startup failure.
 - Deploy conveyor must run strict ordered steps `1 -> 2` with automatic transition only on success.
 - In `task:finish:core`, after commit/push in `origin/codex/*`, run locked main-publish critical section: `fetch -> pull --ff-only origin main -> merge codex/* -> qa:agent on local main -> push origin main`.
 - If main publish fails, require explicit resume `npm run task:finish:core -- --publish-main retry` and block cleanup until publish succeeds.
@@ -54,6 +56,7 @@
 - For conveyor cleanliness checks in local `main` publish/merge stages, allow only legacy dirty `Docs/task-history.md`: archive copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, restore file from `HEAD`, then continue `pull --ff-only`; any other modified file remains blocking.
 - For parsing `git status --porcelain`, never use full `.trim()` on raw output; preserve leading status-marker spaces (use trailing-whitespace normalization only), otherwise first-line paths can be corrupted.
 - For each relevant commit/stage, update `Docs/qa-implementation-log.md` with failure/fix/rollback data.
+- In `qa:agent`, run dependency preflight before stages: when required runtime files in `node_modules/*` are missing, auto-run `npm ci` and continue; fail only when recovery did not restore required files.
 - Use commit message format: `MVP <version> <type> <description> | <qa-result>`, where `<type>` is `feat:`/`fix:`/`docs:`/`refactor:` and `<qa-result>` is `билд прошел` or `билд не прошел`.
 - Include `TRIZ-вклад` block once per completed task in the final completion response (do not duplicate in commit messages or intermediate commit reports):
   - `TRIZ-вклад: применено | не применялось`

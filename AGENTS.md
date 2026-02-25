@@ -76,6 +76,11 @@ Execution protocol:
    - on cleanup confirmation, delete only local worktree and local branch (remote branch stays);
    - write `PREVIEW_READY`, `QA_REUSE`/`QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
 
+Default-mode completion rule (chat replies outside conveyor command):
+- for implementation/bugfix completion, before final report run local preview (`npm run dev:all`) and provide factual frontend/backend URLs from this session;
+- if backend failed to start, explicitly report `не поднят` with concrete reason;
+- if preview cannot be started (for example, missing dependencies), first attempt auto-recovery (`npm ci` + `npm --prefix backend ci` when needed), and only then report failure details.
+
 3. Merge semantic command:
    - map semantic merge request to `npm run task:merge:main` (optionally `--task-id` or `--branch`);
    - for merge preflight cleanliness gate, allow only legacy dirty `Docs/task-history.md`: archive local copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, auto-restore file from `HEAD`, then continue pull; any other modified file must stop merge/publish;
@@ -101,6 +106,7 @@ For tasks with a plan file, each plan must include:
 - Expected outcomes for each check.
 - Actual results captured during execution.
 - For implementation tasks, run deterministic gate `npm run qa:agent` before completion.
+- Before/inside `qa:agent`, run dependency preflight: if required `node_modules/*` executables are missing, auto-run `npm ci` and continue QA; fail only if dependency recovery did not succeed.
 - Если в ходе QA были созданы временные тестовые проекты/задачи/фикстуры, обязательно удалить их в конце проверки (подчистка БД) и зафиксировать результат cleanup в QA-логах.
 - Вести реестр baseline-исключений в `Docs/qa-baseline.md`; любые новые исключения фиксировать отдельным diff.
 - В `Docs/qa-implementation-log.md` отдельно фиксировать изменения baseline-долга (`baseline debt changes`).
