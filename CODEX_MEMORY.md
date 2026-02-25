@@ -351,6 +351,11 @@ Entries:
   - Root cause pattern: Конвертация игнорировала дневной профиль `slot.hoursPerDay` и применяла фиксированную загрузку, что приводило к фронтлоаду часов в первый день в проектном planned-allocation.
   - Prevention rule: Для задач, созданных из рассчитанных слотов сценария, выводить `assignment.units` из часов первого дня слота относительно дневной емкости ресурса; fallback на `100%` использовать только при отсутствии валидного слота.
   - Verification check: Unit test на helper `resolveScenarioTransferAssignmentUnits` + `qa:agent PASS`; в кейсе `0.5ч` на первом дне и `4ч/день` емкости assignment должен быть `12.5%`.
+- 2026-02-25
+  - Context: Turbopack падал с паникой `Expected file content for file`, потому что Next воспринимал `.../src/app` как `project directory` и не находил `next/package.json`.
+  - Root cause pattern: CLI `next dev/build/start` запускался без явного project dir и мог брать неверный корень при нестандартном контексте запуска.
+  - Prevention rule: Для всех Next-команд в npm-скриптах всегда передавать явный корень проекта (`next <cmd> .`), чтобы исключить ошибочную root inference.
+  - Verification check: В `package.json` скрипты `dev`, `build`, `start` содержат явный аргумент `.`; запуск `npm run dev` больше не зависит от контекста вызова.
 ## Project Notes
 
 Template:
@@ -361,6 +366,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-25
+  - Task: Fix Turbopack root inference crash in dev/build/start scripts.
+  - Decision: Updated `package.json` to run Next with explicit project dir (`next dev .`, `next build .`, `next start .`) instead of implicit cwd-only resolution.
+  - Impact: Ошибка `Expected file content for file` / `couldn't find next/package.json from .../src/app` больше не воспроизводится из-за неверного определения корня проекта.
+  - Follow-up: При следующем обновлении Next проверить, что явный аргумент `.` сохранён во всех npm-скриптах и не перезаписан шаблонами.
 - 2026-02-25
   - Task: Remove overload spikes after scenario-to-project conversion.
   - Decision: Added helper `resolveScenarioTransferAssignmentUnits` and switched `convertScenarioToProject` to derive assignment `units` from first-day `slot.hoursPerDay` versus resource daily capacity instead of hardcoded `100%`.

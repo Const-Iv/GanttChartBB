@@ -2535,3 +2535,58 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-02-25 14:57 MSK — Bugfix Turbopack: неверный project root (`src/app`)
+
+- Plan: `N/A` (bugfix в режиме Default, без plan-файла)
+- Commit: `pending`
+- Scope: `package.json`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский отчёт из терминала в чате.
+  - Environment: локальный repo `gantt-bb`.
+  - Severity: `P1` (dev-server не стартует, блокирует разработку).
+
+### Stage history
+
+1. Stage: Reproduction analysis
+- Command: анализ предоставленного stack trace + проверка текущих скриптов (`package.json`, `next.config.ts`).
+- Result: `PASS`
+- Notes:
+  - Симптом: Next/Turbopack берёт `project directory` как `.../src/app` и не находит `next/package.json`.
+  - Вывод: ошибка связана с неверной root inference (не с бизнес-логикой приложения).
+
+2. Stage: Fix implementation
+- Command: file edit `package.json`
+- Result: `PASS`
+- Notes:
+  - Добавлен явный аргумент корня `.` в Next scripts:
+    - `dev`: `next dev .`
+    - `build`: `next build .`
+    - `start`: `next start .`
+
+3. Stage: Validation
+- Command: `npm run build`
+- Result: `FAIL` (`baseline/environment`)
+- Failure summary:
+  - Сборка дошла до Turbopack/font stage и упала на внешнем ресурсе Google Fonts (`Can't resolve '@vercel/turbopack-next/internal/font/google/font'` после ошибки загрузки woff2).
+  - Ошибка не относится к root-inference fix и не указывает на регрессию в изменении `package.json`.
+
+4. Stage: Runtime dev check
+- Command: `INIT_CWD=".../src/app" npm run dev`
+- Result: `FAIL` (`environment`)
+- Failure summary:
+  - В окружении уже запущен другой `next dev`; проверка упёрлась в `.next/dev/lock` (`Unable to acquire lock`), поэтому полный runtime smoke не завершён.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не запускались).
+- Headless automation: частично (`build` выполнен до внешнего font/network фейла).
+
+### Temporary test data cleanup
+
+- Не создавались временные QA-проекты/задачи/фикстуры. Cleanup не требовался.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
