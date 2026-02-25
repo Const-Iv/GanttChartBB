@@ -664,3 +664,8 @@ Entries:
   - Decision: Added dedicated scenario analysis modules (`comparisonAnalysis`, `optimizer`), integrated baseline deltas + recurring service cash-flow + top-2 charts into `src/app/page.tsx`, and implemented optimizer popup with safe apply patch to project catalog + scenario assignments.
   - Impact: Сравнение сценариев теперь показывает командный срез (роли/headcount/weekly load), стоимость 1% и помесячный cash flow; оптимизатор в 3 режимах дает детерминированные рекомендации и применяет их в текущую модель без изменения scope (`lines/units/dependencies`).
   - Follow-up: Добавить интерактивный headed e2e-сценарий для проверки popup `Оптимизировать -> Применить` и зафиксировать UX-поведение на 3+ сценариях с baseline-переключением.
+- 2026-02-25
+  - Task: Add dual-mode Bottleneck analysis block in Analytics (`past_fact` and `hybrid_forecast`).
+  - Decision: Added `src/lib/analytics/bottleneck.ts` with pure calculations for CP load %, backlog days, deadline-impact Top-3 (+1 day simulation), and weekly resource heatmap; integrated controls and result tables in `src/app/page.tsx` Analytics tab.
+  - Impact: Пользователь получает автоматический анализ узких мест по ресурсам и задачам с переключением «история vs прогноз» без изменений backend/API контрактов.
+  - Follow-up: При следующем цикле добавить headless UI smoke для переключения режимов bottleneck и валидации weekly heatmap tooltip-данных.

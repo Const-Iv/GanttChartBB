@@ -105,6 +105,11 @@ import {
   type PeriodReportKind,
   type PeriodReportRange,
 } from "@/lib/reports/periodReports";
+import {
+  buildBottleneckAnalysis,
+  type BottleneckMode,
+  type BottleneckPastPeriodKind,
+} from "@/lib/analytics/bottleneck";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 import { calculatePlannedResourceAllocation } from "@/lib/schedule/resourceAllocation";
@@ -1248,6 +1253,9 @@ function ProjectApp() {
   const [planFactPeriodKind, setPlanFactPeriodKind] = useState<"week" | "cycle" | "quarter" | "year">("cycle");
   const [planFactDimension, setPlanFactDimension] = useState<PlanFactDimension>("resource");
   const [planFactMetric, setPlanFactMetric] = useState<"progress" | "load" | "budget">("budget");
+  const [bottleneckMode, setBottleneckMode] = useState<BottleneckMode>("hybrid_forecast");
+  const [bottleneckPastPeriodKind, setBottleneckPastPeriodKind] = useState<BottleneckPastPeriodKind>("cycle");
+  const [bottleneckPastPeriodId, setBottleneckPastPeriodId] = useState<string>("");
   const [periodReportKind, setPeriodReportKind] = useState<PeriodReportKind>("cycle");
   const [periodReportDay, setPeriodReportDay] = useState(() => {
     const today = new Date();
@@ -2163,6 +2171,10 @@ function ProjectApp() {
       setAnalyticsResourceIds(validResourceIds);
     }
   }, [analyticsResourceIds, resources]);
+
+  useEffect(() => {
+    setBottleneckPastPeriodId("");
+  }, [bottleneckPastPeriodKind]);
 
   useEffect(() => {
     if (groups.length === 0) {
@@ -11860,6 +11872,48 @@ function ProjectApp() {
     [analyticsResourceIds, reportingCyclePeriods, resourceActualEntries, resourcePlannedEntries, lastActualDate]
   );
 
+  const bottleneckAnalysis = useMemo(() => {
+    return buildBottleneckAnalysis({
+      mode: bottleneckMode,
+      pastPeriodKind: bottleneckPastPeriodKind,
+      selectedPastPeriodId: bottleneckPastPeriodId || null,
+      reportingPeriods,
+      analyticsIntervalStart,
+      analyticsIntervalEnd,
+      tasks,
+      tasksForSchedule,
+      assignments,
+      resources,
+      resourceCalendars,
+      resourceLoads,
+      projectStartDate,
+      projectDeadline,
+      resourceLoadMap,
+      taskResourceLoadMap,
+      resourceActualDailyMap,
+      getTaskWorkHours,
+    });
+  }, [
+    analyticsIntervalEnd,
+    analyticsIntervalStart,
+    assignments,
+    bottleneckMode,
+    bottleneckPastPeriodId,
+    bottleneckPastPeriodKind,
+    getTaskWorkHours,
+    projectDeadline,
+    projectStartDate,
+    reportingPeriods,
+    resourceActualDailyMap,
+    resourceCalendars,
+    resourceLoadMap,
+    resourceLoads,
+    resources,
+    taskResourceLoadMap,
+    tasks,
+    tasksForSchedule,
+  ]);
+
   const currentSnapshotForAnalytics = useMemo<ProjectSnapshot>(() => {
     return {
       tasksData,
@@ -18869,6 +18923,247 @@ function ProjectApp() {
               <span className="text-[10px] text-brand-black/60">
                 Факт до последней даты ввода, далее план по загрузке и ставкам
               </span>
+            </div>
+
+            <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                <span>Bottleneck-анализ</span>
+                {renderAnalyticsIntervalControls()}
+              </div>
+              <div className="p-4 space-y-4">
+                <div className="flex flex-wrap items-center gap-3 text-[10px]">
+                  <label className="flex items-center gap-2">
+                    <span className="text-brand-black/60">Режим</span>
+                    <select
+                      value={bottleneckMode}
+                      onChange={(event) => setBottleneckMode(event.target.value as BottleneckMode)}
+                      className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                    >
+                      <option value="hybrid_forecast">Факт прошлого + план будущего</option>
+                      <option value="past_fact">Факт прошлого периода</option>
+                    </select>
+                  </label>
+
+                  <label className="flex items-center gap-2">
+                    <span className="text-brand-black/60">Тип периода</span>
+                    <select
+                      value={bottleneckPastPeriodKind}
+                      onChange={(event) =>
+                        setBottleneckPastPeriodKind(event.target.value as BottleneckPastPeriodKind)
+                      }
+                      className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                    >
+                      <option value="week">Недели</option>
+                      <option value="cycle">Циклы</option>
+                    </select>
+                  </label>
+
+                  <label className="flex items-center gap-2">
+                    <span className="text-brand-black/60">Прошлый период</span>
+                    <select
+                      value={bottleneckAnalysis.selectedPastPeriodId || ""}
+                      onChange={(event) => setBottleneckPastPeriodId(event.target.value)}
+                      disabled={bottleneckAnalysis.pastPeriodOptions.length === 0}
+                      className="min-w-44 rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black disabled:opacity-50"
+                    >
+                      {bottleneckAnalysis.pastPeriodOptions.length === 0 && (
+                        <option value="">Нет закрытых периодов</option>
+                      )}
+                      {bottleneckAnalysis.pastPeriodOptions.map((period) => (
+                        <option key={period.id} value={period.id}>
+                          {period.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="text-[10px] text-brand-black/60">
+                  {bottleneckAnalysis.selectedPastPeriodLabel ? (
+                    <span>
+                      Выбран период: <span className="text-brand-black">{bottleneckAnalysis.selectedPastPeriodLabel}</span>
+                    </span>
+                  ) : (
+                    <span>Выберите закрытый период для расчёта.</span>
+                  )}
+                  {bottleneckAnalysis.mode === "hybrid_forecast" && bottleneckAnalysis.dataBoundaryDate && (
+                    <span className="ml-3">
+                      Граница факт/план: <span className="text-brand-black">{formatShortDateWithYear(bottleneckAnalysis.dataBoundaryDate)}</span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="border border-brand-gray rounded-md overflow-hidden">
+                  <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
+                    % загрузки критического пути по ресурсам
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-brand-gray/60 bg-surface-muted/50">
+                          <th className="px-3 py-2 text-left">Сотрудник</th>
+                          <th className="px-3 py-2 text-right">CP часы</th>
+                          <th className="px-3 py-2 text-right">Емкость окна</th>
+                          <th className="px-3 py-2 text-right">Загрузка, %</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {bottleneckAnalysis.cpRows.map((row) => (
+                          <tr key={row.resourceId} className="border-b border-brand-gray/60">
+                            <td className="px-3 py-2 text-brand-black">{row.resourceName}</td>
+                            <td className="px-3 py-2 text-right text-brand-black/70">{formatLoadValue(row.cpHours)}</td>
+                            <td className="px-3 py-2 text-right text-brand-black/70">{formatLoadValue(row.capacityHours)}</td>
+                            <td className="px-3 py-2 text-right text-brand-black/70">{row.cpLoadPercent.toFixed(1)}%</td>
+                          </tr>
+                        ))}
+                        {bottleneckAnalysis.cpRows.length === 0 && (
+                          <tr>
+                            <td colSpan={4} className="px-3 py-4 text-center text-brand-black/40">
+                              Нет данных по критическому пути для выбранного диапазона
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {bottleneckMode === "hybrid_forecast" && (
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                    <div className="border border-brand-gray rounded-md overflow-hidden">
+                      <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
+                        Очередь задач по исполнителям (backlog, дней)
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="border-b border-brand-gray/60 bg-surface-muted/50">
+                              <th className="px-3 py-2 text-left">Сотрудник</th>
+                              <th className="px-3 py-2 text-right">Остаток, ч</th>
+                              <th className="px-3 py-2 text-right">Ср. доступно/день</th>
+                              <th className="px-3 py-2 text-right">Backlog, дн.</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {bottleneckAnalysis.backlogRows.map((row) => (
+                              <tr key={row.resourceId} className="border-b border-brand-gray/60">
+                                <td className="px-3 py-2 text-brand-black">{row.resourceName}</td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">{formatLoadValue(row.remainingHours)}</td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">{formatLoadValue(row.avgAvailableHoursPerDay)}</td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">
+                                  {row.backlogDays === null ? "—" : row.backlogDays.toFixed(1)}
+                                </td>
+                              </tr>
+                            ))}
+                            {bottleneckAnalysis.backlogRows.length === 0 && (
+                              <tr>
+                                <td colSpan={4} className="px-3 py-4 text-center text-brand-black/40">
+                                  Нет незавершённых задач для расчёта backlog
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="border border-brand-gray rounded-md overflow-hidden">
+                      <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
+                        Топ-3 задачи, сдвигающие дедлайн
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="border-b border-brand-gray/60 bg-surface-muted/50">
+                              <th className="px-3 py-2 text-left">Задача</th>
+                              <th className="px-3 py-2 text-right">Сдвиг дедлайна, дн.</th>
+                              <th className="px-3 py-2 text-right">Часы задачи</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {bottleneckAnalysis.deadlineImpactRows.map((row) => (
+                              <tr key={row.taskId} className="border-b border-brand-gray/60">
+                                <td className="px-3 py-2 text-brand-black">{row.taskName}</td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">{row.deadlineShiftDays}</td>
+                                <td className="px-3 py-2 text-right text-brand-black/70">{formatLoadValue(row.taskWorkHours)}</td>
+                              </tr>
+                            ))}
+                            {bottleneckAnalysis.deadlineImpactRows.length === 0 && (
+                              <tr>
+                                <td colSpan={3} className="px-3 py-4 text-center text-brand-black/40">
+                                  Нет задач с положительным сдвигом дедлайна
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="border border-brand-gray rounded-md overflow-hidden">
+                  <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
+                    Weekly heatmap загрузки ресурсов
+                  </div>
+                  {bottleneckAnalysis.heatmapColumns.length === 0 ? (
+                    <div className="px-3 py-4 text-[10px] text-brand-black/40">
+                      Нет недель в выбранном диапазоне.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="min-w-[820px] w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-brand-gray/60 bg-surface-muted/50">
+                            <th className="px-3 py-2 text-left">Сотрудник</th>
+                            {bottleneckAnalysis.heatmapColumns.map((column) => (
+                              <th key={column.periodId} className="px-2 py-2 text-center text-[10px]">
+                                {column.label}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {bottleneckAnalysis.heatmapRows.map((row) => (
+                            <tr key={row.resourceId} className="border-b border-brand-gray/60">
+                              <td className="px-3 py-2 text-brand-black">{row.resourceName}</td>
+                              {row.cells.map((cell) => {
+                                const cellClass =
+                                  cell.percent > 100
+                                    ? "bg-danger-soft"
+                                    : cell.percent >= 80
+                                    ? "bg-brand-gray/60"
+                                    : cell.percent >= 60
+                                    ? "bg-accent-soft"
+                                    : "bg-success-soft";
+                                return (
+                                  <td
+                                    key={`${row.resourceId}-${cell.periodId}`}
+                                    className={`px-2 py-2 text-center text-brand-black/70 ${cellClass}`}
+                                    title={`Часы: ${formatLoadValue(cell.hours)} | Емкость: ${formatLoadValue(cell.capacityHours)} | ${cell.percent.toFixed(1)}%`}
+                                  >
+                                    {formatLoadValue(cell.hours)}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
+                          {bottleneckAnalysis.heatmapRows.length === 0 && (
+                            <tr>
+                              <td
+                                colSpan={bottleneckAnalysis.heatmapColumns.length + 1}
+                                className="px-3 py-4 text-center text-brand-black/40"
+                              >
+                                Нет активных сотрудников для построения heatmap
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
