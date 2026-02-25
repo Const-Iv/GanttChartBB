@@ -7,6 +7,17 @@ These instructions apply only to the `gantt-bb` project directory.
 - All files in `plans/` must be written in Russian.
 - All assistant responses to the user must be in Russian unless the user explicitly requests another language.
 
+## Vibe UX & Safety Standing Orders (Mandatory)
+
+- Prefer the simplest viable solution first; do not introduce heavyweight libraries unless explicitly requested or technically required.
+- Before any mutating action (file edits, migrations, state-changing commands), provide a brief explanation of what will change and why.
+- Do not use placeholder outputs for implemented changes (`// ... existing code`, `TODO later`, partial stubs presented as done work).
+- Use `diff-first` output by default; provide full file contents only when the user explicitly asks for full files.
+- Never expose secrets in responses or logs (passwords, tokens, API keys, private keys, connection strings); mask/redact sensitive values.
+- Never delete user data, DB content, or existing functionality without explicit user instruction and a clear rollback path.
+- Keep dialog language in Russian (unless user asks otherwise), while writing code, identifiers, and inline code comments in English.
+- If a high-impact request is ambiguous, ask a concise choice question (for example, variant A vs B) before implementation.
+
 ## Codex-First Governance (Mandatory)
 
 - For work in Codex, mandatory rule sources are `AGENTS.md`, `.memory-bank/*`, and `CODEX_MEMORY.md`.

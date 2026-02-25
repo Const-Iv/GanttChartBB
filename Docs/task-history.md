@@ -870,3 +870,53 @@
 - failed_stages: -
 
 <!-- /TASK:20260225-132343-aab7 -->
+
+## Task 20260225-161455-a020 — Vibe Coding Standing Orders
+<!-- TASK:20260225-161455-a020 -->
+- Task ID: `20260225-161455-a020`
+- Title: Vibe Coding Standing Orders
+- Branch: `codex/20260225-161455-a020-vibe-coding-standing-orders`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260225-161455-a020/gantt-bb`
+- Created At: 2026-02-25 16:14:56
+- Base Ref: `origin/main`
+- Start SHA: `008a42a9751d0e09397f68a34cc7d67d597055e7`
+
+### START — 2026-02-25 16:14:56
+- task_id: 20260225-161455-a020
+- title: Vibe Coding Standing Orders
+- branch: codex/20260225-161455-a020-vibe-coding-standing-orders
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260225-161455-a020/gantt-bb
+- base_ref: origin/main
+- start_sha: 008a42a9751d0e09397f68a34cc7d67d597055e7
+- seed_message_preview: Создай новый worktree "Vibe Coding Standing Orders"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-02-25 16:35:09
+- source: finish_gate
+- status: RUNNING
+- pid: 95496
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260225-161455-a020-vibe-coding-standing-orders-dev-all.log
+- prepared_sha: -
+
+### USER_DECISION — 2026-02-25 16:35:40
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-02-25 16:35:56
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, plans/_bugfix_template.md, plans/_template.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["coding","standing","orders","coderules","qaplaybook","agents","codexmemory","bugfixtemplate","template"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-02-25 16:35:56
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260225-161455-a020 -->
