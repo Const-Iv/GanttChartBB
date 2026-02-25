@@ -53,6 +53,7 @@ Execution protocol:
    - if working tree is dirty, continue automatically with `--allow-dirty` and report a warning that local uncommitted changes are present;
    - run `npm run task:start -- --title "<Тело задачи>" --seed-message "<полный запрос>"` (add `--allow-dirty` when repository is dirty);
    - create branch from `origin/main` under `codex/*`;
+   - bootstrap DB for the new worktree by copying `backend/data/gantt-bb.sqlite` from local `main` worktree (fallback to current repo root DB; allow opt-out via `--no-copy-main-db`);
    - write state to `$(git rev-parse --git-common-dir)/codex-task-pipeline/tasks/*.json`;
    - write `START` event to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`;
    - open created worktree in Codex Desktop (`codex app <path>`) and run best-effort new chat trigger (macOS `Cmd+N` via automation);

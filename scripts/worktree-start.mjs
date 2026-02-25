@@ -14,6 +14,7 @@ import {
 import { appendTaskHistoryEvent, resolveRepoRoot } from "./worktree-history.mjs";
 
 const EXIT_DIRTY_TREE = 21;
+const DEFAULT_DB_RELATIVE_PATH = path.join("backend", "data", "gantt-bb.sqlite");
 
 const parseArgs = (argv) => {
   const parsed = {
@@ -21,6 +22,7 @@ const parseArgs = (argv) => {
     seedMessage: "",
     baseRef: "origin/main",
     allowDirty: false,
+    copyMainDb: true,
     open: true,
     newChat: true,
     sendSeedMessage: true,
@@ -47,6 +49,10 @@ const parseArgs = (argv) => {
     }
     if (arg === "--allow-dirty") {
       parsed.allowDirty = true;
+      continue;
+    }
+    if (arg === "--no-copy-main-db") {
+      parsed.copyMainDb = false;
       continue;
     }
     if (arg === "--no-open") {
@@ -85,6 +91,7 @@ const printUsage = () => {
   console.log("  --base-ref <ref>     Base ref for new branch (default: origin/main)");
   console.log("  --seed-message <txt> Message to send in new chat (default: title)");
   console.log("  --allow-dirty        Continue even if current worktree has uncommitted changes");
+  console.log("  --no-copy-main-db    Skip copying SQLite DB from local main worktree");
   console.log("  --no-open            Do not auto-open Codex Desktop for created worktree");
   console.log("  --no-new-chat        Open workspace but skip best-effort new chat trigger");
   console.log("  --no-seed-message    Create new chat but do not auto-send seed message");
@@ -228,6 +235,125 @@ const buildSeedPreview = (seedMessage) => {
   return singleLine.length > 180 ? `${singleLine.slice(0, 180)}...` : singleLine;
 };
 
+export const parseWorktreePorcelain = (content) => {
+  const lines = String(content ?? "").split(/\r?\n/);
+  const worktrees = [];
+  let current = null;
+
+  const flush = () => {
+    if (current?.path) {
+      worktrees.push(current);
+    }
+    current = null;
+  };
+
+  for (const line of lines) {
+    if (line.startsWith("worktree ")) {
+      flush();
+      current = {
+        path: line.slice("worktree ".length),
+        branch: null,
+      };
+      continue;
+    }
+
+    if (!current || line.length === 0) {
+      continue;
+    }
+
+    if (line.startsWith("branch ")) {
+      current.branch = line
+        .slice("branch ".length)
+        .replace(/^refs\/heads\//, "");
+    }
+  }
+
+  flush();
+  return worktrees;
+};
+
+export const resolveMainWorktreeDbPath = ({ repoRoot, worktreeListOutput }) => {
+  const parsed = parseWorktreePorcelain(worktreeListOutput);
+  const mainWorktreePath = parsed.find((entry) => entry.branch === "main")?.path ?? null;
+  const candidates = [
+    mainWorktreePath ? path.join(mainWorktreePath, DEFAULT_DB_RELATIVE_PATH) : null,
+    path.join(repoRoot, DEFAULT_DB_RELATIVE_PATH),
+  ].filter(Boolean);
+
+  const uniqueCandidates = Array.from(new Set(candidates));
+  for (const candidate of uniqueCandidates) {
+    if (!fs.existsSync(candidate)) {
+      continue;
+    }
+    const stat = fs.statSync(candidate);
+    if (stat.isFile() && stat.size > 0) {
+      return candidate;
+    }
+  }
+  return null;
+};
+
+const copyIfExists = (sourcePath, targetPath) => {
+  if (!fs.existsSync(sourcePath)) {
+    return false;
+  }
+  fs.copyFileSync(sourcePath, targetPath);
+  return true;
+};
+
+export const bootstrapWorktreeDb = ({ repoRoot, worktreePath, copyMainDb }) => {
+  const targetDbPath = path.join(worktreePath, DEFAULT_DB_RELATIVE_PATH);
+  fs.mkdirSync(path.dirname(targetDbPath), { recursive: true });
+
+  if (!copyMainDb) {
+    return {
+      copied: false,
+      skipped: true,
+      reason: "disabled_by_flag",
+      sourceDbPath: null,
+      targetDbPath,
+      copiedSidecars: [],
+    };
+  }
+
+  const worktreeListOutput = runCommand("git", ["worktree", "list", "--porcelain"], {
+    cwd: repoRoot,
+  }).stdout;
+
+  const sourceDbPath = resolveMainWorktreeDbPath({
+    repoRoot,
+    worktreeListOutput,
+  });
+
+  if (!sourceDbPath) {
+    return {
+      copied: false,
+      skipped: false,
+      reason: "source_db_not_found",
+      sourceDbPath: null,
+      targetDbPath,
+      copiedSidecars: [],
+    };
+  }
+
+  fs.copyFileSync(sourceDbPath, targetDbPath);
+  const copiedSidecars = [];
+  for (const suffix of ["-wal", "-shm"]) {
+    if (copyIfExists(`${sourceDbPath}${suffix}`, `${targetDbPath}${suffix}`)) {
+      copiedSidecars.push(suffix);
+    }
+  }
+
+  return {
+    copied: true,
+    skipped: false,
+    reason: null,
+    sourceDbPath,
+    targetDbPath,
+    copiedSidecars,
+  };
+};
+
 const run = () => {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
@@ -277,6 +403,11 @@ const run = () => {
   const startedSha = runCommand("git", ["rev-parse", "HEAD"], { cwd: worktreePath }).stdout.trim();
   const createdAt = toIsoDateTime(new Date());
   const seedPreview = buildSeedPreview(args.seedMessage);
+  const dbBootstrap = bootstrapWorktreeDb({
+    repoRoot,
+    worktreePath,
+    copyMainDb: args.copyMainDb,
+  });
   const statePayload = {
     taskId,
     title: args.title,
@@ -324,6 +455,11 @@ const run = () => {
     previewPreparedSha: null,
     previewPreparedAt: null,
     previewPreparedBy: null,
+    dbBootstrapStatus: dbBootstrap.copied ? "copied" : "not_copied",
+    dbBootstrapReason: dbBootstrap.reason,
+    dbBootstrapSourcePath: dbBootstrap.sourceDbPath,
+    dbBootstrapTargetPath: dbBootstrap.targetDbPath,
+    dbBootstrapSidecars: dbBootstrap.copiedSidecars,
     trizStatus: "not_needed",
     trizTriggerReasons: [],
     trizTriggeredAt: null,
@@ -353,6 +489,9 @@ const run = () => {
       base_ref: args.baseRef,
       start_sha: startedSha,
       seed_message_preview: seedPreview || "-",
+      db_bootstrap_status: dbBootstrap.copied ? "copied" : "not_copied",
+      db_bootstrap_source: dbBootstrap.sourceDbPath || "-",
+      db_bootstrap_reason: dbBootstrap.reason || "-",
     },
   });
 
@@ -375,6 +514,7 @@ const run = () => {
         worktreePath,
         statePath,
         historyPath,
+        dbBootstrap,
         openInfo,
         nextStep: `Continue in new chat at ${worktreePath}.`,
       },
@@ -385,6 +525,11 @@ const run = () => {
 
   if (openInfo?.warning) {
     console.error(`[worktree-start] ${openInfo.warning}`);
+  }
+
+  if (!dbBootstrap.copied) {
+    const reason = dbBootstrap.reason || "unknown";
+    console.error(`[worktree-start] DB bootstrap skipped: ${reason}`);
   }
 };
 

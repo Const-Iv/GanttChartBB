@@ -40,6 +40,7 @@
 - Stable versions: `npm run task:ledger -- stable --limit 10`
 - Change ledger entry details: `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`
 - Note: `task:start` opens Codex Desktop, triggers best-effort `Cmd+N`, and sends seed message to the new chat; current chat cwd does not switch automatically.
+- Note: `task:start` also bootstraps `backend/data/gantt-bb.sqlite` in a new worktree by copying DB from local `main` worktree (fallback to current repo root DB; disable via `--no-copy-main-db`).
 - Note: `task:qa:agent` now prepares local preview checkpoint (`previewPreparedSha` + runtime frontend/backend URLs) by running/reusing `npm run dev:all`.
 - Note: `task:finish:core` reuses prepared preview when `HEAD == previewPreparedSha` (no repeated `--preview ok|skip` prompt); if checkpoint is missing/stale, it falls back to explicit preview gate, then executes locked main integration (`merge -> qa:agent(main) -> [auto-commit tracked changes if any] -> push origin/main`) before cleanup confirmation.
 - Note: conveyor events are written to runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a snapshot updated via `task:history sync` (automatically before commit in `codex/*`).

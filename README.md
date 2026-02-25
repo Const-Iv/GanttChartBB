@@ -51,6 +51,7 @@ npm run qa:agent
 Базовый сценарий без ручных git-команд:
 
 1. `npm run task:start -- --title "<задача>" --seed-message "<полный запрос>"`
+   - По умолчанию `task:start` копирует `backend/data/gantt-bb.sqlite` из локального `main`-worktree в новый worktree (для чистого старта используйте `--no-copy-main-db`).
 2. В процессе реализации запускать `npm run task:qa:agent` для сохранения QA-checkpoint (`qaLastPassSha`) и подготовки preview-checkpoint (`previewPreparedSha` + runtime URL).
 3. `npm run task:finish:core` -> если `HEAD == previewPreparedSha`, finish идет без повторного preview-confirm; если checkpoint отсутствует/устарел, срабатывает fallback preview-gate (`--preview ok`/`--preview skip`)
 4. При сбое publish в finish: `npm run task:finish:core -- --publish-main retry`
