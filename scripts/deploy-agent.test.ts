@@ -79,6 +79,14 @@ const createMockRuntime = (options: MockOptions = {}) => {
       };
     }
 
+    if (remoteCommand.includes("db-cli.js status --json")) {
+      return {
+        status: 0,
+        stdout: "{\"pendingCount\":0}\n",
+        stderr: "",
+      };
+    }
+
     return { status: 0, stdout: "", stderr: "" };
   };
 
@@ -196,6 +204,29 @@ describe("deploy-agent", () => {
 
     const hasFailedStepLog = logs.some((line) => line.includes("FAILED_STEP=1"));
     expect(hasFailedStepLog).toBe(true);
+  });
+
+  it("останавливается, если на сервере есть pending migrations", () => {
+    const { runtime, calls, logs } = createMockRuntime({
+      remoteResponses: {
+        "db-cli.js status --json": {
+          status: 0,
+          stdout: "{\"pendingCount\":2,\"pending\":[\"m1\",\"m2\"]}\n",
+          stderr: "",
+        },
+      },
+    });
+
+    expect(() => runPipeline(runtime)).toThrowError(/непримененные DB-миграции/);
+
+    const executedUp = calls.some(
+      (call) =>
+        call.kind === "remote"
+        && call.command.includes("docker compose down")
+        && call.command.includes("docker compose up -d"),
+    );
+    expect(executedUp).toBe(false);
+    expect(logs.some((line) => line.includes("FAILED_STEP=1"))).toBe(true);
   });
 
   it("корректно работает с --from-step 2 (только frontend шаг)", () => {

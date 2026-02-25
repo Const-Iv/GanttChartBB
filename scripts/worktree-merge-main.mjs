@@ -333,6 +333,18 @@ const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "mainAutoCommitAt")) {
     next.mainAutoCommitAt = null;
   }
+  if (!Object.hasOwn(next, "dbPromoteStatus")) {
+    next.dbPromoteStatus = null;
+  }
+  if (!Object.hasOwn(next, "dbPromoteAt")) {
+    next.dbPromoteAt = null;
+  }
+  if (!Object.hasOwn(next, "dbPromoteSource")) {
+    next.dbPromoteSource = null;
+  }
+  if (!Object.hasOwn(next, "dbPromoteBackup")) {
+    next.dbPromoteBackup = null;
+  }
   ensurePreviewDefaults(next);
   return next;
 };

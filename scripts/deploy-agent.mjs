@@ -36,6 +36,21 @@ const quoteShellValue = (value) => {
   return `'${String(value).replace(/'/g, `'"'"'`)}'`;
 };
 
+const tryParseJsonLine = (output) => {
+  const lines = String(output ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    try {
+      return JSON.parse(lines[i]);
+    } catch {
+      continue;
+    }
+  }
+  return null;
+};
+
 const formatCommand = (command, args) => {
   const normalizedArgs = Array.isArray(args) ? args : [];
   return [command, ...normalizedArgs.map((arg) => quoteShellValue(arg))].join(" ");
@@ -258,11 +273,34 @@ const runStep1 = (runtime) => {
     mutating: true,
   });
 
+  const migrationStatusResult = runtime.runRemote({
+    remoteCommand:
+      `cd ${quoteShellValue(backendServicePath)} && ` +
+      "sudo docker compose run --rm --build -T " +
+      "-e NODE_ENV=production " +
+      "-e DB_STRICT_SCHEMA=1 " +
+      "-e DB_AUTO_MIGRATE=0 " +
+      "gantt-bb-backend node src/db-cli.js status --json",
+    mutating: false,
+  });
+  const migrationStatus = tryParseJsonLine(migrationStatusResult.stdout);
+  if (!migrationStatus || typeof migrationStatus.pendingCount !== "number") {
+    throw new Error(
+      "Шаг 1: не удалось получить валидный migration status с сервера. " +
+      "Проверьте backend DB CLI и выполните ручной preflight: npm run db:prod:status."
+    );
+  }
+  if (migrationStatus?.pendingCount > 0) {
+    throw new Error(
+      "Шаг 1: обнаружены непримененные DB-миграции на проде. " +
+      "Сначала выполните ручную команду: npm run db:prod:migrate -- --label <release-tag>."
+    );
+  }
+
   runtime.runRemote({
     remoteCommand:
       `cd ${quoteShellValue(backendServicePath)} && ` +
       "sudo docker compose down && " +
-      "sudo docker compose build && " +
       "sudo docker compose up -d",
     mutating: true,
   });

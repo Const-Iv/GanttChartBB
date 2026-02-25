@@ -32,8 +32,13 @@
     "task:qa:agent": "node scripts/worktree-qa-agent.mjs",
     "task:finish:core": "node scripts/worktree-finish-core.mjs",
     "task:merge:main": "node scripts/worktree-merge-main.mjs",
+    "task:db:promote-local": "node scripts/task-db-promote-local.mjs",
     "task:history": "node scripts/worktree-history.mjs",
-    "task:ledger": "node scripts/worktree-ledger.mjs"
+    "task:ledger": "node scripts/worktree-ledger.mjs",
+    "db:prod:status": "node scripts/db-prod-agent.mjs status",
+    "db:prod:backup": "node scripts/db-prod-agent.mjs backup",
+    "db:prod:migrate": "node scripts/db-prod-agent.mjs migrate",
+    "db:prod:restore": "node scripts/db-prod-agent.mjs restore"
   },
   "dependencies": {
     "lucide-react": "^0.562.0",

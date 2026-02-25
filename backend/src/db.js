@@ -10,6 +10,25 @@ if (!fs.existsSync(DATA_DIR)) {
 const DB_PATH = process.env.DB_PATH || path.join(DATA_DIR, "gantt-bb.sqlite");
 const db = new Database(DB_PATH);
 
+const parseBooleanEnv = (value, fallback) => {
+  if (value === undefined || value === null || value === "") {
+    return fallback;
+  }
+  const normalized = String(value).trim().toLowerCase();
+  if (["1", "true", "yes", "on"].includes(normalized)) {
+    return true;
+  }
+  if (["0", "false", "no", "off"].includes(normalized)) {
+    return false;
+  }
+  return fallback;
+};
+
+const isProductionRuntime = process.env.NODE_ENV === "production";
+const DB_AUTO_MIGRATE = parseBooleanEnv(process.env.DB_AUTO_MIGRATE, !isProductionRuntime);
+const DB_STRICT_SCHEMA = parseBooleanEnv(process.env.DB_STRICT_SCHEMA, isProductionRuntime);
+const SCHEMA_MIGRATIONS_TABLE = "schema_migrations";
+
 const DEFAULT_PROJECT_ID = "default";
 
 const resolveProjectId = (projectId) => {
@@ -262,7 +281,7 @@ const normalizeSegmentsPayload = (task) => {
   return hydrateSegmentsWithTaskMetrics(withStatuses, task);
 };
 
-const initDb = () => {
+const applyLegacySchemaMigration = () => {
   db.exec(`
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
@@ -583,6 +602,132 @@ const initDb = () => {
   `);
 };
 
+const MIGRATIONS = [
+  {
+    id: "20260226_legacy_schema_bootstrap",
+    description: "Legacy schema bootstrap and compatibility columns",
+    apply: applyLegacySchemaMigration,
+  },
+];
+
+const ensureSchemaMigrationsTable = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ${SCHEMA_MIGRATIONS_TABLE} (
+      id TEXT PRIMARY KEY,
+      description TEXT NOT NULL,
+      applied_at TEXT NOT NULL
+    );
+  `);
+};
+
+const getMigrationStatus = () => {
+  ensureSchemaMigrationsTable();
+  const appliedRows = db
+    .prepare(
+      `SELECT id, description, applied_at FROM ${SCHEMA_MIGRATIONS_TABLE} ORDER BY applied_at ASC, id ASC`
+    )
+    .all();
+  const appliedMap = new Map(appliedRows.map((row) => [row.id, row]));
+
+  const all = MIGRATIONS.map((migration) => {
+    const applied = appliedMap.get(migration.id);
+    return {
+      id: migration.id,
+      description: migration.description,
+      appliedAt: applied ? applied.applied_at : null,
+      status: applied ? "applied" : "pending",
+    };
+  });
+
+  return {
+    dbPath: DB_PATH,
+    strictSchema: DB_STRICT_SCHEMA,
+    autoMigrate: DB_AUTO_MIGRATE,
+    all,
+    pending: all.filter((entry) => entry.status === "pending"),
+    applied: all.filter((entry) => entry.status === "applied"),
+  };
+};
+
+const applyPendingMigrations = () => {
+  ensureSchemaMigrationsTable();
+  const status = getMigrationStatus();
+  const pendingMigrations = status.pending
+    .map((entry) => MIGRATIONS.find((migration) => migration.id === entry.id))
+    .filter(Boolean);
+
+  if (pendingMigrations.length === 0) {
+    return [];
+  }
+
+  const insertApplied = db.prepare(
+    `INSERT INTO ${SCHEMA_MIGRATIONS_TABLE} (id, description, applied_at) VALUES (?, ?, ?)`
+  );
+
+  const appliedIds = [];
+  pendingMigrations.forEach((migration) => {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      migration.apply();
+      insertApplied.run(migration.id, migration.description, new Date().toISOString());
+      db.exec("COMMIT");
+      appliedIds.push(migration.id);
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  });
+
+  return appliedIds;
+};
+
+const buildPendingMigrationsError = (pending) => {
+  const pendingList = pending.map((entry) => entry.id).join(", ");
+  return new Error(
+    "Обнаружены непримененные миграции БД: " +
+      `${pendingList}. ` +
+      "Запустите ручную команду миграции (например, npm --prefix backend run db:migrate). " +
+      "Автомиграции в текущем режиме отключены."
+  );
+};
+
+const ensureSchemaReady = () => {
+  const status = getMigrationStatus();
+  if (status.pending.length === 0) {
+    return status;
+  }
+
+  if (isProductionRuntime) {
+    throw buildPendingMigrationsError(status.pending);
+  }
+
+  if (!DB_STRICT_SCHEMA && DB_AUTO_MIGRATE) {
+    applyPendingMigrations();
+    return getMigrationStatus();
+  }
+
+  throw buildPendingMigrationsError(status.pending);
+};
+
+const initDb = () => {
+  return ensureSchemaReady();
+};
+
+const runIntegrityCheck = () => {
+  const rows = db.prepare("PRAGMA integrity_check").all();
+  const values = rows
+    .map((row) => {
+      const firstValue = Object.values(row)[0];
+      return typeof firstValue === "string" ? firstValue : String(firstValue);
+    })
+    .filter((value) => value.length > 0);
+  const ok = values.length === 1 && values[0] === "ok";
+  if (!ok) {
+    throw new Error(`PRAGMA integrity_check failed: ${values.join("; ") || "unknown_error"}`);
+  }
+  return "ok";
+};
+
 // ============ Project Archive & Timestamp Helpers ============
 
 const assertProjectWritable = (projectId) => {
@@ -739,7 +884,6 @@ const saveProjectState = (state, projectId) => {
   }
 
   const resolvedProjectId = resolveProjectId(projectId);
-  const now = new Date().toISOString();
   const projectName = String(state.projectName || "Untitled project");
   const projectStartDate = normalizeDateString(state.projectStartDate);
 
@@ -2033,7 +2177,11 @@ const cloneScenario = (id, newName, projectId) => {
 };
 
 module.exports = {
+  DB_PATH,
   initDb,
+  getMigrationStatus,
+  applyPendingMigrations,
+  runIntegrityCheck,
   loadProjectState,
   applyProjectChanges,
   saveProjectState,

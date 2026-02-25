@@ -95,8 +95,9 @@ Default-mode completion rule (chat replies outside conveyor command):
 4. Deploy semantic command:
    - map semantic deploy request to `npm run deploy:agent` (optionally `--from-step/--to-step` for resume);
    - execute deploy steps strictly in order `1 -> 2` with automatic transition on success;
+   - production DB schema updates are manual-only and must run through `db:prod:*` commands; deploy conveyor must not auto-apply migrations;
    - local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is local-only and must stay ignored by git (do not `git add -f` / do not push this file);
-   - for step `1` run backend server update in order (`git pull` -> `docker compose down/build/up -d` -> health checks);
+   - for step `1` run backend server update in order (`git pull` -> migration preflight status check -> `docker compose down/up -d` -> health checks);
    - for step `2` run frontend update in order (`npm run build` -> `rsync` -> frontend availability check);
    - if any step fails, stop immediately, print failed step + reason + resume command, and wait for user decision;
    - if no errors, report success per step and continue automatically to next step.
@@ -173,6 +174,11 @@ For tasks with a plan file, each plan must include:
 - `npm run quality:gate`: alias for `qa:agent`.
 - `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepares local preview checkpoint (`previewPreparedSha` + runtime URLs) for current `codex/*` task state.
 - `npm run task:merge:main`: fallback merge+publish command for completed `codex/*` task branch (`fetch/pull -> merge -> qa:agent -> push origin main`).
+- `npm run task:db:promote-local -- --task-id <id>|--from-path <path> [--dry-run] [--yes]`: manual local DB promote (`worktree -> local main`) with lock/backup/integrity-check/rollback.
+- `npm run db:prod:status`: manual prod DB migration status check (no schema changes).
+- `npm run db:prod:backup -- --label <release-tag>`: manual prod DB backup.
+- `npm run db:prod:migrate -- --label <release-tag>`: manual prod DB migration with backup/verify/rollback flow.
+- `npm run db:prod:restore -- --backup <backup-file>`: manual prod DB restore from backup.
 - `npm run task:history -- tail --lines N [--source runtime|docs]`: show recent task pipeline events (default source: runtime).
 - `npm run task:history -- sync [--task-id <id>] [--dry-run]`: build/update `Docs/task-history.md` snapshot from runtime-history.
 - `npm run task:ledger -- rebuild --include-wip --write-docs`: rebuild unified change ledger index + docs snapshot.
