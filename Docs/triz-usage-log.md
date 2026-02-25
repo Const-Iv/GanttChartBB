@@ -48,3 +48,30 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["scenarios","codexmemory","qaimplementationlog"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+## 2026-02-25 12:16:20 — TRIZ_TRIGGER
+- Task ID: 20260225-114434-9f60
+- Branch: codex/20260225-114434-9f60-stsenarii3
+- Title: единый расчёт сценарных часов и перенос в проект
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan выявил повторяющийся класс дефекта «рассинхрон источников расчёта сценарий/проект/загрузка».
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"рассинхрон"},{"source":"Docs/change-ledger.md","token":"scenarios"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"загрузки"}]}}
+
+## 2026-02-25 12:16:21 — TRIZ_APPLIED
+- Task ID: 20260225-114434-9f60
+- Branch: codex/20260225-114434-9f60-stsenarii3
+- Title: единый расчёт сценарных часов и перенос в проект
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены принципы TRIZ 24/3/15 для устранения расхождений формулы, даты переноса и источника часов.
+- Details: {"contradiction":"нужна простая визуальная модель сегментов без потери точности малых норм","principles":["24: посредник (единый helper расчёта часов)","3: локальное качество (разделение вычисления и отображения)","15: динамичность (расчёт от scenario.startDate)"]}
+
+## 2026-02-25 12:26:11 — TRIZ_TRIGGER
+- Task ID: 20260225-114434-9f60
+- Branch: codex/20260225-114434-9f60-stsenarii3
+- Title: сценарии3
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии3","coderules","codexmemory","qaimplementationlog","trizusagelog","scenarios","calculateresourcebasedscheduletest","calculateresourcebasedschedule","calculatescenariometricstest","calculatescenariometrics","catalogsync","linemath","schedule","resourceallocationtest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"}]}}
+

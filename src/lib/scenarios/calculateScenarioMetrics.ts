@@ -111,7 +111,7 @@ const buildScenarioPreview = (lines: ScenarioLine[], context: ScenarioCalcContex
 
     const unitsRaw = getScenarioLineUnits(line);
     const unitCount = Number.isFinite(unitsRaw) ? Math.max(0, Math.round(unitsRaw)) : 0;
-    const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm);
+    const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm, workNorms);
     const totalHours = unitCount > 0 && hoursPerUnit > 0 ? unitCount * hoursPerUnit : 0;
     if (totalHours <= 0) return;
 
@@ -216,7 +216,7 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
     const taskType = taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
     const norm = taskType ? workNorms.find(wn => wn.taskTypeId === taskType.id) || null : null;
 
-    const hours = getScenarioLineTotalHours(line, norm);
+    const hours = getScenarioLineTotalHours(line, norm, workNorms);
     if (hours <= 0) return;
     const rate = getScenarioLineRate(line, taskType, resources);
     const cost = hours > 0 && rate > 0 ? hours * rate : 0;
@@ -252,7 +252,7 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
     if (taskIds.length === 0) return;
     const taskType = taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
     const norm = taskType ? workNorms.find(wn => wn.taskTypeId === taskType.id) || null : null;
-    const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm);
+    const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm, workNorms);
     const totalHoursForLine = hoursPerUnit > 0 ? taskIds.length * hoursPerUnit : 0;
     if (totalHoursForLine <= 0) return;
     const dailyCapacity = getScenarioTaskDailyCapacityHours(taskIds[0], projectStartDate);

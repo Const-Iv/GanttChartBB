@@ -107,6 +107,7 @@ import ProjectsList from "@/app/_components/ProjectsList";
 import {
   getScenarioLineDefaultRate,
   getScenarioLineHoursPerUnit,
+  getScenarioNormHoursPerTask,
   getScenarioLineRate,
   getScenarioLineTotalHours,
   getScenarioLineUnits,
@@ -3109,13 +3110,14 @@ function ProjectApp() {
     if (editingScenario?.id === scenarioId && scenarioCalculatedSchedule) {
       scenario.calculatedSchedule = scenarioCalculatedSchedule;
     }
+    const scenarioStartDate = new Date(scenario.startDate ?? projectStartDate);
 
     // Сценарии всегда используют каталог проекта (не заменяем каталог проекта)
     const projectCatalog = buildScenarioCatalogSnapshot();
     const normalizedScenarioLines = normalizeScenarioLines(scenario.lines);
     const conversionScheduleResult = calculateScenarioScheduleInternal(
       normalizedScenarioLines,
-      projectStartDate,
+      scenarioStartDate,
       projectCatalog
     );
     const conversionSchedule = conversionScheduleResult?.schedule ?? null;
@@ -3124,13 +3126,13 @@ function ProjectApp() {
       return;
     }
 
-    const getCatalogResourceCalendar = (resourceId: string) => {
+    const getCatalogResourceCalendar = (resourceId: string, referenceDate: Date = scenarioStartDate) => {
       const existing = projectCatalog.resourceCalendars.find(calendar => calendar.resourceId === resourceId);
       const resource = projectCatalog.resources.find(item => item.id === resourceId);
       const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
       let weeklyHours = resource?.maxUnits ?? HOURS_PER_DAY * workingDays.length;
       const loadsForResource = projectCatalog.resourceLoads.filter(entry => entry.resourceId === resourceId);
-      const matchedLoad = findEffectiveEntry(loadsForResource, projectStartDate, entry => entry.effectiveDate);
+      const matchedLoad = findEffectiveEntry(loadsForResource, referenceDate, entry => entry.effectiveDate);
       if (matchedLoad && typeof matchedLoad.maxUnits === "number") {
         weeklyHours = matchedLoad.maxUnits;
       }
@@ -3140,13 +3142,9 @@ function ProjectApp() {
         workingHoursPerDay,
       };
     };
-    const validTaskTypeIds = new Set(projectCatalog.taskTypes.map(tt => tt.id));
-    const validResourceIds = new Set(projectCatalog.resources.map(resource => resource.id));
-
     // Каталог проекта не заменяется - сценарии используют текущий каталог проекта
     // Нормализация задач не требуется, т.к. каталог не меняется
     const normalizedTasks = tasksData;
-    const normalizedAssignments = assignments;
 
     // Find or create a group for the new tasks
     const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
@@ -3205,7 +3203,7 @@ function ProjectApp() {
       epicParentTasks.push({
         id: epicId,
         name: `Эпик ${unitIndex}`,
-        startDate: new Date(projectStartDate),
+        startDate: new Date(scenarioStartDate),
         duration: 1,
         dependencies: [],
         status: "todo",
@@ -3236,8 +3234,14 @@ function ProjectApp() {
       const taskType = projectCatalog.taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
       const norm = taskType ? projectCatalog.workNorms.find(wn => wn.taskTypeId === taskType.id) ?? null : null;
       const unitCount = unitCountByLineId.get(line.id) ?? 1;
-      const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm);
+      const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm, projectCatalog.workNorms);
       if (hoursPerUnit <= 0) return;
+      const resolvedWorkUnits =
+        typeof norm?.unitCount === "number" && Number.isFinite(norm.unitCount) && norm.unitCount > 0
+          ? norm.unitCount
+          : typeof taskType?.defaultUnits === "number" && Number.isFinite(taskType.defaultUnits) && taskType.defaultUnits > 0
+          ? taskType.defaultUnits
+          : 1;
 
       const explicitAssignment = line.assignments?.[0] ?? null;
       const explicitResourceId = explicitAssignment?.resourceId ?? null;
@@ -3246,9 +3250,9 @@ function ProjectApp() {
           ? projectCatalog.resources.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? null
           : null;
       const resolvedResourceId = explicitResourceId || defaultResourceId;
-      const scenarioCalendar = resolvedResourceId ? getCatalogResourceCalendar(resolvedResourceId) : null;
-      const weeklyCapacity =
-        scenarioCalendar ? scenarioCalendar.workingHoursPerDay * (scenarioCalendar.workingDays?.length ?? 0) : 0;
+      const scenarioCalendar = resolvedResourceId
+        ? getCatalogResourceCalendar(resolvedResourceId, scenarioStartDate)
+        : null;
 
       // Загрузка теперь берется из каталога (resourceLoads), а не из assignment
       // Используем 100% загрузки по умолчанию
@@ -3289,8 +3293,7 @@ function ProjectApp() {
         // Используем рассчитанные даты из сценария, если они есть
         const slotKey = `${line.id}-${unitIndex}`;
         const calculatedSlot = slotsByLineAndUnit.get(slotKey);
-        let taskStartDate = new Date(projectStartDate);
-        const durationBeforeSlot = duration;
+        let taskStartDate = new Date(scenarioStartDate);
         let breakDates: string[] = [];
         if (calculatedSlot) {
           taskStartDate = new Date(calculatedSlot.startDate);
@@ -3303,14 +3306,16 @@ function ProjectApp() {
             breakDates = scheduleFromDates.breakDates;
           }
         }
-        // FIX: Выравниваем startDate на рабочий день по общему календарю проекта
-        // Это предотвращает создание задач на выходные дни, даже если ресурс работает в выходные
-        taskStartDate = alignToWorkingDayForward(taskStartDate);
+        // Для рассчитанного слота сохраняем дату из resource-based расчёта.
+        // Fallback-ветку выравниваем по рабочему дню проекта, чтобы не создавать задачи на выходные.
+        if (!calculatedSlot) {
+          taskStartDate = alignToWorkingDayForward(taskStartDate);
+        }
 
         // Используем ASAP для автоматического планирования
         // Если есть рассчитанная дата из слота, передаём её через constraintDate
         // CPM будет использовать constraintDate как минимальную дату для ASAP задач (resource leveling)
-        const useCalculatedDate = calculatedSlot && calculatedSlot.startDate;
+        const useCalculatedDate = Boolean(calculatedSlot);
         const childTask: Task = {
           id: taskId,
           name: unitCount > 1 ? `${baseName}${unitIndex + 1}` : baseName,
@@ -3325,11 +3330,11 @@ function ProjectApp() {
           level: 1,
           order: 0,
           taskTypeId: taskType?.id ?? null,
-          workUnits: 1,
+          workUnits: resolvedWorkUnits,
           work: hoursPerUnit,
           assignedResources: resolvedResourceId ? [resolvedResourceId] : [],
           constraintType: "ASAP",
-          constraintDate: useCalculatedDate ? taskStartDate : null,
+          constraintDate: useCalculatedDate ? new Date(taskStartDate) : null,
           progress: 0,
           actualStart: null,
           actualFinish: null,
@@ -3377,7 +3382,7 @@ function ProjectApp() {
       const parentTask: Task = {
         id: nonEpicParentId,
         name: "Без эпиков",
-        startDate: new Date(projectStartDate),
+        startDate: new Date(scenarioStartDate),
         duration: 1,
         dependencies: [],
         status: "todo",
@@ -5616,8 +5621,8 @@ function ProjectApp() {
 
   const getTaskSegmentHours = (task: Task): number | undefined => {
     if (!task.segments || task.segments.length === 0) return undefined;
-    const hydratedSegments = hydrateSegmentMetricsFromTask(task, task.segments);
-    return getSegmentMetricSum(hydratedSegments, "loadHours");
+    if (!hasSegmentMetric(task.segments, "loadHours")) return undefined;
+    return getSegmentMetricSum(task.segments, "loadHours");
   };
 
   const getTaskWorkHours = (task: Task) => {
@@ -11643,7 +11648,7 @@ function ProjectApp() {
     scenarioLines.forEach(line => {
       const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId) ?? null;
       const norm = taskType ? scenarioWorkNormsView.find(wn => wn.taskTypeId === taskType.id) || null : null;
-      const hours = getScenarioLineTotalHours(line, norm);
+      const hours = getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
       if (hours <= 0) return;
       const explicitAssigneeId = line.assignments?.[0]?.resourceId ?? null;
       const preferredRoleId = taskType?.preferredRoleIds?.[0] ?? null;
@@ -19895,9 +19900,10 @@ function ProjectApp() {
                         {scenarioLines.filter(line => !line.epicId).map(line => {
                         const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId);
                         const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
-                        const effectiveUnits = getScenarioLineUnits(line);
-                        const hoursPerUnitFromNorm = norm ? norm.minutesPerUnit / 60 : 0;
-                        const totalHours = getScenarioLineTotalHours(line, norm);
+                        const lineNorm =
+                          (line.workNormId ? scenarioWorkNormsView.find(wn => wn.id === line.workNormId) : null) ?? norm;
+                        const hoursPerUnitFromNorm = getScenarioNormHoursPerTask(lineNorm);
+                        const totalHours = getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
                         const defaultRate = getScenarioLineDefaultRate(line, taskType ?? null, scenarioResourcesView);
                         const rate = getScenarioLineRate(line, taskType ?? null, scenarioResourcesView);
                         const cost = totalHours > 0 && rate > 0 ? totalHours * rate : 0;
@@ -19913,7 +19919,10 @@ function ProjectApp() {
                         const explicitAssigneeId = assignment?.resourceId ?? "";
                         const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
                         // Загрузка берется из каталога на текущую дату (как в каталоге команды)
-                        const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(effectiveAssigneeId, new Date());
+                        const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(
+                          effectiveAssigneeId,
+                          scenarioStartDateDraft
+                        );
 
                         const dependency = line.dependencies?.[0] ?? null;
                         const predecessorLineId = dependency?.predecessorLineId ?? "";
@@ -20184,12 +20193,12 @@ function ProjectApp() {
                                 })();
                           const epicTotalHours = epicLines.reduce((sum, line) => {
                             const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
-                            return sum + getScenarioLineTotalHours(line, norm);
+                            return sum + getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
                           }, 0);
                           const epicTotalCost = epicLines.reduce((sum, line) => {
                             const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId) ?? null;
                             const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
-                            const totalHours = getScenarioLineTotalHours(line, norm);
+                            const totalHours = getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
                             const rate = getScenarioLineRate(line, taskType, scenarioResourcesView);
                             return sum + (totalHours > 0 && rate > 0 ? totalHours * rate : 0);
                           }, 0);
@@ -20265,9 +20274,11 @@ function ProjectApp() {
                               {!epic.isCollapsed && epicLines.map(line => {
                                 const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId);
                                 const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
-                                const effectiveUnits = getScenarioLineUnits(line);
-                                const hoursPerUnitFromNorm = norm ? norm.minutesPerUnit / 60 : 0;
-                                const totalHours = getScenarioLineTotalHours(line, norm);
+                                const lineNorm =
+                                  (line.workNormId ? scenarioWorkNormsView.find(wn => wn.id === line.workNormId) : null) ??
+                                  norm;
+                                const hoursPerUnitFromNorm = getScenarioNormHoursPerTask(lineNorm);
+                                const totalHours = getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
                                 const defaultRate = getScenarioLineDefaultRate(line, taskType ?? null, scenarioResourcesView);
                                 const rate = getScenarioLineRate(line, taskType ?? null, scenarioResourcesView);
                                 const cost = totalHours > 0 && rate > 0 ? totalHours * rate : 0;
@@ -20283,7 +20294,10 @@ function ProjectApp() {
                                 const explicitAssigneeId = assignment?.resourceId ?? "";
                                 const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
                                 // Загрузка берется из каталога на текущую дату (как в каталоге команды)
-                                const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(effectiveAssigneeId, new Date());
+                                const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(
+                                  effectiveAssigneeId,
+                                  scenarioStartDateDraft
+                                );
 
                                 const dependency = line.dependencies?.[0] ?? null;
                                 const predecessorLineId = dependency?.predecessorLineId ?? "";

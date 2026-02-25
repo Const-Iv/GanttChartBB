@@ -315,7 +315,8 @@ export const getHoursPerUnitForLine = (
   // Иначе берем из нормы
   const norm = getWorkNormForLine(taskTypeId, workNormId, workNorms);
   if (norm && norm.minutesPerUnit > 0) {
-    return norm.minutesPerUnit / 60;
+    const unitCount = typeof norm.unitCount === "number" && norm.unitCount > 0 ? norm.unitCount : 1;
+    return (unitCount * norm.minutesPerUnit) / 60;
   }
 
   return 0;

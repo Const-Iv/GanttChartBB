@@ -172,6 +172,54 @@ describe("resourceAllocation", () => {
     expect(task2Load["2026-02-24"]).toBe(1);
   });
 
+  it("не переключается на fallback duration×capacity при маленьких ненулевых часах задачи", () => {
+    const resources: Resource[] = [
+      {
+        id: "res-1",
+        firstName: "Ольга",
+        lastName: "К.",
+        nickname: "",
+        roleId: null,
+        color: "#000000",
+        maxUnits: 10,
+        hourlyRate: 100,
+        isActive: true,
+      },
+    ];
+    const groups: Group[] = [{ id: "group-1", name: "G", color: "#000", isCollapsed: false, order: 0 }];
+    const tasks: Task[] = [
+      createTask({
+        id: "task-small",
+        startDate: new Date("2026-02-24T00:00:00"),
+        duration: 5,
+        work: 0.2,
+      }),
+    ];
+    const assignments: TaskAssignment[] = [
+      { taskId: "task-small", resourceId: "res-1", units: 100, actualHours: 0 },
+    ];
+
+    const result = calculatePlannedResourceAllocation({
+      activeResources: resources,
+      tasks,
+      groups,
+      assignmentsByResourceIdMap: makeAssignmentsByResource(assignments),
+      assignmentsByTaskIdMap: makeAssignmentsByTask(assignments),
+      resourceByIdMap: new Map(resources.map((resource) => [resource.id, resource])),
+      getTaskWorkHours: (task) => task.work ?? 0,
+      getResourceCalendar: () => ({ workingHoursPerDay: 2 }),
+      isResourceAvailableOnDate: () => true,
+      maxAllocationDays: 30,
+      skipParentTasks: true,
+    });
+
+    const load = result.resourceLoadMap.get("res-1") || {};
+    const totalAllocated = Object.values(load).reduce((sum, value) => sum + value, 0);
+    expect(totalAllocated).toBeCloseTo(0.2, 6);
+    expect(load["2026-02-24"]).toBeCloseTo(0.2, 6);
+    expect(result.spilloverByTaskId.size).toBe(0);
+  });
+
   it("distributes 2h + 1h over 25/26/27 Feb for resource with 1h per day", () => {
     const resources: Resource[] = [
       {

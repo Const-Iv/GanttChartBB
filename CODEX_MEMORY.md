@@ -62,6 +62,11 @@ Template:
 
 Entries:
 - 2026-02-25
+  - Context: Пользователь сообщил о расхождении часов между сценарием и проектом (`unitCount=10`, `minutesPerUnit=2`, `5 эпиков`) и о ложной загрузке `10ч` в день после переноса.
+  - Root cause pattern: Разные контуры использовали разные источники истины (в сценарии формула без `unitCount`, в проекте fallback от округлённых сегментов `duration × capacity`, в переносе — дата проекта вместо даты сценария).
+  - Prevention rule: Для сценарных строк и переноса использовать единый helper часов (`unitCount × minutesPerUnit / 60`) и считать перенос от `scenario.startDate`; сегментные часы учитывать только при явно заданных `segments.loadHours`, иначе брать `task.work`/норматив.
+  - Verification check: Регрессии в `calculateScenarioMetrics.test.ts`, `calculateResourceBasedSchedule.test.ts`, `resourceAllocation.test.ts` + `qa:agent` PASS.
+- 2026-02-25
   - Context: Пользователь сообщил, что после CSV-импорта (Budget/Time Doctor) все задачи получают старт проекта и пустые часы в карточке.
   - Root cause pattern: Импорт создавал/обновлял задачи с `constraintType: ASAP` без `constraintDate` и без заполненного `task.work`, поэтому forward-pass перезаписывал старт, а UI не показывал часы.
   - Prevention rule: Для задач, создаваемых/обновляемых из CSV, всегда синхронизировать тройку полей: `startDate` + `constraintDate` (для `ASAP`) + `work` (сумма импортных часов).
@@ -584,3 +589,8 @@ Entries:
   - Decision: Added `getScenarioDefaultUnitsForTaskType` in `src/app/page.tsx` (priority: `workNorm.unitCount` -> `taskType.defaultUnits`) and applied it when matching task type by title and when adding tasks from epic templates.
   - Impact: Новые строки сценария сразу получают `кол-во единиц` из норматива, и итоговые часы/стоимость считаются сразу без ручного ввода units.
   - Follow-up: При необходимости отдельно мигрировать legacy-сценарии с `units=0`, чтобы они подхватывали актуальные нормы автоматически.
+- 2026-02-25
+  - Task: Fix scenario-to-project hour mismatch and packing for low-capacity resources.
+  - Decision: Unified scenario math through `getScenarioNormHoursPerTask`, switched conversion base date to `scenario.startDate` (fallback `projectStartDate`), preserved slot start dates without global weekend forcing, and prevented implicit segment hydration from overriding tiny `task.work` values.
+  - Impact: Сценарий и проект теперь используют одинаковую базу расчёта часов; малые часы не превращаются в искусственные `duration × capacity`, а перенос остаётся плотным в рамках календаря ресурса.
+  - Follow-up: Добавить целевой headless UI-сценарий с кейсом `unitCount=10/minutes=2/5 эпиков/10ч-нед`, чтобы автоматически проверять совпадение сумм между вкладкой сценариев и Гантом проекта.

@@ -123,8 +123,6 @@ const getNextWorkingDay = (
 ): Date => {
   let current = normalizeDate(date);
   let maxIterations = 370;
-  const startDayOfWeek = current.getDay();
-  const wasWorking = isWorkingDateForResource(current, calendar);
   while (!isWorkingDateForResource(current, calendar) && maxIterations > 0) {
     current = addDays(current, 1);
     maxIterations--;
@@ -156,6 +154,7 @@ export const createScheduleInputHash = (
     })),
     workNorms: context.workNorms.map(wn => ({
       taskTypeId: wn.taskTypeId,
+      unitCount: wn.unitCount,
       minutesPerUnit: wn.minutesPerUnit,
     })),
     resources: context.resources.map(r => ({
@@ -215,7 +214,7 @@ export const calculateResourceBasedSchedule = (
     
     const taskType = taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
     const norm = taskType ? workNorms.find(wn => wn.taskTypeId === taskType.id) || null : null;
-    const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm);
+    const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm, workNorms);
     if (hoursPerUnit <= 0) return;
     
     const explicitResourceId = line.assignments?.[0]?.resourceId ?? null;

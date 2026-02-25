@@ -1,5 +1,93 @@
 # QA implementation log
 
+## 2026-02-25 12:16 MSK — Bugfix P1: единый расчёт сценарных часов и корректная укладка при переносе в проект
+
+- Plan: user-provided implementation plan in chat (Default mode, bugfix без отдельного `plans/*.md`)
+- Commit: `pending`
+- Scope:
+  - `src/lib/scenarios/lineMath.ts`
+  - `src/lib/scenarios/calculateScenarioMetrics.ts`
+  - `src/lib/scenarios/calculateResourceBasedSchedule.ts`
+  - `src/lib/scenarios/catalogSync.ts`
+  - `src/app/page.tsx`
+  - `src/lib/scenarios/calculateScenarioMetrics.test.ts`
+  - `src/lib/scenarios/calculateResourceBasedSchedule.test.ts`
+  - `src/lib/schedule/resourceAllocation.test.ts`
+- Intake:
+  - Source: пользовательский баг-репорт с кейсом `Наталья Лаврик / ТЗ для методиста / 5 эпиков`.
+  - Environment: `codex/20260225-114434-9f60-stsenarii3`, web app `/gant`.
+  - Severity: `P1` (ошибка планирования загрузки и переноса задач).
+- Rollback command:
+  - `git checkout -- src/lib/scenarios/lineMath.ts src/lib/scenarios/calculateScenarioMetrics.ts src/lib/scenarios/calculateResourceBasedSchedule.ts src/lib/scenarios/catalogSync.ts src/app/page.tsx src/lib/scenarios/calculateScenarioMetrics.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts src/lib/schedule/resourceAllocation.test.ts Docs/qa-implementation-log.md Docs/triz-usage-log.md CODEX_MEMORY.md`
+
+### Reproduction
+
+1. Сценарий: норматив `unitCount=10`, `minutesPerUnit=2`, строка `ТЗ для методиста`, `units=5`, загрузка ресурса `10ч/нед`.
+- Expected: `5 × (10 × 2 / 60) = 1.666...ч` в сценарии и те же часы после переноса в проект; задачи укладываются по дням в пределах доступной дневной ёмкости.
+- Actual до фикса: в сценарии учитывалось только `minutesPerUnit/60`; в проекте малые часы могли схлопываться до `0` и включался fallback `duration × capacity`, что визуально давало `10ч` в день.
+
+### Root cause
+
+1. Формула сценарных часов в ряде путей не учитывала `norm.unitCount`.
+2. Конвертация сценария запускалась от `projectStartDate`, а не от `scenario.startDate`.
+3. Для задач без явных `segments.loadHours` вычисление рабочих часов использовало гидратированные/округлённые сегменты, из-за чего малые значения терялись и включался fallback в planned allocation.
+
+### Test-first
+
+- Добавлены регрессионные unit tests:
+  - `calculateScenarioMetrics.test.ts`: кейс `unitCount=10`, `minutesPerUnit=2`, `units=5`.
+  - `calculateResourceBasedSchedule.test.ts`: плотная укладка малых нормативных задач в день + перенос остатка на следующий рабочий день.
+  - `resourceAllocation.test.ts`: защита от fallback `duration × capacity` при маленьких ненулевых часах.
+
+### Stage history
+
+1. Stage: Environment bootstrap
+- Command: `npm ci`
+- Result: `PASS`
+
+2. Stage: Targeted regression tests
+- Command: `npm test -- --run src/lib/scenarios/calculateScenarioMetrics.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts src/lib/schedule/resourceAllocation.test.ts`
+- Result: `PASS` (`22/22`)
+
+3. Stage: Deterministic QA gate (attempt #1)
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Failure: `tests` stage, `src/lib/perf/perf-critical.test.ts` (`calculateScenarioMetrics` выше порога в единичном прогоне).
+
+4. Stage: Perf isolation re-check
+- Command: `npm test -- --run src/lib/perf/perf-critical.test.ts`
+- Result: `PASS`
+
+5. Stage: Deterministic QA gate (attempt #2)
+- Command: `npm run qa:agent`
+- Result: `PASS` (lint/typecheck/tests/build green; lint warnings baseline-only, `0 errors`).
+
+6. Stage: Deterministic QA gate (attempt #3, final after code/docs sync)
+- Command: `npm run qa:agent`
+- Result: `PASS` (lint/typecheck/tests/build green; lint warnings baseline-only, `0 errors`).
+
+### QA matrix summary
+
+- Bug scenario: `PASS` (регрессии на формулу и укладку добавлены и проходят).
+- Happy path: `PASS` (полный `qa:agent` проход).
+- Edge cases: `PASS` (малые часы и плотная дневная упаковка покрыты тестами).
+- Nearby regression risks: `PASS` (resource allocation fallback path зафиксирован отдельным тестом).
+
+### Manual vs headless verification
+
+- Interactive manual: `SKIP` (интерактивный UI-кейс пользователя в этом запуске не воспроизводился вручную).
+- Headless automation: `PASS` (unit/regression + deterministic gate).
+
+### Cleanup / baseline debt changes
+
+- QA cleanup: временные проекты/задачи/фикстуры в БД не создавались, cleanup не требовался.
+- Baseline debt changes: `None` (`Docs/qa-baseline.md` unchanged).
+
+### Rollout / rollback notes
+
+- Rollout: safe direct rollout как bugfix без изменения API-контрактов.
+- Rollback: откат файлов из блока Scope командой выше.
+
 ## 2026-02-24 18:00 MSK — Runtime history canon for conveyor + snapshot sync + main legacy normalization
 
 - Plan: user-approved chat plan (Default mode, implementation by explicit request)

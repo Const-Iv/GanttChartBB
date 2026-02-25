@@ -4,10 +4,22 @@
  */
 
 import type { Resource, ResourceRateEntry, ScenarioLine, TaskType, WorkNorm } from "@/lib/types";
-import { getEffectiveRateForDate, getHoursPerUnitForLine, getWorkNormForLine } from "./catalogSync";
+import { getEffectiveRateForDate } from "./catalogSync";
 
 const isPositiveNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value > 0;
+
+const getNormUnitCount = (norm: WorkNorm | null): number =>
+  norm && isPositiveNumber(norm.unitCount) ? norm.unitCount : 1;
+
+/**
+ * Часы на одну задачу сценария по нормативу каталога:
+ * unitCount × minutesPerUnit / 60.
+ */
+export const getScenarioNormHoursPerTask = (norm: WorkNorm | null): number => {
+  if (!norm || !isPositiveNumber(norm.minutesPerUnit)) return 0;
+  return (getNormUnitCount(norm) * norm.minutesPerUnit) / 60;
+};
 
 /**
  * Получает количество единиц для строки сценария.
@@ -34,13 +46,13 @@ export const getScenarioLineHoursPerUnit = (
   // Если передан массив workNorms и есть workNormId - ищем норму по ID
   if (workNorms && line.workNormId) {
     const specificNorm = workNorms.find(n => n.id === line.workNormId);
-    if (specificNorm && isPositiveNumber(specificNorm.minutesPerUnit)) {
-      return specificNorm.minutesPerUnit / 60;
+    if (specificNorm) {
+      return getScenarioNormHoursPerTask(specificNorm);
     }
   }
   
   // Иначе используем переданную норму (найденную по taskTypeId)
-  if (norm && isPositiveNumber(norm.minutesPerUnit)) return norm.minutesPerUnit / 60;
+  if (norm) return getScenarioNormHoursPerTask(norm);
   return 0;
 };
 

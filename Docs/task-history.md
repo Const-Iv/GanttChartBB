@@ -504,3 +504,48 @@
 - cleanup_status: done
 
 <!-- /TASK:20260225-104341-6ee5 -->
+
+## Task 20260225-114434-9f60 — сценарии3
+<!-- TASK:20260225-114434-9f60 -->
+- Task ID: `20260225-114434-9f60`
+- Title: сценарии3
+- Branch: `codex/20260225-114434-9f60-stsenarii3`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260225-114434-9f60/gantt-bb`
+- Created At: 2026-02-25 11:44:34
+- Base Ref: `origin/main`
+- Start SHA: `3a308fd2b16b3e63e5d5941ace7e5ce501c5a687`
+
+### START — 2026-02-25 11:44:34
+- task_id: 20260225-114434-9f60
+- title: сценарии3
+- branch: codex/20260225-114434-9f60-stsenarii3
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260225-114434-9f60/gantt-bb
+- base_ref: origin/main
+- start_sha: 3a308fd2b16b3e63e5d5941ace7e5ce501c5a687
+- seed_message_preview: Создай новый worktree "сценарии3"
+
+### PREVIEW_READY — 2026-02-25 12:25:21
+- status: RUNNING
+- pid: 82173
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260225-114434-9f60-stsenarii3-dev-all.log
+
+### USER_DECISION — 2026-02-25 12:25:57
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-02-25 12:26:11
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/scenarios/calculateResourceBasedSchedule.test.ts, src/lib/scenarios/calculateResourceBasedSchedule.ts, src/lib/scenarios/calculateScenarioMetrics.test.ts, src/lib/scenarios/calculateScenarioMetrics.ts, src/lib/scenarios/catalogSync.ts, src/lib/scenarios/lineMath.ts, src/lib/schedule/resourceAllocation.test.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии3","coderules","codexmemory","qaimplementationlog","trizusagelog","scenarios","calculateresourcebasedscheduletest","calculateresourcebasedschedule","calculatescenariometricstest","calculatescenariometrics","catalogsync","linemath","schedule","resourceallocationtest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"}]}}
+
+### QA_ATTEMPT #1 — 2026-02-25 12:26:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260225-114434-9f60 -->

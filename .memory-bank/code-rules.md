@@ -8,6 +8,8 @@
 - For bugfixes, keep the change minimal and avoid unrelated refactors.
 - Prefer existing abstractions over creating duplicate logic.
 - For task scheduling changes, treat `startDate + duration + breakDates + manualWorkingDates` as canonical source; run task timing mutations through `syncTaskToCanonicalSchedule` and use unified planned allocation helper instead of duplicated formulas.
+- For scenario math, compute normative hours per scenario task as `unitCount × minutesPerUnit / 60` via shared helper and reuse it across metrics/schedule/transfer/UI placeholders.
+- For project load calculations, use segment `loadHours` only when explicitly set on segments; otherwise keep source hours from `task.work`/normative fields to avoid rounding-loss fallbacks.
 - For JavaScript utility exports consumed by TypeScript, add explicit JSDoc types (especially for default empty arrays/objects) to prevent `never[]`/over-narrowed inference in `typecheck`.
 - For Codex sessions, mandatory governance rules must exist in `AGENTS.md` and/or `.memory-bank/*`; do not rely on `.cursorrules` as a sole source.
 
