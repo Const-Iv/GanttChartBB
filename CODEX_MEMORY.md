@@ -595,3 +595,8 @@ Entries:
   - Decision: Added `getScenarioDefaultUnitsForTaskType` in `src/app/page.tsx` (priority: `workNorm.unitCount` -> `taskType.defaultUnits`) and applied it when matching task type by title and when adding tasks from epic templates.
   - Impact: Новые строки сценария сразу получают `кол-во единиц` из норматива, и итоговые часы/стоимость считаются сразу без ручного ввода units.
   - Follow-up: При необходимости отдельно мигрировать legacy-сценарии с `units=0`, чтобы они подхватывали актуальные нормы автоматически.
+- 2026-02-25
+  - Task: Move catalog norms into task type cards and rename quick epic creation block.
+  - Decision: Removed standalone `Нормативы` tab from dictionary navigation and embedded norm fields (`кол-во`, `единица`, `мин/ед`) directly into each task type card in `src/app/page.tsx`; renamed heading to `Быстрое создание эпика в проект`.
+  - Impact: Редактирование норматива стало контекстным рядом с конкретным типом задачи, без переключения между вкладками.
+  - Follow-up: При следующем UI-smoke проверить удобство ввода нормативов на узкой ширине экрана.
