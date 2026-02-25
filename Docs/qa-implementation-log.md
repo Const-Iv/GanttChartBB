@@ -2153,3 +2153,54 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-02-25 10:48 MSK — Scenarios: default units from work norms
+
+- Plan: `N/A` (режим Default, без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский запрос в чате.
+  - Environment: локальный worktree `gantt-bb`.
+  - Severity: `P2` (функциональный UX-пробел в сценариях).
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edit (`src/app/page.tsx`)
+- Result: `PASS`
+- Notes:
+  - Добавлен helper `getScenarioDefaultUnitsForTaskType` (`unitCount` из нормы в приоритете, fallback на `taskType.defaultUnits`).
+  - Автоподстановка `units` включена при выборе типа задачи в строке сценария и при создании строк из шаблона эпика.
+
+2. Stage: Dependency bootstrap
+- Command: `npm ci`
+- Result: `PASS`
+
+3. Stage: Typecheck
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: Targeted scenario tests
+- Command: `npm test -- src/lib/scenarios/calculateScenarioMetrics.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts`
+- Result: `PASS`
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Notes: Падение на `tests` -> `src/lib/perf/perf-critical.test.ts` (`calculateScenarioMetrics should not degrade over 20% from baseline`).
+
+6. Stage: Isolated perf re-check
+- Command: `npm test -- src/lib/perf/perf-critical.test.ts`
+- Result: `PASS`
+- Notes: Классификация — `baseline/environment` нестабильность perf-бенчмарка в полном прогоне.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не запускались).
+- Headless automation: `PASS` на таргетных тестах и `typecheck`; `qa:agent` — `FAIL` по baseline perf-кейсу.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.

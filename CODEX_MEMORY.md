@@ -305,6 +305,11 @@ Entries:
   - Root cause pattern: Поведенческий UI-регресс в плотном монолитном файле не был зафиксирован контрактной проверкой на наличие ключевых task-card контролов.
   - Prevention rule: При любом рефакторинге task-card секции явно проверять сохранность контролов `gantt-task-start-date-input` и `gantt-task-jump-button` (или эквивалентных) до завершения задачи.
   - Verification check: В коде присутствуют оба data-testid, а `task:qa:agent` проходит после изменений.
+- 2026-02-25
+  - Context: `qa:agent` дважды падал на `perf-critical` (`calculateScenarioMetrics` > +20%), при этом isolated запуск `npm test -- src/lib/perf/perf-critical.test.ts` проходил.
+  - Root cause pattern: Микро-бенчмарк в составе полного test-run чувствителен к шуму окружения и может давать ложный FAIL без функциональной регрессии в измененных модулях.
+  - Prevention rule: При падении `qa:agent` только на `perf-critical` обязательно запускать isolated perf test и классифицировать результат как `baseline/environment` до принятия решения о кодовом rollback.
+  - Verification check: В QA-отчете должны быть обе записи: `qa:agent FAIL (perf-critical)` и `isolated perf PASS/FAIL` с явной классификацией причины.
 
 ## Project Notes
 
@@ -554,3 +559,8 @@ Entries:
   - Decision: Added TRIZ knowledge-pack (`research/triz/*`), conveyor trigger engine (`scripts/triz-trigger.mjs`), state fields/events (`TRIZ_TRIGGER`/`TRIZ_APPLIED`), and synchronized mandatory rules in AGENTS/memory/mirror docs.
   - Impact: Repeated and cross-module issues now auto-escalate to TRIZ with traceable evidence in `Docs/task-history.md` and `Docs/triz-usage-log.md`.
   - Follow-up: Add integration test that simulates historical recurrence detection from real ledger/QA-log dataset.
+- 2026-02-25
+  - Task: Auto-fill scenario line units from catalog norms.
+  - Decision: Added `getScenarioDefaultUnitsForTaskType` in `src/app/page.tsx` (priority: `workNorm.unitCount` -> `taskType.defaultUnits`) and applied it when matching task type by title and when adding tasks from epic templates.
+  - Impact: Новые строки сценария сразу получают `кол-во единиц` из норматива, и итоговые часы/стоимость считаются сразу без ручного ввода units.
+  - Follow-up: При необходимости отдельно мигрировать legacy-сценарии с `units=0`, чтобы они подхватывали актуальные нормы автоматически.
