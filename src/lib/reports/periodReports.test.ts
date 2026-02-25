@@ -1,0 +1,271 @@
+import { describe, expect, it } from "vitest";
+import type { Group, ProjectSnapshot, ReportingPeriod, Resource, Task, TaskAssignment } from "@/lib/types";
+import {
+  buildPeriodPlanFactReport,
+  buildPeriodPlanReport,
+  calculateCostPer1Percent,
+  resolveReportRange,
+} from "@/lib/reports/periodReports";
+
+const groups: Group[] = [
+  { id: "group-a", name: "Группа A", color: "#111111", isCollapsed: false, order: 0 },
+  { id: "group-b", name: "Группа B", color: "#222222", isCollapsed: false, order: 1 },
+];
+
+const resources: Resource[] = [
+  {
+    id: "resource-1",
+    firstName: "Анна",
+    lastName: "Иванова",
+    nickname: "ann",
+    roleId: null,
+    color: "#111111",
+    maxUnits: 40,
+    hourlyRate: 100,
+    isActive: true,
+  },
+  {
+    id: "resource-2",
+    firstName: "Борис",
+    lastName: "Петров",
+    nickname: "bor",
+    roleId: null,
+    color: "#222222",
+    maxUnits: 40,
+    hourlyRate: 200,
+    isActive: true,
+  },
+];
+
+const createTask = (params: {
+  id: string;
+  name: string;
+  groupId: string;
+  startDate: Date;
+}): Task => ({
+  id: params.id,
+  name: params.name,
+  startDate: params.startDate,
+  duration: 1,
+  dependencies: [],
+  status: "todo",
+  groupId: params.groupId,
+  parentId: null,
+  isParent: false,
+  isCollapsed: false,
+  level: 0,
+  order: 0,
+  taskTypeId: null,
+  workUnits: undefined,
+  work: undefined,
+  assignedResources: [],
+  progress: 0,
+  actualStart: null,
+  actualFinish: null,
+  breakDates: [],
+  manualWorkingDates: [],
+});
+
+const reportingPeriods: ReportingPeriod[] = [
+  {
+    id: "week-1",
+    kind: "week",
+    label: "Неделя 1",
+    startDate: new Date(2025, 3, 2),
+    endDate: new Date(2025, 3, 8),
+    order: 1,
+    parentId: "cycle-1",
+  },
+  {
+    id: "cycle-1",
+    kind: "cycle",
+    label: "Цикл 1",
+    startDate: new Date(2025, 3, 2),
+    endDate: new Date(2025, 3, 29),
+    order: 1,
+    parentId: "quarter-1",
+  },
+  {
+    id: "quarter-1",
+    kind: "quarter",
+    label: "Квартал 1",
+    startDate: new Date(2025, 3, 2),
+    endDate: new Date(2025, 5, 24),
+    order: 1,
+    parentId: "year-1",
+  },
+];
+
+const tasks: Task[] = [
+  createTask({ id: "task-1", name: "Задача A", groupId: "group-a", startDate: new Date(2025, 3, 2) }),
+  createTask({ id: "task-2", name: "Задача B", groupId: "group-b", startDate: new Date(2025, 3, 5) }),
+];
+
+const baselineAssignments: TaskAssignment[] = [
+  {
+    taskId: "task-1",
+    resourceId: "resource-1",
+    units: 100,
+    actualHours: 6,
+    actualDaily: {
+      "2025-04-02": 4,
+      "2025-04-03": 2,
+    },
+  },
+  {
+    taskId: "task-2",
+    resourceId: "resource-2",
+    units: 100,
+    actualHours: 3,
+    actualDaily: {
+      "2025-04-05": 3,
+    },
+  },
+];
+
+const currentAssignments: TaskAssignment[] = [
+  {
+    taskId: "task-1",
+    resourceId: "resource-1",
+    units: 100,
+    actualHours: 6,
+    actualDaily: {
+      "2025-04-02": 5,
+      "2025-04-03": 1,
+    },
+  },
+  {
+    taskId: "task-2",
+    resourceId: "resource-2",
+    units: 100,
+    actualHours: 1,
+    actualDaily: {
+      "2025-04-05": 1,
+    },
+  },
+];
+
+const createSnapshot = (params: {
+  assignments: TaskAssignment[];
+  serviceExpenses: ProjectSnapshot["serviceExpenses"];
+}): ProjectSnapshot => ({
+  tasksData: tasks,
+  groups,
+  roles: [],
+  taskTypes: [],
+  workNorms: [],
+  epicTemplates: [],
+  resources,
+  resourceRates: [],
+  resourceLoads: [],
+  resourcePayments: [],
+  serviceExpenses: params.serviceExpenses,
+  assignments: params.assignments,
+  resourceCalendars: [],
+  reportingPeriods,
+  projectStartDate: new Date(2025, 3, 2),
+  projectName: "Test",
+});
+
+describe("resolveReportRange", () => {
+  it("resolves day/week/cycle/quarter ranges", () => {
+    const dayRange = resolveReportRange({
+      kind: "day",
+      reportingPeriods,
+      dayDate: new Date(2025, 3, 2),
+    });
+    const weekRange = resolveReportRange({
+      kind: "week",
+      reportingPeriods,
+      periodId: "week-1",
+    });
+    const cycleRange = resolveReportRange({
+      kind: "cycle",
+      reportingPeriods,
+      periodId: "cycle-1",
+    });
+    const quarterRange = resolveReportRange({
+      kind: "quarter",
+      reportingPeriods,
+      periodId: "quarter-1",
+    });
+
+    expect(dayRange?.id).toBe("day-2025-04-02");
+    expect(weekRange?.id).toBe("week-1");
+    expect(cycleRange?.id).toBe("cycle-1");
+    expect(quarterRange?.id).toBe("quarter-1");
+  });
+});
+
+describe("calculateCostPer1Percent", () => {
+  it("supports positive, zero and negative delta", () => {
+    expect(calculateCostPer1Percent(1000, 20)).toBe(50);
+    expect(calculateCostPer1Percent(1000, 0)).toBeNull();
+    expect(calculateCostPer1Percent(1000, -5)).toBeNull();
+  });
+});
+
+describe("period report aggregation", () => {
+  const baseline = createSnapshot({
+    assignments: baselineAssignments,
+    serviceExpenses: [{ id: "svc-plan", name: "Service", date: new Date(2025, 3, 3), amount: 50, kind: "plan" }],
+  });
+
+  const current = createSnapshot({
+    assignments: currentAssignments,
+    serviceExpenses: [{ id: "svc-fact", name: "Service", date: new Date(2025, 3, 3), amount: 70, kind: "actual" }],
+  });
+
+  it("builds period plan summary and rows", () => {
+    const range = resolveReportRange({ kind: "cycle", reportingPeriods, periodId: "cycle-1" });
+    expect(range).not.toBeNull();
+    const report = buildPeriodPlanReport({ baseline, range: range! });
+
+    expect(report.summary.plannedHours).toBe(9);
+    expect(report.summary.plannedLaborCost).toBe(1200);
+    expect(report.summary.plannedServiceCost).toBe(50);
+    expect(report.summary.plannedCost).toBe(1250);
+    expect(report.summary.plannedProgressStart).toBe(0);
+    expect(report.summary.plannedProgressEnd).toBe(100);
+    expect(report.summary.plannedProgressDelta).toBe(100);
+    expect(report.summary.plannedCostPer1Percent).toBe(12.5);
+
+    expect(report.groupRows.length).toBe(3);
+    expect(report.resourceTaskRows.length).toBe(2);
+    expect(report.resourceTaskRows[0].plannedHours + report.resourceTaskRows[1].plannedHours).toBe(9);
+  });
+
+  it("builds plan-fact and keeps cost per 1% null when delta is zero", () => {
+    const cycleRange = resolveReportRange({ kind: "cycle", reportingPeriods, periodId: "cycle-1" });
+    expect(cycleRange).not.toBeNull();
+
+    const cycleReport = buildPeriodPlanFactReport({
+      baseline,
+      current,
+      range: cycleRange!,
+    });
+
+    expect(cycleReport.summary.plannedHours).toBe(9);
+    expect(cycleReport.summary.actualHours).toBe(7);
+    expect(cycleReport.summary.deltaHours).toBe(-2);
+    expect(cycleReport.summary.plannedCost).toBe(1250);
+    expect(cycleReport.summary.actualCost).toBe(870);
+    expect(cycleReport.summary.deltaCost).toBe(-380);
+    expect(cycleReport.summary.plannedCostPer1Percent).toBe(12.5);
+    expect(cycleReport.summary.actualCostPer1Percent).toBeCloseTo(11.19, 2);
+
+    const emptyDayRange = resolveReportRange({ kind: "day", reportingPeriods, dayDate: new Date(2025, 3, 4) });
+    expect(emptyDayRange).not.toBeNull();
+
+    const emptyDayReport = buildPeriodPlanFactReport({
+      baseline,
+      current,
+      range: emptyDayRange!,
+    });
+
+    expect(emptyDayReport.summary.plannedProgressDelta).toBe(0);
+    expect(emptyDayReport.summary.actualProgressDelta).toBe(0);
+    expect(emptyDayReport.summary.plannedCostPer1Percent).toBeNull();
+    expect(emptyDayReport.summary.actualCostPer1Percent).toBeNull();
+  });
+});

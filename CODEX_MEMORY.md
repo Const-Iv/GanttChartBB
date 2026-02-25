@@ -357,6 +357,11 @@ Template:
 
 Entries:
 - 2026-02-25
+  - Task: Implement auto period reports (Daily/Weekly/Cycle/Quarter) with one-click plan baseline and plan-fact comparison in Analytics.
+  - Decision: Added dedicated report engine `src/lib/reports/periodReports.ts` (range resolver, plan/plan-fact aggregation, markdown builder, auto-baseline naming) and integrated new Analytics UI/actions in `src/app/page.tsx` (`Сформировать план периода`, `Сформировать план-факт`, markdown modal with copy/download).
+  - Impact: Пользователь может фиксировать baseline выбранного периода одной кнопкой, затем строить план-факт по тому же периоду после импорта Time Doctor/ручного закрытия задач без изменения публичных API-контрактов.
+  - Follow-up: Добавить узкий UI integration test на fallback baseline-selection (auto-prefix -> manual select) и smoke-проверку markdown export-кнопок.
+- 2026-02-25
   - Task: Move preview to QA cycle and add main auto-commit cleanliness gate in worktree conveyor.
   - Decision: Added shared preview helper (`scripts/worktree-preview-utils.mjs`), moved preview preparation to `task:qa:agent` (`previewPreparedSha`), updated `task:finish:core` to auto-accept prepared preview for same `HEAD`, and added tracked auto-commit + clean-tree enforcement in `task:finish:core`/`task:merge:main` before/after push to `origin/main`.
   - Impact: Пользователь проверяет frontend/backend до команды `Заверши задачу`, финализация не дублирует preview-подтверждение на неизменном `HEAD`, а локальный `main` после publish остается чистым с явной трассировкой автокоммита в runtime-history/state.
