@@ -10,7 +10,9 @@
 - For task scheduling changes, treat `startDate + duration + breakDates + manualWorkingDates` as canonical source; run task timing mutations through `syncTaskToCanonicalSchedule` and use unified planned allocation helper instead of duplicated formulas.
 - For scenario math, compute normative hours per scenario task as `unitCount × minutesPerUnit / 60` via shared helper and reuse it across metrics/schedule/transfer/UI placeholders.
 - For scenario -> project conversion, do not hardcode assignment `units=100` when `calculatedSlot.hoursPerDay` exists; derive units from slot daily hours and resource daily capacity to avoid start-day overload spikes.
+- For scenario -> project conversion, preserve scenario `slot.hoursPerDay` as explicit task segments (`segments.loadHours`) so project planned allocation follows day-by-day slot profile instead of front-loading hours on the start date.
 - For project load calculations, use segment `loadHours` only when explicitly set on segments; otherwise keep source hours from `task.work`/normative fields to avoid rounding-loss fallbacks.
+- Never modify the body of an already applied DB migration id; ship schema fixes as a new migration id so existing databases receive the change.
 - For JavaScript utility exports consumed by TypeScript, add explicit JSDoc types (especially for default empty arrays/objects) to prevent `never[]`/over-narrowed inference in `typecheck`.
 - For Codex sessions, mandatory governance rules must exist in `AGENTS.md` and/or `.memory-bank/*`; do not rely on `.cursorrules` as a sole source.
 

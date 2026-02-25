@@ -13,7 +13,11 @@ import {
   getScenarioLineHoursPerUnit,
   getScenarioLineUnits,
 } from "@/lib/scenarios/lineMath";
-import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import {
+  findEffectiveEntry,
+  getCalendarDaySpanInclusive,
+  normalizeToLocalMidnight,
+} from "@/lib/dateUtils";
 
 export type ResourceBasedScheduleContext = {
   projectStartDate: Date;
@@ -499,10 +503,7 @@ export const calculateResourceBasedSchedule = (
   
   const totalWorkingDays = workingDaysSet.size;
   
-  const calendarDays = Math.max(
-    1,
-    Math.ceil((finishDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000)) + 1
-  );
+  const calendarDays = getCalendarDaySpanInclusive(startDate, finishDate);
   
   return {
     calculatedAt: new Date().toISOString(),

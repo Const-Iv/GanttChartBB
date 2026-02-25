@@ -119,6 +119,7 @@ import {
   isTaskCanonicalScheduleConsistent,
   syncTaskToCanonicalSchedule,
 } from "@/lib/schedule/taskCanonical";
+import { hasTaskPlannedDailyProfile } from "@/lib/schedule/segmentProfiles";
 import { validateSchedule, autoFixScheduleErrors } from "@/lib/scenarios/validateSchedule";
 import ProjectsList from "@/app/_components/ProjectsList";
 import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
@@ -142,7 +143,10 @@ import {
   getScenarioLineTotalHours,
   getScenarioLineUnits,
 } from "@/lib/scenarios/lineMath";
-import { resolveScenarioTransferAssignmentUnits } from "@/lib/scenarios/transferUnits";
+import {
+  buildScenarioTransferDailyLoad,
+  resolveScenarioTransferAssignmentUnits,
+} from "@/lib/scenarios/transferUnits";
 import {
   addCalendarDays,
   alignToTaskWorkingDayBackward,
@@ -168,7 +172,11 @@ import {
   createLevelingProgressState,
   evaluateLevelingProgress,
 } from "@/lib/schedule/levelingGuard";
-import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import {
+  findEffectiveEntry,
+  getCalendarDaySpanInclusive,
+  normalizeToLocalMidnight,
+} from "@/lib/dateUtils";
 import {
   buildSegmentsAfterMove as buildSegmentsAfterMoveModel,
   buildSegmentsAfterSplitShift as buildSegmentsAfterSplitShiftModel,
@@ -1314,6 +1322,7 @@ function ProjectApp() {
     actualFinish: cloneDate(task.actualFinish),
     breakDates: task.breakDates ? [...task.breakDates] : undefined,
     manualWorkingDates: task.manualWorkingDates ? [...task.manualWorkingDates] : undefined,
+    plannedDailyHours: task.plannedDailyHours ? { ...task.plannedDailyHours } : undefined,
     segments: task.segments
       ? task.segments.map(segment => ({
           ...segment,
@@ -2884,10 +2893,7 @@ function ProjectApp() {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     };
 
-    const calendarDays = Math.max(
-      1,
-      Math.ceil((finishDate.getTime() - start.getTime()) / (24 * 60 * 60 * 1000)) + 1
-    );
+    const calendarDays = getCalendarDaySpanInclusive(start, finishDate);
 
     const finalSchedule = {
       ...initialSchedule,
@@ -3654,6 +3660,9 @@ function ProjectApp() {
       setScenarioError("Нет данных для создания задач");
       return;
     }
+    const convertedProjectStartDate = conversionSchedule.forecastStart
+      ? parseDateKey(conversionSchedule.forecastStart)
+      : new Date(scenarioStartDate);
 
     const getCatalogResourceCalendar = (resourceId: string, referenceDate: Date = scenarioStartDate) => {
       const existing = projectCatalog.resourceCalendars.find(calendar => calendar.resourceId === resourceId);
@@ -3857,6 +3866,9 @@ function ProjectApp() {
         // Если есть рассчитанная дата из слота, передаём её через constraintDate
         // CPM будет использовать constraintDate как минимальную дату для ASAP задач (resource leveling)
         const useCalculatedDate = Boolean(calculatedSlot);
+        const plannedDailyHours = calculatedSlot
+          ? buildScenarioTransferDailyLoad(calculatedSlot)
+          : undefined;
         const childTask: Task = {
           id: taskId,
           name: unitCount > 1 ? `${baseName}${unitIndex + 1}` : baseName,
@@ -3881,6 +3893,7 @@ function ProjectApp() {
           actualFinish: null,
           breakDates,
           manualWorkingDates: [],
+          plannedDailyHours,
         };
 
         // Присваиваем задачу эпику, если эпик для данного индекса существует
@@ -3980,7 +3993,7 @@ function ProjectApp() {
         assignments: assignmentsNext,
         resourceCalendars: projectCatalog.resourceCalendars,
         reportingPeriods,
-        projectStartDate,
+        projectStartDate: convertedProjectStartDate,
         projectName,
       };
       await createPlanBaseline(baselineName, baselineSnapshot, projectId);
@@ -3989,6 +4002,7 @@ function ProjectApp() {
 
     setTasksData(tasksNext);
     setAssignments(assignmentsNext);
+    setProjectStartDate(convertedProjectStartDate);
     setActiveTab("gantt");
     setScenarioError(null);
   };
@@ -4689,8 +4703,10 @@ function ProjectApp() {
   const getDayIndexFromDate = (date: Date) => {
     const normalizedDate = normalizeDate(date);
     const normalizedStart = normalizeDate(projectStartDate);
-    const diff = normalizedDate.getTime() - normalizedStart.getTime();
-    const dayIndex = Math.max(0, Math.floor(diff / DAY_MS));
+    const dayIndex = Math.max(
+      0,
+      getCalendarDaySpanInclusive(normalizedStart, normalizedDate) - 1
+    );
     return dayIndex;
   };
 
@@ -6200,6 +6216,11 @@ function ProjectApp() {
       if (task.isParent) return task;
       const workHours = getTaskWorkHours(task);
       if (workHours <= 0) return syncTaskToCanonicalSchedule(task).task;
+      // Explicit day-by-day load profile (scenario transfer) is authoritative.
+      // Do not stretch duration from units/capacity fallback for such tasks.
+      if (hasTaskPlannedDailyProfile(task)) {
+        return syncTaskToCanonicalSchedule({ ...task, work: workHours }).task;
+      }
       const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
       if (dailyCapacity <= 0) {
         return syncTaskToCanonicalSchedule({ ...task, work: workHours }).task;
@@ -6251,6 +6272,7 @@ function ProjectApp() {
 
       current = current.map(task => {
         if (task.isParent) return task;
+        if (hasTaskPlannedDailyProfile(task)) return task;
         const spillHours = spillover.get(task.id) || 0;
         if (spillHours <= 0.001) return task;
         const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
@@ -6920,10 +6942,19 @@ function ProjectApp() {
   }, [tasksData]);
 
   const getCalendarDayDiff = (dateA: Date, dateB: Date) => {
-    const diff =
-      normalizeDate(dateA).getTime() -
-      normalizeDate(dateB).getTime();
-    return Math.round(diff / DAY_MS);
+    const normalizedA = normalizeDate(dateA);
+    const normalizedB = normalizeDate(dateB);
+    const utcA = Date.UTC(
+      normalizedA.getFullYear(),
+      normalizedA.getMonth(),
+      normalizedA.getDate()
+    );
+    const utcB = Date.UTC(
+      normalizedB.getFullYear(),
+      normalizedB.getMonth(),
+      normalizedB.getDate()
+    );
+    return Math.round((utcA - utcB) / DAY_MS);
   };
 
   const getDependencyRequiredStart = (task: Task, dep: Dependency, predecessor: Task) => {
@@ -9976,7 +10007,10 @@ function ProjectApp() {
     const maxEndDate = Math.max(
       ...tasks.map(t => (t.earlyFinish ? t.earlyFinish.getTime() : t.startDate.getTime() + t.duration * DAY_MS))
     );
-    const days = Math.ceil((maxEndDate - projectStartDate.getTime()) / DAY_MS);
+    const days = Math.max(
+      0,
+      getCalendarDaySpanInclusive(projectStartDate, new Date(maxEndDate)) - 1
+    );
     return Math.max(days + 2, TOTAL_DAYS); // +2 дня запаса
   }, [tasks, projectStartDate]);
 
@@ -10030,8 +10064,10 @@ function ProjectApp() {
     const normalizedTaskDate = new Date(taskStartDate.getFullYear(), taskStartDate.getMonth(), taskStartDate.getDate());
     const normalizedProjectStart = new Date(projectStartDate.getFullYear(), projectStartDate.getMonth(), projectStartDate.getDate());
     
-    const diffTime = normalizedTaskDate.getTime() - normalizedProjectStart.getTime();
-    const days = Math.max(0, Math.floor(diffTime / (24 * 60 * 60 * 1000)));
+    const days = Math.max(
+      0,
+      getCalendarDaySpanInclusive(normalizedProjectStart, normalizedTaskDate) - 1
+    );
     const clampedDayIndex = Math.min(totalProjectDays - 1, days);
     return dayIndexToColumnIndexForPositions[clampedDayIndex] ?? clampedDayIndex;
   };
@@ -11148,8 +11184,13 @@ function ProjectApp() {
   }, [analyticsIntervalIsDefault, projectDeadline, projectStartDate]);
 
   const deadlineDayIndex = useMemo(() => {
-    const diff = normalizeDate(projectDeadline).getTime() - normalizeDate(projectStartDate).getTime();
-    return Math.max(0, Math.floor(diff / DAY_MS));
+    return Math.max(
+      0,
+      getCalendarDaySpanInclusive(
+        normalizeDate(projectStartDate),
+        normalizeDate(projectDeadline)
+      ) - 1
+    );
   }, [projectDeadline, projectStartDate]);
 
   // Вычисляем статистику критического пути
@@ -11159,9 +11200,14 @@ function ProjectApp() {
     const criticalCount = criticalTasks.length;
     const criticalPercentage = totalTasks > 0 ? Math.round((criticalCount / totalTasks) * 100) : 0;
     
-    // Длина критического пути = длительность проекта (от старта до дедлайна)
-    const projectLengthMs = projectDeadline.getTime() - projectStartDate.getTime();
-    const projectLengthDays = Math.ceil(projectLengthMs / (24 * 60 * 60 * 1000));
+    // Длина критического пути в текущей модели считается до exclusive projectDeadline.
+    const projectLengthDays = Math.max(
+      0,
+      getCalendarDaySpanInclusive(
+        normalizeDate(projectStartDate),
+        normalizeDate(projectDeadline)
+      ) - 1
+    );
     
     return {
       criticalCount,
@@ -11282,9 +11328,17 @@ function ProjectApp() {
   const getResourceLoadPercent = (resourceId: string, date: Date) =>
     getResourceLoadForDate(resourceId, date).percent;
 
-  const getTaskAssignmentRequiredHoursOnDate = (task: Task, assignment: TaskAssignment, date: Date) => {
+  const getTaskAssignmentRequiredHoursOnDate = (
+    task: Task,
+    assignment: TaskAssignment,
+    date: Date,
+    ownHoursForDate?: number
+  ) => {
     const taskAssignments = getTaskAssignments(task.id);
     if (taskAssignments.length === 0) return 0;
+    if (Number.isFinite(ownHoursForDate) && (ownHoursForDate || 0) > 0) {
+      return ownHoursForDate || 0;
+    }
 
     const taskWorkHours = getTaskWorkHours(task);
     const dailyCapacities = taskAssignments.map((item) => {
@@ -11330,7 +11384,7 @@ function ProjectApp() {
       const occupiedByOthers = Math.max(0, loadData.totalHours - ownHoursForDate);
       const isAvailable = isResourceAvailableOnDate(assignment.resourceId, date);
       const available = isAvailable ? Math.max(0, calendar.workingHoursPerDay - occupiedByOthers) : 0;
-      const required = getTaskAssignmentRequiredHoursOnDate(task, assignment, date);
+      const required = getTaskAssignmentRequiredHoursOnDate(task, assignment, date, ownHoursForDate);
       return {
         resourceId: assignment.resourceId,
         name: resource ? `${resource.firstName} ${resource.lastName}` : 'Неизвестный',

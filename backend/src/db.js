@@ -101,12 +101,29 @@ const normalizeSegmentStatus = (value) => {
 };
 
 const roundSegmentMetric = (value) => Math.round(value * 10) / 10;
+const roundPlannedDailyHours = (value) => Math.round(value * 100) / 100;
 
 const normalizeSegmentMetricValue = (value) => {
   if (value === null || value === undefined || value === "") return undefined;
   const numeric = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(numeric)) return undefined;
   return roundSegmentMetric(Math.max(0, numeric));
+};
+
+const isDateKey = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+const normalizePlannedDailyHoursPayload = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value)
+    .filter(([dateKey, hours]) => isDateKey(dateKey) && Number.isFinite(Number(hours)) && Number(hours) > 0)
+    .sort(([left], [right]) => left.localeCompare(right));
+  if (entries.length === 0) return undefined;
+
+  const normalized = {};
+  entries.forEach(([dateKey, hours]) => {
+    normalized[dateKey] = roundPlannedDailyHours(Math.max(0, Number(hours)));
+  });
+  return normalized;
 };
 
 const formatDateKey = (date) => {
@@ -445,6 +462,7 @@ const applyLegacySchemaMigration = () => {
       actual_finish TEXT,
       break_dates TEXT NOT NULL,
       manual_working_dates TEXT NOT NULL,
+      planned_daily_hours TEXT NOT NULL DEFAULT '{}',
       segments TEXT NOT NULL DEFAULT '[]',
       early_start TEXT,
       early_finish TEXT,
@@ -503,6 +521,10 @@ const applyLegacySchemaMigration = () => {
   const hasManualWorkingDates = taskColumns.some((column) => column.name === "manual_working_dates");
   if (!hasManualWorkingDates) {
     db.prepare("ALTER TABLE tasks ADD COLUMN manual_working_dates TEXT NOT NULL DEFAULT '[]'").run();
+  }
+  const hasPlannedDailyHours = taskColumns.some((column) => column.name === "planned_daily_hours");
+  if (!hasPlannedDailyHours) {
+    db.prepare("ALTER TABLE tasks ADD COLUMN planned_daily_hours TEXT NOT NULL DEFAULT '{}'").run();
   }
   const hasSegments = taskColumns.some((column) => column.name === "segments");
   if (!hasSegments) {
@@ -602,11 +624,27 @@ const applyLegacySchemaMigration = () => {
   `);
 };
 
+const applyTasksPlannedDailyHoursMigration = () => {
+  const taskColumns = db.prepare("PRAGMA table_info(tasks)").all();
+  const hasPlannedDailyHours = taskColumns.some((column) => column.name === "planned_daily_hours");
+  if (!hasPlannedDailyHours) {
+    db.prepare("ALTER TABLE tasks ADD COLUMN planned_daily_hours TEXT NOT NULL DEFAULT '{}'").run();
+  }
+  db.prepare(
+    "UPDATE tasks SET planned_daily_hours = '{}' WHERE planned_daily_hours IS NULL OR TRIM(planned_daily_hours) = ''"
+  ).run();
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
     description: "Legacy schema bootstrap and compatibility columns",
     apply: applyLegacySchemaMigration,
+  },
+  {
+    id: "20260225_tasks_planned_daily_hours",
+    description: "Ensure tasks.planned_daily_hours column exists for scenario transfer load profile",
+    apply: applyTasksPlannedDailyHoursMigration,
   },
 ];
 
@@ -1197,6 +1235,7 @@ const saveProjectState = (state, projectId) => {
         actual_finish,
         break_dates,
         manual_working_dates,
+        planned_daily_hours,
         segments,
         early_start,
         early_finish,
@@ -1205,9 +1244,10 @@ const saveProjectState = (state, projectId) => {
         float,
         is_critical
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     tasks.forEach((task) => {
+      const normalizedPlannedDailyHours = normalizePlannedDailyHoursPayload(task.plannedDailyHours);
       const normalizedSegments = normalizeSegmentsPayload(task);
       insertTask.run(
         resolvedProjectId,
@@ -1234,6 +1274,7 @@ const saveProjectState = (state, projectId) => {
         normalizeDateString(task.actualFinish),
         toJson(task.breakDates ?? [], []),
         toJson(task.manualWorkingDates ?? [], []),
+        toJson(normalizedPlannedDailyHours ?? {}, {}),
         toJson(normalizedSegments, []),
         normalizeDateString(task.earlyStart),
         normalizeDateString(task.earlyFinish),
@@ -1689,6 +1730,7 @@ const applyProjectChanges = (payload, projectId) => {
         actual_finish,
         break_dates,
         manual_working_dates,
+        planned_daily_hours,
         segments,
         early_start,
         early_finish,
@@ -1697,7 +1739,7 @@ const applyProjectChanges = (payload, projectId) => {
         float,
         is_critical
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(project_id, id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
@@ -1721,6 +1763,7 @@ const applyProjectChanges = (payload, projectId) => {
         actual_finish = excluded.actual_finish,
         break_dates = excluded.break_dates,
         manual_working_dates = excluded.manual_working_dates,
+        planned_daily_hours = excluded.planned_daily_hours,
         segments = excluded.segments,
         early_start = excluded.early_start,
         early_finish = excluded.early_finish,
@@ -1733,6 +1776,7 @@ const applyProjectChanges = (payload, projectId) => {
       deleteTask.run(resolvedProjectId, id);
     });
     (Array.isArray(tasksPatch.upsert) ? tasksPatch.upsert : []).forEach((task) => {
+      const normalizedPlannedDailyHours = normalizePlannedDailyHoursPayload(task.plannedDailyHours);
       const normalizedSegments = normalizeSegmentsPayload(task);
       upsertTask.run(
         resolvedProjectId,
@@ -1759,6 +1803,7 @@ const applyProjectChanges = (payload, projectId) => {
         normalizeDateString(task.actualFinish),
         toJson(task.breakDates ?? [], []),
         toJson(task.manualWorkingDates ?? [], []),
+        toJson(normalizedPlannedDailyHours ?? {}, {}),
         toJson(normalizedSegments, []),
         normalizeDateString(task.earlyStart),
         normalizeDateString(task.earlyFinish),
@@ -1930,6 +1975,9 @@ const loadProjectState = (projectId) => {
     .map((row) => {
       const breakDates = fromJson(row.break_dates, []);
       const manualWorkingDates = fromJson(row.manual_working_dates, []);
+      const plannedDailyHours = normalizePlannedDailyHoursPayload(
+        fromJson(row.planned_daily_hours, {})
+      );
       const segments = normalizeSegmentsPayload({
         id: row.id,
         startDate: row.start_date,
@@ -1965,6 +2013,7 @@ const loadProjectState = (projectId) => {
         actualFinish: row.actual_finish ?? null,
         breakDates,
         manualWorkingDates,
+        plannedDailyHours,
         segments,
         earlyStart: row.early_start ?? undefined,
         earlyFinish: row.early_finish ?? undefined,

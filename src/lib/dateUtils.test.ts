@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   findEffectiveEntry,
+  getCalendarDaySpanInclusive,
   isSameLocalDay,
   normalizeToLocalMidnight,
   normalizeToUTCMidnight,
@@ -61,5 +62,17 @@ describe("dateUtils", () => {
     const target = new Date(2026, 0, 5, 12, 0);
     const matched = findEffectiveEntry(entries, target, entry => entry.effectiveDate);
     expect(matched).toBeNull();
+  });
+
+  it("getCalendarDaySpanInclusive counts both boundary days", () => {
+    const start = new Date(2026, 2, 5, 23, 30);
+    const end = new Date(2026, 2, 26, 1, 10);
+    expect(getCalendarDaySpanInclusive(start, end)).toBe(22);
+  });
+
+  it("getCalendarDaySpanInclusive keeps minimum span for inverse range", () => {
+    const start = new Date(2026, 2, 26, 12, 0);
+    const end = new Date(2026, 2, 5, 12, 0);
+    expect(getCalendarDaySpanInclusive(start, end)).toBe(1);
   });
 });

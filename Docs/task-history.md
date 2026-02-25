@@ -926,3 +926,69 @@
 - failed_stages: -
 
 <!-- /TASK:20260225-170528-bdb6 -->
+
+## Task 20260225-170954-e0ba — распределение задач в сценарии
+<!-- TASK:20260225-170954-e0ba -->
+- Task ID: `20260225-170954-e0ba`
+- Title: распределение задач в сценарии
+- Branch: `codex/20260225-170954-e0ba-raspredelenie-zadach-v-stsenarii`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260225-170954-e0ba/gantt-bb`
+- Created At: 2026-02-25 17:09:54
+- Base Ref: `origin/main`
+- Start SHA: `ef3902e53ef93381af9c2b500a4fce48c2d0b68c`
+
+### START — 2026-02-25 17:09:54
+- task_id: 20260225-170954-e0ba
+- title: распределение задач в сценарии
+- branch: codex/20260225-170954-e0ba-raspredelenie-zadach-v-stsenarii
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260225-170954-e0ba/gantt-bb
+- base_ref: origin/main
+- start_sha: ef3902e53ef93381af9c2b500a4fce48c2d0b68c
+- seed_message_preview: Создай новый worktree "распределение задач в сценарии"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### TRIZ_TRIGGER — 2026-02-25 17:30:32
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"перенос сценария"},{"source":"Docs/change-ledger.md","token":"scenario-to-project"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перегруз"}]}}
+
+### TRIZ_APPLIED — 2026-02-25 17:30:33
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- details: {"contradiction":"нужно сохранить гибкость project allocation и одновременно исключить перегруз по умолчанию после переноса сценария","principles":["3: локальное качество (explicit segments.loadHours только для переноса из сценария)","24: посредник (helper buildScenarioTransferSegments между scenario slot и project task)","15: динамичность (required-hours в перегрузе берутся из фактической дневной доли ownHoursForDate)"],"resolved":"профиль slot.hoursPerDay переносится в сегменты и используется allocation-контуром приоритетно"}
+
+### PREVIEW_READY — 2026-02-25 19:10:04
+- source: finish_gate
+- status: RUNNING
+- pid: 88823
+- frontend_url: http://localhost:3001/gant
+- backend_url: -
+- backend_issue: EADDRINUSE:4000
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260225-170954-e0ba-raspredelenie-zadach-v-stsenarii-dev-all.log
+- prepared_sha: -
+
+### USER_DECISION — 2026-02-25 19:10:19
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-02-25 19:10:25
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/db.js, src/app/page.tsx, src/lib/dateUtils.test.ts, src/lib/dateUtils.ts, src/lib/scenarios/calculateResourceBasedSchedule.ts, src/lib/scenarios/transferUnits.test.ts, src/lib/scenarios/transferUnits.ts, src/lib/schedule/resourceAllocation.test.ts, src/lib/schedule/resourceAllocation.ts, src/lib/types.ts, backend/tests/contracts/db-migrations.test.mjs, src/lib/schedule/segmentProfiles.test.ts, src/lib/schedule/segmentProfiles.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["распределение","задач","сценарии","coderules","codexmemory","qaimplementationlog","trizusagelog","dateutilstest","dateutils","scenarios","calculateresourcebasedschedule","transferunitstest","transferunits","schedule","resourceallocationtest","resourceallocation","types","contracts","dbmigrationstest","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
+
+### QA_ATTEMPT #1 — 2026-02-25 19:10:25
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### QA_ATTEMPT #2 — 2026-02-25 19:10:40
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260225-170954-e0ba -->
