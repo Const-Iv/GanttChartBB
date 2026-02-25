@@ -1,4 +1,6 @@
-import { formatDateKey, getTaskWorkingDates } from "@/lib/schedule/dates";
+import { collectSegmentWorkingDates, normalizeSegmentMetricValue } from "@/lib/gantt/segments";
+import { formatDateKey, getTaskWorkingDates, isWorkingDay, parseDateKey } from "@/lib/schedule/dates";
+import { normalizePlannedDailyHours } from "@/lib/schedule/segmentProfiles";
 import type { Group, Resource, Task, TaskAssignment } from "@/lib/types";
 
 type CalendarInfo = { workingHoursPerDay: number };
@@ -24,6 +26,74 @@ export type PlannedResourceAllocation = {
 };
 
 type AssignmentWithTask = { assignment: TaskAssignment; task: Task };
+
+type PlannedDailyLoadProfile = {
+  dailyLoadByDate: Record<string, number>;
+  overflowHours: number;
+};
+
+const buildTaskPlannedDailyLoadByDate = (
+  task: Task,
+  maxAllocationDays: number
+): PlannedDailyLoadProfile | null => {
+  const normalized = normalizePlannedDailyHours(task.plannedDailyHours);
+  if (!normalized) return null;
+
+  const hoursSequence = Object.keys(normalized)
+    .sort()
+    .map((dateKey) => normalized[dateKey])
+    .filter((hours) => Number.isFinite(hours) && hours > 0);
+  if (hoursSequence.length === 0) return null;
+
+  const workingDates = getTaskWorkingDates(task);
+  const cappedWorkingDays = Math.min(workingDates.length, maxAllocationDays);
+  const dailyLoadByDate: Record<string, number> = {};
+  let overflowHours = 0;
+
+  hoursSequence.forEach((hours, index) => {
+    if (index >= cappedWorkingDays) {
+      overflowHours += hours;
+      return;
+    }
+    const dateKey = formatDateKey(workingDates[index]);
+    dailyLoadByDate[dateKey] = (dailyLoadByDate[dateKey] || 0) + hours;
+  });
+
+  if (Object.keys(dailyLoadByDate).length === 0 && overflowHours <= 0) return null;
+  return { dailyLoadByDate, overflowHours };
+};
+
+const buildTaskSegmentLoadByDate = (task: Task): Record<string, number> | null => {
+  if (!task.segments || task.segments.length === 0) return null;
+
+  // Use explicit per-segment load only when every segment has a defined metric.
+  const normalizedLoads = task.segments.map(segment => normalizeSegmentMetricValue(segment.loadHours));
+  if (normalizedLoads.some(value => value === undefined)) return null;
+
+  const manualSet = new Set(task.manualWorkingDates || []);
+  const dailyLoad: Record<string, number> = {};
+
+  task.segments.forEach((segment, index) => {
+    const segmentLoad = normalizedLoads[index];
+    if (!segmentLoad || segmentLoad <= 0) return;
+
+    const dates = collectSegmentWorkingDates(
+      segment,
+      manualSet,
+      !isWorkingDay(segment.startDate)
+    );
+    if (dates.length === 0) return;
+
+    const perDay = segmentLoad / dates.length;
+    dates.forEach((date) => {
+      const dateKey = formatDateKey(date);
+      dailyLoad[dateKey] = (dailyLoad[dateKey] || 0) + perDay;
+    });
+  });
+
+  if (Object.keys(dailyLoad).length === 0) return null;
+  return dailyLoad;
+};
 
 const toAssignmentWithTask = (
   assignment: TaskAssignment,
@@ -111,9 +181,6 @@ export const calculatePlannedResourceAllocation = (
       }
       if (totalHours <= 0) return;
 
-      const taskWorkingDates = getTaskWorkingDates(task);
-      let remainingHours = totalHours;
-      const cappedWorkingDays = Math.min(taskWorkingDates.length, maxAllocationDays);
       const taskLoadByResource = taskResourceLoadMap.get(task.id) ?? new Map<string, Record<string, number>>();
       if (!taskResourceLoadMap.has(task.id)) {
         taskResourceLoadMap.set(task.id, taskLoadByResource);
@@ -122,6 +189,57 @@ export const calculatePlannedResourceAllocation = (
       if (!taskLoadByResource.has(resource.id)) {
         taskLoadByResource.set(resource.id, taskLoadByDate);
       }
+
+      const plannedDailyLoadProfile = buildTaskPlannedDailyLoadByDate(task, maxAllocationDays);
+      const segmentLoadByDate = plannedDailyLoadProfile ? null : buildTaskSegmentLoadByDate(task);
+      const explicitDailyLoadByDate = plannedDailyLoadProfile?.dailyLoadByDate || segmentLoadByDate;
+      if (explicitDailyLoadByDate) {
+        const fallbackAssignmentShare =
+          totalDailyCapacity > 0 ? taskDailyCapacity / totalDailyCapacity : 0;
+        let explicitProfileSpillover = (plannedDailyLoadProfile?.overflowHours || 0) * fallbackAssignmentShare;
+        const dateKeys = Object.keys(explicitDailyLoadByDate).sort();
+
+        for (const dateKey of dateKeys) {
+          const plannedTaskHours = explicitDailyLoadByDate[dateKey];
+          if (!plannedTaskHours || plannedTaskHours <= 0) continue;
+
+          const workDate = parseDateKey(dateKey);
+          const assignmentDailyCapacity = (assignment.units / 100) * getResourceCalendar(resource.id, workDate).workingHoursPerDay;
+          const totalCapacityForDate = taskAssignments.reduce((sum, item) => {
+            const taskResource = resourceByIdMap.get(item.resourceId);
+            if (!taskResource || taskResource.isActive === false) return sum;
+            const calendar = getResourceCalendar(item.resourceId, workDate);
+            return sum + (item.units / 100) * calendar.workingHoursPerDay;
+          }, 0);
+
+          const assignmentShare =
+            totalCapacityForDate > 0
+              ? assignmentDailyCapacity / totalCapacityForDate
+              : fallbackAssignmentShare;
+          const assignmentHoursForDate = plannedTaskHours * assignmentShare;
+          if (assignmentHoursForDate <= 0) continue;
+
+          if (!isResourceAvailableOnDate(resource.id, workDate) || assignmentDailyCapacity <= 0 || totalCapacityForDate <= 0) {
+            explicitProfileSpillover += assignmentHoursForDate;
+            continue;
+          }
+
+          const allocation = assignmentHoursForDate;
+
+          const usedHours = resourceLoad[dateKey] || 0;
+          resourceLoad[dateKey] = usedHours + allocation;
+          taskLoadByDate[dateKey] = (taskLoadByDate[dateKey] || 0) + allocation;
+        }
+
+        if (explicitProfileSpillover > 0) {
+          spilloverByTaskId.set(task.id, (spilloverByTaskId.get(task.id) || 0) + explicitProfileSpillover);
+        }
+        return;
+      }
+
+      const taskWorkingDates = getTaskWorkingDates(task);
+      let remainingHours = totalHours;
+      const cappedWorkingDays = Math.min(taskWorkingDates.length, maxAllocationDays);
 
       for (let dayIndex = 0; dayIndex < cappedWorkingDays; dayIndex += 1) {
         const workDate = taskWorkingDates[dayIndex];

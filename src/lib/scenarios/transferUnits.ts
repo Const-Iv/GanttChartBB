@@ -46,3 +46,24 @@ export const resolveScenarioTransferAssignmentUnits = (
 
   return roundTo(clamp(calculatedUnits, MIN_ASSIGNMENT_UNITS, MAX_ASSIGNMENT_UNITS), 2);
 };
+
+/**
+ * Builds explicit day-by-day profile from scenario slot without creating visual split segments.
+ */
+export const buildScenarioTransferDailyLoad = (
+  slot: ScenarioCalculatedSlot | null | undefined
+): Record<string, number> | undefined => {
+  if (!slot) return undefined;
+
+  const entries = Object.entries(slot.hoursPerDay || {})
+    .filter(([, hours]) => Number.isFinite(hours) && hours > 0)
+    .sort(([left], [right]) => left.localeCompare(right));
+
+  if (entries.length === 0) return undefined;
+
+  const daily: Record<string, number> = {};
+  entries.forEach(([dateKey, hours]) => {
+    daily[dateKey] = roundTo(Math.max(0, hours), 2);
+  });
+  return daily;
+};

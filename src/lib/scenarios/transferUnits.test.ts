@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { ScenarioCalculatedSlot } from "@/lib/types";
-import { resolveScenarioTransferAssignmentUnits } from "@/lib/scenarios/transferUnits";
+import {
+  buildScenarioTransferDailyLoad,
+  resolveScenarioTransferAssignmentUnits,
+} from "@/lib/scenarios/transferUnits";
 
 const baseSlot = (hoursPerDay: Record<string, number>): ScenarioCalculatedSlot => ({
   lineId: "line-1",
@@ -43,5 +46,25 @@ describe("resolveScenarioTransferAssignmentUnits", () => {
 
     expect(resolveScenarioTransferAssignmentUnits(tinySlot, 8, 100)).toBe(1);
     expect(resolveScenarioTransferAssignmentUnits(hugeSlot, 4, 100)).toBe(100);
+  });
+});
+
+describe("buildScenarioTransferDailyLoad", () => {
+  it("returns undefined when slot is missing", () => {
+    expect(buildScenarioTransferDailyLoad(null)).toBeUndefined();
+  });
+
+  it("builds normalized date->hours map in chronological order", () => {
+    const slot = baseSlot({
+      "2026-03-11": 1.5,
+      "2026-03-09": 0.5,
+      "2026-03-10": 1,
+    });
+
+    expect(buildScenarioTransferDailyLoad(slot)).toEqual({
+      "2026-03-09": 0.5,
+      "2026-03-10": 1,
+      "2026-03-11": 1.5,
+    });
   });
 });

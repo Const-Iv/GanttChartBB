@@ -76,6 +76,11 @@ Template:
 
 Entries:
 - 2026-02-25
+  - Context: После фикса `plannedDailyHours` пользователь продолжал видеть старое поведение (`не изменилось`), а в локальной БД отсутствовала колонка `tasks.planned_daily_hours`.
+  - Root cause pattern: Логика была добавлена в уже существующую миграцию `20260226_legacy_schema_bootstrap`; для БД, где эта миграция уже помечена `applied`, новый DDL больше никогда не запускался.
+  - Prevention rule: Любое изменение схемы после релиза оформлять только новой миграцией с новым id; не дописывать DDL в тело уже applied-миграции.
+  - Verification check: Добавлен backend регрессионный тест `backend/tests/contracts/db-migrations.test.mjs`, который воспроизводит «legacy applied + missing column» и проверяет, что `initDb()` добавляет `planned_daily_hours`.
+- 2026-02-25
   - Context: Появился риск неявных изменений production SQLite при деплое и старте backend, что конфликтует с требованием ручного контроля рабочей структуры БД.
   - Root cause pattern: Автоматический schema-bootstrap в runtime и отсутствие явного DB preflight в deploy-конвейере смешивают rollout кода и lifecycle миграций.
   - Prevention rule: Для production запускать миграции только вручную через `db:prod:*`; в deploy добавлять fail-fast preflight на pending migrations, а backend startup в strict режиме должен завершаться ошибкой до запуска API.
@@ -370,6 +375,16 @@ Entries:
   - Root cause pattern: CLI `next dev/build/start` запускался без явного project dir и мог брать неверный корень при нестандартном контексте запуска.
   - Prevention rule: Для всех Next-команд в npm-скриптах всегда передавать явный корень проекта (`next <cmd> .`), чтобы исключить ошибочную root inference.
   - Verification check: В `package.json` скрипты `dev`, `build`, `start` содержат явный аргумент `.`; запуск `npm run dev` больше не зависит от контекста вызова.
+- 2026-02-25
+  - Context: После переноса сценария часть задач снова получала `resource_overload`, хотя сценарный `hoursPerDay` был рассчитан и валиден.
+  - Root cause pattern: При конвертации сценария терялся явный дневной профиль слота, а проектная planned-allocation fallback-логика фронтлоадила часы в стартовый день.
+  - Prevention rule: Для задач из scenario slots переносить `hoursPerDay` в явные `segments.loadHours` и в allocation-контуре приоритетно использовать explicit segment profile вместо fallback front-loading; в проверке перегруза брать `required` из `ownHoursForDate`, если он уже рассчитан.
+  - Verification check: Регрессии в `transferUnits.test.ts` и `resourceAllocation.test.ts` + `npm run qa:agent` PASS.
+- 2026-02-25
+  - Context: Пользователь сообщил, что после переноса сценария календарные дни проекта расходятся со сценарием (`23/16` в сценарии против `30` в проекте), а перегруз остаётся в старом проекте.
+  - Root cause pattern: При конвертации задач не обновлялся `projectStartDate`, поэтому метрики проекта считались от старого старта; дополнительно часть day-span расчётов использовала миллисекунды и была чувствительна к DST.
+  - Prevention rule: В `convertScenarioToProject` всегда выставлять `projectStartDate` из `conversionSchedule.forecastStart`, а календарные day-span считать через UTC-day helper (без ms/DST дрейфа) в сценарном и проектном summary-контуре.
+  - Verification check: После конвертации `Старт` проекта совпадает с `forecastStart`, `CP` дни не включают исторический «хвост», headless-проверка показывает `overloadCount = 0` для свежего переноса `MBA Rus test 5`.
 ## Project Notes
 
 Template:
@@ -380,6 +395,21 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-25
+  - Task: Fix scenario transfer regression caused by migration id reuse (`planned_daily_hours` missing in existing DBs).
+  - Decision: Added dedicated migration `20260225_tasks_planned_daily_hours`, added backend regression test for legacy-applied DBs, and revalidated transfer flow (`Scenarios -> В проект + план`) on `project-1772030272076-ax8as`.
+  - Impact: На существующих локальных БД поле `planned_daily_hours` теперь появляется гарантированно; после повторного переноса сценария перегруз исчезает (`overloadCount=0`), задачи не дробятся визуально, старт проекта синхронизирован с `05.03.2026`.
+  - Follow-up: Добавить стабильный e2e smoke для сценария подтверждения переноса (`checkbox + Подтвердить перенос`) с инвариантами `no overload` и `plannedDailyHours persisted`.
+- 2026-02-25
+  - Task: Complete scenario-to-project transfer v2 without visual one-day splitting and with stable calendar metrics.
+  - Decision: Replaced slot-to-segment transfer with `plannedDailyHours`, made allocation prioritize this profile with task-window remap, persisted the field in SQLite (`planned_daily_hours`), synced project start from `forecastStart`, and switched scenario/project calendar-day math to UTC-safe helper.
+  - Impact: Новый перенос сценария даёт `overloadCount = 0`, не дробит задачи визуально на «служебные» однодневные куски и убирает раздувание длительности из-за старого `projectStartDate`/DST-ошибок.
+  - Follow-up: Добавить e2e smoke «Scenarios -> В проект + план» с инвариантами: `no overload`, `projectStart == forecastStart`, `projectLengthDays` без DST-сдвига.
+- 2026-02-25
+  - Task: Preserve scenario day-by-day slot profile during scenario-to-project conversion.
+  - Decision: Added `buildScenarioTransferSegments` and attached slot-based segments (`loadHours`) in `convertScenarioToProject`; updated `calculatePlannedResourceAllocation` to honor explicit segment profiles and updated overload check to use `ownHoursForDate` when available.
+  - Impact: Базовый перенос сценария больше не фронтлоадит часы по умолчанию; проектная загрузка следует рассчитанным слотам сценария и снижает ложные `resource_overload` предупреждения.
+  - Follow-up: Добавить e2e сценарий «scenario -> project» с проверкой отсутствия `resource_overload` на стартовых датах и паритета `hoursPerDay` между scenario slots и project load-map.
 - 2026-02-25
   - Task: Separate local/prod DB lifecycle and enforce manual-only production migrations.
   - Decision: Added backend migration/status CLI (`db:status`, `db:migrate`, `db:integrity-check`, `db:backup`, `db:restore`), root DB agents (`db:prod:*`, `task:db:promote-local`), deploy preflight on pending migrations, and strict production startup policy (`DB_STRICT_SCHEMA=1`, `DB_AUTO_MIGRATE=0`, non-wildcard `FRONTEND_ORIGIN`).

@@ -168,6 +168,7 @@ export interface Task {
   breakDates?: string[];
   manualWorkingDates?: string[];
   segments?: TaskSegment[];
+  plannedDailyHours?: Record<string, number>;
 }
 
 export interface ResourceOverloadDetail {

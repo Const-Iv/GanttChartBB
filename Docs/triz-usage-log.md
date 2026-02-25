@@ -171,3 +171,65 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["policy","hardening","manual","local","promote","coderules","projectcontext","qaplaybook","agents","codexmemory","deploy","qaimplementationlog","taskhistory","trizusagelog","readme","dockerfile","dockercompose","package","deployagent","deployagenttest","worktreefinishcore","worktreehistory","worktreemergemain","worktreeqaagent","worktreestart","dbcli","dbmaintenance","dbmaintenancetest","dbprodagent","dbprodagenttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"manual"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"policy"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
 
+## 2026-02-25 17:30:32 — TRIZ_TRIGGER
+- Task ID: 20260225-170954-e0ba
+- Branch: codex/20260225-170954-e0ba-raspredelenie-zadach-v-stsenarii
+- Title: распределение задач в сценарии
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: History scan перед финализацией подтвердил повторяемость дефекта перегруза при переносе сценария (`plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`).
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"перенос сценария"},{"source":"Docs/change-ledger.md","token":"scenario-to-project"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перегруз"}]}}
+
+## 2026-02-25 17:30:33 — TRIZ_APPLIED
+- Task ID: 20260225-170954-e0ba
+- Branch: codex/20260225-170954-e0ba-raspredelenie-zadach-v-stsenarii
+- Title: распределение задач в сценарии
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-подходы для отделения проектной fallback-аллокации от сценарного day-by-day профиля и устранения фронтлоада на старте.
+- Details: {"contradiction":"нужно сохранить гибкость project allocation и одновременно исключить перегруз по умолчанию после переноса сценария","principles":["3: локальное качество (explicit segments.loadHours только для переноса из сценария)","24: посредник (helper buildScenarioTransferSegments между scenario slot и project task)","15: динамичность (required-hours в перегрузе берутся из фактической дневной доли ownHoursForDate)"],"resolved":"профиль slot.hoursPerDay переносится в сегменты и используется allocation-контуром приоритетно"}
+
+## 2026-02-25 18:00:13 — TRIZ_TRIGGER
+- Task ID: 20260225-170954-e0ba
+- Branch: codex/20260225-170954-e0ba-raspredelenie-zadach-v-stsenarii
+- Title: регрессия перегруза после переноса сценария
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Повторный history scan при пользовательской валидации (`не изменилось`) подтвердил рецидив дефекта после предыдущего фикса переноса.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"перенос сценария"},{"source":"Docs/change-ledger.md","token":"scenario-to-project"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перегруз"}]}}
+
+## 2026-02-25 18:00:14 — TRIZ_APPLIED
+- Task ID: 20260225-170954-e0ba
+- Branch: codex/20260225-170954-e0ba-raspredelenie-zadach-v-stsenarii
+- Title: регрессия перегруза после переноса сценария
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены принципы TRIZ для разделения контуров авто-длительности и explicit day-by-day профиля задач, импортированных из сценария.
+- Details: {"contradiction":"нужно сохранять авто-оптимизацию длительности для обычных задач, но не ломать day-by-day профиль задач, уже рассчитанный сценарием","principles":["3: локальное качество (отдельное правило для задач с explicit segments.loadHours)","1: сегментация (выделен helper hasExplicitSegmentLoadProfile)","15: динамичность (из leveling исключены только задачи с явным профилем)"],"resolved":"убрано авто-растягивание duration и spillover-leveling для explicit segment profile; перегруз в базовом импортированном сценарии исчез"}
+
+## 2026-02-25 19:05:10 — TRIZ_TRIGGER
+- Task ID: 20260225-170954-e0ba
+- Branch: codex/20260225-170954-e0ba-raspredelenie-zadach-v-stsenarii
+- Title: follow-up регрессия переноса сценария (не изменилось)
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: History scan показал повторяемость класса дефекта в переносе сценария; добавочный анализ выявил конфликт миграций (`applied legacy id` без новой колонки).
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"перенос сценария"},{"source":"Docs/triz-usage-log.md","token":"регрессия перегруза после переноса"},{"source":"Docs/change-ledger.md","token":"scenario-to-project"}]}}
+
+## 2026-02-25 19:05:11 — TRIZ_APPLIED
+- Task ID: 20260225-170954-e0ba
+- Branch: codex/20260225-170954-e0ba-raspredelenie-zadach-v-stsenarii
+- Title: follow-up регрессия переноса сценария (не изменилось)
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-принципы для разделения «исторической» legacy-миграции и нового schema-fix без повторного изменения уже applied id.
+- Details: {"contradiction":"нужно быстро расширить схему для нового поля и одновременно не ломать уже мигрированные локальные БД","principles":["1: сегментация (новая отдельная миграция для точечного DDL)","3: локальное качество (фиксация только целевой колонки tasks.planned_daily_hours)","10: предварительное действие (регрессионный тест на legacy-applied БД до финальной валидации)"],"resolved":"добавлена миграция `20260225_tasks_planned_daily_hours`, подтверждена автоприменяемость на существующей БД и восстановлена корректная персистентность профиля после переноса сценария"}
+## 2026-02-25 19:10:25 — TRIZ_TRIGGER
+- Task ID: 20260225-170954-e0ba
+- Branch: codex/20260225-170954-e0ba-raspredelenie-zadach-v-stsenarii
+- Title: распределение задач в сценарии
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["распределение","задач","сценарии","coderules","codexmemory","qaimplementationlog","trizusagelog","dateutilstest","dateutils","scenarios","calculateresourcebasedschedule","transferunitstest","transferunits","schedule","resourceallocationtest","resourceallocation","types","contracts","dbmigrationstest","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
+

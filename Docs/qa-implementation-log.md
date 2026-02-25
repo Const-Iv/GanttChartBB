@@ -1811,6 +1811,161 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-02-25 19:06 MSK — Bugfix follow-up: applied-migration regression для `planned_daily_hours`
+
+- Plan: `N/A` (bugfix в режиме Default)
+- Commit: `pending`
+- Scope:
+  - `backend/src/db.js`
+  - `backend/tests/contracts/db-migrations.test.mjs`
+  - `src/lib/dateUtils.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/triz-usage-log.md`
+
+### Stage history
+
+1. Stage: Reproduction + root-cause confirmation
+- Command: `sqlite3 backend/data/gantt-bb.sqlite "PRAGMA table_info(tasks);"` + `SELECT id,applied_at FROM schema_migrations`
+- Result: `PASS`
+- Notes:
+  - В рабочей локальной БД отсутствовала колонка `tasks.planned_daily_hours`.
+  - При этом `schema_migrations` уже содержал `20260226_legacy_schema_bootstrap` со статусом applied.
+  - Причина: DDL для новой колонки был добавлен в уже applied migration id, поэтому на старых БД не выполнялся.
+
+2. Stage: Fix implementation
+- Command: file edits (см. Scope)
+- Result: `PASS`
+- Notes:
+  - Добавлена отдельная миграция `20260225_tasks_planned_daily_hours` с проверкой наличия колонки и нормализацией пустых значений в `'{}'`.
+  - Добавлен регрессионный backend-тест на сценарий `legacy migration applied + missing column`.
+  - Добавлен unit-тест на `getCalendarDaySpanInclusive` для boundary/inverse диапазонов.
+
+3. Stage: Automated checks
+- Command: `npm test -- src/lib/dateUtils.test.ts src/lib/scenarios/transferUnits.test.ts src/lib/schedule/segmentProfiles.test.ts src/lib/schedule/resourceAllocation.test.ts`
+- Result: `PASS`
+- Command: `npm test -- src/lib/scenarios/calculateResourceBasedSchedule.test.ts`
+- Result: `PASS`
+- Command: `npm run qa:contracts`
+- Result: `PASS`
+- Command: `npm run qa:agent`
+- Result: `PASS`
+
+4. Stage: Runtime migration verification
+- Command: `node -e "const { initDb } = require('./backend/src/db'); console.log(initDb())"` + sqlite checks
+- Result: `PASS`
+- Notes:
+  - В `schema_migrations` появился id `20260225_tasks_planned_daily_hours`.
+  - `PRAGMA table_info(tasks)` подтверждает наличие `planned_daily_hours`.
+
+5. Stage: Headless user-flow validation
+- Command: Playwright flow `Scenarios -> В проект + план -> (checkbox + Подтвердить перенос) -> Гант` для `project-1772030272076-ax8as`
+- Result: `PASS`
+- Evidence:
+  - `Старт = 05.03.2026`
+  - `Дедлайн = 27.03.2026`
+  - `overloadCount = 0`
+  - `withPlannedDailyHours = 25` (в сохраненном состоянии проекта)
+  - В шапке Ганта: `CP ... 22 дней` (без старого 30-дневного хвоста от несинхронизированного старта).
+
+6. Stage: Local preview check (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime URLs:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не выполнялись).
+- Headless automation: `PASS` (Playwright scenario transfer + automated gates).
+
+### Temporary test data cleanup
+
+- Использовался существующий проект `project-1772030272076-ax8as`.
+- Временные QA-проекты/фикстуры не создавались; отдельный cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-02-25 17:59 MSK — Bugfix P1: убрать регрессию перегруза после auto-duration для scenario-segments
+
+- Plan: `N/A` (bugfix в режиме Default, без plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/schedule/segmentProfiles.ts`
+  - `src/lib/schedule/segmentProfiles.test.ts`
+- Intake:
+  - Source: пользовательская проверка `http://localhost:3000/gant/p/project-1772030272076-ax8as/` ("не изменилось").
+  - Environment: локальный worktree `gantt-bb`, runtime `frontend:3000 + backend:4000`.
+  - Severity: `P1` (базовый перенос сценария всё ещё показывает `resource_overload` в UI).
+
+### Stage history
+
+1. Stage: Reproduction + history scan
+- Command:
+  - code/history scan: `rg` по `src/app/page.tsx`, `src/lib/schedule/*`, `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`;
+  - runtime check: headless Playwright на `project-1772030272076-ax8as`.
+- Result: `PASS`
+- Notes:
+  - В runtime подтвердился перегруз: `Перегрузка ресурсов на 27.03. Илья Илья: нужно 0.9ч, доступно 0.3ч.`
+  - Исторически уже был фикс переноса `slot.hoursPerDay -> segments.loadHours`, но регрессия возникала после последующей авто-нормализации длительности.
+
+2. Stage: Root cause
+- Command: code inspection `applyAutoDurations` + leveling loop (`src/app/page.tsx`).
+- Result: `PASS`
+- Notes:
+  - Для задач с явным `segments.loadHours` выполнялся `applyAutoDurations` (`work / dailyCapacity`) и происходило увеличение `duration`.
+  - После `syncTaskToCanonicalSchedule` сегментный профиль перераспределялся по новой длительности, из-за чего стартовые часы и доступность рассинхронизировались.
+  - В leveling-петле такие задачи дополнительно могли растягиваться через spillover-контур.
+
+3. Stage: Fix implementation
+- Command: file edits (`src/app/page.tsx`, `src/lib/schedule/segmentProfiles.ts`)
+- Result: `PASS`
+- Notes:
+  - Добавлен helper `hasExplicitSegmentLoadProfile`.
+  - В `applyAutoDurations` для задач с явным `segments.loadHours` отключено авто-растягивание duration.
+  - В spillover-leveling для таких задач отключено принудительное увеличение duration.
+
+4. Stage: Targeted regression tests
+- Command: `npm test -- src/lib/schedule/segmentProfiles.test.ts src/lib/scenarios/transferUnits.test.ts src/lib/schedule/resourceAllocation.test.ts`
+- Result: `PASS`
+- Notes:
+  - Добавлены unit-тесты на детекцию explicit segment load profile.
+  - Смежные регрессии по transfer/allocation остались зелёными.
+
+5. Stage: Runtime verification on user project
+- Command: headless Playwright check `http://localhost:3000/gant/p/project-1772030272076-ax8as/`
+- Result: `PASS`
+- Notes:
+  - До фикса: `risk_buttons_count > 0`, был overload popup.
+  - После фикса: `risk_buttons_count = 0`, `overload_details = []`.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (проверка выполнена headless).
+- Headless automation: `PASS` (runtime UI verification + targeted tests).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры не создавались. Cleanup не требовался.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-02-25 16:56 MSK — DB policy hardening (manual-only prod) + local promote
 
 - Plan: `N/A` (режим Default, реализация по утвержденному в чате плану)
@@ -2775,6 +2930,156 @@
 ### Temporary test data cleanup
 
 - Не создавались временные QA-проекты/задачи/фикстуры. Cleanup не требовался.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-02-25 17:27 MSK — Bugfix: перенос сценария без перегруза по умолчанию
+
+- Plan: `N/A` (bugfix в режиме Default, без plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/scenarios/transferUnits.ts`
+  - `src/lib/scenarios/transferUnits.test.ts`
+  - `src/lib/schedule/resourceAllocation.ts`
+  - `src/lib/schedule/resourceAllocation.test.ts`
+- Intake:
+  - Source: пользовательский отчёт в чате + скриншоты перегруза после переноса сценария.
+  - Environment: локальный worktree `gantt-bb`.
+  - Severity: `P1` (базовый сценарий переносится в проект с перегрузом ресурса).
+
+### Stage history
+
+1. Stage: Reproduction + root-cause analysis
+- Command: code inspection (`src/app/page.tsx`, `src/lib/scenarios/*`, `src/lib/schedule/resourceAllocation.ts`).
+- Result: `PASS`
+- Notes:
+  - При переносе сценария терялся явный профиль `hoursPerDay` на уровне проектной аллокации.
+  - Для задач без явного дневного профиля проектный расчёт мог фронтлоадить часы в стартовый день и давать `resource_overload`.
+
+2. Stage: Fix implementation
+- Command: file edits (`src/lib/scenarios/transferUnits.ts`, `src/app/page.tsx`, `src/lib/schedule/resourceAllocation.ts`)
+- Result: `PASS`
+- Notes:
+  - Добавлен helper `buildScenarioTransferSegments` (конвертирует `slot.hoursPerDay` в сегменты с `loadHours`).
+  - В `convertScenarioToProject` задачи теперь получают сегменты из рассчитанного слота.
+  - В planned allocation добавлен приоритет explicit segment profile (`segments[*].loadHours`) над фронтлоад-раскладкой.
+  - Проверка required-hours в UI использует фактическую дневную долю задачи (`ownHoursForDate`), если она уже рассчитана.
+
+3. Stage: Targeted regression tests
+- Command: `npm test -- src/lib/scenarios/transferUnits.test.ts src/lib/schedule/resourceAllocation.test.ts`
+- Result: `PASS`
+- Notes:
+  - Добавлены и пройдены тесты на построение сегментов из `hoursPerDay`.
+  - Добавлен и пройден тест на использование explicit `segment.loadHours` профиля в allocation.
+
+4. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline), `typecheck` PASS, `tests` PASS, `build` PASS.
+
+5. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime URLs:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+- Notes: backend успешно поднят (`Backend listening on http://localhost:4000`).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не выполнялись).
+- Headless automation: `PASS` (targeted tests + `qa:agent`).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-02-25 18:46 MSK — Bugfix follow-up: `plannedDailyHours` persistence + конвертация start/day-span
+
+- Plan: `N/A` (bugfix в режиме Default)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/dateUtils.ts`
+  - `src/lib/scenarios/calculateResourceBasedSchedule.ts`
+  - `src/lib/scenarios/transferUnits.ts`
+  - `src/lib/scenarios/transferUnits.test.ts`
+  - `src/lib/schedule/segmentProfiles.ts`
+  - `src/lib/schedule/segmentProfiles.test.ts`
+  - `src/lib/schedule/resourceAllocation.ts`
+  - `src/lib/schedule/resourceAllocation.test.ts`
+  - `src/lib/types.ts`
+  - `backend/src/db.js`
+
+### Stage history
+
+1. Stage: Root-cause verification (user repro)
+- Command: headless check `http://localhost:3000/gant/p/project-1772030272076-ax8as/` + API introspection `/api/scenarios`, `/api/state`
+- Result: `PASS`
+- Notes:
+  - Подтверждён перегруз в пользовательском кейсе до повторного переноса (`button[title="Перегрузка ресурсов"]`).
+  - Выявлен дополнительный источник рассинхрона: после переноса не синхронизировался `projectStartDate`, из-за чего summary показывал завышенные календарные дни.
+
+2. Stage: Fix implementation
+- Command: file edits (см. Scope)
+- Result: `PASS`
+- Notes:
+  - Введено `Task.plannedDailyHours` (без визуального дробления задач) и приоритет в allocation.
+  - Добавлена персистентность `planned_daily_hours` в SQLite (DDL + миграция + save/patch/load).
+  - `convertScenarioToProject` теперь выставляет `projectStartDate` из `conversionSchedule.forecastStart`.
+  - Day-span расчёты переведены на UTC-safe helper (`getCalendarDaySpanInclusive`) для исключения DST-дрейфа.
+
+3. Stage: Automated checks
+- Command: `npm run typecheck`
+- Result: `PASS`
+- Command: `npm test -- src/lib/schedule/segmentProfiles.test.ts src/lib/scenarios/transferUnits.test.ts src/lib/schedule/resourceAllocation.test.ts`
+- Result: `PASS`
+
+4. Stage: Headless scenario->project validation
+- Command: Playwright flow `Scenarios -> В проект + план (MBA Rus test 5)`
+- Result: `PASS`
+- Evidence:
+  - `overloadCount = 0`
+  - `Старт = 05.03.2026` (из scenario forecast start)
+  - `CP = 22 дней` (без старого хвоста в 30 дней)
+
+5. Stage: Local preview check (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `FAIL` (`environment`)
+- Failure summary:
+  - Backend: `EADDRINUSE: :::4000` (порт занят уже запущенным локальным backend).
+  - Frontend: `.next/dev/lock` (уже запущен другой `next dev` в этом worktree).
+- Runtime availability from active local processes:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не выполнялись).
+- Headless automation: `PASS` (targeted tests + playwright scenario->project flow).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи вручную не создавались (использовался существующий `project-1772030272076-ax8as`).
+- Дополнительный cleanup не требовался.
 
 ### baseline debt changes
 
