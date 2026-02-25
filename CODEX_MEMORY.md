@@ -61,6 +61,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-02-25
+  - Context: Пользователь сообщил, что после CSV-импорта (Budget/Time Doctor) все задачи получают старт проекта и пустые часы в карточке.
+  - Root cause pattern: Импорт создавал/обновлял задачи с `constraintType: ASAP` без `constraintDate` и без заполненного `task.work`, поэтому forward-pass перезаписывал старт, а UI не показывал часы.
+  - Prevention rule: Для задач, создаваемых/обновляемых из CSV, всегда синхронизировать тройку полей: `startDate` + `constraintDate` (для `ASAP`) + `work` (сумма импортных часов).
+  - Verification check: В коде импорта `Budget CSV` и `Time Doctor` проверять, что у новых/follow-up задач есть `constraintDate = schedule.startDate` и `work > 0`; для обновления `ASAP`-задач обновлять `constraintDate` при пересчёте расписания.
 - 2026-02-24
   - Context: Пользователь уточнил, что TRIZ-вклад не нужно повторять в коммитах, и потребовал обязательную подчистку тестовых сущностей после QA.
   - Root cause pattern: QA/отчётный процесс допускал информационный шум (дубли TRIZ в commit-контексте) и накопление временных данных (QA-проекты/задачи) в БД.
@@ -316,6 +321,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-02-25
+  - Task: Fix CSV import schedule anchoring and task hours for Budget + Time Doctor flows.
+  - Decision: Updated import builders in `src/app/page.tsx` to persist imported start via `constraintDate` (for `ASAP`) and populate `task.work` from aggregated CSV hours for created/follow-up tasks; for updated Time Doctor `ASAP` tasks, refresh `constraintDate` on recomputed schedule.
+  - Impact: Импортированные задачи больше не схлопываются к дате старта проекта и показывают фактические часы в карточке, что выравнивает визуал Ганта с данными CSV.
+  - Follow-up: Добавить узкий unit/integration check для импортов (Budget + Time Doctor) на инварианты `startDate/constraintDate/work`, чтобы регресс не возвращался при правках `page.tsx`.
 - 2026-02-24
   - Task: Align TRIZ reporting scope and enforce QA test-data cleanup.
   - Decision: Updated governance rules so `TRIZ-вклад` is emitted once per completed task, and added Playwright helper flow (`withQaWorkspace` + API cleanup) to remove temporary QA projects after e2e checks.

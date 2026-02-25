@@ -3717,6 +3717,10 @@ function ProjectApp() {
         const nextOrder = siblings.length > 0 ? Math.max(...siblings.map(item => item.order)) + 1 : 0;
         const followUpTaskId = `task-td-followup-${Date.now()}-${followUpIndex}`;
         followUpIndex += 1;
+        const followUpHours = roundHoursValue(
+          Object.values(conflict.addedDaily).reduce((sum, value) => sum + value, 0),
+          4
+        );
         const followUpTask: Task = {
           id: followUpTaskId,
           name: `Доработка: ${task.name}`,
@@ -3732,10 +3736,10 @@ function ProjectApp() {
           order: nextOrder,
           taskTypeId: task.taskTypeId ?? null,
           workUnits: task.workUnits,
-          work: task.work,
+          work: followUpHours > 0 ? followUpHours : task.work,
           assignedResources: [resolvedResourceId],
           constraintType: "ASAP",
-          constraintDate: null,
+          constraintDate: new Date(schedule.startDate),
           progress: 0,
           breakDates: schedule.breakDates,
           actualStart: schedule.actualStart,
@@ -3746,10 +3750,6 @@ function ProjectApp() {
         tasksByIdNext.set(followUpTask.id, followUpTask);
         touchedTaskIds.add(followUpTask.id);
 
-        const followUpHours = roundHoursValue(
-          Object.values(conflict.addedDaily).reduce((sum, value) => sum + value, 0),
-          4
-        );
         const followUpAssignment: TaskAssignment = {
           taskId: followUpTask.id,
           resourceId: resolvedResourceId,
@@ -4611,6 +4611,10 @@ function ProjectApp() {
       const mappedGroupName = existingTask ? null : getMappedGroupName(entry.taskName);
 
       if (existingTask && existingAssignment) {
+        const totalHours = roundHoursValue(
+          Object.values(nextDaily).reduce((sum, value) => sum + value, 0),
+          4
+        );
         if (existingTask.status === "done") {
           const addedDaily: Record<string, number> = {};
           addedDates.forEach(dateKey => {
@@ -4644,15 +4648,22 @@ function ProjectApp() {
           actualStart: schedule.actualStart,
           actualFinish: schedule.actualFinish,
           manualWorkingDates,
+          constraintDate:
+            (existingTask.constraintType ?? "ASAP") === "ASAP"
+              ? new Date(schedule.startDate)
+              : existingTask.constraintDate,
+          work:
+            typeof existingTask.work === "number" && existingTask.work > 0
+              ? existingTask.work
+              : totalHours > 0
+                ? totalHours
+                : existingTask.work,
           assignedResources: Array.from(assignedResources),
         };
         const taskIndex = tasksNext.findIndex(task => task.id === existingTask.id);
         if (taskIndex >= 0) tasksNext[taskIndex] = updatedTask;
         tasksById.set(existingTask.id, updatedTask);
 
-      const totalHours = roundHoursValue(
-          Object.values(nextDaily).reduce((sum, value) => sum + value, 0)
-      , 4);
         const updatedAssignment: TaskAssignment = {
           ...existingAssignment,
           actualDaily: nextDaily,
@@ -4682,6 +4693,7 @@ function ProjectApp() {
       const groupTasks = tasksNext.filter(task => task.groupId === targetGroup.id && task.parentId === null);
       const baseOrder =
         groupTasks.length > 0 ? Math.max(...groupTasks.map(task => task.order)) + 1 : 0;
+      const totalHours = roundHoursValue(Object.values(nextDaily).reduce((sum, value) => sum + value, 0), 4);
 
       const newTask: Task = {
         id: newTaskId,
@@ -4698,10 +4710,10 @@ function ProjectApp() {
         order: baseOrder,
         taskTypeId: null,
         workUnits: undefined,
-        work: undefined,
+        work: totalHours > 0 ? totalHours : undefined,
         assignedResources: [entry.resourceId],
         constraintType: "ASAP",
-        constraintDate: null,
+        constraintDate: new Date(schedule.startDate),
         progress: 0,
         actualStart: schedule.actualStart,
         actualFinish: schedule.actualFinish,
@@ -4711,7 +4723,6 @@ function ProjectApp() {
       tasksNext.push(newTask);
       tasksById.set(newTask.id, newTask);
 
-      const totalHours = roundHoursValue(Object.values(nextDaily).reduce((sum, value) => sum + value, 0), 4);
       const newAssignment: TaskAssignment = {
         taskId: newTask.id,
         resourceId: entry.resourceId,
@@ -5299,10 +5310,10 @@ function ProjectApp() {
           order,
           taskTypeId: null,
           workUnits: undefined,
-          work: undefined,
+          work: entry.totalHours > 0 ? roundHoursValue(entry.totalHours, 4) : undefined,
           assignedResources: [resourceId],
           constraintType: "ASAP",
-          constraintDate: null,
+          constraintDate: new Date(schedule.startDate),
           progress: 0,
           actualStart: schedule.actualStart,
           actualFinish: schedule.actualFinish,
