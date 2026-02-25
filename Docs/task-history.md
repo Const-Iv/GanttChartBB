@@ -404,6 +404,40 @@
 - reason: Авто-merge codex/20260225-103603-c1e3-scenarios -> main завершился с ошибкой. Разрешите конфликт и повторите.
 - resume_command: npm run task:finish:core -- --publish-main retry
 
+### QA_ATTEMPT #2 — 2026-02-25 11:26:36
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### MERGE_MAIN — 2026-02-25 11:26:39
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260225-103603-c1e3-scenarios
+- merge_commit_sha: 3a308fd2b16b3e63e5d5941ace7e5ce501c5a687
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-02-25 11:26:56
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 3a308fd2b16b3e63e5d5941ace7e5ce501c5a687
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-02-25 11:27:43
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-02-25 11:27:43
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: e41efb18f7f7b3d9621325ef863e91c147ce3003
+- cleanup_status: done
+
 <!-- /TASK:20260225-103603-c1e3 -->
 
 ## Task 20260225-104341-6ee5 — сценарии 2
@@ -505,6 +539,27 @@
 
 <!-- /TASK:20260225-104341-6ee5 -->
 
+## Task 20260225-114434-9f60 — сценарии3
+<!-- TASK:20260225-114434-9f60 -->
+- Task ID: `20260225-114434-9f60`
+- Title: сценарии3
+- Branch: `codex/20260225-114434-9f60-stsenarii3`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260225-114434-9f60/gantt-bb`
+- Created At: 2026-02-25 11:44:34
+- Base Ref: `origin/main`
+- Start SHA: `3a308fd2b16b3e63e5d5941ace7e5ce501c5a687`
+
+### START — 2026-02-25 11:44:34
+- task_id: 20260225-114434-9f60
+- title: сценарии3
+- branch: codex/20260225-114434-9f60-stsenarii3
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260225-114434-9f60/gantt-bb
+- base_ref: origin/main
+- start_sha: 3a308fd2b16b3e63e5d5941ace7e5ce501c5a687
+- seed_message_preview: Создай новый worktree "сценарии3"
+
+<!-- /TASK:20260225-114434-9f60 -->
+
 ## Task 20260225-114705-c7ec — нормативы перенос
 <!-- TASK:20260225-114705-c7ec -->
 - Task ID: `20260225-114705-c7ec`
@@ -548,4 +603,112 @@
 - first_failed_stage: -
 - failed_stages: -
 
+### COMMIT_PUSH — 2026-02-25 12:00:02
+- qa_status: PASS
+- commit_sha: 13ec63347e8d39bd0faa57080bfee462812e7bc4
+- commit_message: MVP 2.61 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/task-history.md, Docs/triz-usage-log.md, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-02-25 12:00:07
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260225-114705-c7ec-normativy-perenos
+- merge_commit_sha: c9fddc99bef7506c711a12a65046cdff283d7212
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-02-25 12:00:24
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_ATTEMPT #2 — 2026-02-25 12:03:04
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### PUSH_MAIN — 2026-02-25 12:03:21
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: c9fddc99bef7506c711a12a65046cdff283d7212
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-02-25 12:07:28
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-02-25 12:07:28
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 13ec63347e8d39bd0faa57080bfee462812e7bc4
+- cleanup_status: done
+
 <!-- /TASK:20260225-114705-c7ec -->
+
+## Task 20260225-115836-56cd — конвейер ворктрии
+<!-- TASK:20260225-115836-56cd -->
+- Task ID: `20260225-115836-56cd`
+- Title: конвейер ворктрии
+- Branch: `codex/20260225-115836-56cd-konveyer-vorktrii`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260225-115836-56cd/gantt-bb`
+- Created At: 2026-02-25 11:58:37
+- Base Ref: `origin/main`
+- Start SHA: `3a308fd2b16b3e63e5d5941ace7e5ce501c5a687`
+
+### START — 2026-02-25 11:58:37
+- task_id: 20260225-115836-56cd
+- title: конвейер ворктрии
+- branch: codex/20260225-115836-56cd-konveyer-vorktrii
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260225-115836-56cd/gantt-bb
+- base_ref: origin/main
+- start_sha: 3a308fd2b16b3e63e5d5941ace7e5ce501c5a687
+- seed_message_preview: Создай новый worktree "конвейер ворктрии"
+
+### PREVIEW_READY — 2026-02-25 12:15:22
+- status: RUNNING
+- pid: 60251
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260225-115836-56cd-konveyer-vorktrii-dev-all.log
+
+### USER_DECISION — 2026-02-25 12:15:38
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-02-25 12:15:52
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, scripts/deterministic-feedback-loop.mjs, scripts/worktree-finish-core.mjs, scripts/dependency-preflight.mjs, scripts/dependency-preflight.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["конвейер","ворктрии","coderules","qaplaybook","agents","codexmemory","deterministicfeedbackloop","worktreefinishcore","dependencypreflight","dependencypreflighttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-02-25 12:15:52
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### COMMIT_PUSH — 2026-02-25 12:15:54
+- qa_status: PASS
+- commit_sha: f2792f3bdf3d3eeb58a3efa6590f5e6ef0323167
+- commit_message: MVP 2.61 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/task-history.md, Docs/triz-usage-log.md, scripts/dependency-preflight.mjs, scripts/dependency-preflight.test.ts, scripts/deterministic-feedback-loop.mjs, scripts/worktree-finish-core.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-02-25 12:15:56
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260225-115836-56cd-konveyer-vorktrii
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260225-115836-56cd-konveyer-vorktrii -> main завершился с ошибкой. Разрешите конфликт и повторите.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+<!-- /TASK:20260225-115836-56cd -->

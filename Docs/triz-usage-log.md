@@ -57,3 +57,11 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["нормативы","перенос","codexmemory"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перенос"},{"source":"Docs/qa-implementation-log.md","token":"перенос"}]}}
 
+## 2026-02-25 12:15:52 — TRIZ_TRIGGER
+- Task ID: 20260225-115836-56cd
+- Branch: codex/20260225-115836-56cd-konveyer-vorktrii
+- Title: конвейер ворктрии
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["конвейер","ворктрии","coderules","qaplaybook","agents","codexmemory","deterministicfeedbackloop","worktreefinishcore","dependencypreflight","dependencypreflighttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}

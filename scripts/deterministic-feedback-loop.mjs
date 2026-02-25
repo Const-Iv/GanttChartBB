@@ -2,7 +2,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
+import {
+  describeDependencyPreflightFailure,
+  ensureDependenciesInstalled,
+  isDependencyPreflightSuccessful,
+  QA_REQUIRED_FILES,
+} from "./dependency-preflight.mjs";
 
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 
@@ -51,6 +58,14 @@ const runStage = (key) => {
     );
   }
   return passed;
+};
+
+const finalizeRun = ({ failed }) => {
+  printSummary();
+  const machineSummary = buildMachineSummary({ failed });
+  console.log(`QA_AGENT_MACHINE_SUMMARY: ${JSON.stringify(machineSummary)}`);
+  persistMachineSummary(machineSummary);
+  process.exitCode = failed ? 1 : 0;
 };
 
 const printSummary = () => {
@@ -112,6 +127,25 @@ const persistMachineSummary = (summary) => {
 const run = () => {
   let failed = false;
 
+  const dependencyPreflight = ensureDependenciesInstalled({
+    repoRoot: process.cwd(),
+    requiredFiles: QA_REQUIRED_FILES,
+    installArgs: ["ci"],
+    label: "qa:agent",
+    stdio: "inherit",
+  });
+  if (!isDependencyPreflightSuccessful(dependencyPreflight.status)) {
+    failureAudit.push(`dependency preflight: ${describeDependencyPreflightFailure(dependencyPreflight)}`);
+    setStageResult("lintInitial", "FAIL", dependencyPreflight.installExitCode ?? 1);
+    skipStage("lintFix");
+    skipStage("lintRecheck");
+    skipStage("typecheck");
+    skipStage("tests");
+    skipStage("build");
+    finalizeRun({ failed: true });
+    return;
+  }
+
   const lintInitialPassed = runStage("lintInitial");
   if (lintInitialPassed) {
     skipStage("lintFix");
@@ -139,11 +173,14 @@ const run = () => {
     }
   }
 
-  printSummary();
-  const machineSummary = buildMachineSummary({ failed });
-  console.log(`QA_AGENT_MACHINE_SUMMARY: ${JSON.stringify(machineSummary)}`);
-  persistMachineSummary(machineSummary);
-  process.exitCode = failed ? 1 : 0;
+  finalizeRun({ failed });
 };
 
-run();
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  run();
+}
+
+export {
+  buildMachineSummary,
+  run,
+};

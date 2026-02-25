@@ -39,7 +39,9 @@
 - During implementation in `codex/*`, use `npm run task:qa:agent` to store QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepare preview checkpoint (`previewPreparedSha` + runtime URLs) for current `HEAD`.
 - Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a snapshot built via `npm run task:history -- sync`.
 - Before `git add/commit` in `codex/*` finish flow, run `npm run task:history -- sync --task-id <task-id>`.
-- In `task:finish:core`, if preview was prepared in `task:qa:agent` for current `HEAD` (`previewPreparedSha` matches), skip repeated `--preview ok/skip` prompt and treat finish start as implicit approval; if preview checkpoint is missing/stale, run fallback local preview gate with explicit `--preview ok|skip`.
+- In `task:finish:core`, if preview was prepared in `task:qa:agent` for current `HEAD` (`previewPreparedSha` matches), skip repeated `--preview ok|skip` prompt and treat finish start as implicit approval; if preview checkpoint is missing/stale, run fallback local preview gate (`npm run dev:all`) with explicit `--preview ok|skip`.
+- In Default-mode completion replies (outside explicit conveyor command), for implementation/bugfix tasks run `npm run dev:all` before final report and provide factual frontend/backend URLs (or `не поднят` + concrete reason for backend failure).
+- For local preview start, if dependencies are missing, auto-run recovery (`npm ci` and `npm --prefix backend ci` when backend deps are missing) before reporting a preview startup failure.
 - Deploy conveyor must run strict ordered steps `1 -> 2` with automatic transition only on success.
 - In `task:finish:core`, after commit/push in `origin/codex/*`, run locked main-publish critical section: `fetch -> pull --ff-only origin main -> merge codex/* -> qa:agent on local main -> push origin main`.
 - In local `main` publish stages (`task:finish:core` and `task:merge:main`), if tracked changes appear after merge/qa, auto-commit them with mandatory MVP format before push and enforce clean working tree after push.
@@ -55,6 +57,7 @@
 - For conveyor cleanliness checks in local `main` publish/merge stages, allow only legacy dirty `Docs/task-history.md`: archive copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, restore file from `HEAD`, then continue `pull --ff-only`; any other modified file remains blocking.
 - For parsing `git status --porcelain`, never use full `.trim()` on raw output; preserve leading status-marker spaces (use trailing-whitespace normalization only), otherwise first-line paths can be corrupted.
 - For each relevant commit/stage, update `Docs/qa-implementation-log.md` with failure/fix/rollback data.
+- In `qa:agent`, run dependency preflight before stages: when required runtime files in `node_modules/*` are missing, auto-run `npm ci` and continue; fail only when recovery did not restore required files.
 - Use commit message format: `MVP <version> <type> <description> | <qa-result>`, where `<type>` is `feat:`/`fix:`/`docs:`/`refactor:` and `<qa-result>` is `билд прошел` or `билд не прошел`.
 - Include `TRIZ-вклад` block once per completed task in the final completion response (do not duplicate in commit messages or intermediate commit reports):
   - `TRIZ-вклад: применено | не применялось`

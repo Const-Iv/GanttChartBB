@@ -34,7 +34,10 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - In Default-mode chat conveyor, `Создай новый worktree "<title>"`, `Заверши задачу`, and semantic merge requests (`слей в main`) must be handled through task scripts with state + history logging.
 - For `Создай новый worktree "<title>"`, when repository is dirty the conveyor must still proceed by adding `--allow-dirty` automatically and warning user about uncommitted changes.
 - During implementation in `codex/*`, run `task:qa:agent` to store QA checkpoint (`qaLastPassSha`) and prepare preview checkpoint (`previewPreparedSha` + runtime URLs) for current `HEAD`.
-- Conveyor finish flow must reuse prepared preview when `HEAD == previewPreparedSha` (implicit approval, no repeated `--preview ok|skip`); if preview checkpoint is missing/stale, fallback to explicit preview gate (`npm run dev:all` + `--preview ok|skip`).
+- Conveyor finish flow must reuse prepared preview when `HEAD == previewPreparedSha` (implicit approval, no repeated `--preview ok|skip`); if preview checkpoint is missing/stale, fallback to explicit preview gate (`npm run dev:all` + `--preview ok|skip`) with actual runtime URLs and backend startup reason.
+- In Default-mode implementation/bugfix completion replies (outside explicit conveyor commands), run `npm run dev:all` before final report and provide factual frontend/backend URLs (or `не поднят` + concrete reason).
+- For preview startup, if dependencies are missing, attempt auto-recovery first (`npm ci` and `npm --prefix backend ci` when backend deps are missing) before reporting startup failure.
+- `qa:agent` must run dependency preflight and auto-run `npm ci` when required `node_modules/*` runtime files are missing; fail only if recovery did not restore dependencies.
 - Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) when available; otherwise run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
 - Conveyor finish flow must auto-merge committed `codex/*` task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` before cleanup confirmation.
 - In local `main` publish stages (`task:finish:core`/`task:merge:main`), auto-commit tracked post-merge changes (if any) with mandatory MVP format before push, then enforce clean working tree.
@@ -67,6 +70,11 @@ Entries:
   - Root cause pattern: Preview-gate был привязан только к `task:finish:core`, что вынуждало подтверждать проверку в конце; publish-пайплайн в `main` не имел встроенного автокоммита tracked-изменений.
   - Prevention rule: Поднимать preview в `task:qa:agent` и сохранять `previewPreparedSha`; в `task:finish:core` при совпадении `HEAD` и `previewPreparedSha` пропускать повторный preview-prompt. В publish-стадиях `main` (`task:finish:core` и `task:merge:main`) перед push автокоммитить tracked-изменения и валидировать чистое дерево после push.
   - Verification check: `task:qa:agent` пишет `PREVIEW_READY (source=qa_cycle)` и `previewPreparedSha`; `task:finish:core` пишет `preview_ok_auto` без запроса `--preview ok|skip` при том же `HEAD`; `PUSH_MAIN` содержит `autocommit_applied/autocommit_sha`, а `git status --porcelain` в `main` пустой после publish.
+- 2026-02-25
+  - Context: Пользователь зафиксировал, что агент завершал задачи без поднятого preview (frontend/backend URL не сообщались), а QA падал на отсутствующих зависимостях, хотя достаточно было установить пакеты.
+  - Root cause pattern: Runtime preview и dependency preflight не были универсальным обязательным шагом для каждого completion/QA запуска.
+  - Prevention rule: Перед финальным отчетом implementation/bugfix всегда запускать `npm run dev:all` и публиковать фактические URL; в `qa:agent` автоматически выполнять `npm ci` при отсутствии обязательных `node_modules/*` файлов.
+  - Verification check: Финальный отчет содержит frontend/backend URL или `не поднят` с причиной; `qa:agent` перед stage loop выполняет dependency preflight и не падает на `MODULE_NOT_FOUND`, если установка зависимостей успешна.
 - 2026-02-25
   - Context: Пользователь сообщил, что после CSV-импорта (Budget/Time Doctor) все задачи получают старт проекта и пустые часы в карточке.
   - Root cause pattern: Импорт создавал/обновлял задачи с `constraintType: ASAP` без `constraintDate` и без заполненного `task.work`, поэтому forward-pass перезаписывал старт, а UI не показывал часы.
@@ -342,6 +350,11 @@ Entries:
   - Decision: Added shared preview helper (`scripts/worktree-preview-utils.mjs`), moved preview preparation to `task:qa:agent` (`previewPreparedSha`), updated `task:finish:core` to auto-accept prepared preview for same `HEAD`, and added tracked auto-commit + clean-tree enforcement in `task:finish:core`/`task:merge:main` before/after push to `origin/main`.
   - Impact: Пользователь проверяет frontend/backend до команды `Заверши задачу`, финализация не дублирует preview-подтверждение на неизменном `HEAD`, а локальный `main` после publish остается чистым с явной трассировкой автокоммита в runtime-history/state.
   - Follow-up: Добавить интеграционный тест `task:finish:core` на автопереход `previewPreparedSha==HEAD` без `--preview ok|skip` и отдельный sandbox-тест на автокоммит tracked-изменений в `main` перед push.
+- 2026-02-25
+  - Task: Add dependency preflight and mandatory runtime preview reporting for task completion.
+  - Decision: Added `scripts/dependency-preflight.mjs`, integrated dependency recovery into `scripts/deterministic-feedback-loop.mjs` and preview bootstrap in `scripts/worktree-finish-core.mjs`, and synced governance rules in `AGENTS.md` + `.memory-bank/*`.
+  - Impact: QA now auto-recovers missing root dependencies via `npm ci`, and completion flow consistently provides actionable frontend/backend runtime URLs for manual validation.
+  - Follow-up: Добавить integration-тест сценария preview-start при отсутствующих `backend/node_modules`, чтобы зафиксировать auto-recovery для backend зависимости.
 - 2026-02-25
   - Task: Fix CSV import schedule anchoring and task hours for Budget + Time Doctor flows.
   - Decision: Updated import builders in `src/app/page.tsx` to persist imported start via `constraintDate` (for `ASAP`) and populate `task.work` from aggregated CSV hours for created/follow-up tasks; for updated Time Doctor `ASAP` tasks, refresh `constraintDate` on recomputed schedule.

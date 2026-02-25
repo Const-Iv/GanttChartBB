@@ -6,6 +6,11 @@ Primary deterministic gate:
 
 1. `npm run qa:agent`
 
+Dependency preflight (mandatory before stage run):
+- if required QA executables in `node_modules/*` are missing, run `npm ci` automatically;
+- continue QA immediately after successful install;
+- fail QA only when install failed or required files are still missing after install.
+
 Gate order is fixed and must not be reordered:
 - `lint`
 - `lint:fix:changed` (one auto-fix attempt on changed files only)
@@ -111,7 +116,8 @@ Mandatory order for nightly pipeline:
 
 - For chat command `Заверши задачу`, first compare current `HEAD` with QA checkpoint (`qaLastPassSha`) from task state.
 - Preview should be prepared in QA cycle via `npm run task:qa:agent` (`previewPreparedSha` + actual frontend/backend runtime URLs).
-- In `task:finish:core`, if `HEAD == previewPreparedSha` (prepared by `task:qa:agent`), skip repeated preview confirmation; if checkpoint is missing/stale, run fallback preview gate with explicit `--preview ok|skip`.
+- In `task:finish:core`, if `HEAD == previewPreparedSha` (prepared by `task:qa:agent`), skip repeated preview confirmation (`preview_ok_auto`); if checkpoint is missing/stale, run fallback preview gate: launch `npm run dev:all`, provide actual frontend/backend URLs for this session, report backend `не поднят` with reason on startup failure, and require explicit `--preview ok` or `--preview skip`.
+- For implementation/bugfix completion replies outside explicit conveyor commands, still run `npm run dev:all` and provide factual frontend/backend URLs from the current session (or explicit startup failure reason).
 - If `HEAD == qaLastPassSha`, skip repeated QA run and record `QA_REUSE` in runtime-history.
 - If checkpoint is missing or SHA differs, run `npm run qa:agent` in chunks of 3 attempts.
 - If all 3 attempts fail, ask user whether to `повторить` (another 3-attempt chunk) or `пропустить`.
