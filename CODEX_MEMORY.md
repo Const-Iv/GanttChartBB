@@ -33,6 +33,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - In Codex collaboration mode `Default`, plan creation is optional and done only by explicit user request.
 - In Default-mode chat conveyor, `Создай новый worktree "<title>"`, `Заверши задачу`, and semantic merge requests (`слей в main`) must be handled through task scripts with state + history logging.
 - For `Создай новый worktree "<title>"`, when repository is dirty the conveyor must still proceed by adding `--allow-dirty` automatically and warning user about uncommitted changes.
+- `task:start` must bootstrap local DB in new worktree by copying `backend/data/gantt-bb.sqlite` from local `main` worktree (fallback to repo-root DB) unless user explicitly passes `--no-copy-main-db`.
 - During implementation in `codex/*`, run `task:qa:agent` to store QA checkpoint (`qaLastPassSha`) and prepare preview checkpoint (`previewPreparedSha` + runtime URLs) for current `HEAD`.
 - Conveyor finish flow must reuse prepared preview when `HEAD == previewPreparedSha` (implicit approval, no repeated `--preview ok|skip`); if preview checkpoint is missing/stale, fallback to explicit preview gate (`npm run dev:all` + `--preview ok|skip`) with actual runtime URLs and backend startup reason.
 - In Default-mode implementation/bugfix completion replies (outside explicit conveyor commands), run `npm run dev:all` before final report and provide factual frontend/backend URLs (or `не поднят` + concrete reason).
@@ -65,6 +66,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-02-25
+  - Context: Пользователь сообщил, что при создании нового worktree локальная БД пустая и для проверки каждый раз приходится создавать данные заново.
+  - Root cause pattern: `backend/data/gantt-bb.sqlite` хранится отдельно в каждом worktree, а `task:start` не переносил рабочий snapshot из `main`.
+  - Prevention rule: В `task:start` после `git worktree add` автоматически копировать SQLite-файл из локального `main`-worktree в новый worktree (с fallback на текущий repo-root и флагом opt-out `--no-copy-main-db`).
+  - Verification check: В новом state/task-history фиксируются `dbBootstrap*` поля и при старте нового worktree создается непустой `backend/data/gantt-bb.sqlite` без ручного seed.
 - 2026-02-25
   - Context: Пользователь потребовал, чтобы локальный preview поднимался до команды `Заверши задачу`, а после merge/publish в `main` дерево оставалось чистым за счет автокоммита.
   - Root cause pattern: Preview-gate был привязан только к `task:finish:core`, что вынуждало подтверждать проверку в конце; publish-пайплайн в `main` не имел встроенного автокоммита tracked-изменений.
@@ -613,3 +619,8 @@ Entries:
   - Decision: Removed standalone `Нормативы` tab from dictionary navigation and embedded norm fields (`кол-во`, `единица`, `мин/ед`) directly into each task type card in `src/app/page.tsx`; renamed heading to `Быстрое создание эпика в проект`.
   - Impact: Редактирование норматива стало контекстным рядом с конкретным типом задачи, без переключения между вкладками.
   - Follow-up: При следующем UI-smoke проверить удобство ввода нормативов на узкой ширине экрана.
+- 2026-02-25
+  - Task: Bootstrap DB from `main` when creating new worktree.
+  - Decision: Extended `scripts/worktree-start.mjs` with automatic DB copy (`backend/data/gantt-bb.sqlite`) from local `main` worktree to the new worktree, with fallback resolution and opt-out flag `--no-copy-main-db`; added helper tests in `scripts/worktree-start.test.ts`.
+  - Impact: Новые worktree по умолчанию стартуют с рабочими данными для локальной проверки, без ручного пересоздания БД.
+  - Follow-up: При необходимости добавить интеграционный тест `task:start` с реальным `git worktree` sandbox для проверки end-to-end копирования.
