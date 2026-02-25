@@ -22,3 +22,12 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","taskhistory","deterministicfeedbackloop","worktreefinishcore","worktreefinishcoretest","worktreehistory","worktreeqaagent","worktreeqaagenttest","worktreestart","worktreetaskutils","worktreetaskutilstest","trizusagelog","research","triztrigger","triztriggertest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
 
+## 2026-02-25 10:48:25 — TRIZ_TRIGGER
+- Task ID: 20260225-102935-1c1f
+- Branch: codex/20260225-102935-1c1f-bug-import-csv
+- Title: Bug import CSV
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["import","codexmemory","qaimplementationlog"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"import"},{"source":"Docs/change-ledger.md","token":"import"}]}}
+

@@ -2153,3 +2153,68 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-02-25 10:37 MSK — Bugfix CSV import: персональные даты старта и часы задач (Budget + Time Doctor)
+
+- Plan: `N/A` (bugfix в режиме Default, без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx` (ветки импорта `Budget CSV` и `Time Doctor`)
+- Intake:
+  - Source: пользовательский отчёт в чате + дополнительное уточнение по Time Doctor.
+  - Environment: worktree `20260225-102935-1c1f`, локальный CSV из `saves/Data/*`.
+  - Severity: `P1` (ошибка корректности импортированных данных расписания/часов).
+
+### Stage history
+
+1. Stage: Reproduction + root cause
+- Command: code inspection `src/app/page.tsx`, `src/lib/schedule/calculateSchedule.ts`, preview CSV headers/rows.
+- Result: `PASS`
+- Notes:
+  - Для импортированных задач выставлялись `constraintType: "ASAP"` + `constraintDate: null`, из-за чего планировщик в forward-pass тянул старт к `projectStartDate`.
+  - Поле `task.work` оставалось `undefined`, поэтому в карточке задачи не отображались часы импорта.
+
+2. Stage: Fix implementation (Budget CSV)
+- Command: file edits in `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - В `buildBudgetImportResult` для каждой новой задачи добавлены:
+    - `work` из суммы импортированных часов (`entry.totalHours`);
+    - `constraintDate` = фактический `schedule.startDate` из CSV.
+
+3. Stage: Deterministic gate (attempt 1)
+- Command: `npm run qa:agent`
+- Result: `FAIL` (environment/bootstrap)
+- Failure summary: `MODULE_NOT_FOUND` для `node_modules/eslint/bin/eslint.js` (в worktree отсутствовали зависимости).
+
+4. Stage: Environment bootstrap
+- Command: `npm ci`
+- Result: `PASS`
+
+5. Stage: Deterministic gate (attempt 2)
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: `lint/typecheck/tests/build` завершились успешно; lint warnings остались baseline non-blocking.
+
+6. Stage: Follow-up fix (Time Doctor parity)
+- Command: file edits in `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - Для Time Doctor добавлены те же гарантии при создании/обновлении импортных задач:
+    - `work` заполняется фактическими часами импорта;
+    - `constraintDate` синхронизируется с вычисленным `schedule.startDate`.
+  - Покрыты ветки `create`, `create-followup` и `update` (для `ASAP` задач).
+
+7. Stage: Deterministic gate (attempt 3)
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: итоговый фикс (Budget + Time Doctor) прошёл полный deterministic gate.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в текущей сессии не запускались).
+- Headless automation: `PASS` (`qa:agent` после bootstrap + повторный `qa:agent` после follow-up правок).
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.

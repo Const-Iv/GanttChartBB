@@ -289,3 +289,47 @@
 
 <!-- /TASK:20260224-170017-1bef -->
 
+## Task 20260225-102935-1c1f — Bug import CSV
+<!-- TASK:20260225-102935-1c1f -->
+- Task ID: `20260225-102935-1c1f`
+- Title: Bug import CSV
+- Branch: `codex/20260225-102935-1c1f-bug-import-csv`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260225-102935-1c1f/gantt-bb`
+- Created At: 2026-02-25 10:29:35
+- Base Ref: `origin/main`
+- Start SHA: `ee9e72e34b4b5907e65736820a4ffbd86f1fcefa`
+
+### START — 2026-02-25 10:29:35
+- task_id: 20260225-102935-1c1f
+- title: Bug import CSV
+- branch: codex/20260225-102935-1c1f-bug-import-csv
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260225-102935-1c1f/gantt-bb
+- base_ref: origin/main
+- start_sha: ee9e72e34b4b5907e65736820a4ffbd86f1fcefa
+- seed_message_preview: Создай новый worktree "Bug import CSV"
+
+### PREVIEW_READY — 2026-02-25 10:45:55
+- status: RUNNING
+- pid: 35787
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260225-102935-1c1f-bug-import-csv-dev-all.log
+
+### USER_DECISION — 2026-02-25 10:48:10
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-02-25 10:48:25
+- status: required
+- reasons: historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, src/app/page.tsx
+- details: {"historicalRecurrence":{"matched":true,"tokens":["import","codexmemory","qaimplementationlog"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"import"},{"source":"Docs/change-ledger.md","token":"import"}]}}
+
+### QA_ATTEMPT #1 — 2026-02-25 10:48:25
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260225-102935-1c1f -->
