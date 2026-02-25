@@ -1760,6 +1760,133 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-02-25 13:49 MSK — Feature: side-by-side сравнение сценариев + оптимизатор команды
+
+- Plan: `plans/2026-02-25-1328-side-by-side-optimizer.md`
+- Commit: `pending`
+- Scope:
+  - `src/lib/scenarios/comparisonAnalysis.ts`
+  - `src/lib/scenarios/optimizer.ts`
+  - `src/lib/scenarios/comparisonAnalysis.test.ts`
+  - `src/lib/scenarios/optimizer.test.ts`
+  - `src/app/_components/ScenarioComparisonCharts.tsx`
+  - `src/app/page.tsx`
+  - `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`, `plans/2026-02-25-1328-side-by-side-optimizer.md`
+- Intake:
+  - Source: пользовательский feature-запрос + утвержденный план в чате.
+  - Environment: локальный worktree `gantt-bb`.
+  - Severity: `P2` (расширение функциональности анализа сценариев и оптимизации команды).
+
+### Stage history
+
+1. Stage: Implementation (core modules + UI integration)
+- Command: file edits (`comparisonAnalysis`, `optimizer`, `ScenarioComparisonCharts`, `page.tsx`)
+- Result: `PASS`
+- Notes:
+  - Добавлены расширенные метрики сравнения: budget/duration/cost-per-1%, role breakdown, baseline deltas, monthly cash flow, recurring service costs.
+  - Добавлен оптимизатор (режимы `duration|budget|balance`) и popup с рекомендациями + кнопкой `Применить`.
+  - Реализовано применение patch в каталог проекта (`resources/rates/loads/calendars`) и в assignments сценария с сохранением через `updateScenario`.
+
+2. Stage: Targeted unit tests (new modules)
+- Command: `npm test -- --run src/lib/scenarios/comparisonAnalysis.test.ts src/lib/scenarios/optimizer.test.ts`
+- Result: `PASS`
+- Notes: `5/5` тестов, включая baseline deltas, recurring services, top-2, optimizer modes/limits.
+
+3. Stage: Regression tests (existing scenario math)
+- Command: `npm test -- --run src/lib/scenarios/calculateScenarioMetrics.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts`
+- Result: `PASS`
+- Notes: `17/17` тестов.
+
+4. Stage: Typecheck
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: `lint/typecheck/tests/build` green; lint warnings остались baseline non-blocking (`0 errors`).
+
+6. Stage: Local preview verification
+- Command: `npm run dev:all`, `curl -L http://localhost:3000/gant/`, `curl http://localhost:4000/api/health`, `curl http://localhost:4000/gant/api/health`
+- Result: `PASS`
+- Notes:
+  - Frontend preview: `http://localhost:3000/gant/` (`200`).
+  - Backend preview: `http://localhost:4000` (`/api/health` и `/gant/api/health` -> `200`).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не запускались).
+- Headless automation: `PASS` (targeted unit/regression tests + `typecheck` + `qa:agent` + preview health checks).
+
+### Cleanup / baseline debt changes
+
+- Cleanup временных QA-сущностей: `N/A` (временные проекты/фикстуры в этой задаче не создавались).
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-02-25 13:20 MSK — Bugfix scenario->project: убрать перегруз в стартовый день после переноса
+
+- Plan: `N/A` (bugfix в режиме Default, без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `src/lib/scenarios/transferUnits.ts`, `src/lib/scenarios/transferUnits.test.ts`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский отчёт в чате + скриншот перегруза после переноса сценария.
+  - Environment: worktree `20260225-130428-6bd2`, локальный preview/QA.
+  - Severity: `P1` (ошибка корректности автопланирования при конвертации сценария).
+
+### Stage history
+
+1. Stage: Reproduction + root cause
+- Command: code inspection `src/app/page.tsx` (блок `convertScenarioToProject`) + сценарный/проектный schedule path.
+- Result: `PASS`
+- Notes:
+  - В конвертации использовалось фиксированное `assignment.units = 100`.
+  - При этом проектная planned allocation распределяет часы с приоритетом стартового дня, что давало перегруз после переноса даже для валидного `calculatedSlot`.
+
+2. Stage: Fix implementation
+- Command: file edits (`src/app/page.tsx`, `src/lib/scenarios/transferUnits.ts`)
+- Result: `PASS`
+- Notes:
+  - Добавлен helper `resolveScenarioTransferAssignmentUnits`.
+  - Для задач со `slot.hoursPerDay` assignment `%` теперь вычисляется по первому дню слота относительно дневной емкости ресурса (fallback `100%`).
+
+3. Stage: Unit tests (attempt 1)
+- Command: `npm test -- --run src/lib/scenarios/transferUnits.test.ts`
+- Result: `FAIL` (environment/bootstrap)
+- Notes: `MODULE_NOT_FOUND` (`node_modules/vitest/vitest.mjs`) в worktree.
+
+4. Stage: Dependency bootstrap
+- Command: `npm ci`
+- Result: `PASS`
+
+5. Stage: Unit tests (attempt 2)
+- Command: `npm test -- --run src/lib/scenarios/transferUnits.test.ts`
+- Result: `PASS`
+
+6. Stage: Scenario regression tests
+- Command: `npm test -- --run src/lib/scenarios/calculateResourceBasedSchedule.test.ts`
+- Result: `PASS`
+
+7. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes: `lint/typecheck/tests/build` завершились успешно; lint warnings остались baseline non-blocking.
+
+8. Stage: QA cleanup
+- Command: N/A (проверка побочных данных)
+- Result: `PASS`
+- Notes: Временные тестовые проекты/задачи/фикстуры в БД не создавались; cleanup не требовался.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в текущей сессии не запускались).
+- Headless automation: `PASS` (`transferUnits` unit tests, scenario regression, `qa:agent`).
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-02-24 18:25 MSK — Bugfix P1: перегруз при переносе задач и расхождение heatmap/Gantt
 
 - Plan: `N/A` (режим Default, bugfix без plan-файла)

@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import type { ScenarioCalculatedSlot } from "@/lib/types";
+import { resolveScenarioTransferAssignmentUnits } from "@/lib/scenarios/transferUnits";
+
+const baseSlot = (hoursPerDay: Record<string, number>): ScenarioCalculatedSlot => ({
+  lineId: "line-1",
+  unitIndex: 0,
+  resourceId: "res-1",
+  startDate: "2026-03-09",
+  endDate: "2026-03-12",
+  hoursPerDay,
+  totalHours: Object.values(hoursPerDay).reduce((sum, value) => sum + value, 0),
+});
+
+describe("resolveScenarioTransferAssignmentUnits", () => {
+  it("returns fallback when slot is missing", () => {
+    expect(resolveScenarioTransferAssignmentUnits(null, 4, 100)).toBe(100);
+  });
+
+  it("derives units from first day slot load and resource daily capacity", () => {
+    const slot = baseSlot({
+      "2026-03-09": 0.5,
+      "2026-03-10": 1,
+      "2026-03-11": 1.5,
+      "2026-03-12": 1,
+    });
+
+    expect(resolveScenarioTransferAssignmentUnits(slot, 4, 100)).toBe(12.5);
+  });
+
+  it("uses first day even when later days have higher load", () => {
+    const slot = baseSlot({
+      "2026-03-09": 0.5,
+      "2026-03-10": 3.5,
+    });
+
+    expect(resolveScenarioTransferAssignmentUnits(slot, 4, 100)).toBe(12.5);
+  });
+
+  it("clamps to valid units range", () => {
+    const tinySlot = baseSlot({ "2026-03-09": 0.001 });
+    const hugeSlot = baseSlot({ "2026-03-09": 10 });
+
+    expect(resolveScenarioTransferAssignmentUnits(tinySlot, 8, 100)).toBe(1);
+    expect(resolveScenarioTransferAssignmentUnits(hugeSlot, 4, 100)).toBe(100);
+  });
+});

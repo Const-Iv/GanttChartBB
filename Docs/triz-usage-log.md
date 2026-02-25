@@ -100,3 +100,30 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["локальная","coderules","projectcontext","agents","codexmemory","readme","worktreestart","worktreestarttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"локальная"}]}}
+
+## 2026-02-25 13:49:30 — TRIZ_TRIGGER
+- Task ID: 20260225-130428-6bd2
+- Branch: codex/20260225-130428-6bd2-sravnenie-stsenariev
+- Title: side-by-side сравнение сценариев + оптимизатор
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: History scan перед завершением задачи подтвердил повторяемость сценарного домена и затронутые зоны `ui + core`.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"сценарии"},{"source":"Docs/change-ledger.md","token":"scenarios"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"оптимизатор"}]}}
+
+## 2026-02-25 13:49:31 — TRIZ_APPLIED
+- Task ID: 20260225-130428-6bd2
+- Branch: codex/20260225-130428-6bd2-sravnenie-stsenariev
+- Title: side-by-side сравнение сценариев + оптимизатор
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены принципы TRIZ для разделения расчетного ядра и UI-слоя и для ограниченного v1-оптимизатора с безопасным apply patch.
+- Details: {"contradiction":"нужна более сильная оптимизация команды без изменения ядра multi-assignee","principles":["1: сегментация (вынос comparison/optimizer в отдельные модули)","3: локальное качество (отдельные метрики, дельты, cash-flow)","16: частичное/избыточное действие (bounded hill-climbing с лимитами +3/10..40/step 5)"],"resolved":"добавлены расширенное side-by-side сравнение, top-2 визуализация и управляемое применение рекомендаций без изменения scope сценария"}
+## 2026-02-25 14:51:40 — TRIZ_TRIGGER
+- Task ID: 20260225-130428-6bd2
+- Branch: codex/20260225-130428-6bd2-sravnenie-stsenariev
+- Title: сравнение сценариев
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сравнение","сценариев","coderules","codexmemory","qaimplementationlog","trizusagelog","scenarios","transferunitstest","transferunits","202602251328sidebysideoptimizer","components","scenariocomparisoncharts","comparisonanalysistest","comparisonanalysis","optimizertest","optimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
