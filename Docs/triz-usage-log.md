@@ -100,3 +100,12 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["локальная","coderules","projectcontext","agents","codexmemory","readme","worktreestart","worktreestarttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"локальная"}]}}
+## 2026-02-25 15:28:04 — TRIZ_TRIGGER
+- Task ID: 20260225-132343-aab7
+- Branch: codex/20260225-132343-aab7-bottleneck
+- Title: Bottleneck
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["bottleneck","codexmemory","qaimplementationlog","analytics"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"bottleneck"}]}}
+

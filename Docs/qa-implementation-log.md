@@ -2408,3 +2408,59 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-02-25 13:44 MSK — Feature: Bottleneck-анализ во вкладке «Аналитика» (двухрежимный)
+
+- Plan: `N/A` (режим Default, реализация по утвержденному текстовому плану из чата)
+- Commit: `pending`
+- Scope:
+  - `src/lib/analytics/bottleneck.ts`
+  - `src/lib/analytics/bottleneck.test.ts`
+  - `src/app/page.tsx`
+- Intake:
+  - Source: пользовательский запрос в чате (новый функционал bottleneck-анализа).
+  - Environment: локальный worktree `gantt-bb`.
+  - Severity: `P2` (новая аналитическая функциональность).
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edits (`src/lib/analytics/bottleneck.ts`, `src/lib/analytics/bottleneck.test.ts`, `src/app/page.tsx`)
+- Result: `PASS`
+- Notes:
+  - Добавлен pure-модуль расчета bottleneck с типами `BottleneckMode/Bottleneck*`.
+  - Реализованы метрики: `% CP`, `backlog days` (только hybrid), `top-3 deadline impact` (только hybrid), weekly heatmap.
+  - В аналитике добавлен новый UI-блок с режимами, выбором закрытого периода (`Недели/Циклы`) и таблицами результатов.
+
+2. Stage: Targeted unit tests
+- Command: `npm test -- --run src/lib/analytics/bottleneck.test.ts`
+- Result: `PASS`
+- Notes: `5 tests` passed (CP%, backlog, top-3, past mode behavior, hybrid boundary).
+
+3. Stage: Typecheck
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline), `typecheck` PASS, `tests` PASS, `build` PASS.
+
+5. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime URLs:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+- Notes: backend успешно поднят (`Backend listening on http://localhost:4000`).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не выполнялись).
+- Headless automation: `PASS` (unit + `typecheck` + `qa:agent`).
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.

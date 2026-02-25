@@ -634,3 +634,8 @@ Entries:
   - Decision: Extended `scripts/worktree-start.mjs` with automatic DB copy (`backend/data/gantt-bb.sqlite`) from local `main` worktree to the new worktree, with fallback resolution and opt-out flag `--no-copy-main-db`; added helper tests in `scripts/worktree-start.test.ts`.
   - Impact: Новые worktree по умолчанию стартуют с рабочими данными для локальной проверки, без ручного пересоздания БД.
   - Follow-up: При необходимости добавить интеграционный тест `task:start` с реальным `git worktree` sandbox для проверки end-to-end копирования.
+- 2026-02-25
+  - Task: Add dual-mode Bottleneck analysis block in Analytics (`past_fact` and `hybrid_forecast`).
+  - Decision: Added `src/lib/analytics/bottleneck.ts` with pure calculations for CP load %, backlog days, deadline-impact Top-3 (+1 day simulation), and weekly resource heatmap; integrated controls and result tables in `src/app/page.tsx` Analytics tab.
+  - Impact: Пользователь получает автоматический анализ узких мест по ресурсам и задачам с переключением «история vs прогноз» без изменений backend/API контрактов.
+  - Follow-up: При следующем цикле добавить headless UI smoke для переключения режимов bottleneck и валидации weekly heatmap tooltip-данных.
