@@ -1,5 +1,5 @@
 const express = require("express");
-const { listProjects, setProjectArchived, deleteProject } = require("../db");
+const { createProject, listProjects, setProjectArchived, deleteProject } = require("../db");
 
 const router = express.Router();
 
@@ -7,6 +7,22 @@ const router = express.Router();
 router.get("/", (_req, res) => {
   const items = listProjects();
   res.json({ items });
+});
+
+// POST /api/projects - create project placeholder
+router.post("/", (req, res) => {
+  try {
+    const { id, name, startDate } = req.body || {};
+    if (typeof id !== "string" || id.trim().length === 0) {
+      res.status(400).json({ error: "Missing project id." });
+      return;
+    }
+    const item = createProject(id.trim(), { name, startDate });
+    res.status(201).json({ item });
+  } catch (error) {
+    const message = error?.message || "Failed to create project.";
+    res.status(400).json({ error: message });
+  }
 });
 
 // PATCH /api/projects/:id - archive/unarchive project
@@ -37,4 +53,3 @@ router.delete("/:id", (req, res) => {
 });
 
 module.exports = router;
-

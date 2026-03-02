@@ -71,6 +71,7 @@ import {
   loadSavedState,
   deletePlanBaseline,
   saveProjectChanges,
+  saveProjectState,
   serializeSnapshot,
   listScenarios,
   getScenario,
@@ -798,9 +799,14 @@ function ProjectApp() {
   const autosaveSessionRef = useRef(0);
   const autosaveSeededRef = useRef(0);
   const autosaveEnabledRef = useRef(false);
+  const isStateReadyRef = useRef(false);
+  const isProjectArchivedRef = useRef(false);
   const isSavingRef = useRef(false);
   const flushTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingChangesRef = useRef<ProjectChangesInput | null>(null);
+  const pendingChangesRef = useRef<{
+    projectId: string;
+    payload: ProjectChangesInput;
+  } | null>(null);
   const prevProjectMetaRef = useRef<{ name: string; startDate: string | null } | null>(null);
   const previousEntitiesRef = useRef({
     tasks: new Map<string, string>(),
@@ -941,6 +947,14 @@ function ProjectApp() {
       cancelled = true;
     };
   }, [projectId]);
+
+  useEffect(() => {
+    isStateReadyRef.current = isStateReady;
+  }, [isStateReady]);
+
+  useEffect(() => {
+    isProjectArchivedRef.current = isProjectArchived;
+  }, [isProjectArchived]);
 
 
   const [loadFileError, setLoadFileError] = useState<string | null>(null);
@@ -1438,6 +1452,7 @@ function ProjectApp() {
     projectStartDate,
     projectName,
   ]);
+  const createSnapshotRef = useRef(createSnapshot);
 
   const rolesWithSortOrder = useMemo(
     () => roles.map((role, index) => ({ ...role, sortOrder: index })),
@@ -1493,7 +1508,7 @@ function ProjectApp() {
     if (!pending) return;
     pendingChangesRef.current = null;
     isSavingRef.current = true;
-    await saveProjectChanges(pending, projectId);
+    await saveProjectChanges(pending.payload, pending.projectId);
     isSavingRef.current = false;
     if (pendingChangesRef.current && !flushTimeoutRef.current) {
       flushTimeoutRef.current = setTimeout(() => {
@@ -1501,7 +1516,7 @@ function ProjectApp() {
         void flushChanges();
       }, 200);
     }
-  }, [projectId]);
+  }, []);
 
   const scheduleFlush = useCallback(() => {
     if (flushTimeoutRef.current) return;
@@ -1513,16 +1528,24 @@ function ProjectApp() {
 
   const queueProjectMetaSave = useCallback(() => {
     if (!autosaveEnabledRef.current) return;
+    const pendingChanges = pendingChangesRef.current;
+    if (pendingChanges && pendingChanges.projectId !== projectId) {
+      void saveProjectChanges(pendingChanges.payload, pendingChanges.projectId);
+      pendingChangesRef.current = null;
+    }
     if (!pendingChangesRef.current) {
       pendingChangesRef.current = {
-        project: { name: projectName, startDate: projectStartDate },
-        changes: {},
+        projectId,
+        payload: {
+          project: { name: projectName, startDate: projectStartDate },
+          changes: {},
+        },
       };
     } else {
-      pendingChangesRef.current.project = { name: projectName, startDate: projectStartDate };
+      pendingChangesRef.current.payload.project = { name: projectName, startDate: projectStartDate };
     }
     scheduleFlush();
-  }, [projectName, projectStartDate, scheduleFlush]);
+  }, [projectId, projectName, projectStartDate, scheduleFlush]);
 
   const appendEntityChanges = useCallback(
     (
@@ -1533,21 +1556,29 @@ function ProjectApp() {
       const hasUpsert = Array.isArray(patch.upsert) && patch.upsert.length > 0;
       const hasDelete = Array.isArray(patch.delete) && patch.delete.length > 0;
       if (!hasUpsert && !hasDelete) return;
+      const pendingChanges = pendingChangesRef.current;
+      if (pendingChanges && pendingChanges.projectId !== projectId) {
+        void saveProjectChanges(pendingChanges.payload, pendingChanges.projectId);
+        pendingChangesRef.current = null;
+      }
       if (!pendingChangesRef.current) {
         pendingChangesRef.current = {
-          project: { name: projectName, startDate: projectStartDate },
-          changes: {},
+          projectId,
+          payload: {
+            project: { name: projectName, startDate: projectStartDate },
+            changes: {},
+          },
         };
       } else {
-        pendingChangesRef.current.project = { name: projectName, startDate: projectStartDate };
+        pendingChangesRef.current.payload.project = { name: projectName, startDate: projectStartDate };
       }
-      const pendingChanges = pendingChangesRef.current.changes as Record<
+      const pendingPayloadChanges = pendingChangesRef.current.payload.changes as Record<
         string,
         { upsert?: unknown[]; delete?: unknown[] } | undefined
       >;
-      const currentPatch = pendingChanges[key];
+      const currentPatch = pendingPayloadChanges[key];
       if (!currentPatch) {
-        pendingChanges[key] = {
+        pendingPayloadChanges[key] = {
           ...(hasUpsert ? { upsert: patch.upsert } : {}),
           ...(hasDelete ? { delete: patch.delete } : {}),
         };
@@ -1561,8 +1592,22 @@ function ProjectApp() {
       }
       scheduleFlush();
     },
-    [projectName, projectStartDate, scheduleFlush]
+    [projectId, projectName, projectStartDate, scheduleFlush]
   );
+
+  const flushPendingChangesOnTeardown = useCallback(() => {
+    if (flushTimeoutRef.current) {
+      clearTimeout(flushTimeoutRef.current);
+      flushTimeoutRef.current = null;
+    }
+    const pending = pendingChangesRef.current;
+    if (pending && !isSavingRef.current) {
+      void flushChanges();
+    }
+    if (!isStateReadyRef.current || isProjectArchivedRef.current) return;
+    const targetProjectId = pending?.projectId ?? projectId;
+    void saveProjectState(createSnapshotRef.current(), targetProjectId);
+  }, [flushChanges, projectId]);
 
   const seedPreviousEntities = useCallback(() => {
     const previous = previousEntitiesRef.current;
@@ -1856,7 +1901,8 @@ function ProjectApp() {
   useEffect(() => {
     applySnapshotRef.current = applySnapshot;
     buildEmptySnapshotRef.current = buildEmptySnapshot;
-  }, [applySnapshot, buildEmptySnapshot]);
+    createSnapshotRef.current = createSnapshot;
+  }, [applySnapshot, buildEmptySnapshot, createSnapshot]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1903,8 +1949,25 @@ function ProjectApp() {
     loadState();
     return () => {
       isMounted = false;
+      flushPendingChangesOnTeardown();
     };
-  }, [isNewProject, newProjectNameParam, projectId, resetModuleHistory]);
+  }, [flushPendingChangesOnTeardown, isNewProject, newProjectNameParam, projectId, resetModuleHistory]);
+
+  useEffect(() => {
+    const handlePageHide = () => {
+      flushPendingChangesOnTeardown();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "hidden") return;
+      flushPendingChangesOnTeardown();
+    };
+    window.addEventListener("pagehide", handlePageHide);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [flushPendingChangesOnTeardown]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1951,15 +2014,10 @@ function ProjectApp() {
     }
     autosaveEnabledRef.current = !isProjectArchived;
     autosaveSeededRef.current = autosaveSessionRef.current;
-  }, [isProjectArchived, isStateReady, projectName, projectStartDate, seedPreviousEntities]);
-
-  useEffect(() => {
-    return () => {
-      if (flushTimeoutRef.current) {
-        clearTimeout(flushTimeoutRef.current);
-      }
-    };
-  }, []);
+    if (!hasLoadedRemoteStateRef.current && !isProjectArchived) {
+      queueProjectMetaSave();
+    }
+  }, [isProjectArchived, isStateReady, projectName, projectStartDate, queueProjectMetaSave, seedPreviousEntities]);
 
   useEffect(() => {
     if (!isStateReady || !autosaveEnabledRef.current) return;

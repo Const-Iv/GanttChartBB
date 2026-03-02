@@ -403,6 +403,12 @@ export type ProjectSummary = {
   updatedAt: string | null;
 };
 
+export type CreateProjectInput = {
+  id: string;
+  name: string;
+  startDate: Date | null;
+};
+
 export type PastPeriodDataset = {
   analysisMarkdown: string;
   techWorksCsv: string;
@@ -664,6 +670,29 @@ export const listProjects = async (): Promise<ProjectSummary[]> => {
      
     console.warn("Не удалось загрузить список проектов.", error);
     return [];
+  }
+};
+
+export const createProject = async (input: CreateProjectInput): Promise<ProjectSummary | null> => {
+  try {
+    const response = await fetch(buildGlobalUrl("/api/projects"), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        id: input.id,
+        name: input.name,
+        startDate: toIso(input.startDate),
+      }),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    return (payload?.item as ProjectSummary) ?? null;
+  } catch (error) {
+     
+    console.warn("Не удалось создать проект.", error);
+    return null;
   }
 };
 

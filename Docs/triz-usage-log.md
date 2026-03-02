@@ -368,3 +368,21 @@
 - Reasons: historical_recurrence
 - Summary: Применён TRIZ-подход для разрешения противоречия между стабильностью preview-gate и безопасностью локального окружения.
 - Details: {"contradiction":"нужно гарантировать валидный preview перед завершением задачи, но нельзя неявно вмешиваться в уже запущенные локальные процессы","principles":["24: посредник (централизованный preview session manager)","15: динамичность (режимы ask/reuse/restart вместо одного жёсткого поведения)","10: предварительное действие (preflight детекция lock/ports до запуска)"],"resolved":"preview pipeline теперь требует явный выбор при конфликте и поддерживает controlled restart без ложного partial-статуса"}
+
+## 2026-03-02 14:53:20 — TRIZ_TRIGGER
+- Task ID: main-local-20260302-fast-nav-persistence
+- Branch: main
+- Title: сохранение проекта и правок при быстром переходе в список
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Изменения затронули `ui + api + core`; в истории уже был повторяющийся дефект «проект не появляется в списке/правки не сохраняются».
+- Details: {"crossModuleConflict":{"zones":["ui","api","core"],"zoneCount":3},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"новый проект не отображается в списке"},{"source":"CODEX_MEMORY.md","token":"Fix project creation persistence failure in projects list"}]}}
+
+## 2026-03-02 14:53:21 — TRIZ_APPLIED
+- Task ID: main-local-20260302-fast-nav-persistence
+- Branch: main
+- Title: сохранение проекта и правок при быстром переходе в список
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применён TRIZ-подход для разрешения противоречия между route-first UX и гарантированной персистентностью.
+- Details: {"contradiction":"нужно открыть новый проект мгновенно по route-first flow, но одновременно гарантировать, что проект и первые правки не потеряются при немедленной навигации назад","principles":["10: предварительное действие (явный POST create до открытия workspace)","24: посредник (единый API createProject между UI и backend)","15: динамичность (teardown autosave по pagehide/visibilitychange + unmount)"],"resolved":"проект создаётся серверно до перехода в /p/<id>, а изменения дополнительно страхуются teardown persist-логикой; headless проверки create/edit -> instant list PASS"}

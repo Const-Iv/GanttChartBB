@@ -808,6 +808,40 @@ const listProjects = () => {
     }));
 };
 
+const createProject = (id, input = {}) => {
+  if (!id) {
+    throw new Error("Missing project id.");
+  }
+  const existing = db
+    .prepare("SELECT id, name, start_date, archived_at, updated_at FROM projects WHERE id = ?")
+    .get(id);
+  if (existing) {
+    return {
+      id: existing.id,
+      name: existing.name,
+      startDate: existing.start_date ?? null,
+      archivedAt: existing.archived_at ?? null,
+      updatedAt: existing.updated_at ?? null,
+    };
+  }
+  const now = new Date().toISOString();
+  const name = String(input.name || "Untitled project");
+  const startDate = normalizeDateString(input.startDate) ?? now;
+  db.prepare(
+    `
+      INSERT INTO projects (id, name, start_date, archived_at, updated_at)
+      VALUES (?, ?, ?, NULL, ?)
+    `
+  ).run(id, name, startDate, now);
+  return {
+    id,
+    name,
+    startDate,
+    archivedAt: null,
+    updatedAt: now,
+  };
+};
+
 const setProjectArchived = (id, archived) => {
   if (!id) {
     throw new Error("Missing project id.");
@@ -2257,6 +2291,7 @@ module.exports = {
   cloneScenario,
   // Project management
   listProjects,
+  createProject,
   setProjectArchived,
   deleteProject,
   // Plan baselines

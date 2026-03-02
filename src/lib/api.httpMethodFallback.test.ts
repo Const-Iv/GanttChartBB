@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { deleteProject, saveProjectChanges, setProjectArchived, type ProjectChangesInput } from "@/lib/api";
+import {
+  createProject,
+  deleteProject,
+  saveProjectChanges,
+  setProjectArchived,
+  type ProjectChangesInput,
+} from "@/lib/api";
 
 const jsonResponse = (payload: unknown, status = 200) =>
   new Response(JSON.stringify(payload), {
@@ -83,5 +89,33 @@ describe("api method fallback", () => {
     expect(fetchMock.mock.calls[1]?.[1]?.method).toBe("POST");
     const headers = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
     expect(headers.get("x-http-method-override")).toBe("PATCH");
+  });
+
+  it("creates project placeholder via POST before opening workspace", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        item: {
+          id: "project-4",
+          name: "Created",
+          startDate: "2026-03-02T00:00:00.000Z",
+          archivedAt: null,
+          updatedAt: "2026-03-02T10:00:00.000Z",
+        },
+      }, 201)
+    );
+
+    const result = await createProject({
+      id: "project-4",
+      name: "Created",
+      startDate: new Date("2026-03-02T00:00:00.000Z"),
+    });
+
+    expect(result?.id).toBe("project-4");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/projects");
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("POST");
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(requestBody.id).toBe("project-4");
+    expect(requestBody.name).toBe("Created");
   });
 });

@@ -16,6 +16,7 @@
 - For JavaScript utility exports consumed by TypeScript, add explicit JSDoc types (especially for default empty arrays/objects) to prevent `never[]`/over-narrowed inference in `typecheck`.
 - For Codex sessions, mandatory governance rules must exist in `AGENTS.md` and/or `.memory-bank/*`; do not rely on `.cursorrules` as a sole source.
 - For production paths behind reverse-proxy, critical mutating flows (`PATCH/PUT/DELETE`) should keep compatibility fallback via `POST + method override` to avoid hard failure under method restrictions.
+- For route-first project creation flows, create the project server-side (`POST /api/projects`) before navigation to `/p/<id>`; do not rely only on delayed autosave for first persistence.
 
 ## Assistant UX/Safety Rules
 

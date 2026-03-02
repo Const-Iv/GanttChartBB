@@ -431,6 +431,11 @@ Entries:
   - Root cause pattern: В decision-driven импорте UI-gate считался по статичному snapshot, а apply выполнялся последовательно; дополнительно remap сотрудника в `staff` не пересчитывал scope кандидатов склейки для уже созданных решений.
   - Prevention rule: Для любого multi-step импорта с ручными решениями блокирующие проверки (`can confirm`) должны считаться тем же cumulative-контекстом, что и финальное применение, а изменения upstream-маппинга (staff/resource remap) обязаны триггерить пересчёт зависимых decision-кандидатов и эвристик.
   - Verification check: В planner есть регрессионные тесты на cumulative collision-policy gate и на recompute candidates после remap; финальный `qa:agent` PASS.
+- 2026-03-02
+  - Context: Пользователь сообщил, что новый проект не появляется в списке и изменения внутри проекта иногда не сохраняются при быстром уходе на список.
+  - Root cause pattern: Создание проекта зависело от отложенного autosave после открытия `/p/<id>`, а flush дифф-очереди мог не успеть до навигации (особенно без промежуточной задержки), что оставляло проект/правки неперсистентными.
+  - Prevention rule: Для сущностей, открываемых по route-first flow, всегда выполнять явный server-side create до перехода в workspace; autosave оставлять для последующих правок и добавлять teardown persist (`pagehide/visibilitychange` + unmount flush) как safety net.
+  - Verification check: Headless regression `create -> instant nav to list` подтверждает `visibleInList=true` и `state exists`; сценарий `edit -> instant nav` подтверждает сохранение (`groupsCount=1`), `qa:agent` PASS.
 
 ## Project Notes
 
@@ -835,3 +840,8 @@ Entries:
   - Decision: Reworked scenarios table to show all groups in order with inline group controls (`template + base name + count + add epic`) and removed global group-switch block.
   - Impact: Редактирование и добавление эпиков выполняется в одном окне без переключений контекста; структура `группа -> эпики -> строки` читается последовательно.
   - Follow-up: Добавить targeted UI smoke для проверки сценария `5 групп + 3 эпика в группе 1` (видимость всех групп и inline add-flow).
+- 2026-03-02
+  - Task: Fix project create/list persistence and teardown autosave losses on fast navigation.
+  - Decision: Added explicit `POST /api/projects` (backend route + db function + frontend API call from `ProjectsList`) and hardened project autosave teardown in `src/app/page.tsx` (`projectId`-bound pending queue + flush/snapshot persist on unmount/pagehide/visibilitychange).
+  - Impact: Проект появляется в списке сразу после создания (даже без ручных правок), а изменения внутри проекта не теряются при быстром переходе обратно в список.
+  - Follow-up: Добавить dedicated Playwright smoke в `qa:smoke:pr` на сценарии `create->instant list` и `edit->instant list`.

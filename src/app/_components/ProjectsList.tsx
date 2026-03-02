@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FolderOpen, Plus, RefreshCw, Trash2 } from "lucide-react";
 
-import { listProjects, setProjectArchived, deleteProject, type ProjectSummary } from "@/lib/api";
+import { createProject, listProjects, setProjectArchived, deleteProject, type ProjectSummary } from "@/lib/api";
 
 type ProjectArchiveIntent = {
   project: ProjectSummary;
@@ -110,10 +110,19 @@ export default function ProjectsList() {
     setNewDialogOpen(true);
   }, []);
 
-  const handleCreateNewProject = useCallback(() => {
+  const handleCreateNewProject = useCallback(async () => {
     const trimmed = newProjectNameDraft.trim();
     if (!trimmed) return;
     const newProjectId = `project-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const created = await createProject({
+      id: newProjectId,
+      name: trimmed,
+      startDate: new Date(),
+    });
+    if (!created) {
+      setError("Не удалось создать проект.");
+      return;
+    }
     const projectPath = `/p/${encodeURIComponent(newProjectId)}/`;
     const params = new URLSearchParams({ new: "1", name: trimmed });
     router.push(`${projectPath}?${params.toString()}`);

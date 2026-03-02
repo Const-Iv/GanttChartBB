@@ -4006,3 +4006,105 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-03-02 14:52 MSK — Bugfix: сохранение проекта при быстрой навигации (create/list + teardown autosave)
+
+- Plan: `N/A` (bugfix в режиме Default)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/app/_components/ProjectsList.tsx`
+  - `src/lib/api.ts`
+  - `src/lib/api.httpMethodFallback.test.ts`
+  - `backend/src/routes/projects.js`
+  - `backend/src/db.js`
+  - `CODEX_MEMORY.md`
+- Impact: `ui + api + core`
+- Intake:
+  - Source: пользовательская проверка на проде: «новый проект не отображается в списке», «изменения внутри проекта тоже не сохраняются».
+  - Environment: local worktree `main`, preview runtime `frontend:3000 + backend:4000`.
+  - Severity: `P1` (потеря пользовательских изменений/проектов).
+
+### Stage history
+
+1. Stage: Reproduction and root cause confirmation
+- Commands:
+  - headless Playwright against prod (`http://18.199.37.133/gant`) для flow `create -> edit -> list`.
+  - headless Playwright against local preview (`http://localhost:3000/gant`) для `create -> instant list` и `edit -> instant list`.
+- Result: `PASS` (root cause confirmed)
+- Notes:
+  - Базовый прод-flow (с задержкой) сохранялся.
+  - Локально воспроизведён race: `create -> instant list` мог оставить проект вне списка; `edit -> instant list` мог терять изменения.
+
+2. Stage: Implementation (low-risk)
+- Result: `PASS`
+- Changes:
+  - Добавлен явный create path:
+    - backend `POST /api/projects` (`backend/src/routes/projects.js`),
+    - db helper `createProject` (`backend/src/db.js`),
+    - frontend API `createProject` (`src/lib/api.ts`),
+    - вызов перед `router.push` в `ProjectsList` (`src/app/_components/ProjectsList.tsx`).
+  - Усилён teardown autosave в `src/app/page.tsx`:
+    - pending queue теперь привязана к `projectId`,
+    - flush/snapshot persist при unmount + `pagehide/visibilitychange`,
+    - safety flush при переключении project-context.
+  - Добавлен регрессионный unit test на `createProject` в `src/lib/api.httpMethodFallback.test.ts`.
+
+3. Stage: Automated checks
+- Commands:
+  - `npm run typecheck`
+  - `npm test -- --run src/lib/api.httpMethodFallback.test.ts`
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `typecheck` PASS.
+  - Updated targeted tests PASS (`4/4`).
+  - `qa:agent` PASS (lint warnings baseline only, typecheck/tests/build green).
+
+4. Stage: Manual/headless verification of bug scenarios
+- Commands:
+  - Headless local: `create -> instant list` (без правок внутри проекта).
+  - Headless local: `create -> add group -> instant list`.
+- Result: `PASS`
+- Actual:
+  - `visibleInList=true` сразу после создания.
+  - `GET /api/state?projectId=...` возвращает `exists=true` для instant-create кейса.
+  - Для instant-edit кейса `groupsCount=1` (изменение сохранено).
+
+5. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000/gant/`
+  - Backend: `http://localhost:4000/api/health`
+
+### QA matrix summary (bugfix)
+
+- Bug scenario: `PASS` (`create -> instant list`, `edit -> instant list`).
+- Happy path: `PASS` (`create -> edit -> list -> reopen`).
+- Edge case 1: `instant create without edits` -> project row persisted (`PASS`).
+- Edge case 2: `instant navigation after edit` -> change persisted (`PASS`).
+- Nearby regression risks: `PASS` (`qa:agent`).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии использован headless-browser прогон).
+- Headless automation: `PASS` (prod/local repro + deterministic gate).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты удалены через API (`DELETE /api/projects/:id`).
+- Cleanup result: `PASS`.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
