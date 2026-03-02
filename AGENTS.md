@@ -105,6 +105,7 @@ Default-mode completion rule (chat replies outside conveyor command):
 
 4. Deploy semantic command:
    - map semantic deploy request to `npm run deploy:agent` (optionally `--from-step/--to-step` for resume);
+   - before deploy steps, run local source preflight: allow only branch `main`, require clean working tree (`git status --porcelain` empty), run `git fetch origin main`, and require `HEAD == origin/main`; if preflight fails, stop before rollout and print sync command;
    - execute deploy steps strictly in order `1 -> 2` with automatic transition on success;
    - production DB schema updates are manual-only and must run through `db:prod:*` commands; deploy conveyor must not auto-apply migrations;
    - local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is local-only and must stay ignored by git (do not `git add -f` / do not push this file);
@@ -181,7 +182,7 @@ For tasks with a plan file, each plan must include:
 - `npm run qa:perf:critical`: guard по деградации производительности >20% от baseline.
 - `npm run qa:pr`: полный PR-пайплайн (`qa:agent` + все обязательные QA-контуры).
 - `npm run qa:nightly`: nightly-пайплайн (full e2e + contracts/security/coverage/perf).
-- `npm run deploy:agent`: stepwise deploy conveyor (`1: backend` -> `2: frontend`) with stop-on-error and resume from failed step.
+- `npm run deploy:agent`: stepwise deploy conveyor (`1: backend` -> `2: frontend`) with preflight (`main` clean+synced with `origin/main`), stop-on-error, and resume from failed step.
 - `npm run quality:gate`: alias for `qa:agent`.
 - `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepares local preview checkpoint (`previewPreparedSha` + runtime URLs) for current `codex/*` task state.
 - `npm run task:merge:main`: fallback merge+publish command for completed `codex/*` task branch (`fetch/pull -> merge -> qa:agent -> push origin main`).

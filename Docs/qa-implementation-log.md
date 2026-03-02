@@ -1811,6 +1811,114 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-03-02 13:56 MSK — Bugfix: deploy source preflight for synchronized rollout
+
+- Plan: `без plan (bugfix default mode)`
+- Commit: `pending`
+- Scope:
+  - `scripts/deploy-agent.mjs`
+  - `scripts/deploy-agent.test.ts`
+  - `AGENTS.md`
+  - `.memory-bank/code-rules.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/qa-implementation-log.md`
+- Impact: `core`
+- Intake:
+  - Source: пользовательский отчёт в чате (после работы в нескольких worktree и деплоя не все изменения попали на прод).
+  - Environment: локальный `main` worktree, deploy conveyor `npm run deploy:agent`.
+  - Severity: `P1` (риск частичного релиза frontend/backend из разных ревизий).
+
+### Reproduction and root cause
+
+1. Stage: Forensics (history + code-path)
+- Command: `npm run task:history -- tail --lines 220 --source runtime` + чтение `scripts/deploy-agent.mjs`
+- Result: `PASS`
+- Expected vs actual:
+  - Expected: deploy должен идти из единого синхронного источника кода.
+  - Actual: шаг 1 тянет backend на сервере через `git pull`, а шаг 2 собирает frontend из локального дерева без проверки синхронизации с `origin/main`.
+- Root cause:
+  - В `deploy-agent` отсутствовал preflight на чистоту локального `main` и равенство `HEAD == origin/main`, что допускало rollout backend и frontend из разных коммитов.
+
+2. Stage: Test-first regression capture
+- Command: file edits in `scripts/deploy-agent.test.ts` + `npm test -- scripts/deploy-agent.test.ts --run`
+- Result: `FAIL` (ожидаемо на старой реализации)
+- Failure summary:
+  - Новые тесты `local main not synced` и `dirty working tree` падали с `expected [Function] to throw an error`, т.к. preflight не существовал.
+
+### Fix strategy
+
+3. Stage: Minimal-risk fix implementation
+- Command: file edits in `scripts/deploy-agent.mjs`
+- Result: `PASS`
+- Notes:
+  - Добавлен preflight перед запуском шагов:
+    - ветка строго `main`;
+    - `git status --porcelain` должен быть пуст;
+    - `git fetch origin main` + проверка `HEAD == origin/main`.
+  - При нарушении любого условия deploy останавливается до rollout и печатает `FAILED_STEP` + resume command.
+- Non-goals:
+  - Не менялась последовательность production шагов `1 -> 2`.
+  - Не менялась политика manual-only DB migrations.
+  - Не добавлялся автоматический merge/push в deploy.
+
+4. Stage: Regression tests after fix
+- Command: `npm test -- scripts/deploy-agent.test.ts --run`
+- Result: `PASS` (`8/8`)
+- Notes:
+  - Включены новые регрессии на рассинхрон `main` и dirty-tree, плюс существующие тесты deploy-пайплайна.
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline), `typecheck` PASS, `tests` PASS, `build` PASS.
+
+6. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime URLs:
+  - Frontend: `не поднят` (subprocess завершился: `.next/dev/lock`, уже запущен другой `next dev` в этом worktree).
+  - Backend: `http://localhost:4000` (поднялся в этой сессии).
+
+7. Stage: Deploy dry-run preflight behavior
+- Command: `npm run deploy:agent -- --dry-run --from-step 1 --to-step 2`
+- Result: `PASS` (ожидаемая блокировка)
+- Notes:
+  - Dry-run завершился `FAILED_STEP=1` на preflight с явным перечислением dirty файлов и командой повтора, что подтверждает fail-fast до rollout.
+
+### QA matrix summary
+
+- Bug scenario: `PASS` (deploy блокируется при dirty/main-not-synced до backend/frontend обновлений).
+- Happy path: `PASS` (базовый тест `выполняет шаги 1->2 по порядку` зелёный).
+- Edge case #1: `PASS` (`--from-step 2` остаётся рабочим с preflight).
+- Edge case #2: `PASS` (pending migrations по-прежнему останавливают шаг 1).
+- Nearby regression risk: `PASS` (resume diagnostics сохранены, формат `FAILED_STEP` сохранён).
+
+### Rollout and rollback
+
+- Safe rollout:
+  - Выкатить изменения скрипта; deploy запускать только из чистого синхронного `main`.
+- Rollback:
+  - `git restore --worktree --staged scripts/deploy-agent.mjs scripts/deploy-agent.test.ts AGENTS.md .memory-bank/code-rules.md CODEX_MEMORY.md Docs/qa-implementation-log.md`
+  - повторно прогнать `npm test -- scripts/deploy-agent.test.ts --run`.
+
+### Temporary test data cleanup
+
+- Временные проекты/задачи/фикстуры БД не создавались; cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-03-02 13:26 MSK — Recalc button state UX (green/yellow fixed-width)
 
 - Plan: `N/A` (follow-up UI tweak in Default mode)

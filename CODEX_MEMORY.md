@@ -57,6 +57,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Conveyor merge-to-main fallback command must execute `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent -> push origin main` with stop-on-error and retry command output.
 - Conveyor cleanliness checks in local `main` publish/merge stages must allow only legacy dirty `Docs/task-history.md`: archive local copy to `.git/codex-task-pipeline/history/legacy/*`, restore file from `HEAD`, and continue pull; any other modified file stays blocking.
 - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) must map to `npm run deploy:agent` with strict step order `1 -> 2`, stop-on-error, and resume command from failed step.
+- Deploy rollout preflight is mandatory: run only from clean local `main` synchronized with `origin/main` (`git fetch origin main`, `HEAD == origin/main`) before any backend/frontend update.
 - Production DB schema updates are manual-only via `npm run db:prod:status|backup|migrate|restore`; neither `task:*` nor `deploy:agent` nor backend production startup may auto-apply migrations.
 - Local DB reverse-sync (`worktree -> local main`) is manual-only via `npm run task:db:promote-local`; finish/merge conveyors must not auto-copy SQLite snapshots.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is sensitive/local-only and must remain git-ignored (never force-add/push).
@@ -75,6 +76,16 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-02
+  - Context: Пользователь сообщил, что после работы в нескольких worktree и деплоя на прод попала только часть изменений.
+  - Root cause pattern: Deploy-конвейер обновлял backend из удалённого `origin/main`, но frontend собирал из локального дерева без preflight на чистоту/синхронизацию `main`, что позволяло выкатывать разные ревизии.
+  - Prevention rule: Перед `deploy:agent` всегда блокировать rollout, если локальный `main` грязный или `HEAD != origin/main`; продолжать только после синхронизации (`git pull --ff-only origin main`) и чистого дерева.
+  - Verification check: Регрессионные тесты `scripts/deploy-agent.test.ts` покрывают оба кейса (`main not synced`, `dirty tree`) и проходят вместе с happy-path.
+- 2026-03-02
+  - Context: Пользователь потребовал, чтобы при блокировке деплоя по pending DB migration агент не ограничивался командой `db:prod:migrate`, а сразу давал forensic-разбор (даты, содержимое, происхождение по задачам) и практический совет.
+  - Root cause pattern: Операционный ответ на deploy preflight часто был бинарным (`есть pending -> мигрируй`) без достаточного контекста для безопасного решения на проде.
+  - Prevention rule: При `deploy:agent` fail-fast из-за pending migrations всегда выполнять и показывать migration triage: список pending id, commit/дата добавления migration id, фактическое содержимое миграции (DDL/DML), ссылки на связанные task/QA записи и явную рекомендацию `применять/не применять` с оценкой риска.
+  - Verification check: В ответе перед/вместо запуска `db:prod:migrate` присутствуют 4 блока: `pending ids`, `created at + commit`, `what changes`, `recommendation`; после этого фиксируется выбранное действие (migrate/skip) и итоговый `db:prod:status`.
 - 2026-03-02
   - Context: После первого фикса пользователь сообщил, что drag всё ещё не работает (normal и Alt) на конкретном URL проекта с дальним горизонтальным скроллом.
   - Root cause pattern: Pointer math использовала `timelineStart.getBoundingClientRect().left` (уже с учётом scroll) и дополнительно прибавляла `scrollLeft`, из-за чего индекс дня зажимался в край и `offsetDays` становился `0`.
@@ -421,6 +432,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-02
+  - Task: Prevent partial production rollout after multi-worktree delivery.
+  - Decision: Added deploy source preflight in `scripts/deploy-agent.mjs` (branch `main`, clean working tree, `HEAD == origin/main` after fetch) and regression tests in `scripts/deploy-agent.test.ts`; synced governance in `AGENTS.md` and `.memory-bank/code-rules.md`.
+  - Impact: Deploy now stops before any rollout when local source is stale/dirty, preventing backend/frontend release from different commits.
+  - Follow-up: Optionally add deploy runtime-history event logging for easier forensic tracing of production rollouts.
 - 2026-03-02
   - Task: Fix Undo/Redo shortcut routing for active window with platform split (macOS/Windows).
   - Decision: Added `resolveHistoryHotkeyPlatform` + `resolveHistoryDirectionFromHotkey` in `src/lib/history/moduleHistory.ts`, covered them in unit tests, and switched `src/app/page.tsx` hotkey handler to use focus/visibility gate before applying undo/redo.

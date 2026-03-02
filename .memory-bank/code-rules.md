@@ -51,6 +51,7 @@
   - `Заверши задачу` -> `npm run task:finish:core`.
   - Semantic merge requests (`слей в main` / `влей в main` / `merge в main`) -> `npm run task:merge:main`.
   - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) -> `npm run deploy:agent`.
+- Before deploy rollout (`deploy:agent`), enforce local source preflight: current branch must be `main`, working tree must be clean, and local `HEAD` must match `origin/main` after `git fetch origin main`; if not, stop deploy before any backend/frontend update.
 - During implementation in `codex/*`, use `npm run task:qa:agent` to store QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepare preview checkpoint (`previewPreparedSha` + runtime URLs) for current `HEAD`.
 - Local DB reverse-sync from task worktree to local `main` must be manual-only via `npm run task:db:promote-local -- --task-id <id>|--from-path <path> [--dry-run] [--yes]`; do not auto-copy DB in `task:finish:core`/`task:merge:main`.
 - Production DB schema updates are manual-only via `npm run db:prod:status|backup|migrate|restore`; `task:*` and `deploy:agent` must never auto-apply migrations.

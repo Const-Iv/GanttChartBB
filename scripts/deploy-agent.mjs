@@ -252,6 +252,61 @@ const assertMainBranch = (runtime, stepId) => {
   }
 };
 
+const assertWorkingTreeClean = (runtime, stepId) => {
+  const statusResult = runtime.runLocal({
+    command: "git",
+    commandArgs: ["status", "--porcelain"],
+    executeInDryRun: true,
+  });
+  const changedFiles = parseChangedFilesFromPorcelain(statusResult.stdout);
+  if (changedFiles.length > 0) {
+    throw new Error(
+      `Шаг ${stepId}: обнаружены незакоммиченные изменения в локальном main (${changedFiles.join(", ")}). ` +
+      "Сначала зафиксируйте или уберите изменения.",
+    );
+  }
+};
+
+const assertMainIsSyncedWithOrigin = (runtime, stepId) => {
+  runtime.runLocal({
+    command: "git",
+    commandArgs: ["fetch", "origin", "main"],
+    executeInDryRun: true,
+  });
+
+  const localHead = runtime.runLocal({
+    command: "git",
+    commandArgs: ["rev-parse", "HEAD"],
+    executeInDryRun: true,
+  }).stdout.trim();
+  const originMain = runtime.runLocal({
+    command: "git",
+    commandArgs: ["rev-parse", "origin/main"],
+    executeInDryRun: true,
+  }).stdout.trim();
+
+  if (!localHead || !originMain) {
+    throw new Error(
+      `Шаг ${stepId}: не удалось определить SHA локального main или origin/main. ` +
+      "Проверьте git-состояние и повторите.",
+    );
+  }
+
+  if (localHead !== originMain) {
+    throw new Error(
+      `Шаг ${stepId}: локальный main не синхронизирован с origin/main ` +
+      `(HEAD=${localHead.slice(0, 7)}, origin/main=${originMain.slice(0, 7)}). ` +
+      "Сначала выполните `git pull --ff-only origin main`.",
+    );
+  }
+};
+
+const assertDeploySourcePreflight = (runtime, stepId) => {
+  assertMainBranch(runtime, stepId);
+  assertWorkingTreeClean(runtime, stepId);
+  assertMainIsSyncedWithOrigin(runtime, stepId);
+};
+
 const runStep1 = (runtime) => {
   assertMainBranch(runtime, 1);
 
@@ -369,6 +424,24 @@ const STEP_RUNNERS = {
 
 const runPipeline = (runtime) => {
   const results = [];
+  const preflightStep = runtime.args.fromStep;
+
+  try {
+    assertDeploySourcePreflight(runtime, preflightStep);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const resumeCommand = buildResumeCommand(runtime.args, preflightStep);
+
+    runtime.logger(`\n[deploy-agent] FAILED_STEP=${preflightStep}`);
+    runtime.logger(`[deploy-agent] Причина: ${message}`);
+    runtime.logger("[deploy-agent] Предложение: устраните ошибку и повторите с проблемного шага.");
+    runtime.logger(`[deploy-agent] Команда повтора: ${resumeCommand}`);
+
+    const failure = new Error(message);
+    failure.step = preflightStep;
+    failure.resumeCommand = resumeCommand;
+    throw failure;
+  }
 
   for (let step = runtime.args.fromStep; step <= runtime.args.toStep; step += 1) {
     runtime.logger(`\n[deploy-agent] Шаг ${step}: ${STEP_TITLES[step]}`);

@@ -65,6 +65,18 @@ const createMockRuntime = (options: MockOptions = {}) => {
     if (rendered === "git branch --show-current") {
       return { status: 0, stdout: "main\n", stderr: "" };
     }
+    if (rendered === "git fetch origin main") {
+      return { status: 0, stdout: "", stderr: "" };
+    }
+    if (rendered === "git rev-parse HEAD") {
+      return { status: 0, stdout: "1111111\n", stderr: "" };
+    }
+    if (rendered === "git rev-parse origin/main") {
+      return { status: 0, stdout: "1111111\n", stderr: "" };
+    }
+    if (rendered === "git status --porcelain") {
+      return { status: 0, stdout: "", stderr: "" };
+    }
 
     return { status: 0, stdout: "", stderr: "" };
   };
@@ -226,6 +238,51 @@ describe("deploy-agent", () => {
         && call.command.includes("docker compose up -d"),
     );
     expect(executedUp).toBe(false);
+    expect(logs.some((line) => line.includes("FAILED_STEP=1"))).toBe(true);
+  });
+
+  it("останавливается, если локальный main не синхронизирован с origin/main", () => {
+    const { runtime, calls, logs } = createMockRuntime({
+      localResponses: {
+        "git rev-parse HEAD": {
+          status: 0,
+          stdout: "1111111\n",
+          stderr: "",
+        },
+        "git rev-parse origin/main": {
+          status: 0,
+          stdout: "2222222\n",
+          stderr: "",
+        },
+      },
+    });
+
+    expect(() => runPipeline(runtime)).toThrowError(/локальный main не синхронизирован с origin\/main/i);
+
+    const hadRemotePull = calls.some(
+      (call) => call.kind === "remote" && call.command.includes("git pull"),
+    );
+    expect(hadRemotePull).toBe(false);
+    expect(logs.some((line) => line.includes("FAILED_STEP=1"))).toBe(true);
+  });
+
+  it("останавливается при незакоммиченных изменениях в локальном main", () => {
+    const { runtime, calls, logs } = createMockRuntime({
+      localResponses: {
+        "git status --porcelain": {
+          status: 0,
+          stdout: " M src/app/page.tsx\n",
+          stderr: "",
+        },
+      },
+    });
+
+    expect(() => runPipeline(runtime)).toThrowError(/незакоммиченные изменения/i);
+
+    const hadRemotePull = calls.some(
+      (call) => call.kind === "remote" && call.command.includes("git pull"),
+    );
+    expect(hadRemotePull).toBe(false);
     expect(logs.some((line) => line.includes("FAILED_STEP=1"))).toBe(true);
   });
 

@@ -145,6 +145,12 @@ Mandatory order for nightly pipeline:
 
 - Production DB migrations are manual-only (`npm run db:prod:status|backup|migrate|restore`).
 - `deploy:agent` must run pending-migration preflight and fail fast with remediation command when pending migrations exist.
+- If deploy is blocked by pending migrations, run a mandatory migration triage before applying:
+  - capture pending migration ids from `db:prod:status`;
+  - identify creation commit and exact date for each migration id;
+  - inspect what each migration changes (DDL/DML and target tables/columns);
+  - map migrations to related task history (`Docs/qa-implementation-log.md` and/or `Docs/task-history.md`);
+  - provide explicit recommendation `применять` or `не применять` with risk rationale.
 - Mandatory prod DB flow before backend rollout:
   1. `npm run db:prod:status`
   2. `npm run db:prod:migrate -- --label <release-tag>` (includes backup/verify/rollback)
