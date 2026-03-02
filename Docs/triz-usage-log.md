@@ -233,3 +233,12 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["распределение","задач","сценарии","coderules","codexmemory","qaimplementationlog","trizusagelog","dateutilstest","dateutils","scenarios","calculateresourcebasedschedule","transferunitstest","transferunits","schedule","resourceallocationtest","resourceallocation","types","contracts","dbmigrationstest","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
 
+## 2026-03-02 12:11:32 — TRIZ_TRIGGER
+- Task ID: 20260302-120231-162e
+- Branch: codex/20260302-120231-162e-undo-redo
+- Title: undo/redo
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["codexmemory","qaimplementationlog","modulehistorytest","modulehistory"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"modulehistory"}]}}
+

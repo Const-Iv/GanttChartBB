@@ -1811,6 +1811,89 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-03-02 12:07 MSK — Bugfix: platform-scoped Undo/Redo (macOS/Windows) + active-window guard
+
+- Plan: `N/A` (bugfix в режиме Default, без plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/lib/history/moduleHistory.ts`
+  - `src/lib/history/moduleHistory.test.ts`
+  - `src/app/page.tsx`
+- Intake:
+  - Source: пользовательский отчёт в чате (`undo/redo плохо работает`, требуется разделение логики по macOS/Windows и работа только в активном окне).
+  - Environment: локальный worktree `gantt-bb`.
+  - Severity: `P1` (базовая клавиатурная навигация редактирования работает нестабильно/непредсказуемо).
+
+### Stage history
+
+1. Stage: Reproduction + root-cause analysis
+- Command: code inspection (`src/app/page.tsx`, `src/lib/history/moduleHistory.ts`, `src/lib/history/moduleHistory.test.ts`)
+- Result: `PASS`
+- Notes:
+  - Undo/Redo хэндлер был платформо-агностичным (`Ctrl|Cmd + Z`, `Shift+Z`), без отдельной логики для Windows (`Ctrl+Y` отсутствовал).
+  - Не было явной защиты по фокусу/видимости окна (`document.hasFocus` + `visibilityState`), из-за чего поведение не было формально ограничено активным окном.
+
+2. Stage: Fix implementation
+- Command: file edits (см. Scope)
+- Result: `PASS`
+- Notes:
+  - Вынесено определение платформы hotkey (`mac`/`windows`/`other`) и резолвер направления (`undo`/`redo`) в `moduleHistory.ts`.
+  - Добавлены platform rules:
+    - macOS: `Cmd+Z` undo, `Cmd+Shift+Z` redo.
+    - Windows: `Ctrl+Z` undo, `Ctrl+Y` redo (и `Ctrl+Shift+Z` как совместимый redo).
+  - В `page.tsx` undo/redo теперь выполняется только при активном и видимом окне (`document.hasFocus()` и `document.visibilityState === "visible"`).
+
+3. Stage: Targeted regression test
+- Command: `npm test -- src/lib/history/moduleHistory.test.ts`
+- Result: `FAIL` (`environment`)
+- Failure summary:
+  - Отсутствовал `node_modules/vitest/vitest.mjs` (`MODULE_NOT_FOUND`).
+
+4. Stage: Dependency recovery + targeted re-check
+- Command: `npm ci`
+- Result: `PASS`
+- Command: `npm test -- src/lib/history/moduleHistory.test.ts`
+- Result: `PASS`
+- Notes:
+  - Добавлены и пройдены тесты на platform hotkeys и определение платформы.
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline), `typecheck` PASS, `tests` PASS, `build` PASS.
+
+6. Stage: Local preview check (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `FAIL` (`environment`)
+- Runtime URLs:
+  - Frontend: `http://localhost:3000`
+  - Backend: `не поднят` (`EADDRINUSE: :::4000`, порт занят другим процессом)
+- Notes:
+  - Frontend стартовал успешно; backend не смог подняться в этой сессии из-за занятого порта 4000.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не выполнялись).
+- Headless automation: `PASS` (targeted tests + `qa:agent`).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-02-25 19:06 MSK — Bugfix follow-up: applied-migration regression для `planned_daily_hours`
 
 - Plan: `N/A` (bugfix в режиме Default)

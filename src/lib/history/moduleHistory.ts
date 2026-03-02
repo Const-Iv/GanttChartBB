@@ -9,6 +9,15 @@ export type HistoryScope =
   | "scenarios";
 
 export type HistoryDirection = "undo" | "redo";
+export type HistoryHotkeyPlatform = "mac" | "windows" | "other";
+
+export type HistoryHotkeyEvent = {
+  code: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+};
 
 export type HistoryTab =
   | "gantt"
@@ -194,4 +203,41 @@ export const isEditableUndoTarget = (
   activeElement: Element | null = null
 ): boolean => {
   return isEditableElementLike(target) || isEditableElementLike(activeElement);
+};
+
+export const resolveHistoryHotkeyPlatform = (
+  platform: string | null | undefined
+): HistoryHotkeyPlatform => {
+  const normalized = (platform ?? "").toLowerCase();
+  if (normalized.includes("mac")) return "mac";
+  if (normalized.includes("win")) return "windows";
+  return "other";
+};
+
+export const resolveHistoryDirectionFromHotkey = (
+  event: HistoryHotkeyEvent,
+  platform: HistoryHotkeyPlatform
+): HistoryDirection | null => {
+  const isUndoKey = event.code === "KeyZ";
+  const isRedoKey = event.code === "KeyY";
+
+  if (platform === "mac") {
+    const hasMacModifierOnly = event.metaKey && !event.ctrlKey && !event.altKey;
+    if (!hasMacModifierOnly || !isUndoKey) return null;
+    return event.shiftKey ? "redo" : "undo";
+  }
+
+  if (platform === "windows") {
+    const hasCtrlModifierOnly = event.ctrlKey && !event.metaKey && !event.altKey;
+    if (!hasCtrlModifierOnly) return null;
+    if (isRedoKey && !event.shiftKey) return "redo";
+    if (!isUndoKey) return null;
+    return event.shiftKey ? "redo" : "undo";
+  }
+
+  const hasUndoModifier = (event.ctrlKey || event.metaKey) && !event.altKey;
+  if (!hasUndoModifier) return null;
+  if (isRedoKey && event.ctrlKey && !event.metaKey && !event.shiftKey) return "redo";
+  if (!isUndoKey) return null;
+  return event.shiftKey ? "redo" : "undo";
 };

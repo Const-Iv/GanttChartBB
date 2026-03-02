@@ -202,6 +202,8 @@ import {
   buildSectionChanges,
   createEmptyModuleHistoryByScope,
   isEditableUndoTarget,
+  resolveHistoryDirectionFromHotkey,
+  resolveHistoryHotkeyPlatform,
   resolveHistoryScopeByTab,
   type HistoryDirection,
   type HistoryScope,
@@ -1292,6 +1294,10 @@ function ProjectApp() {
   const activeHistoryScope = useMemo<HistoryScope>(() => {
     return resolveHistoryScopeByTab(activeTab);
   }, [activeTab]);
+  const historyHotkeyPlatform = useMemo(() => {
+    if (typeof navigator === "undefined") return "other";
+    return resolveHistoryHotkeyPlatform(navigator.platform);
+  }, []);
 
   useEffect(() => {
     if (epicTemplates.length === 0) {
@@ -6501,11 +6507,13 @@ function ProjectApp() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      if (!event.ctrlKey && !event.metaKey) return;
-      if (event.code !== "KeyZ") return;
+      if (event.isComposing) return;
+      if (!document.hasFocus() || document.visibilityState !== "visible") return;
       if (isEditableUndoTarget(event.target, document.activeElement)) return;
+      const direction = resolveHistoryDirectionFromHotkey(event, historyHotkeyPlatform);
+      if (!direction) return;
       event.preventDefault();
-      if (event.shiftKey) {
+      if (direction === "redo") {
         redoHistory();
       } else {
         undoHistory();
@@ -6516,7 +6524,7 @@ function ProjectApp() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [redoHistory, undoHistory]);
+  }, [historyHotkeyPlatform, redoHistory, undoHistory]);
 
   const tasksById = useMemo(() => {
     return new Map(tasks.map(task => [task.id, task]));

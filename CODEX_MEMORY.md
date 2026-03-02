@@ -75,6 +75,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-02
+  - Context: Пользователь сообщил, что Undo/Redo работает нестабильно и потребовал отдельную логику для macOS/Windows только в активном окне.
+  - Root cause pattern: Keyboard handler использовал общий `Ctrl|Cmd+Z` путь без platform-specific маппинга (`Ctrl+Y` на Windows) и без явного focus/visibility gate для окна.
+  - Prevention rule: Для глобальных hotkeys всегда выделять platform-aware resolver (`mac/windows/other`) и пропускать обработку, если окно не в фокусе или не видно (`document.hasFocus()`, `visibilityState === "visible"`).
+  - Verification check: Добавить unit-тесты на platform shortcut matrix и прогонять `qa:agent` после интеграции хэндлера в UI.
 - 2026-02-25
   - Context: После фикса `plannedDailyHours` пользователь продолжал видеть старое поведение (`не изменилось`), а в локальной БД отсутствовала колонка `tasks.planned_daily_hours`.
   - Root cause pattern: Логика была добавлена в уже существующую миграцию `20260226_legacy_schema_bootstrap`; для БД, где эта миграция уже помечена `applied`, новый DDL больше никогда не запускался.
@@ -395,6 +400,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-02
+  - Task: Fix Undo/Redo shortcut routing for active window with platform split (macOS/Windows).
+  - Decision: Added `resolveHistoryHotkeyPlatform` + `resolveHistoryDirectionFromHotkey` in `src/lib/history/moduleHistory.ts`, covered them in unit tests, and switched `src/app/page.tsx` hotkey handler to use focus/visibility gate before applying undo/redo.
+  - Impact: `Cmd+Z/Cmd+Shift+Z` (macOS) and `Ctrl+Z/Ctrl+Y` (Windows) now resolve deterministically, while undo/redo is blocked for non-active/non-visible windows.
+  - Follow-up: Add browser-level smoke for dual-window scenario to confirm no background-window shortcut side effects in interactive run.
 - 2026-02-25
   - Task: Fix scenario transfer regression caused by migration id reuse (`planned_daily_hours` missing in existing DBs).
   - Decision: Added dedicated migration `20260225_tasks_planned_daily_hours`, added backend regression test for legacy-applied DBs, and revalidated transfer flow (`Scenarios -> В проект + план`) on `project-1772030272076-ax8as`.
