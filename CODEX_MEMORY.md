@@ -77,6 +77,16 @@ Template:
 
 Entries:
 - 2026-03-02
+  - Context: Пользователь указал, что отчёт `preview partial` из-за `.next/dev/lock` неприемлем и ожидал либо controlled restart, либо явный выбор reuse/restart перед продолжением.
+  - Root cause pattern: Preview-automation пыталась стартовать `dev:all` поверх уже активного runtime, что давало полу-валидный результат вместо управляемого операционного решения.
+  - Prevention rule: При конфликте preview-процессов вводить явный mode gate `ask|reuse|restart` (по умолчанию `ask`), и блокировать продолжение до явного выбора оператора.
+  - Verification check: Скрипты `worktree-qa-agent` и `worktree-finish-core` поддерживают `--preview-mode`; тесты `scripts/worktree-preview-utils.test.ts`, `scripts/worktree-qa-agent.test.ts`, `scripts/worktree-finish-core.test.ts` проходят, `qa:agent` PASS.
+- 2026-03-02
+  - Context: Пользователь сообщил, что на проде новый проект не сохраняется в списке, а archive/delete в списке проектов стабильно возвращают ошибку.
+  - Root cause pattern: Клиент и сервер жёстко зависели от `PATCH/PUT/DELETE`; при ограничениях reverse-proxy на mutating methods операции silently/явно падали без совместимого fallback пути.
+  - Prevention rule: Для критичных mutating API (`state save`, `project archive/delete`) поддерживать fallback `POST + method override` на клиенте и middleware-переопределение метода на backend.
+  - Verification check: Регрессии в `src/lib/api.httpMethodFallback.test.ts` (block `405` -> fallback `POST`), плюс `npm run qa:agent` PASS.
+- 2026-03-02
   - Context: Пользователь сообщил, что после работы в нескольких worktree и деплоя на прод попала только часть изменений.
   - Root cause pattern: Deploy-конвейер обновлял backend из удалённого `origin/main`, но frontend собирал из локального дерева без preflight на чистоту/синхронизацию `main`, что позволяло выкатывать разные ревизии.
   - Prevention rule: Перед `deploy:agent` всегда блокировать rollout, если локальный `main` грязный или `HEAD != origin/main`; продолжать только после синхронизации (`git pull --ff-only origin main`) и чистого дерева.
@@ -432,6 +442,16 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-02
+  - Task: Add explicit preview conflict mode gate (`ask/reuse/restart`) for QA/finish workflows.
+  - Decision: Implemented preview environment detection in `scripts/worktree-preview-utils.mjs` (`.next/dev/lock`, frontend/backend listen pids), added `normalizePreviewMode`, wired `--preview-mode` into `scripts/worktree-qa-agent.mjs` and `scripts/worktree-finish-core.mjs`, and added regression tests (`scripts/worktree-preview-utils.test.ts` + arg parser updates).
+  - Impact: При активном локальном dev runtime конвейер больше не отдаёт неявный `PARTIAL`: по умолчанию запрашивается явный выбор (`reuse`/`restart`), а при выборе `restart` выполняется controlled restart перед preview-gate.
+  - Follow-up: Добавить интеграционный тест `task:finish:core` на сценарий `lock exists + --preview-mode restart` с проверкой, что новые процессы реально подняты и конфликт снят.
+- 2026-03-02
+  - Task: Stabilize project list mutating flows under HTTP method restrictions in production.
+  - Decision: Added frontend `fetchWithMethodOverride` fallback (`PATCH/PUT/DELETE` -> `POST` with `X-HTTP-Method-Override` + `_method`) for `saveProjectChanges/saveProjectState/setProjectArchived/deleteProject`, and backend middleware in `backend/src/index.js` to apply method override before routing.
+  - Impact: Если proxy блокирует `PATCH/PUT/DELETE`, проекты всё равно сохраняются, а archive/delete в списке продолжают работать через совместимый `POST`-канал.
+  - Follow-up: Расширить тот же fallback на другие mutating endpoints (`plans/scenarios`) после отдельной проверки продовых access-логов.
 - 2026-03-02
   - Task: Prevent partial production rollout after multi-worktree delivery.
   - Decision: Added deploy source preflight in `scripts/deploy-agent.mjs` (branch `main`, clean working tree, `HEAD == origin/main` after fetch) and regression tests in `scripts/deploy-agent.test.ts`; synced governance in `AGENTS.md` and `.memory-bank/code-rules.md`.

@@ -15,6 +15,7 @@
 - Never modify the body of an already applied DB migration id; ship schema fixes as a new migration id so existing databases receive the change.
 - For JavaScript utility exports consumed by TypeScript, add explicit JSDoc types (especially for default empty arrays/objects) to prevent `never[]`/over-narrowed inference in `typecheck`.
 - For Codex sessions, mandatory governance rules must exist in `AGENTS.md` and/or `.memory-bank/*`; do not rely on `.cursorrules` as a sole source.
+- For production paths behind reverse-proxy, critical mutating flows (`PATCH/PUT/DELETE`) should keep compatibility fallback via `POST + method override` to avoid hard failure under method restrictions.
 
 ## Assistant UX/Safety Rules
 
@@ -59,6 +60,7 @@
 - Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a snapshot built via `npm run task:history -- sync`.
 - Before `git add/commit` in `codex/*` finish flow, run `npm run task:history -- sync --task-id <task-id>`.
 - In `task:finish:core`, if preview was prepared in `task:qa:agent` for current `HEAD` (`previewPreparedSha` matches), skip repeated `--preview ok|skip` prompt and treat finish start as implicit approval; if preview checkpoint is missing/stale, run fallback local preview gate (`npm run dev:all`) with explicit `--preview ok|skip`.
+- For preview startup conflicts (existing `.next/dev/lock`/occupied preview ports), do not silently continue with partial status: require explicit operator mode `--preview-mode reuse|restart` (`ask` by default), then either reuse active runtime or perform controlled restart.
 - In Default-mode completion replies (outside explicit conveyor command), for implementation/bugfix tasks run `npm run dev:all` before final report and provide factual frontend/backend URLs (or `не поднят` + concrete reason for backend failure).
 - For local preview start, if dependencies are missing, auto-run recovery (`npm ci` and `npm --prefix backend ci` when backend deps are missing) before reporting a preview startup failure.
 - Deploy conveyor must run strict ordered steps `1 -> 2` with automatic transition only on success.

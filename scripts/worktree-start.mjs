@@ -446,6 +446,7 @@ const run = () => {
     previewStatus: null,
     pendingPreviewDecision: false,
     previewPid: null,
+    previewManagedByTask: false,
     previewStartedAt: null,
     previewFrontendUrl: "http://localhost:3000/gant",
     previewBackendUrl: "http://localhost:4000/api/health",

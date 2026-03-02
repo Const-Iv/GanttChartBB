@@ -26,6 +26,7 @@ describe("worktree-finish-core helpers", () => {
     expect(state.previewStatus).toBeNull();
     expect(state.pendingPreviewDecision).toBe(false);
     expect(state.previewPid).toBeNull();
+    expect(state.previewManagedByTask).toBe(false);
     expect(state.previewStartedAt).toBeNull();
     expect(state.previewFrontendUrl).toBe("http://localhost:3000/gant");
     expect(state.previewBackendUrl).toBe("http://localhost:4000/api/health");
@@ -70,6 +71,8 @@ describe("worktree-finish-core helpers", () => {
       "retry",
       "--preview",
       "ok",
+      "--preview-mode",
+      "reuse",
       "--publish-main",
       "retry",
       "--cleanup",
@@ -81,6 +84,7 @@ describe("worktree-finish-core helpers", () => {
     ]);
     expect(parsed.decision).toBe("retry");
     expect(parsed.preview).toBe("ok");
+    expect(parsed.previewMode).toBe("reuse");
     expect(parsed.publishMain).toBe("retry");
     expect(parsed.cleanup).toBe("yes");
     expect(parsed.maxAttempts).toBe(5);

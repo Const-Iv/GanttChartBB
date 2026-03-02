@@ -10,6 +10,9 @@ const { initDb } = require("./db");
 
 const PORT = process.env.PORT || 4000;
 const isProductionRuntime = process.env.NODE_ENV === "production";
+const METHOD_OVERRIDE_HEADER = "x-http-method-override";
+const METHOD_OVERRIDE_QUERY_PARAM = "_method";
+const ALLOWED_METHOD_OVERRIDES = new Set(["PUT", "PATCH", "DELETE"]);
 
 const parseCorsOrigins = () => {
   const raw = (process.env.FRONTEND_ORIGIN || "").trim();
@@ -50,6 +53,31 @@ const assertProductionCorsPolicy = () => {
   }
 };
 
+const normalizeOverrideMethod = (value) => {
+  if (Array.isArray(value)) {
+    return normalizeOverrideMethod(value[0]);
+  }
+  if (typeof value !== "string") {
+    return null;
+  }
+  const normalized = value.trim().toUpperCase();
+  return ALLOWED_METHOD_OVERRIDES.has(normalized) ? normalized : null;
+};
+
+const applyMethodOverride = (req, _res, next) => {
+  if (req.method !== "POST") {
+    next();
+    return;
+  }
+  const headerOverride = normalizeOverrideMethod(req.get(METHOD_OVERRIDE_HEADER));
+  const queryOverride = normalizeOverrideMethod(req.query?.[METHOD_OVERRIDE_QUERY_PARAM]);
+  const override = headerOverride || queryOverride;
+  if (override) {
+    req.method = override;
+  }
+  next();
+};
+
 const createApp = () => {
   const app = express();
 
@@ -59,6 +87,7 @@ const createApp = () => {
     })
   );
   app.use(express.json({ limit: "10mb" }));
+  app.use(applyMethodOverride);
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });

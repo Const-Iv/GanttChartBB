@@ -3829,3 +3829,180 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-03-02 14:10 MSK — Bugfix: fallback для mutating запросов проектов при блокировке HTTP-методов на проде
+
+- Plan: `N/A` (bugfix в режиме Default)
+- Commit: `pending`
+- Scope:
+  - `src/lib/api.ts`
+  - `backend/src/index.js`
+  - `src/lib/api.httpMethodFallback.test.ts`
+- Impact: `ui`, `api`
+- Intake:
+  - Source: пользовательский отчёт в чате (новый проект не появляется в списке, архив/удаление не работают на проде).
+  - Environment: локальный репозиторий `gantt-bb` (branch `main`).
+  - Severity: `P1` (критичный сбой mutating-операций списка проектов).
+
+### Stage history
+
+1. Stage: Reproduction + root cause hypothesis
+- Command: code inspection (`src/lib/api.ts`, `src/app/_components/ProjectsList.tsx`, `backend/src/index.js`, `backend/src/routes/projects.js`)
+- Result: `PASS`
+- Notes:
+  - Для проблемного потока используются `PATCH/PUT/DELETE` (`saveProjectChanges`, `setProjectArchived`, `deleteProject`).
+  - В текущем API-клиенте отсутствовал fallback при блокировке методов на reverse-proxy (`405/404/501`), а backend не поддерживал method override для `POST`.
+  - Симптомы пользователя полностью совпадают с таким отказом: создание проекта не фиксируется, archive/delete возвращают ошибки.
+
+2. Stage: Test-first (regression)
+- Command: add `src/lib/api.httpMethodFallback.test.ts` + run `npm test -- src/lib/api.httpMethodFallback.test.ts`
+- Result: `FAIL` (expected)
+- Failure summary:
+  - Все 3 теста падали: fallback отсутствовал, mutating вызовы выполнялись только первичным методом.
+
+3. Stage: Fix implementation
+- Command: file edits (`src/lib/api.ts`, `backend/src/index.js`)
+- Result: `PASS`
+- Notes:
+  - Добавлен helper `fetchWithMethodOverride` во frontend API-клиент:
+    - первичный вызов `PATCH/PUT/DELETE`;
+    - fallback на `POST` с `X-HTTP-Method-Override` и query `_method=<METHOD>` при `404/405/501` или transport reject.
+  - Fallback подключён к `saveProjectChanges`, `saveProjectState`, `setProjectArchived`, `deleteProject`.
+  - На backend добавлен middleware `applyMethodOverride`, который для `POST` принимает override из header/query и маршрутизирует как `PUT/PATCH/DELETE` до роутеров.
+
+4. Stage: Regression re-check
+- Command: `npm test -- src/lib/api.httpMethodFallback.test.ts`
+- Result: `PASS` (`3/3`)
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `FAIL` (flaky perf)
+- Failure summary:
+  - `src/lib/perf/perf-critical.test.ts` один раз превысил baseline (`median 5.082ms > allowed 4.2ms`).
+- Re-check command: `npm test -- src/lib/perf/perf-critical.test.ts`
+- Re-check result: `PASS` (`2/2`)
+- Final gate command: `npm run qa:agent`
+- Final gate result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline), `typecheck` PASS, `tests` PASS, `build` PASS.
+
+6. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime details from this session:
+  - Backend: `http://localhost:4000` (`Backend listening on http://localhost:4000` во время запуска)
+  - Frontend: не поднят отдельным процессом из этой сессии (`.next/dev/lock`, уже запущен другой `next dev`), лог показывал fallback-порт `http://localhost:3001` перед остановкой.
+- Notes:
+  - Причина partial: локальный конфликт с уже активным dev-сервером, не ошибка внесённого фикса.
+
+### QA matrix summary (bugfix)
+
+- Bug scenario: `PASS` (регрессия на method-block + fallback закрыта тестами).
+- Happy path: `PASS` (детерминированный gate после re-run).
+- Edge case 1: `PATCH /api/projects/:id` blocked -> fallback `POST` (`PASS`).
+- Edge case 2: `DELETE /api/projects/:id` blocked -> fallback `POST` (`PASS`).
+- Nearby regression risks: `PASS` (`qa:agent` итогово зелёный).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (браузерный ручной прогон не выполнялся в этой сессии).
+- Headless automation: `PASS` (test-first regression + `qa:agent`).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-02 14:22 MSK — Bugfix/Process: явный preview mode gate (`ask/reuse/restart`) вместо partial-результатов
+
+- Plan: `N/A` (bugfix/process fix в режиме Default)
+- Commit: `pending`
+- Scope:
+  - `scripts/worktree-preview-utils.mjs`
+  - `scripts/worktree-qa-agent.mjs`
+  - `scripts/worktree-finish-core.mjs`
+  - `scripts/worktree-start.mjs`
+  - `scripts/worktree-preview-utils.test.ts`
+  - `scripts/worktree-qa-agent.test.ts`
+  - `scripts/worktree-finish-core.test.ts`
+- Impact: `core`
+- Intake:
+  - Source: user correction in chat (не устраивает `partial` из-за `.next/dev/lock`; нужен controlled restart или явный выбор).
+  - Environment: local repo `gantt-bb`, branch `main`.
+  - Severity: `P1` (операционный риск ложного завершения preview-gate).
+
+### Stage history
+
+1. Stage: Root cause analysis
+- Command: code inspection (`scripts/worktree-preview-utils.mjs`, `scripts/worktree-qa-agent.mjs`, `scripts/worktree-finish-core.mjs`)
+- Result: `PASS`
+- Notes:
+  - preview-session reuse определялся только по `state.previewPid`.
+  - При внешнем `next dev` + `.next/dev/lock` скрипт мог стартовать второй процесс и отдавать неоднозначный результат.
+
+2. Stage: Implementation
+- Command: file edits (см. Scope)
+- Result: `PASS`
+- Notes:
+  - Добавлен explicit mode gate `ask|reuse|restart` (default `ask`) в preview utils.
+  - Добавлена детекция внешнего runtime (`.next/dev/lock`, lock-owner pid, LISTEN pids для frontend/backend).
+  - Для `ask` при конфликте скрипт требует явного решения (`--preview-mode reuse|restart`) вместо продолжения с partial.
+  - Для `reuse` используется существующий runtime без kill.
+  - Для `restart` выполняется controlled stop конфликтующих preview-процессов и запуск свежего `dev:all`.
+  - Новое поле state: `previewManagedByTask` (чтобы не убивать внешний reuse runtime при финальном stop).
+
+3. Stage: Targeted regression tests
+- Command: `npm test -- scripts/worktree-preview-utils.test.ts scripts/worktree-qa-agent.test.ts scripts/worktree-finish-core.test.ts scripts/worktree-start.test.ts`
+- Result: `PASS` (`16/16`)
+
+4. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline), `typecheck` PASS, `tests` PASS, `build` PASS.
+
+5. Stage: Preview runtime verification (controlled restart path)
+- Commands:
+  - `lsof -t .next/dev/lock` -> identified active lock owner pid (`4475`)
+  - `kill 4475 && rm -f .next/dev/lock`
+  - `npm run dev:all`
+  - `curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/gant/`
+  - `curl -s -o /dev/null -w '%{http_code}' http://localhost:4000/api/health`
+- Result: `PASS`
+- Runtime URLs from this session:
+  - Frontend: `http://localhost:3000/gant/` (`200`)
+  - Backend: `http://localhost:4000/api/health` (`200`)
+
+### Manual vs headless status
+
+- Interactive manual checks: `PASS` (операционный preview preflight + controlled restart + health checks).
+- Headless automation: `PASS` (targeted tests + `qa:agent`).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.

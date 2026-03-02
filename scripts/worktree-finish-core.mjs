@@ -19,6 +19,7 @@ import {
   ensurePreviewDefaults,
   ensurePreviewServerSession,
   isProcessRunning,
+  normalizePreviewMode,
   parsePreviewRuntimeInfoFromLog,
   stopPreviewServer,
 } from "./worktree-preview-utils.mjs";
@@ -42,6 +43,7 @@ const EXIT_NEEDS_QA_DECISION = 30;
 const EXIT_NEEDS_PREVIEW_DECISION = 35;
 const EXIT_NEEDS_CLEANUP_DECISION = 40;
 const EXIT_NEEDS_MAIN_PUBLISH_RETRY = 50;
+const EXIT_NEEDS_PREVIEW_MODE_DECISION = 55;
 
 const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
 const MAIN_PUBLISH_LOCK_POLL_MS = 500;
@@ -57,6 +59,7 @@ const parseArgs = (argv) => {
     type: null,
     description: null,
     trizSummary: null,
+    previewMode: null,
     help: false,
   };
 
@@ -74,6 +77,11 @@ const parseArgs = (argv) => {
     }
     if (arg === "--preview") {
       parsed.preview = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--preview-mode") {
+      parsed.previewMode = argv[i + 1] ?? null;
       i += 1;
       continue;
     }
@@ -118,6 +126,7 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs --decision skip");
   console.log("  node scripts/worktree-finish-core.mjs --preview ok");
   console.log("  node scripts/worktree-finish-core.mjs --preview skip");
+  console.log("  node scripts/worktree-finish-core.mjs --preview-mode reuse|restart|ask");
   console.log("  node scripts/worktree-finish-core.mjs --publish-main retry");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup no");
@@ -354,6 +363,15 @@ const requestPreviewDecision = ({ state, statePath }) => {
   process.exit(EXIT_NEEDS_PREVIEW_DECISION);
 };
 
+const requestPreviewModeDecision = ({ reason }) => {
+  console.log("");
+  console.log("[worktree-finish-core] Обнаружен активный локальный preview-процесс.");
+  console.log(`- Причина: ${reason ?? "preview conflict"}`);
+  console.log("- Переиспользовать текущий сервер: npm run task:finish:core -- --preview-mode reuse");
+  console.log("- Перезапустить сервер:          npm run task:finish:core -- --preview-mode restart");
+  process.exit(EXIT_NEEDS_PREVIEW_MODE_DECISION);
+};
+
 const appendPreviewReadyEvent = ({ repoRoot, state, source }) => {
   appendTaskHistoryEvent({
     repoRoot,
@@ -405,25 +423,48 @@ const ensurePreviewDependencies = (repoRoot) => {
   }
 };
 
-const ensurePreviewServer = ({ repoRoot, commonDir, state, statePath, source }) => {
+const ensurePreviewServer = ({
+  repoRoot,
+  commonDir,
+  state,
+  statePath,
+  source,
+  previewMode,
+}) => {
   const hasReusableSession = Number.isInteger(state.previewPid)
     && state.previewPid > 0
     && isProcessRunning(state.previewPid)
     && typeof state.previewLogPath === "string"
-    && state.previewLogPath.length > 0;
-  if (!hasReusableSession) {
-    ensurePreviewDependencies(repoRoot);
+    && state.previewLogPath.length > 0
+    && state.previewManagedByTask !== false;
+  let previewSession;
+  let retriedWithDeps = false;
+  while (!previewSession) {
+    try {
+      previewSession = ensurePreviewServerSession({
+        repoRoot,
+        commonDir,
+        state,
+        previewMode,
+      });
+    } catch (error) {
+      if (hasReusableSession || retriedWithDeps) {
+        throw error;
+      }
+      ensurePreviewDependencies(repoRoot);
+      retriedWithDeps = true;
+    }
   }
-
-  const previewSession = ensurePreviewServerSession({
-    repoRoot,
-    commonDir,
-    state,
-  });
+  if (previewSession.requiresModeDecision) {
+    requestPreviewModeDecision({
+      reason: previewSession.modeDecisionReason,
+    });
+  }
 
   state.previewStatus = source === "qa_cycle" ? "prepared" : "running";
   state.pendingPreviewDecision = source === "finish_gate";
   state.previewPid = previewSession.pid;
+  state.previewManagedByTask = previewSession.managedByTask;
   state.previewStartedAt = previewSession.startedAt;
   state.previewFrontendUrl = previewSession.frontendUrl;
   state.previewBackendUrl = previewSession.backendUrl;
@@ -467,7 +508,14 @@ const applyPreviewDecision = ({ repoRoot, state, statePath, decision }) => {
   });
 };
 
-const ensurePreviewGate = ({ repoRoot, commonDir, state, statePath, previewDecision }) => {
+const ensurePreviewGate = ({
+  repoRoot,
+  commonDir,
+  state,
+  statePath,
+  previewDecision,
+  previewMode,
+}) => {
   if (state.commitSha) {
     return;
   }
@@ -529,6 +577,7 @@ const ensurePreviewGate = ({ repoRoot, commonDir, state, statePath, previewDecis
     state,
     statePath,
     source: "finish_gate",
+    previewMode,
   });
   requestPreviewDecision({ state, statePath });
 };
@@ -1525,6 +1574,7 @@ const run = () => {
   if (args.publishMain && args.publishMain !== "retry") {
     throw new Error(`Неподдерживаемое значение --publish-main: ${args.publishMain}. Ожидается retry.`);
   }
+  const previewMode = normalizePreviewMode(args.previewMode, "ask");
 
   const repoRoot = resolveRepoRoot();
   const currentBranch = getCurrentBranch(repoRoot);
@@ -1566,6 +1616,7 @@ const run = () => {
     state,
     statePath,
     previewDecision: args.preview,
+    previewMode,
   });
 
   if (state.mainPublishStatus === "fail" && args.publishMain !== "retry") {

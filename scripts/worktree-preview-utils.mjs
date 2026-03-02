@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   encodeBranchName,
   toIsoDateTime,
@@ -10,10 +11,14 @@ import {
 
 const PREVIEW_DISCOVERY_WAIT_MS = 15_000;
 const PREVIEW_DISCOVERY_POLL_MS = 500;
+const PREVIEW_FORCE_STOP_TIMEOUT_MS = 3_000;
 
 const FRONTEND_LOCAL_URL_PATTERN = /Local:\s*(https?:\/\/(?:localhost|127\.0\.0\.1):\d+)/i;
 const BACKEND_LOCAL_URL_PATTERN = /Backend listening on\s*(https?:\/\/(?:localhost|127\.0\.0\.1):\d+)/i;
 const PORT_IN_USE_PATTERN = /EADDRINUSE[\s\S]*?(?:port|:)\s*(\d{2,5})/i;
+const FRONTEND_PORT_CANDIDATES = [3000, 3001, 3002, 3003];
+const BACKEND_PORT = 4000;
+const PREVIEW_MODE_VALUES = new Set(["ask", "reuse", "restart"]);
 
 export const DEFAULT_PREVIEW_FRONTEND_URL = "http://localhost:3000/gant";
 export const DEFAULT_PREVIEW_BACKEND_URL = "http://localhost:4000/api/health";
@@ -24,6 +29,191 @@ const waitSync = (ms) => {
   const buffer = new SharedArrayBuffer(4);
   const view = new Int32Array(buffer);
   Atomics.wait(view, 0, 0, ms);
+};
+
+const normalizePidList = (raw) => {
+  return String(raw ?? "")
+    .split("\n")
+    .map((line) => Number.parseInt(line.trim(), 10))
+    .filter((value) => Number.isInteger(value) && value > 0);
+};
+
+const uniqueNumbers = (values) => {
+  return Array.from(new Set(values.filter((value) => Number.isInteger(value) && value > 0)));
+};
+
+const runSystemCommand = (command, args) => {
+  const result = spawnSync(command, args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.error) {
+    return null;
+  }
+  return result;
+};
+
+const getListeningPidsForPort = (port) => {
+  if (!Number.isInteger(port) || port <= 0 || process.platform === "win32") {
+    return [];
+  }
+  const result = runSystemCommand("lsof", [`-tiTCP:${port}`, "-sTCP:LISTEN"]);
+  if (!result) {
+    return [];
+  }
+  if (result.status !== 0 && result.status !== 1) {
+    return [];
+  }
+  return uniqueNumbers(normalizePidList(result.stdout));
+};
+
+const getLockOwnerPids = (lockPath) => {
+  if (process.platform === "win32" || !lockPath || !fs.existsSync(lockPath)) {
+    return [];
+  }
+  const result = runSystemCommand("lsof", ["-t", lockPath]);
+  if (!result) {
+    return [];
+  }
+  if (result.status !== 0 && result.status !== 1) {
+    return [];
+  }
+  return uniqueNumbers(normalizePidList(result.stdout));
+};
+
+const getListeningPortsForPid = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0 || process.platform === "win32") {
+    return [];
+  }
+  const result = runSystemCommand("lsof", ["-Pan", "-p", String(pid), "-iTCP", "-sTCP:LISTEN"]);
+  if (!result || result.status !== 0) {
+    return [];
+  }
+  return uniqueNumbers(
+    String(result.stdout)
+      .split("\n")
+      .map((line) => {
+        const match = line.match(/:(\d+)\s+\(LISTEN\)/);
+        return match ? Number.parseInt(match[1], 10) : null;
+      })
+      .filter((value) => Number.isInteger(value) && value > 0),
+  );
+};
+
+const detectFrontendPort = ({ lockOwnerPids, frontendPortPids }) => {
+  for (const pid of lockOwnerPids) {
+    const ports = getListeningPortsForPid(pid).filter((port) => FRONTEND_PORT_CANDIDATES.includes(port));
+    if (ports.length > 0) {
+      return ports[0];
+    }
+  }
+  for (const port of FRONTEND_PORT_CANDIDATES) {
+    if ((frontendPortPids[port] ?? []).length > 0) {
+      return port;
+    }
+  }
+  return null;
+};
+
+const inspectExistingPreviewEnvironment = (repoRoot) => {
+  const lockPath = path.join(repoRoot, ".next", "dev", "lock");
+  const lockExists = fs.existsSync(lockPath);
+  const lockOwnerPids = getLockOwnerPids(lockPath);
+  const frontendPortPids = Object.fromEntries(
+    FRONTEND_PORT_CANDIDATES.map((port) => [port, getListeningPidsForPort(port)]),
+  );
+  const backendPortPids = getListeningPidsForPort(BACKEND_PORT);
+  const frontendPort = detectFrontendPort({ lockOwnerPids, frontendPortPids });
+  const hasExternalSession = lockExists
+    || lockOwnerPids.length > 0
+    || backendPortPids.length > 0
+    || FRONTEND_PORT_CANDIDATES.some((port) => (frontendPortPids[port] ?? []).length > 0);
+
+  return {
+    lockPath,
+    lockExists,
+    lockOwnerPids,
+    frontendPortPids,
+    backendPortPids,
+    frontendPort,
+    hasExternalSession,
+  };
+};
+
+const formatModeDecisionReason = (environment) => {
+  const frontendPids = FRONTEND_PORT_CANDIDATES.flatMap((port) => environment.frontendPortPids[port] ?? []);
+  const details = [];
+  if (environment.lockExists) {
+    details.push(`.next/dev/lock=${environment.lockPath}`);
+  }
+  if (environment.lockOwnerPids.length > 0) {
+    details.push(`lock_owner_pid=${environment.lockOwnerPids.join(",")}`);
+  }
+  if (frontendPids.length > 0) {
+    details.push(`frontend_pids=${uniqueNumbers(frontendPids).join(",")}`);
+  }
+  if (environment.backendPortPids.length > 0) {
+    details.push(`backend_pids=${environment.backendPortPids.join(",")}`);
+  }
+  return details.length > 0 ? details.join("; ") : "external preview session detected";
+};
+
+const forceStopPid = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0 || !isProcessRunning(pid)) {
+    return;
+  }
+  try {
+    process.kill(pid, "SIGTERM");
+  } catch {
+    return;
+  }
+
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < PREVIEW_FORCE_STOP_TIMEOUT_MS) {
+    if (!isProcessRunning(pid)) {
+      return;
+    }
+    waitSync(150);
+  }
+
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    // Ignore force-stop failures.
+  }
+};
+
+const stopExternalPreviewProcesses = (environment) => {
+  const frontendPids = FRONTEND_PORT_CANDIDATES.flatMap((port) => environment.frontendPortPids[port] ?? []);
+  const allPids = uniqueNumbers([
+    ...environment.lockOwnerPids,
+    ...frontendPids,
+    ...environment.backendPortPids,
+  ]);
+  allPids.forEach((pid) => {
+    forceStopPid(pid);
+  });
+
+  if (environment.lockExists && fs.existsSync(environment.lockPath)) {
+    const lockOwners = getLockOwnerPids(environment.lockPath);
+    if (lockOwners.length === 0) {
+      fs.rmSync(environment.lockPath, { force: true });
+    }
+  }
+};
+
+export const normalizePreviewMode = (value, fallback = "ask") => {
+  const normalizedFallback = PREVIEW_MODE_VALUES.has(fallback) ? fallback : "ask";
+  if (value === undefined || value === null || String(value).trim().length === 0) {
+    return normalizedFallback;
+  }
+  const normalized = String(value).trim().toLowerCase();
+  if (!PREVIEW_MODE_VALUES.has(normalized)) {
+    throw new Error(
+      `Unsupported preview mode: ${value}. Expected one of: ${Array.from(PREVIEW_MODE_VALUES).join(", ")}.`,
+    );
+  }
+  return normalized;
 };
 
 export const ensurePreviewDefaults = (state) => {
@@ -37,6 +227,9 @@ export const ensurePreviewDefaults = (state) => {
   }
   if (!Object.hasOwn(next, "previewPid")) {
     next.previewPid = null;
+  }
+  if (!Object.hasOwn(next, "previewManagedByTask")) {
+    next.previewManagedByTask = Number.isInteger(next.previewPid) && next.previewPid > 0;
   }
   if (!Object.hasOwn(next, "previewStartedAt")) {
     next.previewStartedAt = null;
@@ -82,9 +275,16 @@ export const isProcessRunning = (pid) => {
 };
 
 export const stopPreviewServer = (state) => {
+  const managedByTask = state.previewManagedByTask !== false;
   const pid = state.previewPid;
+  if (!managedByTask) {
+    state.previewPid = null;
+    state.previewManagedByTask = false;
+    return;
+  }
   if (!Number.isInteger(pid) || pid <= 0) {
     state.previewPid = null;
+    state.previewManagedByTask = false;
     return;
   }
 
@@ -99,6 +299,7 @@ export const stopPreviewServer = (state) => {
   }
 
   state.previewPid = null;
+  state.previewManagedByTask = false;
 };
 
 export const parsePreviewRuntimeInfoFromLog = (logOutput) => {
@@ -199,8 +400,9 @@ const launchPreviewProcess = ({ repoRoot, commonDir, branch }) => {
   };
 };
 
-export const ensurePreviewServerSession = ({ repoRoot, commonDir, state }) => {
+export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, previewMode }) => {
   ensurePreviewDefaults(state);
+  const mode = normalizePreviewMode(previewMode, "ask");
 
   let pid = state.previewPid;
   let logPath = state.previewLogPath;
@@ -210,10 +412,16 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state }) => {
     && pid > 0
     && isProcessRunning(pid)
     && typeof logPath === "string"
-    && logPath.length > 0;
+    && logPath.length > 0
+    && state.previewManagedByTask !== false;
 
-  if (!canReuse) {
+  const environment = inspectExistingPreviewEnvironment(repoRoot);
+
+  if (mode === "restart") {
     stopPreviewServer(state);
+    if (environment.hasExternalSession) {
+      stopExternalPreviewProcesses(environment);
+    }
     const launched = launchPreviewProcess({
       repoRoot,
       commonDir,
@@ -222,7 +430,87 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state }) => {
     pid = launched.pid;
     logPath = launched.logPath;
     startedAt = launched.startedAt;
+
+    const runtimeInfo = resolvePreviewRuntimeInfo({ logPath });
+
+    return {
+      pid,
+      logPath,
+      startedAt,
+      resolvedAt: toIsoDateTime(new Date()),
+      frontendUrl: runtimeInfo.frontendUrl,
+      backendUrl: runtimeInfo.backendUrl,
+      backendIssue: runtimeInfo.backendIssue,
+      reused: false,
+      managedByTask: true,
+      mode,
+      requiresModeDecision: false,
+      modeDecisionReason: null,
+    };
   }
+
+  if (canReuse) {
+    const runtimeInfo = resolvePreviewRuntimeInfo({ logPath });
+    return {
+      pid,
+      logPath,
+      startedAt,
+      resolvedAt: toIsoDateTime(new Date()),
+      frontendUrl: runtimeInfo.frontendUrl,
+      backendUrl: runtimeInfo.backendUrl,
+      backendIssue: runtimeInfo.backendIssue,
+      reused: true,
+      managedByTask: true,
+      mode,
+      requiresModeDecision: false,
+      modeDecisionReason: null,
+    };
+  }
+
+  if (environment.hasExternalSession) {
+    if (mode === "ask") {
+      return {
+        pid: null,
+        logPath: state.previewLogPath ?? null,
+        startedAt: state.previewStartedAt ?? null,
+        resolvedAt: toIsoDateTime(new Date()),
+        frontendUrl: state.previewFrontendUrl ?? DEFAULT_PREVIEW_FRONTEND_URL,
+        backendUrl: state.previewBackendUrl ?? null,
+        backendIssue: state.previewBackendIssue ?? "preview_mode_decision_required",
+        reused: false,
+        managedByTask: false,
+        mode,
+        requiresModeDecision: true,
+        modeDecisionReason: formatModeDecisionReason(environment),
+      };
+    }
+
+    const frontendPort = environment.frontendPort ?? FRONTEND_PORT_CANDIDATES[0];
+    const backendDetected = environment.backendPortPids.length > 0;
+    return {
+      pid: null,
+      logPath: state.previewLogPath ?? null,
+      startedAt: state.previewStartedAt ?? toIsoDateTime(new Date()),
+      resolvedAt: toIsoDateTime(new Date()),
+      frontendUrl: `http://localhost:${frontendPort}/gant`,
+      backendUrl: backendDetected ? DEFAULT_PREVIEW_BACKEND_URL : null,
+      backendIssue: backendDetected ? null : "backend_url_not_detected",
+      reused: true,
+      managedByTask: false,
+      mode,
+      requiresModeDecision: false,
+      modeDecisionReason: null,
+    };
+  }
+
+  const launched = launchPreviewProcess({
+    repoRoot,
+    commonDir,
+    branch: state.branch,
+  });
+  pid = launched.pid;
+  logPath = launched.logPath;
+  startedAt = launched.startedAt;
 
   const runtimeInfo = resolvePreviewRuntimeInfo({ logPath });
 
@@ -234,6 +522,10 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state }) => {
     frontendUrl: runtimeInfo.frontendUrl,
     backendUrl: runtimeInfo.backendUrl,
     backendIssue: runtimeInfo.backendIssue,
-    reused: canReuse,
+    reused: false,
+    managedByTask: true,
+    mode,
+    requiresModeDecision: false,
+    modeDecisionReason: null,
   };
 };

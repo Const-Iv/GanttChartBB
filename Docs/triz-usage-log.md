@@ -332,3 +332,39 @@
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["дедлайн","qaimplementationlog","types","schedule","recalculateprojecttest","recalculateproject"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
 
+
+## 2026-03-02 14:10:40 — TRIZ_TRIGGER
+- Task ID: main-local-20260302-projects-method-fallback
+- Branch: main
+- Title: продовый сбой mutating-операций списка проектов
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Изменения затронули одновременно frontend API client (`ui`) и backend routing middleware (`api`); в истории уже был релевантный кейс по «проект не сохраняется в список».
+- Details: {"crossModuleConflict":{"zones":["ui","api"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"новый проект не сохраняется в список проектов"},{"source":"CODEX_MEMORY.md","token":"Fix project creation persistence failure in projects list"}]}}
+
+## 2026-03-02 14:10:41 — TRIZ_APPLIED
+- Task ID: main-local-20260302-projects-method-fallback
+- Branch: main
+- Title: продовый сбой mutating-операций списка проектов
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применён TRIZ-подход для совместимости mutating API с ограниченным transport-слоем без изменения бизнес-контрактов.
+- Details: {"contradiction":"нужно сохранить REST-поведение (PATCH/PUT/DELETE), но одновременно обеспечить работу в окружениях, где эти методы блокируются proxy","principles":["24: посредник (метод-override middleware между transport и роутами)","15: динамичность (клиентский fallback: первичный метод -> POST override)","1: сегментация (ограничили fallback только критичными project/state mutating-операциями)"],"resolved":"project save/archive/delete продолжают работать при method restrictions через POST override; регрессия покрыта тестами"}
+
+## 2026-03-02 14:22:30 — TRIZ_TRIGGER
+- Task ID: main-local-20260302-preview-mode-gate
+- Branch: main
+- Title: preview mode gate (ask/reuse/restart)
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Пользовательская коррекция по уже известной зоне preview/runtime lock подтвердила повторяемость операционного дефекта (`partial` вместо управляемого решения).
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"CODEX_MEMORY.md","token":"Stabilize finish preview URLs"},{"source":"CODEX_MEMORY.md","token":"Add dependency preflight and mandatory runtime preview reporting"},{"source":"Docs/qa-implementation-log.md","token":"Local preview verification (Default-mode completion rule)"}]}}
+
+## 2026-03-02 14:22:31 — TRIZ_APPLIED
+- Task ID: main-local-20260302-preview-mode-gate
+- Branch: main
+- Title: preview mode gate (ask/reuse/restart)
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён TRIZ-подход для разрешения противоречия между стабильностью preview-gate и безопасностью локального окружения.
+- Details: {"contradiction":"нужно гарантировать валидный preview перед завершением задачи, но нельзя неявно вмешиваться в уже запущенные локальные процессы","principles":["24: посредник (централизованный preview session manager)","15: динамичность (режимы ask/reuse/restart вместо одного жёсткого поведения)","10: предварительное действие (preflight детекция lock/ports до запуска)"],"resolved":"preview pipeline теперь требует явный выбор при конфликте и поддерживает controlled restart без ложного partial-статуса"}

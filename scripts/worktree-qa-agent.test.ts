@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyQaCheckpoint, ensureStateDefaults } from "./worktree-qa-agent.mjs";
+import { applyQaCheckpoint, ensureStateDefaults, parseArgs } from "./worktree-qa-agent.mjs";
 
 describe("worktree-qa-agent helpers", () => {
   it("fills backward-compatible state defaults", () => {
@@ -26,6 +26,7 @@ describe("worktree-qa-agent helpers", () => {
     expect(state.previewStatus).toBeNull();
     expect(state.pendingPreviewDecision).toBe(false);
     expect(state.previewPid).toBeNull();
+    expect(state.previewManagedByTask).toBe(false);
     expect(state.previewStartedAt).toBeNull();
     expect(state.previewFrontendUrl).toBe("http://localhost:3000/gant");
     expect(state.previewBackendUrl).toBe("http://localhost:4000/api/health");
@@ -57,5 +58,11 @@ describe("worktree-qa-agent helpers", () => {
     expect(state.qaLastPassAt).toBe("2026-02-24 13:10:00");
     expect(state.qaFinalStatus).toBe("pass");
     expect(state.pendingQaDecision).toBe(false);
+  });
+
+  it("parses preview mode args", () => {
+    const parsed = parseArgs(["--preview-mode", "restart"]);
+    expect(parsed.previewMode).toBe("restart");
+    expect(parsed.help).toBe(false);
   });
 });

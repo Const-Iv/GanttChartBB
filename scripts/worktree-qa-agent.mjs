@@ -10,6 +10,7 @@ import { appendTaskHistoryEvent, resolveRepoRoot } from "./worktree-history.mjs"
 import {
   ensurePreviewDefaults,
   ensurePreviewServerSession,
+  normalizePreviewMode,
 } from "./worktree-preview-utils.mjs";
 import {
   appendTrizUsageLog,
@@ -23,9 +24,16 @@ const EXIT_MISSING_STATE = 22;
 const parseArgs = (argv) => {
   const parsed = {
     help: false,
+    previewMode: null,
   };
 
-  for (const arg of argv) {
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--preview-mode") {
+      parsed.previewMode = argv[index + 1] ?? null;
+      index += 1;
+      continue;
+    }
     if (arg === "--help" || arg === "-h") {
       parsed.help = true;
     }
@@ -37,6 +45,7 @@ const parseArgs = (argv) => {
 const printUsage = () => {
   console.log("Usage:");
   console.log("  node scripts/worktree-qa-agent.mjs");
+  console.log("  node scripts/worktree-qa-agent.mjs --preview-mode reuse|restart|ask");
 };
 
 const runCommand = (command, args, options = {}) => {
@@ -226,16 +235,33 @@ const appendPreviewReadyEvent = ({ repoRoot, state }) => {
   });
 };
 
-const preparePreviewAfterQaPass = ({ repoRoot, commonDir, state, statePath, headSha, timestamp }) => {
+const preparePreviewAfterQaPass = ({
+  repoRoot,
+  commonDir,
+  state,
+  statePath,
+  headSha,
+  timestamp,
+  previewMode,
+}) => {
   const session = ensurePreviewServerSession({
     repoRoot,
     commonDir,
     state,
+    previewMode,
   });
+  if (session.requiresModeDecision) {
+    throw new Error(
+      "Обнаружен активный локальный preview-процесс. " +
+      `Режим по умолчанию 'ask' требует явного выбора (${session.modeDecisionReason ?? "preview conflict"}). ` +
+      "Повторите команду с --preview-mode reuse или --preview-mode restart.",
+    );
+  }
 
   state.previewStatus = "prepared";
   state.pendingPreviewDecision = false;
   state.previewPid = session.pid;
+  state.previewManagedByTask = session.managedByTask;
   state.previewStartedAt = session.startedAt;
   state.previewFrontendUrl = session.frontendUrl;
   state.previewBackendUrl = session.backendUrl;
@@ -268,6 +294,7 @@ const run = () => {
     printUsage();
     return;
   }
+  const previewMode = normalizePreviewMode(args.previewMode, "ask");
 
   const repoRoot = resolveRepoRoot();
   const branch = getCurrentBranch(repoRoot);
@@ -408,6 +435,7 @@ const run = () => {
       statePath,
       headSha,
       timestamp: now,
+      previewMode,
     });
   }
 

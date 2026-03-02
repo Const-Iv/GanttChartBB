@@ -75,6 +75,7 @@ Execution protocol:
    - validate that current branch is `codex/*` and not `main`;
    - before `Заверши задачу`, preview must be prepared in QA cycle: `task:qa:agent` starts local preview (`npm run dev:all`) and stores actual runtime URLs (frontend + backend health; if backend failed to start, report `не поднят` with reason);
    - when current `HEAD == previewPreparedSha` from state (prepared by `task:qa:agent`), treat `Заверши задачу` as implicit preview approval and skip repeated `--preview ok/--preview skip` gate;
+   - for preview startup conflicts (`.next/dev/lock` / occupied preview ports), enforce explicit mode gate `--preview-mode ask|reuse|restart` (default `ask`); do not continue with ambiguous partial preview status;
    - if preview checkpoint is missing/stale for current `HEAD`, run fallback preview gate in `task:finish:core`: start local preview and request explicit `--preview ok` or `--preview skip`;
    - before finish gate, compare current `HEAD` with saved QA checkpoint (`qaLastPassSha`);
    - if `HEAD == qaLastPassSha`, skip repeated `qa:agent` run and write `QA_REUSE`;

@@ -118,6 +118,7 @@ Mandatory order for nightly pipeline:
 - For chat command `Заверши задачу`, first compare current `HEAD` with QA checkpoint (`qaLastPassSha`) from task state.
 - Preview should be prepared in QA cycle via `npm run task:qa:agent` (`previewPreparedSha` + actual frontend/backend runtime URLs).
 - In `task:finish:core`, if `HEAD == previewPreparedSha` (prepared by `task:qa:agent`), skip repeated preview confirmation (`preview_ok_auto`); if checkpoint is missing/stale, run fallback preview gate: launch `npm run dev:all`, provide actual frontend/backend URLs for this session, report backend `не поднят` with reason on startup failure, and require explicit `--preview ok` or `--preview skip`.
+- For preview process conflicts (lock/occupied ports), use explicit mode gate `--preview-mode` (`ask` default): stop and request `reuse` or `restart` decision instead of reporting ambiguous partial preview status.
 - For implementation/bugfix completion replies outside explicit conveyor commands, still run `npm run dev:all` and provide factual frontend/backend URLs from the current session (or explicit startup failure reason).
 - If `HEAD == qaLastPassSha`, skip repeated QA run and record `QA_REUSE` in runtime-history.
 - If checkpoint is missing or SHA differs, run `npm run qa:agent` in chunks of 3 attempts.

@@ -421,6 +421,54 @@ const buildProjectUrl = (path: string, projectId?: string) => {
 
 const buildGlobalUrl = (path: string) => `${API_URL}${path}`;
 
+const METHOD_OVERRIDE_HEADER = "X-HTTP-Method-Override";
+const METHOD_OVERRIDE_QUERY_PARAM = "_method";
+const METHOD_OVERRIDE_RETRY_STATUSES = new Set([404, 405, 501]);
+
+type MethodOverrideTarget = "PATCH" | "PUT" | "DELETE";
+
+type MethodOverrideRequest = {
+  method: MethodOverrideTarget;
+  body?: BodyInit | null;
+  headers?: HeadersInit;
+};
+
+const withMethodOverrideQuery = (url: string, method: MethodOverrideTarget) => {
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}${METHOD_OVERRIDE_QUERY_PARAM}=${encodeURIComponent(method)}`;
+};
+
+const withMethodOverrideHeaders = (headers: HeadersInit | undefined, method: MethodOverrideTarget) => {
+  const normalizedHeaders = new Headers(headers);
+  normalizedHeaders.set(METHOD_OVERRIDE_HEADER, method);
+  return normalizedHeaders;
+};
+
+const shouldRetryWithMethodOverride = (response: Response) =>
+  METHOD_OVERRIDE_RETRY_STATUSES.has(response.status);
+
+const fetchWithMethodOverride = async (url: string, request: MethodOverrideRequest): Promise<Response> => {
+  const { method, headers, body } = request;
+  try {
+    const response = await fetch(url, {
+      method,
+      headers,
+      body,
+    });
+    if (!shouldRetryWithMethodOverride(response)) {
+      return response;
+    }
+  } catch {
+    // Fall back to POST override on transport/method-level rejection.
+  }
+
+  return fetch(withMethodOverrideQuery(url, method), {
+    method: "POST",
+    headers: withMethodOverrideHeaders(headers, method),
+    body,
+  });
+};
+
 const canUseLocalScenarioStore = () =>
   process.env.NODE_ENV === "development" && typeof window !== "undefined";
 
@@ -557,8 +605,7 @@ export const saveProjectChanges = async (
   try {
     const url = buildProjectUrl("/api/state", projectId);
     const payload = serializeProjectChanges(changes);
-    const changeKeys = Object.keys(payload.changes || {});
-    const response = await fetch(url, {
+    const response = await fetchWithMethodOverride(url, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
@@ -584,7 +631,7 @@ export const saveProjectChanges = async (
 export const saveProjectState = async (snapshot: ProjectSnapshot, projectId?: string): Promise<void> => {
   try {
     const url = buildProjectUrl("/api/state", projectId);
-    const response = await fetch(url, {
+    const response = await fetchWithMethodOverride(url, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
@@ -626,7 +673,7 @@ export const setProjectArchived = async (
 ): Promise<ProjectSummary | null> => {
   try {
     const url = buildGlobalUrl(`/api/projects/${encodeURIComponent(id)}`);
-    const response = await fetch(url, {
+    const response = await fetchWithMethodOverride(url, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ archived }),
@@ -644,7 +691,7 @@ export const setProjectArchived = async (
 export const deleteProject = async (id: string): Promise<boolean> => {
   try {
     const url = buildGlobalUrl(`/api/projects/${encodeURIComponent(id)}`);
-    const response = await fetch(url, { method: "DELETE" });
+    const response = await fetchWithMethodOverride(url, { method: "DELETE" });
     return response.ok;
   } catch (error) {
      
