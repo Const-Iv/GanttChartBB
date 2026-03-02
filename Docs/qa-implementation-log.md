@@ -3484,3 +3484,145 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-03-02 12:25 MSK — Feature: групповой перенос эпиков из сценария в проект
+
+- Plan: `plans/2026-03-02-1213-scenario-epic-groups-transfer.md`
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/types.ts`
+  - `src/lib/scenarios/scenarioEpicTransfer.ts`
+  - `src/lib/scenarios/scenarioEpicTransfer.test.ts`
+- Intake:
+  - Source: user feature request (chat) about scenario-to-project epic grouping and naming.
+  - Environment: `codex` worktree `gantt-bb`, local run.
+  - Severity: `P2` (функциональный пробел сценарного UX/переноса, без падения runtime).
+
+### Stage history
+
+1. Stage: Implementation (types + helper + scenario UI + transfer rewrite)
+- Command: file edits (см. Scope)
+- Result: `PASS`
+- Notes:
+  - Добавлены метаданные группы/эпика в `ScenarioLine`/`ScenarioEpic`.
+  - Добавлен helper `scenarioEpicTransfer` (реконструкция legacy-эпиков, структура переноса, формат имен).
+  - В сценарном UI добавлен простой конструктор групп (`base + count`) и добавление типа эпика в выбранную группу с количеством.
+  - `convertScenarioToProject` переведен на структуру `group -> epicType -> unitIndex`; project groups пересоздаются из сценария.
+  - Имена родительских эпиков формируются в формате `<epicName> № <groupIndex>.<epicIndex>` (с защитой от дубля `№`).
+  - Строки без эпика переносятся в отдельную группу `Без эпиков`.
+
+2. Stage: Typecheck
+- Command: `npm run typecheck`
+- Result: `FAIL` (environment)
+- Failure summary:
+  - `MODULE_NOT_FOUND` для `node_modules/typescript/bin/tsc` (зависимости отсутствовали в worktree).
+
+3. Stage: Dependency recovery
+- Command: `npm ci`
+- Result: `PASS`
+- Notes: окружение восстановлено, QA команды снова доступны.
+
+4. Stage: Targeted scenario tests
+- Command: `npm test -- --run src/lib/scenarios/scenarioEpicTransfer.test.ts src/lib/scenarios/transferUnits.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts`
+- Result: `PASS` (`17/17`).
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline), `typecheck` PASS, `tests` PASS, `build` PASS.
+  - Новый файл `scenarioEpicTransfer.test.ts` входит в общий тестовый прогон и проходит.
+
+6. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime URLs from this session:
+  - Frontend: `http://localhost:3001` (3000 был занят, dev поднялся на 3001)
+  - Backend: `не поднят` (`EADDRINUSE: :::4000`, порт занят внешним процессом)
+
+### QA matrix summary
+
+- Bug/feature scenario: `PASS` (новые тесты на реконструкцию/структуру/формат имен добавлены и проходят).
+- Happy path: `PASS` (полный `qa:agent`).
+- Edge cases: `PASS` (legacy fallback по шаблону эпика и orphan-lines в `Без эпиков`).
+- Nearby regression risks: `PASS` (регрессии `transferUnits` и `calculateResourceBasedSchedule` сохранены green).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (ручной UI-прогон из плана не выполнялся в этой сессии).
+- Headless automation: `PASS` (unit + deterministic gate).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались, cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-02 13:15 MSK — UX follow-up: структура групп/эпиков в одном окне
+
+- Plan: `plans/2026-03-02-1213-scenario-epic-groups-transfer.md` (post-feedback iteration)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+
+### Stage history
+
+1. Stage: UX refactor (scenarios editor)
+- Command: file edits in `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - Убран глобальный переключатель «группа для нового эпика».
+  - Добавлены секции групп прямо в таблице сценария: каждая группа показана по порядку, с inline-редактированием имени.
+  - Добавление эпиков перенесено в каждую секцию группы (тип + базовое имя + количество + кнопка).
+  - Добавлен явный блок `Без эпиков` для строк без привязки к эпику.
+  - Кнопка добавления строки переименована в `Строка без эпика` для более понятного флоу.
+
+2. Stage: Typecheck
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+3. Stage: Targeted scenario regression tests
+- Command: `npm test -- --run src/lib/scenarios/scenarioEpicTransfer.test.ts src/lib/scenarios/transferUnits.test.ts`
+- Result: `PASS` (`10/10`)
+
+4. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline), `typecheck` PASS, `tests` PASS, `build` PASS.
+
+5. Stage: Local preview check (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Failure summary:
+  - Backend subprocess в `dev:all`: `EADDRINUSE: :::4000`.
+  - Frontend subprocess в `dev:all`: `.next/dev/lock` (уже запущен другой `next dev`).
+- Runtime availability from active local processes:
+  - Frontend: `http://localhost:3001/gant/` (`curl` => `200`)
+  - Backend health: `http://localhost:4000/api/health` (`curl` => `200`)
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не запускались вручную).
+- Headless automation: `PASS` (targeted tests + deterministic gate).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/фикстуры в БД не создавались; cleanup не требовался.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.

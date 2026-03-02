@@ -147,6 +147,14 @@ import {
   resolveScenarioTransferAssignmentUnits,
 } from "@/lib/scenarios/transferUnits";
 import {
+  buildScenarioEpicGroupsFromEpics,
+  buildScenarioEpicsFromLines,
+  buildScenarioTransferStructure,
+  createScenarioGroupBatch,
+  formatTransferredEpicName,
+  type ScenarioEpicGroupMeta,
+} from "@/lib/scenarios/scenarioEpicTransfer";
+import {
   addCalendarDays,
   alignToTaskWorkingDayBackward,
   alignToTaskWorkingDayForward,
@@ -452,6 +460,12 @@ type ScenarioOptimizerDialogState = {
   error: string | null;
 };
 
+type ScenarioGroupEpicBuilderDraft = {
+  templateId: string;
+  epicBaseName: string;
+  epicCount: string;
+};
+
 // Константы для строгого выравнивания
 const ROW_HEIGHT = 92;
 const HEADER_HEIGHT = 48;
@@ -476,6 +490,11 @@ const TIME_DOCTOR_GROUP_PREFIX = "TD";
 const BUDGET_IMPORT_GROUP_NAME = "Загруженные данные";
 const SERVICE_ROLE_KEYS = ["сервисы", "services"];
 const SEGMENT_CLICK_DRAG_THRESHOLD_PX = 4;
+const SCENARIO_GROUP_EPIC_BUILDER_DRAFT_DEFAULT: ScenarioGroupEpicBuilderDraft = {
+  templateId: "",
+  epicBaseName: "",
+  epicCount: "1",
+};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const mixHexWithWhite = (hex: string, alpha: number) => {
@@ -807,11 +826,18 @@ function ProjectApp() {
   const [scenarioNameDraft, setScenarioNameDraft] = useState("");
   const [scenarioLines, setScenarioLines] = useState<ScenarioLine[]>([]);
   const [scenarioEpics, setScenarioEpics] = useState<ScenarioEpic[]>([]);
+  const [scenarioEpicGroups, setScenarioEpicGroups] = useState<ScenarioEpicGroupMeta[]>([]);
   const [scenarioStartDateDraft, setScenarioStartDateDraft] = useState<Date>(initialSnapshot.projectStartDate);
   const [selectedScenarioIds, setSelectedScenarioIds] = useState<string[]>([]);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
   const [scenarioUnfixableErrors, setScenarioUnfixableErrors] = useState<ScheduleValidationError[]>([]);
-  const [scenarioEpicTemplateId, setScenarioEpicTemplateId] = useState<string>("");
+  const [scenarioGroupBuilderError, setScenarioGroupBuilderError] = useState<string | null>(null);
+  const [scenarioEpicBuilderError, setScenarioEpicBuilderError] = useState<string | null>(null);
+  const [scenarioGroupBaseNameDraft, setScenarioGroupBaseNameDraft] = useState("Курс №");
+  const [scenarioGroupCountDraft, setScenarioGroupCountDraft] = useState("5");
+  const [scenarioGroupEpicBuilderDrafts, setScenarioGroupEpicBuilderDrafts] = useState<
+    Record<string, ScenarioGroupEpicBuilderDraft>
+  >({});
   const [scenarioCalculatedSchedule, setScenarioCalculatedSchedule] = useState<import("@/lib/types").ScenarioCalculatedSchedule | null>(null);
   const [scenarioCalculating, setScenarioCalculating] = useState(false);
   const [scenarioDraftMetrics, setScenarioDraftMetrics] = useState<ScenarioMetrics>(() => ({
@@ -838,6 +864,55 @@ function ProjectApp() {
   );
   const scenarioMetricsLatestDraftRequestRef = useRef<string | null>(null);
   const scenarioMetricsCacheRef = useRef(new Map<string, { hash: string; metrics: ScenarioMetrics }>());
+  const scenarioEpicGroupsSorted = useMemo(
+    () =>
+      [...scenarioEpicGroups].sort((left, right) => {
+        const byOrder = left.order - right.order;
+        if (byOrder !== 0) return byOrder;
+        return left.name.localeCompare(right.name, "ru", { sensitivity: "base" });
+      }),
+    [scenarioEpicGroups]
+  );
+  const scenarioEpicsSorted = useMemo(
+    () =>
+      [...scenarioEpics].sort((left, right) => {
+        const byGroupOrder = (left.groupOrder ?? 0) - (right.groupOrder ?? 0);
+        if (byGroupOrder !== 0) return byGroupOrder;
+        const byTypeOrder = (left.typeOrder ?? 0) - (right.typeOrder ?? 0);
+        if (byTypeOrder !== 0) return byTypeOrder;
+        const byName = (left.name || "").localeCompare(right.name || "", "ru", { sensitivity: "base" });
+        if (byName !== 0) return byName;
+        return (left.id || "").localeCompare(right.id || "");
+      }),
+    [scenarioEpics]
+  );
+  const scenarioLinesByEpicId = useMemo(() => {
+    const grouped = new Map<string, ScenarioLine[]>();
+    scenarioLines.forEach(line => {
+      if (!line.epicId) return;
+      const bucket = grouped.get(line.epicId) ?? [];
+      bucket.push(line);
+      grouped.set(line.epicId, bucket);
+    });
+    return grouped;
+  }, [scenarioLines]);
+  const scenarioLinesWithoutEpic = useMemo(
+    () => scenarioLines.filter(line => !line.epicId),
+    [scenarioLines]
+  );
+  const scenarioEpicsGroupedForView = useMemo(
+    () =>
+      scenarioEpicGroupsSorted.map(group => {
+        const epics = scenarioEpicsSorted.filter(epic => epic.groupId === group.id);
+        const taskCount = epics.reduce((sum, epic) => sum + (scenarioLinesByEpicId.get(epic.id)?.length ?? 0), 0);
+        return {
+          group,
+          epics,
+          taskCount,
+        };
+      }),
+    [scenarioEpicGroupsSorted, scenarioEpicsSorted, scenarioLinesByEpicId]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -2613,6 +2688,10 @@ function ProjectApp() {
     ];
     setScenarioLines(initialLines);
     setScenarioEpics([]);
+    setScenarioEpicGroups([]);
+    setScenarioGroupBuilderError(null);
+    setScenarioEpicBuilderError(null);
+    setScenarioGroupEpicBuilderDrafts({});
     setScenarioCalculatedSchedule(null);
     setScenarioError(null);
   };
@@ -2631,14 +2710,20 @@ function ProjectApp() {
     // Мигрируем старые поля (hoursOverride, rateOverride, loadHours) в новый формат
     const migratedLines = migrateScenarioToNewFormat(normalized);
     setScenarioLines(migratedLines);
-    // Реконструируем эпики из строк, если есть epicId
-    const epicIdsInLines = new Set(migratedLines.filter(l => l.epicId).map(l => l.epicId!));
-    const reconstructedEpics: ScenarioEpic[] = Array.from(epicIdsInLines).map(epicId => ({
-      id: epicId,
-      name: `Эпик`,
+    const reconstructedEpics = buildScenarioEpicsFromLines(migratedLines, epicTemplates).map(epic => ({
+      ...epic,
       isCollapsed: false,
     }));
+    const reconstructedGroups = buildScenarioEpicGroupsFromEpics(reconstructedEpics);
     setScenarioEpics(reconstructedEpics);
+    setScenarioEpicGroups(reconstructedGroups);
+    setScenarioGroupBuilderError(null);
+    setScenarioEpicBuilderError(null);
+    setScenarioGroupEpicBuilderDrafts(
+      Object.fromEntries(
+        reconstructedGroups.map(group => [group.id, { ...SCENARIO_GROUP_EPIC_BUILDER_DRAFT_DEFAULT }])
+      )
+    );
     // Загружаем сохранённый расчёт (если есть)
     setScenarioCalculatedSchedule(scenario.calculatedSchedule ?? null);
     setScenarioError(null);
@@ -2688,6 +2773,10 @@ function ProjectApp() {
       setScenarioNameDraft("");
       setScenarioLines([]);
       setScenarioEpics([]);
+      setScenarioEpicGroups([]);
+      setScenarioGroupBuilderError(null);
+      setScenarioEpicBuilderError(null);
+      setScenarioGroupEpicBuilderDrafts({});
       setScenarioCalculatedSchedule(null);
       setScenarioError(null);
     } else {
@@ -2715,6 +2804,10 @@ function ProjectApp() {
     setScenarioNameDraft("");
     setScenarioLines([]);
     setScenarioEpics([]);
+    setScenarioEpicGroups([]);
+    setScenarioGroupBuilderError(null);
+    setScenarioEpicBuilderError(null);
+    setScenarioGroupEpicBuilderDrafts({});
     setScenarioError(null);
   };
 
@@ -2936,20 +3029,158 @@ function ProjectApp() {
     insertScenarioLineAt(last?.id ?? null);
   };
 
-  const addEpicTemplateToScenario = () => {
-    if (!scenarioEpicTemplateId) return;
-    const template = epicTemplates.find(t => t.id === scenarioEpicTemplateId);
-    if (!template || template.tasks.length === 0) return;
+  const sortScenarioEpicsByGroup = (epics: ScenarioEpic[]): ScenarioEpic[] =>
+    [...epics].sort((left, right) => {
+      const byGroupOrder = (left.groupOrder ?? 0) - (right.groupOrder ?? 0);
+      if (byGroupOrder !== 0) return byGroupOrder;
+      const byTypeOrder = (left.typeOrder ?? 0) - (right.typeOrder ?? 0);
+      if (byTypeOrder !== 0) return byTypeOrder;
+      const byName = (left.name || "").localeCompare(right.name || "", "ru", { sensitivity: "base" });
+      if (byName !== 0) return byName;
+      return (left.id || "").localeCompare(right.id || "");
+    });
+
+  const addScenarioGroupsByPattern = () => {
+    const baseName = normalizeTextValue(scenarioGroupBaseNameDraft);
+    const count = Number.parseInt(scenarioGroupCountDraft, 10);
+    if (!baseName) {
+      setScenarioGroupBuilderError("Укажите базовое имя групп.");
+      return;
+    }
+    if (!Number.isFinite(count) || count <= 0) {
+      setScenarioGroupBuilderError("Укажите корректное количество групп.");
+      return;
+    }
+
+    const startOrder =
+      scenarioEpicGroups.length > 0
+        ? Math.max(...scenarioEpicGroups.map(group => group.order)) + 1
+        : 0;
+    const newGroups = createScenarioGroupBatch({
+      baseName,
+      count,
+      startOrder,
+    });
+    if (newGroups.length === 0) {
+      setScenarioGroupBuilderError("Не удалось создать группы.");
+      return;
+    }
+
+    setScenarioGroupBuilderError(null);
+    setScenarioEpicGroups(prev => [...prev, ...newGroups]);
+    setScenarioGroupEpicBuilderDrafts(prev => {
+      const next = { ...prev };
+      newGroups.forEach(group => {
+        if (!next[group.id]) {
+          next[group.id] = { ...SCENARIO_GROUP_EPIC_BUILDER_DRAFT_DEFAULT };
+        }
+      });
+      return next;
+    });
+  };
+
+  const getScenarioGroupEpicBuilderDraft = (groupId: string): ScenarioGroupEpicBuilderDraft =>
+    scenarioGroupEpicBuilderDrafts[groupId] ?? SCENARIO_GROUP_EPIC_BUILDER_DRAFT_DEFAULT;
+
+  const updateScenarioGroupEpicBuilderDraft = (
+    groupId: string,
+    patch: Partial<ScenarioGroupEpicBuilderDraft>
+  ) => {
+    setScenarioGroupEpicBuilderDrafts(prev => {
+      const current = prev[groupId] ?? SCENARIO_GROUP_EPIC_BUILDER_DRAFT_DEFAULT;
+      return {
+        ...prev,
+        [groupId]: {
+          ...current,
+          ...patch,
+        },
+      };
+    });
+  };
+
+  const renameScenarioEpicGroup = (groupId: string, name: string) => {
+    const validName = normalizeTextValue(name);
+    if (!validName) return;
+
+    setScenarioEpicGroups(prev =>
+      prev.map(group => (group.id === groupId ? { ...group, name: validName } : group))
+    );
+    setScenarioEpics(prev =>
+      sortScenarioEpicsByGroup(
+        prev.map(epic =>
+          epic.groupId === groupId
+            ? {
+                ...epic,
+                groupName: validName,
+              }
+            : epic
+        )
+      )
+    );
+    setScenarioLines(prev =>
+      prev.map(line =>
+        line.epicGroupId === groupId
+          ? {
+              ...line,
+              epicGroupName: validName,
+            }
+          : line
+      )
+    );
+  };
+
+  const addEpicTemplateToScenario = (targetGroupId: string) => {
+    setScenarioEpicBuilderError(null);
+    const targetGroup = scenarioEpicGroups.find(group => group.id === targetGroupId);
+    if (!targetGroup) {
+      setScenarioEpicBuilderError("Сначала создайте группу.");
+      return;
+    }
+    const draft = getScenarioGroupEpicBuilderDraft(targetGroupId);
+    if (!draft.templateId) {
+      setScenarioEpicBuilderError(`Выберите тип эпика для группы "${targetGroup.name}".`);
+      return;
+    }
+    const template = epicTemplates.find(t => t.id === draft.templateId);
+    if (!template || template.tasks.length === 0) {
+      setScenarioEpicBuilderError("Выбранный тип эпика не содержит задач.");
+      return;
+    }
+    const epicBaseName = normalizeTextValue(draft.epicBaseName || template.name);
+    if (!epicBaseName) {
+      setScenarioEpicBuilderError("Укажите имя эпика.");
+      return;
+    }
+    const epicCount = Number.parseInt(draft.epicCount, 10);
+    if (!Number.isFinite(epicCount) || epicCount <= 0) {
+      setScenarioEpicBuilderError("Укажите корректное количество эпиков.");
+      return;
+    }
 
     const epicId = `epic-${Date.now()}`;
     const baseTime = Date.now();
+    const existingTypeInGroup = scenarioEpics.find(
+      epic =>
+        epic.groupId === targetGroup.id &&
+        normalizeTextValue(epic.name).toLowerCase() === epicBaseName.toLowerCase()
+    );
+    const typeOrder =
+      typeof existingTypeInGroup?.typeOrder === "number"
+        ? existingTypeInGroup.typeOrder
+        : scenarioEpics
+            .filter(epic => epic.groupId === targetGroup.id)
+            .reduce((maxValue, epic) => Math.max(maxValue, epic.typeOrder ?? -1), -1) + 1;
 
     // Создаём эпик
     const newEpic: ScenarioEpic = {
       id: epicId,
-      name: template.name,
+      name: epicBaseName,
       templateId: template.id,
       isCollapsed: false,
+      groupId: targetGroup.id,
+      groupName: targetGroup.name,
+      groupOrder: targetGroup.order,
+      typeOrder,
     };
 
     // Создаём строки для эпика
@@ -2958,27 +3189,33 @@ function ProjectApp() {
 
     template.tasks.forEach((templateTask, index) => {
       const lineId = `line-${baseTime}-${index}`;
-      const taskType = taskTypes.find(tt => tt.id === templateTask.taskTypeId);
-      const defaultUnits = templateTask.taskTypeId
-        ? getScenarioDefaultUnitsForTaskType(templateTask.taskTypeId)
-        : 0;
+      const taskType = scenarioTaskTypesView.find(tt => tt.id === templateTask.taskTypeId) ?? null;
       newLines.push({
         id: lineId,
         taskTypeId: templateTask.taskTypeId || "",
         title: templateTask.title || taskType?.name || "",
-        units: defaultUnits > 0 ? defaultUnits : 1,
+        units: Math.max(1, Math.round(epicCount)),
         customHoursPerUnit: undefined,
         workNormId: undefined,
         epicId, // Привязка к эпику
+        epicName: epicBaseName,
+        epicGroupId: targetGroup.id,
+        epicGroupName: targetGroup.name,
+        epicGroupOrder: targetGroup.order,
+        epicTypeOrder: typeOrder,
         dependencies: prevLineId ? [{ predecessorLineId: prevLineId, type: "FS", lag: 0 }] : [],
         assignments: [],
       });
       prevLineId = lineId;
     });
 
-    setScenarioEpics(prev => [...prev, newEpic]);
+    setScenarioEpics(prev => sortScenarioEpicsByGroup([...prev, newEpic]));
     setScenarioLines(prev => [...prev, ...newLines]);
-    setScenarioEpicTemplateId("");
+    updateScenarioGroupEpicBuilderDraft(targetGroupId, {
+      templateId: "",
+      epicBaseName: "",
+      epicCount: "1",
+    });
   };
 
   const toggleScenarioEpicCollapse = (epicId: string) => {
@@ -3005,8 +3242,81 @@ function ProjectApp() {
   };
 
   const renameScenarioEpic = (epicId: string, name: string) => {
+    const validName = normalizeTextValue(name);
+    if (!validName) return;
     setScenarioEpics(prev =>
-      prev.map(epic => (epic.id === epicId ? { ...epic, name } : epic))
+      sortScenarioEpicsByGroup(
+        prev.map(epic =>
+          epic.id === epicId
+            ? {
+                ...epic,
+                name: validName,
+              }
+            : epic
+        )
+      )
+    );
+    setScenarioLines(prev =>
+      prev.map(line =>
+        line.epicId === epicId
+          ? {
+              ...line,
+              epicName: validName,
+            }
+          : line
+      )
+    );
+  };
+
+  const moveScenarioEpicToGroup = (epicId: string, groupId: string) => {
+    const targetGroup = scenarioEpicGroups.find(group => group.id === groupId);
+    const sourceEpic = scenarioEpics.find(epic => epic.id === epicId);
+    if (!targetGroup || !sourceEpic) return;
+
+    let nextTypeOrder = sourceEpic.typeOrder ?? 0;
+    if (sourceEpic.groupId !== targetGroup.id) {
+      const sameTypeInTarget = scenarioEpics.find(
+        epic =>
+          epic.id !== epicId &&
+          epic.groupId === targetGroup.id &&
+          normalizeTextValue(epic.name).toLowerCase() === normalizeTextValue(sourceEpic.name).toLowerCase()
+      );
+      nextTypeOrder =
+        typeof sameTypeInTarget?.typeOrder === "number"
+          ? sameTypeInTarget.typeOrder
+          : scenarioEpics
+              .filter(epic => epic.groupId === targetGroup.id)
+              .reduce((maxValue, epic) => Math.max(maxValue, epic.typeOrder ?? -1), -1) + 1;
+    }
+
+    setScenarioEpics(prev =>
+      sortScenarioEpicsByGroup(
+        prev.map(epic =>
+          epic.id === epicId
+            ? {
+                ...epic,
+                groupId: targetGroup.id,
+                groupName: targetGroup.name,
+                groupOrder: targetGroup.order,
+                typeOrder: nextTypeOrder,
+              }
+            : epic
+        )
+      )
+    );
+
+    setScenarioLines(prev =>
+      prev.map(line =>
+        line.epicId === epicId
+          ? {
+              ...line,
+              epicGroupId: targetGroup.id,
+              epicGroupName: targetGroup.name,
+              epicGroupOrder: targetGroup.order,
+              epicTypeOrder: nextTypeOrder,
+            }
+          : line
+      )
     );
   };
 
@@ -3610,35 +3920,57 @@ function ProjectApp() {
         workingHoursPerDay,
       };
     };
-    // Каталог проекта не заменяется - сценарии используют текущий каталог проекта
-    // Нормализация задач не требуется, т.к. каталог не меняется
-    const normalizedTasks = tasksData;
+    const baseId = Date.now();
+    const linesToConvert = normalizedScenarioLines.filter(line => line.units > 0 || line.customHoursPerUnit);
+    const reconstructedEpics = buildScenarioEpicsFromLines(normalizedScenarioLines, epicTemplates);
+    const transferStructure = buildScenarioTransferStructure(linesToConvert, reconstructedEpics);
 
-    // Find or create a group for the new tasks
-    const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
-    let targetGroup = sortedGroups[0];
-    let groupsNext: Group[] = groups;
-    if (!targetGroup) {
-      const fallbackGroup: Group = {
-        id: `group-${Date.now()}`,
-        name: scenario.name,
-        color: "#FFD200",
-        isCollapsed: false,
-        order: groups.length,
-      };
-      targetGroup = fallbackGroup;
-      groupsNext = [...groups, fallbackGroup];
-      setGroups(groupsNext);
+    let groupsNext: Group[] = transferStructure.groups.map((group, index) => ({
+      id: `group-scenario-${baseId}-${index + 1}`,
+      name: group.name,
+      color: "#FFD200",
+      isCollapsed: false,
+      order: index,
+    }));
+    const projectGroupIdByScenarioGroupId = new Map<string, string>();
+    transferStructure.groups.forEach((group, index) => {
+      const projectGroup = groupsNext[index];
+      if (!projectGroup) return;
+      projectGroupIdByScenarioGroupId.set(group.id, projectGroup.id);
+    });
+    const scenarioGroupIndexById = new Map<string, number>();
+    transferStructure.groups.forEach((group, index) => {
+      scenarioGroupIndexById.set(group.id, index + 1);
+    });
+
+    let orphanProjectGroupId: string | null = null;
+    if (transferStructure.orphanLineIds.length > 0) {
+      orphanProjectGroupId = `group-scenario-${baseId}-orphans`;
+      groupsNext = [
+        ...groupsNext,
+        {
+          id: orphanProjectGroupId,
+          name: "Без эпиков",
+          color: "#FFD200",
+          isCollapsed: false,
+          order: groupsNext.length,
+        },
+      ];
     }
 
-    const rootTasks = normalizedTasks.filter(task => task.groupId === targetGroup.id && task.parentId === null);
-    let nextOrder = rootTasks.length > 0 ? Math.max(...rootTasks.map(task => task.order)) + 1 : 0;
+    if (groupsNext.length === 0) {
+      groupsNext = [
+        {
+          id: `group-scenario-${baseId}-fallback`,
+          name: scenario.name || "Группа 1",
+          color: "#FFD200",
+          isCollapsed: false,
+          order: 0,
+        },
+      ];
+    }
 
-    const baseId = Date.now();
-    const newTasks: Task[] = [];
     const newAssignments: TaskAssignment[] = [];
-
-    const linesToConvert = normalizedScenarioLines.filter(line => line.units > 0 || line.customHoursPerUnit);
     const unitTaskIdsByLineId = new Map<string, string[]>();
     const unitCountByLineId = new Map<string, number>();
 
@@ -3660,42 +3992,69 @@ function ProjectApp() {
       });
     }
 
-    const unitIndexes = Array.from(unitCountByLineId.values()).filter(count => count > 1);
-    const maxUnitIndex = unitIndexes.length ? Math.max(...unitIndexes) : 0;
-    const epicIdsByIndex = new Map<number, string>();
+    const rootTasksByGroupId = new Map<string, Task[]>();
+    const childrenByParentId = new Map<string, Task[]>();
+    const epicParentIdByUnitKey = new Map<string, string>();
+    const parentGroupIdByParentId = new Map<string, string>();
 
-    const epicParentTasks: Task[] = [];
-    for (let unitIndex = 1; unitIndex <= maxUnitIndex; unitIndex += 1) {
-      const epicId = `epic-${baseId}-${unitIndex}`;
-      epicIdsByIndex.set(unitIndex, epicId);
-      epicParentTasks.push({
-        id: epicId,
-        name: `Эпик ${unitIndex}`,
-        startDate: new Date(scenarioStartDate),
-        duration: 1,
-        dependencies: [],
-        status: "todo",
-        groupId: targetGroup.id,
-        parentId: null,
-        isParent: true,
-        isCollapsed: false,
-        level: 0,
-        order: 0,
-        taskTypeId: null,
-        workUnits: undefined,
-        work: undefined,
-        assignedResources: [],
-        constraintType: "ASAP",
-        constraintDate: null,
-        progress: 0,
-        actualStart: null,
-        actualFinish: null,
-        breakDates: [],
-        manualWorkingDates: [],
+    const appendRootTask = (groupId: string, task: Task) => {
+      const existing = rootTasksByGroupId.get(groupId) ?? [];
+      existing.push(task);
+      rootTasksByGroupId.set(groupId, existing);
+      parentGroupIdByParentId.set(task.id, groupId);
+    };
+
+    const appendChildTask = (parentId: string, task: Task) => {
+      const existing = childrenByParentId.get(parentId) ?? [];
+      existing.push(task);
+      childrenByParentId.set(parentId, existing);
+    };
+
+    transferStructure.groups.forEach(groupMeta => {
+      const targetGroupId =
+        projectGroupIdByScenarioGroupId.get(groupMeta.id) ?? groupsNext[0].id;
+      const groupIndex = scenarioGroupIndexById.get(groupMeta.id) ?? 1;
+
+      groupMeta.epics.forEach(epicMeta => {
+        const unitCount = epicMeta.lineIds.reduce(
+          (maxValue, lineId) => Math.max(maxValue, unitCountByLineId.get(lineId) ?? 0),
+          0
+        );
+        if (unitCount <= 0) return;
+
+        for (let unitIndex = 1; unitIndex <= unitCount; unitIndex += 1) {
+          const parentId = `epic-${baseId}-${epicMeta.id}-${unitIndex}`;
+          const parentTask: Task = {
+            id: parentId,
+            name: formatTransferredEpicName(epicMeta.name, groupIndex, unitIndex),
+            startDate: new Date(scenarioStartDate),
+            duration: 1,
+            dependencies: [],
+            status: "todo",
+            groupId: targetGroupId,
+            parentId: null,
+            isParent: true,
+            isCollapsed: false,
+            level: 0,
+            order: 0,
+            taskTypeId: null,
+            workUnits: undefined,
+            work: undefined,
+            assignedResources: [],
+            constraintType: "ASAP",
+            constraintDate: null,
+            progress: 0,
+            actualStart: null,
+            actualFinish: null,
+            breakDates: [],
+            manualWorkingDates: [],
+          };
+          appendRootTask(targetGroupId, parentTask);
+          epicParentIdByUnitKey.set(`${epicMeta.id}:${unitIndex}`, parentId);
+        }
       });
-    }
+    });
 
-    const epicChildrenByIndex = new Map<number, Task[]>();
     const nonEpicTasks: Task[] = [];
 
     linesToConvert.forEach(line => {
@@ -3806,7 +4165,7 @@ function ProjectApp() {
           duration,
           dependencies: deps,
           status: "todo",
-          groupId: targetGroup.id,
+          groupId: groupsNext[0].id,
           parentId: null,
           isParent: false,
           isCollapsed: false,
@@ -3826,14 +4185,19 @@ function ProjectApp() {
           plannedDailyHours,
         };
 
-        // Присваиваем задачу эпику, если эпик для данного индекса существует
-        const epicId = epicIdsByIndex.get(unitIndex + 1);
-        if (epicId) {
-          childTask.parentId = epicId;
-          const list = epicChildrenByIndex.get(unitIndex + 1) || [];
-          list.push(childTask);
-          epicChildrenByIndex.set(unitIndex + 1, list);
+        const lineEpicId = (line.epicId || "").trim();
+        const parentId = lineEpicId
+          ? epicParentIdByUnitKey.get(`${lineEpicId}:${unitIndex + 1}`) ?? null
+          : null;
+        if (parentId) {
+          const parentGroupId = parentGroupIdByParentId.get(parentId) ?? null;
+          childTask.parentId = parentId;
+          if (parentGroupId) {
+            childTask.groupId = parentGroupId;
+          }
+          appendChildTask(parentId, childTask);
         } else {
+          childTask.groupId = orphanProjectGroupId ?? groupsNext[0].id;
           nonEpicTasks.push(childTask);
         }
 
@@ -3848,20 +4212,8 @@ function ProjectApp() {
       });
     });
 
-    if (epicParentTasks.length > 0) {
-      epicParentTasks.forEach(parent => {
-        parent.order = nextOrder++;
-        newTasks.push(parent);
-        const unitIndex = Number(parent.name.replace("Эпик ", "")) || null;
-        const children = unitIndex ? epicChildrenByIndex.get(unitIndex) || [] : [];
-        children.forEach(child => {
-          child.order = nextOrder++;
-          newTasks.push(child);
-        });
-      });
-    }
-
     if (nonEpicTasks.length > 0) {
+      const targetGroupId = orphanProjectGroupId ?? groupsNext[0].id;
       const nonEpicParentId = `epic-${baseId}-no-epic`;
       const parentTask: Task = {
         id: nonEpicParentId,
@@ -3870,7 +4222,7 @@ function ProjectApp() {
         duration: 1,
         dependencies: [],
         status: "todo",
-        groupId: targetGroup.id,
+        groupId: targetGroupId,
         parentId: null,
         isParent: true,
         isCollapsed: false,
@@ -3888,14 +4240,33 @@ function ProjectApp() {
         breakDates: [],
         manualWorkingDates: [],
       };
-      parentTask.order = nextOrder++;
-      newTasks.push(parentTask);
       nonEpicTasks.forEach(child => {
         child.parentId = nonEpicParentId;
-        child.order = nextOrder++;
-        newTasks.push(child);
+        child.groupId = targetGroupId;
       });
+      appendRootTask(targetGroupId, parentTask);
+      childrenByParentId.set(nonEpicParentId, nonEpicTasks);
     }
+
+    const newTasks: Task[] = [];
+    groupsNext
+      .slice()
+      .sort((left, right) => left.order - right.order)
+      .forEach(group => {
+        let nextOrder = 0;
+        const roots = rootTasksByGroupId.get(group.id) ?? [];
+        roots.forEach(root => {
+          root.groupId = group.id;
+          root.order = nextOrder++;
+          newTasks.push(root);
+          const children = childrenByParentId.get(root.id) ?? [];
+          children.forEach(child => {
+            child.groupId = group.id;
+            child.order = nextOrder++;
+            newTasks.push(child);
+          });
+        });
+      });
 
     if (newTasks.length === 0) {
       setScenarioError("Нет данных для создания задач");
@@ -3930,6 +4301,7 @@ function ProjectApp() {
       await refreshPlanBaselines();
     }
 
+    setGroups(groupsNext);
     setTasksData(tasksNext);
     setAssignments(assignmentsNext);
     setProjectStartDate(convertedProjectStartDate);
@@ -21086,7 +21458,19 @@ function ProjectApp() {
                       </thead>
                       <tbody>
                         {/* Отдельные задачи (без эпика) */}
-                        {scenarioLines.filter(line => !line.epicId).map(line => {
+                        {scenarioLinesWithoutEpic.length > 0 && (
+                          <tr className="bg-surface-muted/50 border-b border-brand-gray">
+                            <td colSpan={11} className="py-2 px-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold text-brand-black/70">Без эпиков</span>
+                                <span className="text-[10px] text-brand-black/55">
+                                  {scenarioLinesWithoutEpic.length} строк
+                                </span>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        {scenarioLinesWithoutEpic.map(line => {
                         const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId);
                         const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
                         const lineNorm =
@@ -21363,347 +21747,446 @@ function ProjectApp() {
                         })}
 
                         {/* Эпики с их задачами */}
-                        {scenarioEpics.map(epic => {
-                          const epicLines = scenarioLines.filter(line => line.epicId === epic.id);
-                          const epicUniformUnits =
-                            epicLines.length === 0
-                              ? null
-                              : (() => {
-                                  const firstUnits = Number.isFinite(epicLines[0].units)
-                                    ? Math.max(0, Math.round(epicLines[0].units))
-                                    : 0;
-                                  const allSame = epicLines.every(line => {
-                                    const lineUnits = Number.isFinite(line.units)
-                                      ? Math.max(0, Math.round(line.units))
-                                      : 0;
-                                    return lineUnits === firstUnits;
-                                  });
-                                  return allSame ? firstUnits : null;
-                                })();
-                          const epicTotalHours = epicLines.reduce((sum, line) => {
-                            const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
-                            return sum + getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
-                          }, 0);
-                          const epicTotalCost = epicLines.reduce((sum, line) => {
-                            const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId) ?? null;
-                            const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
-                            const totalHours = getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
-                            const rate = getScenarioLineRate(line, taskType, scenarioResourcesView);
-                            return sum + (totalHours > 0 && rate > 0 ? totalHours * rate : 0);
-                          }, 0);
-
+                        {scenarioEpicsGroupedForView.map(({ group, epics, taskCount }, groupIndex) => {
+                          const groupDraft = getScenarioGroupEpicBuilderDraft(group.id);
                           return (
-                            <React.Fragment key={epic.id}>
-                              {/* Заголовок эпика */}
-                              <tr className="bg-accent-soft/50 border-b-2 border-brand-yellow/50">
-                                <td colSpan={8} className="py-2 px-2">
-                                  <div className="flex items-center gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleScenarioEpicCollapse(epic.id)}
-                                      className="p-1 hover:bg-brand-gray/30 rounded"
-                                      title={epic.isCollapsed ? "Развернуть" : "Свернуть"}
-                                    >
-                                      {epic.isCollapsed ? (
-                                        <ChevronRight className="w-4 h-4 text-brand-black" />
-                                      ) : (
-                                        <ChevronDown className="w-4 h-4 text-brand-black" />
-                                      )}
-                                    </button>
-                                    <Folders className="w-4 h-4 text-brand-yellow" />
+                            <React.Fragment key={`scenario-group-${group.id}`}>
+                              <tr className="bg-brand-gray/20 border-y border-brand-gray">
+                                <td colSpan={11} className="py-2 px-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-[11px] font-semibold text-brand-black/70 whitespace-nowrap">
+                                      {groupIndex + 1}.
+                                    </span>
                                     <input
                                       type="text"
-                                      value={epic.name}
-                                      onChange={(e) => renameScenarioEpic(epic.id, e.target.value)}
-                                      className="flex-1 text-xs font-semibold border border-transparent hover:border-brand-gray rounded px-2 py-1 bg-transparent focus:bg-white focus:border-brand-gray"
-                                      title="Название эпика"
+                                      value={group.name}
+                                      onChange={(e) => renameScenarioEpicGroup(group.id, e.target.value)}
+                                      className="w-40 text-xs font-medium border border-brand-gray rounded px-2 py-1 bg-white"
+                                      title="Название группы сценария"
                                     />
-                                    <label className="flex items-center gap-1 rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black/70">
-                                      <span className="whitespace-nowrap">Единиц всем:</span>
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        value={epicUniformUnits ?? ""}
-                                        onChange={(e) => {
-                                          const parsed = parseFloat(e.target.value);
-                                          const units = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
-                                          updateScenarioEpicUnits(epic.id, units);
-                                        }}
-                                        className="w-16 text-right px-1 py-0.5 border border-brand-gray rounded text-xs bg-white"
-                                        placeholder="разные"
-                                        disabled={epicLines.length === 0}
-                                        title="Массово установить единицы для всех задач в эпике"
-                                      />
-                                    </label>
-                                    <span className="text-[10px] text-brand-black/60">
-                                      {epicLines.length} задач
+                                    <span className="text-[10px] text-brand-black/55 whitespace-nowrap">
+                                      {epics.length} эпиков • {taskCount} задач
                                     </span>
+                                    <select
+                                      value={groupDraft.templateId}
+                                      onChange={(e) => {
+                                        const templateId = e.target.value;
+                                        const template = epicTemplates.find(item => item.id === templateId);
+                                        const hasCustomName = Boolean(normalizeTextValue(groupDraft.epicBaseName));
+                                        updateScenarioGroupEpicBuilderDraft(group.id, {
+                                          templateId,
+                                          epicBaseName: hasCustomName ? groupDraft.epicBaseName : template?.name ?? "",
+                                        });
+                                      }}
+                                      className="text-[10px] border border-brand-gray rounded px-2 py-1 bg-white"
+                                      title={`Тип эпика для группы "${group.name}"`}
+                                    >
+                                      <option value="">Тип эпика...</option>
+                                      {epicTemplates.map(template => (
+                                        <option key={`scenario-group-${group.id}-tpl-${template.id}`} value={template.id}>
+                                          {template.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <input
+                                      type="text"
+                                      value={groupDraft.epicBaseName}
+                                      onChange={(e) =>
+                                        updateScenarioGroupEpicBuilderDraft(group.id, { epicBaseName: e.target.value })
+                                      }
+                                      className="w-28 text-[10px] border border-brand-gray rounded px-2 py-1 bg-white"
+                                      placeholder="Урок №"
+                                      title={`Базовое имя эпика для группы "${group.name}"`}
+                                    />
+                                    <input
+                                      type="number"
+                                      min="1"
+                                      step="1"
+                                      value={groupDraft.epicCount}
+                                      onChange={(e) =>
+                                        updateScenarioGroupEpicBuilderDraft(group.id, { epicCount: e.target.value })
+                                      }
+                                      className="w-16 text-[10px] text-right border border-brand-gray rounded px-2 py-1 bg-white"
+                                      title={`Количество эпиков в группе "${group.name}"`}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => addEpicTemplateToScenario(group.id)}
+                                      disabled={!groupDraft.templateId}
+                                      className="inline-flex items-center gap-1 px-2 py-1 border border-brand-gray text-brand-black rounded text-[10px] hover:bg-brand-gray/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                      title={`Добавить эпик в группу "${group.name}"`}
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                      Эпик
+                                    </button>
                                   </div>
-                                </td>
-                                <td className="py-2 px-2 text-right text-xs font-medium text-brand-black">
-                                  {epicTotalHours > 0 ? epicTotalHours.toFixed(1) : "-"}
-                                </td>
-                                <td className="py-2 px-2 text-right text-xs font-semibold text-brand-black">
-                                  {epicTotalCost > 0 ? formatMoney(epicTotalCost) : "-"}
-                                </td>
-                                <td className="py-2 px-2 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() => deleteScenarioEpic(epic.id)}
-                                    className="inline-flex items-center justify-center w-8 h-8 rounded border border-brand-gray bg-white text-brand-black/60 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
-                                    title="Удалить эпик со всеми задачами"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
                                 </td>
                               </tr>
 
-                              {/* Задачи эпика (если не свёрнут) */}
-                              {!epic.isCollapsed && epicLines.map(line => {
-                                const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId);
-                                const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
-                                const lineNorm =
-                                  (line.workNormId ? scenarioWorkNormsView.find(wn => wn.id === line.workNormId) : null) ??
-                                  norm;
-                                const hoursPerUnitFromNorm = getScenarioNormHoursPerTask(lineNorm);
-                                const totalHours = getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
-                                const defaultRate = getScenarioLineDefaultRate(line, taskType ?? null, scenarioResourcesView);
-                                const rate = getScenarioLineRate(line, taskType ?? null, scenarioResourcesView);
-                                const cost = totalHours > 0 && rate > 0 ? totalHours * rate : 0;
+                              {epics.length === 0 && (
+                                <tr className="border-b border-brand-gray/40 bg-white">
+                                  <td colSpan={11} className="py-2 px-2 text-[10px] text-brand-black/55">
+                                    В группе пока нет эпиков. Выберите тип эпика и нажмите «Эпик».
+                                  </td>
+                                </tr>
+                              )}
 
-                                const defaultResourceId = taskType?.preferredRoleIds[0]
-                                  ? scenarioResourcesView.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? ""
-                                  : "";
-                                const defaultResource = defaultResourceId
-                                  ? scenarioResourcesView.find(r => r.id === defaultResourceId) ?? null
-                                  : null;
-                                const defaultAssigneeLabel = defaultResource ? getResourceDisplayName(defaultResource) : "";
-                                const assignment = line.assignments?.[0] ?? null;
-                                const explicitAssigneeId = assignment?.resourceId ?? "";
-                                const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
-                                // Загрузка берется из каталога на текущую дату (как в каталоге команды)
-                                const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(
-                                  effectiveAssigneeId,
-                                  scenarioStartDateDraft
-                                );
-
-                                const dependency = line.dependencies?.[0] ?? null;
-                                const predecessorLineId = dependency?.predecessorLineId ?? "";
-                                const dependencyType = dependency?.type ?? "FS";
-                                const dependencyLag = 0;
-
-                                // Check if this line has unfixable errors
-                                const lineErrors = scenarioUnfixableErrors.filter(e => e.lineId === line.id);
-                                const hasErrors = lineErrors.length > 0;
+                              {epics.map(epic => {
+                                const epicLines = scenarioLinesByEpicId.get(epic.id) ?? [];
+                                const epicUniformUnits =
+                                  epicLines.length === 0
+                                    ? null
+                                    : (() => {
+                                        const firstUnits = Number.isFinite(epicLines[0].units)
+                                          ? Math.max(0, Math.round(epicLines[0].units))
+                                          : 0;
+                                        const allSame = epicLines.every(line => {
+                                          const lineUnits = Number.isFinite(line.units)
+                                            ? Math.max(0, Math.round(line.units))
+                                            : 0;
+                                          return lineUnits === firstUnits;
+                                        });
+                                        return allSame ? firstUnits : null;
+                                      })();
+                                const epicTotalHours = epicLines.reduce((sum, line) => {
+                                  const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
+                                  return sum + getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
+                                }, 0);
+                                const epicTotalCost = epicLines.reduce((sum, line) => {
+                                  const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId) ?? null;
+                                  const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
+                                  const totalHours = getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
+                                  const rate = getScenarioLineRate(line, taskType, scenarioResourcesView);
+                                  return sum + (totalHours > 0 && rate > 0 ? totalHours * rate : 0);
+                                }, 0);
 
                                 return (
-                                  <tr
-                                    key={line.id}
-                                    className={`border-b border-brand-gray/50 hover:bg-brand-gray/20 bg-white/50 ${hasErrors ? "bg-red-50/50" : ""}`}
-                                  >
-                                    <td className="py-2 px-2 pl-8 text-brand-black">
-                                      <div className="flex items-center gap-1">
-                                        {hasErrors && (
-                                          <span
-                                            className="text-red-500 cursor-help flex-shrink-0"
-                                            title={lineErrors.map(e => e.message).join("\n")}
+                                  <React.Fragment key={epic.id}>
+                                    {/* Заголовок эпика */}
+                                    <tr className="bg-accent-soft/50 border-b-2 border-brand-yellow/50">
+                                      <td colSpan={8} className="py-2 px-2">
+                                        <div className="flex items-center gap-2">
+                                          <button
+                                            type="button"
+                                            onClick={() => toggleScenarioEpicCollapse(epic.id)}
+                                            className="p-1 hover:bg-brand-gray/30 rounded"
+                                            title={epic.isCollapsed ? "Развернуть" : "Свернуть"}
                                           >
-                                            ⚠
-                                          </span>
-                                        )}
-                                        <input
-                                          type="text"
-                                          list="scenario-tasktype-names"
-                                          value={(line.title ?? taskType?.name ?? "").trimStart()}
-                                          onChange={(e) => {
-                                            const nextTitle = e.target.value;
-                                            const matched = scenarioTaskTypesView.find(tt => tt.name === nextTitle) ?? null;
-                                            if (matched) {
-                                              const nextUnits =
-                                                line.units > 0
-                                                  ? line.units
-                                                  : getScenarioDefaultUnitsForTaskType(matched.id);
-                                              updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });
-                                            } else {
-                                              updateScenarioLine(line.id, { title: nextTitle, taskTypeId: "" });
-                                            }
-                                          }}
-                                          className={`flex-1 text-xs border rounded px-2 py-1 bg-white ${hasErrors ? "border-red-300" : "border-brand-gray"}`}
-                                          placeholder="Название задачи"
-                                          title="Название задачи"
-                                        />
-                                      </div>
-                                    </td>
-                                    <td className="py-2 px-2">
-                                      <select
-                                        value={explicitAssigneeId}
-                                        onChange={(e) => {
-                                          const nextResourceId = e.target.value;
-                                          if (!nextResourceId) {
-                                            updateScenarioLine(line.id, { assignments: [] });
-                                            return;
-                                          }
-                                          // Загрузка теперь берется из каталога автоматически
-                                          updateScenarioLine(line.id, {
-                                            assignments: [{ resourceId: nextResourceId }],
-                                          });
-                                        }}
-                                        className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                        disabled={scenarioResourcesView.length === 0}
-                                        title="Исполнитель"
-                                      >
-                                        <option value="">
-                                          {defaultAssigneeLabel ? `${defaultAssigneeLabel}` : "—"}
-                                        </option>
-                                        {scenarioResourcesView
-                                          .filter(r => r.isActive !== false)
-                                          .slice()
-                                          .sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"))
-                                          .map(resource => (
-                                            <option key={resource.id} value={resource.id}>
-                                              {getResourceDisplayName(resource)}
-                                            </option>
-                                          ))}
-                                      </select>
-                                    </td>
-                                    <td className="py-2 px-2">
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        value={effectiveAssigneeId ? effectiveAssigneeLoadHours : ""}
-                                        onChange={(e) => {
-                                          if (!effectiveAssigneeId) return;
-                                          const parsed = parseFloat(e.target.value);
-                                          if (!Number.isFinite(parsed)) return;
-                                          const nextLoad = Math.max(0, roundScenarioNumber(parsed));
-                                          // Обновляем загрузку в каталоге (единый источник данных)
-                                          upsertResourceLoad(effectiveAssigneeId, nextLoad, scenarioStartDateDraft);
-                                        }}
-                                        className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
-                                        disabled={!effectiveAssigneeId}
-                                        title="Загрузка (ч/нед) - изменение обновит каталог ресурсов"
-                                      />
-                                    </td>
-                                    <td className="py-2 px-2">
-                                      <select
-                                        value={predecessorLineId}
-                                        onChange={(e) => {
-                                          const nextPred = e.target.value;
-                                          if (!nextPred) {
-                                            updateScenarioLine(line.id, { dependencies: [] });
-                                            return;
-                                          }
-                                          updateScenarioLine(line.id, {
-                                            dependencies: [{ predecessorLineId: nextPred, type: dependencyType, lag: dependencyLag }],
-                                          });
-                                        }}
-                                        className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                        title="Зависимость"
-                                      >
-                                        <option value="">Нет</option>
-                                        {scenarioLines
-                                          .filter(other => other.id !== line.id)
-                                          .map((other, optionIndex) => {
-                                            const otherType = scenarioTaskTypesView.find(tt => tt.id === other.taskTypeId) ?? null;
-                                            const title = (other.title || "").trim();
-                                            const label = title || otherType?.name || other.taskTypeId || `Строка ${optionIndex + 1}`;
-                                            return (
-                                              <option key={other.id} value={other.id}>
-                                                {label}
+                                            {epic.isCollapsed ? (
+                                              <ChevronRight className="w-4 h-4 text-brand-black" />
+                                            ) : (
+                                              <ChevronDown className="w-4 h-4 text-brand-black" />
+                                            )}
+                                          </button>
+                                          <Folders className="w-4 h-4 text-brand-yellow" />
+                                          <input
+                                            type="text"
+                                            value={epic.name}
+                                            onChange={(e) => renameScenarioEpic(epic.id, e.target.value)}
+                                            className="flex-1 text-xs font-semibold border border-transparent hover:border-brand-gray rounded px-2 py-1 bg-transparent focus:bg-white focus:border-brand-gray"
+                                            title="Название эпика"
+                                          />
+                                          <select
+                                            value={epic.groupId ?? scenarioEpicGroupsSorted[0]?.id ?? ""}
+                                            onChange={(e) => moveScenarioEpicToGroup(epic.id, e.target.value)}
+                                            className="text-[10px] border border-brand-gray rounded px-2 py-1 bg-white min-w-[140px]"
+                                            title="Перенести эпик в другую группу"
+                                          >
+                                            {scenarioEpicGroupsSorted.map((targetGroup, index) => (
+                                              <option key={`scenario-epic-group-${targetGroup.id}`} value={targetGroup.id}>
+                                                {`${index + 1}. ${targetGroup.name}`}
                                               </option>
-                                            );
-                                          })}
-                                      </select>
-                                    </td>
-                                    <td className="py-2 px-2">
-                                      <select
-                                        value={dependencyType}
-                                        onChange={(e) => {
-                                          if (!predecessorLineId) return;
-                                          updateScenarioLine(line.id, {
-                                            dependencies: [{ predecessorLineId, type: e.target.value as DependencyType, lag: dependencyLag }],
-                                          });
-                                        }}
-                                        className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                        disabled={!predecessorLineId}
-                                        title="Тип связи"
-                                      >
-                                        <option value="FS">FS</option>
-                                        <option value="SS">SS</option>
-                                        <option value="FF">FF</option>
-                                        <option value="SF">SF</option>
-                                      </select>
-                                    </td>
-                                    <td className="py-2 px-2">
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        value={line.units || ""}
-                                        onChange={(e) => {
-                                          const parsed = parseFloat(e.target.value);
-                                          const units = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
-                                          updateScenarioLine(line.id, { units });
-                                        }}
-                                        className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
-                                      />
-                                    </td>
-                                    <td className="py-2 px-2">
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        step="0.1"
-                                        value={line.customHoursPerUnit ?? ""}
-                                        onChange={(e) => {
-                                          const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
-                                          if (!parsed) {
-                                            updateScenarioLine(line.id, { customHoursPerUnit: undefined });
-                                            return;
-                                          }
-                                          const nextUnits = line.units > 0 ? Math.max(1, Math.round(line.units)) : 1;
-                                          updateScenarioLine(line.id, { customHoursPerUnit: roundScenarioNumber(parsed), units: nextUnits });
-                                        }}
-                                        className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
-                                        placeholder={hoursPerUnitFromNorm > 0 ? hoursPerUnitFromNorm.toFixed(1) : "-"}
-                                        title="Часы на 1 единицу (для этой строки)"
-                                      />
-                                    </td>
-                                    <td className="py-2 px-2">
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        step="0.1"
-                                        value={rate > 0 ? rate : ""}
-                                        onChange={(e) => {
-                                          if (!effectiveAssigneeId) return;
-                                          const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
-                                          if (!parsed || !Number.isFinite(parsed)) return;
-                                          // Обновляем ставку в каталоге (единый источник данных)
-                                          upsertResourceRate(effectiveAssigneeId, roundScenarioNumber(parsed), scenarioStartDateDraft);
-                                        }}
-                                        className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
-                                        placeholder={defaultRate > 0 ? roundScenarioNumber(defaultRate).toFixed(1) : "-"}
-                                        disabled={!effectiveAssigneeId}
-                                        title="Ставка за час - изменение обновит каталог ресурсов"
-                                      />
-                                    </td>
-                                    <td className="py-2 px-2 text-right text-brand-black">{totalHours > 0 ? totalHours.toFixed(1) : "-"}</td>
-                                    <td className="py-2 px-2 text-right text-brand-black font-medium">
-                                      {cost > 0 ? formatMoney(cost) : "-"}
-                                    </td>
-                                    <td className="py-2 px-2 text-right">
-                                      <button
-                                        type="button"
-                                        onClick={() => deleteScenarioLine(line.id)}
-                                        className="inline-flex items-center justify-center w-8 h-8 rounded border border-brand-gray bg-white text-brand-black/60 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
-                                        title="Удалить задачу из эпика"
-                                      >
-                                        <Trash2 className="w-4 h-4" />
-                                      </button>
-                                    </td>
-                                  </tr>
+                                            ))}
+                                          </select>
+                                          <label className="flex items-center gap-1 rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black/70">
+                                            <span className="whitespace-nowrap">Единиц всем:</span>
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              step="1"
+                                              value={epicUniformUnits ?? ""}
+                                              onChange={(e) => {
+                                                const parsed = parseFloat(e.target.value);
+                                                const units = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+                                                updateScenarioEpicUnits(epic.id, units);
+                                              }}
+                                              className="w-16 text-right px-1 py-0.5 border border-brand-gray rounded text-xs bg-white"
+                                              placeholder="разные"
+                                              disabled={epicLines.length === 0}
+                                              title="Массово установить единицы для всех задач в эпике"
+                                            />
+                                          </label>
+                                          <span className="text-[10px] text-brand-black/60">
+                                            {epicLines.length} задач
+                                          </span>
+                                        </div>
+                                      </td>
+                                      <td className="py-2 px-2 text-right text-xs font-medium text-brand-black">
+                                        {epicTotalHours > 0 ? epicTotalHours.toFixed(1) : "-"}
+                                      </td>
+                                      <td className="py-2 px-2 text-right text-xs font-semibold text-brand-black">
+                                        {epicTotalCost > 0 ? formatMoney(epicTotalCost) : "-"}
+                                      </td>
+                                      <td className="py-2 px-2 text-right">
+                                        <button
+                                          type="button"
+                                          onClick={() => deleteScenarioEpic(epic.id)}
+                                          className="inline-flex items-center justify-center w-8 h-8 rounded border border-brand-gray bg-white text-brand-black/60 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
+                                          title="Удалить эпик со всеми задачами"
+                                        >
+                                          <Trash2 className="w-4 h-4" />
+                                        </button>
+                                      </td>
+                                    </tr>
+
+                                    {/* Задачи эпика (если не свёрнут) */}
+                                    {!epic.isCollapsed && epicLines.map(line => {
+                                      const taskType = scenarioTaskTypesView.find(tt => tt.id === line.taskTypeId);
+                                      const norm = scenarioWorkNormsView.find(wn => wn.taskTypeId === line.taskTypeId) ?? null;
+                                      const lineNorm =
+                                        (line.workNormId ? scenarioWorkNormsView.find(wn => wn.id === line.workNormId) : null) ??
+                                        norm;
+                                      const hoursPerUnitFromNorm = getScenarioNormHoursPerTask(lineNorm);
+                                      const totalHours = getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
+                                      const defaultRate = getScenarioLineDefaultRate(line, taskType ?? null, scenarioResourcesView);
+                                      const rate = getScenarioLineRate(line, taskType ?? null, scenarioResourcesView);
+                                      const cost = totalHours > 0 && rate > 0 ? totalHours * rate : 0;
+
+                                      const defaultResourceId = taskType?.preferredRoleIds[0]
+                                        ? scenarioResourcesView.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? ""
+                                        : "";
+                                      const defaultResource = defaultResourceId
+                                        ? scenarioResourcesView.find(r => r.id === defaultResourceId) ?? null
+                                        : null;
+                                      const defaultAssigneeLabel = defaultResource ? getResourceDisplayName(defaultResource) : "";
+                                      const assignment = line.assignments?.[0] ?? null;
+                                      const explicitAssigneeId = assignment?.resourceId ?? "";
+                                      const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
+                                      // Загрузка берется из каталога на текущую дату (как в каталоге команды)
+                                      const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(
+                                        effectiveAssigneeId,
+                                        scenarioStartDateDraft
+                                      );
+
+                                      const dependency = line.dependencies?.[0] ?? null;
+                                      const predecessorLineId = dependency?.predecessorLineId ?? "";
+                                      const dependencyType = dependency?.type ?? "FS";
+                                      const dependencyLag = 0;
+
+                                      // Check if this line has unfixable errors
+                                      const lineErrors = scenarioUnfixableErrors.filter(e => e.lineId === line.id);
+                                      const hasErrors = lineErrors.length > 0;
+
+                                      return (
+                                        <tr
+                                          key={line.id}
+                                          className={`border-b border-brand-gray/50 hover:bg-brand-gray/20 bg-white/50 ${hasErrors ? "bg-red-50/50" : ""}`}
+                                        >
+                                          <td className="py-2 px-2 pl-8 text-brand-black">
+                                            <div className="flex items-center gap-1">
+                                              {hasErrors && (
+                                                <span
+                                                  className="text-red-500 cursor-help flex-shrink-0"
+                                                  title={lineErrors.map(e => e.message).join("\n")}
+                                                >
+                                                  ⚠
+                                                </span>
+                                              )}
+                                              <input
+                                                type="text"
+                                                list="scenario-tasktype-names"
+                                                value={(line.title ?? taskType?.name ?? "").trimStart()}
+                                                onChange={(e) => {
+                                                  const nextTitle = e.target.value;
+                                                  const matched = scenarioTaskTypesView.find(tt => tt.name === nextTitle) ?? null;
+                                                  if (matched) {
+                                                    const nextUnits =
+                                                      line.units > 0
+                                                        ? line.units
+                                                        : getScenarioDefaultUnitsForTaskType(matched.id);
+                                                    updateScenarioLine(line.id, { title: matched.name, taskTypeId: matched.id, units: nextUnits });
+                                                  } else {
+                                                    updateScenarioLine(line.id, { title: nextTitle, taskTypeId: "" });
+                                                  }
+                                                }}
+                                                className={`flex-1 text-xs border rounded px-2 py-1 bg-white ${hasErrors ? "border-red-300" : "border-brand-gray"}`}
+                                                placeholder="Название задачи"
+                                                title="Название задачи"
+                                              />
+                                            </div>
+                                          </td>
+                                          <td className="py-2 px-2">
+                                            <select
+                                              value={explicitAssigneeId}
+                                              onChange={(e) => {
+                                                const nextResourceId = e.target.value;
+                                                if (!nextResourceId) {
+                                                  updateScenarioLine(line.id, { assignments: [] });
+                                                  return;
+                                                }
+                                                // Загрузка теперь берется из каталога автоматически
+                                                updateScenarioLine(line.id, {
+                                                  assignments: [{ resourceId: nextResourceId }],
+                                                });
+                                              }}
+                                              className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                              disabled={scenarioResourcesView.length === 0}
+                                              title="Исполнитель"
+                                            >
+                                              <option value="">
+                                                {defaultAssigneeLabel ? `${defaultAssigneeLabel}` : "—"}
+                                              </option>
+                                              {scenarioResourcesView
+                                                .filter(r => r.isActive !== false)
+                                                .slice()
+                                                .sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"))
+                                                .map(resource => (
+                                                  <option key={resource.id} value={resource.id}>
+                                                    {getResourceDisplayName(resource)}
+                                                  </option>
+                                                ))}
+                                            </select>
+                                          </td>
+                                          <td className="py-2 px-2">
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              step="1"
+                                              value={effectiveAssigneeId ? effectiveAssigneeLoadHours : ""}
+                                              onChange={(e) => {
+                                                if (!effectiveAssigneeId) return;
+                                                const parsed = parseFloat(e.target.value);
+                                                if (!Number.isFinite(parsed)) return;
+                                                const nextLoad = Math.max(0, roundScenarioNumber(parsed));
+                                                // Обновляем загрузку в каталоге (единый источник данных)
+                                                upsertResourceLoad(effectiveAssigneeId, nextLoad, scenarioStartDateDraft);
+                                              }}
+                                              className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                              disabled={!effectiveAssigneeId}
+                                              title="Загрузка (ч/нед) - изменение обновит каталог ресурсов"
+                                            />
+                                          </td>
+                                          <td className="py-2 px-2">
+                                            <select
+                                              value={predecessorLineId}
+                                              onChange={(e) => {
+                                                const nextPred = e.target.value;
+                                                if (!nextPred) {
+                                                  updateScenarioLine(line.id, { dependencies: [] });
+                                                  return;
+                                                }
+                                                updateScenarioLine(line.id, {
+                                                  dependencies: [{ predecessorLineId: nextPred, type: dependencyType, lag: dependencyLag }],
+                                                });
+                                              }}
+                                              className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                              title="Зависимость"
+                                            >
+                                              <option value="">Нет</option>
+                                              {scenarioLines
+                                                .filter(other => other.id !== line.id)
+                                                .map((other, optionIndex) => {
+                                                  const otherType = scenarioTaskTypesView.find(tt => tt.id === other.taskTypeId) ?? null;
+                                                  const title = (other.title || "").trim();
+                                                  const label = title || otherType?.name || other.taskTypeId || `Строка ${optionIndex + 1}`;
+                                                  return (
+                                                    <option key={other.id} value={other.id}>
+                                                      {label}
+                                                    </option>
+                                                  );
+                                                })}
+                                            </select>
+                                          </td>
+                                          <td className="py-2 px-2">
+                                            <select
+                                              value={dependencyType}
+                                              onChange={(e) => {
+                                                if (!predecessorLineId) return;
+                                                updateScenarioLine(line.id, {
+                                                  dependencies: [{ predecessorLineId, type: e.target.value as DependencyType, lag: dependencyLag }],
+                                                });
+                                              }}
+                                              className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
+                                              disabled={!predecessorLineId}
+                                              title="Тип связи"
+                                            >
+                                              <option value="FS">FS</option>
+                                              <option value="SS">SS</option>
+                                              <option value="FF">FF</option>
+                                              <option value="SF">SF</option>
+                                            </select>
+                                          </td>
+                                          <td className="py-2 px-2">
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              step="1"
+                                              value={line.units || ""}
+                                              onChange={(e) => {
+                                                const parsed = parseFloat(e.target.value);
+                                                const units = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+                                                updateScenarioLine(line.id, { units });
+                                              }}
+                                              className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                            />
+                                          </td>
+                                          <td className="py-2 px-2">
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              step="0.1"
+                                              value={line.customHoursPerUnit ?? ""}
+                                              onChange={(e) => {
+                                                const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
+                                                if (!parsed) {
+                                                  updateScenarioLine(line.id, { customHoursPerUnit: undefined });
+                                                  return;
+                                                }
+                                                const nextUnits = line.units > 0 ? Math.max(1, Math.round(line.units)) : 1;
+                                                updateScenarioLine(line.id, { customHoursPerUnit: roundScenarioNumber(parsed), units: nextUnits });
+                                              }}
+                                              className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                              placeholder={hoursPerUnitFromNorm > 0 ? hoursPerUnitFromNorm.toFixed(1) : "-"}
+                                              title="Часы на 1 единицу (для этой строки)"
+                                            />
+                                          </td>
+                                          <td className="py-2 px-2">
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              step="0.1"
+                                              value={rate > 0 ? rate : ""}
+                                              onChange={(e) => {
+                                                if (!effectiveAssigneeId) return;
+                                                const parsed = e.target.value ? parseFloat(e.target.value) : undefined;
+                                                if (!parsed || !Number.isFinite(parsed)) return;
+                                                // Обновляем ставку в каталоге (единый источник данных)
+                                                upsertResourceRate(effectiveAssigneeId, roundScenarioNumber(parsed), scenarioStartDateDraft);
+                                              }}
+                                              className="w-full text-right px-1 py-0.5 border border-brand-gray rounded text-xs"
+                                              placeholder={defaultRate > 0 ? roundScenarioNumber(defaultRate).toFixed(1) : "-"}
+                                              disabled={!effectiveAssigneeId}
+                                              title="Ставка за час - изменение обновит каталог ресурсов"
+                                            />
+                                          </td>
+                                          <td className="py-2 px-2 text-right text-brand-black">{totalHours > 0 ? totalHours.toFixed(1) : "-"}</td>
+                                          <td className="py-2 px-2 text-right text-brand-black font-medium">
+                                            {cost > 0 ? formatMoney(cost) : "-"}
+                                          </td>
+                                          <td className="py-2 px-2 text-right">
+                                            <button
+                                              type="button"
+                                              onClick={() => deleteScenarioLine(line.id)}
+                                              className="inline-flex items-center justify-center w-8 h-8 rounded border border-brand-gray bg-white text-brand-black/60 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
+                                              title="Удалить задачу из эпика"
+                                            >
+                                              <Trash2 className="w-4 h-4" />
+                                            </button>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </React.Fragment>
                                 );
                               })}
                             </React.Fragment>
@@ -21733,7 +22216,7 @@ function ProjectApp() {
                       </table>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="space-y-2">
                       <datalist id="scenario-tasktype-names">
                         {scenarioTaskTypesView
                           .slice()
@@ -21742,42 +22225,60 @@ function ProjectApp() {
                             <option key={`scenario-tt-${tt.id}`} value={tt.name} />
                           ))}
                       </datalist>
-                      <div className="flex items-center gap-2">
+
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={addScenarioLine}
                           className="inline-flex items-center gap-1 px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
-                          title="Добавить строку"
+                          title="Добавить строку без эпика"
                         >
                           <Plus className="w-3 h-3" />
-                          Строка
+                          Строка без эпика
                         </button>
-                        <div className="flex items-center gap-1">
-                          <select
-                            value={scenarioEpicTemplateId}
-                            onChange={(e) => setScenarioEpicTemplateId(e.target.value)}
-                            className="text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                            title="Выберите тип эпика"
-                          >
-                            <option value="">Тип эпика...</option>
-                            {epicTemplates.map(template => (
-                              <option key={template.id} value={template.id}>
-                                {template.name}
-                              </option>
-                            ))}
-                          </select>
+
+                        <div className="flex flex-wrap items-center gap-1 rounded border border-brand-gray bg-white p-1">
+                          <span className="text-[10px] text-brand-black/70 whitespace-nowrap">Шаг 1: группы</span>
+                          <input
+                            type="text"
+                            value={scenarioGroupBaseNameDraft}
+                            onChange={(e) => setScenarioGroupBaseNameDraft(e.target.value)}
+                            className="w-28 text-xs border border-brand-gray rounded px-2 py-1"
+                            placeholder="Курс №"
+                            title="Базовое имя групп"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={scenarioGroupCountDraft}
+                            onChange={(e) => setScenarioGroupCountDraft(e.target.value)}
+                            className="w-16 text-xs text-right border border-brand-gray rounded px-2 py-1"
+                            title="Количество групп"
+                          />
                           <button
                             type="button"
-                            onClick={addEpicTemplateToScenario}
-                            disabled={!scenarioEpicTemplateId}
-                            className="inline-flex items-center gap-1 px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            title="Добавить задачи из типа эпика"
+                            onClick={addScenarioGroupsByPattern}
+                            className="inline-flex items-center gap-1 px-2 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
+                            title="Создать группы по шаблону"
                           >
                             <Plus className="w-3 h-3" />
-                            Добавить эпик
+                            Создать
                           </button>
                         </div>
                       </div>
+
+                      {scenarioGroupBuilderError && (
+                        <div className="text-[10px] text-red-600">{scenarioGroupBuilderError}</div>
+                      )}
+                      {scenarioEpicBuilderError && (
+                        <div className="text-[10px] text-red-600">{scenarioEpicBuilderError}</div>
+                      )}
+
+                      <div className="text-[10px] text-brand-black/60">
+                        Шаг 2: добавляйте эпики прямо в строках групп в таблице выше.
+                      </div>
+
                       <div className="text-[10px] text-brand-black/60">
                         Часы считаются как <span className="font-medium">Единиц × Часы/ед</span>
                       </div>

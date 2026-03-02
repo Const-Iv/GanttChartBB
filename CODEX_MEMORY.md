@@ -781,3 +781,21 @@ Entries:
   - Decision: Added `src/lib/import/timeDoctorImportPlanner.ts` (preview/decision heuristics/collision assessment/completed conflicts) and rewired `src/app/page.tsx` to apply user choices (`include`, selected target, `sum|replace`) in `finalizeTimeDoctorImport`.
   - Impact: Пользователь может вручную исключать/включать эвристически обработанные строки, выбирать задачу для склейки через поиск и обязан явно задать политику для включенных конфликтов до подтверждения шага.
   - Follow-up: Добавить e2e smoke на модалку импорта Time Doctor (override include/exclude, searchable target selector, mandatory collision policy gate).
+
+- 2026-03-02
+  - Context: Пользователь подтвердил, что после первого релиза групп эпиков UI всё ещё неинтуитивен: чтобы менять разные группы, приходилось переключать общий селектор группы.
+  - Root cause pattern: Управление добавлением эпиков было централизовано в одном глобальном блоке (`выбор группы + тип + count`), а не локализовано в контексте каждой группы.
+  - Prevention rule: Для иерархических сценарных сущностей (`group -> epic -> line`) проектировать UI по принципу локального контекста: операции добавления/редактирования выполняются внутри соответствующей секции группы, без глобального переключателя.
+  - Verification check: В сценарном редакторе все группы видны одновременно в таблице, у каждой группы есть собственные inline-поля добавления эпика, а кнопка `Строка без эпика` явно отделена.
+
+- 2026-03-02
+  - Task: Implement grouped scenario-to-project epic transfer with typed naming and legacy-safe reconstruction.
+  - Decision: Added scenario epic/group metadata (`ScenarioLine` + `ScenarioEpic`), introduced helper module `scenarioEpicTransfer` (reconstruct/group/format functions), updated scenario UI with quick group builder and grouped epic assignment, and rewrote `convertScenarioToProject` to rebuild project groups from scenario structure.
+  - Impact: Эпики больше не сваливаются в одну группу и не именуются дефолтным `Эпик`; при переносе формируются имена вида `<тип эпика> № <группа>.<индекс>`, а строки без эпика уезжают в группу `Без эпиков`.
+  - Follow-up: Добавить headed e2e сценарий для ручной матрицы `5 групп + несколько типов эпиков в группе + orphan-lines`.
+
+- 2026-03-02
+  - Task: UX follow-up for scenario epic groups after user validation.
+  - Decision: Reworked scenarios table to show all groups in order with inline group controls (`template + base name + count + add epic`) and removed global group-switch block.
+  - Impact: Редактирование и добавление эпиков выполняется в одном окне без переключений контекста; структура `группа -> эпики -> строки` читается последовательно.
+  - Follow-up: Добавить targeted UI smoke для проверки сценария `5 групп + 3 эпика в группе 1` (видимость всех групп и inline add-flow).

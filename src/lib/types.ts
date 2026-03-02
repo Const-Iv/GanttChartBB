@@ -271,6 +271,11 @@ export interface ScenarioLine {
   assignments?: ScenarioAssignment[];
   dependencies?: ScenarioDependency[];
   epicId?: string; // ID эпика, к которому принадлежит строка (если есть)
+  epicName?: string; // Base epic title used in transfer naming.
+  epicGroupId?: string; // Scenario-level group id for epic transfer.
+  epicGroupName?: string; // Scenario-level group name for epic transfer.
+  epicGroupOrder?: number; // Display/transfer order for scenario group.
+  epicTypeOrder?: number; // Order of epic type inside scenario group.
   // hoursOverride и rateOverride удалены - данные берутся из каталога
 }
 
@@ -279,6 +284,10 @@ export interface ScenarioEpic {
   name: string;
   templateId?: string; // ID шаблона эпика из каталога (если создан из шаблона)
   isCollapsed?: boolean;
+  groupId?: string;
+  groupName?: string;
+  groupOrder?: number;
+  typeOrder?: number;
 }
 
 export interface Scenario {
