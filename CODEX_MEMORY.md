@@ -390,6 +390,11 @@ Entries:
   - Root cause pattern: При конвертации задач не обновлялся `projectStartDate`, поэтому метрики проекта считались от старого старта; дополнительно часть day-span расчётов использовала миллисекунды и была чувствительна к DST.
   - Prevention rule: В `convertScenarioToProject` всегда выставлять `projectStartDate` из `conversionSchedule.forecastStart`, а календарные day-span считать через UTC-day helper (без ms/DST дрейфа) в сценарном и проектном summary-контуре.
   - Verification check: После конвертации `Старт` проекта совпадает с `forecastStart`, `CP` дни не включают исторический «хвост», headless-проверка показывает `overloadCount = 0` для свежего переноса `MBA Rus test 5`.
+- 2026-03-02
+  - Context: Новый проект «пропадал» из списка, хотя UI открывал страницу проекта без ошибки.
+  - Root cause pattern: Состояние БД могло быть `migration marker applied + missing physical column` (`tasks.planned_daily_hours`), из-за чего `PATCH /api/state` падал в транзакции, а фронт save-path не проверял `response.ok` и скрывал 500.
+  - Prevention rule: Для schema-drift кейсов добавлять отдельную repair-миграцию с новым id (не менять уже applied id) и в API save-клиенте всегда считать non-2xx ошибкой с диагностикой.
+  - Verification check: Контрактный тест `backend/tests/contracts/db-migrations.test.mjs` покрывает сценарий `applied marker + missing column`, а `npm run qa:agent` и `npm run dev:all` проходят после фикса.
 ## Project Notes
 
 Template:
@@ -733,3 +738,8 @@ Entries:
   - Decision: Added mandatory Vibe UX/Safety rules to `AGENTS.md` and `.memory-bank/code-rules.md`, added soft compliance capture in `.memory-bank/qa-playbook.md` and both plan templates, and kept `.cursorrules` as mirror-only.
   - Impact: Agent communication became more predictable (`diff-first`, no placeholders, brief pre-change explanation) with stronger safety against secret leakage and unintended data/function deletion.
   - Follow-up: Periodically audit plan/QA artifacts for `Standing Orders compliance (soft)` drift and tighten automation only if repeated non-compliance appears.
+- 2026-03-02
+  - Task: Fix project creation persistence failure in projects list.
+  - Decision: Added repair migration `20260302_legacy_schema_repair_pass` to restore `tasks.planned_daily_hours` in drifted DBs and extended `backend/tests/contracts/db-migrations.test.mjs` with `applied-marker + missing-column` regression; updated `src/lib/api.ts` save methods to fail explicitly on non-2xx responses with short error body diagnostics.
+  - Impact: Новый проект больше не «теряется» из-за скрытого DB migration drift, а фронт больше не скрывает серверные save-ошибки.
+  - Follow-up: Add an end-to-end UI smoke for `ProjectsList -> Новый проект -> return to list` that validates project row persistence after first autosave.

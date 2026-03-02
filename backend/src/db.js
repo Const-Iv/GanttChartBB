@@ -635,6 +635,12 @@ const applyTasksPlannedDailyHoursMigration = () => {
   ).run();
 };
 
+const applyLegacySchemaRepairPassMigration = () => {
+  // Repair known schema drift where planned_daily_hours migration marker exists
+  // but the column is physically missing in legacy databases.
+  applyTasksPlannedDailyHoursMigration();
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
@@ -645,6 +651,11 @@ const MIGRATIONS = [
     id: "20260225_tasks_planned_daily_hours",
     description: "Ensure tasks.planned_daily_hours column exists for scenario transfer load profile",
     apply: applyTasksPlannedDailyHoursMigration,
+  },
+  {
+    id: "20260302_legacy_schema_repair_pass",
+    description: "Repair tasks.planned_daily_hours for already-applied legacy schemas",
+    apply: applyLegacySchemaRepairPassMigration,
   },
 ];
 

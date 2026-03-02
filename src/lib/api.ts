@@ -565,6 +565,16 @@ export const saveProjectChanges = async (
       },
       body: JSON.stringify(payload),
     });
+    if (!response.ok) {
+      const errorBody = await response
+        .clone()
+        .text()
+        .then(text => text.slice(0, 300))
+        .catch(() => "");
+      throw new Error(
+        `Failed to save project changes (status ${response.status}). ${errorBody}`.trim()
+      );
+    }
   } catch (error) {
      
     console.warn("Не удалось сохранить изменения проекта.", error);
@@ -581,6 +591,16 @@ export const saveProjectState = async (snapshot: ProjectSnapshot, projectId?: st
       },
       body: JSON.stringify(serializeSnapshot(snapshot)),
     });
+    if (!response.ok) {
+      const errorBody = await response
+        .clone()
+        .text()
+        .then(text => text.slice(0, 300))
+        .catch(() => "");
+      throw new Error(
+        `Failed to save project state (status ${response.status}). ${errorBody}`.trim()
+      );
+    }
   } catch (error) {
      
     console.warn("Не удалось сохранить состояние проекта.", error);
