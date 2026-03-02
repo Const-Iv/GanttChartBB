@@ -436,6 +436,11 @@ Entries:
   - Root cause pattern: Создание проекта зависело от отложенного autosave после открытия `/p/<id>`, а flush дифф-очереди мог не успеть до навигации (особенно без промежуточной задержки), что оставляло проект/правки неперсистентными.
   - Prevention rule: Для сущностей, открываемых по route-first flow, всегда выполнять явный server-side create до перехода в workspace; autosave оставлять для последующих правок и добавлять teardown persist (`pagehide/visibilitychange` + unmount flush) как safety net.
   - Verification check: Headless regression `create -> instant nav to list` подтверждает `visibleInList=true` и `state exists`; сценарий `edit -> instant nav` подтверждает сохранение (`groupsCount=1`), `qa:agent` PASS.
+- 2026-03-02
+  - Context: На проде через домен `https://vibe.bbooster.io/gant/` операции `create/archive/delete` из списка проектов падали, хотя локально и direct API-path могли работать.
+  - Root cause pattern: CORS-проверка сравнивала `Origin` с неканоничным `FRONTEND_ORIGIN` из env (IP-only или URL с path), из-за чего browser-requests с домена блокировались (`Origin not allowed by CORS`).
+  - Prevention rule: Для production CORS нормализовать и дедуплицировать origin entries (`scheme://host[:port]`, без path/trailing slash, host-only -> `http+https`) и в env явно перечислять фактические domain origins, через которые реально открывается UI.
+  - Verification check: `backend/tests/contracts/cors-origin-normalization.test.mjs` PASS, `npm run qa:agent` PASS, headless-prod flow `create -> edit -> archive -> delete` через домен проходит успешно.
 
 ## Project Notes
 
@@ -447,6 +452,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-02
+  - Task: Resolve production domain CORS mismatch that blocked project lifecycle operations.
+  - Decision: Applied production env hotfix for `FRONTEND_ORIGIN` to include the real domain origin, then hardened backend parsing in `backend/src/index.js` (`normalizeCorsOriginEntry` + `parseCorsOrigins`) and added regression tests in `backend/tests/contracts/cors-origin-normalization.test.mjs`.
+  - Impact: На проде через `https://vibe.bbooster.io/gant/` снова проходят создание проекта, сохранение изменений, архивирование и удаление; риск повторения из-за path/legacy CORS значений снижен.
+  - Follow-up: Добавить в операционный deploy-check явную валидацию фактических domain origins в production `.env` перед backend restart.
 - 2026-03-02
   - Task: Add explicit preview conflict mode gate (`ask/reuse/restart`) for QA/finish workflows.
   - Decision: Implemented preview environment detection in `scripts/worktree-preview-utils.mjs` (`.next/dev/lock`, frontend/backend listen pids), added `normalizePreviewMode`, wired `--preview-mode` into `scripts/worktree-qa-agent.mjs` and `scripts/worktree-finish-core.mjs`, and added regression tests (`scripts/worktree-preview-utils.test.ts` + arg parser updates).

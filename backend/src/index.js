@@ -14,13 +14,34 @@ const METHOD_OVERRIDE_HEADER = "x-http-method-override";
 const METHOD_OVERRIDE_QUERY_PARAM = "_method";
 const ALLOWED_METHOD_OVERRIDES = new Set(["PUT", "PATCH", "DELETE"]);
 
-const parseCorsOrigins = () => {
-  const raw = (process.env.FRONTEND_ORIGIN || "").trim();
+const normalizeCorsOriginEntry = (value) => {
+  const entry = String(value || "").trim();
+  if (!entry) return [];
+  if (entry === "*") return ["*"];
+  const noTrailingSlash = entry.replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(noTrailingSlash)) {
+    try {
+      return [new URL(noTrailingSlash).origin];
+    } catch {
+      return [noTrailingSlash];
+    }
+  }
+  // Support host-only values by expanding to both schemes.
+  if (/^[^/:?#\s]+(?::\d+)?$/i.test(noTrailingSlash)) {
+    return [`http://${noTrailingSlash}`, `https://${noTrailingSlash}`];
+  }
+  return [noTrailingSlash];
+};
+
+const parseCorsOrigins = (rawValue = process.env.FRONTEND_ORIGIN) => {
+  const raw = String(rawValue || "").trim();
   if (!raw) return null;
-  return raw
+  const normalized = raw
     .split(",")
     .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
+    .filter((entry) => entry.length > 0)
+    .flatMap(normalizeCorsOriginEntry);
+  return normalized.length > 0 ? [...new Set(normalized)] : null;
 };
 
 const resolveCorsOriginSetting = () => {
@@ -136,4 +157,6 @@ if (require.main === module) {
 module.exports = {
   createApp,
   startServer,
+  normalizeCorsOriginEntry,
+  parseCorsOrigins,
 };

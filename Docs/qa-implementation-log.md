@@ -1811,6 +1811,118 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-03-02 15:20 MSK — Bugfix (prod): CORS origin mismatch на домене блокировал create/archive/delete и сохранение проекта
+
+- Plan: `N/A` (bugfix в режиме Default)
+- Commit: `pending`
+- Scope:
+  - `backend/src/index.js`
+  - `backend/tests/contracts/cors-origin-normalization.test.mjs`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+  - `.memory-bank/code-rules.md`
+- Impact: `api + core`
+- Intake:
+  - Source: пользовательский отчёт из prod (`https://vibe.bbooster.io/gant/`): не создаётся новый проект, не архивируется/не удаляется, изменения внутри проекта не сохраняются.
+  - Environment: production domain runtime + local `main`.
+  - Severity: `P1` (блокирующая потеря CRUD-функций проектов на проде).
+
+### Stage history
+
+1. Stage: Reproduction and discrepancy capture (domain vs direct API)
+- Commands:
+  - headless browser flow against `https://vibe.bbooster.io/gant/` (`create -> list`, `archive`, `delete`).
+  - `curl` checks against `/gant/api/projects` (`GET` and `POST`).
+- Result: `PASS` (root-cause evidence captured)
+- Notes:
+  - Browser `POST /gant/api/projects` от UI возвращал `500`.
+  - Direct `GET /gant/api/projects` возвращал `200`, а manual `POST` мог вернуть `201`, что указывало на Origin/CORS-разницу между браузером и прямым запросом.
+
+2. Stage: Root cause confirmation on production backend
+- Commands:
+  - SSH to prod host, inspect backend logs + runtime env (`FRONTEND_ORIGIN`).
+- Result: `PASS`
+- Notes:
+  - В логах backend фиксировалось `Origin not allowed by CORS: https://vibe.bbooster.io`.
+  - В env был неканоничный/неполный origin-list без фактического домена UI.
+
+3. Stage: Production hotfix and service restart
+- Commands:
+  - Update production backend `.env` (`FRONTEND_ORIGIN` с добавлением доменного origin).
+  - `docker compose up -d --build gantt-bb-backend`.
+- Result: `PASS`
+- Notes:
+  - После рестарта backend поднялся без CORS-ошибок.
+
+4. Stage: Code hardening against legacy CORS env values
+- Command: file edits in `backend/src/index.js` + new contract test.
+- Result: `PASS`
+- Changes:
+  - Added `normalizeCorsOriginEntry` (strip path/trailing slash; host-only expansion to both schemes).
+  - Updated `parseCorsOrigins` to normalize + deduplicate comma-separated entries.
+  - Exported helpers and added tests in `backend/tests/contracts/cors-origin-normalization.test.mjs`.
+
+5. Stage: Automated checks
+- Commands:
+  - `npm run qa:contracts`
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - New CORS normalization tests PASS.
+  - Deterministic gate PASS (`lint/typecheck/test/build`).
+
+6. Stage: Local preview verification (Default-mode completion rule)
+- Commands:
+  - `npm run dev:all` (clean restart after freeing `3000/4000`).
+  - `curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/gant/`
+  - `curl -s -o /dev/null -w '%{http_code}' http://localhost:4000/api/health`
+  - `curl -s -o /dev/null -w '%{http_code}' http://localhost:4000/gant/api/health`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000/gant/` (`200`)
+  - Backend: `http://localhost:4000/api/health` (`200`)
+  - Backend (`/gant` mount): `http://localhost:4000/gant/api/health` (`200`)
+
+7. Stage: End-to-end production validation
+- Commands:
+  - Headless domain flow `create -> open -> edit(group add) -> list -> archive -> delete` on `https://vibe.bbooster.io/gant/`.
+- Result: `PASS`
+- Actual:
+  - Project creation returned `201` and row was visible in projects list.
+  - Edit persisted (`groupsCount=1` when reopening state).
+  - Archive and delete completed successfully (`200/200`).
+
+### QA matrix summary (bugfix)
+
+- Bug scenario: `PASS` (domain browser flow no longer fails with create/archive/delete/save).
+- Happy path: `PASS` (`create -> edit -> list -> archive -> delete`).
+- Edge case 1: non-canonical CORS entry with path (`https://host/gant/`) normalizes to origin (`PASS`).
+- Edge case 2: host-only CORS entry expands to `http/https` and deduplicates with explicit origins (`PASS`).
+- Nearby regression risks: `PASS` (`qa:agent` full gate).
+
+### Manual vs headless status
+
+- Interactive manual checks: `PASS` (production SSH logs + env verification).
+- Headless automation: `PASS` (domain e2e + deterministic QA).
+
+### Temporary test data cleanup
+
+- Временный прод QA-проект удалён после проверки (`DELETE /gant/api/projects/:id`).
+- Cleanup result: `PASS`.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-03-02 13:56 MSK — Bugfix: deploy source preflight for synchronized rollout
 
 - Plan: `без plan (bugfix default mode)`
