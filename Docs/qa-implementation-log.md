@@ -1811,6 +1811,171 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-03-02 12:49 MSK — Bugfix follow-up: drag не работал на дальнем горизонтальном скролле + `Alt` fallback для `duration=1`
+
+- Plan: `N/A` (bugfix в режиме Default, без plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/gantt/dragPreview.ts`
+  - `src/lib/gantt/dragPreview.test.ts`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательская корректировка (`обычным перетаскиванием вообще не могу перенести задачу, с альтом тоже`) + URL проекта `project-1771832570089-doqac`.
+  - Environment: локальный worktree `gantt-bb`, runtime `http://localhost:3000/gant/p/project-1771832570089-doqac/`.
+  - Severity: `P1` (базовый drag-flow недоступен).
+
+### Stage history
+
+1. Stage: Reproduction on provided URL
+- Command: headless Playwright checks на пользовательском URL + state verification через `/api/state`.
+- Result: `PASS`
+- Notes:
+  - Подтверждено: клики по бару работают, но drag не меняет даты.
+  - На больших `scrollLeft` preview и commit оставались на месте для normal/alt drag.
+
+2. Stage: Root cause analysis
+- Command: code inspection `src/app/page.tsx` (`getTimelineLeftOffset`, `getPointerDayIndex`, mousedown alt/split branch).
+- Result: `PASS`
+- Notes:
+  - Причина №1: двойной учёт `scrollLeft` в pointer math на дальнем скролле (`timelineStart.getBoundingClientRect().left` уже включает скролл, а `getPointerDayIndex` добавлял `scrollLeft` повторно) => индекс дня зажимался в максимум, `offsetDays = 0`.
+  - Причина №2: `Alt`-ветка split перехватывала drag; для сегмента `duration=1` split невозможен и drag гасился без fallback к move.
+
+3. Stage: Fix implementation
+- Command: file edit `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - `getTimelineLeftOffset` теперь опирается на контейнер (`containerRect.left + TASK_NAME_WIDTH`) и не даёт двойного учёта скролла.
+  - В `Alt` mousedown-ветке добавлен fallback: если split неприменим (`splitOffset` вне диапазона), продолжается обычный move-flow (с weekend semantics через `Alt`).
+  - Сохранены предыдущие правки: устойчивый `Alt` state (`event.altKey || keyboard state`) и drop-подбор через `selectDropPreview`.
+
+4. Stage: Targeted validation on provided URL
+- Command: headless Playwright replay на `project-1771832570089-doqac` + API diff.
+- Result: `PASS`
+- Evidence:
+  - Normal drag снова меняет `startDate` / `constraintDate`.
+  - `Alt` drag для задачи с `duration=1` теперь меняет дату и добавляет weekend key в `manualWorkingDates` (`2026-12-12`).
+
+5. Stage: Automated checks
+- Command: `npm test -- src/lib/gantt/segments.test.ts src/lib/gantt/dragPreview.test.ts --run`
+- Result: `PASS`
+- Command: `npm run qa:agent`
+- Result: `PASS`
+
+6. Stage: Local preview check (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `FAIL` (`environment`)
+- Runtime URLs:
+  - Frontend: `http://localhost:3000` (already running process in this worktree)
+  - Backend: `не поднят`
+- Failure summary:
+  - Backend не стартовал: `EADDRINUSE: :::4000`.
+  - Дополнительно: `next dev` fallback на `3002` не поднялся из-за lock (`.next/dev/lock`), т.к. уже есть активный `next dev`.
+
+### Temporary test data cleanup
+
+- В процессе headless-проверки временно изменялись даты в пользовательском проекте `project-1771832570089-doqac`.
+- Выполнен rollback через `PUT /api/state`:
+  - `task-1771833279792` восстановлён к исходным `start/constraint/segments`,
+  - `task-1771939899299` восстановлён к исходным `start/constraint/manualWorkingDates/segments`.
+- Cleanup result: `PASS` (верификация через повторный `GET /api/state`).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (проверка выполнена headless по предоставленному URL).
+- Headless automation: `PASS` (replay + targeted tests + `qa:agent`).
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-02 12:09 MSK — Bugfix: Alt-перенос на выходной откатывался на рабочий день при drop
+
+- Plan: `N/A` (bugfix в режиме Default, без plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/gantt/dragPreview.ts`
+  - `src/lib/gantt/dragPreview.test.ts`
+- Intake:
+  - Source: пользовательский отчёт в чате.
+  - Environment: локальный worktree `gantt-bb`, ветка `codex/*`.
+  - Severity: `P1` (ключевое поведение drag&drop в Ганте работает неверно).
+
+### Stage history
+
+1. Stage: Reproduction + root-cause analysis
+- Command: code inspection `src/app/page.tsx` (`ganttInteraction` / `ganttDragState` handlers `mousemove` + `mouseup`).
+- Result: `PASS`
+- Notes:
+  - Подтвержден рассинхрон: preview во время drag использует текущий modifier-state, а при `mouseup` рассчитывается заново; если `event.altKey` в событии drop теряется, задача сдвигается на рабочий день.
+  - Риск затрагивает и segment-drag, где `allowWeekend` также брался только из `event.altKey`.
+
+2. Stage: Test-first regression guard
+- Command: add unit test `src/lib/gantt/dragPreview.test.ts`
+- Result: `PASS`
+- Notes:
+  - Добавлен кейс: в режиме `move` при наличии live-preview на выходном drop должен брать live-preview, даже если пересчитанный preview указывает рабочий день.
+
+3. Stage: Fix implementation
+- Command: file edits (`src/app/page.tsx`, `src/lib/gantt/dragPreview.ts`)
+- Result: `PASS`
+- Notes:
+  - Для `allowWeekend` добавлен устойчивый fallback: `event.altKey || isAltPressed`.
+  - В `mouseup` для режима `move` введен выбор drop-предпросмотра через `selectDropPreview`, чтобы фиксация совпадала с отображенным preview.
+  - Логика клонирует preview-данные (`Date`/массивы), чтобы исключить мутации ссылок.
+
+4. Stage: Targeted regression tests
+- Command: `npm test -- src/lib/gantt/dragPreview.test.ts --run`
+- Result: `PASS`
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline), `typecheck` PASS, `tests` PASS, `build` PASS.
+
+6. Stage: Local preview check (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `FAIL` (`environment`)
+- Runtime URLs:
+  - Frontend: `http://localhost:3000`
+  - Backend: `не поднят`
+- Failure summary:
+  - Backend не стартовал: `EADDRINUSE: address already in use :::4000` (порт 4000 уже занят внешним процессом).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не выполнялись).
+- Headless automation: `PASS` (targeted unit test + `qa:agent`).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-02-25 19:06 MSK — Bugfix follow-up: applied-migration regression для `planned_daily_hours`
 
 - Plan: `N/A` (bugfix в режиме Default)

@@ -233,3 +233,12 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["распределение","задач","сценарии","coderules","codexmemory","qaimplementationlog","trizusagelog","dateutilstest","dateutils","scenarios","calculateresourcebasedschedule","transferunitstest","transferunits","schedule","resourceallocationtest","resourceallocation","types","contracts","dbmigrationstest","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
 
+## 2026-03-02 12:53:43 — TRIZ_TRIGGER
+- Task ID: 20260302-120322-de37
+- Branch: codex/20260302-120322-de37-perenos-na-vyhodnoy
+- Title: перенос на выходной
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перенос","выходной","codexmemory","qaimplementationlog","gantt","dragpreviewtest","dragpreview"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перенос"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"}]}}
+

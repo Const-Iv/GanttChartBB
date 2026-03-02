@@ -75,6 +75,16 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-02
+  - Context: После первого фикса пользователь сообщил, что drag всё ещё не работает (normal и Alt) на конкретном URL проекта с дальним горизонтальным скроллом.
+  - Root cause pattern: Pointer math использовала `timelineStart.getBoundingClientRect().left` (уже с учётом scroll) и дополнительно прибавляла `scrollLeft`, из-за чего индекс дня зажимался в край и `offsetDays` становился `0`.
+  - Prevention rule: Для расчёта дня указателя в скролл-контейнерах использовать одну систему координат: базовый `left` от контейнера + отдельный `scrollLeft`; не смешивать viewport-left потомков (которые уже включают scroll) с добавлением scroll повторно.
+  - Verification check: Repro на `http://localhost:3000/gant/p/project-1771832570089-doqac/` проходит (normal drag меняет `startDate`), `npm run qa:agent` PASS.
+- 2026-03-02
+  - Context: При `Alt`-перетаскивании задача визуально попадала на выходной, но после `mouseup` откатывалась на рабочий день.
+  - Root cause pattern: Drop-логика повторно пересчитывала preview по `event.altKey`; modifier-state в `mouseup` может не совпадать с последним отрисованным preview.
+  - Prevention rule: Для drag с модификаторами применять на drop последний отображенный preview (WYSIWYG), а состояние `Alt` определять устойчиво (`event.altKey || keyboardState`), чтобы исключить рассинхрон между preview и commit.
+  - Verification check: Регрессия покрыта `src/lib/gantt/dragPreview.test.ts` (`selectDropPreview`) + полный `npm run qa:agent` PASS.
 - 2026-02-25
   - Context: После фикса `plannedDailyHours` пользователь продолжал видеть старое поведение (`не изменилось`), а в локальной БД отсутствовала колонка `tasks.planned_daily_hours`.
   - Root cause pattern: Логика была добавлена в уже существующую миграцию `20260226_legacy_schema_bootstrap`; для БД, где эта миграция уже помечена `applied`, новый DDL больше никогда не запускался.
@@ -723,3 +733,13 @@ Entries:
   - Decision: Added mandatory Vibe UX/Safety rules to `AGENTS.md` and `.memory-bank/code-rules.md`, added soft compliance capture in `.memory-bank/qa-playbook.md` and both plan templates, and kept `.cursorrules` as mirror-only.
   - Impact: Agent communication became more predictable (`diff-first`, no placeholders, brief pre-change explanation) with stronger safety against secret leakage and unintended data/function deletion.
   - Follow-up: Periodically audit plan/QA artifacts for `Standing Orders compliance (soft)` drift and tighten automation only if repeated non-compliance appears.
+- 2026-03-02
+  - Task: Fix Alt weekend drag/drop regression in Gantt move flow.
+  - Decision: Added stable weekend-modifier fallback (`event.altKey || isAltPressed`) and `selectDropPreview` helper to commit the exact live preview shown to user at drop time.
+  - Impact: Перенос задачи на выходной по `Alt` больше не откатывается на рабочий день при отпускании мыши; поведение preview и итоговой фиксации синхронизировано.
+  - Follow-up: Добавить browser e2e-кейс с явной проверкой weekend-drop по `Alt` для не-unit покрытия UI-событийных нюансов.
+- 2026-03-02
+  - Task: Restore drag on deep horizontal scroll and Alt fallback when split is inapplicable.
+  - Decision: Reworked timeline pointer origin (`container left + TASK_NAME_WIDTH`), removed scroll double-counting for day index, and added Alt fallback to move when segment split cannot be created (`duration=1` / edge splitOffset).
+  - Impact: Обычный drag снова работает на дальнем скролле; Alt-drag больше не “глохнет” для однодневных сегментов и корректно переносит на выходной через `manualWorkingDates`.
+  - Follow-up: Добавить e2e-сценарий на deep-scroll drag + Alt weekend move в nightly/PR smoke.

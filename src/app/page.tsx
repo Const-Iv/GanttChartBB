@@ -195,6 +195,7 @@ import {
   shiftSegmentsByDays as shiftSegmentsByDaysModel,
   getSegmentEndDate as getSegmentEndDateModel,
 } from "@/lib/gantt/segments";
+import { selectDropPreview } from "@/lib/gantt/dragPreview";
 import { filterTasksForGantt } from "@/lib/gantt/filters";
 import {
   MAX_HISTORY_ENTRIES_PER_SCOPE,
@@ -1162,6 +1163,14 @@ function ProjectApp() {
   } | null>(null);
   const ganttDragMovedRef = useRef(false);
   const ganttInteractionMovedRef = useRef(false);
+  const isAltPressedRef = useRef(false);
+  const ganttPreviewRef = useRef<{
+    taskId: string;
+    startDate: Date;
+    duration: number;
+    breakDates: string[];
+    manualWorkingDates: string[];
+  } | null>(null);
   const panStateRef = useRef<{
     startX: number;
     startScrollLeft: number;
@@ -1174,6 +1183,12 @@ function ProjectApp() {
   const [isAltPressed, setIsAltPressed] = useState(false);
   const [hoveredDayIndex, setHoveredDayIndex] = useState<number | null>(null);
   const [hoveredRowId, setHoveredRowId] = useState<string | null>(null);
+  useEffect(() => {
+    isAltPressedRef.current = isAltPressed;
+  }, [isAltPressed]);
+  useEffect(() => {
+    ganttPreviewRef.current = ganttPreview;
+  }, [ganttPreview]);
 
   // State для редактирования ограничений дат
   const [constraintDropdownOpen, setConstraintDropdownOpen] = useState<string | null>(null);
@@ -10424,24 +10439,26 @@ function ProjectApp() {
       if (ganttDragState.mode === "segment-move") {
         const newStartDayIndex = pointerDayIndex - (ganttDragState.pointerDayOffset ?? 0);
         const newStartDate = getDateFromDayIndex(newStartDayIndex);
+        const allowWeekend = event.altKey || isAltPressedRef.current;
         const moveResult = buildSegmentsAfterMove(
           task,
           ganttDragState.originalSegments,
           ganttDragState.segmentIndex,
           newStartDate,
-          event.altKey
+          allowWeekend
         );
         applyPreviewSegments(task.id, moveResult.segments);
         return;
       }
       const offsetDays = pointerDayIndex - ganttDragState.startPointerDayIndex;
+      const allowWeekend = event.altKey || isAltPressedRef.current;
       const splitResult = buildSegmentsAfterSplitShift(
         task,
         ganttDragState.originalSegments,
         ganttDragState.segmentIndex,
         ganttDragState.splitOffset ?? 1,
         offsetDays,
-        event.altKey
+        allowWeekend
       );
       if (!splitResult) return;
       applyPreviewSegments(task.id, splitResult.segments);
@@ -10476,12 +10493,13 @@ function ProjectApp() {
       if (ganttDragState.mode === "segment-move") {
         const newStartDayIndex = pointerDayIndex - (ganttDragState.pointerDayOffset ?? 0);
         const newStartDate = getDateFromDayIndex(newStartDayIndex);
+        const allowWeekend = event.altKey || isAltPressedRef.current;
         const moveResult = buildSegmentsAfterMove(
           task,
           ganttDragState.originalSegments,
           ganttDragState.segmentIndex,
           newStartDate,
-          event.altKey
+          allowWeekend
         );
         if (moveResult.overlapsNext) {
           setSegmentOverlapPrompt({
@@ -10513,13 +10531,14 @@ function ProjectApp() {
       }
 
       const offsetDays = pointerDayIndex - ganttDragState.startPointerDayIndex;
+      const allowWeekend = event.altKey || isAltPressedRef.current;
       const splitResult = buildSegmentsAfterSplitShift(
         task,
         ganttDragState.originalSegments,
         ganttDragState.segmentIndex,
         ganttDragState.splitOffset ?? 1,
         offsetDays,
-        event.altKey
+        allowWeekend
       );
       if (!splitResult) {
         setSegmentDragPreview(null);
@@ -10602,7 +10621,7 @@ function ProjectApp() {
       if (!task) return;
       const pointerDayIndex = getPointerDayIndex(event.clientX, ganttInteraction.timelineLeft);
       const offsetDays = pointerDayIndex - ganttInteraction.startPointerDayIndex;
-      const allowWeekend = ganttInteraction.mode === "move" ? event.altKey : false;
+      const allowWeekend = ganttInteraction.mode === "move" ? event.altKey || isAltPressedRef.current : false;
       const preview = getDragPreview(task, ganttInteraction, offsetDays, allowWeekend);
       setGanttPreview({
         taskId: task.id,
@@ -10640,8 +10659,15 @@ function ProjectApp() {
       }
       const pointerDayIndex = getPointerDayIndex(event.clientX, ganttInteraction.timelineLeft);
       const offsetDays = pointerDayIndex - ganttInteraction.startPointerDayIndex;
-      const allowWeekend = ganttInteraction.mode === "move" ? event.altKey : false;
-      const preview = getDragPreview(task, ganttInteraction, offsetDays, allowWeekend);
+      const allowWeekend = ganttInteraction.mode === "move" ? event.altKey || isAltPressedRef.current : false;
+      const computedPreview = getDragPreview(task, ganttInteraction, offsetDays, allowWeekend);
+      const preview = selectDropPreview({
+        mode: ganttInteraction.mode,
+        taskId: task.id,
+        moved: ganttInteractionMovedRef.current,
+        computedPreview,
+        livePreview: ganttPreviewRef.current,
+      });
       const baseTask = tasksData.find(item => item.id === task.id) ?? task;
       const autoDuration = isAutoDurationTask(baseTask);
       const breaksChanged =
@@ -12509,12 +12535,11 @@ function ProjectApp() {
   }
 
   function getTimelineLeftOffset() {
-    const timelineStart = ganttTimelineStartRef.current;
-    if (timelineStart) {
-      return timelineStart.getBoundingClientRect().left;
-    }
     const container = ganttScrollRef.current;
-    if (!container) return 0;
+    if (!container) {
+      const timelineStart = ganttTimelineStartRef.current;
+      return timelineStart ? timelineStart.getBoundingClientRect().left : 0;
+    }
     const rect = container.getBoundingClientRect();
     return rect.left + TASK_NAME_WIDTH;
   }
@@ -14405,24 +14430,28 @@ function ProjectApp() {
                       const localX = event.clientX - rect.left;
                       const dayOffset = Math.floor(localX / DAY_WIDTH);
                       const logicalSegment = activeSegments[segment.segmentIndex];
-                      if (!logicalSegment) return;
                       const splitOffset = segment.segmentDayOffset + dayOffset + 1;
-                      if (splitOffset <= 0 || splitOffset >= logicalSegment.duration) return;
-                      const timelineLeft = getTimelineLeftOffset();
-                      const startPointerDayIndex = getPointerDayIndex(event.clientX, timelineLeft);
-                      setGanttDragState({
-                        taskId: task.id,
-                        mode: "segment-split",
-                        segmentIndex: segment.segmentIndex,
-                        splitOffset,
-                        startClientX: event.clientX,
-                        startClientY: event.clientY,
-                        startPointerDayIndex,
-                        timelineLeft,
-                        originalSegments: activeSegments,
-                        originalManualWorkingDates: [...(task.manualWorkingDates || [])],
-                      });
-                      return;
+                      if (
+                        logicalSegment &&
+                        splitOffset > 0 &&
+                        splitOffset < logicalSegment.duration
+                      ) {
+                        const timelineLeft = getTimelineLeftOffset();
+                        const startPointerDayIndex = getPointerDayIndex(event.clientX, timelineLeft);
+                        setGanttDragState({
+                          taskId: task.id,
+                          mode: "segment-split",
+                          segmentIndex: segment.segmentIndex,
+                          splitOffset,
+                          startClientX: event.clientX,
+                          startClientY: event.clientY,
+                          startPointerDayIndex,
+                          timelineLeft,
+                          originalSegments: activeSegments,
+                          originalManualWorkingDates: [...(task.manualWorkingDates || [])],
+                        });
+                        return;
+                      }
                     }
 
                     segmentClickCandidateRef.current = {
