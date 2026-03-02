@@ -992,3 +992,64 @@
 - failed_stages: -
 
 <!-- /TASK:20260225-170954-e0ba -->
+
+## Task 20260302-120231-162e — undo/redo
+<!-- TASK:20260302-120231-162e -->
+- Task ID: `20260302-120231-162e`
+- Title: undo/redo
+- Branch: `codex/20260302-120231-162e-undo-redo`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260302-120231-162e/gantt-bb`
+- Created At: 2026-03-02 12:02:31
+- Base Ref: `origin/main`
+- Start SHA: `e662a4cf641148966f4763a9e8692d5d488a021a`
+
+### START — 2026-03-02 12:02:31
+- task_id: 20260302-120231-162e
+- title: undo/redo
+- branch: codex/20260302-120231-162e-undo-redo
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260302-120231-162e/gantt-bb
+- base_ref: origin/main
+- start_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+- seed_message_preview: Создай новый worktree "undo/redo"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-02 12:11:32
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### TRIZ_TRIGGER — 2026-03-02 12:11:32
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, src/app/page.tsx, src/lib/history/moduleHistory.test.ts, src/lib/history/moduleHistory.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["codexmemory","qaimplementationlog","modulehistorytest","modulehistory"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"modulehistory"}]}}
+
+### QA_CHECKPOINT — 2026-03-02 12:11:32
+- status: PASS
+- head_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+- qa_last_pass_at: 2026-03-02 12:11:32
+
+### PREVIEW_READY — 2026-03-02 12:11:33
+- source: qa_cycle
+- status: RUNNING
+- pid: 43044
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260302-120231-162e-undo-redo-dev-all.log
+- prepared_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+
+### USER_DECISION — 2026-03-02 12:11:38
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+
+### QA_REUSE — 2026-03-02 12:11:38
+- status: PASS
+- head_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+- qa_last_pass_at: 2026-03-02 12:11:32
+
+<!-- /TASK:20260302-120231-162e -->

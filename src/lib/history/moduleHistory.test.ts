@@ -6,6 +6,8 @@ import {
   buildSectionChanges,
   createEmptyModuleHistoryByScope,
   isEditableUndoTarget,
+  resolveHistoryDirectionFromHotkey,
+  resolveHistoryHotkeyPlatform,
   resolveHistoryScopeByTab,
   type ModuleHistoryEntry,
 } from "@/lib/history/moduleHistory";
@@ -49,6 +51,58 @@ const createEntry = (
 });
 
 describe("history/moduleHistory", () => {
+  it("detects hotkey platform by navigator.platform value", () => {
+    expect(resolveHistoryHotkeyPlatform("MacIntel")).toBe("mac");
+    expect(resolveHistoryHotkeyPlatform("Win32")).toBe("windows");
+    expect(resolveHistoryHotkeyPlatform("Linux x86_64")).toBe("other");
+    expect(resolveHistoryHotkeyPlatform(undefined)).toBe("other");
+  });
+
+  it("resolves undo/redo shortcuts per platform", () => {
+    expect(
+      resolveHistoryDirectionFromHotkey(
+        { code: "KeyZ", ctrlKey: false, metaKey: true, shiftKey: false, altKey: false },
+        "mac"
+      )
+    ).toBe("undo");
+    expect(
+      resolveHistoryDirectionFromHotkey(
+        { code: "KeyZ", ctrlKey: false, metaKey: true, shiftKey: true, altKey: false },
+        "mac"
+      )
+    ).toBe("redo");
+    expect(
+      resolveHistoryDirectionFromHotkey(
+        { code: "KeyZ", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        "mac"
+      )
+    ).toBeNull();
+    expect(
+      resolveHistoryDirectionFromHotkey(
+        { code: "KeyZ", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        "windows"
+      )
+    ).toBe("undo");
+    expect(
+      resolveHistoryDirectionFromHotkey(
+        { code: "KeyY", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        "windows"
+      )
+    ).toBe("redo");
+    expect(
+      resolveHistoryDirectionFromHotkey(
+        { code: "KeyZ", ctrlKey: true, metaKey: false, shiftKey: true, altKey: false },
+        "windows"
+      )
+    ).toBe("redo");
+    expect(
+      resolveHistoryDirectionFromHotkey(
+        { code: "KeyZ", ctrlKey: true, metaKey: false, shiftKey: false, altKey: true },
+        "windows"
+      )
+    ).toBeNull();
+  });
+
   it("maps tabs to module scopes", () => {
     expect(resolveHistoryScopeByTab("gantt")).toBe("gantt");
     expect(resolveHistoryScopeByTab("tasks")).toBe("tasks");
