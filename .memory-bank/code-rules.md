@@ -49,6 +49,9 @@
 - If a process/git/QA rule changes, update Codex-primary rule files in the same task and verify no mandatory rule is left only in `.cursorrules`.
 - For implementation tasks, use deterministic gate `npm run qa:agent` before completion.
 - If QA creates temporary test entities (projects/tasks/fixtures), cleanup is mandatory before finishing QA; record cleanup result in `Docs/qa-implementation-log.md`.
+- Playwright local QA commands (`qa:smoke:pr`, `qa:e2e:nightly`) must run only via isolated DB runner (`scripts/qa-e2e-isolated.mjs`) on temporary SQLite copy (`tmp/qa-db-runs/*`), never on working `backend/data/gantt-bb.sqlite`.
+- UI e2e must create a fresh QA project per test case; reuse of existing user projects is not allowed.
+- Cleanup failure of temporary QA project/fixtures is blocking and must fail QA.
 - In Default-mode chat conveyor, map semantic commands to scripts:
   - `Создай новый worktree "<title>"` -> `npm run task:start -- --title "<title>" --seed-message "<full-request>"` (if repo is dirty, add `--allow-dirty` automatically and warn user; by default `task:start` copies `backend/data/gantt-bb.sqlite` from local `main` worktree into the new worktree, opt-out: `--no-copy-main-db`).
   - `Заверши задачу` -> `npm run task:finish:core`.
@@ -56,6 +59,7 @@
   - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) -> `npm run deploy:agent`.
 - Before deploy rollout (`deploy:agent`), enforce local source preflight: current branch must be `main`, working tree must be clean, and local `HEAD` must match `origin/main` after `git fetch origin main`; if not, stop deploy before any backend/frontend update.
 - During implementation in `codex/*`, use `npm run task:qa:agent` to store QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepare preview checkpoint (`previewPreparedSha` + runtime URLs) for current `HEAD`.
+- In `task:qa:agent`, after `qa:agent` PASS run `qa:smoke:pr` when diff touches `ui/api/projects/state` paths; if smoke fails, checkpoint/preview preparation must be blocked.
 - Local DB reverse-sync from task worktree to local `main` must be manual-only via `npm run task:db:promote-local -- --task-id <id>|--from-path <path> [--dry-run] [--yes]`; do not auto-copy DB in `task:finish:core`/`task:merge:main`.
 - Production DB schema updates are manual-only via `npm run db:prod:status|backup|migrate|restore`; `task:*` and `deploy:agent` must never auto-apply migrations.
 - `deploy:agent` step 1 must fail fast when pending migrations exist and print manual remediation command `npm run db:prod:migrate -- --label <release-tag>`.

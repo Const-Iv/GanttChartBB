@@ -1,5 +1,18 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const qaMode = process.env.QA_E2E_MODE ?? null;
+const qaBaseUrl = process.env.QA_BASE_URL?.trim();
+const resolvedBaseUrl = qaBaseUrl && qaBaseUrl.length > 0 ? qaBaseUrl : "http://127.0.0.1:3000";
+const skipWebServer = process.env.QA_SKIP_WEBSERVER === "1";
+const isolatedLocalQaRun = Boolean(qaMode) && qaMode !== "prod";
+const webServerUrl = new URL("/gant/", resolvedBaseUrl).toString();
+const webServerEnv = Object.fromEntries(
+  Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+);
+if (process.env.QA_E2E_DB_PATH) {
+  webServerEnv.DB_PATH = process.env.QA_E2E_DB_PATH;
+}
+
 export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 120_000,
@@ -11,7 +24,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: process.env.CI ? [["line"], ["html", { open: "never" }]] : [["line"]],
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL: resolvedBaseUrl,
     trace: "on-first-retry",
     video: "retain-on-failure",
     screenshot: "only-on-failure",
@@ -23,12 +36,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  webServer: {
-    command: "npm run dev:all",
-    url: "http://127.0.0.1:3000/gant/",
-    timeout: 180_000,
-    reuseExistingServer: !process.env.CI,
-    stdout: "pipe",
-    stderr: "pipe",
-  },
+  webServer: skipWebServer
+    ? undefined
+    : {
+        command: "npm run dev:all",
+        env: webServerEnv,
+        url: webServerUrl,
+        timeout: 180_000,
+        reuseExistingServer: isolatedLocalQaRun ? false : !process.env.CI,
+        stdout: "pipe",
+        stderr: "pipe",
+      },
 });

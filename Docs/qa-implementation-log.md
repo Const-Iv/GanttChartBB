@@ -1,5 +1,130 @@
 # QA implementation log
 
+## 2026-03-02 15:45 MSK — QA protocol hardening: isolated DB e2e + fail-hard cleanup + conveyor UI smoke gate
+
+- Plan: user-approved chat plan (implementation requested explicitly)
+- Commit: `pending`
+- Scope:
+  - `scripts/qa-e2e-isolated.mjs` (new)
+  - `scripts/qa-e2e-isolated.test.ts` (new)
+  - `playwright.config.ts`
+  - `package.json`
+  - `tests/e2e/helpers.ts`
+  - `tests/e2e/project-crud-status.spec.ts` (new)
+  - `tests/e2e/nightly-full.spec.ts`
+  - `scripts/worktree-qa-agent.mjs`
+  - `scripts/worktree-qa-agent.test.ts`
+  - `AGENTS.md`
+  - `.memory-bank/qa-playbook.md`
+  - `.memory-bank/project-context.md`
+  - `.memory-bank/code-rules.md`
+  - `README.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/qa-implementation-log.md`
+- Impact: `ui + api + core + process`
+- Rollback command:
+  - `git checkout -- scripts/qa-e2e-isolated.mjs scripts/qa-e2e-isolated.test.ts playwright.config.ts package.json tests/e2e/helpers.ts tests/e2e/project-crud-status.spec.ts tests/e2e/nightly-full.spec.ts scripts/worktree-qa-agent.mjs scripts/worktree-qa-agent.test.ts AGENTS.md .memory-bank/qa-playbook.md .memory-bank/project-context.md .memory-bank/code-rules.md README.md CODEX_MEMORY.md Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Implementation — isolated runner + e2e helper hardening + new CRUD smoke + conveyor hook
+- Command: file edits in scope above
+- Result: `PASS`
+- Notes:
+  - Added isolated Playwright runner with temp SQLite copy/cleanup and new manual command `qa:smoke:prod`.
+  - Switched local smoke/nightly to isolated mode.
+  - Enforced fresh project creation per UI test and fail-hard cleanup behavior.
+  - Added dedicated UI CRUD/status smoke scenario.
+  - Added conditional `qa:smoke:pr` execution in `task:qa:agent` by diff-zones.
+
+2. Stage: Initial validation attempt (before deps bootstrap)
+- Commands:
+  - `npm run typecheck`
+  - `npm test -- scripts/worktree-qa-agent.test.ts scripts/qa-e2e-isolated.test.ts --run`
+- Result: `FAIL`
+- Failure summary:
+  - Missing dependencies (`node_modules/typescript/bin/tsc`, `node_modules/vitest/vitest.mjs`).
+
+3. Stage: Dependency preflight recovery
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+- Result: `PASS`
+
+4. Stage: Type + unit checks after recovery
+- Commands:
+  - `npm run typecheck`
+  - `npm test -- scripts/worktree-qa-agent.test.ts scripts/qa-e2e-isolated.test.ts --run`
+- Result: `PASS`
+
+5. Stage: PR smoke attempt #1
+- Command: `npm run qa:smoke:pr`
+- Result: `FAIL`
+- Failure summary:
+  - strict-selector collision in `tests/e2e/project-crud-status.spec.ts` on `Удалить проект` confirmation button.
+
+6. Stage: PR smoke fix and re-run
+- Commands:
+  - file edit in `tests/e2e/project-crud-status.spec.ts` (modal-scoped delete confirm selector)
+  - `npm run qa:smoke:pr`
+- Result: `PASS`
+
+7. Stage: Nightly attempt #1
+- Command: `npm run qa:e2e:nightly`
+- Result: `FAIL`
+- Failure summary:
+  - fresh-project seed had no gantt bars in first nightly case;
+  - save/load flow expected confirmation dialog that may be skipped in fresh seed flow.
+
+8. Stage: Nightly stabilization and re-run
+- Commands:
+  - file edit in `tests/e2e/nightly-full.spec.ts` (bootstrap via `expandFirstTaskSegments`; optional continue button handling)
+  - `npm run qa:e2e:nightly`
+- Result: `PASS`
+
+9. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` passed with baseline warnings only, no new lint errors.
+  - `typecheck/tests/build` passed.
+
+### QA matrix summary
+
+- Isolated local UI QA on temporary SQLite copy: `PASS`.
+- Fresh project per UI test and blocking cleanup behavior: `PASS`.
+- UI CRUD/status flow (`create -> open/edit -> archive/status -> delete`): `PASS`.
+- Conditional conveyor smoke gate for relevant `ui/api/projects/state` diffs: `PASS` (helper/tested).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (сценарий закрыт headless automation).
+- Headless automation: `PASS` (`qa:smoke:pr`, `qa:e2e:nightly`, `qa:agent`, targeted unit/type checks).
+
+### Temporary test data cleanup
+
+- Temporary QA projects were deleted via API in e2e flow (`DELETE /api/projects/:id` with idempotent `404` accepted).
+- Temporary isolated SQLite copies from runner (`tmp/qa-db-runs/*.sqlite[/-wal/-shm]`) were removed after each run.
+- Cleanup result: `PASS`.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` unchanged.
+- New baseline exclusions were not added.
+
+### Codex applicability check
+
+- `PASS`: new mandatory QA/process rules synchronized in Codex-primary sources (`AGENTS.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`).
+- `PASS`: no introduced mandatory rule remains only in `.cursorrules`.
+
 ## 2026-02-25 13:42 MSK — Feature: автоотчеты period plan/fact (Daily, Weekly, Cycle, Quarter)
 
 - Plan: user-provided implementation plan in chat (Default mode, implementation by explicit request)

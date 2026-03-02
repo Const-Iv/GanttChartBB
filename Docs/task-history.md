@@ -2044,3 +2044,53 @@
 - qa_last_pass_at: 2026-03-02 13:32:55
 
 <!-- /TASK:20260302-122714-e782 -->
+
+## Task 20260302-151129-4571 — QA проверка
+<!-- TASK:20260302-151129-4571 -->
+- Task ID: `20260302-151129-4571`
+- Title: QA проверка
+- Branch: `codex/20260302-151129-4571-qa-proverka`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260302-151129-4571/gantt-bb`
+- Created At: 2026-03-02 15:11:29
+- Base Ref: `origin/main`
+- Start SHA: `2023b42fa88b5e1656108bab233b38f19d2d2074`
+
+### START — 2026-03-02 15:11:29
+- task_id: 20260302-151129-4571
+- title: QA проверка
+- branch: codex/20260302-151129-4571-qa-proverka
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260302-151129-4571/gantt-bb
+- base_ref: origin/main
+- start_sha: 2023b42fa88b5e1656108bab233b38f19d2d2074
+- seed_message_preview: Создай новый worktree "QA проверка "
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-03-02 15:54:47
+- source: finish_gate
+- status: RUNNING
+- pid: 12200
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260302-151129-4571-qa-proverka-dev-all.log
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-02 15:55:42
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-02 15:55:59
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, README.md, package.json, playwright.config.ts, scripts/worktree-qa-agent.mjs, scripts/worktree-qa-agent.test.ts, tests/e2e/helpers.ts, tests/e2e/nightly-full.spec.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, tests/e2e/project-crud-status.spec.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["проверка","coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","readme","package","playwrightconfig","worktreeqaagent","worktreeqaagenttest","helpers","nightlyfullspec","qae2eisolated","qae2eisolatedtest","projectcrudstatusspec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"проверка"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверка"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проверка"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-02 15:55:59
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260302-151129-4571 -->

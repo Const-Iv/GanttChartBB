@@ -65,6 +65,8 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - TRIZ escalation is mandatory on trigger conditions (`qa_repeat_stage`, `qa_chunk_exhausted`, `cross_module_conflict`, `historical_recurrence`), with evidence in runtime-history (`TRIZ_TRIGGER`) and `Docs/triz-usage-log.md`.
 - `TRIZ-вклад` is reported once per completed task in the final completion response; do not duplicate it in commit messages or intermediate commit reports. If TRIZ was not used, explicitly state `не применялось (триггер не сработал)`.
 - If QA creates temporary test projects/tasks/fixtures, cleanup is mandatory at the end of checks, and cleanup result must be captured in QA evidence/logs.
+- Local Playwright QA (`qa:smoke:pr`, `qa:e2e:nightly`) must run on isolated SQLite copies (`tmp/qa-db-runs/*`), and every UI e2e test must create and cleanup its own temporary QA project; cleanup failure is blocking QA failure.
+- In `task:qa:agent`, run `qa:smoke:pr` on relevant `ui/api/projects/state` diffs and block checkpoint/preview when smoke fails to prevent false-green status.
 
 ## Learned Rules
 
@@ -76,6 +78,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-02
+  - Context: Пользователь потребовал исключить проверки на рабочих проектах/БД и добавить UI gate, потому что без UI можно получить ложный PASS для project create/archive/delete/status.
+  - Root cause pattern: QA контур мог проходить без изоляции данных и без обязательной UI-валидации CRUD-потока проекта, что скрывает реальные регрессии и оставляет следы в рабочей базе.
+  - Prevention rule: Локальные UI smoke/nightly запускать только на временной копии SQLite, каждый тест выполнять на fresh QA-проекте с обязательным cleanup; падение cleanup или UI smoke считать блокирующим FAIL.
+  - Verification check: `qa:smoke:pr`/`qa:e2e:nightly` идут через `scripts/qa-e2e-isolated.mjs`, есть тест `tests/e2e/project-crud-status.spec.ts`, `task:qa:agent` условно запускает `qa:smoke:pr` и не пишет checkpoint при FAIL.
 - 2026-03-02
   - Context: Пользователь указал, что отчёт `preview partial` из-за `.next/dev/lock` неприемлем и ожидал либо controlled restart, либо явный выбор reuse/restart перед продолжением.
   - Root cause pattern: Preview-automation пыталась стартовать `dev:all` поверх уже активного runtime, что давало полу-валидный результат вместо управляемого операционного решения.
@@ -452,6 +459,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-02
+  - Task: Harden QA protocol with isolated SQLite e2e runner, strict per-test cleanup, and conditional conveyor UI smoke gate.
+  - Decision: Added `scripts/qa-e2e-isolated.mjs` (+ unit tests), routed `qa:smoke:pr`/`qa:e2e:nightly` through isolated DB copies, added manual `qa:smoke:prod`, enforced fresh-project + fail-hard cleanup in `tests/e2e/helpers.ts`, added `project-crud-status` smoke, and integrated diff-based `qa:smoke:pr` in `task:qa:agent`.
+  - Impact: UI QA no longer mutates working local DB, temporary projects are guaranteed to be cleaned or fail the run, and conveyor cannot report QA PASS for relevant changes without passing UI smoke.
+  - Follow-up: Add integration test for `task:qa:agent` run path that simulates smoke FAIL and asserts checkpoint/preview are not written.
 - 2026-03-02
   - Task: Resolve production domain CORS mismatch that blocked project lifecycle operations.
   - Decision: Applied production env hotfix for `FRONTEND_ORIGIN` to include the real domain origin, then hardened backend parsing in `backend/src/index.js` (`normalizeCorsOriginEntry` + `parseCorsOrigins`) and added regression tests in `backend/tests/contracts/cors-origin-normalization.test.mjs`.

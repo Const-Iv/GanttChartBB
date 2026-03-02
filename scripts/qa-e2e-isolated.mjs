@@ -1,0 +1,296 @@
+#!/usr/bin/env node
+
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+
+const PLAYWRIGHT_DEFAULT_PROJECT = "chromium";
+const PLAYWRIGHT_DEFAULT_REPORTER = "line";
+const LOCAL_DEFAULT_BASE_URL = "http://127.0.0.1:3000";
+const LOCAL_DEFAULT_BACKEND_ORIGIN = "http://127.0.0.1:4000";
+const QA_DB_DIR_RELATIVE = path.join("tmp", "qa-db-runs");
+const SOURCE_DB_RELATIVE = path.join("backend", "data", "gantt-bb.sqlite");
+const SQLITE_SIDECAR_SUFFIXES = ["-wal", "-shm"];
+const ALLOWED_MODES = new Set(["smoke", "nightly", "prod"]);
+
+const parseArgs = (argv) => {
+  const parsed = {
+    mode: null,
+    baseUrl: null,
+    project: PLAYWRIGHT_DEFAULT_PROJECT,
+    reporter: PLAYWRIGHT_DEFAULT_REPORTER,
+    help: false,
+    passThroughArgs: [],
+  };
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--mode") {
+      parsed.mode = argv[index + 1] ?? null;
+      index += 1;
+      continue;
+    }
+    if (arg === "--base-url") {
+      parsed.baseUrl = argv[index + 1] ?? null;
+      index += 1;
+      continue;
+    }
+    if (arg === "--project") {
+      parsed.project = argv[index + 1] ?? PLAYWRIGHT_DEFAULT_PROJECT;
+      index += 1;
+      continue;
+    }
+    if (arg === "--reporter") {
+      parsed.reporter = argv[index + 1] ?? PLAYWRIGHT_DEFAULT_REPORTER;
+      index += 1;
+      continue;
+    }
+    if (arg === "--help" || arg === "-h") {
+      parsed.help = true;
+      continue;
+    }
+    parsed.passThroughArgs.push(arg);
+  }
+
+  return parsed;
+};
+
+const printUsage = () => {
+  console.log("Usage:");
+  console.log("  node scripts/qa-e2e-isolated.mjs --mode smoke");
+  console.log("  node scripts/qa-e2e-isolated.mjs --mode nightly");
+  console.log("  node scripts/qa-e2e-isolated.mjs --mode prod --base-url <https://host>");
+  console.log("Options:");
+  console.log("  --project <playwright-project>   (default: chromium)");
+  console.log("  --reporter <playwright-reporter> (default: line)");
+  console.log("  --help");
+};
+
+const resolveRepoRoot = (cwd = process.cwd()) => {
+  const result = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.error || result.status !== 0) {
+    throw new Error("Текущая директория не является git-репозиторием.");
+  }
+  return result.stdout.trim();
+};
+
+const normalizeBaseUrl = (value) => {
+  const raw = String(value ?? "").trim();
+  if (!raw) {
+    return null;
+  }
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const parsed = new URL(withScheme);
+    return parsed.toString().replace(/\/+$/, "");
+  } catch {
+    throw new Error(`Некорректный --base-url: ${raw}`);
+  }
+};
+
+const resolveSpecFiles = (mode) => {
+  if (mode === "smoke") {
+    return ["tests/e2e/pr-smoke.spec.ts", "tests/e2e/project-crud-status.spec.ts"];
+  }
+  if (mode === "nightly") {
+    return ["tests/e2e/nightly-full.spec.ts", "tests/e2e/project-crud-status.spec.ts"];
+  }
+  if (mode === "prod") {
+    return ["tests/e2e/project-crud-status.spec.ts"];
+  }
+  throw new Error(`Unsupported mode: ${mode}`);
+};
+
+const shouldUseIsolatedDb = (mode) => mode === "smoke" || mode === "nightly";
+
+const resolveRunOptions = ({ parsed }) => {
+  const mode = String(parsed.mode || "").trim().toLowerCase();
+  if (!ALLOWED_MODES.has(mode)) {
+    throw new Error(`--mode обязателен и должен быть одним из: smoke, nightly, prod.`);
+  }
+
+  const baseUrl = normalizeBaseUrl(parsed.baseUrl || (mode === "prod" ? null : LOCAL_DEFAULT_BASE_URL));
+  if (mode === "prod" && !baseUrl) {
+    throw new Error("Для --mode prod требуется --base-url.");
+  }
+
+  return {
+    mode,
+    baseUrl: baseUrl || LOCAL_DEFAULT_BASE_URL,
+    reporter: parsed.reporter,
+    project: parsed.project,
+    passThroughArgs: parsed.passThroughArgs,
+    specFiles: resolveSpecFiles(mode),
+    useIsolatedDb: shouldUseIsolatedDb(mode),
+  };
+};
+
+const copySidecars = ({ sourceBasePath, targetBasePath }) => {
+  const copied = [];
+  SQLITE_SIDECAR_SUFFIXES.forEach((suffix) => {
+    const sourcePath = `${sourceBasePath}${suffix}`;
+    const targetPath = `${targetBasePath}${suffix}`;
+    if (fs.existsSync(sourcePath)) {
+      fs.copyFileSync(sourcePath, targetPath);
+      copied.push(suffix);
+    } else if (fs.existsSync(targetPath)) {
+      fs.rmSync(targetPath, { force: true });
+    }
+  });
+  return copied;
+};
+
+const prepareIsolatedDb = ({ repoRoot, mode }) => {
+  const sourceDbPath = path.join(repoRoot, SOURCE_DB_RELATIVE);
+  if (!fs.existsSync(sourceDbPath)) {
+    throw new Error(`Source DB not found: ${sourceDbPath}`);
+  }
+
+  const dbRoot = path.join(repoRoot, QA_DB_DIR_RELATIVE);
+  fs.mkdirSync(dbRoot, { recursive: true });
+  const runId = `${mode}-${Date.now()}-${process.pid}`;
+  const targetDbPath = path.join(dbRoot, `${runId}.sqlite`);
+  fs.copyFileSync(sourceDbPath, targetDbPath);
+  const copiedSidecars = copySidecars({
+    sourceBasePath: sourceDbPath,
+    targetBasePath: targetDbPath,
+  });
+
+  return {
+    sourceDbPath,
+    targetDbPath,
+    copiedSidecars,
+  };
+};
+
+const cleanupIsolatedDb = (dbPath) => {
+  const errors = [];
+  for (const candidate of [dbPath, ...SQLITE_SIDECAR_SUFFIXES.map((suffix) => `${dbPath}${suffix}`)]) {
+    if (!fs.existsSync(candidate)) {
+      continue;
+    }
+    try {
+      fs.rmSync(candidate, { force: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      errors.push(`${candidate}: ${message}`);
+    }
+  }
+  return errors;
+};
+
+const buildRunnerEnv = ({ mode, baseUrl, dbPath, parentEnv }) => {
+  const env = {
+    ...parentEnv,
+    QA_E2E_MODE: mode,
+    QA_BASE_URL: baseUrl,
+    QA_SKIP_WEBSERVER: mode === "prod" ? "1" : "0",
+  };
+
+  if (mode === "prod") {
+    const baseOrigin = new URL(baseUrl).origin;
+    env.QA_BACKEND_ORIGIN = baseOrigin;
+    delete env.QA_E2E_DB_PATH;
+    return env;
+  }
+
+  env.QA_BACKEND_ORIGIN = LOCAL_DEFAULT_BACKEND_ORIGIN;
+  env.QA_E2E_DB_PATH = dbPath;
+  return env;
+};
+
+const runPlaywright = ({ repoRoot, options, dbPath }) => {
+  const command = process.platform === "win32" ? "playwright.cmd" : "playwright";
+  const args = [
+    "test",
+    ...options.specFiles,
+    "--project",
+    options.project,
+    "--reporter",
+    options.reporter,
+    ...options.passThroughArgs,
+  ];
+
+  const result = spawnSync(command, args, {
+    cwd: repoRoot,
+    stdio: "inherit",
+    env: buildRunnerEnv({
+      mode: options.mode,
+      baseUrl: options.baseUrl,
+      dbPath,
+      parentEnv: process.env,
+    }),
+  });
+
+  if (result.error) {
+    throw new Error(`playwright test failed to start: ${result.error.message}`);
+  }
+  return typeof result.status === "number" ? result.status : 1;
+};
+
+const run = () => {
+  const parsed = parseArgs(process.argv.slice(2));
+  if (parsed.help) {
+    printUsage();
+    return;
+  }
+
+  const options = resolveRunOptions({ parsed });
+  const repoRoot = resolveRepoRoot();
+  let isolatedDbPath = null;
+  let exitCode = 0;
+
+  try {
+    if (options.useIsolatedDb) {
+      const copyResult = prepareIsolatedDb({
+        repoRoot,
+        mode: options.mode,
+      });
+      isolatedDbPath = copyResult.targetDbPath;
+      console.log(`[qa-e2e-isolated] Isolated DB: ${copyResult.targetDbPath}`);
+      console.log(`[qa-e2e-isolated] Sidecars copied: ${copyResult.copiedSidecars.join(", ") || "none"}`);
+    } else {
+      console.log("[qa-e2e-isolated] Running in prod mode without local DB copy.");
+    }
+
+    exitCode = runPlaywright({
+      repoRoot,
+      options,
+      dbPath: isolatedDbPath,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[qa-e2e-isolated] ${message}`);
+    exitCode = 1;
+  }
+
+  if (isolatedDbPath) {
+    const cleanupErrors = cleanupIsolatedDb(isolatedDbPath);
+    if (cleanupErrors.length > 0) {
+      console.error("[qa-e2e-isolated] Failed to cleanup isolated DB files:");
+      cleanupErrors.forEach((entry) => console.error(`- ${entry}`));
+      exitCode = 1;
+    }
+  }
+
+  process.exit(exitCode);
+};
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  run();
+}
+
+export {
+  buildRunnerEnv,
+  cleanupIsolatedDb,
+  normalizeBaseUrl,
+  parseArgs,
+  resolveRunOptions,
+  resolveSpecFiles,
+  shouldUseIsolatedDb,
+};

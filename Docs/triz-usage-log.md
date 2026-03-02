@@ -386,3 +386,12 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Применён TRIZ-подход для разрешения противоречия между route-first UX и гарантированной персистентностью.
 - Details: {"contradiction":"нужно открыть новый проект мгновенно по route-first flow, но одновременно гарантировать, что проект и первые правки не потеряются при немедленной навигации назад","principles":["10: предварительное действие (явный POST create до открытия workspace)","24: посредник (единый API createProject между UI и backend)","15: динамичность (teardown autosave по pagehide/visibilitychange + unmount)"],"resolved":"проект создаётся серверно до перехода в /p/<id>, а изменения дополнительно страхуются teardown persist-логикой; headless проверки create/edit -> instant list PASS"}
+## 2026-03-02 15:55:59 — TRIZ_TRIGGER
+- Task ID: 20260302-151129-4571
+- Branch: codex/20260302-151129-4571-qa-proverka
+- Title: QA проверка
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["проверка","coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","readme","package","playwrightconfig","worktreeqaagent","worktreeqaagenttest","helpers","nightlyfullspec","qae2eisolated","qae2eisolatedtest","projectcrudstatusspec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"проверка"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверка"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проверка"}]}}
+

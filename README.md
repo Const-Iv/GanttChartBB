@@ -46,13 +46,18 @@ npm run qa:agent
 - Контракт QA-процесса: `Docs/qa-agent-contract.md`
 - Журнал внедрения по коммитам (этапы, поломки, фиксы, откат): `Docs/qa-implementation-log.md`
 
+UI-контуры QA:
+- `npm run qa:smoke:pr` — PR smoke в Playwright на изолированной копии SQLite (`tmp/qa-db-runs/*`), не на рабочей БД.
+- `npm run qa:e2e:nightly` — nightly E2E в Playwright на изолированной копии SQLite.
+- `npm run qa:smoke:prod -- --base-url <url>` — ручной продовый smoke (`create/open/save/archive/delete`) с временным QA-проектом и обязательным cleanup.
+
 ## Конвейер задач (bugfix + feature)
 
 Базовый сценарий без ручных git-команд:
 
 1. `npm run task:start -- --title "<задача>" --seed-message "<полный запрос>"`
    - По умолчанию `task:start` копирует `backend/data/gantt-bb.sqlite` из локального `main`-worktree в новый worktree (для чистого старта используйте `--no-copy-main-db`).
-2. В процессе реализации запускать `npm run task:qa:agent` для сохранения QA-checkpoint (`qaLastPassSha`) и подготовки preview-checkpoint (`previewPreparedSha` + runtime URL).
+2. В процессе реализации запускать `npm run task:qa:agent` для сохранения QA-checkpoint (`qaLastPassSha`) и подготовки preview-checkpoint (`previewPreparedSha` + runtime URL); при релевантном diff (`ui/api/projects/state`) скрипт автоматически запускает `qa:smoke:pr` и блокирует checkpoint при FAIL.
 3. `npm run task:finish:core` -> если `HEAD == previewPreparedSha`, finish идет без повторного preview-confirm; если checkpoint отсутствует/устарел, срабатывает fallback preview-gate (`--preview ok`/`--preview skip`)
 4. При сбое publish в finish: `npm run task:finish:core -- --publish-main retry`
 5. Для ручной синхронизации локальной БД `worktree -> local main`: `npm run task:db:promote-local -- --task-id <task-id> --yes` (или `--from-path <path>`)

@@ -79,6 +79,7 @@ const findTaskRowByName = async (page: Page, taskName: string) => {
 
 export type QaWorkspaceHandle = {
   projectId: string | null;
+  projectName: string;
   createdByQa: boolean;
 };
 
@@ -95,28 +96,57 @@ const extractProjectIdFromUrl = (urlString: string): string | null => {
 export const openProjectWorkspace = async (page: Page): Promise<QaWorkspaceHandle> => {
   await page.goto("/gant/", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();
-  let createdByQa = false;
-
-  // Deterministic e2e path: start from a fresh project snapshot instead of random existing data.
+  const projectName = `QA project ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const createButton = await firstVisible(page.getByRole("button", { name: "Новый проект" }));
-  if (createButton) {
-    createdByQa = true;
-    await createButton.click();
-    await page.getByPlaceholder("Введите название").fill(`QA project ${Date.now()}`);
-    await page.getByRole("button", { name: "Создать" }).click();
-  } else {
-    const openButton = await firstVisible(page.getByRole("button", { name: /Открыть/i }));
-    if (!openButton) {
-      throw new Error("Не удалось найти кнопки «Новый проект» или «Открыть» на экране проектов.");
-    }
-    await openButton.click();
+  if (!createButton) {
+    throw new Error("Не удалось найти кнопку «Новый проект» на экране проектов.");
   }
+  await createButton.click();
+  await page.getByPlaceholder("Введите название").fill(projectName);
+  await page.getByRole("button", { name: "Создать" }).click();
 
   await expect(page.getByRole("button", { name: "Гант", exact: true })).toBeVisible({ timeout: 20_000 });
   return {
     projectId: extractProjectIdFromUrl(page.url()),
-    createdByQa,
+    projectName,
+    createdByQa: true,
   };
+};
+
+const resolveCleanupOrigins = (): string[] => {
+  const candidates = new Set<string>();
+  const rawOrigins = [
+    process.env.QA_BACKEND_ORIGIN ?? "",
+    process.env.QA_BASE_URL ?? "",
+    "http://localhost:4000",
+    "http://127.0.0.1:4000",
+  ];
+
+  rawOrigins
+    .join(",")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+    .forEach((entry) => {
+      try {
+        const withScheme = /^https?:\/\//i.test(entry) ? entry : `https://${entry}`;
+        candidates.add(new URL(withScheme).origin);
+      } catch {
+        // ignore invalid candidates from env and continue with defaults
+      }
+    });
+
+  return [...candidates];
+};
+
+const resolveCleanupUrls = (projectId: string): string[] => {
+  const encodedProjectId = encodeURIComponent(projectId);
+  const urls = new Set<string>();
+  resolveCleanupOrigins().forEach((origin) => {
+    urls.add(`${origin}/api/projects/${encodedProjectId}`);
+    urls.add(`${origin}/gant/api/projects/${encodedProjectId}`);
+  });
+  return [...urls];
 };
 
 export const cleanupQaWorkspace = async (page: Page, workspace: QaWorkspaceHandle): Promise<void> => {
@@ -124,11 +154,7 @@ export const cleanupQaWorkspace = async (page: Page, workspace: QaWorkspaceHandl
     return;
   }
 
-  const encodedProjectId = encodeURIComponent(workspace.projectId);
-  const cleanupUrls = [
-    `http://localhost:4000/api/projects/${encodedProjectId}`,
-    `http://127.0.0.1:4000/api/projects/${encodedProjectId}`,
-  ];
+  const cleanupUrls = resolveCleanupUrls(workspace.projectId);
   const errors: string[] = [];
 
   for (const url of cleanupUrls) {
@@ -149,26 +175,41 @@ export const cleanupQaWorkspace = async (page: Page, workspace: QaWorkspaceHandl
   );
 };
 
-export const withQaWorkspace = async <T>(page: Page, run: () => Promise<T>): Promise<T> => {
+export const withQaWorkspace = async <T>(
+  page: Page,
+  run: (workspace: QaWorkspaceHandle) => Promise<T>,
+): Promise<T> => {
   const workspace = await openProjectWorkspace(page);
-  let runFailed = false;
+  let runError: unknown = null;
+  let result: T | null = null;
 
   try {
-    return await run();
+    result = await run(workspace);
   } catch (error) {
-    runFailed = true;
-    throw error;
-  } finally {
-    try {
-      await cleanupQaWorkspace(page, workspace);
-    } catch (cleanupError) {
-      if (!runFailed) {
-        throw cleanupError;
-      }
-      const message = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
-      console.warn(`[qa-cleanup] ${message}`);
-    }
+    runError = error;
   }
+
+  let cleanupError: unknown = null;
+  try {
+    await cleanupQaWorkspace(page, workspace);
+  } catch (error) {
+    cleanupError = error;
+  }
+
+  if (cleanupError) {
+    const cleanupMessage = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
+    if (runError) {
+      const runMessage = runError instanceof Error ? runError.message : String(runError);
+      throw new Error(`Тест упал: ${runMessage}. Дополнительно cleanup упал: ${cleanupMessage}`);
+    }
+    throw cleanupError;
+  }
+
+  if (runError) {
+    throw runError;
+  }
+
+  return result as T;
 };
 
 export const openTasksTab = async (page: Page) => {
