@@ -75,6 +75,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-02
+  - Context: Пользователь подтвердил, что после первого релиза групп эпиков UI всё ещё неинтуитивен: чтобы менять разные группы, приходилось переключать общий селектор группы.
+  - Root cause pattern: Управление добавлением эпиков было централизовано в одном глобальном блоке (`выбор группы + тип + count`), а не локализовано в контексте каждой группы.
+  - Prevention rule: Для иерархических сценарных сущностей (`group -> epic -> line`) проектировать UI по принципу локального контекста: операции добавления/редактирования выполняются внутри соответствующей секции группы, без глобального переключателя.
+  - Verification check: В сценарном редакторе все группы видны одновременно в таблице, у каждой группы есть собственные inline-поля добавления эпика, а кнопка `Строка без эпика` явно отделена.
 - 2026-02-25
   - Context: После фикса `plannedDailyHours` пользователь продолжал видеть старое поведение (`не изменилось`), а в локальной БД отсутствовала колонка `tasks.planned_daily_hours`.
   - Root cause pattern: Логика была добавлена в уже существующую миграцию `20260226_legacy_schema_bootstrap`; для БД, где эта миграция уже помечена `applied`, новый DDL больше никогда не запускался.
@@ -385,6 +390,11 @@ Entries:
   - Root cause pattern: При конвертации задач не обновлялся `projectStartDate`, поэтому метрики проекта считались от старого старта; дополнительно часть day-span расчётов использовала миллисекунды и была чувствительна к DST.
   - Prevention rule: В `convertScenarioToProject` всегда выставлять `projectStartDate` из `conversionSchedule.forecastStart`, а календарные day-span считать через UTC-day helper (без ms/DST дрейфа) в сценарном и проектном summary-контуре.
   - Verification check: После конвертации `Старт` проекта совпадает с `forecastStart`, `CP` дни не включают исторический «хвост», headless-проверка показывает `overloadCount = 0` для свежего переноса `MBA Rus test 5`.
+- 2026-03-02
+  - Context: Локальные проверки (`typecheck`, `vitest`) в новом worktree сначала упали с `MODULE_NOT_FOUND`, потому что зависимости не были установлены.
+  - Root cause pattern: Выполнение ad-hoc QA команд вне `qa:agent` без dependency preflight в свежем worktree.
+  - Prevention rule: Перед первым локальным запуском `typecheck/test/dev:all` в новом worktree выполнять `test -d node_modules || npm ci`.
+  - Verification check: После preflight `npm run typecheck` и целевые `npm test -- --run ...` проходят в том же worktree.
 ## Project Notes
 
 Template:
@@ -395,6 +405,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-02
+  - Task: Implement grouped scenario-to-project epic transfer with typed naming and legacy-safe reconstruction.
+  - Decision: Added scenario epic/group metadata (`ScenarioLine` + `ScenarioEpic`), introduced helper module `scenarioEpicTransfer` (reconstruct/group/format functions), updated scenario UI with quick group builder and grouped epic assignment, and rewrote `convertScenarioToProject` to rebuild project groups from scenario structure.
+  - Impact: Эпики больше не сваливаются в одну группу и не именуются дефолтным `Эпик`; при переносе формируются имена вида `<тип эпика> № <группа>.<индекс>`, а строки без эпика уезжают в группу `Без эпиков`.
+  - Follow-up: Добавить headed e2e сценарий для ручной матрицы `5 групп + несколько типов эпиков в группе + orphan-lines`.
 - 2026-02-25
   - Task: Fix scenario transfer regression caused by migration id reuse (`planned_daily_hours` missing in existing DBs).
   - Decision: Added dedicated migration `20260225_tasks_planned_daily_hours`, added backend regression test for legacy-applied DBs, and revalidated transfer flow (`Scenarios -> В проект + план`) on `project-1772030272076-ax8as`.
@@ -723,3 +738,8 @@ Entries:
   - Decision: Added mandatory Vibe UX/Safety rules to `AGENTS.md` and `.memory-bank/code-rules.md`, added soft compliance capture in `.memory-bank/qa-playbook.md` and both plan templates, and kept `.cursorrules` as mirror-only.
   - Impact: Agent communication became more predictable (`diff-first`, no placeholders, brief pre-change explanation) with stronger safety against secret leakage and unintended data/function deletion.
   - Follow-up: Periodically audit plan/QA artifacts for `Standing Orders compliance (soft)` drift and tighten automation only if repeated non-compliance appears.
+- 2026-03-02
+  - Task: UX follow-up for scenario epic groups after user validation.
+  - Decision: Reworked scenarios table to show all groups in order with inline group controls (`template + base name + count + add epic`) and removed global group-switch block.
+  - Impact: Редактирование и добавление эпиков выполняется в одном окне без переключений контекста; структура `группа -> эпики -> строки` читается последовательно.
+  - Follow-up: Добавить targeted UI smoke для проверки сценария `5 групп + 3 эпика в группе 1` (видимость всех групп и inline add-flow).

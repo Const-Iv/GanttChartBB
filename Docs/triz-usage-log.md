@@ -233,3 +233,48 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["распределение","задач","сценарии","coderules","codexmemory","qaimplementationlog","trizusagelog","dateutilstest","dateutils","scenarios","calculateresourcebasedschedule","transferunitstest","transferunits","schedule","resourceallocationtest","resourceallocation","types","contracts","dbmigrationstest","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
 
+
+## 2026-03-02 12:26:10 — TRIZ_TRIGGER
+- Task ID: 20260302-120036-289d
+- Branch: worktree/20260302-120036-289d
+- Title: групповой перенос эпиков из сценария в проект
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: History scan подтвердил повторяемость дефектов в зоне `scenario -> project transfer`; изменения затронули зоны `ui + core`.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"перенос сценария"},{"source":"Docs/change-ledger.md","token":"scenarios"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"сценарий"}]}}
+
+## 2026-03-02 12:26:11 — TRIZ_APPLIED
+- Task ID: 20260302-120036-289d
+- Branch: worktree/20260302-120036-289d
+- Title: групповой перенос эпиков из сценария в проект
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-принципы для разделения структурных уровней переноса (`group -> epicType -> unit`) и устранения конфликта legacy/fallback именования.
+- Details: {"contradiction":"нужно добавить групповой перенос и гибкое именование эпиков, не ломая legacy-сценарии и текущий расчет загрузки","principles":["1: сегментация (вынос структуры переноса в отдельный helper-модуль)","24: посредник (единый слой реконструкции epic/group metadata из scenario lines)","15: динамичность (переключение между explicit metadata и legacy-template fallback)"],"resolved":"эпики распределяются по сценарным группам, имена формируются по шаблону `<epicName> № <group>.<index>`, orphan-lines выделяются в `Без эпиков` без регрессии расчетного контура"}
+
+## 2026-03-02 13:16:20 — TRIZ_TRIGGER
+- Task ID: 20260302-120036-289d
+- Branch: worktree/20260302-120036-289d
+- Title: UX follow-up по группам сценария (вся структура в одном окне)
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Повторная пользовательская валидация показала, что после первого релиза функционал групп остался неинтуитивным (`нужно переключаться между группами`).
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"групповой перенос эпиков"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"группы"}]}}
+
+## 2026-03-02 13:16:21 — TRIZ_APPLIED
+- Task ID: 20260302-120036-289d
+- Branch: worktree/20260302-120036-289d
+- Title: UX follow-up по группам сценария (вся структура в одном окне)
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-принципы для устранения переключательного UX и перевода управления эпиками в локальный контекст каждой группы.
+- Details: {"contradiction":"нужно сохранить гибкость настройки нескольких групп/типов эпиков и одновременно убрать необходимость глобального переключения контекста","principles":["1: сегментация (структура `группа -> эпики` выводится секциями в таблице)","15: динамичность (inline-добавление эпиков в каждой группе вместо общего селектора)","10: предварительное действие (явный блок `Без эпиков` и кнопка `Строка без эпика` для предсказуемого флоу)"],"resolved":"все группы отображаются последовательно в одном окне, редактирование/добавление выполняется локально в секции группы"}
+## 2026-03-02 13:27:13 — TRIZ_TRIGGER
+- Task ID: 20260302-120036-289d
+- Branch: codex/20260302-120036-289d-perenos-epikov-iz-stsenariya
+- Title: перенос эпиков из сценария
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перенос","эпиков","сценария","codexmemory","qaimplementationlog","trizusagelog","types","202603021213scenarioepicgroupstransfer","scenarios","scenarioepictransfertest","scenarioepictransfer"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перенос"}]}}
+

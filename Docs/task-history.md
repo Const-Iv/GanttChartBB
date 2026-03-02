@@ -992,3 +992,64 @@
 - failed_stages: -
 
 <!-- /TASK:20260225-170954-e0ba -->
+
+## Task 20260302-120036-289d — перенос эпиков из сценария
+<!-- TASK:20260302-120036-289d -->
+- Task ID: `20260302-120036-289d`
+- Title: перенос эпиков из сценария
+- Branch: `codex/20260302-120036-289d-perenos-epikov-iz-stsenariya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260302-120036-289d/gantt-bb`
+- Created At: 2026-03-02 12:00:36
+- Base Ref: `origin/main`
+- Start SHA: `e662a4cf641148966f4763a9e8692d5d488a021a`
+
+### START — 2026-03-02 12:00:36
+- task_id: 20260302-120036-289d
+- title: перенос эпиков из сценария
+- branch: codex/20260302-120036-289d-perenos-epikov-iz-stsenariya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260302-120036-289d/gantt-bb
+- base_ref: origin/main
+- start_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+- seed_message_preview: Создай новый worktree "перенос эпиков из сценария"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-02 13:27:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### TRIZ_TRIGGER — 2026-03-02 13:27:13
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/types.ts, plans/2026-03-02-1213-scenario-epic-groups-transfer.md, src/lib/scenarios/scenarioEpicTransfer.test.ts, src/lib/scenarios/scenarioEpicTransfer.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перенос","эпиков","сценария","codexmemory","qaimplementationlog","trizusagelog","types","202603021213scenarioepicgroupstransfer","scenarios","scenarioepictransfertest","scenarioepictransfer"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перенос"}]}}
+
+### QA_CHECKPOINT — 2026-03-02 13:27:13
+- status: PASS
+- head_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+- qa_last_pass_at: 2026-03-02 13:27:13
+
+### PREVIEW_READY — 2026-03-02 13:27:14
+- source: qa_cycle
+- status: RUNNING
+- pid: 61165
+- frontend_url: http://localhost:3002/gant
+- backend_url: -
+- backend_issue: EADDRINUSE:4000
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260302-120036-289d-perenos-epikov-iz-stsenariya-dev-all.log
+- prepared_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+
+### USER_DECISION — 2026-03-02 13:27:23
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+
+### QA_REUSE — 2026-03-02 13:27:23
+- status: PASS
+- head_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+- qa_last_pass_at: 2026-03-02 13:27:13
+
+<!-- /TASK:20260302-120036-289d -->
