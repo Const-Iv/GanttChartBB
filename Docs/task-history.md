@@ -1096,3 +1096,64 @@
 <!-- /TASK:20260302-120231-162e -->
 
 <!-- /TASK:20260302-120136-c87f -->
+
+## Task 20260302-122714-e782 — дедлайн
+<!-- TASK:20260302-122714-e782 -->
+- Task ID: `20260302-122714-e782`
+- Title: дедлайн
+- Branch: `codex/20260302-122714-e782-dedlayn`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260302-122714-e782/gantt-bb`
+- Created At: 2026-03-02 12:27:14
+- Base Ref: `origin/main`
+- Start SHA: `c4e628f8f0132b8fa652169cc82280ef005389ee`
+
+### START — 2026-03-02 12:27:14
+- task_id: 20260302-122714-e782
+- title: дедлайн
+- branch: codex/20260302-122714-e782-dedlayn
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260302-122714-e782/gantt-bb
+- base_ref: origin/main
+- start_sha: c4e628f8f0132b8fa652169cc82280ef005389ee
+- seed_message_preview: Создай новый worktree "дедлайн"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-02 13:32:55
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### TRIZ_TRIGGER — 2026-03-02 13:32:55
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: Docs/qa-implementation-log.md, src/app/page.tsx, src/lib/types.ts, src/lib/schedule/recalculateProject.test.ts, src/lib/schedule/recalculateProject.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["дедлайн","qaimplementationlog","types","schedule","recalculateprojecttest","recalculateproject"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
+### QA_CHECKPOINT — 2026-03-02 13:32:55
+- status: PASS
+- head_sha: c4e628f8f0132b8fa652169cc82280ef005389ee
+- qa_last_pass_at: 2026-03-02 13:32:55
+
+### PREVIEW_READY — 2026-03-02 13:32:56
+- source: qa_cycle
+- status: RUNNING
+- pid: 79503
+- frontend_url: http://localhost:3001/gant
+- backend_url: -
+- backend_issue: EADDRINUSE:4000
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260302-122714-e782-dedlayn-dev-all.log
+- prepared_sha: c4e628f8f0132b8fa652169cc82280ef005389ee
+
+### USER_DECISION — 2026-03-02 13:33:03
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: c4e628f8f0132b8fa652169cc82280ef005389ee
+
+### QA_REUSE — 2026-03-02 13:33:03
+- status: PASS
+- head_sha: c4e628f8f0132b8fa652169cc82280ef005389ee
+- qa_last_pass_at: 2026-03-02 13:32:55
+
+<!-- /TASK:20260302-122714-e782 -->

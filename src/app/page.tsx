@@ -35,6 +35,7 @@ import type {
   ResourceRateEntry,
   ReportingPeriod,
   Role,
+  ProjectRollup,
   ServiceExpense,
   ServiceExpenseKind,
   Task,
@@ -110,7 +111,6 @@ import {
   type BottleneckMode,
   type BottleneckPastPeriodKind,
 } from "@/lib/analytics/bottleneck";
-import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 import { calculatePlannedResourceAllocation } from "@/lib/schedule/resourceAllocation";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
@@ -119,7 +119,6 @@ import {
   isTaskCanonicalScheduleConsistent,
   syncTaskToCanonicalSchedule,
 } from "@/lib/schedule/taskCanonical";
-import { hasTaskPlannedDailyProfile } from "@/lib/schedule/segmentProfiles";
 import { validateSchedule, autoFixScheduleErrors } from "@/lib/scenarios/validateSchedule";
 import ProjectsList from "@/app/_components/ProjectsList";
 import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
@@ -168,10 +167,11 @@ import {
 import {
   MAX_LEVELING_ALLOCATION_DAYS,
   MAX_LEVELING_ITERATIONS,
-  clampTaskDurationForLeveling,
-  createLevelingProgressState,
-  evaluateLevelingProgress,
 } from "@/lib/schedule/levelingGuard";
+import {
+  recalculateProject,
+  type RecalculateProjectResult,
+} from "@/lib/schedule/recalculateProject";
 import {
   findEffectiveEntry,
   getCalendarDaySpanInclusive,
@@ -847,14 +847,26 @@ function ProjectApp() {
   // Начальные данные задач (без вычисленных дат)
   const [tasksData, setTasksData] = useState<Task[]>(initialSnapshot.tasksData);
 
-  // Дата начала проекта (теперь редактируемая)
+  // Дата начала проекта (обновляется по пересчету)
   const [projectStartDate, setProjectStartDate] = useState<Date>(initialSnapshot.projectStartDate);
+
+  const [projectRollup, setProjectRollup] = useState<ProjectRollup>({
+    startDate: null,
+    deadlineDate: null,
+    taskCountLeaf: 0,
+    projectDaysCalendar: null,
+    criticalCountLeaf: 0,
+    criticalPercentLeaf: 0,
+    calculatedAt: new Date(initialSnapshot.projectStartDate),
+    isStale: true,
+  });
 
   // Название проекта (редактируемое)
   const [projectName, setProjectName] = useState<string>(initialSnapshot.projectName);
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [isStateReady, setIsStateReady] = useState(false);
   const [isProjectArchived, setIsProjectArchived] = useState(false);
+  const [snapshotRevision, setSnapshotRevision] = useState(0);
 
   const hasLoadedRemoteStateRef = useRef(false);
   const autosaveSessionRef = useRef(0);
@@ -880,6 +892,8 @@ function ProjectApp() {
     reportingPeriods: new Map<string, string>(),
     epicTemplates: new Map<string, string>(),
   });
+  const staleSuppressionRef = useRef(false);
+  const autoRecalcRevisionRef = useRef<number | null>(null);
 
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [loadDialogOpen, setLoadDialogOpen] = useState(false);
@@ -1789,7 +1803,18 @@ function ProjectApp() {
       : createReportingPeriods();
     setReportingPeriods(cloneReportingPeriods(nextReportingPeriods));
     setProjectStartDate(new Date(normalizedSnapshot.projectStartDate));
+    setProjectRollup({
+      startDate: null,
+      deadlineDate: null,
+      taskCountLeaf: 0,
+      projectDaysCalendar: null,
+      criticalCountLeaf: 0,
+      criticalPercentLeaf: 0,
+      calculatedAt: new Date(),
+      isStale: true,
+    });
     setProjectName(normalizedSnapshot.projectName);
+    setSnapshotRevision(previous => previous + 1);
   }, [normalizeSnapshot]);
 
   const applySnapshotWithHistoryReset = useCallback(
@@ -6217,111 +6242,94 @@ function ProjectApp() {
     }, 0);
   };
 
-  const applyAutoDurations = (taskList: Task[]) =>
-    taskList.map(task => {
-      if (task.isParent) return task;
-      const workHours = getTaskWorkHours(task);
-      if (workHours <= 0) return syncTaskToCanonicalSchedule(task).task;
-      // Explicit day-by-day load profile (scenario transfer) is authoritative.
-      // Do not stretch duration from units/capacity fallback for such tasks.
-      if (hasTaskPlannedDailyProfile(task)) {
-        return syncTaskToCanonicalSchedule({ ...task, work: workHours }).task;
-      }
-      const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
-      if (dailyCapacity <= 0) {
-        return syncTaskToCanonicalSchedule({ ...task, work: workHours }).task;
-      }
-      const computedDuration = Math.max(1, Math.ceil(workHours / dailyCapacity));
-      // Не уменьшаем существующую duration, если она больше вычисленной
-      // (например, для задач из сценария с учётом занятости ресурса)
-      if (task.duration >= computedDuration) {
-        return syncTaskToCanonicalSchedule({ ...task, work: workHours }).task;
-      }
-      return syncTaskToCanonicalSchedule({ ...task, duration: computedDuration, work: workHours }).task;
-    });
-
-  const tasksForSchedule = useMemo(() => {
-    const base = applyAutoDurations(tasksData);
-    if (shouldUseLightweightResourceCalcs) {
-      return base;
-    }
-    const resourceByIdMap = new Map(resources.map(resource => [resource.id, resource]));
-
-    let current = base;
-    let lastSpillJson = "";
-    let progress = createLevelingProgressState();
-
-    for (let iteration = 0; iteration < MAX_LEVELING_ITERATIONS; iteration += 1) {
-      const scheduled = calculateSchedule(current, projectStartDate).map(task => syncTaskToCanonicalSchedule(task).task);
-      const plannedAllocation = calculatePlannedResourceAllocation({
+  const schedulePreview = useMemo<RecalculateProjectResult>(
+    () =>
+      recalculateProject({
+        tasksData,
+        projectStartDate,
         activeResources,
-        tasks: scheduled,
         groups,
         assignmentsByResourceIdMap,
         assignmentsByTaskIdMap,
-        resourceByIdMap,
+        resourceByIdMap: new Map(resources.map(resource => [resource.id, resource])),
+        shouldUseLightweightResourceCalcs,
+        maxLevelingIterations: MAX_LEVELING_ITERATIONS,
+        maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
         getTaskWorkHours,
+        getTaskDailyCapacityHours,
         getResourceCalendar,
         isResourceAvailableOnDate,
-        maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
-        skipParentTasks: true,
+      }),
+    [
+      activeResources,
+      assignmentsByResourceIdMap,
+      assignmentsByTaskIdMap,
+      groups,
+      projectStartDate,
+      resourceCalendars,
+      resourceLoads,
+      resources,
+      shouldUseLightweightResourceCalcs,
+      tasksData,
+    ]
+  );
+
+  const tasksForSchedule = schedulePreview.tasksForSchedule;
+  const tasks = schedulePreview.scheduledTasks;
+
+  const applyProjectRecalculation = useCallback((result: RecalculateProjectResult) => {
+    staleSuppressionRef.current = true;
+    setProjectRollup({
+      ...result.projectRollup,
+      calculatedAt: new Date(),
+      isStale: false,
+    });
+    setTasksData(result.scheduledTasks.map(cloneTask));
+    if (result.projectRollup.startDate) {
+      const normalizedNextStart = normalizeDate(result.projectRollup.startDate);
+      setProjectStartDate(previousStart => {
+        const normalizedPreviousStart = normalizeDate(previousStart);
+        if (normalizedPreviousStart.getTime() === normalizedNextStart.getTime()) {
+          return previousStart;
+        }
+        return normalizedNextStart;
       });
-      const spillover = plannedAllocation.spilloverByTaskId;
-      if (spillover.size === 0) break;
-
-      const spillJson = JSON.stringify([...spillover.entries()].sort(([a], [b]) => a.localeCompare(b)));
-      if (spillJson === lastSpillJson) break;
-      lastSpillJson = spillJson;
-      const totalSpillHours = Array.from(spillover.values()).reduce((sum, value) => sum + value, 0);
-      progress = evaluateLevelingProgress(progress, totalSpillHours);
-      if (progress.shouldStop) break;
-
-      current = current.map(task => {
-        if (task.isParent) return task;
-        if (hasTaskPlannedDailyProfile(task)) return task;
-        const spillHours = spillover.get(task.id) || 0;
-        if (spillHours <= 0.001) return task;
-        const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
-        const safeCapacity = dailyCapacity > 0 ? dailyCapacity : HOURS_PER_DAY;
-        const extraDays = Math.max(1, Math.ceil(spillHours / safeCapacity));
-        return {
-          ...task,
-          duration: clampTaskDurationForLeveling(task.duration, extraDays),
-        };
-      }).map(task => syncTaskToCanonicalSchedule(task).task);
     }
+    setTimeout(() => {
+      staleSuppressionRef.current = false;
+    }, 0);
+  }, [cloneTask, normalizeDate]);
 
-    return current.map(task => syncTaskToCanonicalSchedule(task).task);
-  }, [
-    activeResources,
-    assignmentsByResourceIdMap,
-    assignmentsByTaskIdMap,
-    groups,
-    projectStartDate,
-    resourceCalendars,
-    resourceLoads,
-    resources,
-    shouldUseLightweightResourceCalcs,
-    tasksData,
-  ]);
+  const recalculateProjectNow = useCallback(() => {
+    if (isProjectArchived) return;
+    applyProjectRecalculation(schedulePreview);
+  }, [applyProjectRecalculation, isProjectArchived, schedulePreview]);
 
-  // Автоматический пересчет расписания при изменении задач (Forward Pass algorithm)
-  const tasks = useMemo(() => {
-    const scheduled = calculateSchedule(tasksForSchedule, projectStartDate);
-    const synced = scheduled.map(task => syncTaskToCanonicalSchedule(task).task);
-    if (process.env.NODE_ENV !== "production") {
-      const mismatchCount = synced.reduce(
-        (count, task) => (task.isParent || isTaskCanonicalScheduleConsistent(task) ? count : count + 1),
-        0
-      );
-      if (mismatchCount > 0) {
-        console.warn("[canonical-schedule] Обнаружены несогласованные задачи после синхронизации", {
-          mismatchCount,
-        });
-      }
+  useEffect(() => {
+    if (!isStateReady) return;
+    if (autoRecalcRevisionRef.current === snapshotRevision) return;
+    autoRecalcRevisionRef.current = snapshotRevision;
+    applyProjectRecalculation(schedulePreview);
+  }, [applyProjectRecalculation, isStateReady, schedulePreview, snapshotRevision]);
+
+  useEffect(() => {
+    if (!isStateReady) return;
+    if (staleSuppressionRef.current) return;
+    setProjectRollup(previous => (previous.isStale ? previous : { ...previous, isStale: true }));
+  }, [assignments, isStateReady, projectStartDate, resourceCalendars, resourceLoads, resources, tasksData]);
+
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production") return;
+    const mismatchCount = tasks.reduce(
+      (count, task) => (task.isParent || isTaskCanonicalScheduleConsistent(task) ? count : count + 1),
+      0
+    );
+    if (mismatchCount > 0) {
+      console.warn("[canonical-schedule] Обнаружены несогласованные задачи после синхронизации", {
+        mismatchCount,
+      });
     }
-    return synced;
-  }, [tasksForSchedule, projectStartDate]);
+  }, [tasks]);
 
   const ganttSelectedGroupIdsForFilter = useMemo(() => {
     if (ganttGroupFilterImplicitAll) {
@@ -11093,8 +11101,10 @@ function ProjectApp() {
   };
 
   const resetAnalyticsInterval = () => {
-    setAnalyticsIntervalStart(new Date(projectStartDate));
-    setAnalyticsIntervalEnd(new Date(projectDeadline));
+    const startDate = projectRollup.startDate ?? projectStartDate;
+    const endDate = projectRollup.deadlineDate ?? startDate;
+    setAnalyticsIntervalStart(new Date(startDate));
+    setAnalyticsIntervalEnd(new Date(endDate));
     setAnalyticsIntervalIsDefault(true);
     setAnalyticsDatePickerOpen(null);
     setAnalyticsDatePickerAnchor(null);
@@ -11174,56 +11184,44 @@ function ProjectApp() {
     setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1));
   };
 
-  // Вычисляем дату окончания проекта (дедлайн) - конец последней задачи
-  const projectDeadline = useMemo(() => {
-    if (tasks.length === 0) return new Date();
-    
-    const maxEndDate = Math.max(
-      ...tasks.map(t => (t.earlyFinish ? t.earlyFinish.getTime() : t.startDate.getTime() + t.duration * DAY_MS))
-    );
-    
-    return new Date(maxEndDate);
-  }, [tasks]);
+  const projectDeadline = useMemo(
+    () => projectRollup.deadlineDate ?? new Date(projectStartDate),
+    [projectRollup.deadlineDate, projectStartDate]
+  );
 
   useEffect(() => {
     if (!analyticsIntervalIsDefault) return;
-    setAnalyticsIntervalStart(new Date(projectStartDate));
-    setAnalyticsIntervalEnd(new Date(projectDeadline));
-  }, [analyticsIntervalIsDefault, projectDeadline, projectStartDate]);
+    const startDate = projectRollup.startDate ?? projectStartDate;
+    const endDate = projectRollup.deadlineDate ?? startDate;
+    setAnalyticsIntervalStart(new Date(startDate));
+    setAnalyticsIntervalEnd(new Date(endDate));
+  }, [
+    analyticsIntervalIsDefault,
+    projectRollup.deadlineDate,
+    projectRollup.startDate,
+    projectStartDate,
+  ]);
 
   const deadlineDayIndex = useMemo(() => {
+    if (!projectRollup.deadlineDate || !projectRollup.startDate) return 0;
     return Math.max(
       0,
       getCalendarDaySpanInclusive(
-        normalizeDate(projectStartDate),
-        normalizeDate(projectDeadline)
+        normalizeDate(projectRollup.startDate),
+        normalizeDate(projectRollup.deadlineDate)
       ) - 1
     );
-  }, [projectDeadline, projectStartDate]);
+  }, [projectRollup.deadlineDate, projectRollup.startDate]);
 
   // Вычисляем статистику критического пути
   const criticalPathStats = useMemo(() => {
-    const criticalTasks = tasks.filter(t => t.isCritical);
-    const totalTasks = tasks.length;
-    const criticalCount = criticalTasks.length;
-    const criticalPercentage = totalTasks > 0 ? Math.round((criticalCount / totalTasks) * 100) : 0;
-    
-    // Длина критического пути в текущей модели считается до exclusive projectDeadline.
-    const projectLengthDays = Math.max(
-      0,
-      getCalendarDaySpanInclusive(
-        normalizeDate(projectStartDate),
-        normalizeDate(projectDeadline)
-      ) - 1
-    );
-    
     return {
-      criticalCount,
-      totalTasks,
-      criticalPercentage,
-      projectLengthDays
+      criticalCount: projectRollup.criticalCountLeaf,
+      totalTasks: projectRollup.taskCountLeaf,
+      criticalPercentage: projectRollup.criticalPercentLeaf,
+      projectLengthDays: projectRollup.projectDaysCalendar,
     };
-  }, [tasks, projectDeadline, projectStartDate]);
+  }, [projectRollup]);
 
   const plannedResourceLoad = useMemo(() => {
     const load = new Map<string, Record<string, number>>();
@@ -20844,25 +20842,21 @@ function ProjectApp() {
               </button>
             </div>
             
-            {/* Project Start Date - Editable */}
+            {/* Project Start Date - Auto from recalculation */}
             <div className="relative">
               <button
                 ref={datePickerTriggerRef}
                 onMouseDown={stopMouseDown}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (isProjectArchived) return;
-                  setShowDatePicker(!showDatePicker);
-                }}
-                disabled={isProjectArchived}
-                className="flex items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-yellow/40 rounded-md hover:bg-brand-yellow/15 transition-colors"
+                onClick={(e) => e.stopPropagation()}
+                disabled
+                className="flex cursor-not-allowed items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-yellow/40 rounded-md opacity-80"
               >
                 <Calendar className="w-4 h-4 text-brand-black/60" />
                 <span className="text-xs font-medium text-brand-black/60">
                   Старт:
                 </span>
                 <span className="text-sm font-semibold text-brand-black">
-                  {formatLongDate(projectStartDate)}
+                  {projectRollup.startDate ? formatLongDate(projectRollup.startDate) : "—"}
                 </span>
               </button>
 
@@ -20982,9 +20976,25 @@ function ProjectApp() {
                 Дедлайн:
               </span>
               <span className="text-sm font-semibold text-red-700">
-                {formatLongDate(projectDeadline)}
+                {projectRollup.deadlineDate ? formatLongDate(projectRollup.deadlineDate) : "—"}
               </span>
             </div>
+            <button
+              onClick={recalculateProjectNow}
+              disabled={isProjectArchived}
+              className={`flex h-9 w-[190px] items-center justify-center whitespace-nowrap px-3 py-2 text-xs border rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                projectRollup.isStale
+                  ? "text-brand-black bg-brand-yellow/20 hover:bg-brand-yellow/30 border-brand-yellow/60"
+                  : "text-emerald-800 bg-emerald-100 border-emerald-300 hover:bg-emerald-200"
+              }`}
+              title={
+                projectRollup.isStale
+                  ? "Пересчитать проектные даты и KPI"
+                  : "Расчет проекта актуален"
+              }
+            >
+              <span>{projectRollup.isStale ? "Пересчитать" : "Расчет актуален"}</span>
+            </button>
           </div>
         </div>
         <div className="flex flex-shrink-0 flex-nowrap items-center justify-end gap-2">
@@ -22386,7 +22396,8 @@ function ProjectApp() {
             </button>
             <button
               onClick={() => scrollToDayIndex(deadlineDayIndex)}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+              disabled={!projectRollup.deadlineDate}
+              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
               title="Перейти к дедлайну проекта"
             >
               <span>Дедлайн</span>
@@ -22442,7 +22453,9 @@ function ProjectApp() {
                 </span>
                 <span className="text-brand-black/60">•</span>
                 <span className="font-semibold text-brand-black">
-                  {criticalPathStats.projectLengthDays} дней
+                  {criticalPathStats.projectLengthDays === null
+                    ? "—"
+                    : `${criticalPathStats.projectLengthDays} дней`}
                 </span>
                 <span className="text-brand-black/60">•</span>
                 <span className="font-semibold text-brand-black">
@@ -22451,7 +22464,7 @@ function ProjectApp() {
               </div>
             </div>
             <div className="text-xs text-brand-black/60">
-              CPM Auto-Scheduling • {tasks.length} задач
+              CPM Auto-Scheduling • {projectRollup.taskCountLeaf} задач
             </div>
           </div>
         </div>

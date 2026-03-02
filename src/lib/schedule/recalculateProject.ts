@@ -1,0 +1,200 @@
+import type {
+  Group,
+  ProjectRollup,
+  Resource,
+  ResourceCalendar,
+  Task,
+  TaskAssignment,
+} from "@/lib/types";
+import { getCalendarDaySpanInclusive, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
+import { getTaskFinishDateByDuration } from "@/lib/schedule/dates";
+import {
+  clampTaskDurationForLeveling,
+  createLevelingProgressState,
+  evaluateLevelingProgress,
+} from "@/lib/schedule/levelingGuard";
+import { calculatePlannedResourceAllocation } from "@/lib/schedule/resourceAllocation";
+import { hasTaskPlannedDailyProfile } from "@/lib/schedule/segmentProfiles";
+import { syncTaskToCanonicalSchedule } from "@/lib/schedule/taskCanonical";
+
+export type RecalculateProjectParams = {
+  tasksData: Task[];
+  projectStartDate: Date;
+  activeResources: Resource[];
+  groups: Group[];
+  assignmentsByResourceIdMap: Map<string, TaskAssignment[]>;
+  assignmentsByTaskIdMap: Map<string, TaskAssignment[]>;
+  resourceByIdMap: Map<string, Resource>;
+  shouldUseLightweightResourceCalcs: boolean;
+  maxLevelingIterations: number;
+  maxAllocationDays: number;
+  getTaskWorkHours: (task: Task) => number;
+  getTaskDailyCapacityHours: (taskId: string, date?: Date) => number;
+  getResourceCalendar: (resourceId: string, date: Date) => ResourceCalendar;
+  isResourceAvailableOnDate: (resourceId: string, date: Date) => boolean;
+};
+
+export type RecalculateProjectResult = {
+  tasksForSchedule: Task[];
+  scheduledTasks: Task[];
+  projectRollup: ProjectRollup;
+};
+
+const toCanonicalTask = (task: Task) => syncTaskToCanonicalSchedule(task).task;
+
+const buildEmptyProjectRollup = (): ProjectRollup => ({
+  startDate: null,
+  deadlineDate: null,
+  taskCountLeaf: 0,
+  projectDaysCalendar: null,
+  criticalCountLeaf: 0,
+  criticalPercentLeaf: 0,
+  calculatedAt: new Date(),
+  isStale: false,
+});
+
+export const buildProjectRollupFromTasks = (tasks: Task[]): ProjectRollup => {
+  const leafTasks = tasks.filter(task => !task.isParent);
+  if (leafTasks.length === 0) {
+    return buildEmptyProjectRollup();
+  }
+
+  const startMs = Math.min(...leafTasks.map(task => task.startDate.getTime()));
+  const deadlineMs = Math.max(
+    ...leafTasks.map(task => {
+      const finish = task.earlyFinish ?? getTaskFinishDateByDuration(task);
+      return finish.getTime();
+    })
+  );
+  const startDate = new Date(startMs);
+  const deadlineDate = new Date(deadlineMs);
+  const projectDaysCalendar = Math.max(
+    0,
+    getCalendarDaySpanInclusive(
+      normalizeToLocalMidnight(startDate),
+      normalizeToLocalMidnight(deadlineDate)
+    ) - 1
+  );
+  const criticalCountLeaf = leafTasks.filter(task => task.isCritical).length;
+  const taskCountLeaf = leafTasks.length;
+  const criticalPercentLeaf = taskCountLeaf > 0 ? Math.round((criticalCountLeaf / taskCountLeaf) * 100) : 0;
+
+  return {
+    startDate,
+    deadlineDate,
+    taskCountLeaf,
+    projectDaysCalendar,
+    criticalCountLeaf,
+    criticalPercentLeaf,
+    calculatedAt: new Date(),
+    isStale: false,
+  };
+};
+
+export const recalculateProject = ({
+  tasksData,
+  projectStartDate,
+  activeResources,
+  groups,
+  assignmentsByResourceIdMap,
+  assignmentsByTaskIdMap,
+  resourceByIdMap,
+  shouldUseLightweightResourceCalcs,
+  maxLevelingIterations,
+  maxAllocationDays,
+  getTaskWorkHours,
+  getTaskDailyCapacityHours,
+  getResourceCalendar,
+  isResourceAvailableOnDate,
+}: RecalculateProjectParams): RecalculateProjectResult => {
+  const applyAutoDurations = (taskList: Task[]) =>
+    taskList.map(task => {
+      if (task.isParent) return task;
+      const workHours = getTaskWorkHours(task);
+      if (workHours <= 0) return toCanonicalTask(task);
+      if (hasTaskPlannedDailyProfile(task)) {
+        return toCanonicalTask({ ...task, work: workHours });
+      }
+      const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
+      if (dailyCapacity <= 0) {
+        return toCanonicalTask({ ...task, work: workHours });
+      }
+      const computedDuration = Math.max(1, Math.ceil(workHours / dailyCapacity));
+      if (task.duration >= computedDuration) {
+        return toCanonicalTask({ ...task, work: workHours });
+      }
+      return toCanonicalTask({ ...task, duration: computedDuration, work: workHours });
+    });
+
+  const base = applyAutoDurations(tasksData);
+  let tasksForSchedule = base;
+
+  if (!shouldUseLightweightResourceCalcs) {
+    let current = base;
+    let lastSpillJson = "";
+    let progress = createLevelingProgressState();
+
+    for (let iteration = 0; iteration < maxLevelingIterations; iteration += 1) {
+      const scheduled = calculateSchedule(current, projectStartDate).map(toCanonicalTask);
+      const plannedAllocation = calculatePlannedResourceAllocation({
+        activeResources,
+        tasks: scheduled,
+        groups,
+        assignmentsByResourceIdMap,
+        assignmentsByTaskIdMap,
+        resourceByIdMap,
+        getTaskWorkHours,
+        getResourceCalendar,
+        isResourceAvailableOnDate,
+        maxAllocationDays,
+        skipParentTasks: true,
+      });
+      const spillover = plannedAllocation.spilloverByTaskId;
+      if (spillover.size === 0) {
+        current = scheduled;
+        break;
+      }
+
+      const spillJson = JSON.stringify([...spillover.entries()].sort(([a], [b]) => a.localeCompare(b)));
+      if (spillJson === lastSpillJson) {
+        current = scheduled;
+        break;
+      }
+      lastSpillJson = spillJson;
+      const totalSpillHours = Array.from(spillover.values()).reduce((sum, value) => sum + value, 0);
+      progress = evaluateLevelingProgress(progress, totalSpillHours);
+      if (progress.shouldStop) {
+        current = scheduled;
+        break;
+      }
+
+      current = current
+        .map(task => {
+          if (task.isParent) return task;
+          if (hasTaskPlannedDailyProfile(task)) return task;
+          const spillHours = spillover.get(task.id) || 0;
+          if (spillHours <= 0.001) return task;
+          const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
+          const safeCapacity = dailyCapacity > 0 ? dailyCapacity : 8;
+          const extraDays = Math.max(1, Math.ceil(spillHours / safeCapacity));
+          return {
+            ...task,
+            duration: clampTaskDurationForLeveling(task.duration, extraDays),
+          };
+        })
+        .map(toCanonicalTask);
+    }
+
+    tasksForSchedule = current.map(toCanonicalTask);
+  }
+
+  const scheduledTasks = calculateSchedule(tasksForSchedule, projectStartDate).map(toCanonicalTask);
+  const projectRollup = buildProjectRollupFromTasks(scheduledTasks);
+
+  return {
+    tasksForSchedule,
+    scheduledTasks,
+    projectRollup,
+  };
+};
