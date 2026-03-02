@@ -10,10 +10,14 @@ const Database = require("better-sqlite3");
 
 const LEGACY_MIGRATION_ID = "20260226_legacy_schema_bootstrap";
 const PLANNED_DAILY_HOURS_MIGRATION_ID = "20260225_tasks_planned_daily_hours";
+const LEGACY_REPAIR_MIGRATION_ID = "20260302_legacy_schema_repair_pass";
 const tmpDir = path.resolve(process.cwd(), "tmp");
 const dbPath = path.join(tmpDir, `qa-db-migration-${Date.now()}.sqlite`);
 
 const createLegacyAppliedDb = () => {
+  if (fs.existsSync(dbPath)) {
+    fs.unlinkSync(dbPath);
+  }
   fs.mkdirSync(tmpDir, { recursive: true });
   const db = new Database(dbPath);
   db.exec(`
@@ -42,6 +46,35 @@ const createLegacyAppliedDb = () => {
   db.close();
 };
 
+const createLegacyAndPlannedAppliedDbMissingPlannedDailyHours = () => {
+  createLegacyAppliedDb();
+  const db = new Database(dbPath, { fileMustExist: true });
+  db.prepare(
+    "INSERT INTO schema_migrations (id, description, applied_at) VALUES (?, ?, ?)"
+  ).run(
+    PLANNED_DAILY_HOURS_MIGRATION_ID,
+    "Ensure tasks.planned_daily_hours column exists for scenario transfer load profile",
+    "2026-02-25T14:29:26.528Z"
+  );
+  db.close();
+};
+
+const runInitDb = () => {
+  const script = `
+    const { initDb } = require(${JSON.stringify(path.resolve(process.cwd(), "backend/src/db.js"))});
+    const status = initDb();
+    process.stdout.write(JSON.stringify(status));
+  `;
+  return spawnSync(process.execPath, ["-e", script], {
+    env: {
+      ...process.env,
+      DB_PATH: dbPath,
+      NODE_ENV: "development",
+    },
+    encoding: "utf8",
+  });
+};
+
 after(() => {
   if (fs.existsSync(dbPath)) {
     fs.unlinkSync(dbPath);
@@ -52,19 +85,7 @@ describe("DB migrations", () => {
   it("applies planned_daily_hours migration even when legacy migration was already applied", () => {
     createLegacyAppliedDb();
 
-    const script = `
-      const { initDb } = require(${JSON.stringify(path.resolve(process.cwd(), "backend/src/db.js"))});
-      const status = initDb();
-      process.stdout.write(JSON.stringify(status));
-    `;
-    const run = spawnSync(process.execPath, ["-e", script], {
-      env: {
-        ...process.env,
-        DB_PATH: dbPath,
-        NODE_ENV: "development",
-      },
-      encoding: "utf8",
-    });
+    const run = runInitDb();
 
     assert.equal(
       run.status,
@@ -82,6 +103,41 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PLANNED_DAILY_HOURS_MIGRATION_ID);
       assert.ok(migrationRow, "planned_daily_hours migration should be marked as applied");
+
+      const repairMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(LEGACY_REPAIR_MIGRATION_ID);
+      assert.ok(repairMigrationRow, "legacy repair migration should be marked as applied");
+    } finally {
+      db.close();
+    }
+  });
+
+  it("applies repair migration when planned_daily_hours migration is already marked as applied", () => {
+    createLegacyAndPlannedAppliedDbMissingPlannedDailyHours();
+
+    const run = runInitDb();
+
+    assert.equal(
+      run.status,
+      0,
+      `Migration process failed: ${run.stderr || run.stdout || "unknown error"}`
+    );
+
+    const db = new Database(dbPath, { fileMustExist: true });
+    try {
+      const taskColumns = db.prepare("PRAGMA table_info(tasks)").all();
+      const hasPlannedDailyHours = taskColumns.some((column) => column.name === "planned_daily_hours");
+      assert.equal(
+        hasPlannedDailyHours,
+        true,
+        "tasks.planned_daily_hours column should be restored even with applied migration marker"
+      );
+
+      const repairMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(LEGACY_REPAIR_MIGRATION_ID);
+      assert.ok(repairMigrationRow, "legacy repair migration should be marked as applied");
     } finally {
       db.close();
     }

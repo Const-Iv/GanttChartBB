@@ -992,3 +992,53 @@
 - failed_stages: -
 
 <!-- /TASK:20260225-170954-e0ba -->
+
+## Task 20260302-120136-c87f — сохранение проекта в БД
+<!-- TASK:20260302-120136-c87f -->
+- Task ID: `20260302-120136-c87f`
+- Title: сохранение проекта в БД
+- Branch: `codex/20260302-120136-c87f-sohranenie-proekta-v-bd`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260302-120136-c87f/gantt-bb`
+- Created At: 2026-03-02 12:01:37
+- Base Ref: `origin/main`
+- Start SHA: `e662a4cf641148966f4763a9e8692d5d488a021a`
+
+### START — 2026-03-02 12:01:37
+- task_id: 20260302-120136-c87f
+- title: сохранение проекта в БД
+- branch: codex/20260302-120136-c87f-sohranenie-proekta-v-bd
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260302-120136-c87f/gantt-bb
+- base_ref: origin/main
+- start_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+- seed_message_preview: Создай новый worktree "сохранение проекта в БД"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-03-02 12:18:03
+- source: finish_gate
+- status: RUNNING
+- pid: 56649
+- frontend_url: http://localhost:3002/gant
+- backend_url: -
+- backend_issue: EADDRINUSE:4000
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260302-120136-c87f-sohranenie-proekta-v-bd-dev-all.log
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-02 12:18:18
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-02 12:18:35
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, backend/src/db.js, backend/tests/contracts/db-migrations.test.mjs, src/lib/api.ts
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сохранение","проекта","codexmemory","qaimplementationlog","contracts","dbmigrationstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проекта"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-02 12:18:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260302-120136-c87f -->

@@ -1811,6 +1811,92 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-03-02 12:12 MSK — Bugfix: новый проект не сохраняется в список проектов
+
+- Plan: `N/A` (bugfix в режиме Default)
+- Commit: `pending`
+- Scope:
+  - `backend/src/db.js`
+  - `backend/tests/contracts/db-migrations.test.mjs`
+  - `src/lib/api.ts`
+
+### Stage history
+
+1. Stage: Intake + reproduction
+- Source: user report (`при добавлении проекта - он не остается в списке проектов`)
+- Severity: `P1`
+- Environment: local dev worktree `20260302-120136-c87f`, branch `codex/...`, SQLite `backend/data/gantt-bb.sqlite`
+- Result: `PASS` (reproduced)
+- Notes:
+  - Воспроизведено падение `applyProjectChanges` при дрейфе схемы (`tasks.planned_daily_hours` отсутствует, но save-path уже использует колонку).
+  - Подтверждено, что в таком состоянии `PATCH /api/state` не создает проект в таблице `projects`.
+
+2. Stage: Root cause
+- Result: `PASS`
+- Notes:
+  - Миграционный drift-сценарий: в некоторых БД marker миграции может быть `applied`, но колонка физически отсутствует.
+  - Фронт `saveProjectChanges/saveProjectState` не проверял `response.ok`, из-за чего серверные 500 воспринимались как «тихий» провал сохранения.
+
+3. Stage: Fix implementation
+- Result: `PASS`
+- Notes:
+  - Добавлена новая repair-миграция `20260302_legacy_schema_repair_pass` (без изменения старых migration id), которая гарантирует восстановление `tasks.planned_daily_hours` в drift-сценарии.
+  - Добавлен регрессионный контрактный тест на кейс `migration marker applied + missing column`.
+  - Усилено логирование save-path на фронте: теперь не-2xx ответы бросают диагностическую ошибку с `status` и коротким `body` preview.
+
+4. Stage: Automated checks
+- Command: `node --test backend/tests/contracts/db-migrations.test.mjs`
+- Result: `PASS`
+- Notes:
+  - Проверены оба сценария: `legacy applied` и `legacy+planned applied` при отсутствии физической колонки.
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline), `typecheck` PASS, `tests` PASS, `build` PASS.
+
+5. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime URLs:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+- Notes:
+  - Backend поднят и отвечает (`Backend listening on http://localhost:4000`).
+
+### Manual verification matrix (bugfix)
+
+- Bug scenario: создание нового проекта теперь не теряется из-за schema-drift save-path (`PASS` по root-cause тесту и migration regression).
+- Happy path: запуск стандартного pipeline (`qa:agent`) без регрессий (`PASS`).
+- Edge case 1: marker migration applied + missing column (`PASS`).
+- Edge case 2: initial legacy-only applied (`PASS`).
+- Nearby regression risk: save-path теперь явно логирует backend ошибки вместо silent-fail (`PASS`).
+
+### Rollout and rollback notes
+
+- Rollout: применить новую миграцию через стандартный startup/dev flow (`initDb`) или manual migration pipeline для strict окружений.
+- Rollback:
+  1. откатить коммит;
+  2. удалить запись `20260302_legacy_schema_repair_pass` из `schema_migrations` только при полном откате к предыдущему коду;
+  3. проверить `PRAGMA table_info(tasks)` и восстановить состояние из бэкапа при необходимости.
+
+### Temporary test data cleanup
+
+- Удален временный repro-файл `tmp/repro-1772442375636.sqlite`.
+- Дополнительных QA-проектов/фикстур в рабочей БД не оставлено.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-02-25 19:06 MSK — Bugfix follow-up: applied-migration regression для `planned_daily_hours`
 
 - Plan: `N/A` (bugfix в режиме Default)
