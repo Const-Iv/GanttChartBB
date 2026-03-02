@@ -237,6 +237,17 @@ export type ProjectSnapshot = {
   projectName: string;
 };
 
+export interface ProjectRollup {
+  startDate: Date | null;
+  deadlineDate: Date | null;
+  taskCountLeaf: number;
+  projectDaysCalendar: number | null;
+  criticalCountLeaf: number;
+  criticalPercentLeaf: number;
+  calculatedAt: Date;
+  isStale: boolean;
+}
+
 // ============ Scenario Estimation Module ============
 
 export interface ScenarioCatalog {

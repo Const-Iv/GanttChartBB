@@ -323,3 +323,12 @@
 - Reasons: historical_recurrence
 - Summary: Применены TRIZ-принципы для устранения переключательного UX и перевода управления эпиками в локальный контекст каждой группы.
 - Details: {"contradiction":"нужно сохранить гибкость настройки нескольких групп/типов эпиков и одновременно убрать необходимость глобального переключения контекста","principles":["1: сегментация (структура `группа -> эпики` выводится секциями в таблице)","15: динамичность (inline-добавление эпиков в каждой группе вместо общего селектора)","10: предварительное действие (явный блок `Без эпиков` и кнопка `Строка без эпика` для предсказуемого флоу)"],"resolved":"все группы отображаются последовательно в одном окне, редактирование/добавление выполняется локально в секции группы"}
+## 2026-03-02 13:32:55 — TRIZ_TRIGGER
+- Task ID: 20260302-122714-e782
+- Branch: codex/20260302-122714-e782-dedlayn
+- Title: дедлайн
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["дедлайн","qaimplementationlog","types","schedule","recalculateprojecttest","recalculateproject"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+

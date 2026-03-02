@@ -1811,6 +1811,101 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-03-02 13:26 MSK — Recalc button state UX (green/yellow fixed-width)
+
+- Plan: `N/A` (follow-up UI tweak in Default mode)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edit in Gantt toolbar button block
+- Result: `PASS`
+- Notes:
+  - Убрана отдельная плашка `Требуется пересчет`.
+  - Единая кнопка теперь меняет состояние:
+    - `isStale=true` -> желтая `Пересчитать`;
+    - `isStale=false` -> зеленая `Расчет актуален`.
+  - Зафиксирована ширина кнопки (`w-[190px]`) + `whitespace-nowrap`, чтобы размер не менялся.
+
+2. Stage: Type safety
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+3. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline), `typecheck` PASS, `tests` PASS, `build` PASS.
+
+4. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `FAIL` (`environment`)
+- Runtime from this run:
+  - Frontend: `не поднят` (lock `.next/dev/lock`, уже запущен другой `next dev`)
+  - Backend: `не поднят` (`EADDRINUSE: address already in use :::4000`)
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-02 12:52 MSK — Manual CPM rollup recalculation (button + stale indicator)
+
+- Plan: `N/A` (implementation in Default mode by approved chat plan)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/types.ts`
+  - `src/lib/schedule/recalculateProject.ts`
+  - `src/lib/schedule/recalculateProject.test.ts`
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edits (см. Scope)
+- Result: `PASS`
+- Notes:
+  - Добавлен единый helper полного пересчета `recalculateProject` (auto-duration + leveling + CPM + rollup).
+  - Введен `ProjectRollup` с полями `start/deadline/taskCount/projectDays/critical* + calculatedAt + isStale`.
+  - В Gantt добавлены ручной trigger `Пересчитать` и индикатор `Требуется пересчет`.
+  - KPI в шапке переведены на `projectRollup` (leaf-only), `Старт` в проекте переведен в read-only auto.
+  - Добавлен авто-пересчет один раз после загрузки snapshot.
+
+2. Stage: Automated unit checks
+- Command: `npm test -- src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+- Notes:
+  - Проверен leaf-only rollup и empty-state (`null` даты/дни).
+  - Проверено смещение дедлайна при изменении duration.
+
+3. Stage: Type safety
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `FAIL` (`environment`)
+- Runtime URLs from this run:
+  - Frontend: `http://localhost:3002` (поднят успешно, т.к. `3000` уже занят)
+  - Backend: `не поднят` (`EADDRINUSE: address already in use :::4000`)
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (в этой сессии не выполнялись).
+- Headless automation: `PASS` (`unit` + `typecheck`).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры не создавались. Cleanup не требовался.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-03-02 12:07 MSK — Bugfix: platform-scoped Undo/Redo (macOS/Windows) + active-window guard
 
 - Plan: `N/A` (bugfix в режиме Default, без plan-файла)

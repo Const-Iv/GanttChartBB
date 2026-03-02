@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+
+import type { Task } from "@/lib/types";
+import {
+  buildProjectRollupFromTasks,
+  recalculateProject,
+} from "@/lib/schedule/recalculateProject";
+
+const makeTask = (overrides: Partial<Task> & Pick<Task, "id" | "name" | "startDate" | "duration">): Task => ({
+  id: overrides.id,
+  name: overrides.name,
+  startDate: overrides.startDate,
+  duration: overrides.duration,
+  dependencies: overrides.dependencies ?? [],
+  status: overrides.status ?? "todo",
+  groupId: overrides.groupId ?? "group-1",
+  parentId: overrides.parentId ?? null,
+  isParent: overrides.isParent ?? false,
+  isCollapsed: overrides.isCollapsed ?? false,
+  level: overrides.level ?? 0,
+  order: overrides.order ?? 0,
+  progress: overrides.progress ?? 0,
+  constraintType: overrides.constraintType ?? "ASAP",
+  constraintDate: overrides.constraintDate ?? null,
+  breakDates: overrides.breakDates ?? [],
+  manualWorkingDates: overrides.manualWorkingDates ?? [],
+  assignedResources: overrides.assignedResources ?? [],
+  work: overrides.work,
+  earlyStart: overrides.earlyStart,
+  earlyFinish: overrides.earlyFinish,
+  lateStart: overrides.lateStart,
+  lateFinish: overrides.lateFinish,
+  float: overrides.float,
+  isCritical: overrides.isCritical,
+});
+
+describe("buildProjectRollupFromTasks", () => {
+  it("counts only leaf tasks and ignores parent dates in rollup", () => {
+    const parent = makeTask({
+      id: "parent-1",
+      name: "Parent",
+      startDate: new Date("2026-03-01T00:00:00.000Z"),
+      duration: 20,
+      isParent: true,
+      earlyFinish: new Date("2026-04-01T00:00:00.000Z"),
+    });
+    const leafA = makeTask({
+      id: "task-a",
+      name: "Task A",
+      startDate: new Date("2026-03-10T00:00:00.000Z"),
+      duration: 2,
+      parentId: "parent-1",
+      earlyFinish: new Date("2026-03-12T00:00:00.000Z"),
+      isCritical: true,
+    });
+    const leafB = makeTask({
+      id: "task-b",
+      name: "Task B",
+      startDate: new Date("2026-03-15T00:00:00.000Z"),
+      duration: 3,
+      parentId: "parent-1",
+      earlyFinish: new Date("2026-03-20T00:00:00.000Z"),
+      isCritical: false,
+    });
+
+    const rollup = buildProjectRollupFromTasks([parent, leafA, leafB]);
+
+    expect(rollup.startDate?.toISOString()).toBe("2026-03-10T00:00:00.000Z");
+    expect(rollup.deadlineDate?.toISOString()).toBe("2026-03-20T00:00:00.000Z");
+    expect(rollup.taskCountLeaf).toBe(2);
+    expect(rollup.projectDaysCalendar).toBe(10);
+    expect(rollup.criticalCountLeaf).toBe(1);
+    expect(rollup.criticalPercentLeaf).toBe(50);
+  });
+
+  it("returns empty rollup for project without leaf tasks", () => {
+    const rollup = buildProjectRollupFromTasks([]);
+    expect(rollup.startDate).toBeNull();
+    expect(rollup.deadlineDate).toBeNull();
+    expect(rollup.projectDaysCalendar).toBeNull();
+    expect(rollup.taskCountLeaf).toBe(0);
+    expect(rollup.criticalCountLeaf).toBe(0);
+    expect(rollup.criticalPercentLeaf).toBe(0);
+  });
+});
+
+describe("recalculateProject", () => {
+  it("moves project deadline when task duration increases", () => {
+    const baseTask = makeTask({
+      id: "task-1",
+      name: "Task 1",
+      startDate: new Date("2026-03-02T00:00:00.000Z"),
+      duration: 1,
+    });
+    const shortResult = recalculateProject({
+      tasksData: [baseTask],
+      projectStartDate: new Date("2026-03-02T00:00:00.000Z"),
+      activeResources: [],
+      groups: [],
+      assignmentsByResourceIdMap: new Map(),
+      assignmentsByTaskIdMap: new Map(),
+      resourceByIdMap: new Map(),
+      shouldUseLightweightResourceCalcs: true,
+      maxLevelingIterations: 1,
+      maxAllocationDays: 1,
+      getTaskWorkHours: task => task.work ?? 0,
+      getTaskDailyCapacityHours: () => 8,
+      getResourceCalendar: () => ({
+        resourceId: "resource-1",
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      }),
+      isResourceAvailableOnDate: () => true,
+    });
+
+    const longResult = recalculateProject({
+      tasksData: [{ ...baseTask, duration: 5 }],
+      projectStartDate: new Date("2026-03-02T00:00:00.000Z"),
+      activeResources: [],
+      groups: [],
+      assignmentsByResourceIdMap: new Map(),
+      assignmentsByTaskIdMap: new Map(),
+      resourceByIdMap: new Map(),
+      shouldUseLightweightResourceCalcs: true,
+      maxLevelingIterations: 1,
+      maxAllocationDays: 1,
+      getTaskWorkHours: task => task.work ?? 0,
+      getTaskDailyCapacityHours: () => 8,
+      getResourceCalendar: () => ({
+        resourceId: "resource-1",
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      }),
+      isResourceAvailableOnDate: () => true,
+    });
+
+    expect(shortResult.projectRollup.deadlineDate).not.toBeNull();
+    expect(longResult.projectRollup.deadlineDate).not.toBeNull();
+    expect(longResult.projectRollup.deadlineDate!.getTime()).toBeGreaterThan(
+      shortResult.projectRollup.deadlineDate!.getTime()
+    );
+  });
+});
