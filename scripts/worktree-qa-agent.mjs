@@ -20,6 +20,13 @@ import {
 } from "./triz-trigger.mjs";
 
 const EXIT_MISSING_STATE = 22;
+const UI_SMOKE_RELEVANT_PATTERNS = [
+  /^src\/app\//,
+  /^src\/lib\/api\.ts$/,
+  /^src\/lib\/types\.ts$/,
+  /^backend\/src\/(index|db)\.js$/,
+  /^backend\/src\/routes\/(projects|state)\.js$/,
+];
 
 const parseArgs = (argv) => {
   const parsed = {
@@ -136,6 +143,22 @@ const runQaAgent = (repoRoot) => {
     qaRun,
     qaSummary: readQaMachineSummary(summaryPath),
   };
+};
+
+export const shouldRunUiSmokeForChangedFiles = (changedFiles) => {
+  if (!Array.isArray(changedFiles) || changedFiles.length === 0) {
+    return false;
+  }
+  return changedFiles.some((filePath) => UI_SMOKE_RELEVANT_PATTERNS.some((pattern) => pattern.test(filePath)));
+};
+
+const runUiSmoke = (repoRoot) => {
+  const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+  return spawnSync(npmCommand, ["run", "qa:smoke:pr"], {
+    cwd: repoRoot,
+    stdio: "inherit",
+    env: process.env,
+  });
 };
 
 export const ensureStateDefaults = (state) => {
@@ -311,14 +334,43 @@ const run = () => {
     process.exit(EXIT_MISSING_STATE);
   }
   ensureStateDefaults(state);
+  const changedFiles = getChangedFiles(repoRoot);
 
   const startedAt = toIsoDateTime(new Date());
   const { qaRun, qaSummary } = runQaAgent(repoRoot);
-  const qaExitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
-  const qaPassed = !qaRun.error && qaExitCode === 0;
+  let qaExitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
+  let qaPassed = !qaRun.error && qaExitCode === 0;
   const finishedAt = toIsoDateTime(new Date());
   const attemptNumber = state.qaAttempts.length + 1;
-  const failedStages = Array.isArray(qaSummary?.failedStageKeys) ? qaSummary.failedStageKeys : [];
+  const failedStages = Array.isArray(qaSummary?.failedStageKeys) ? [...qaSummary.failedStageKeys] : [];
+  let firstFailedStage = qaSummary?.firstFailedStage ?? null;
+  const shouldRunUiSmoke = qaPassed && shouldRunUiSmokeForChangedFiles(changedFiles);
+  const uiSmokeResult = {
+    status: "SKIP",
+    exitCode: null,
+    reason: qaPassed ? "irrelevant_changes" : "qa_agent_failed",
+  };
+
+  if (shouldRunUiSmoke) {
+    console.log("[worktree-qa-agent] Relevant UI/API changes detected, running qa:smoke:pr...");
+    const smokeRun = runUiSmoke(repoRoot);
+    const smokeExitCode = typeof smokeRun.status === "number" ? smokeRun.status : 1;
+    const smokePassed = !smokeRun.error && smokeExitCode === 0;
+    uiSmokeResult.status = smokePassed ? "PASS" : "FAIL";
+    uiSmokeResult.exitCode = smokeExitCode;
+    uiSmokeResult.reason = "relevant_changes";
+
+    if (!smokePassed) {
+      qaPassed = false;
+      qaExitCode = smokeExitCode;
+      if (!failedStages.includes("qaSmokePr")) {
+        failedStages.push("qaSmokePr");
+      }
+      if (!firstFailedStage) {
+        firstFailedStage = "qaSmokePr";
+      }
+    }
+  }
 
   const attemptRecord = {
     attemptNumber,
@@ -326,9 +378,12 @@ const run = () => {
     finishedAt,
     exitCode: qaExitCode,
     status: qaPassed ? "PASS" : "FAIL",
-    firstFailedStage: qaSummary?.firstFailedStage ?? null,
+    firstFailedStage,
     failedStages,
     qaSummaryStatus: qaSummary?.status ?? null,
+    uiSmokeStatus: uiSmokeResult.status,
+    uiSmokeExitCode: uiSmokeResult.exitCode,
+    uiSmokeReason: uiSmokeResult.reason,
   };
   state.qaAttempts.push(attemptRecord);
 
@@ -348,10 +403,11 @@ const run = () => {
       exit_code: qaExitCode,
       first_failed_stage: attemptRecord.firstFailedStage ?? "-",
       failed_stages: failedStages,
+      ui_smoke_status: uiSmokeResult.status,
+      ui_smoke_exit_code: uiSmokeResult.exitCode ?? "-",
+      ui_smoke_reason: uiSmokeResult.reason,
     },
   });
-
-  const changedFiles = getChangedFiles(repoRoot);
   const trizEvaluation = evaluateTrizTriggers({
     repoRoot,
     title: state.title,
@@ -461,4 +517,5 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 export {
   parseArgs,
   run,
+  shouldRunUiSmokeForChangedFiles,
 };

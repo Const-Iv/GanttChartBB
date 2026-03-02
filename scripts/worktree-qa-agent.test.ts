@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applyQaCheckpoint, ensureStateDefaults, parseArgs } from "./worktree-qa-agent.mjs";
+import {
+  applyQaCheckpoint,
+  ensureStateDefaults,
+  parseArgs,
+  shouldRunUiSmokeForChangedFiles,
+} from "./worktree-qa-agent.mjs";
 
 describe("worktree-qa-agent helpers", () => {
   it("fills backward-compatible state defaults", () => {
@@ -64,5 +69,31 @@ describe("worktree-qa-agent helpers", () => {
     const parsed = parseArgs(["--preview-mode", "restart"]);
     expect(parsed.previewMode).toBe("restart");
     expect(parsed.help).toBe(false);
+  });
+
+  it("enables ui smoke for relevant frontend changes", () => {
+    expect(
+      shouldRunUiSmokeForChangedFiles([
+        "src/app/_components/ProjectsList.tsx",
+        "Docs/qa-implementation-log.md",
+      ]),
+    ).toBe(true);
+  });
+
+  it("enables ui smoke for relevant backend routes", () => {
+    expect(
+      shouldRunUiSmokeForChangedFiles([
+        "backend/src/routes/projects.js",
+      ]),
+    ).toBe(true);
+  });
+
+  it("skips ui smoke for unrelated changes", () => {
+    expect(
+      shouldRunUiSmokeForChangedFiles([
+        "scripts/worktree-history.mjs",
+        "Docs/task-history.md",
+      ]),
+    ).toBe(false);
   });
 });

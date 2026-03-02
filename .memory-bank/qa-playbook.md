@@ -53,8 +53,9 @@ If UI behavior changed:
 
 3. `npm run dev` (or `npm run dev:all` if backend is required)
 4. Verify critical user flow manually in browser.
-5. Run `npm run qa:smoke:pr` for PR-level browser smoke.
-6. Run `npm run qa:e2e:nightly` in nightly pipeline for expanded browser coverage.
+5. Run `npm run qa:smoke:pr` for PR-level browser smoke (isolated SQLite copy in `tmp/qa-db-runs/*`).
+6. Run `npm run qa:e2e:nightly` in nightly pipeline for expanded browser coverage (isolated SQLite copy in `tmp/qa-db-runs/*`).
+7. For production browser checks use manual-only command `npm run qa:smoke:prod -- --base-url <url>` (temporary QA project + mandatory cleanup).
 
 If backend/API behavior changed:
 
@@ -90,6 +91,8 @@ If backend/API behavior changed:
 - Update `Docs/qa-implementation-log.md` with commit-stage history, failures, fixes, and rollback command.
 - Record all temporary lint/QA exceptions in `Docs/qa-baseline.md` and mirror changes in `Docs/qa-implementation-log.md` under `baseline debt changes`.
 - If QA creates temporary projects/tasks/fixtures, remove them after checks and record cleanup result in `Docs/qa-implementation-log.md` (status + what was deleted).
+- For UI e2e, create a fresh QA project per test case; do not reuse existing user projects.
+- Cleanup failure of temporary QA entities is blocking and must fail the whole QA run.
 - Record `Standing Orders compliance (soft)` with `PASS`/`FAIL` for: pre-change explanation, no placeholders, secret redaction, diff-first/full-file-on-request policy, and no unauthorized data/function deletion; add remediation note when `FAIL`.
 
 ## PR QA Gate
@@ -122,6 +125,7 @@ Mandatory order for nightly pipeline:
 - For implementation/bugfix completion replies outside explicit conveyor commands, still run `npm run dev:all` and provide factual frontend/backend URLs from the current session (or explicit startup failure reason).
 - If `HEAD == qaLastPassSha`, skip repeated QA run and record `QA_REUSE` in runtime-history.
 - If checkpoint is missing or SHA differs, run `npm run qa:agent` in chunks of 3 attempts.
+- In `task:qa:agent`, after successful `qa:agent` run `qa:smoke:pr` automatically when changed files hit `ui/api/projects/state` zones; if smoke fails, treat attempt as FAIL and do not prepare preview checkpoint.
 - If all 3 attempts fail, ask user whether to `повторить` (another 3-attempt chunk) or `пропустить`.
 - If user selects `пропустить`, continue commit/push with QA result `билд не прошел` and record decision in runtime-history.
 - Before `git add/commit` in `codex/*`, run `npm run task:history -- sync --task-id <task-id>` to update `Docs/task-history.md` snapshot from runtime-history.

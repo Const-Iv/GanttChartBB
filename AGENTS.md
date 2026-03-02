@@ -126,6 +126,11 @@ For tasks with a plan file, each plan must include:
 - For implementation tasks, run deterministic gate `npm run qa:agent` before completion.
 - Before/inside `qa:agent`, run dependency preflight: if required `node_modules/*` executables are missing, auto-run `npm ci` and continue QA; fail only if dependency recovery did not succeed.
 - Если в ходе QA были созданы временные тестовые проекты/задачи/фикстуры, обязательно удалить их в конце проверки (подчистка БД) и зафиксировать результат cleanup в QA-логах.
+- `qa:smoke:pr` и `qa:e2e:nightly` должны выполняться только через изолированный runner на временной копии SQLite (`tmp/qa-db-runs/*`), не на рабочей `backend/data/gantt-bb.sqlite`.
+- В UI e2e каждый тест обязан создавать отдельный fresh QA-проект; fallback на существующие пользовательские проекты запрещен.
+- Ошибка cleanup временного QA-проекта считается блокирующим QA-fail (нельзя завершать проверку статусом PASS).
+- Продовые UI CRUD-проверки разрешены только вручную через `qa:smoke:prod -- --base-url <url>`; автозапуск в PR/nightly/task-conveyor запрещен.
+- В `task:qa:agent` после PASS `qa:agent` обязателен условный запуск `qa:smoke:pr` по diff-зонам `ui/api/projects/state`; падение smoke блокирует `QA_CHECKPOINT` и подготовку preview.
 - Вести реестр baseline-исключений в `Docs/qa-baseline.md`; любые новые исключения фиксировать отдельным diff.
 - В `Docs/qa-implementation-log.md` отдельно фиксировать изменения baseline-долга (`baseline debt changes`).
 - `qa:pr` допустим как усиленный QA-профиль по отдельному запросу, но не является обязательным этапом chat-conveyor.
@@ -175,8 +180,9 @@ For tasks with a plan file, each plan must include:
 - `npm test`: run vitest once.
 - `npm run build`: run Next.js production build.
 - `npm run qa:agent`: deterministic QA gate (lint -> lint:fix -> lint re-check -> typecheck -> test -> build).
-- `npm run qa:smoke:pr`: обязательный PR smoke (Playwright, критичный пользовательский путь).
-- `npm run qa:e2e:nightly`: расширенный nightly E2E (Playwright).
+- `npm run qa:smoke:pr`: обязательный PR smoke (Playwright, критичный пользовательский путь) на изолированной копии SQLite.
+- `npm run qa:e2e:nightly`: расширенный nightly E2E (Playwright) на изолированной копии SQLite.
+- `npm run qa:smoke:prod -- --base-url <url>`: ручной продовый smoke `create/open/save/archive/delete` с временным QA-проектом и обязательным cleanup.
 - `npm run qa:contracts`: проверка паритета `/api/*` и `/gant/api/*`.
 - `npm run qa:security`: secret scan + `npm audit --omit=dev --audit-level=high`.
 - `npm run qa:coverage:critical`: порог покрытия 70% для критичных модулей.
@@ -185,7 +191,7 @@ For tasks with a plan file, each plan must include:
 - `npm run qa:nightly`: nightly-пайплайн (full e2e + contracts/security/coverage/perf).
 - `npm run deploy:agent`: stepwise deploy conveyor (`1: backend` -> `2: frontend`) with preflight (`main` clean+synced with `origin/main`), stop-on-error, and resume from failed step.
 - `npm run quality:gate`: alias for `qa:agent`.
-- `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepares local preview checkpoint (`previewPreparedSha` + runtime URLs) for current `codex/*` task state.
+- `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepares local preview checkpoint (`previewPreparedSha` + runtime URLs) for current `codex/*` task state; при релевантном `ui/api/projects/state` diff дополнительно запускает `qa:smoke:pr` и блокирует checkpoint при FAIL.
 - `npm run task:merge:main`: fallback merge+publish command for completed `codex/*` task branch (`fetch/pull -> merge -> qa:agent -> push origin main`).
 - `npm run task:db:promote-local -- --task-id <id>|--from-path <path> [--dry-run] [--yes]`: manual local DB promote (`worktree -> local main`) with lock/backup/integrity-check/rollback.
 - `npm run db:prod:status`: manual prod DB migration status check (no schema changes).

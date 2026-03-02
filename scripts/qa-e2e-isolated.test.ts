@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildRunnerEnv,
+  normalizeBaseUrl,
+  parseArgs,
+  resolveRunOptions,
+  resolveSpecFiles,
+  shouldUseIsolatedDb,
+} from "./qa-e2e-isolated.mjs";
+
+describe("qa-e2e-isolated helpers", () => {
+  it("parses known args and keeps passthrough args", () => {
+    const parsed = parseArgs([
+      "--mode",
+      "smoke",
+      "--project",
+      "chromium",
+      "--reporter",
+      "line",
+      "--grep",
+      "CRUD",
+    ]);
+
+    expect(parsed.mode).toBe("smoke");
+    expect(parsed.project).toBe("chromium");
+    expect(parsed.reporter).toBe("line");
+    expect(parsed.passThroughArgs).toEqual(["--grep", "CRUD"]);
+  });
+
+  it("normalizes base url and strips trailing slash", () => {
+    expect(normalizeBaseUrl("https://vibe.bbooster.io/gant/")).toBe("https://vibe.bbooster.io/gant");
+  });
+
+  it("resolves smoke mode options with isolated DB", () => {
+    const options = resolveRunOptions({
+      parsed: {
+        mode: "smoke",
+        baseUrl: null,
+        reporter: "line",
+        project: "chromium",
+        passThroughArgs: [],
+        help: false,
+      },
+    });
+
+    expect(options.mode).toBe("smoke");
+    expect(options.baseUrl).toBe("http://127.0.0.1:3000");
+    expect(options.useIsolatedDb).toBe(true);
+    expect(options.specFiles).toContain("tests/e2e/project-crud-status.spec.ts");
+  });
+
+  it("requires base url for prod mode", () => {
+    expect(() =>
+      resolveRunOptions({
+        parsed: {
+          mode: "prod",
+          baseUrl: null,
+          reporter: "line",
+          project: "chromium",
+          passThroughArgs: [],
+          help: false,
+        },
+      }),
+    ).toThrowError(/--base-url/);
+  });
+
+  it("resolves spec files by mode", () => {
+    expect(resolveSpecFiles("smoke")).toEqual([
+      "tests/e2e/pr-smoke.spec.ts",
+      "tests/e2e/project-crud-status.spec.ts",
+    ]);
+    expect(resolveSpecFiles("nightly")).toEqual([
+      "tests/e2e/nightly-full.spec.ts",
+      "tests/e2e/project-crud-status.spec.ts",
+    ]);
+    expect(resolveSpecFiles("prod")).toEqual(["tests/e2e/project-crud-status.spec.ts"]);
+  });
+
+  it("marks only local modes as isolated", () => {
+    expect(shouldUseIsolatedDb("smoke")).toBe(true);
+    expect(shouldUseIsolatedDb("nightly")).toBe(true);
+    expect(shouldUseIsolatedDb("prod")).toBe(false);
+  });
+
+  it("builds local mode env with isolated DB path", () => {
+    const env = buildRunnerEnv({
+      mode: "smoke",
+      baseUrl: "http://127.0.0.1:3000",
+      dbPath: "/tmp/qa-db.sqlite",
+      parentEnv: {},
+    });
+
+    expect(env.QA_E2E_MODE).toBe("smoke");
+    expect(env.QA_SKIP_WEBSERVER).toBe("0");
+    expect(env.QA_E2E_DB_PATH).toBe("/tmp/qa-db.sqlite");
+    expect(env.QA_BACKEND_ORIGIN).toBe("http://127.0.0.1:4000");
+  });
+
+  it("builds prod mode env without isolated DB path", () => {
+    const env = buildRunnerEnv({
+      mode: "prod",
+      baseUrl: "https://vibe.bbooster.io/gant",
+      dbPath: null,
+      parentEnv: { QA_E2E_DB_PATH: "/tmp/old.sqlite" },
+    });
+
+    expect(env.QA_E2E_MODE).toBe("prod");
+    expect(env.QA_SKIP_WEBSERVER).toBe("1");
+    expect(env.QA_BACKEND_ORIGIN).toBe("https://vibe.bbooster.io");
+    expect(Object.hasOwn(env, "QA_E2E_DB_PATH")).toBe(false);
+  });
+});
