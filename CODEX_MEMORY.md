@@ -75,6 +75,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-02
+  - Context: После реализации расширенного импорта Time Doctor пользователь запросил повторную TRIZ-проверку и подтвердился риск скрытых противоречий.
+  - Root cause pattern: В decision-driven импорте UI-gate считался по статичному snapshot, а apply выполнялся последовательно; дополнительно remap сотрудника в `staff` не пересчитывал scope кандидатов склейки для уже созданных решений.
+  - Prevention rule: Для любого multi-step импорта с ручными решениями блокирующие проверки (`can confirm`) должны считаться тем же cumulative-контекстом, что и финальное применение, а изменения upstream-маппинга (staff/resource remap) обязаны триггерить пересчёт зависимых decision-кандидатов и эвристик.
+  - Verification check: В planner есть регрессионные тесты на cumulative collision-policy gate и на recompute candidates после remap; финальный `qa:agent` PASS.
 - 2026-02-25
   - Context: После фикса `plannedDailyHours` пользователь продолжал видеть старое поведение (`не изменилось`), а в локальной БД отсутствовала колонка `tasks.planned_daily_hours`.
   - Root cause pattern: Логика была добавлена в уже существующую миграцию `20260226_legacy_schema_bootstrap`; для БД, где эта миграция уже помечена `applied`, новый DDL больше никогда не запускался.
@@ -395,6 +400,16 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-02
+  - Task: TRIZ follow-up for Time Doctor decision-flow contradictions.
+  - Decision: Added cumulative assessment helper (`buildTimeDoctorDecisionAssessments`) and remap-aware decision recompute (`recomputeTimeDoctorDecisionForResource`), plus resolver-aware completed-conflict derivation.
+  - Impact: Блокировка шага `tasks` теперь совпадает с фактическим apply-поведенем, а remap сотрудника в `staff` корректно обновляет scope склейки и конфликтные решения.
+  - Follow-up: Добавить e2e тест на сценарий `new resource -> remap existing -> merge target selection -> confirm`.
+- 2026-03-02
+  - Task: Time Doctor import `tasks` step moved to decision-driven flow with merge candidates, checkbox overrides, and conflict policy control.
+  - Decision: Added `src/lib/import/timeDoctorImportPlanner.ts` (preview/decision heuristics/collision assessment/completed conflicts) and rewired `src/app/page.tsx` to apply user choices (`include`, selected target, `sum|replace`) in `finalizeTimeDoctorImport`.
+  - Impact: Пользователь может вручную исключать/включать эвристически обработанные строки, выбирать задачу для склейки через поиск и обязан явно задать политику для включенных конфликтов до подтверждения шага.
+  - Follow-up: Добавить e2e smoke на модалку импорта Time Doctor (override include/exclude, searchable target selector, mandatory collision policy gate).
 - 2026-02-25
   - Task: Fix scenario transfer regression caused by migration id reuse (`planned_daily_hours` missing in existing DBs).
   - Decision: Added dedicated migration `20260225_tasks_planned_daily_hours`, added backend regression test for legacy-applied DBs, and revalidated transfer flow (`Scenarios -> В проект + план`) on `project-1772030272076-ax8as`.

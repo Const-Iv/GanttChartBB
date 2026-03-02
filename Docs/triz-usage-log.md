@@ -233,3 +233,29 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["распределение","задач","сценарии","coderules","codexmemory","qaimplementationlog","trizusagelog","dateutilstest","dateutils","scenarios","calculateresourcebasedschedule","transferunitstest","transferunits","schedule","resourceallocationtest","resourceallocation","types","contracts","dbmigrationstest","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
 
+## 2026-03-02 12:42:25 — TRIZ_TRIGGER
+- Task ID: 20260302-120432-f8af
+- Branch: codex/20260302-120432-f8af-import-td
+- Title: импорт ТД
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Ручной TRIZ-перепросмотр по запросу пользователя выявил повторяемые противоречия в логике импорта Time Doctor.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Bugfix CSV import: персональные даты старта и часы задач (Budget + Time Doctor)"},{"source":"Docs/qa-implementation-log.md","token":"Feature: Time Doctor import decisions (merge candidates + checkbox override + collision policy)"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"склейка похожих задач + override"}]},"focus":["ui-preview-vs-finalize-consistency","resource-remap-vs-merge-candidates-scope"]}
+
+## 2026-03-02 12:42:26 — TRIZ_APPLIED
+- Task ID: 20260302-120432-f8af
+- Branch: codex/20260302-120432-f8af-import-td
+- Title: импорт ТД
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применён TRIZ-анализ для выявления и декомпозиции противоречий без внесения немедленных кодовых правок.
+- Details: {"contradictions":[{"id":"td-import-ct-01","title":"UI preview допускает подтверждение, но finalize может тихо пропустить часть включенных строк","codeRefs":["src/app/page.tsx:14236","src/app/page.tsx:4251"],"impact":"silent partial apply without explicit user decision"},{"id":"td-import-ct-02","title":"Ручной маппинг нового сотрудника в шаге staff не пересчитывает scope кандидатов склейки и оценку duplicate/conflict","codeRefs":["src/lib/import/timeDoctorImportPlanner.ts:811","src/app/page.tsx:4036"],"impact":"user cannot merge to existing tasks after remap, possible unnecessary new task creation"}],"principles":["1: сегментация (разделить immutable preview и mutable effective decisions)","3: локальное качество (разные правила оценки для первичного и последовательного контекста)","10: предварительное действие (предрасчёт cumulative-assessment до confirm)","24: посредник (helper уровня planner для effective-assessment/target-scope recompute)"],"resolutionPlan":["добавить cumulative derive-функцию для блокеров collision policy по реальному порядку применения решений","при изменении matchedResourceId пересчитывать effective targetCandidates и эвристики для связанных decisions"],"codeChangesApplied":false}
+
+## 2026-03-02 12:50:31 — TRIZ_APPLIED
+- Task ID: 20260302-120432-f8af
+- Branch: codex/20260302-120432-f8af-import-td
+- Title: импорт ТД
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Реализованы кодовые правки по TRIZ-гипотезам для устранения выявленных противоречий в decision-flow импорта Time Doctor.
+- Details: {"implemented":[{"area":"core","change":"buildTimeDoctorDecisionAssessments with cumulative runtime context"},{"area":"ui/core","change":"recomputeTimeDoctorDecisionForResource on staff remap"},{"area":"core","change":"deriveTimeDoctorCompletedConflicts supports resource resolver"}],"tests":["src/lib/import/timeDoctorImportPlanner.test.ts (8/8)","npm run qa:agent PASS"],"codeChangesApplied":true}

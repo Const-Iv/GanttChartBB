@@ -992,3 +992,68 @@
 - failed_stages: -
 
 <!-- /TASK:20260225-170954-e0ba -->
+
+## Task 20260302-120432-f8af — импорт ТД
+<!-- TASK:20260302-120432-f8af -->
+- Task ID: `20260302-120432-f8af`
+- Title: импорт ТД
+- Branch: `codex/20260302-120432-f8af-import-td`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260302-120432-f8af/gantt-bb`
+- Created At: 2026-03-02 12:04:32
+- Base Ref: `origin/main`
+- Start SHA: `e662a4cf641148966f4763a9e8692d5d488a021a`
+
+### START — 2026-03-02 12:04:32
+- task_id: 20260302-120432-f8af
+- title: импорт ТД
+- branch: codex/20260302-120432-f8af-import-td
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260302-120432-f8af/gantt-bb
+- base_ref: origin/main
+- start_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+- seed_message_preview: Создай новый worktree "импорт ТД"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### TRIZ_TRIGGER — 2026-03-02 12:42:25
+- source: manual-review
+- reasons: cross_module_conflict, historical_recurrence
+- cross_module_conflict: {"zones":["ui","core"],"zoneCount":2}
+- historical_recurrence: {"matched":true,"refs":["Docs/qa-implementation-log.md#2026-02-25-10:37","Docs/qa-implementation-log.md#2026-03-02-12:39","plans/2026-03-02-1234-td-import-merge-override.md"]}
+
+### TRIZ_APPLIED — 2026-03-02 12:42:26
+- source: manual-review
+- principles: 1-segmentation, 3-local-quality, 10-preliminary-action, 24-intermediary
+- contradiction_count: 2
+- code_changes_applied: false
+- next_actions: derive cumulative decision assessments for collision-policy gate, recompute effective target candidates when matchedResourceId changes
+
+### TRIZ_APPLIED — 2026-03-02 12:50:31
+- source: implementation-followup
+- reasons: cross_module_conflict, historical_recurrence
+- principles: 1-segmentation, 3-local-quality, 10-preliminary-action, 24-intermediary
+- code_changes_applied: true
+- fixes: cumulative decision assessments for collision-policy gate, decision recompute on staff resource remap, completed conflicts use resolved resource ids
+- qa_status: PASS
+
+### PREVIEW_READY — 2026-03-02 13:03:13
+- source: finish_gate
+- status: RUNNING
+- pid: 35221
+- frontend_url: http://localhost:3000/gant
+- backend_url: -
+- backend_issue: EADDRINUSE:4000
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260302-120432-f8af-import-td-dev-all.log
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-02 13:19:00
+- decision: preview_ok
+- reason: local_preview_gate
+
+### QA_ATTEMPT #1 — 2026-03-02 13:19:15
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260302-120432-f8af -->

@@ -88,7 +88,6 @@ import type {
   SavedStateSummary,
   ScenarioSummary,
 } from "@/lib/api";
-import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
 import taskGroupMap from "@/lib/taskGroupMap.json";
 import { withBasePath } from "@/lib/assetPath";
 import { buildPlanFactByPeriods, reconcilePlanVsFact, type PlanFactDimension } from "@/lib/reconciliation";
@@ -208,6 +207,21 @@ import {
   type HistoryTab,
   type ModuleHistoryEntry,
 } from "@/lib/history/moduleHistory";
+import {
+  assessTimeDoctorDecision,
+  buildTimeDoctorDecisionAssessments,
+  buildTimeDoctorImportPreview,
+  deriveTimeDoctorCompletedConflicts,
+  deriveTimeDoctorDecisionHeuristic,
+  recomputeTimeDoctorDecisionForResource,
+  type TimeDoctorCollisionPolicy,
+  type TimeDoctorCompletedConflict,
+  type TimeDoctorCompletedResolution,
+  type TimeDoctorImportDecisionItem,
+  type TimeDoctorImportNewResource,
+  type TimeDoctorImportPreview,
+  type TimeDoctorImportStep,
+} from "@/lib/import/timeDoctorImportPlanner";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -311,69 +325,6 @@ const createScenarioCalcContextFingerprint = (context: {
 
   return `scenario-context|${hashStringFNV1a32(JSON.stringify(canonical))}`;
 };
-
-type TimeDoctorImportItem = {
-  key: string;
-  taskName: string;
-  resourceId: string;
-  resourceName: string;
-  dateKeys: string[];
-  totalHours: number;
-  action: "create" | "update";
-  groupName: string;
-};
-
-type TimeDoctorImportSkip = {
-  taskName: string;
-  resourceName: string;
-  date: string;
-  hours: string;
-  reason: string;
-};
-
-type TimeDoctorImportNewResource = {
-  id: string;
-  sourceName: string;
-  firstName: string;
-  lastName: string;
-  nickname: string;
-  hourlyRate: number;
-  maxUnits: number;
-  roleId: string | null;
-  color: string;
-  matchedResourceId: string | null;
-  matchCandidates: BudgetImportMatchCandidate[];
-  nicknameAction: "update" | "keep";
-};
-
-type TimeDoctorCompletedResolution = "reopen" | "create-followup" | "keep-done";
-
-type TimeDoctorCompletedConflict = {
-  key: string;
-  taskId: string;
-  taskName: string;
-  resourceId: string;
-  resourceName: string;
-  groupName: string;
-  dateKeys: string[];
-  totalHours: number;
-  addedDaily: Record<string, number>;
-  mergedDaily: Record<string, number>;
-  resolution: TimeDoctorCompletedResolution;
-};
-
-type TimeDoctorImportPreview = {
-  fileName: string;
-  added: TimeDoctorImportItem[];
-  skipped: TimeDoctorImportSkip[];
-  nextTasksData: Task[];
-  nextAssignments: TaskAssignment[];
-  nextGroups: Group[];
-  newResources: TimeDoctorImportNewResource[];
-  completedConflicts: TimeDoctorCompletedConflict[];
-};
-
-type TimeDoctorImportStep = "tasks" | "staff" | "resolve";
 
 type BudgetImportMatchCandidate = {
   id: string;
@@ -570,51 +521,6 @@ const getMappedGroupName = (taskName: string) => {
 const roundHoursValue = (value: number, precision = 2) => {
   const factor = 10 ** precision;
   return Math.round(value * factor) / factor;
-};
-const parseTimeDoctorDate = (value: string): Date | null => {
-  const raw = normalizeTextValue(value);
-  const parts = raw.split(/[./-]/).filter(Boolean);
-  if (parts.length !== 3) return null;
-  const [firstPart, secondPart, thirdPart] = parts;
-  const first = Number(firstPart);
-  const second = Number(secondPart);
-  const third = Number(thirdPart);
-  if (!first || !second || !third || [first, second, third].some(part => Number.isNaN(part))) return null;
-
-  let year: number;
-  let month: number;
-  let day: number;
-  const isYearFirst = firstPart.length === 4 || first > 31;
-
-  if (isYearFirst) {
-    year = first;
-    month = second;
-    day = third;
-  } else {
-    year = third < 100 ? 2000 + third : third;
-    if (first > 12 && second <= 12) {
-      day = first;
-      month = second;
-    } else if (second > 12 && first <= 12) {
-      month = first;
-      day = second;
-    } else if (raw.includes("/")) {
-      month = first;
-      day = second;
-    } else {
-      day = first;
-      month = second;
-    }
-  }
-
-  const date = new Date(year, month - 1, day);
-  const isValidDate =
-    !isNaN(date.getTime()) &&
-    date.getFullYear() === year &&
-    date.getMonth() === month - 1 &&
-    date.getDate() === day;
-  if (!isValidDate) return null;
-  return date;
 };
 const parseTimeDoctorDuration = (value: string): number | null => {
   const raw = normalizeTextValue(value);
@@ -953,7 +859,10 @@ function ProjectApp() {
   } | null>(null);
   const [timeDoctorPreview, setTimeDoctorPreview] = useState<TimeDoctorImportPreview | null>(null);
   const [timeDoctorImportStep, setTimeDoctorImportStep] = useState<TimeDoctorImportStep>("tasks");
-  const [timeDoctorSkippedOpenReasons, setTimeDoctorSkippedOpenReasons] = useState<Record<string, boolean>>({});
+  const [timeDoctorDecisionSearch, setTimeDoctorDecisionSearch] = useState<Record<string, string>>({});
+  const [timeDoctorConflictResolutionByKey, setTimeDoctorConflictResolutionByKey] = useState<
+    Record<string, TimeDoctorCompletedResolution>
+  >({});
   const [budgetImportPreview, setBudgetImportPreview] = useState<BudgetImportPreview | null>(null);
   const [budgetImportStep, setBudgetImportStep] = useState<"dates" | "staff" | "summary">("dates");
   const [pastPeriodDataset, setPastPeriodDataset] = useState<PastPeriodDataset | null>(null);
@@ -4107,6 +4016,8 @@ function ProjectApp() {
     const preview = buildTimeDoctorPreview(csvText, file.name);
     setTimeDoctorPreview(preview);
     setTimeDoctorImportStep("tasks");
+    setTimeDoctorDecisionSearch({});
+    setTimeDoctorConflictResolutionByKey({});
     setBudgetImportPreview(null);
     event.target.value = "";
   };
@@ -4119,31 +4030,74 @@ function ProjectApp() {
     setBudgetImportPreview(preview);
     setBudgetImportStep("dates");
     setTimeDoctorPreview(null);
+    setTimeDoctorDecisionSearch({});
+    setTimeDoctorConflictResolutionByKey({});
     event.target.value = "";
   };
 
   const updateTimeDoctorNewResource = (resourceId: string, updates: Partial<TimeDoctorImportNewResource>) => {
     setTimeDoctorPreview(prev => {
       if (!prev) return prev;
+      const hasMatchedResourceUpdate = Object.prototype.hasOwnProperty.call(updates, "matchedResourceId");
+      const effectiveResourceId = hasMatchedResourceUpdate ? updates.matchedResourceId || resourceId : resourceId;
+      const decisions = hasMatchedResourceUpdate
+        ? prev.decisions.map(decision =>
+            decision.resourceId === resourceId
+              ? recomputeTimeDoctorDecisionForResource({
+                  decision,
+                  effectiveResourceId,
+                  preview: prev,
+                  preserveInclude: true,
+                })
+              : decision
+          )
+        : prev.decisions;
       return {
         ...prev,
         newResources: prev.newResources.map(resource =>
           resource.id === resourceId ? { ...resource, ...updates } : resource
         ),
+        decisions,
+      };
+    });
+  };
+
+  const updateTimeDoctorDecision = (
+    decisionId: string,
+    updates: Partial<Pick<TimeDoctorImportDecisionItem, "include" | "selectedTargetTaskId" | "collisionPolicy">>
+  ) => {
+    setTimeDoctorPreview(prev => {
+      if (!prev) return prev;
+      const decisions = prev.decisions.map(decision => {
+        if (decision.id !== decisionId) return decision;
+        const nextDecision: TimeDoctorImportDecisionItem = {
+          ...decision,
+          ...updates,
+        };
+        if ("selectedTargetTaskId" in updates) {
+          nextDecision.collisionPolicy = null;
+        }
+        const assessment = assessTimeDoctorDecision(nextDecision, prev);
+        const heuristic = deriveTimeDoctorDecisionHeuristic(nextDecision, assessment);
+        return {
+          ...nextDecision,
+          autoSkipKind: heuristic.skipKind,
+          autoSkipReason: heuristic.skipReason,
+          canOverride: heuristic.canOverride,
+        };
+      });
+      return {
+        ...prev,
+        decisions,
       };
     });
   };
 
   const updateTimeDoctorConflictResolution = (key: string, resolution: TimeDoctorCompletedResolution) => {
-    setTimeDoctorPreview(prev => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        completedConflicts: prev.completedConflicts.map(conflict =>
-          conflict.key === key ? { ...conflict, resolution } : conflict
-        ),
-      };
-    });
+    setTimeDoctorConflictResolutionByKey(prev => ({
+      ...prev,
+      [key]: resolution,
+    }));
   };
 
   const updateBudgetImportPerson = (personId: string, updates: Partial<BudgetImportPerson>) => {
@@ -4225,58 +4179,80 @@ function ProjectApp() {
     });
 
     const resourcesFinal = resourcesNext.map(resource => resourceByIdNext.get(resource.id) || resource);
-    const tasksNext = preview.nextTasksData.map(task => {
-      if (!task.assignedResources || task.assignedResources.length === 0) return task;
-      const mapped = task.assignedResources.map(id => resourceIdMap.get(id) || id);
-      const unique = Array.from(new Set(mapped));
-      return { ...task, assignedResources: unique };
+
+    const groupsNext = preview.groupsSnapshot.map(group => ({ ...group }));
+    const groupByKey = new Map<string, Group>();
+    groupsNext.forEach(group => {
+      groupByKey.set(normalizeLookupKey(group.name), group);
     });
+    let nextGroupOrder = groupsNext.length > 0 ? Math.max(...groupsNext.map(group => group.order)) + 1 : 0;
+    let createdGroupIndex = 0;
+    const ensureGroupByName = (name: string) => {
+      const key = normalizeLookupKey(name);
+      const existing = groupByKey.get(key);
+      if (existing) return existing;
+      const created: Group = {
+        id: `group-td-${createdAt}-${createdGroupIndex}`,
+        name,
+        color: "#111827",
+        isCollapsed: false,
+        order: nextGroupOrder,
+      };
+      createdGroupIndex += 1;
+      nextGroupOrder += 1;
+      groupsNext.push(created);
+      groupByKey.set(key, created);
+      return created;
+    };
 
-    const assignmentsNext: TaskAssignment[] = [];
+    const importGroupName = formatTimeDoctorGroupLabel(new Date());
+
+    const tasksNext: Task[] = preview.tasksSnapshot.map(task => {
+      const assignedResources = (task.assignedResources || []).map(resourceId => resourceIdMap.get(resourceId) || resourceId);
+      return {
+        ...task,
+        assignedResources: Array.from(new Set(assignedResources)),
+      };
+    });
+    const tasksByIdNext = new Map(tasksNext.map(task => [task.id, task]));
+
     const assignmentByKey = new Map<string, TaskAssignment>();
-    const touchedTaskIds = new Set<string>();
-
-    preview.nextAssignments.forEach(assignment => {
-      const mappedResourceId = resourceIdMap.get(assignment.resourceId) || assignment.resourceId;
+    const assignmentsNext: TaskAssignment[] = [];
+    preview.assignmentsSnapshot.forEach(assignment => {
+      const resolvedResourceId = resourceIdMap.get(assignment.resourceId) || assignment.resourceId;
       const nextAssignment: TaskAssignment = {
         ...assignment,
-        resourceId: mappedResourceId,
+        resourceId: resolvedResourceId,
         actualDaily: assignment.actualDaily ? { ...assignment.actualDaily } : undefined,
       };
-      const key = `${nextAssignment.taskId}|${mappedResourceId}`;
+      const key = `${nextAssignment.taskId}|${nextAssignment.resourceId}`;
       const existing = assignmentByKey.get(key);
       if (!existing) {
-        assignmentsNext.push(nextAssignment);
         assignmentByKey.set(key, nextAssignment);
-        if (mappedResourceId !== assignment.resourceId) {
-          touchedTaskIds.add(nextAssignment.taskId);
-        }
+        assignmentsNext.push(nextAssignment);
         return;
       }
-
-      touchedTaskIds.add(nextAssignment.taskId);
-      if (nextAssignment.actualDaily) {
-        const mergedDaily = existing.actualDaily ? { ...existing.actualDaily } : {};
-        Object.entries(nextAssignment.actualDaily).forEach(([dateKey, hours]) => {
-          if (!Object.prototype.hasOwnProperty.call(mergedDaily, dateKey)) {
-            mergedDaily[dateKey] = hours;
-          }
-        });
-        existing.actualDaily = mergedDaily;
-        existing.actualHours = roundHoursValue(
-          Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
-          4
-        );
-      }
+      const mergedDaily = {
+        ...(existing.actualDaily || {}),
+      };
+      Object.entries(nextAssignment.actualDaily || {}).forEach(([dateKey, hours]) => {
+        if (!Object.prototype.hasOwnProperty.call(mergedDaily, dateKey)) {
+          mergedDaily[dateKey] = hours;
+        }
+      });
+      existing.actualDaily = mergedDaily;
+      existing.actualHours = roundHoursValue(
+        Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
+        4
+      );
     });
 
-    const tasksByIdNext = new Map(tasksNext.map(task => [task.id, task]));
     const upsertAssignment = (nextAssignment: TaskAssignment) => {
       const key = `${nextAssignment.taskId}|${nextAssignment.resourceId}`;
       const existing = assignmentByKey.get(key);
       if (!existing) {
-        assignmentsNext.push(nextAssignment);
         assignmentByKey.set(key, nextAssignment);
+        assignmentsNext.push(nextAssignment);
         return;
       }
       const index = assignmentsNext.findIndex(
@@ -4285,10 +4261,140 @@ function ProjectApp() {
       if (index >= 0) assignmentsNext[index] = nextAssignment;
       assignmentByKey.set(key, nextAssignment);
     };
-    const autoProgressSkipIds = new Set<string>();
-    let followUpIndex = 0;
 
-    preview.completedConflicts.forEach(conflict => {
+    const touchedTaskIds = new Set<string>();
+    const autoProgressSkipIds = new Set<string>();
+
+    preview.decisions
+      .filter(decision => decision.include)
+      .forEach(decision => {
+        const resolvedResourceId = resourceIdMap.get(decision.resourceId) || decision.resourceId;
+        const selectedTargetTaskId =
+          decision.selectedTargetTaskId && tasksByIdNext.has(decision.selectedTargetTaskId)
+            ? decision.selectedTargetTaskId
+            : null;
+        const assessment = assessTimeDoctorDecision(
+          {
+            ...decision,
+            resourceId: resolvedResourceId,
+            selectedTargetTaskId,
+          },
+          {
+            tasksSnapshot: Array.from(tasksByIdNext.values()),
+            assignmentsSnapshot: Array.from(assignmentByKey.values()),
+            groupsSnapshot: groupsNext,
+          }
+        );
+
+        if (assessment.hasBlockingCollisionPolicy) return;
+
+        if (!assessment.targetTask) {
+          const dateKeys = Object.keys(assessment.mergedDaily).sort();
+          if (dateKeys.length === 0) return;
+          const schedule = buildTaskScheduleFromDates(dateKeys, { respectWorkingDays: false });
+          const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(undefined, dateKeys);
+          const mappedGroupName = getMappedGroupName(decision.taskName);
+          const targetGroup = ensureGroupByName(mappedGroupName ?? importGroupName);
+          const groupTasks = tasksNext.filter(task => task.groupId === targetGroup.id && task.parentId === null);
+          const baseOrder = groupTasks.length > 0 ? Math.max(...groupTasks.map(task => task.order)) + 1 : 0;
+          const taskId = `task-td-${createdAt}-${Math.random().toString(36).slice(2, 7)}`;
+          const totalHours = roundHoursValue(
+            Object.values(assessment.mergedDaily).reduce((sum, value) => sum + value, 0),
+            4
+          );
+          const newTask: Task = {
+            id: taskId,
+            name: decision.taskName,
+            startDate: schedule.startDate,
+            duration: schedule.duration,
+            dependencies: [],
+            status: "todo",
+            groupId: targetGroup.id,
+            parentId: null,
+            isParent: false,
+            isCollapsed: false,
+            level: 0,
+            order: baseOrder,
+            taskTypeId: null,
+            workUnits: undefined,
+            work: totalHours > 0 ? totalHours : undefined,
+            assignedResources: [resolvedResourceId],
+            constraintType: "ASAP",
+            constraintDate: new Date(schedule.startDate),
+            progress: 0,
+            actualStart: schedule.actualStart,
+            actualFinish: schedule.actualFinish,
+            breakDates: schedule.breakDates,
+            manualWorkingDates,
+          };
+          tasksNext.push(newTask);
+          tasksByIdNext.set(newTask.id, newTask);
+          touchedTaskIds.add(newTask.id);
+          upsertAssignment({
+            taskId: newTask.id,
+            resourceId: resolvedResourceId,
+            units: 100,
+            actualHours: totalHours,
+            actualDaily: { ...assessment.mergedDaily },
+          });
+          return;
+        }
+
+        const targetTask = tasksByIdNext.get(assessment.targetTask.id);
+        if (!targetTask) return;
+        if (targetTask.status === "done") return;
+
+        const effectDateKeys = Object.keys(assessment.appliedDaily).sort();
+        if (effectDateKeys.length === 0) return;
+
+        const mergedDaily = { ...assessment.mergedDaily };
+        const mergedHours = roundHoursValue(
+          Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
+          4
+        );
+        const assignmentKey = `${targetTask.id}|${resolvedResourceId}`;
+        const existingAssignment = assignmentByKey.get(assignmentKey);
+        upsertAssignment({
+          taskId: targetTask.id,
+          resourceId: resolvedResourceId,
+          units: existingAssignment?.units ?? 100,
+          actualHours: mergedHours,
+          actualDaily: mergedDaily,
+        });
+
+        const dateKeyList = Object.keys(mergedDaily).sort();
+        const schedule = buildTaskScheduleFromDates(dateKeyList, { respectWorkingDays: false });
+        const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(targetTask.manualWorkingDates, dateKeyList);
+        const assignedResources = new Set(targetTask.assignedResources || []);
+        assignedResources.add(resolvedResourceId);
+        const updatedTask: Task = {
+          ...targetTask,
+          startDate: schedule.startDate,
+          duration: schedule.duration,
+          breakDates: schedule.breakDates,
+          actualStart: schedule.actualStart,
+          actualFinish: schedule.actualFinish,
+          manualWorkingDates,
+          assignedResources: Array.from(assignedResources),
+          constraintDate:
+            (targetTask.constraintType ?? "ASAP") === "ASAP"
+              ? new Date(schedule.startDate)
+              : targetTask.constraintDate,
+          work:
+            typeof targetTask.work === "number" && targetTask.work > 0
+              ? targetTask.work
+              : mergedHours > 0
+                ? mergedHours
+                : targetTask.work,
+        };
+        const index = tasksNext.findIndex(task => task.id === targetTask.id);
+        if (index >= 0) tasksNext[index] = updatedTask;
+        tasksByIdNext.set(updatedTask.id, updatedTask);
+        touchedTaskIds.add(updatedTask.id);
+      });
+
+    let followUpIndex = 0;
+    timeDoctorCompletedConflicts.forEach(conflict => {
       const resolvedResourceId = resourceIdMap.get(conflict.resourceId) || conflict.resourceId;
       const task = tasksByIdNext.get(conflict.taskId);
       if (!task) return;
@@ -4298,11 +4404,9 @@ function ProjectApp() {
         if (addedDateKeys.length === 0) return;
         const schedule = buildTaskScheduleFromDates(addedDateKeys, { respectWorkingDays: false });
         const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(task.manualWorkingDates, addedDateKeys);
-        const siblings = tasksNext.filter(
-          item => item.groupId === task.groupId && item.parentId === task.parentId
-        );
+        const siblings = tasksNext.filter(item => item.groupId === task.groupId && item.parentId === task.parentId);
         const nextOrder = siblings.length > 0 ? Math.max(...siblings.map(item => item.order)) + 1 : 0;
-        const followUpTaskId = `task-td-followup-${Date.now()}-${followUpIndex}`;
+        const followUpTaskId = `task-td-followup-${createdAt}-${followUpIndex}`;
         followUpIndex += 1;
         const followUpHours = roundHoursValue(
           Object.values(conflict.addedDaily).reduce((sum, value) => sum + value, 0),
@@ -4336,15 +4440,13 @@ function ProjectApp() {
         tasksNext.push(followUpTask);
         tasksByIdNext.set(followUpTask.id, followUpTask);
         touchedTaskIds.add(followUpTask.id);
-
-        const followUpAssignment: TaskAssignment = {
+        upsertAssignment({
           taskId: followUpTask.id,
           resourceId: resolvedResourceId,
           units: 100,
           actualHours: followUpHours,
           actualDaily: { ...conflict.addedDaily },
-        };
-        upsertAssignment(followUpAssignment);
+        });
         return;
       }
 
@@ -4353,20 +4455,18 @@ function ProjectApp() {
         Object.values(mergedDaily).reduce((sum, value) => sum + value, 0),
         4
       );
-      const updatedAssignment: TaskAssignment = {
+      upsertAssignment({
         taskId: task.id,
         resourceId: resolvedResourceId,
         units: assignmentByKey.get(`${task.id}|${resolvedResourceId}`)?.units ?? 100,
         actualHours: mergedHours,
         actualDaily: mergedDaily,
-      };
-      upsertAssignment(updatedAssignment);
+      });
       touchedTaskIds.add(task.id);
 
       if (conflict.resolution === "reopen") {
         const planHours = getTaskWorkHours(task);
-        const computedProgress =
-          planHours > 0 ? normalizeProgressValue((mergedHours / planHours) * 100) : 0;
+        const computedProgress = planHours > 0 ? normalizeProgressValue((mergedHours / planHours) * 100) : 0;
         const safeProgress = computedProgress >= 100 ? 99 : computedProgress;
         const nextStatus: Task["status"] = mergedHours > 0 ? "in-progress" : "todo";
         const assignedResources = new Set(task.assignedResources || []);
@@ -4447,20 +4547,23 @@ function ProjectApp() {
     setResourceRates(resourceRatesNext);
     setResourceLoads(resourceLoadsNext);
     setResourceCalendars(resourceCalendarsNext);
-    setGroups(preview.nextGroups);
+    setGroups(groupsNext);
     setTasksData(tasksFinal);
     setAssignments(assignmentsNext);
     setTimeDoctorPreview(null);
     setTimeDoctorImportStep("tasks");
+    setTimeDoctorDecisionSearch({});
+    setTimeDoctorConflictResolutionByKey({});
   };
 
   const confirmTimeDoctorTasks = () => {
     if (!timeDoctorPreview) return;
+    if (timeDoctorHasBlockingCollisionPolicies) return;
     if (timeDoctorPreview.newResources.length > 0) {
       setTimeDoctorImportStep("staff");
       return;
     }
-    if (timeDoctorPreview.completedConflicts.length > 0) {
+    if (timeDoctorCompletedConflicts.length > 0) {
       setTimeDoctorImportStep("resolve");
       return;
     }
@@ -4469,7 +4572,8 @@ function ProjectApp() {
 
   const confirmTimeDoctorStaff = () => {
     if (!timeDoctorPreview) return;
-    if (timeDoctorPreview.completedConflicts.length > 0) {
+    if (timeDoctorHasBlockingCollisionPolicies) return;
+    if (timeDoctorCompletedConflicts.length > 0) {
       setTimeDoctorImportStep("resolve");
       return;
     }
@@ -4489,6 +4593,8 @@ function ProjectApp() {
   const cancelTimeDoctorImport = () => {
     setTimeDoctorPreview(null);
     setTimeDoctorImportStep("tasks");
+    setTimeDoctorDecisionSearch({});
+    setTimeDoctorConflictResolutionByKey({});
   };
 
   const confirmBudgetImportDates = () => {
@@ -4851,500 +4957,21 @@ function ProjectApp() {
     return Array.from(merged).sort();
   };
 
-  const buildTimeDoctorPreview = useCallback((csvText: string, fileName: string): TimeDoctorImportPreview => {
-    const skipped: TimeDoctorImportSkip[] = [];
-    const added: TimeDoctorImportItem[] = [];
-    const newResources: TimeDoctorImportNewResource[] = [];
-    const completedConflicts: TimeDoctorCompletedConflict[] = [];
-    const newResourceByKey = new Map<string, TimeDoctorImportNewResource>();
-    const rows = parseCsvText(csvText);
-    const tasksNext = tasksData.map(cloneTask);
-    const assignmentsNext: TaskAssignment[] = assignments.map(assignment => ({
-      ...assignment,
-      actualDaily: assignment.actualDaily ? { ...assignment.actualDaily } : undefined,
-    }));
-    const groupsNext = groups.map(group => ({ ...group }));
-
-    if (rows.length === 0) {
-      return {
+  const buildTimeDoctorPreview = useCallback(
+    (csvText: string, fileName: string): TimeDoctorImportPreview =>
+      buildTimeDoctorImportPreview({
+        csvText,
         fileName,
-        added,
-        skipped,
-        nextTasksData: tasksNext,
-        nextAssignments: assignmentsNext,
-        nextGroups: groupsNext,
-        newResources,
-        completedConflicts,
-      };
-    }
-
-    const headerRow = rows[0].map(cell => normalizeLookupKey(cell));
-    const hasHeader = headerRow.some(value =>
-      ["project", "task", "user", "date", "time", "проект", "задача", "сотрудник", "пользователь", "дата", "время"].some(
-        marker => value.includes(marker)
-      )
-    );
-    const dataRows = hasHeader ? rows.slice(1) : rows;
-
-    const tasksById = new Map(tasksNext.map(task => [task.id, task]));
-    const assignmentByKey = new Map(
-      assignmentsNext.map(assignment => [`${assignment.taskId}|${assignment.resourceId}`, assignment])
-    );
-    const taskIdByNameResource = new Map<string, string>();
-    const registerTaskMatch = (task: Task, resourceId: string) => {
-      const key = `${normalizeLookupKey(task.name)}|${resourceId}`;
-      const existingId = taskIdByNameResource.get(key);
-      if (!existingId) {
-        taskIdByNameResource.set(key, task.id);
-        return;
-      }
-      const existingTask = tasksById.get(existingId);
-      if (existingTask?.status === "done" && task.status !== "done") {
-        taskIdByNameResource.set(key, task.id);
-      }
-    };
-    assignmentsNext.forEach(assignment => {
-      const task = tasksById.get(assignment.taskId);
-      if (!task || task.isParent) return;
-      registerTaskMatch(task, assignment.resourceId);
-    });
-    tasksNext.forEach(task => {
-      if (task.isParent) return;
-      (task.assignedResources || []).forEach(resourceId => {
-        registerTaskMatch(task, resourceId);
-      });
-    });
-
-    const grouped = new Map<
-      string,
-      { taskName: string; resourceId: string; resourceName: string; dates: Map<string, number> }
-    >();
-
-    const getResourceNameCandidates = (resource: Resource) => {
-      const fullName = `${resource.firstName} ${resource.lastName}`.trim();
-      const nickname = (resource.nickname || "").trim();
-      const names = [fullName];
-      if (nickname) names.push(nickname);
-      return names;
-    };
-
-    const getBestResourceMatch = (sourceName: string, resource: Resource) => {
-      let bestScore = 0;
-      let isExact = false;
-      getResourceNameCandidates(resource).forEach(candidate => {
-        const result = matchPersonNames(sourceName, candidate);
-        if (result.isExact) isExact = true;
-        if (result.score > bestScore) bestScore = result.score;
-      });
-      return { score: bestScore, isExact };
-    };
-
-    const findResourceByUserName = (userName: string) => {
-      const matches = resources
-        .map(resource => {
-          const match = getBestResourceMatch(userName, resource);
-          return { resource, ...match };
-        })
-        .filter(match => match.isExact || match.score >= HIGH_CONFIDENCE_MATCH_SCORE);
-
-      const exactMatches = matches.filter(match => match.isExact);
-      const resolved =
-        exactMatches.length === 1
-          ? exactMatches[0].resource
-          : exactMatches.length > 1
-          ? null
-          : matches.length === 1
-          ? matches[0].resource
-          : null;
-
-      return resolved;
-    };
-
-    const getOrCreateNewResource = (userName: string) => {
-      const key = normalizeLookupKey(userName);
-      const existing = newResourceByKey.get(key);
-      if (existing) return existing;
-      const parts = normalizeTextValue(userName).split(" ").filter(Boolean);
-      const firstName = parts[0] || userName;
-      const lastName = parts.slice(1).join(" ");
-      const created: TimeDoctorImportNewResource = {
-        id: `res-td-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        sourceName: userName,
-        firstName,
-        lastName,
-        nickname: userName,
-        hourlyRate: 1000,
-        maxUnits: 40,
-        roleId: null,
-        color: "#E5E7EB",
-        matchedResourceId: null,
-        matchCandidates: [],
-        nicknameAction: "update",
-      };
-      newResources.push(created);
-      newResourceByKey.set(key, created);
-      return created;
-    };
-
-    dataRows.forEach((row, rowIndex) => {
-      const project = normalizeTextValue(row[0] || "");
-      const taskName = normalizeTextValue(row[1] || "");
-      const userName = normalizeTextValue(row[2] || "");
-      const dateRaw = normalizeTextValue(row[3] || "");
-      const timeRaw = normalizeTextValue(row[4] || "");
-
-      if (!project || !taskName || !userName || !dateRaw || !timeRaw) {
-        skipped.push({
-          taskName: taskName || "—",
-          resourceName: userName || "—",
-          date: dateRaw || "—",
-          hours: timeRaw || "—",
-          reason: "Неполная строка CSV",
-        });
-        return;
-      }
-
-      if (project !== TIME_DOCTOR_PROJECT_NAME) {
-        skipped.push({
-          taskName,
-          resourceName: userName,
-          date: dateRaw,
-          hours: timeRaw,
-          reason: "Другой проект",
-        });
-        return;
-      }
-
-      const resource = findResourceByUserName(userName);
-      const resolvedResource = resource ?? getOrCreateNewResource(userName);
-
-      const date = parseTimeDoctorDate(dateRaw);
-      if (!date) {
-        skipped.push({
-          taskName,
-          resourceName: resolvedResource.firstName ? `${resolvedResource.firstName} ${resolvedResource.lastName}` : userName,
-          date: dateRaw,
-          hours: timeRaw,
-          reason: "Некорректная дата",
-        });
-        return;
-      }
-
-      const hours = parseTimeDoctorDuration(timeRaw);
-      if (!hours) {
-        skipped.push({
-          taskName,
-          resourceName: resolvedResource.firstName ? `${resolvedResource.firstName} ${resolvedResource.lastName}` : userName,
-          date: dateRaw,
-          hours: timeRaw,
-          reason: "Некорректное время",
-        });
-        return;
-      }
-
-      const dateKey = formatDateKey(date);
-      const key = `${normalizeLookupKey(taskName)}|${resolvedResource.id}`;
-      const entry = grouped.get(key) || {
-        taskName,
-        resourceId: resolvedResource.id,
-        resourceName: `${resolvedResource.firstName} ${resolvedResource.lastName}`.trim(),
-        dates: new Map<string, number>(),
-      };
-      const nextHours = roundHoursValue((entry.dates.get(dateKey) || 0) + hours, 4);
-      entry.dates.set(dateKey, nextHours);
-      grouped.set(key, entry);
-    });
-
-    const buildTimeDoctorMatchCandidates = (sourceName: string) => {
-      const matches = resources
-        .map(resource => {
-          const match = getBestResourceMatch(sourceName, resource);
-          return { resource, ...match };
-        })
-        .filter(match => match.score > 0);
-      const exactMatches = matches.filter(match => match.isExact);
-      const similarMatches = matches
-        .filter(match => !match.isExact && match.score >= SIMILAR_MATCH_SCORE)
-        .sort((a, b) => {
-          if (b.score !== a.score) return b.score - a.score;
-          return a.resource.firstName.localeCompare(b.resource.firstName, "ru");
-        });
-
-      const matchCandidates: BudgetImportMatchCandidate[] = [];
-      const seen = new Set<string>();
-      exactMatches
-        .slice()
-        .sort((a, b) => a.resource.firstName.localeCompare(b.resource.firstName, "ru"))
-        .forEach(match => {
-          if (seen.has(match.resource.id)) return;
-          seen.add(match.resource.id);
-          matchCandidates.push({
-            id: match.resource.id,
-            label: `${match.resource.firstName} ${match.resource.lastName}`.trim(),
-            kind: "exact",
-          });
-        });
-      similarMatches.slice(0, 5).forEach(match => {
-        if (seen.has(match.resource.id)) return;
-        seen.add(match.resource.id);
-        matchCandidates.push({
-          id: match.resource.id,
-          label: `${match.resource.firstName} ${match.resource.lastName}`.trim(),
-          kind: "similar",
-        });
-      });
-      const highConfidenceMatches = matches.filter(match => match.isExact || match.score >= HIGH_CONFIDENCE_MATCH_SCORE);
-      let matchedResourceId: string | null = null;
-      if (exactMatches.length === 1) {
-        matchedResourceId = exactMatches[0].resource.id;
-      } else if (exactMatches.length === 0 && highConfidenceMatches.length === 1) {
-        matchedResourceId = highConfidenceMatches[0].resource.id;
-      }
-
-      return { matchedResourceId, matchCandidates };
-    };
-
-    const newResourcesWithMatches = newResources.map(resource => {
-      const { matchedResourceId, matchCandidates } = buildTimeDoctorMatchCandidates(resource.sourceName);
-      const matchedResource = matchedResourceId ? resources.find(item => item.id === matchedResourceId) || null : null;
-      const nicknameAction: TimeDoctorImportNewResource["nicknameAction"] =
-        matchedResource && (matchedResource.nickname || "").trim().length > 0 ? "keep" : "update";
-      return {
-        ...resource,
-        matchedResourceId,
-        matchCandidates,
-        nicknameAction,
-      };
-    });
-
-    const importTimestamp = new Date();
-    let importGroup: Group | null = null;
-    let nextGroupOrder = groupsNext.length > 0 ? Math.max(...groupsNext.map(group => group.order)) + 1 : 0;
-    let createdGroupIndex = 0;
-
-    const ensureGroupByName = (name: string) => {
-      const key = normalizeLookupKey(name);
-      const existing = groupsNext.find(group => normalizeLookupKey(group.name) === key);
-      if (existing) return existing;
-      const created: Group = {
-        id: `group-td-${importTimestamp.getTime()}-${createdGroupIndex}`,
-        name,
-        color: "#111827",
-        isCollapsed: false,
-        order: nextGroupOrder,
-      };
-      createdGroupIndex += 1;
-      groupsNext.push(created);
-      nextGroupOrder += 1;
-      return created;
-    };
-
-    const ensureImportGroup = () => {
-      if (importGroup) return importGroup;
-      importGroup = ensureGroupByName(formatTimeDoctorGroupLabel(importTimestamp));
-      return importGroup;
-    };
-
-    grouped.forEach(entry => {
-      const taskKey = `${normalizeLookupKey(entry.taskName)}|${entry.resourceId}`;
-      const existingTaskId = taskIdByNameResource.get(taskKey) || null;
-      const existingTask = existingTaskId ? tasksById.get(existingTaskId) || null : null;
-      const existingAssignment =
-        existingTask && assignmentByKey.get(`${existingTask.id}|${entry.resourceId}`)
-          ? assignmentByKey.get(`${existingTask.id}|${entry.resourceId}`)!
-          : null;
-      const existingDaily = existingAssignment?.actualDaily || {};
-
-      const addedDates: string[] = [];
-      const nextDaily: Record<string, number> = { ...existingDaily };
-      let addedHoursTotal = 0;
-
-      entry.dates.forEach((hours, dateKey) => {
-        if (Object.prototype.hasOwnProperty.call(existingDaily, dateKey)) {
-          const current = existingDaily[dateKey];
-          if (Math.abs(current - hours) < 0.01) {
-            skipped.push({
-              taskName: entry.taskName,
-              resourceName: entry.resourceName,
-              date: dateKey,
-              hours: String(hours),
-              reason: "Дубликат: уже есть факт за этот день",
-            });
-          } else {
-            skipped.push({
-              taskName: entry.taskName,
-              resourceName: entry.resourceName,
-              date: dateKey,
-              hours: String(hours),
-              reason: "Конфликт: уже есть другое время за этот день",
-            });
-          }
-          return;
-        }
-        nextDaily[dateKey] = hours;
-        addedDates.push(dateKey);
-        addedHoursTotal += hours;
-      });
-
-      if (addedDates.length === 0) return;
-
-      const allDateKeys = Object.keys(nextDaily).sort();
-      const schedule = buildTaskScheduleFromDates(allDateKeys, { respectWorkingDays: false });
-      const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(
-        existingTask?.manualWorkingDates,
-        allDateKeys
-      );
-      const existingGroupName = existingTask
-        ? groupsNext.find(group => group.id === existingTask.groupId)?.name || "—"
-        : "—";
-      const mappedGroupName = existingTask ? null : getMappedGroupName(entry.taskName);
-
-      if (existingTask && existingAssignment) {
-        const totalHours = roundHoursValue(
-          Object.values(nextDaily).reduce((sum, value) => sum + value, 0),
-          4
-        );
-        if (existingTask.status === "done") {
-          const addedDaily: Record<string, number> = {};
-          addedDates.forEach(dateKey => {
-            const hours = entry.dates.get(dateKey) || 0;
-            if (hours > 0) {
-              addedDaily[dateKey] = hours;
-            }
-          });
-          completedConflicts.push({
-            key: `${existingTask.id}|${entry.resourceId}`,
-            taskId: existingTask.id,
-            taskName: entry.taskName,
-            resourceId: entry.resourceId,
-            resourceName: entry.resourceName,
-            groupName: existingGroupName,
-            dateKeys: addedDates,
-            totalHours: roundHoursValue(addedHoursTotal),
-            addedDaily,
-            mergedDaily: nextDaily,
-            resolution: "reopen",
-          });
-          return;
-        }
-        const assignedResources = new Set(existingTask.assignedResources || []);
-        assignedResources.add(entry.resourceId);
-        const updatedTask: Task = {
-          ...existingTask,
-          startDate: schedule.startDate,
-          duration: schedule.duration,
-          breakDates: schedule.breakDates,
-          actualStart: schedule.actualStart,
-          actualFinish: schedule.actualFinish,
-          manualWorkingDates,
-          constraintDate:
-            (existingTask.constraintType ?? "ASAP") === "ASAP"
-              ? new Date(schedule.startDate)
-              : existingTask.constraintDate,
-          work:
-            typeof existingTask.work === "number" && existingTask.work > 0
-              ? existingTask.work
-              : totalHours > 0
-                ? totalHours
-                : existingTask.work,
-          assignedResources: Array.from(assignedResources),
-        };
-        const taskIndex = tasksNext.findIndex(task => task.id === existingTask.id);
-        if (taskIndex >= 0) tasksNext[taskIndex] = updatedTask;
-        tasksById.set(existingTask.id, updatedTask);
-
-        const updatedAssignment: TaskAssignment = {
-          ...existingAssignment,
-          actualDaily: nextDaily,
-          actualHours: totalHours,
-        };
-        const assignmentIndex = assignmentsNext.findIndex(
-          assignment => assignment.taskId === existingTask.id && assignment.resourceId === entry.resourceId
-        );
-        if (assignmentIndex >= 0) assignmentsNext[assignmentIndex] = updatedAssignment;
-        assignmentByKey.set(`${existingTask.id}|${entry.resourceId}`, updatedAssignment);
-
-        added.push({
-          key: taskKey,
-          taskName: entry.taskName,
-          resourceId: entry.resourceId,
-          resourceName: entry.resourceName,
-          dateKeys: addedDates,
-          totalHours: roundHoursValue(addedHoursTotal),
-          action: "update",
-          groupName: existingGroupName,
-        });
-        return;
-      }
-
-      const targetGroup = mappedGroupName ? ensureGroupByName(mappedGroupName) : ensureImportGroup();
-      const newTaskId = `task-td-${importTimestamp.getTime()}-${Math.random().toString(36).slice(2, 7)}`;
-      const groupTasks = tasksNext.filter(task => task.groupId === targetGroup.id && task.parentId === null);
-      const baseOrder =
-        groupTasks.length > 0 ? Math.max(...groupTasks.map(task => task.order)) + 1 : 0;
-      const totalHours = roundHoursValue(Object.values(nextDaily).reduce((sum, value) => sum + value, 0), 4);
-
-      const newTask: Task = {
-        id: newTaskId,
-        name: entry.taskName,
-        startDate: schedule.startDate,
-        duration: schedule.duration,
-        dependencies: [],
-        status: "todo",
-        groupId: targetGroup.id,
-        parentId: null,
-        isParent: false,
-        isCollapsed: false,
-        level: 0,
-        order: baseOrder,
-        taskTypeId: null,
-        workUnits: undefined,
-        work: totalHours > 0 ? totalHours : undefined,
-        assignedResources: [entry.resourceId],
-        constraintType: "ASAP",
-        constraintDate: new Date(schedule.startDate),
-        progress: 0,
-        actualStart: schedule.actualStart,
-        actualFinish: schedule.actualFinish,
-        breakDates: schedule.breakDates,
-        manualWorkingDates,
-      };
-      tasksNext.push(newTask);
-      tasksById.set(newTask.id, newTask);
-
-      const newAssignment: TaskAssignment = {
-        taskId: newTask.id,
-        resourceId: entry.resourceId,
-        units: 100,
-        actualHours: totalHours,
-        actualDaily: nextDaily,
-      };
-      assignmentsNext.push(newAssignment);
-      assignmentByKey.set(`${newTask.id}|${entry.resourceId}`, newAssignment);
-
-      added.push({
-        key: taskKey,
-        taskName: entry.taskName,
-        resourceId: entry.resourceId,
-        resourceName: entry.resourceName,
-        dateKeys: addedDates,
-        totalHours: roundHoursValue(addedHoursTotal),
-        action: "create",
-        groupName: targetGroup.name,
-      });
-    });
-
-    return {
-      fileName,
-      added,
-      skipped,
-      nextTasksData: tasksNext,
-      nextAssignments: assignmentsNext,
-      nextGroups: groupsNext,
-      newResources: newResourcesWithMatches,
-      completedConflicts,
-    };
-  }, [assignments, buildTaskScheduleFromDates, formatTimeDoctorGroupLabel, groups, resources, tasksData]);
+        tasks: tasksData,
+        assignments,
+        groups,
+        resources,
+        timeDoctorProjectName: TIME_DOCTOR_PROJECT_NAME,
+        importGroupLabel: formatTimeDoctorGroupLabel(new Date()),
+        getMappedGroupName,
+      }),
+    [assignments, groups, resources, tasksData]
+  );
 
   const buildBudgetImportPreview = useCallback((csvText: string, fileName: string): BudgetImportPreview => {
     const skipped: BudgetImportSkip[] = [];
@@ -14623,45 +14250,58 @@ function ProjectApp() {
     if (!timeDoctorPreview) return new Map<string, TimeDoctorImportNewResource>();
     return new Map(timeDoctorPreview.newResources.map(resource => [resource.id, resource]));
   }, [timeDoctorPreview]);
+  const resolveTimeDoctorDecisionResourceId = useCallback(
+    (resourceId: string) => timeDoctorNewResourceById.get(resourceId)?.matchedResourceId || resourceId,
+    [timeDoctorNewResourceById]
+  );
+  const timeDoctorDecisionAssessments = useMemo(() => {
+    if (!timeDoctorPreview) return new Map<string, ReturnType<typeof assessTimeDoctorDecision>>();
+    return buildTimeDoctorDecisionAssessments({
+      preview: timeDoctorPreview,
+      resolveResourceId: resolveTimeDoctorDecisionResourceId,
+    });
+  }, [resolveTimeDoctorDecisionResourceId, timeDoctorPreview]);
+  const timeDoctorCompletedConflicts = useMemo<TimeDoctorCompletedConflict[]>(() => {
+    if (!timeDoctorPreview) return [];
+    return deriveTimeDoctorCompletedConflicts(
+      timeDoctorPreview,
+      timeDoctorConflictResolutionByKey,
+      resolveTimeDoctorDecisionResourceId
+    );
+  }, [resolveTimeDoctorDecisionResourceId, timeDoctorConflictResolutionByKey, timeDoctorPreview]);
+  const timeDoctorHasBlockingCollisionPolicies = useMemo(() => {
+    if (!timeDoctorPreview) return false;
+    return timeDoctorPreview.decisions.some(decision => {
+      if (!decision.include) return false;
+      const assessment = timeDoctorDecisionAssessments.get(decision.id);
+      return Boolean(assessment?.hasBlockingCollisionPolicy);
+    });
+  }, [timeDoctorDecisionAssessments, timeDoctorPreview]);
+  const timeDoctorIncludedDecisions = useMemo(
+    () => (timeDoctorPreview ? timeDoctorPreview.decisions.filter(decision => decision.include) : []),
+    [timeDoctorPreview]
+  );
+  const timeDoctorExcludedDecisions = useMemo(
+    () => (timeDoctorPreview ? timeDoctorPreview.decisions.filter(decision => !decision.include) : []),
+    [timeDoctorPreview]
+  );
+  const timeDoctorTotalSkippedCount = useMemo(() => {
+    if (!timeDoctorPreview) return 0;
+    return timeDoctorExcludedDecisions.length + timeDoctorPreview.blocked.length;
+  }, [timeDoctorExcludedDecisions.length, timeDoctorPreview]);
   const timeDoctorSteps = useMemo<TimeDoctorImportStep[]>(() => {
     if (!timeDoctorPreview) return ["tasks"];
     const steps: TimeDoctorImportStep[] = ["tasks"];
     if (timeDoctorPreview.newResources.length > 0) steps.push("staff");
-    if (timeDoctorPreview.completedConflicts.length > 0) steps.push("resolve");
+    if (timeDoctorCompletedConflicts.length > 0) steps.push("resolve");
     return steps;
-  }, [timeDoctorPreview]);
+  }, [timeDoctorCompletedConflicts.length, timeDoctorPreview]);
   const timeDoctorStepLabel = useMemo(() => {
     const index = timeDoctorSteps.indexOf(timeDoctorImportStep);
     if (index < 0) return "1/1";
     return `${index + 1}/${timeDoctorSteps.length}`;
   }, [timeDoctorImportStep, timeDoctorSteps]);
-  const timeDoctorSkippedGroups = useMemo(() => {
-    if (!timeDoctorPreview) return [];
-    const map = new Map<string, TimeDoctorImportSkip[]>();
-    timeDoctorPreview.skipped.forEach(item => {
-      const reason = item.reason?.trim() || "Без причины";
-      if (!map.has(reason)) {
-        map.set(reason, []);
-      }
-      map.get(reason)!.push(item);
-    });
-    return Array.from(map.entries())
-      .map(([reason, items]) => ({ reason, items }))
-      .sort((a, b) => a.reason.localeCompare(b.reason, "ru"));
-  }, [timeDoctorPreview]);
-
   const hasTimeDoctorPreview = Boolean(timeDoctorPreview);
-  useEffect(() => {
-    if (!hasTimeDoctorPreview) return;
-    setTimeDoctorSkippedOpenReasons({});
-  }, [hasTimeDoctorPreview, timeDoctorPreview?.fileName]);
-
-  const toggleTimeDoctorSkippedReason = (reason: string) => {
-    setTimeDoctorSkippedOpenReasons(prev => ({
-      ...prev,
-      [reason]: !prev[reason],
-    }));
-  };
   const budgetImportRoles = useMemo(() => {
     if (!budgetImportPreview) return roles;
     const merged = new Map<string, Role>();
@@ -14774,6 +14414,133 @@ function ProjectApp() {
     if (!taskToDelete) return false;
     return isDateBeforeToday(taskToDelete.startDate);
   }, [taskToDelete]);
+
+  const renderTimeDoctorDecisionCard = (
+    decision: TimeDoctorImportDecisionItem,
+    column: "included" | "excluded"
+  ) => {
+    const assessment = timeDoctorDecisionAssessments.get(decision.id);
+    const heuristic = assessment ? deriveTimeDoctorDecisionHeuristic(decision, assessment) : null;
+    const mappedResource = timeDoctorNewResourceById.get(decision.resourceId);
+    const resourceLabel =
+      mappedResource
+        ? `${mappedResource.firstName} ${mappedResource.lastName}`.trim() || mappedResource.nickname
+        : decision.resourceName;
+    const dateLabel =
+      decision.dateKeys.length > 1
+        ? `${formatDateKeyForDisplay(decision.dateKeys[0])} – ${formatDateKeyForDisplay(
+            decision.dateKeys[decision.dateKeys.length - 1]
+          )}`
+        : formatDateKeyForDisplay(decision.dateKeys[0]);
+    const searchValue = timeDoctorDecisionSearch[decision.id] || "";
+    const searchKey = normalizeLookupKey(searchValue);
+    const selectedCandidate = decision.selectedTargetTaskId
+      ? decision.targetCandidates.find(candidate => candidate.id === decision.selectedTargetTaskId) || null
+      : null;
+    const filteredCandidates = decision.targetCandidates.filter(candidate => {
+      if (!searchKey) return true;
+      return normalizeLookupKey(candidate.taskName).includes(searchKey);
+    });
+    const visibleCandidates =
+      selectedCandidate && !filteredCandidates.some(candidate => candidate.id === selectedCandidate.id)
+        ? [selectedCandidate, ...filteredCandidates]
+        : filteredCandidates;
+    const skipReason =
+      !decision.include && (heuristic?.skipReason || decision.autoSkipReason || "Исключено вручную.");
+
+    return (
+      <div key={decision.id} className="border border-brand-gray/60 rounded p-2 space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <label className="flex items-start gap-2 text-[11px] text-brand-black">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-brand-yellow"
+              checked={decision.include}
+              onChange={(event) => updateTimeDoctorDecision(decision.id, { include: event.target.checked })}
+              disabled={!decision.canOverride}
+            />
+            <span className="font-semibold">
+              {decision.taskName} — {resourceLabel}
+            </span>
+          </label>
+          {column === "excluded" && skipReason && (
+            <span className="text-[10px] text-red-600 text-right">{skipReason}</span>
+          )}
+        </div>
+        <div className="text-[10px] text-brand-black/60">
+          {decision.dateKeys.length} дн • {formatHoursValue(decision.totalHours)} ч • {dateLabel}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <div className="text-[10px] text-brand-black/60 mb-1">Поиск задачи</div>
+            <input
+              type="text"
+              value={searchValue}
+              onChange={(event) =>
+                setTimeDoctorDecisionSearch(prev => ({ ...prev, [decision.id]: event.target.value }))
+              }
+              placeholder="Введите часть названия"
+              className="w-full text-xs border border-brand-gray rounded px-2 py-1"
+            />
+          </div>
+          <div>
+            <div className="text-[10px] text-brand-black/60 mb-1">Склеить с задачей</div>
+            <select
+              value={decision.selectedTargetTaskId ?? ""}
+              onChange={(event) =>
+                updateTimeDoctorDecision(decision.id, {
+                  selectedTargetTaskId: event.target.value || null,
+                })
+              }
+              className="w-full text-xs border border-brand-gray rounded px-2 py-1"
+            >
+              <option value="">Создать новую задачу</option>
+              {visibleCandidates.map(candidate => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.label}
+                  {candidate.kind === "exact" ? " (точно)" : candidate.kind === "similar" ? " (похоже)" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        {assessment && decision.selectedTargetTaskId && (
+          <div className="text-[10px] text-brand-black/60">
+            Новые даты: {assessment.newDateKeys.length} • Дубликаты: {assessment.duplicateDateKeys.length} • Конфликты:{" "}
+            {assessment.conflictDateKeys.length}
+          </div>
+        )}
+        {assessment &&
+          decision.include &&
+          decision.selectedTargetTaskId &&
+          assessment.conflictDateKeys.length > 0 && (
+            <div>
+              <div className="text-[10px] text-brand-black/60 mb-1">Политика конфликта по времени</div>
+              <select
+                value={decision.collisionPolicy ?? ""}
+                onChange={(event) =>
+                  updateTimeDoctorDecision(decision.id, {
+                    collisionPolicy: (event.target.value || null) as TimeDoctorCollisionPolicy | null,
+                  })
+                }
+                className={`w-full text-xs border rounded px-2 py-1 ${
+                  assessment.hasBlockingCollisionPolicy ? "border-red-300" : "border-brand-gray"
+                }`}
+              >
+                <option value="">Выберите действие</option>
+                <option value="sum">Суммировать с текущими часами</option>
+                <option value="replace">Заменить текущие часы импортом</option>
+              </select>
+              {assessment.hasBlockingCollisionPolicy && (
+                <div className="mt-1 text-[10px] text-red-600">
+                  Выберите политику конфликта, иначе задачу нельзя подтвердить.
+                </div>
+              )}
+            </div>
+          )}
+      </div>
+    );
+  };
 
   if (!isStateReady) {
     return (
@@ -15915,21 +15682,27 @@ function ProjectApp() {
                 <div>Шаг {timeDoctorStepLabel}</div>
                 {timeDoctorImportStep === "tasks" ? (
                   <div>
-                    Добавлено: {timeDoctorPreview.added.length}, пропущено: {timeDoctorPreview.skipped.length}
+                    Добавится: {timeDoctorIncludedDecisions.length}, пропущено: {timeDoctorTotalSkippedCount}
                   </div>
                 ) : timeDoctorImportStep === "staff" ? (
                   <div>Новых сотрудников: {timeDoctorPreview.newResources.length}</div>
                 ) : (
-                  <div>Завершённые задачи: {timeDoctorPreview.completedConflicts.length}</div>
+                  <div>Завершённые задачи: {timeDoctorCompletedConflicts.length}</div>
                 )}
               </div>
             </div>
 
             {timeDoctorImportStep === "tasks" && (
               <>
-                {timeDoctorPreview.completedConflicts.length > 0 && (
+                {timeDoctorCompletedConflicts.length > 0 && (
                   <div className="border border-yellow-200 bg-yellow-50 text-yellow-700 text-[11px] rounded-md px-3 py-2">
                     Есть завершённые задачи с новыми часами. После проверки списка откроется шаг выбора действия.
+                  </div>
+                )}
+                {timeDoctorHasBlockingCollisionPolicies && (
+                  <div className="border border-red-200 bg-red-50 text-red-700 text-[11px] rounded-md px-3 py-2">
+                    Для включенных конфликтных задач выберите политику (`суммировать` или `заменить`), иначе переход к
+                    следующему шагу невозможен.
                   </div>
                 )}
                 {timeDoctorPreview.newResources.length > 0 && (
@@ -16021,90 +15794,50 @@ function ProjectApp() {
                 <div className="grid grid-cols-2 gap-4 overflow-hidden">
                   <div className="border border-brand-gray rounded-md overflow-hidden flex flex-col">
                     <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                      Будут добавлены ({timeDoctorPreview.added.length})
+                      Будут добавлены ({timeDoctorIncludedDecisions.length})
                     </div>
                     <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
-                      {timeDoctorPreview.added.length === 0 && (
+                      {timeDoctorIncludedDecisions.length === 0 && (
                         <div className="text-brand-black/40">Нет задач для добавления</div>
                       )}
-                      {timeDoctorPreview.added.map(item => {
-                        const mappedResource = timeDoctorNewResourceById.get(item.resourceId);
-                        const resourceLabel =
-                          mappedResource
-                            ? `${mappedResource.firstName} ${mappedResource.lastName}`.trim() || mappedResource.nickname
-                            : item.resourceName;
-                        const sortedDates = [...item.dateKeys].sort();
-                        const dateLabel =
-                          sortedDates.length > 1
-                            ? `${formatDateKeyForDisplay(sortedDates[0])} – ${formatDateKeyForDisplay(
-                                sortedDates[sortedDates.length - 1]
-                              )}`
-                            : formatDateKeyForDisplay(sortedDates[0]);
-                        return (
-                          <div key={item.key} className="border border-brand-gray/60 rounded p-2">
-                            <div className="text-brand-black font-semibold">
-                              {item.taskName} — {resourceLabel}
-                            </div>
-                            <div className="text-brand-black/70">
-                              {item.action === "create" ? "Создание" : "Обновление"} • Группа: {item.groupName}
-                            </div>
-                            <div className="text-brand-black/60">
-                              {item.dateKeys.length} дн • {formatHoursValue(item.totalHours)} ч • {dateLabel}
-                            </div>
-                          </div>
-                        );
-                      })}
+                      {timeDoctorIncludedDecisions.map(decision =>
+                        renderTimeDoctorDecisionCard(decision, "included")
+                      )}
                     </div>
                   </div>
 
                   <div className="border border-brand-gray rounded-md overflow-hidden flex flex-col">
                     <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                      Не будут добавлены ({timeDoctorPreview.skipped.length})
+                      Не будут добавлены ({timeDoctorTotalSkippedCount})
                     </div>
                     <div className="px-3 py-2 space-y-2 overflow-auto text-[11px]">
-                      {timeDoctorPreview.skipped.length === 0 && (
+                      {timeDoctorExcludedDecisions.length === 0 && timeDoctorPreview.blocked.length === 0 && (
                         <div className="text-brand-black/40">Ошибок нет</div>
                       )}
-                      {timeDoctorSkippedGroups.map(group => {
-                        const isOpen = Boolean(timeDoctorSkippedOpenReasons[group.reason]);
-                        return (
-                          <div key={group.reason} className="border border-brand-gray/60 rounded">
-                            <button
-                              type="button"
-                              onClick={() => toggleTimeDoctorSkippedReason(group.reason)}
-                              className="flex w-full items-center justify-between gap-2 px-2 py-1 text-left hover:bg-surface-muted transition-colors"
-                            >
-                              <div className="flex items-center gap-2">
-                                {isOpen ? (
-                                  <ChevronDown className="w-3.5 h-3.5 text-brand-black/60" />
-                                ) : (
-                                  <ChevronRight className="w-3.5 h-3.5 text-brand-black/60" />
-                                )}
-                                <span className="text-brand-black font-semibold">{group.reason}</span>
-                              </div>
-                              <span className="text-[10px] text-brand-black/50">{group.items.length}</span>
-                            </button>
-                            {isOpen && (
-                              <div className="px-2 pb-2 space-y-2">
-                                {group.items.map((item, index) => (
-                                  <div
-                                    key={`${item.taskName}-${item.resourceName}-${index}`}
-                                    className="border border-brand-gray/60 rounded p-2"
-                                  >
-                                    <div className="text-brand-black font-semibold">
-                                      {item.taskName} — {item.resourceName}
-                                    </div>
-                                    <div className="text-brand-black/60">
-                                      {item.date} • {item.hours}
-                                    </div>
-                                    <div className="text-red-600">{item.reason}</div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
+                      {timeDoctorExcludedDecisions.map(decision =>
+                        renderTimeDoctorDecisionCard(decision, "excluded")
+                      )}
+                      {timeDoctorPreview.blocked.length > 0 && (
+                        <div className="border border-red-100 rounded p-2 space-y-2">
+                          <div className="text-[10px] font-semibold text-red-700">
+                            Строки с ошибками CSV (нельзя включить)
                           </div>
-                        );
-                      })}
+                          {timeDoctorPreview.blocked.map(item => (
+                            <div
+                              key={item.id}
+                              className="border border-red-100 rounded p-2 bg-red-50/40 text-[10px] text-red-700"
+                            >
+                              <div className="font-semibold">
+                                {item.taskName} — {item.resourceName}
+                              </div>
+                              <div>
+                                {item.date} • {item.hours}
+                              </div>
+                              <div>{item.reason}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -16118,7 +15851,8 @@ function ProjectApp() {
                   </button>
                   <button
                     onClick={confirmTimeDoctorTasks}
-                    className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+                    disabled={timeDoctorHasBlockingCollisionPolicies}
+                    className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     Подтвердить задачи
                   </button>
@@ -16255,13 +15989,13 @@ function ProjectApp() {
               <div className="space-y-3 text-[11px]">
                 <div className="border border-brand-gray rounded-md overflow-hidden">
                   <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                    Завершённые задачи ({timeDoctorPreview.completedConflicts.length})
+                    Завершённые задачи ({timeDoctorCompletedConflicts.length})
                   </div>
                   <div className="px-3 py-2 space-y-2 max-h-[420px] overflow-auto">
-                    {timeDoctorPreview.completedConflicts.length === 0 && (
+                    {timeDoctorCompletedConflicts.length === 0 && (
                       <div className="text-brand-black/40">Нет задач для сверки</div>
                     )}
-                    {timeDoctorPreview.completedConflicts.map(conflict => {
+                    {timeDoctorCompletedConflicts.map(conflict => {
                       const mappedResource = timeDoctorNewResourceById.get(conflict.resourceId);
                       const matchedResource = mappedResource?.matchedResourceId
                         ? resourceById.get(mappedResource.matchedResourceId) || null
