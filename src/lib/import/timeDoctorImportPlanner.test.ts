@@ -1,0 +1,399 @@
+import { describe, expect, it } from "vitest";
+import type { Group, Resource, Task, TaskAssignment } from "@/lib/types";
+import {
+  assessTimeDoctorDecision,
+  buildTimeDoctorDecisionAssessments,
+  buildTimeDoctorImportPreview,
+  deriveTimeDoctorCompletedConflicts,
+  recomputeTimeDoctorDecisionForResource,
+} from "@/lib/import/timeDoctorImportPlanner";
+
+const PROJECT_NAME = "Разработка нового ББ";
+
+const baseGroup: Group = {
+  id: "g-1",
+  name: "Курс 1",
+  color: "#111827",
+  isCollapsed: false,
+  order: 0,
+};
+
+const createTask = (overrides?: Partial<Task>): Task => ({
+  id: "t-1",
+  name: "Task",
+  startDate: new Date("2026-03-01T00:00:00.000Z"),
+  duration: 1,
+  dependencies: [],
+  status: "todo",
+  groupId: baseGroup.id,
+  parentId: null,
+  isParent: false,
+  isCollapsed: false,
+  level: 0,
+  order: 0,
+  progress: 0,
+  assignedResources: ["r-1"],
+  ...overrides,
+});
+
+const createResource = (overrides?: Partial<Resource>): Resource => ({
+  id: "r-1",
+  firstName: "Наталья",
+  lastName: "Лаврик",
+  roleId: null,
+  color: "#E5E7EB",
+  maxUnits: 40,
+  hourlyRate: 1000,
+  isActive: true,
+  ...overrides,
+});
+
+const createAssignment = (overrides?: Partial<TaskAssignment>): TaskAssignment => ({
+  taskId: "t-1",
+  resourceId: "r-1",
+  units: 100,
+  actualHours: 0,
+  ...overrides,
+});
+
+const buildCsv = (rows: Array<[string, string, string, string, string]>) =>
+  [
+    "Project,Task,User,Date,Time",
+    ...rows.map(([project, task, user, date, time]) => `${project},${task},${user},${date},${time}`),
+  ].join("\n");
+
+describe("timeDoctorImportPlanner", () => {
+  it("автовыбирает одну high-confidence похожую задачу", () => {
+    const tasks = [
+      createTask({ id: "t-1", name: "Nataliya Lavryk", assignedResources: ["r-1"] }),
+      createTask({ id: "t-2", name: "Nataliya Lavryk", assignedResources: ["r-2"] }),
+    ];
+    const resources = [
+      createResource({ id: "r-1", firstName: "Наталья", lastName: "Лаврик" }),
+      createResource({ id: "r-2", firstName: "Ирина", lastName: "Иванова" }),
+    ];
+    const assignments = [
+      createAssignment({ taskId: "t-1", resourceId: "r-1" }),
+      createAssignment({ taskId: "t-2", resourceId: "r-2" }),
+    ];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Наталья Лаврик", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-1");
+    expect(preview.decisions[0].include).toBe(true);
+  });
+
+  it("ищет кандидатов склейки только в рамках выбранного сотрудника", () => {
+    const tasks = [
+      createTask({ id: "t-r1", name: "Проверка ТЗ", assignedResources: ["r-1"] }),
+      createTask({ id: "t-r2", name: "Проверка ТЗ", assignedResources: ["r-2"] }),
+    ];
+    const resources = [createResource({ id: "r-1" }), createResource({ id: "r-2", firstName: "Ирина", lastName: "Иванова" })];
+    const assignments = [
+      createAssignment({ taskId: "t-r1", resourceId: "r-1" }),
+      createAssignment({ taskId: "t-r2", resourceId: "r-2" }),
+    ];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const ids = preview.decisions[0].targetCandidates.map(candidate => candidate.id);
+    expect(ids).toContain("t-r1");
+    expect(ids).not.toContain("t-r2");
+  });
+
+  it("ставит duplicate как auto-skip, но сохраняет возможность override", () => {
+    const tasks = [createTask({ id: "t-dup", name: "Проверка ТЗ", assignedResources: ["r-1"] })];
+    const resources = [createResource({ id: "r-1" })];
+    const assignments = [
+      createAssignment({
+        taskId: "t-dup",
+        resourceId: "r-1",
+        actualHours: 2,
+        actualDaily: { "2026-03-02": 2 },
+      }),
+    ];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "2:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions[0].include).toBe(false);
+    expect(preview.decisions[0].autoSkipKind).toBe("duplicate");
+    expect(preview.decisions[0].canOverride).toBe(true);
+  });
+
+  it("для включенного конфликта требует явную политику и применяет sum", () => {
+    const tasks = [createTask({ id: "t-conflict", name: "Проверка ТЗ", assignedResources: ["r-1"] })];
+    const resources = [createResource({ id: "r-1" })];
+    const assignments = [
+      createAssignment({
+        taskId: "t-conflict",
+        resourceId: "r-1",
+        actualHours: 2,
+        actualDaily: { "2026-03-02": 2 },
+      }),
+    ];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const decision = preview.decisions[0];
+    const withoutPolicy = assessTimeDoctorDecision(
+      {
+        ...decision,
+        include: true,
+        collisionPolicy: null,
+      },
+      preview
+    );
+    expect(withoutPolicy.requiresCollisionPolicy).toBe(true);
+    expect(withoutPolicy.hasBlockingCollisionPolicy).toBe(true);
+
+    const withSum = assessTimeDoctorDecision(
+      {
+        ...decision,
+        include: true,
+        collisionPolicy: "sum",
+      },
+      preview
+    );
+    expect(withSum.hasBlockingCollisionPolicy).toBe(false);
+    expect(withSum.mergedDaily["2026-03-02"]).toBe(3);
+  });
+
+  it("формирует completedConflict для done-задачи при включенном конфликте", () => {
+    const tasks = [
+      createTask({
+        id: "t-done",
+        name: "Проверка ТЗ",
+        status: "done",
+        assignedResources: ["r-1"],
+        progress: 100,
+      }),
+    ];
+    const resources = [createResource({ id: "r-1" })];
+    const assignments = [
+      createAssignment({
+        taskId: "t-done",
+        resourceId: "r-1",
+        actualHours: 2,
+        actualDaily: { "2026-03-02": 2 },
+      }),
+    ];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const decisions = preview.decisions.map(item => ({
+      ...item,
+      include: true,
+      collisionPolicy: "sum" as const,
+    }));
+
+    const completed = deriveTimeDoctorCompletedConflicts({
+      ...preview,
+      decisions,
+    });
+
+    expect(completed).toHaveLength(1);
+    expect(completed[0].taskId).toBe("t-done");
+    expect(completed[0].resolution).toBe("reopen");
+    expect(completed[0].mergedDaily["2026-03-02"]).toBe(3);
+  });
+
+  it("блокирует подтверждение, если конфликт появляется после применения предыдущих include-решений", () => {
+    const task = createTask({
+      id: "t-seq",
+      name: "Проверка ТЗ",
+      assignedResources: ["r-1"],
+    });
+    const preview = {
+      fileName: "td.csv",
+      decisions: [
+        {
+          id: "d-1",
+          taskName: "Проверка ТЗ",
+          resourceId: "r-1",
+          resourceName: "Наталья Лаврик",
+          incomingDaily: { "2026-03-02": 1 },
+          dateKeys: ["2026-03-02"],
+          totalHours: 1,
+          selectedTargetTaskId: "t-seq",
+          targetCandidates: [],
+          include: true,
+          canOverride: true,
+          autoSkipKind: null,
+          autoSkipReason: null,
+          collisionPolicy: null,
+          groupNameHint: baseGroup.name,
+        },
+        {
+          id: "d-2",
+          taskName: "Проверка ТЗ follow-up",
+          resourceId: "r-1",
+          resourceName: "Наталья Лаврик",
+          incomingDaily: { "2026-03-02": 2 },
+          dateKeys: ["2026-03-02"],
+          totalHours: 2,
+          selectedTargetTaskId: "t-seq",
+          targetCandidates: [],
+          include: true,
+          canOverride: true,
+          autoSkipKind: null,
+          autoSkipReason: null,
+          collisionPolicy: null,
+          groupNameHint: baseGroup.name,
+        },
+      ],
+      blocked: [],
+      newResources: [],
+      tasksSnapshot: [task],
+      assignmentsSnapshot: [createAssignment({ taskId: "t-seq", resourceId: "r-1", actualHours: 0, actualDaily: {} })],
+      groupsSnapshot: [baseGroup],
+    };
+
+    const assessments = buildTimeDoctorDecisionAssessments({ preview });
+    expect(assessments.get("d-1")?.hasBlockingCollisionPolicy).toBe(false);
+    expect(assessments.get("d-2")?.hasBlockingCollisionPolicy).toBe(true);
+  });
+
+  it("пересчитывает кандидатов склейки после remap нового сотрудника", () => {
+    const tasks = [
+      createTask({ id: "t-r1", name: "Проверка ТЗ", assignedResources: ["r-1"] }),
+      createTask({ id: "t-r2", name: "Проверка ТЗ", assignedResources: ["r-2"] }),
+    ];
+    const resources = [
+      createResource({ id: "r-1", firstName: "Наталья", lastName: "Лаврик" }),
+      createResource({ id: "r-2", firstName: "Ирина", lastName: "Иванова" }),
+    ];
+    const assignments = [
+      createAssignment({ taskId: "t-r1", resourceId: "r-1" }),
+      createAssignment({ taskId: "t-r2", resourceId: "r-2" }),
+    ];
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Новый Сотрудник", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const originalDecision = preview.decisions[0];
+    expect(originalDecision.targetCandidates).toHaveLength(0);
+
+    const remapped = recomputeTimeDoctorDecisionForResource({
+      decision: originalDecision,
+      effectiveResourceId: "r-1",
+      preview,
+      preserveInclude: true,
+    });
+
+    expect(remapped.targetCandidates.map(candidate => candidate.id)).toContain("t-r1");
+    expect(remapped.targetCandidates.map(candidate => candidate.id)).not.toContain("t-r2");
+    expect(remapped.selectedTargetTaskId).toBe("t-r1");
+  });
+
+  it("учитывает remap ресурса при расчёте конфликтов completed-задачи", () => {
+    const doneTask = createTask({
+      id: "t-done-map",
+      name: "Проверка ТЗ",
+      status: "done",
+      progress: 100,
+      assignedResources: ["r-1"],
+    });
+    const preview = {
+      fileName: "td.csv",
+      decisions: [
+        {
+          id: "d-map",
+          taskName: "Проверка ТЗ",
+          resourceId: "res-td-new",
+          resourceName: "Новый Сотрудник",
+          incomingDaily: { "2026-03-02": 1 },
+          dateKeys: ["2026-03-02"],
+          totalHours: 1,
+          selectedTargetTaskId: "t-done-map",
+          targetCandidates: [],
+          include: true,
+          canOverride: true,
+          autoSkipKind: null,
+          autoSkipReason: null,
+          collisionPolicy: "sum" as const,
+          groupNameHint: baseGroup.name,
+        },
+      ],
+      blocked: [],
+      newResources: [],
+      tasksSnapshot: [doneTask],
+      assignmentsSnapshot: [
+        createAssignment({
+          taskId: "t-done-map",
+          resourceId: "r-1",
+          actualHours: 2,
+          actualDaily: { "2026-03-02": 2 },
+        }),
+      ],
+      groupsSnapshot: [baseGroup],
+    };
+
+    const completed = deriveTimeDoctorCompletedConflicts(
+      preview,
+      undefined,
+      resourceId => (resourceId === "res-td-new" ? "r-1" : resourceId)
+    );
+    expect(completed).toHaveLength(1);
+    expect(completed[0].resourceId).toBe("r-1");
+    expect(completed[0].mergedDaily["2026-03-02"]).toBe(3);
+  });
+});

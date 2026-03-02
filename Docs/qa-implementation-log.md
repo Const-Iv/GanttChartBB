@@ -3402,3 +3402,85 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-03-02 12:39 MSK — Feature: Time Doctor import decisions (merge candidates + checkbox override + collision policy)
+
+- Plan: `plans/2026-03-02-1234-td-import-merge-override.md`
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/import/timeDoctorImportPlanner.ts`
+  - `src/lib/import/timeDoctorImportPlanner.test.ts`
+- Impact: `ui`, `core`
+- Intake:
+  - Source: пользовательский запрос в чате с утвержденным планом реализации.
+  - Environment: локальный worktree `gantt-bb`.
+  - Severity: `P2` (расширение поведения импорта Time Doctor).
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edits (`src/lib/import/timeDoctorImportPlanner.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `src/app/page.tsx`)
+- Result: `PASS`
+- Notes:
+  - Вынесен planner-модуль импорта TD с моделью `decisions + blocked + snapshots`.
+  - Добавлены типы решений: `TimeDoctorTaskMatchCandidate`, `TimeDoctorImportDecisionItem`, `TimeDoctorCollisionPolicy`, `TimeDoctorSkipKind`.
+  - Реализованы эвристики авто-склейки, ручной override include/exclude, searchable selector target-задачи.
+  - Для включенных конфликтов добавлена обязательная policy (`sum|replace`) с блокировкой подтверждения.
+  - `finalizeTimeDoctorImport` переведен на применение пользовательских решений.
+
+2. Stage: Targeted unit tests
+- Command: `npm test -- --run src/lib/import/timeDoctorImportPlanner.test.ts`
+- Result: `PASS`
+- Notes: `8 tests` passed (включая TRIZ follow-up регрессии на cumulative collision-policy gate и staff remap scope).
+
+3. Stage: Typecheck
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` PASS (warnings-only baseline), `typecheck` PASS, `tests` PASS, `build` PASS.
+
+5. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime URLs:
+  - Frontend: `http://localhost:3002`
+  - Backend: `не поднят` (в рамках запуска `dev:all`)
+- Failure summary:
+  - Backend dev-server не стартовал: `EADDRINUSE: address already in use :::4000`.
+  - По `:4000` уже слушает существующий локальный процесс (`PID 51117`), поэтому новый backend-экземпляр из этой сессии не был поднят.
+
+6. Stage: TRIZ follow-up (manual trigger by user)
+- Command: history scan + TRIZ analysis + targeted code fixes (`src/lib/import/timeDoctorImportPlanner.ts`, `src/app/page.tsx`, `src/lib/import/timeDoctorImportPlanner.test.ts`)
+- Result: `PASS`
+- Notes:
+  - Противоречие #1: рассинхрон между preview-gate и фактическим apply устранён через cumulative decision-assessment (`buildTimeDoctorDecisionAssessments`).
+  - Противоречие #2: remap нового сотрудника в шаге `staff` теперь пересчитывает candidates/эвристики решения (`recomputeTimeDoctorDecisionForResource`).
+  - `deriveTimeDoctorCompletedConflicts` расширен resolver-ом `resourceId`, чтобы корректно учитывать remap при конфликте завершённых задач.
+  - Обновлён TRIZ-лог: `Docs/triz-usage-log.md` (`TRIZ_TRIGGER` + `TRIZ_APPLIED`).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (браузерные ручные шаги не выполнялись в этой сессии).
+- Headless automation: `PASS` (`typecheck` + targeted planner tests + `qa:agent` после TRIZ follow-up).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.

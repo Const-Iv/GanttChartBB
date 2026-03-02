@@ -1947,7 +1947,43 @@
 - fixes: cumulative decision assessments for collision-policy gate, decision recompute on staff resource remap, completed conflicts use resolved resource ids
 - qa_status: PASS
 
+### PREVIEW_READY — 2026-03-02 13:03:13
+- source: finish_gate
+- status: RUNNING
+- pid: 35221
+- frontend_url: http://localhost:3000/gant
+- backend_url: -
+- backend_issue: EADDRINUSE:4000
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260302-120432-f8af-import-td-dev-all.log
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-02 13:19:00
+- decision: preview_ok
+- reason: local_preview_gate
+
+### QA_ATTEMPT #1 — 2026-03-02 13:19:15
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### COMMIT_PUSH — 2026-03-02 13:19:16
+- qa_status: PASS
+- commit_sha: 790066d52801f55fc17d5846921762ef20ad2c2d
+- commit_message: MVP 2.66 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, plans/2026-03-02-1234-td-import-merge-override.md, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-02 13:19:19
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260302-120432-f8af-import-td
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260302-120432-f8af-import-td -> main завершился с ошибкой. Разрешите конфликт и повторите.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
 <!-- /TASK:20260302-120432-f8af -->
+
 
 ## Task 20260302-122714-e782 — дедлайн
 <!-- TASK:20260302-122714-e782 -->
