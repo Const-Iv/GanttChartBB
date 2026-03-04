@@ -395,3 +395,12 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["проверка","coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","readme","package","playwrightconfig","worktreeqaagent","worktreeqaagenttest","helpers","nightlyfullspec","qae2eisolated","qae2eisolatedtest","projectcrudstatusspec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"проверка"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверка"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проверка"}]}}
 
+## 2026-03-04 18:11:41 — TRIZ_TRIGGER
+- Task ID: 20260304-171228-6a32
+- Branch: codex/20260304-171228-6a32-zagruzka
+- Title: загрузка
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["загрузка","codexmemory","qaimplementationlog","components","projectslist","202603041732busybuttonindicators"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"загрузка"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"загрузка"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"загрузка"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"}]}}
+

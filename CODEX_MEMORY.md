@@ -459,6 +459,16 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-04
+  - Task: Add busy UX to the header recalculation button (`Пересчитать`).
+  - Decision: Wrapped `recalculateProjectNow` with action-key busy helper and applied standard spinner + dim + local disable/`aria-busy` on the button.
+  - Impact: Кнопка пересчета в header теперь визуально показывает выполнение и блокируется от повторного клика до завершения операции.
+  - Follow-up: При ручной UI-проверке подтвердить, что busy-состояние корректно снимается при быстром повторном нажатии и при переключении stale/actual состояний.
+- 2026-03-04
+  - Task: Add busy indicators for critical long-running UI actions in `page.tsx` and `ProjectsList.tsx`.
+  - Decision: Introduced action-key-based busy wrappers (`runWithBusy`) with optional `yieldBeforeRun`, unified spinner/dim styles, local button locking (`disabled` + `aria-busy`), and kept original button labels unchanged.
+  - Impact: Пользователь теперь видит явный статус выполнения на критичных кнопках (Save/Load, analytics, scenarios, optimizer, budget/time-doctor imports, project list confirmations) без изменения API-контрактов.
+  - Follow-up: Выполнить ручной браузерный UX-прогон по чеклисту из плана и проверить, что все busy-состояния снимаются корректно на ошибках.
 - 2026-03-02
   - Task: Harden QA protocol with isolated SQLite e2e runner, strict per-test cleanup, and conditional conveyor UI smoke gate.
   - Decision: Added `scripts/qa-e2e-isolated.mjs` (+ unit tests), routed `qa:smoke:pr`/`qa:e2e:nightly` through isolated DB copies, added manual `qa:smoke:prod`, enforced fresh-project + fail-hard cleanup in `tests/e2e/helpers.ts`, added `project-crud-status` smoke, and integrated diff-based `qa:smoke:pr` in `task:qa:agent`.
