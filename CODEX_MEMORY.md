@@ -867,3 +867,8 @@ Entries:
   - Decision: Added explicit `POST /api/projects` (backend route + db function + frontend API call from `ProjectsList`) and hardened project autosave teardown in `src/app/page.tsx` (`projectId`-bound pending queue + flush/snapshot persist on unmount/pagehide/visibilitychange).
   - Impact: Проект появляется в списке сразу после создания (даже без ручных правок), а изменения внутри проекта не теряются при быстром переходе обратно в список.
   - Follow-up: Добавить dedicated Playwright smoke в `qa:smoke:pr` на сценарии `create->instant list` и `edit->instant list`.
+- 2026-03-04
+  - Task: Add dedicated Timeline tab with task-level parity to Gantt.
+  - Decision: Implemented `timeline` tab state/history mapping (`timeline -> gantt` scope), extracted/used `buildTimelineTaskRows` for flat leaf ordering (`date_*`/`assignee_*` + employee filters), reused shared `renderTask` with `viewMode` switch to disable group/epic/hierarchy UI and vertical reorder in timeline, and added timeline-only `+ Задача` modal with mandatory group selection.
+  - Impact: Пользователь получил отдельный упрощенный плоский таймлайн по датам/сотрудникам с теми же task-level edit/drag/resize/split handlers, без визуализации групп и эпиков.
+  - Follow-up: Провести ручную parity-матрицу в браузере (date/duration/progress, assignee/units, dependencies, drag/resize/split, create/delete) и зафиксировать результат smoke.

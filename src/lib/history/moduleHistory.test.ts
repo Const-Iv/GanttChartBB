@@ -105,6 +105,7 @@ describe("history/moduleHistory", () => {
 
   it("maps tabs to module scopes", () => {
     expect(resolveHistoryScopeByTab("gantt")).toBe("gantt");
+    expect(resolveHistoryScopeByTab("timeline")).toBe("gantt");
     expect(resolveHistoryScopeByTab("tasks")).toBe("tasks");
     expect(resolveHistoryScopeByTab("dict")).toBe("catalog");
     expect(resolveHistoryScopeByTab("team")).toBe("catalog");

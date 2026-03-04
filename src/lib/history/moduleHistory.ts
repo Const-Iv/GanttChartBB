@@ -21,6 +21,7 @@ export type HistoryHotkeyEvent = {
 
 export type HistoryTab =
   | "gantt"
+  | "timeline"
   | "tasks"
   | "team"
   | "services"
@@ -108,6 +109,8 @@ export const resolveHistoryScopeByTab = (tab: HistoryTab): HistoryScope => {
     case "team":
     case "services":
       return "catalog";
+    case "timeline":
+      return "gantt";
     case "gantt":
     case "tasks":
     case "budget":

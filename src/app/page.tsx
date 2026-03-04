@@ -206,6 +206,7 @@ import {
 import { selectDropPreview } from "@/lib/gantt/dragPreview";
 import { filterTasksForGantt } from "@/lib/gantt/filters";
 import { buildMilestoneMarkers } from "@/lib/gantt/milestoneMarkers";
+import { buildTimelineTaskRows, type TimelineSortMode } from "@/lib/gantt/timelineView";
 import {
   MAX_HISTORY_ENTRIES_PER_SCOPE,
   applyHistoryEntryWithConflictSkip,
@@ -1226,6 +1227,15 @@ function ProjectApp() {
   const [ganttResourceFilterDraftImplicitAll, setGanttResourceFilterDraftImplicitAll] = useState(true);
   const [ganttIncludeUnassigned, setGanttIncludeUnassigned] = useState(false);
   const [ganttIncludeUnassignedDraft, setGanttIncludeUnassignedDraft] = useState(false);
+  const [timelineFilterOpen, setTimelineFilterOpen] = useState(false);
+  const [timelineSortMode, setTimelineSortMode] = useState<TimelineSortMode>("date_asc");
+  const [timelineResourceFilterIds, setTimelineResourceFilterIds] = useState<string[]>([]);
+  const [timelineResourceFilterDraftIds, setTimelineResourceFilterDraftIds] = useState<string[]>([]);
+  const [timelineIncludeUnassigned, setTimelineIncludeUnassigned] = useState(false);
+  const [timelineIncludeUnassignedDraft, setTimelineIncludeUnassignedDraft] = useState(false);
+  const [timelineCreateTaskOpen, setTimelineCreateTaskOpen] = useState(false);
+  const [timelineCreateTaskGroupId, setTimelineCreateTaskGroupId] = useState("");
+  const [timelineCreateTaskError, setTimelineCreateTaskError] = useState<string | null>(null);
 
   // Панели управления
   const [activeTab, setActiveTab] = useState<AppTab>("gantt");
@@ -1313,11 +1323,18 @@ function ProjectApp() {
 
   const mainTabs = [
     { id: "gantt", label: "Гант" },
+    { id: "timeline", label: "Таймлайн" },
     { id: "tasks", label: "Задачи" },
     { id: "dict", label: "Каталог" },
     { id: "budget", label: "Бюджет" },
     { id: "analytics", label: "Аналитика" },
   ] as const;
+  const timelineSortOptions: Array<{ value: TimelineSortMode; label: string }> = [
+    { value: "date_asc", label: "Дата (раньше выше)" },
+    { value: "date_desc", label: "Дата (позже выше)" },
+    { value: "assignee_asc", label: "Сотрудник (А-Я)" },
+    { value: "assignee_desc", label: "Сотрудник (Я-А)" },
+  ];
 
   const activeHistoryScope = useMemo<HistoryScope>(() => {
     return resolveHistoryScopeByTab(activeTab);
@@ -2351,6 +2368,44 @@ function ProjectApp() {
     ganttResourceFilterImplicitAll,
     resources,
   ]);
+
+  useEffect(() => {
+    if (resources.length === 0) {
+      if (timelineResourceFilterIds.length > 0) {
+        setTimelineResourceFilterIds([]);
+      }
+      if (timelineResourceFilterDraftIds.length > 0) {
+        setTimelineResourceFilterDraftIds([]);
+      }
+      return;
+    }
+
+    const validResourceIds = new Set(resources.map(resource => resource.id));
+    const nextAppliedIds = timelineResourceFilterIds.filter(id => validResourceIds.has(id));
+    if (nextAppliedIds.length !== timelineResourceFilterIds.length) {
+      setTimelineResourceFilterIds(nextAppliedIds);
+    }
+
+    const nextDraftIds = timelineResourceFilterDraftIds.filter(id => validResourceIds.has(id));
+    if (nextDraftIds.length !== timelineResourceFilterDraftIds.length) {
+      setTimelineResourceFilterDraftIds(nextDraftIds);
+    }
+  }, [resources, timelineResourceFilterDraftIds, timelineResourceFilterIds]);
+
+  useEffect(() => {
+    if (groups.length === 0) {
+      if (timelineCreateTaskGroupId) {
+        setTimelineCreateTaskGroupId("");
+      }
+      if (timelineCreateTaskOpen) {
+        setTimelineCreateTaskOpen(false);
+      }
+      return;
+    }
+    if (!groups.some(group => group.id === timelineCreateTaskGroupId)) {
+      setTimelineCreateTaskGroupId(groups[0].id);
+    }
+  }, [groups, timelineCreateTaskGroupId, timelineCreateTaskOpen]);
 
 
   const getRoleById = (roleId: string | null) => roles.find(role => role.id === roleId) || null;
@@ -6632,6 +6687,34 @@ function ProjectApp() {
   const sortedResources = useMemo(() => {
     return [...resources].sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"));
   }, [resources]);
+  const timelineResourceSortKeyById = useMemo(() => {
+    const map = new Map<string, string>();
+    sortedResources.forEach(resource => {
+      map.set(resource.id, getResourceDisplayName(resource));
+    });
+    return map;
+  }, [sortedResources]);
+  const timelineTaskRows = useMemo(() => {
+    return buildTimelineTaskRows({
+      tasks,
+      assignmentsByTaskId: assignmentsByTaskIdMap,
+      selectedResourceIds: timelineResourceFilterIds,
+      includeUnassigned: timelineIncludeUnassigned,
+      sortMode: timelineSortMode,
+      resourceSortKeyById: timelineResourceSortKeyById,
+    });
+  }, [
+    assignmentsByTaskIdMap,
+    tasks,
+    timelineIncludeUnassigned,
+    timelineResourceFilterIds,
+    timelineResourceSortKeyById,
+    timelineSortMode,
+  ]);
+  const timelineTasks = useMemo(
+    () => timelineTaskRows.map(row => row.task),
+    [timelineTaskRows]
+  );
   const heatmapSortedResources = useMemo(() => {
     return [...resources].sort(compareResourcesByLastName);
   }, [resources]);
@@ -6770,10 +6853,17 @@ function ProjectApp() {
     () => sortedResources.map(resource => resource.id),
     [sortedResources]
   );
+  const allTimelineResourceIds = useMemo(
+    () => sortedResources.map(resource => resource.id),
+    [sortedResources]
+  );
   const isGanttGroupDraftSelected = (groupId: string) =>
     ganttGroupFilterDraftImplicitAll || ganttGroupFilterDraftIds.includes(groupId);
   const isGanttResourceDraftSelected = (resourceId: string) =>
     ganttResourceFilterDraftImplicitAll || ganttResourceFilterDraftIds.includes(resourceId);
+  const isTimelineResourceDraftSelected = (resourceId: string) =>
+    timelineResourceFilterDraftIds.includes(resourceId);
+  const isTimelineUnassignedDraftSelected = timelineIncludeUnassignedDraft;
   const isGanttUnassignedDraftSelected =
     ganttResourceFilterDraftImplicitAll || ganttIncludeUnassignedDraft;
   const ganttGroupDraftSelectedCount = ganttGroupFilterDraftImplicitAll
@@ -6788,6 +6878,10 @@ function ProjectApp() {
     !ganttResourceFilterDraftImplicitAll &&
     ganttResourceFilterDraftIds.length === 0 &&
     !ganttIncludeUnassignedDraft;
+  const timelineResourceDraftSelectedCount =
+    timelineResourceFilterDraftIds.length + (timelineIncludeUnassignedDraft ? 1 : 0);
+  const isTimelineResourceDraftFullyCleared =
+    timelineResourceFilterDraftIds.length === 0 && !timelineIncludeUnassignedDraft;
 
   const hasProjectData = useMemo(() => {
     return (
@@ -11209,6 +11303,71 @@ function ProjectApp() {
     setGanttResourceFilterOpen(false);
   };
 
+  const openTimelineFilter = () => {
+    setTimelineResourceFilterDraftIds(timelineResourceFilterIds);
+    setTimelineIncludeUnassignedDraft(timelineIncludeUnassigned);
+    setTimelineFilterOpen(true);
+  };
+
+  const closeTimelineFilter = () => {
+    setTimelineFilterOpen(false);
+  };
+
+  const toggleTimelineResourceFilterDraft = (resourceId: string) => {
+    setTimelineResourceFilterDraftIds(prev =>
+      prev.includes(resourceId) ? prev.filter(id => id !== resourceId) : [...prev, resourceId]
+    );
+  };
+
+  const toggleTimelineIncludeUnassignedDraft = () => {
+    setTimelineIncludeUnassignedDraft(prev => !prev);
+  };
+
+  const clearTimelineResourceFilterDraft = () => {
+    setTimelineResourceFilterDraftIds([]);
+    setTimelineIncludeUnassignedDraft(false);
+  };
+
+  const selectAllTimelineResourceFilterDraft = () => {
+    setTimelineResourceFilterDraftIds(allTimelineResourceIds);
+    setTimelineIncludeUnassignedDraft(true);
+  };
+
+  const applyTimelineResourceFilter = () => {
+    setTimelineResourceFilterIds(timelineResourceFilterDraftIds);
+    setTimelineIncludeUnassigned(timelineIncludeUnassignedDraft);
+    setTimelineFilterOpen(false);
+  };
+
+  const openTimelineCreateTaskModal = () => {
+    if (groups.length === 0) return;
+    setTimelineCreateTaskGroupId(prev => {
+      if (prev && groups.some(group => group.id === prev)) return prev;
+      return groups[0].id;
+    });
+    setTimelineCreateTaskError(null);
+    setTimelineCreateTaskOpen(true);
+  };
+
+  const closeTimelineCreateTaskModal = () => {
+    setTimelineCreateTaskOpen(false);
+    setTimelineCreateTaskError(null);
+  };
+
+  const createTaskFromTimeline = () => {
+    if (!timelineCreateTaskGroupId) {
+      setTimelineCreateTaskError("Выберите группу для новой задачи.");
+      return;
+    }
+    const rootTasks = tasksData
+      .filter(task => task.groupId === timelineCreateTaskGroupId && task.parentId === null)
+      .sort((a, b) => a.order - b.order);
+    const afterTaskId = rootTasks.length > 0 ? rootTasks[rootTasks.length - 1].id : null;
+    insertTaskAt(afterTaskId, timelineCreateTaskGroupId, null, 0, false);
+    setTimelineCreateTaskOpen(false);
+    setTimelineCreateTaskError(null);
+  };
+
   const resetAnalyticsInterval = () => {
     const startDate = projectRollup.startDate ?? projectStartDate;
     const endDate = projectRollup.deadlineDate ?? startDate;
@@ -13180,17 +13339,25 @@ function ProjectApp() {
   };
 
   // Рекурсивная функция для рендеринга задачи и её подзадач
-  const renderTask = (task: Task, insertAfterTaskId: string | null): React.ReactNode => {
+  const renderTask = (
+    task: Task,
+    insertAfterTaskId: string | null,
+    viewMode: "gantt" | "timeline" = "gantt"
+  ): React.ReactNode => {
+    const isTimelineView = viewMode === "timeline";
+    const allowVerticalReorder = viewMode === "gantt";
     const isEditingDuration = editingId === task.id;
     const isEditingName = editingNameId === task.id;
 
     // Найти подзадачи, отсортированные по order
-    const children = visibleTasks.filter(t => t.parentId === task.id).sort((a, b) => a.order - b.order);
-    const hasVisibleChildren = !task.isCollapsed && children.length > 0;
+    const children = allowVerticalReorder
+      ? visibleTasks.filter(t => t.parentId === task.id).sort((a, b) => a.order - b.order)
+      : [];
+    const hasVisibleChildren = allowVerticalReorder && !task.isCollapsed && children.length > 0;
 
     // Определяем тип задачи для визуальных стилей
-    const isEpic = task.isParent && task.level === 0;
-    const isSubtask = task.level > 0;
+    const isEpic = !isTimelineView && task.isParent && task.level === 0;
+    const isSubtask = !isTimelineView && task.level > 0;
     const isDone = task.status === "done";
     const isInProgress = task.status === "in-progress";
     
@@ -13300,7 +13467,7 @@ function ProjectApp() {
           } ${hasCriticalViolations ? 'bg-red-50 ring-2 ring-red-500/70 ring-inset' : ''} ${
             draggedTask?.id === task.id ? 'opacity-50' : ''
           } ${
-            dropTarget?.taskId === task.id 
+            allowVerticalReorder && dropTarget?.taskId === task.id 
               ? dropTarget.position === 'before' 
                 ? 'border-t-2 border-t-brand-yellow' 
                 : dropTarget.position === 'after'
@@ -13309,18 +13476,20 @@ function ProjectApp() {
               : ''
           } ${isDone ? 'bg-neutral-700/50' : ''}`}
           style={{ height: `${ROW_HEIGHT}px` }}
-          onDragOver={(e) => handleDragOver(e, task)}
-          onDrop={(e) => handleDrop(e, task)}
-          onDragLeave={() => setDropTarget(null)}
+          onDragOver={allowVerticalReorder ? (e) => handleDragOver(e, task) : undefined}
+          onDrop={allowVerticalReorder ? (e) => handleDrop(e, task) : undefined}
+          onDragLeave={allowVerticalReorder ? () => setDropTarget(null) : undefined}
         >
-          <InsertTaskLine
-            afterTaskId={insertAfterTaskId}
-            groupId={task.groupId}
-            parentId={task.parentId}
-            level={task.level}
-            isFirst={insertAfterTaskId === null}
-            source="task-top"
-          />
+          {allowVerticalReorder && (
+            <InsertTaskLine
+              afterTaskId={insertAfterTaskId}
+              groupId={task.groupId}
+              parentId={task.parentId}
+              level={task.level}
+              isFirst={insertAfterTaskId === null}
+              source="task-top"
+            />
+          )}
           {/* Task Name Part - Sticky Left */}
           <div
             className={`relative flex flex-col h-full gap-1.5 px-1.5 py-1.5 border-r border-brand-gray border-b border-brand-gray/70 sticky left-0 group overflow-visible ${
@@ -13343,15 +13512,17 @@ function ProjectApp() {
             {/* Top Row: Task Name with Status and Toggle */}
             <div className="flex items-center gap-1.5 min-w-0 w-full">
               {/* Drag Handle */}
-              <div 
-                className="flex-shrink-0 cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-50 hover:!opacity-100 transition-opacity"
-                title="Перетащить задачу"
-                draggable
-                onDragStart={(e) => handleDragStart(e, task)}
-                onDragEnd={handleDragEnd}
-              >
-                <GripVertical className="w-3 h-3 text-brand-black/40" />
-              </div>
+              {allowVerticalReorder && (
+                <div
+                  className="flex-shrink-0 cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-50 hover:!opacity-100 transition-opacity"
+                  title="Перетащить задачу"
+                  draggable
+                  onDragStart={(e) => handleDragStart(e, task)}
+                  onDragEnd={handleDragEnd}
+                >
+                  <GripVertical className="w-3 h-3 text-brand-black/40" />
+                </div>
+              )}
               
               {/* Toggle для родительской задачи */}
               {task.isParent && (
@@ -14442,7 +14613,7 @@ function ProjectApp() {
 
               {/* Кнопка добавления подзадачи - ТОЛЬКО для корневых задач (уровень 0) */}
               {/* Ограничение 2-уровневой иерархии: Epic -> Subtask */}
-              {task.level === 0 && (
+              {allowVerticalReorder && task.level === 0 && (
               <div className="flex items-center justify-end py-0">
                 <button
                   onClick={() => addSubtask(task.id)}
@@ -14751,7 +14922,7 @@ function ProjectApp() {
           <>
             {children.map((child, index) => (
               <React.Fragment key={child.id}>
-                {renderTask(child, index === 0 ? null : children[index - 1].id)}
+                {renderTask(child, index === 0 ? null : children[index - 1].id, viewMode)}
               </React.Fragment>
             ))}
             <div className="relative h-0">
@@ -16771,6 +16942,181 @@ function ProjectApp() {
                   Применить
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {timelineFilterOpen && (
+        <div
+          className="fixed inset-0 z-[1500] flex items-center justify-center bg-black/40"
+          onClick={closeTimelineFilter}
+        >
+          <div
+            className="w-full max-w-xl rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
+            onClick={(event) => event.stopPropagation()}
+            onMouseDown={stopMouseDown}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-semibold text-brand-black">Фильтр Таймлайна</span>
+              <button
+                type="button"
+                onClick={closeTimelineFilter}
+                className="text-xs text-brand-black/60 hover:text-brand-black"
+              >
+                Закрыть
+              </button>
+            </div>
+            <div className="rounded border border-brand-gray/60">
+              <div className="flex items-center justify-between gap-3 border-b border-brand-gray/60 px-3 py-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-brand-black/60">
+                  Сотрудники
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={clearTimelineResourceFilterDraft}
+                    disabled={isTimelineResourceDraftFullyCleared}
+                    className="rounded border border-brand-gray px-1.5 py-0.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Сбросить все
+                  </button>
+                  <button
+                    type="button"
+                    onClick={selectAllTimelineResourceFilterDraft}
+                    disabled={timelineResourceDraftSelectedCount === allTimelineResourceIds.length + 1}
+                    className="rounded border border-brand-gray px-1.5 py-0.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Выбрать все
+                  </button>
+                </div>
+              </div>
+              <div className="max-h-72 overflow-y-auto px-3 py-2">
+                <label className="flex items-center gap-2 py-1 text-xs text-brand-black">
+                  <input
+                    type="checkbox"
+                    checked={isTimelineUnassignedDraftSelected}
+                    onChange={toggleTimelineIncludeUnassignedDraft}
+                    className="h-4 w-4 accent-brand-yellow"
+                  />
+                  <span>Без сотрудника</span>
+                </label>
+                <div className="my-2 border-t border-brand-gray/60" />
+                {sortedResources.map(resource => (
+                  <label
+                    key={resource.id}
+                    className="flex items-center gap-2 py-1 text-xs text-brand-black"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isTimelineResourceDraftSelected(resource.id)}
+                      onChange={() => toggleTimelineResourceFilterDraft(resource.id)}
+                      className="h-4 w-4 accent-brand-yellow"
+                    />
+                    <span>{getResourceDisplayName(resource)}</span>
+                  </label>
+                ))}
+                {sortedResources.length === 0 && (
+                  <div className="py-2 text-[10px] text-brand-black/40">
+                    Нет сотрудников для выбора
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="mt-4 flex items-center justify-between">
+              <span className="text-[10px] text-brand-black/60">
+                Выбрано: {timelineResourceDraftSelectedCount}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={clearTimelineResourceFilterDraft}
+                  className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+                >
+                  Сбросить
+                </button>
+                <button
+                  type="button"
+                  onClick={closeTimelineFilter}
+                  className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  onClick={applyTimelineResourceFilter}
+                  className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold"
+                >
+                  Применить
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {timelineCreateTaskOpen && (
+        <div
+          className="fixed inset-0 z-[1500] flex items-center justify-center bg-black/40"
+          onClick={closeTimelineCreateTaskModal}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
+            onClick={(event) => event.stopPropagation()}
+            onMouseDown={stopMouseDown}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-semibold text-brand-black">Новая задача</span>
+              <button
+                type="button"
+                onClick={closeTimelineCreateTaskModal}
+                className="text-xs text-brand-black/60 hover:text-brand-black"
+              >
+                Закрыть
+              </button>
+            </div>
+            <div className="space-y-3">
+              <label className="flex flex-col gap-1 text-xs text-brand-black/70">
+                <span>Группа (обязательно)</span>
+                <select
+                  value={timelineCreateTaskGroupId}
+                  onChange={(event) => {
+                    setTimelineCreateTaskGroupId(event.target.value);
+                    setTimelineCreateTaskError(null);
+                  }}
+                  className="h-9 rounded border border-brand-gray px-2 text-xs text-brand-black"
+                >
+                  <option value="" disabled>
+                    Выберите группу
+                  </option>
+                  {sortedGroupsForGanttFilter.map(group => (
+                    <option key={group.id} value={group.id}>
+                      {group.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {timelineCreateTaskError && (
+                <div className="rounded border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700">
+                  {timelineCreateTaskError}
+                </div>
+              )}
+            </div>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeTimelineCreateTaskModal}
+                className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={createTaskFromTimeline}
+                className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold"
+              >
+                Создать
+              </button>
             </div>
           </div>
         </div>
@@ -21298,7 +21644,9 @@ function ProjectApp() {
       </header>
       <div
         className={`order-40 flex flex-col min-h-0 ${
-          (activeTab === "scenarios" || activeTab === "gantt") ? "flex-1" : ""
+          (activeTab === "scenarios" || activeTab === "gantt" || activeTab === "timeline")
+            ? "flex-1"
+            : ""
         } ${
           isProjectArchived ? "pointer-events-none select-none" : ""
         }`}
@@ -22880,9 +23228,75 @@ function ProjectApp() {
         </div>
       )}
 
+      {activeTab === "timeline" && (
+        <div className="order-20 flex items-center justify-between border-b border-brand-gray bg-white px-6 py-3">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => scrollToDayIndex(0)}
+              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+              title="Перейти к старту проекта"
+            >
+              <span>Старт</span>
+            </button>
+            <button
+              onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))}
+              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+              title="Перейти к сегодняшнему дню"
+            >
+              <span>Сегодня</span>
+            </button>
+            <button
+              onClick={() => scrollToDayIndex(deadlineDayIndex)}
+              disabled={!projectRollup.deadlineDate}
+              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
+              title="Перейти к дедлайну проекта"
+            >
+              <span>Дедлайн</span>
+            </button>
+            <label className="flex items-center gap-2 rounded-md border border-brand-gray/80 bg-white px-3 py-2 text-xs text-brand-black/70">
+              <span>Сортировка</span>
+              <select
+                value={timelineSortMode}
+                onChange={(event) => setTimelineSortMode(event.target.value as TimelineSortMode)}
+                className="h-6 rounded border border-brand-gray px-1 text-xs text-brand-black"
+              >
+                {timelineSortOptions.map(option => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              onClick={openTimelineFilter}
+              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+            >
+              <Filter className="w-4 h-4" />
+              <span>Фильтр</span>
+            </button>
+            <button
+              onClick={openTimelineCreateTaskModal}
+              disabled={groups.length === 0}
+              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Задача</span>
+            </button>
+          </div>
+
+          <div className="text-xs text-brand-black/60">
+            Плоский таймлайн • {timelineTasks.length} задач
+          </div>
+        </div>
+      )}
+
       {/* Main Gantt Container */}
       <div
-        className={activeTab === "gantt" ? "order-30 flex-1 overflow-auto" : "order-30 hidden"}
+        className={
+          activeTab === "gantt" || activeTab === "timeline"
+            ? "order-30 flex-1 overflow-auto"
+            : "order-30 hidden"
+        }
         ref={ganttScrollRef}
         data-gantt-scroll-container="true"
       >
@@ -22902,22 +23316,30 @@ function ProjectApp() {
               }}
             >
               <h2 className="text-sm font-semibold text-brand-black">
-                Задачи
+                {activeTab === "timeline" ? "Таймлайн" : "Задачи"}
               </h2>
-              <button
-                onClick={addGroup}
-                className="flex h-10 items-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Добавить группу</span>
-              </button>
-              <button
-                onClick={openGanttResourceFilter}
-                className="flex h-10 w-[120px] shrink-0 items-center justify-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-              >
-                <Filter className="w-4 h-4" />
-                <span>Фильтр</span>
-              </button>
+              {activeTab === "gantt" ? (
+                <>
+                  <button
+                    onClick={addGroup}
+                    className="flex h-10 items-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Добавить группу</span>
+                  </button>
+                  <button
+                    onClick={openGanttResourceFilter}
+                    className="flex h-10 w-[120px] shrink-0 items-center justify-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                  >
+                    <Filter className="w-4 h-4" />
+                    <span>Фильтр</span>
+                  </button>
+                </>
+              ) : (
+                <span className="text-[10px] text-brand-black/60">
+                  Без групп и эпиков, только задачи
+                </span>
+              )}
             </div>
 
             {/* Timeline Days Header */}
@@ -22972,8 +23394,10 @@ function ProjectApp() {
 
           {/* Body - Task Rows */}
           <div className="relative">
-            {/* Task Rows - Grouped by Groups */}
-            {ganttRenderableGroups.map(group => {
+            {activeTab === "gantt" && (
+              <>
+                {/* Task Rows - Grouped by Groups */}
+                {ganttRenderableGroups.map(group => {
                 const groupResources = groupResourcesMap.get(group.id) || [];
                 const groupTintColor = mixHexWithWhite(group.color, GROUP_TINT_ALPHA);
                 
@@ -23160,7 +23584,7 @@ function ProjectApp() {
                           ) : (
                             <>
                               {rootTasks.map((task, index) =>
-                                renderTask(task, index === 0 ? null : rootTasks[index - 1].id)
+                                renderTask(task, index === 0 ? null : rootTasks[index - 1].id, "gantt")
                               )}
                               <div className="relative h-0">
                               <InsertTaskLine
@@ -23180,52 +23604,68 @@ function ProjectApp() {
                 );
               })}
 
-            {showHeatmap && (
-              <div className="border-t-2 border-brand-gray bg-white">
-                {resources.length === 0 && (
-                  <div className="px-4 py-3 text-xs text-brand-black/40">
-                    Добавьте сотрудников, чтобы увидеть загрузку
-                  </div>
-                )}
-                {resources.length > 0 && (
-                  <>
-                    <div className="border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1 text-[10px] font-semibold text-brand-black">
-                      Активные сотрудники ({activeHeatmapResources.length})
-                    </div>
-                    {activeHeatmapResources.length > 0 ? (
-                      activeHeatmapResources.map(resource => renderHeatmapResourceRow(resource))
-                    ) : (
+                {showHeatmap && (
+                  <div className="border-t-2 border-brand-gray bg-white">
+                    {resources.length === 0 && (
                       <div className="px-4 py-3 text-xs text-brand-black/40">
-                        Нет активных сотрудников
+                        Добавьте сотрудников, чтобы увидеть загрузку
                       </div>
                     )}
-                    <button
-                      type="button"
-                      aria-expanded={inactiveHeatmapExpanded}
-                      onClick={() => setInactiveHeatmapExpanded(prev => !prev)}
-                      className="flex w-full items-center justify-between border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1 text-left text-[10px] font-semibold text-brand-black hover:bg-surface-muted"
-                    >
-                      <span>Неактивные сотрудники ({inactiveHeatmapResources.length})</span>
-                      {inactiveHeatmapExpanded ? (
-                        <ChevronUp className="h-3 w-3 text-brand-black/70" />
-                      ) : (
-                        <ChevronDown className="h-3 w-3 text-brand-black/70" />
-                      )}
-                    </button>
-                    {inactiveHeatmapExpanded && (
+                    {resources.length > 0 && (
                       <>
-                        {inactiveHeatmapResources.length > 0 ? (
-                          inactiveHeatmapResources.map(resource => renderHeatmapResourceRow(resource))
+                        <div className="border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1 text-[10px] font-semibold text-brand-black">
+                          Активные сотрудники ({activeHeatmapResources.length})
+                        </div>
+                        {activeHeatmapResources.length > 0 ? (
+                          activeHeatmapResources.map(resource => renderHeatmapResourceRow(resource))
                         ) : (
                           <div className="px-4 py-3 text-xs text-brand-black/40">
-                            Нет неактивных сотрудников
+                            Нет активных сотрудников
                           </div>
+                        )}
+                        <button
+                          type="button"
+                          aria-expanded={inactiveHeatmapExpanded}
+                          onClick={() => setInactiveHeatmapExpanded(prev => !prev)}
+                          className="flex w-full items-center justify-between border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1 text-left text-[10px] font-semibold text-brand-black hover:bg-surface-muted"
+                        >
+                          <span>Неактивные сотрудники ({inactiveHeatmapResources.length})</span>
+                          {inactiveHeatmapExpanded ? (
+                            <ChevronUp className="h-3 w-3 text-brand-black/70" />
+                          ) : (
+                            <ChevronDown className="h-3 w-3 text-brand-black/70" />
+                          )}
+                        </button>
+                        {inactiveHeatmapExpanded && (
+                          <>
+                            {inactiveHeatmapResources.length > 0 ? (
+                              inactiveHeatmapResources.map(resource => renderHeatmapResourceRow(resource))
+                            ) : (
+                              <div className="px-4 py-3 text-xs text-brand-black/40">
+                                Нет неактивных сотрудников
+                              </div>
+                            )}
+                          </>
                         )}
                       </>
                     )}
-                  </>
+                  </div>
                 )}
-              </div>
+              </>
+            )}
+
+            {activeTab === "timeline" && (
+              <>
+                {timelineTasks.length === 0 ? (
+                  <div className="px-4 py-6 text-xs text-brand-black/50">
+                    Нет задач под выбранные фильтры
+                  </div>
+                ) : (
+                  timelineTasks.map((task, index) =>
+                    renderTask(task, index === 0 ? null : timelineTasks[index - 1].id, "timeline")
+                  )
+                )}
+              </>
             )}
             
             {/* Пустое пространство внизу для лучшего UX */}
