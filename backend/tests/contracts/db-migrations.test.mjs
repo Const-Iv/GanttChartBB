@@ -11,6 +11,7 @@ const Database = require("better-sqlite3");
 const LEGACY_MIGRATION_ID = "20260226_legacy_schema_bootstrap";
 const PLANNED_DAILY_HOURS_MIGRATION_ID = "20260225_tasks_planned_daily_hours";
 const LEGACY_REPAIR_MIGRATION_ID = "20260302_legacy_schema_repair_pass";
+const TASKS_IS_MILESTONE_MIGRATION_ID = "20260304_tasks_is_milestone";
 const tmpDir = path.resolve(process.cwd(), "tmp");
 const dbPath = path.join(tmpDir, `qa-db-migration-${Date.now()}.sqlite`);
 
@@ -98,6 +99,8 @@ describe("DB migrations", () => {
       const taskColumns = db.prepare("PRAGMA table_info(tasks)").all();
       const hasPlannedDailyHours = taskColumns.some((column) => column.name === "planned_daily_hours");
       assert.equal(hasPlannedDailyHours, true, "tasks.planned_daily_hours column should exist after initDb");
+      const hasIsMilestone = taskColumns.some((column) => column.name === "is_milestone");
+      assert.equal(hasIsMilestone, true, "tasks.is_milestone column should exist after initDb");
 
       const migrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
@@ -108,6 +111,11 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(LEGACY_REPAIR_MIGRATION_ID);
       assert.ok(repairMigrationRow, "legacy repair migration should be marked as applied");
+
+      const milestoneMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(TASKS_IS_MILESTONE_MIGRATION_ID);
+      assert.ok(milestoneMigrationRow, "tasks_is_milestone migration should be marked as applied");
     } finally {
       db.close();
     }
@@ -133,11 +141,18 @@ describe("DB migrations", () => {
         true,
         "tasks.planned_daily_hours column should be restored even with applied migration marker"
       );
+      const hasIsMilestone = taskColumns.some((column) => column.name === "is_milestone");
+      assert.equal(hasIsMilestone, true, "tasks.is_milestone column should be restored by migration");
 
       const repairMigrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(LEGACY_REPAIR_MIGRATION_ID);
       assert.ok(repairMigrationRow, "legacy repair migration should be marked as applied");
+
+      const milestoneMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(TASKS_IS_MILESTONE_MIGRATION_ID);
+      assert.ok(milestoneMigrationRow, "tasks_is_milestone migration should be marked as applied");
     } finally {
       db.close();
     }
