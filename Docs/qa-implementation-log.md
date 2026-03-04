@@ -4345,3 +4345,76 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-03-04 17:39 MSK — Feature: новый вид "Таймлайн" (task-level parity с Гант)
+
+- Plan: user-approved in chat (Default mode, без отдельного plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/gantt/timelineView.ts`
+  - `src/lib/gantt/timelineView.test.ts`
+  - `src/lib/history/moduleHistory.ts`
+  - `src/lib/history/moduleHistory.test.ts`
+- Impact: `ui + core`
+
+### Stage history
+
+1. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - Добавлена вкладка `Таймлайн` в main tabs.
+  - Добавлен helper `buildTimelineTaskRows` для плоского списка `!isParent` с сортировками `date_*` и `assignee_*`, фильтром по сотрудникам и `Без сотрудника`.
+  - В `page.tsx` добавлен отдельный toolbar/рендер для `Таймлайн`.
+  - Создание задачи в `Таймлайн` сделано через модалку с обязательным выбором группы.
+  - Рендер task-row переключен в режим `viewMode: gantt|timeline`: в timeline скрыты group/epic/hierarchy-визуальные элементы и выключен vertical reorder.
+  - История: `HistoryTab` расширен `timeline`, scope-мэппинг `timeline -> gantt`.
+
+2. Stage: Automated checks (targeted)
+- Commands:
+  - `npm test -- src/lib/gantt/timelineView.test.ts src/lib/history/moduleHistory.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - Targeted tests: `11/11`.
+  - Typecheck: `PASS`.
+
+3. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - lint warnings baseline only (новых ошибок нет).
+  - typecheck/tests/build: `PASS`.
+
+4. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3001`
+  - Backend: `не поднят` (ошибка старта `EADDRINUSE`, порт `4000` уже занят другим процессом)
+
+### Manual parity matrix (quick status)
+
+- Изменения task-level операций реализованы в том же row-компоненте (`renderTask`) и используют те же update handlers/drag logic: `IMPLEMENTED`.
+- Полный ручной UI smoke matrix в браузере: `PENDING` (не выполнялся в этой сессии).
+
+### Rollback notes
+
+- Safe rollback: откатить diff в перечисленных scope-файлах (feature isolated to UI/history/timeline helper).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.

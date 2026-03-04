@@ -2094,3 +2094,68 @@
 - failed_stages: -
 
 <!-- /TASK:20260302-151129-4571 -->
+
+## Task 20260304-170802-65ab — Таймлайн3
+<!-- TASK:20260304-170802-65ab -->
+- Task ID: `20260304-170802-65ab`
+- Title: Таймлайн3
+- Branch: `codex/20260304-170802-65ab-taymlayn3`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260304-170802-65ab/gantt-bb`
+- Created At: 2026-03-04 17:08:02
+- Base Ref: `origin/main`
+- Start SHA: `1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7`
+
+### START — 2026-03-04 17:08:02
+- task_id: 20260304-170802-65ab
+- title: Таймлайн3
+- branch: codex/20260304-170802-65ab-taymlayn3
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260304-170802-65ab/gantt-bb
+- base_ref: origin/main
+- start_sha: 1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7
+- seed_message_preview: Создай новый worktree "Таймлайн3"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### MERGE_MAIN — 2026-03-04 17:24:29
+- mode: manual-publish
+- status: FAIL
+- source_branch: codex/20260304-170802-65ab-taymlayn3
+- source_ref: codex/20260304-170802-65ab-taymlayn3
+- merge_commit_sha: -
+- reason: В state задачи 20260304-170802-65ab отсутствует commitSha, merge/publish невозможен.
+- resume_command: npm run task:merge:main -- --task-id 20260304-170802-65ab
+
+### PREVIEW_READY — 2026-03-04 18:08:41
+- source: finish_gate
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3002/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-04 18:08:44
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-04 18:08:52
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, src/app/page.tsx, src/lib/history/moduleHistory.test.ts, src/lib/history/moduleHistory.ts, src/lib/gantt/timelineView.test.ts, src/lib/gantt/timelineView.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["таймлайн3","codexmemory","qaimplementationlog","modulehistorytest","modulehistory","gantt","timelineviewtest","timelineview"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-04 18:08:52
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### QA_ATTEMPT #2 — 2026-03-04 18:09:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260304-170802-65ab -->

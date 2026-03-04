@@ -395,3 +395,12 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["проверка","coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","readme","package","playwrightconfig","worktreeqaagent","worktreeqaagenttest","helpers","nightlyfullspec","qae2eisolated","qae2eisolatedtest","projectcrudstatusspec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"проверка"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверка"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проверка"}]}}
 
+## 2026-03-04 18:08:52 — TRIZ_TRIGGER
+- Task ID: 20260304-170802-65ab
+- Branch: codex/20260304-170802-65ab-taymlayn3
+- Title: Таймлайн3
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["таймлайн3","codexmemory","qaimplementationlog","modulehistorytest","modulehistory","gantt","timelineviewtest","timelineview"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
