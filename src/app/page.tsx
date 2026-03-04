@@ -205,6 +205,7 @@ import {
 } from "@/lib/gantt/segments";
 import { selectDropPreview } from "@/lib/gantt/dragPreview";
 import { filterTasksForGantt } from "@/lib/gantt/filters";
+import { buildMilestoneMarkers } from "@/lib/gantt/milestoneMarkers";
 import {
   MAX_HISTORY_ENTRIES_PER_SCOPE,
   applyHistoryEntryWithConflictSkip,
@@ -4117,6 +4118,7 @@ function ProjectApp() {
             groupId: targetGroupId,
             parentId: null,
             isParent: true,
+            isMilestone: false,
             isCollapsed: false,
             level: 0,
             order: 0,
@@ -4251,6 +4253,7 @@ function ProjectApp() {
           groupId: groupsNext[0].id,
           parentId: null,
           isParent: false,
+          isMilestone: false,
           isCollapsed: false,
           level: 1,
           order: 0,
@@ -4308,6 +4311,7 @@ function ProjectApp() {
         groupId: targetGroupId,
         parentId: null,
         isParent: true,
+        isMilestone: false,
         isCollapsed: false,
         level: 0,
         order: 0,
@@ -4788,6 +4792,7 @@ function ProjectApp() {
             groupId: targetGroup.id,
             parentId: null,
             isParent: false,
+            isMilestone: false,
             isCollapsed: false,
             level: 0,
             order: baseOrder,
@@ -4898,6 +4903,7 @@ function ProjectApp() {
           groupId: task.groupId,
           parentId: task.parentId,
           isParent: false,
+          isMilestone: false,
           isCollapsed: false,
           level: task.level,
           order: nextOrder,
@@ -5997,6 +6003,7 @@ function ProjectApp() {
           groupId: targetGroup.id,
           parentId: null,
           isParent: false,
+          isMilestone: false,
           isCollapsed: false,
           level: 0,
           order,
@@ -8459,6 +8466,7 @@ function ProjectApp() {
       groupId,
       parentId: null,
       isParent: true,
+      isMilestone: false,
       isCollapsed: false,
       level: 0,
       order: newOrder,
@@ -8498,6 +8506,7 @@ function ProjectApp() {
         groupId,
         parentId: epicId,
         isParent: false,
+        isMilestone: false,
         isCollapsed: false,
         level: 1,
         order: index,
@@ -8578,6 +8587,7 @@ function ProjectApp() {
       groupId: targetGroup.id,
       parentId: null,
       isParent: true,
+      isMilestone: false,
       isCollapsed: false,
       level: 0,
       order: nextOrder,
@@ -8617,6 +8627,7 @@ function ProjectApp() {
         groupId: targetGroup.id,
         parentId: epicId,
         isParent: false,
+        isMilestone: false,
         isCollapsed: false,
         level: 1,
         order: index,
@@ -9223,6 +9234,7 @@ function ProjectApp() {
       groupId: firstGroup.id,
       parentId: null,
       isParent: false,
+      isMilestone: false,
       isCollapsed: false,
       level: 0,
       order: maxOrder,
@@ -9288,6 +9300,7 @@ function ProjectApp() {
       groupId: groupId,
       parentId: isEpic ? null : parentId, // Эпики всегда корневые
       isParent: isEpic, // Эпики создаются как родительские задачи сразу
+      isMilestone: false,
       isCollapsed: false,
       level: isEpic ? 0 : level,
       order: newOrder,
@@ -9514,7 +9527,7 @@ function ProjectApp() {
           task.order = maxOrder;
           
           // Обновляем целевую задачу как родителя
-          tasks[targetIndex] = { ...targetTask, isParent: true };
+          tasks[targetIndex] = { ...targetTask, isParent: true, isMilestone: false };
           
           // Обновляем детей перемещаемой задачи - при 2-уровневом ограничении детей быть не должно
           // но оставляем логику на случай если перетаскиваем задачу с детьми
@@ -9693,6 +9706,18 @@ function ProjectApp() {
           ? { ...task, constraintType, constraintDate }
           : task
       )
+    );
+  };
+
+  const updateTaskMilestone = (taskId: string, isMilestone: boolean) => {
+    setTasksData(prevTasks =>
+      prevTasks.map(task => {
+        if (task.id !== taskId) return task;
+        if (task.isParent) {
+          return task.isMilestone ? { ...task, isMilestone: false } : task;
+        }
+        return { ...task, isMilestone };
+      })
     );
   };
 
@@ -10056,6 +10081,7 @@ function ProjectApp() {
       groupId: parent.groupId,
       parentId: parentId,
       isParent: false,
+      isMilestone: false,
       isCollapsed: false,
       level: parent.level + 1,
       order: maxOrder,
@@ -10073,7 +10099,7 @@ function ProjectApp() {
     
     // Обновляем родителя
     const updated = tasksData.map(t => 
-      t.id === parentId ? { ...t, isParent: true } : t
+      t.id === parentId ? { ...t, isParent: true, isMilestone: false } : t
     );
     
     setTasksData([...updated, newSubtask]);
@@ -12493,16 +12519,51 @@ function ProjectApp() {
     return days[date.getDay()];
   };
 
-  const isWeekendIndex = (dayIndex: number) => {
-    const date = new Date(projectStartDate);
-    date.setDate(date.getDate() + dayIndex);
-    return !isWorkingDay(date);
+  const milestoneMarkers = useMemo(() => {
+    return buildMilestoneMarkers({
+      tasks,
+      projectStartDate,
+      totalProjectDays,
+      groups,
+    });
+  }, [tasks, projectStartDate, totalProjectDays, groups]);
+
+  const getTimelineDayBackgroundClass = (
+    day: { isDeadline: boolean; isToday: boolean; milestoneCount: number; isWeekend: boolean },
+    variant: "header" | "grid"
+  ) => {
+    if (day.isDeadline) return variant === "header" ? "bg-red-100/80" : "bg-red-100/60";
+    if (day.isToday) return variant === "header" ? "bg-blue-100/80" : "bg-blue-100/70";
+    if (day.milestoneCount > 0) {
+      return variant === "header" ? "bg-blue-100/80" : "bg-blue-100/70";
+    }
+    if (day.isWeekend) return "bg-gray-100/80";
+    return "";
+  };
+
+  const renderMilestoneBadge = (
+    milestoneCount: number,
+    milestoneTitle: string,
+    alwaysShowCount = false
+  ) => {
+    if (milestoneCount <= 0) return null;
+    const showCount = alwaysShowCount || milestoneCount > 1;
+    return (
+      <span className="group/milestone relative inline-flex items-center gap-0.5 rounded border border-brand-yellow/70 bg-brand-yellow/35 px-1 py-0.5 text-[10px] leading-none text-brand-black">
+        <span aria-hidden="true">◆</span>
+        {showCount && <span>{milestoneCount}</span>}
+        <span className="pointer-events-none invisible absolute left-1/2 top-full z-[120] mt-1 w-max max-w-[320px] -translate-x-1/2 whitespace-pre-line rounded-md border border-brand-yellow bg-white px-2 py-1 text-[10px] font-medium leading-tight text-brand-black shadow-md opacity-0 group-hover/milestone:visible group-hover/milestone:opacity-100 group-focus-within/milestone:visible group-focus-within/milestone:opacity-100">
+          {milestoneTitle}
+        </span>
+      </span>
+    );
   };
 
   const timelineDays = useMemo(() => {
     return Array.from({ length: totalProjectDays }, (_, index) => {
       const date = new Date(projectStartDate);
       date.setDate(date.getDate() + index);
+      const milestoneDay = milestoneMarkers.getDayAggregate(index);
       return {
         index,
         date,
@@ -12511,9 +12572,11 @@ function ProjectApp() {
         isWeekend: !isWorkingDay(date),
         isDeadline: index === deadlineDayIndex,
         isToday: index === todayDayIndex,
+        milestoneCount: milestoneDay.milestoneCount,
+        milestoneTitle: milestoneDay.milestoneTitle,
       };
     });
-  }, [projectStartDate, totalProjectDays, deadlineDayIndex, todayDayIndex]);
+  }, [projectStartDate, totalProjectDays, deadlineDayIndex, todayDayIndex, milestoneMarkers]);
 
   const isTimelineDayHidden = useCallback(
     (dayIndex: number) => {
@@ -12542,6 +12605,8 @@ function ProjectApp() {
           hiddenKind: "lastWeek" | "older";
           label: string;
           rangeLabel: string;
+          milestoneCount: number;
+          milestoneTitle: string;
         }
     > = [];
     const mapping = new Array<number>(timelineDays.length).fill(0);
@@ -12555,6 +12620,10 @@ function ProjectApp() {
       const rangeEnd = timelineDays[collapsed.endIndex]?.date;
       const rangeLabel =
         rangeStart && rangeEnd ? `${formatShortDate(rangeStart)}–${formatShortDate(rangeEnd)}` : "";
+      const rangeMilestones = milestoneMarkers.getRangeAggregate(
+        collapsed.startIndex,
+        collapsed.endIndex
+      );
       columns.push({
         kind: "collapsed",
         startIndex: collapsed.startIndex,
@@ -12562,6 +12631,8 @@ function ProjectApp() {
         hiddenKind: collapsed.hiddenKind,
         label,
         rangeLabel,
+        milestoneCount: rangeMilestones.milestoneCount,
+        milestoneTitle: rangeMilestones.milestoneTitle,
       });
       collapsed = null;
     };
@@ -12586,7 +12657,7 @@ function ProjectApp() {
 
     pushCollapsed();
     return { timelineColumns: columns, dayIndexToColumnIndex: mapping };
-  }, [timelineDays, isTimelineDayHidden]);
+  }, [timelineDays, isTimelineDayHidden, milestoneMarkers]);
 
   const totalTimelineColumns = timelineColumns.length;
 
@@ -13337,6 +13408,15 @@ function ProjectApp() {
                 {isDone ? "✓" : isInProgress ? "●" : ""}
               </button>
 
+              {!task.isParent && task.isMilestone === true && (
+                <span
+                  className="inline-flex h-4 items-center rounded bg-brand-yellow/30 px-1 text-[9px] font-semibold text-brand-black"
+                  title="Задача помечена как веха"
+                >
+                  ◆
+                </span>
+              )}
+
               {hasViolations && (
                 <button
                   ref={(el) => {
@@ -13444,6 +13524,22 @@ function ProjectApp() {
                     >
                       <span aria-hidden="true" className="text-[10px] leading-none">↦</span>
                     </button>
+                    <label
+                      className="flex h-5 items-center gap-1 rounded-md border border-brand-gray bg-white px-1.5 text-[9px] text-brand-black/80"
+                      title="Пометить задачу как веху"
+                      onMouseDown={stopMouseDown}
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={task.isMilestone === true}
+                        onChange={(event) => updateTaskMilestone(task.id, event.target.checked)}
+                        onMouseDown={stopMouseDown}
+                        className="h-3 w-3 cursor-pointer"
+                        aria-label={`Веха для задачи «${task.name}»`}
+                      />
+                      <span>Веха</span>
+                    </label>
                   </>
                 )}
                 <button
@@ -14408,15 +14504,7 @@ function ProjectApp() {
                 <div
                   key={day.index}
                   data-gantt-cell="true"
-                  className={`border-r border-brand-gray ${
-                    day.isDeadline
-                      ? 'bg-red-100/60'
-                      : day.isToday
-                      ? 'bg-blue-100/70'
-                      : day.isWeekend
-                      ? 'bg-gray-100/80'
-                      : ''
-                  }`}
+                  className={`border-r border-brand-gray ${getTimelineDayBackgroundClass(day, "grid")}`}
                   style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
                 />
               );
@@ -22849,7 +22937,10 @@ function ProjectApp() {
                       style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
                       title={`Свернуто: ${column.rangeLabel}`}
                     >
-                      <div>{column.label}</div>
+                      <div className="flex items-center gap-1">
+                        <span>{column.label}</span>
+                        {renderMilestoneBadge(column.milestoneCount, column.milestoneTitle, true)}
+                      </div>
                     </div>
                   );
                 }
@@ -22857,18 +22948,13 @@ function ProjectApp() {
                 return (
                   <div
                     key={day.index}
-                    className={`flex flex-col items-center justify-center border-r border-brand-gray text-xs font-semibold text-brand-black py-2 ${
-                      day.isDeadline
-                        ? 'bg-red-100/80'
-                        : day.isToday
-                        ? 'bg-blue-100/80'
-                        : day.isWeekend
-                        ? 'bg-gray-100/80'
-                        : ''
-                    }`}
+                    className={`flex flex-col items-center justify-center border-r border-brand-gray text-xs font-semibold text-brand-black py-2 ${getTimelineDayBackgroundClass(day, "header")}`}
                     style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
                   >
-                    <div>{day.dateLabel}</div>
+                    <div className="flex items-center gap-1">
+                      <span>{day.dateLabel}</span>
+                      {renderMilestoneBadge(day.milestoneCount, day.milestoneTitle)}
+                    </div>
                     <div className="text-[10px] font-normal text-brand-black/50 mt-0.5">
                       {day.dayOfWeek}
                     </div>
@@ -23028,20 +23114,15 @@ function ProjectApp() {
                           return (
                             <div
                               key={`${group.id}-header-${day.index}`}
-                              className={`border-r border-brand-gray ${
-                                day.isDeadline
-                                  ? 'bg-red-100/60'
-                                  : day.isToday
-                                  ? 'bg-blue-100/70'
-                                  : day.isWeekend
-                                  ? 'bg-gray-100/80'
-                                  : ''
-                              }`}
+                              className={`border-r border-brand-gray ${getTimelineDayBackgroundClass(day, "grid")}`}
                               style={{
                                 width: `${DAY_WIDTH}px`,
                                 minWidth: `${DAY_WIDTH}px`,
                                 backgroundColor:
-                                  !day.isDeadline && !day.isWeekend && !day.isToday
+                                  !day.isDeadline &&
+                                  !day.isWeekend &&
+                                  !day.isToday &&
+                                  day.milestoneCount === 0
                                     ? groupTintColor
                                     : undefined,
                               }}

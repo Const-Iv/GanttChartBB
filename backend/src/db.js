@@ -448,6 +448,7 @@ const applyLegacySchemaMigration = () => {
       group_id TEXT NOT NULL,
       parent_id TEXT,
       is_parent INTEGER NOT NULL,
+      is_milestone INTEGER NOT NULL DEFAULT 0,
       is_collapsed INTEGER NOT NULL,
       level INTEGER NOT NULL,
       order_index INTEGER NOT NULL,
@@ -522,6 +523,11 @@ const applyLegacySchemaMigration = () => {
   if (!hasManualWorkingDates) {
     db.prepare("ALTER TABLE tasks ADD COLUMN manual_working_dates TEXT NOT NULL DEFAULT '[]'").run();
   }
+  const hasIsMilestone = taskColumns.some((column) => column.name === "is_milestone");
+  if (!hasIsMilestone) {
+    db.prepare("ALTER TABLE tasks ADD COLUMN is_milestone INTEGER NOT NULL DEFAULT 0").run();
+  }
+  db.prepare("UPDATE tasks SET is_milestone = 0 WHERE is_milestone IS NULL").run();
   const hasPlannedDailyHours = taskColumns.some((column) => column.name === "planned_daily_hours");
   if (!hasPlannedDailyHours) {
     db.prepare("ALTER TABLE tasks ADD COLUMN planned_daily_hours TEXT NOT NULL DEFAULT '{}'").run();
@@ -641,6 +647,15 @@ const applyLegacySchemaRepairPassMigration = () => {
   applyTasksPlannedDailyHoursMigration();
 };
 
+const applyTasksIsMilestoneMigration = () => {
+  const taskColumns = db.prepare("PRAGMA table_info(tasks)").all();
+  const hasIsMilestone = taskColumns.some((column) => column.name === "is_milestone");
+  if (!hasIsMilestone) {
+    db.prepare("ALTER TABLE tasks ADD COLUMN is_milestone INTEGER NOT NULL DEFAULT 0").run();
+  }
+  db.prepare("UPDATE tasks SET is_milestone = 0 WHERE is_milestone IS NULL").run();
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
@@ -656,6 +671,11 @@ const MIGRATIONS = [
     id: "20260302_legacy_schema_repair_pass",
     description: "Repair tasks.planned_daily_hours for already-applied legacy schemas",
     apply: applyLegacySchemaRepairPassMigration,
+  },
+  {
+    id: "20260304_tasks_is_milestone",
+    description: "Ensure tasks.is_milestone column exists for milestone support",
+    apply: applyTasksIsMilestoneMigration,
   },
 ];
 
@@ -1266,6 +1286,7 @@ const saveProjectState = (state, projectId) => {
         group_id,
         parent_id,
         is_parent,
+        is_milestone,
         is_collapsed,
         level,
         order_index,
@@ -1289,7 +1310,7 @@ const saveProjectState = (state, projectId) => {
         float,
         is_critical
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     tasks.forEach((task) => {
       const normalizedPlannedDailyHours = normalizePlannedDailyHoursPayload(task.plannedDailyHours);
@@ -1305,6 +1326,7 @@ const saveProjectState = (state, projectId) => {
         task.groupId,
         task.parentId ?? null,
         task.isParent ? 1 : 0,
+        task.isMilestone ? 1 : 0,
         task.isCollapsed ? 1 : 0,
         task.level,
         task.order,
@@ -1761,6 +1783,7 @@ const applyProjectChanges = (payload, projectId) => {
         group_id,
         parent_id,
         is_parent,
+        is_milestone,
         is_collapsed,
         level,
         order_index,
@@ -1784,7 +1807,7 @@ const applyProjectChanges = (payload, projectId) => {
         float,
         is_critical
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(project_id, id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
@@ -1794,6 +1817,7 @@ const applyProjectChanges = (payload, projectId) => {
         group_id = excluded.group_id,
         parent_id = excluded.parent_id,
         is_parent = excluded.is_parent,
+        is_milestone = excluded.is_milestone,
         is_collapsed = excluded.is_collapsed,
         level = excluded.level,
         order_index = excluded.order_index,
@@ -1834,6 +1858,7 @@ const applyProjectChanges = (payload, projectId) => {
         task.groupId,
         task.parentId ?? null,
         task.isParent ? 1 : 0,
+        task.isMilestone ? 1 : 0,
         task.isCollapsed ? 1 : 0,
         task.level,
         task.order,
@@ -2044,6 +2069,7 @@ const loadProjectState = (projectId) => {
         groupId: row.group_id,
         parentId: row.parent_id ?? null,
         isParent: row.is_parent === 1,
+        isMilestone: row.is_milestone === 1,
         isCollapsed: row.is_collapsed === 1,
         level: row.level,
         order: row.order_index,

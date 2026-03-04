@@ -147,6 +147,7 @@ export interface Task {
   groupId: string;
   parentId: string | null;
   isParent: boolean;
+  isMilestone?: boolean;
   isCollapsed: boolean;
   level: number;
   order: number;
