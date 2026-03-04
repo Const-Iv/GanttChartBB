@@ -1,5 +1,123 @@
 # QA implementation log
 
+## 2026-03-04 18:09 MSK — UI tweak: busy-индикатор для кнопки `Пересчитать`
+
+- Plan: `N/A` (точечный follow-up в Default mode по запросу пользователя)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui`
+- Rollback command:
+  - `git checkout -- src/app/page.tsx Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edit in `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - `recalculateProjectNow` wrapped into `runWithBusy("project-rollup-recalculate", ...)` with `yieldBeforeRun`.
+  - Кнопка `Пересчитать` получила `disabled`/`aria-busy`, спиннер и затемнение во время busy.
+
+2. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint`: PASS with baseline warnings only (`0 errors`).
+  - `typecheck/tests/build`: PASS.
+
+3. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `FAIL`
+- Runtime details from this session:
+  - Frontend: `не поднят` (`Unable to acquire lock at .next/dev/lock`, параллельный `next dev` уже запущен).
+  - Backend: `не поднят` (`EADDRINUSE: address already in use :::4000`).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (ручная UI-проверка конкретной кнопки не выполнялась в этой сессии).
+- Headless/automated checks: `PASS` (`qa:agent`).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-04 17:44 MSK — Feature: busy-индикаторы для критичных кнопок (spinner + dim + local lock)
+
+- Plan: `plans/2026-03-04-1732-busy-button-indicators.md`
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/app/_components/ProjectsList.tsx`
+  - `plans/2026-03-04-1732-busy-button-indicators.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui`
+- Rollback command:
+  - `git checkout -- src/app/page.tsx src/app/_components/ProjectsList.tsx plans/2026-03-04-1732-busy-button-indicators.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edits in `src/app/page.tsx` and `src/app/_components/ProjectsList.tsx`
+- Result: `PASS`
+- Notes:
+  - Added action-key busy registry and `runWithBusy(...)` wrappers for critical operations in `page.tsx`.
+  - Added shared button busy visuals (`Loader2` spinner + `opacity-60` + `cursor-wait`) and `disabled`/`aria-busy` wiring.
+  - Added `yieldBeforeRun` for heavy sync branches (scenario calc/import/optimizer/time-doctor finalize).
+  - In scenario convert confirm flow, modal now stays open until `convertScenarioToProject` finishes; close only on success.
+  - In `ProjectsList.tsx`, added busy UX for create/refresh/confirm archive/confirm delete with repeat-click protection.
+
+2. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - Dependency preflight auto-ran `npm ci` because required executables were missing in `node_modules`.
+  - `lint`: PASS with baseline warnings only (`0 errors`).
+  - `typecheck/tests/build`: PASS.
+
+3. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3001`
+  - Backend: `не поднят` (`EADDRINUSE: address already in use :::4000`)
+
+### QA matrix summary
+
+- Critical button busy UX wiring in scope: `PASS` (code-level coverage by action keys + disabled/aria-busy).
+- API/public contracts unchanged: `PASS`.
+- Regression baseline (`qa:agent`): `PASS`.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (полный ручной UX прогон всех кнопок в браузере не выполнялся в этой сессии).
+- Headless/automated checks: `PASS` (`qa:agent`).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-03-02 15:45 MSK — QA protocol hardening: isolated DB e2e + fail-hard cleanup + conveyor UI smoke gate
 
 - Plan: user-approved chat plan (implementation requested explicitly)

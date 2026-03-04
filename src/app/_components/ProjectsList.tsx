@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FolderOpen, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { FolderOpen, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 
 import { createProject, listProjects, setProjectArchived, deleteProject, type ProjectSummary } from "@/lib/api";
 
@@ -37,6 +37,7 @@ export default function ProjectsList() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [newDialogOpen, setNewDialogOpen] = useState(false);
   const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
+  const [createBusy, setCreateBusy] = useState(false);
 
   const [confirmIntent, setConfirmIntent] = useState<ProjectArchiveIntent | null>(null);
   const [confirmAcknowledged, setConfirmAcknowledged] = useState(false);
@@ -46,11 +47,18 @@ export default function ProjectsList() {
   const [deleteAcknowledged, setDeleteAcknowledged] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
+  const busyButtonClassName = useCallback((isBusy: boolean) => (isBusy ? " opacity-60 cursor-wait" : ""), []);
+  const renderBusySpinner = useCallback((isBusy: boolean, size = "h-3.5 w-3.5") => {
+    if (!isBusy) return null;
+    return <Loader2 className={`${size} animate-spin`} aria-hidden="true" />;
+  }, []);
+
   const refresh = useCallback(() => {
+    if (loading) return;
     setLoading(true);
     setError(null);
     setRefreshToken((prev) => prev + 1);
-  }, []);
+  }, [loading]);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,24 +119,33 @@ export default function ProjectsList() {
   }, []);
 
   const handleCreateNewProject = useCallback(async () => {
+    if (createBusy) return;
     const trimmed = newProjectNameDraft.trim();
     if (!trimmed) return;
-    const newProjectId = `project-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const created = await createProject({
-      id: newProjectId,
-      name: trimmed,
-      startDate: new Date(),
-    });
-    if (!created) {
-      setError("Не удалось создать проект.");
-      return;
+    setCreateBusy(true);
+    try {
+      const newProjectId = `project-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const created = await createProject({
+        id: newProjectId,
+        name: trimmed,
+        startDate: new Date(),
+      });
+      if (!created) {
+        setError("Не удалось создать проект.");
+        return;
+      }
+      const projectPath = `/p/${encodeURIComponent(newProjectId)}/`;
+      const params = new URLSearchParams({ new: "1", name: trimmed });
+      router.push(`${projectPath}?${params.toString()}`);
+      setNewDialogOpen(false);
+      setNewProjectNameDraft("");
+    } catch (createError: unknown) {
+      const message = createError instanceof Error ? createError.message : "Не удалось создать проект.";
+      setError(message);
+    } finally {
+      setCreateBusy(false);
     }
-    const projectPath = `/p/${encodeURIComponent(newProjectId)}/`;
-    const params = new URLSearchParams({ new: "1", name: trimmed });
-    router.push(`${projectPath}?${params.toString()}`);
-    setNewDialogOpen(false);
-    setNewProjectNameDraft("");
-  }, [newProjectNameDraft, router]);
+  }, [createBusy, newProjectNameDraft, router]);
 
   const requestToggleArchived = useCallback((project: ProjectSummary) => {
     const nextArchived = !project.archivedAt;
@@ -145,16 +162,24 @@ export default function ProjectsList() {
   const confirmToggle = useCallback(async () => {
     if (!confirmIntent) return;
     if (!confirmAcknowledged) return;
+    if (confirmBusy) return;
     setConfirmBusy(true);
-    const updated = await setProjectArchived(confirmIntent.project.id, confirmIntent.nextArchived);
-    if (!updated) {
-      setError("Не удалось обновить статус проекта.");
+    try {
+      const updated = await setProjectArchived(confirmIntent.project.id, confirmIntent.nextArchived);
+      if (!updated) {
+        setError("Не удалось обновить статус проекта.");
+        return;
+      }
+      refresh();
+      cancelConfirm();
+    } catch (archiveError: unknown) {
+      const message =
+        archiveError instanceof Error ? archiveError.message : "Не удалось обновить статус проекта.";
+      setError(message);
+    } finally {
       setConfirmBusy(false);
-      return;
     }
-    await refresh();
-    cancelConfirm();
-  }, [cancelConfirm, confirmAcknowledged, confirmIntent, refresh]);
+  }, [cancelConfirm, confirmAcknowledged, confirmBusy, confirmIntent, refresh]);
 
   const requestDeleteProject = useCallback((project: ProjectSummary) => {
     setDeleteIntent({ project });
@@ -170,16 +195,23 @@ export default function ProjectsList() {
   const confirmDelete = useCallback(async () => {
     if (!deleteIntent) return;
     if (!deleteAcknowledged) return;
+    if (deleteBusy) return;
     setDeleteBusy(true);
-    const deleted = await deleteProject(deleteIntent.project.id);
-    if (!deleted) {
-      setError("Не удалось удалить проект.");
+    try {
+      const deleted = await deleteProject(deleteIntent.project.id);
+      if (!deleted) {
+        setError("Не удалось удалить проект.");
+        return;
+      }
+      refresh();
+      cancelDelete();
+    } catch (deleteError: unknown) {
+      const message = deleteError instanceof Error ? deleteError.message : "Не удалось удалить проект.";
+      setError(message);
+    } finally {
       setDeleteBusy(false);
-      return;
     }
-    await refresh();
-    cancelDelete();
-  }, [cancelDelete, deleteAcknowledged, deleteIntent, refresh]);
+  }, [cancelDelete, deleteAcknowledged, deleteBusy, deleteIntent, refresh]);
 
   const emptyMessage = useMemo(() => {
     if (loading) return "Загружаю…";
@@ -211,10 +243,12 @@ export default function ProjectsList() {
             <button
               type="button"
               onClick={refresh}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-brand-gray bg-white text-brand-black text-xs hover:bg-brand-yellow/10"
+              disabled={loading}
+              aria-busy={loading}
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-brand-gray bg-white text-brand-black text-xs hover:bg-brand-yellow/10 disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(loading)}`}
               title="Обновить список"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="w-4 h-4" />}
               Обновить
             </button>
           </div>
@@ -388,13 +422,15 @@ export default function ProjectsList() {
                 type="button"
                 onClick={confirmToggle}
                 disabled={!confirmAcknowledged || confirmBusy}
+                aria-busy={confirmBusy}
                 className={`px-4 py-2 text-xs rounded-md font-semibold ${
                   confirmIntent.nextArchived
-                    ? "bg-red-500 text-white hover:bg-red-600 disabled:opacity-50"
-                    : "bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 disabled:opacity-50"
-                }`}
+                    ? "bg-red-500 text-white hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                    : "bg-brand-yellow text-brand-black hover:bg-brand-yellow/80 disabled:opacity-50 disabled:cursor-not-allowed"
+                } inline-flex items-center gap-2${busyButtonClassName(confirmBusy)}`}
               >
-                {confirmBusy ? "Обновляю…" : "Подтвердить"}
+                {renderBusySpinner(confirmBusy)}
+                Подтвердить
               </button>
             </div>
           </div>
@@ -445,9 +481,11 @@ export default function ProjectsList() {
                 type="button"
                 onClick={confirmDelete}
                 disabled={!deleteAcknowledged || deleteBusy}
-                className="px-4 py-2 text-xs rounded-md font-semibold bg-red-500 text-white hover:bg-red-600 disabled:opacity-50"
+                aria-busy={deleteBusy}
+                className={`px-4 py-2 text-xs rounded-md font-semibold bg-red-500 text-white hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2${busyButtonClassName(deleteBusy)}`}
               >
-                {deleteBusy ? "Удаляю…" : "Удалить проект"}
+                {renderBusySpinner(deleteBusy)}
+                Удалить проект
               </button>
             </div>
           </div>
@@ -461,7 +499,8 @@ export default function ProjectsList() {
               <span className="text-sm font-semibold text-brand-black">Новый проект</span>
               <button
                 onClick={() => setNewDialogOpen(false)}
-                className="text-xs text-brand-black/60 hover:text-brand-black"
+                disabled={createBusy}
+                className="text-xs text-brand-black/60 hover:text-brand-black disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Закрыть
               </button>
@@ -471,21 +510,25 @@ export default function ProjectsList() {
               value={newProjectNameDraft}
               onChange={(e) => setNewProjectNameDraft(e.target.value)}
               autoFocus
-              className="mt-2 w-full rounded border border-brand-gray px-3 py-2 text-xs"
+              disabled={createBusy}
+              className="mt-2 w-full rounded border border-brand-gray px-3 py-2 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
               placeholder="Введите название"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
                 onClick={() => setNewDialogOpen(false)}
-                className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
+                disabled={createBusy}
+                className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Отмена
               </button>
               <button
                 onClick={handleCreateNewProject}
-                disabled={!newProjectNameDraft.trim()}
-                className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50"
+                disabled={!newProjectNameDraft.trim() || createBusy}
+                aria-busy={createBusy}
+                className={`px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2${busyButtonClassName(createBusy)}`}
               >
+                {renderBusySpinner(createBusy)}
                 Создать
               </button>
             </div>

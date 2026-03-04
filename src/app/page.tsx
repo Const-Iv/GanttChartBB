@@ -11,6 +11,7 @@ import {
   ChevronUp,
   FolderOpen,
   Folders,
+  Loader2,
   GripVertical,
   Filter,
 } from "lucide-react";
@@ -469,6 +470,10 @@ type ScenarioGroupEpicBuilderDraft = {
   epicCount: string;
 };
 
+type BusyRunOptions = {
+  yieldBeforeRun?: boolean;
+};
+
 // Константы для строгого выравнивания
 const ROW_HEIGHT = 92;
 const HEADER_HEIGHT = 48;
@@ -832,6 +837,7 @@ function ProjectApp() {
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [loadDialogOpen, setLoadDialogOpen] = useState(false);
   const [newDialogOpen, setNewDialogOpen] = useState(false);
+  const [busyActions, setBusyActions] = useState<Record<string, boolean>>({});
   const [saveNameDraft, setSaveNameDraft] = useState("");
   const [newProjectNameDraft, setNewProjectNameDraft] = useState("");
   const [savedStates, setSavedStates] = useState<SavedStateSummary[]>([]);
@@ -861,7 +867,6 @@ function ProjectApp() {
     Record<string, ScenarioGroupEpicBuilderDraft>
   >({});
   const [scenarioCalculatedSchedule, setScenarioCalculatedSchedule] = useState<import("@/lib/types").ScenarioCalculatedSchedule | null>(null);
-  const [scenarioCalculating, setScenarioCalculating] = useState(false);
   const [scenarioDraftMetrics, setScenarioDraftMetrics] = useState<ScenarioMetrics>(() => ({
     totalHours: 0,
     totalCost: 0,
@@ -880,6 +885,53 @@ function ProjectApp() {
   const [comparisonExpandedRoleRows, setComparisonExpandedRoleRows] = useState<Record<string, boolean>>({});
   const [scenarioOptimizerDialog, setScenarioOptimizerDialog] = useState<ScenarioOptimizerDialogState | null>(null);
   const [scenarioOptimizerLoading, setScenarioOptimizerLoading] = useState(false);
+  const busyLocksRef = useRef(new Set<string>());
+  const isActionBusy = useCallback((actionKey: string) => Boolean(busyActions[actionKey]), [busyActions]);
+  const runWithBusy = useCallback(
+    async (
+      actionKey: string,
+      task: () => Promise<void> | void,
+      options?: BusyRunOptions
+    ): Promise<void> => {
+      if (busyLocksRef.current.has(actionKey)) return;
+      busyLocksRef.current.add(actionKey);
+      setBusyActions(prev =>
+        prev[actionKey]
+          ? prev
+          : {
+              ...prev,
+              [actionKey]: true,
+            }
+      );
+      try {
+        if (options?.yieldBeforeRun) {
+          await new Promise<void>(resolve => {
+            if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+              window.requestAnimationFrame(() => resolve());
+              return;
+            }
+            setTimeout(() => resolve(), 0);
+          });
+        }
+        await task();
+      } finally {
+        busyLocksRef.current.delete(actionKey);
+        setBusyActions(prev => {
+          if (!prev[actionKey]) return prev;
+          const next = { ...prev };
+          delete next[actionKey];
+          return next;
+        });
+      }
+    },
+    []
+  );
+  const busyButtonClassName = useCallback((isBusy: boolean) => (isBusy ? " opacity-60 cursor-wait" : ""), []);
+  const renderBusySpinner = useCallback(
+    (isBusy: boolean, className = "h-3.5 w-3.5") =>
+      isBusy ? <Loader2 aria-hidden="true" className={`${className} animate-spin`} /> : null,
+    []
+  );
   const scenarioMetricsWorkerRef = useRef<Worker | null>(null);
   const scenarioMetricsResolversRef = useRef(
     new Map<string, (results: Record<string, ScenarioMetrics>) => void>()
@@ -2469,16 +2521,24 @@ function ProjectApp() {
     setSelectedPlanBaselineId(id);
   };
 
-  const handleDeleteSelectedPlanBaseline = async () => {
+  const handleRefreshPlanBaselines = () => {
+    void runWithBusy("analytics-refresh-plan-baselines", async () => {
+      await refreshPlanBaselines();
+    });
+  };
+
+  const handleDeleteSelectedPlanBaseline = () => {
     if (!selectedPlanBaselineId) return;
-    const ok = await deletePlanBaseline(selectedPlanBaselineId, projectId);
-    if (!ok) {
-      setPlanBaselineError("Не удалось удалить план.");
-      return;
-    }
-    setSelectedPlanBaselineId("");
-    setSelectedPlanBaseline(null);
-    await refreshPlanBaselines();
+    void runWithBusy("analytics-delete-plan-baseline", async () => {
+      const ok = await deletePlanBaseline(selectedPlanBaselineId, projectId);
+      if (!ok) {
+        setPlanBaselineError("Не удалось удалить план.");
+        return;
+      }
+      setSelectedPlanBaselineId("");
+      setSelectedPlanBaseline(null);
+      await refreshPlanBaselines();
+    });
   };
 
   const renderReportRangeLabel = (range: PeriodReportRange | null) => {
@@ -2550,77 +2610,79 @@ function ProjectApp() {
     return null;
   };
 
-  const handleGeneratePeriodPlan = async () => {
+  const handleGeneratePeriodPlan = () => {
     if (!selectedPeriodReportRange) {
       setPeriodReportError("Не удалось определить период отчета.");
       return;
     }
+    void runWithBusy("analytics-generate-period-plan", async () => {
+      setPeriodReportLoading(true);
+      setPeriodReportError(null);
+      try {
+        const baselineName = createAutoPlanBaselineName(selectedPeriodReportRange);
+        const created = await createPlanBaseline(baselineName, currentSnapshotForAnalytics, projectId);
+        if (!created) {
+          setPeriodReportError("Не удалось зафиксировать baseline для выбранного периода.");
+          return;
+        }
 
-    setPeriodReportLoading(true);
-    setPeriodReportError(null);
-    try {
-      const baselineName = createAutoPlanBaselineName(selectedPeriodReportRange);
-      const created = await createPlanBaseline(baselineName, currentSnapshotForAnalytics, projectId);
-      if (!created) {
-        setPeriodReportError("Не удалось зафиксировать baseline для выбранного периода.");
-        return;
+        setSelectedPlanBaselineId(created.id);
+        setSelectedPlanBaseline(currentSnapshotForAnalytics);
+        await refreshPlanBaselines();
+
+        const planReport = buildPeriodPlanReport({
+          baseline: currentSnapshotForAnalytics,
+          range: selectedPeriodReportRange,
+        });
+        setPeriodPlanReport(planReport);
+        setPeriodPlanFactReport(null);
+        setPeriodReportMarkdownState("plan", selectedPeriodReportRange, planReport, null);
+      } catch (error) {
+        console.warn("Не удалось сформировать план периода.", error);
+        setPeriodReportError("Не удалось сформировать план периода.");
+      } finally {
+        setPeriodReportLoading(false);
       }
-
-      setSelectedPlanBaselineId(created.id);
-      setSelectedPlanBaseline(currentSnapshotForAnalytics);
-      await refreshPlanBaselines();
-
-      const planReport = buildPeriodPlanReport({
-        baseline: currentSnapshotForAnalytics,
-        range: selectedPeriodReportRange,
-      });
-      setPeriodPlanReport(planReport);
-      setPeriodPlanFactReport(null);
-      setPeriodReportMarkdownState("plan", selectedPeriodReportRange, planReport, null);
-    } catch (error) {
-      console.warn("Не удалось сформировать план периода.", error);
-      setPeriodReportError("Не удалось сформировать план периода.");
-    } finally {
-      setPeriodReportLoading(false);
-    }
+    });
   };
 
-  const handleGeneratePeriodPlanFact = async () => {
+  const handleGeneratePeriodPlanFact = () => {
     if (!selectedPeriodReportRange) {
       setPeriodReportError("Не удалось определить период отчета.");
       return;
     }
+    void runWithBusy("analytics-generate-period-plan-fact", async () => {
+      setPeriodReportLoading(true);
+      setPeriodReportError(null);
+      try {
+        const baselineSnapshot = await resolveBaselineForPeriodReport(selectedPeriodReportRange);
+        if (!baselineSnapshot) {
+          setPeriodReportError(
+            "Не найден baseline для выбранного периода. Сначала сформируйте план периода или выберите baseline вручную."
+          );
+          return;
+        }
 
-    setPeriodReportLoading(true);
-    setPeriodReportError(null);
-    try {
-      const baselineSnapshot = await resolveBaselineForPeriodReport(selectedPeriodReportRange);
-      if (!baselineSnapshot) {
-        setPeriodReportError(
-          "Не найден baseline для выбранного периода. Сначала сформируйте план периода или выберите baseline вручную."
-        );
-        return;
+        const planReport = buildPeriodPlanReport({
+          baseline: baselineSnapshot,
+          range: selectedPeriodReportRange,
+        });
+        const planFactReport = buildPeriodPlanFactReport({
+          baseline: baselineSnapshot,
+          current: currentSnapshotForAnalytics,
+          range: selectedPeriodReportRange,
+        });
+
+        setPeriodPlanReport(planReport);
+        setPeriodPlanFactReport(planFactReport);
+        setPeriodReportMarkdownState("plan-fact", selectedPeriodReportRange, planReport, planFactReport);
+      } catch (error) {
+        console.warn("Не удалось сформировать план-факт отчёт.", error);
+        setPeriodReportError("Не удалось сформировать план-факт отчёт.");
+      } finally {
+        setPeriodReportLoading(false);
       }
-
-      const planReport = buildPeriodPlanReport({
-        baseline: baselineSnapshot,
-        range: selectedPeriodReportRange,
-      });
-      const planFactReport = buildPeriodPlanFactReport({
-        baseline: baselineSnapshot,
-        current: currentSnapshotForAnalytics,
-        range: selectedPeriodReportRange,
-      });
-
-      setPeriodPlanReport(planReport);
-      setPeriodPlanFactReport(planFactReport);
-      setPeriodReportMarkdownState("plan-fact", selectedPeriodReportRange, planReport, planFactReport);
-    } catch (error) {
-      console.warn("Не удалось сформировать план-факт отчёт.", error);
-      setPeriodReportError("Не удалось сформировать план-факт отчёт.");
-    } finally {
-      setPeriodReportLoading(false);
-    }
+    });
   };
 
   const handleCopyPeriodReportMarkdown = async () => {
@@ -2868,59 +2930,61 @@ function ProjectApp() {
     setScenarioError(null);
   };
 
-  const handleSaveScenario = async () => {
-    const name = scenarioNameDraft.trim();
-    if (!name) {
-      setScenarioError("Введите название сценария");
-      return;
-    }
-    const filteredLines = scenarioLines.filter(line => line.units > 0 || line.customHoursPerUnit);
-    if (filteredLines.length === 0) {
-      setScenarioError("Добавьте хотя бы одну строку с данными");
-      return;
-    }
-    // Scenario lag is not editable and must always be 0.
-    const sanitizedLines: ScenarioLine[] = filteredLines.map(line => ({
-      ...line,
-      dependencies: (Array.isArray(line.dependencies) ? line.dependencies : []).map(dep => ({ ...dep, lag: 0 })),
-    }));
-    // Каталог больше не сохраняется в сценарий - сценарии используют каталог проекта
-    let result: Scenario | null = null;
-    if (editingScenario) {
-      result = await updateScenario(
-        editingScenario.id,
-        name,
-        sanitizedLines,
-        scenarioStartDateDraft,
-        undefined, // каталог не сохраняется
-        projectId,
-        scenarioCalculatedSchedule // сохраняем расчёт вместе со сценарием
-      );
-    } else {
-      result = await createScenario(
-        name,
-        sanitizedLines,
-        scenarioStartDateDraft,
-        undefined, // каталог не сохраняется
-        projectId,
-        scenarioCalculatedSchedule // сохраняем расчёт вместе со сценарием
-      );
-    }
-    if (result) {
-      await refreshScenarios();
-      setEditingScenario(null);
-      setScenarioNameDraft("");
-      setScenarioLines([]);
-      setScenarioEpics([]);
-      setScenarioEpicGroups([]);
-      setScenarioGroupBuilderError(null);
-      setScenarioEpicBuilderError(null);
-      setScenarioGroupEpicBuilderDrafts({});
-      setScenarioCalculatedSchedule(null);
-      setScenarioError(null);
-    } else {
-      setScenarioError("Не удалось сохранить сценарий");
-    }
+  const handleSaveScenario = () => {
+    void runWithBusy("scenarios-save", async () => {
+      const name = scenarioNameDraft.trim();
+      if (!name) {
+        setScenarioError("Введите название сценария");
+        return;
+      }
+      const filteredLines = scenarioLines.filter(line => line.units > 0 || line.customHoursPerUnit);
+      if (filteredLines.length === 0) {
+        setScenarioError("Добавьте хотя бы одну строку с данными");
+        return;
+      }
+      // Scenario lag is not editable and must always be 0.
+      const sanitizedLines: ScenarioLine[] = filteredLines.map(line => ({
+        ...line,
+        dependencies: (Array.isArray(line.dependencies) ? line.dependencies : []).map(dep => ({ ...dep, lag: 0 })),
+      }));
+      // Каталог больше не сохраняется в сценарий - сценарии используют каталог проекта
+      let result: Scenario | null = null;
+      if (editingScenario) {
+        result = await updateScenario(
+          editingScenario.id,
+          name,
+          sanitizedLines,
+          scenarioStartDateDraft,
+          undefined, // каталог не сохраняется
+          projectId,
+          scenarioCalculatedSchedule // сохраняем расчёт вместе со сценарием
+        );
+      } else {
+        result = await createScenario(
+          name,
+          sanitizedLines,
+          scenarioStartDateDraft,
+          undefined, // каталог не сохраняется
+          projectId,
+          scenarioCalculatedSchedule // сохраняем расчёт вместе со сценарием
+        );
+      }
+      if (result) {
+        await refreshScenarios();
+        setEditingScenario(null);
+        setScenarioNameDraft("");
+        setScenarioLines([]);
+        setScenarioEpics([]);
+        setScenarioEpicGroups([]);
+        setScenarioGroupBuilderError(null);
+        setScenarioEpicBuilderError(null);
+        setScenarioGroupEpicBuilderDrafts({});
+        setScenarioCalculatedSchedule(null);
+        setScenarioError(null);
+      } else {
+        setScenarioError("Не удалось сохранить сценарий");
+      }
+    });
   };
 
   const handleDeleteScenario = async (scenarioId: string) => {
@@ -3070,31 +3134,36 @@ function ProjectApp() {
   }, []);
 
   const handleCalculateScenarioSchedule = useCallback(() => {
-    if (scenarioCalculating) return;
-    setScenarioCalculating(true);
-    setScenarioError(null);
-    setScenarioUnfixableErrors([]);
-    
-    try {
-      const projectCatalog = buildScenarioCatalogSnapshot();
-      const computed = calculateScenarioScheduleInternal(scenarioLines, scenarioStartDateDraft, projectCatalog);
-      if (!computed) {
-        setScenarioError("Добавьте хотя бы одну строку с данными для расчёта");
-        setScenarioCalculating(false);
-        return;
-      }
-      setScenarioCalculatedSchedule(computed.schedule);
-      if (computed.unfixableErrors.length > 0) {
-        setScenarioUnfixableErrors(computed.unfixableErrors);
-      }
-    } catch (error) {
-       
-      console.error("Ошибка при расчёте сценария:", error);
-      setScenarioError("Ошибка при расчёте расписания");
-    } finally {
-      setScenarioCalculating(false);
-    }
-  }, [scenarioLines, scenarioStartDateDraft, buildScenarioCatalogSnapshot, scenarioCalculating, scenarioEpics, calculateScenarioScheduleInternal]);
+    void runWithBusy(
+      "scenarios-calculate-schedule",
+      async () => {
+        setScenarioError(null);
+        setScenarioUnfixableErrors([]);
+        try {
+          const projectCatalog = buildScenarioCatalogSnapshot();
+          const computed = calculateScenarioScheduleInternal(scenarioLines, scenarioStartDateDraft, projectCatalog);
+          if (!computed) {
+            setScenarioError("Добавьте хотя бы одну строку с данными для расчёта");
+            return;
+          }
+          setScenarioCalculatedSchedule(computed.schedule);
+          if (computed.unfixableErrors.length > 0) {
+            setScenarioUnfixableErrors(computed.unfixableErrors);
+          }
+        } catch (error) {
+          console.error("Ошибка при расчёте сценария:", error);
+          setScenarioError("Ошибка при расчёте расписания");
+        }
+      },
+      { yieldBeforeRun: true }
+    );
+  }, [
+    buildScenarioCatalogSnapshot,
+    calculateScenarioScheduleInternal,
+    runWithBusy,
+    scenarioLines,
+    scenarioStartDateDraft,
+  ]);
 
   // Проверяем, устарел ли расчёт (изменились входные данные)
   const isScenarioScheduleOutdated = useMemo(() => {
@@ -3844,159 +3913,174 @@ function ProjectApp() {
 
   const runScenarioOptimizer = (mode: ScenarioOptimizationMode) => {
     if (!scenarioOptimizerDialog) return;
-    setScenarioOptimizerLoading(true);
-    const optimization = evaluateScenarioOptimization(scenarioOptimizerDialog.scenarioId, mode);
-    setScenarioOptimizerDialog(prev =>
-      prev
-        ? {
-            ...prev,
-            mode,
-            result: optimization.result,
-            error: optimization.error,
-          }
-        : prev
+    void runWithBusy(
+      `scenario-optimizer-mode:${mode}`,
+      async () => {
+        setScenarioOptimizerLoading(true);
+        try {
+          const optimization = evaluateScenarioOptimization(scenarioOptimizerDialog.scenarioId, mode);
+          setScenarioOptimizerDialog(prev =>
+            prev
+              ? {
+                  ...prev,
+                  mode,
+                  result: optimization.result,
+                  error: optimization.error,
+                }
+              : prev
+          );
+        } finally {
+          setScenarioOptimizerLoading(false);
+        }
+      },
+      { yieldBeforeRun: true }
     );
-    setScenarioOptimizerLoading(false);
   };
 
-  const applyScenarioOptimization = async () => {
-    if (!scenarioOptimizerDialog?.result) return;
-    const optimizationResult = scenarioOptimizerDialog.result;
-    const targetScenario = comparisonData.find(item => item.scenario.id === scenarioOptimizerDialog.scenarioId)?.scenario;
-    if (!targetScenario) {
-      setScenarioOptimizerDialog(prev =>
-        prev
-          ? {
-              ...prev,
-              error: "Сценарий не найден для применения изменений.",
-            }
-          : prev
-      );
-      return;
-    }
-
-    const upsertById = <T extends { id: string }>(base: T[], patch: T[]): T[] => {
-      if (patch.length === 0) return base.map(item => ({ ...item }));
-      const next = base.map(item => ({ ...item }));
-      patch.forEach(item => {
-        const index = next.findIndex(existing => existing.id === item.id);
-        if (index >= 0) {
-          next[index] = { ...item };
+  const applyScenarioOptimization = () => {
+    void runWithBusy(
+      "scenario-optimizer-apply",
+      async () => {
+        if (!scenarioOptimizerDialog?.result) return;
+        const optimizationResult = scenarioOptimizerDialog.result;
+        const targetScenario = comparisonData.find(item => item.scenario.id === scenarioOptimizerDialog.scenarioId)?.scenario;
+        if (!targetScenario) {
+          setScenarioOptimizerDialog(prev =>
+            prev
+              ? {
+                  ...prev,
+                  error: "Сценарий не найден для применения изменений.",
+                }
+              : prev
+          );
           return;
         }
-        next.push({ ...item });
-      });
-      return next;
-    };
 
-    const upsertCalendars = (
-      base: ResourceCalendar[],
-      patch: ResourceCalendar[]
-    ): ResourceCalendar[] => {
-      const next = base.map(calendar => ({
-        ...calendar,
-        workingDays: [...calendar.workingDays],
-        exceptions: calendar.exceptions.map(exception => ({ ...exception })),
-      }));
-      patch.forEach(calendar => {
-        const normalized = {
-          ...calendar,
-          workingDays: [...calendar.workingDays],
-          exceptions: calendar.exceptions.map(exception => ({ ...exception })),
+        const upsertById = <T extends { id: string }>(base: T[], patch: T[]): T[] => {
+          if (patch.length === 0) return base.map(item => ({ ...item }));
+          const next = base.map(item => ({ ...item }));
+          patch.forEach(item => {
+            const index = next.findIndex(existing => existing.id === item.id);
+            if (index >= 0) {
+              next[index] = { ...item };
+              return;
+            }
+            next.push({ ...item });
+          });
+          return next;
         };
-        const index = next.findIndex(existing => existing.resourceId === calendar.resourceId);
-        if (index >= 0) {
-          next[index] = normalized;
-          return;
+
+        const upsertCalendars = (
+          base: ResourceCalendar[],
+          patch: ResourceCalendar[]
+        ): ResourceCalendar[] => {
+          const next = base.map(calendar => ({
+            ...calendar,
+            workingDays: [...calendar.workingDays],
+            exceptions: calendar.exceptions.map(exception => ({ ...exception })),
+          }));
+          patch.forEach(calendar => {
+            const normalized = {
+              ...calendar,
+              workingDays: [...calendar.workingDays],
+              exceptions: calendar.exceptions.map(exception => ({ ...exception })),
+            };
+            const index = next.findIndex(existing => existing.resourceId === calendar.resourceId);
+            if (index >= 0) {
+              next[index] = normalized;
+              return;
+            }
+            next.push(normalized);
+          });
+          return next;
+        };
+
+        const nextResources = upsertById(resources, optimizationResult.applyPatch.resourcesUpsert);
+        const nextResourceRates = upsertById(resourceRates, optimizationResult.applyPatch.resourceRatesUpsert);
+        const nextResourceLoads = upsertById(resourceLoads, optimizationResult.applyPatch.resourceLoadsUpsert);
+        const nextResourceCalendars = upsertCalendars(resourceCalendars, optimizationResult.applyPatch.resourceCalendarsUpsert);
+
+        const assignmentByLineId = new Map(
+          optimizationResult.applyPatch.lineAssignments.map(item => [item.lineId, item.resourceId] as const)
+        );
+        const nextScenarioLines = targetScenario.lines.map(line => {
+          if (!assignmentByLineId.has(line.id)) return line;
+          const nextResourceId = assignmentByLineId.get(line.id) ?? null;
+          return {
+            ...line,
+            assignments: nextResourceId ? [{ resourceId: nextResourceId }] : [],
+          };
+        });
+
+        const nextScenarioStartDate = new Date(targetScenario.startDate ?? projectStartDate);
+        setScenarioOptimizerLoading(true);
+        try {
+          const updatedScenario = await updateScenario(
+            targetScenario.id,
+            targetScenario.name,
+            nextScenarioLines,
+            nextScenarioStartDate,
+            undefined,
+            projectId,
+            null
+          );
+          if (!updatedScenario) {
+            throw new Error("Не удалось сохранить обновленный сценарий.");
+          }
+
+          setResources(nextResources);
+          setResourceRates(nextResourceRates);
+          setResourceLoads(nextResourceLoads);
+          setResourceCalendars(nextResourceCalendars);
+
+          if (editingScenario?.id === updatedScenario.id) {
+            setEditingScenario(updatedScenario);
+            setScenarioLines(normalizeScenarioLines(updatedScenario.lines));
+            setScenarioCalculatedSchedule(updatedScenario.calculatedSchedule ?? null);
+          }
+
+          const refreshedCatalog = cloneScenarioCatalog(scenarioCatalogView);
+          refreshedCatalog.resources = nextResources.map(resource => ({ ...resource }));
+          refreshedCatalog.resourceRates = nextResourceRates.map(entry => ({ ...entry }));
+          refreshedCatalog.resourceLoads = nextResourceLoads.map(entry => ({ ...entry }));
+          refreshedCatalog.resourceCalendars = nextResourceCalendars.map(calendar => ({
+            ...calendar,
+            workingDays: [...calendar.workingDays],
+            exceptions: calendar.exceptions.map(exception => ({ ...exception })),
+          }));
+
+          const scenariosOverride = comparisonData.map(item =>
+            item.scenario.id === updatedScenario.id
+              ? {
+                  ...item.scenario,
+                  lines: nextScenarioLines,
+                  calculatedSchedule: null,
+                }
+              : item.scenario
+          );
+
+          await refreshScenarios();
+          await loadScenariosForComparison({
+            catalogOverride: refreshedCatalog,
+            scenariosOverride,
+          });
+          setScenarioOptimizerDialog(null);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Не удалось применить рекомендации оптимизатора.";
+          setScenarioOptimizerDialog(prev =>
+            prev
+              ? {
+                  ...prev,
+                  error: message,
+                }
+              : prev
+          );
+        } finally {
+          setScenarioOptimizerLoading(false);
         }
-        next.push(normalized);
-      });
-      return next;
-    };
-
-    const nextResources = upsertById(resources, optimizationResult.applyPatch.resourcesUpsert);
-    const nextResourceRates = upsertById(resourceRates, optimizationResult.applyPatch.resourceRatesUpsert);
-    const nextResourceLoads = upsertById(resourceLoads, optimizationResult.applyPatch.resourceLoadsUpsert);
-    const nextResourceCalendars = upsertCalendars(resourceCalendars, optimizationResult.applyPatch.resourceCalendarsUpsert);
-
-    const assignmentByLineId = new Map(
-      optimizationResult.applyPatch.lineAssignments.map(item => [item.lineId, item.resourceId] as const)
+      },
+      { yieldBeforeRun: true }
     );
-    const nextScenarioLines = targetScenario.lines.map(line => {
-      if (!assignmentByLineId.has(line.id)) return line;
-      const nextResourceId = assignmentByLineId.get(line.id) ?? null;
-      return {
-        ...line,
-        assignments: nextResourceId ? [{ resourceId: nextResourceId }] : [],
-      };
-    });
-
-    const nextScenarioStartDate = new Date(targetScenario.startDate ?? projectStartDate);
-    setScenarioOptimizerLoading(true);
-    try {
-      const updatedScenario = await updateScenario(
-        targetScenario.id,
-        targetScenario.name,
-        nextScenarioLines,
-        nextScenarioStartDate,
-        undefined,
-        projectId,
-        null
-      );
-      if (!updatedScenario) {
-        throw new Error("Не удалось сохранить обновленный сценарий.");
-      }
-
-      setResources(nextResources);
-      setResourceRates(nextResourceRates);
-      setResourceLoads(nextResourceLoads);
-      setResourceCalendars(nextResourceCalendars);
-
-      if (editingScenario?.id === updatedScenario.id) {
-        setEditingScenario(updatedScenario);
-        setScenarioLines(normalizeScenarioLines(updatedScenario.lines));
-        setScenarioCalculatedSchedule(updatedScenario.calculatedSchedule ?? null);
-      }
-
-      const refreshedCatalog = cloneScenarioCatalog(scenarioCatalogView);
-      refreshedCatalog.resources = nextResources.map(resource => ({ ...resource }));
-      refreshedCatalog.resourceRates = nextResourceRates.map(entry => ({ ...entry }));
-      refreshedCatalog.resourceLoads = nextResourceLoads.map(entry => ({ ...entry }));
-      refreshedCatalog.resourceCalendars = nextResourceCalendars.map(calendar => ({
-        ...calendar,
-        workingDays: [...calendar.workingDays],
-        exceptions: calendar.exceptions.map(exception => ({ ...exception })),
-      }));
-
-      const scenariosOverride = comparisonData.map(item =>
-        item.scenario.id === updatedScenario.id
-          ? {
-              ...item.scenario,
-              lines: nextScenarioLines,
-              calculatedSchedule: null,
-            }
-          : item.scenario
-      );
-
-      await refreshScenarios();
-      await loadScenariosForComparison({
-        catalogOverride: refreshedCatalog,
-        scenariosOverride,
-      });
-      setScenarioOptimizerDialog(null);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Не удалось применить рекомендации оптимизатора.";
-      setScenarioOptimizerDialog(prev =>
-        prev
-          ? {
-              ...prev,
-              error: message,
-            }
-          : prev
-      );
-    } finally {
-      setScenarioOptimizerLoading(false);
-    }
   };
 
   const formatOptimizationAction = (action: OptimizationAction): string => {
@@ -4012,11 +4096,11 @@ function ProjectApp() {
   const convertScenarioToProject = async (
     scenarioId: string,
     options?: { saveAsPlan?: boolean }
-  ) => {
+  ): Promise<boolean> => {
     const scenario = await getScenario(scenarioId, projectId);
     if (!scenario) {
       setScenarioError("Не удалось загрузить сценарий для конвертации");
-      return;
+      return false;
     }
     
     // Если конвертируется текущий редактируемый сценарий, используем свежий расчёт из React state
@@ -4037,7 +4121,7 @@ function ProjectApp() {
     const conversionSchedule = conversionScheduleResult?.schedule ?? null;
     if (!conversionSchedule) {
       setScenarioError("Нет данных для создания задач");
-      return;
+      return false;
     }
     const convertedProjectStartDate = conversionSchedule.forecastStart
       ? parseDateKey(conversionSchedule.forecastStart)
@@ -4412,7 +4496,7 @@ function ProjectApp() {
 
     if (newTasks.length === 0) {
       setScenarioError("Нет данных для создания задач");
-      return;
+      return false;
     }
 
     // Заменяем все задачи на новые из сценария (а не добавляем к существующим)
@@ -4449,6 +4533,7 @@ function ProjectApp() {
     setProjectStartDate(convertedProjectStartDate);
     setActiveTab("gantt");
     setScenarioError(null);
+    return true;
   };
 
   const requestScenarioToProjectConvert = async (
@@ -4471,9 +4556,12 @@ function ProjectApp() {
   const confirmScenarioToProject = () => {
     if (!scenarioToProjectConfirm || !scenarioToProjectConfirmChecked) return;
     const { scenarioId, saveAsPlan } = scenarioToProjectConfirm;
-    setScenarioToProjectConfirm(null);
-    setScenarioToProjectConfirmChecked(false);
-    convertScenarioToProject(scenarioId, { saveAsPlan });
+    void runWithBusy("scenario-convert-confirm", async () => {
+      const converted = await convertScenarioToProject(scenarioId, { saveAsPlan });
+      if (!converted) return;
+      setScenarioToProjectConfirm(null);
+      setScenarioToProjectConfirmChecked(false);
+    });
   };
 
   const cancelScenarioToProjectConvert = () => {
@@ -4482,18 +4570,22 @@ function ProjectApp() {
   };
 
 
-  const openSaveDialog = async () => {
-    await refreshSavedStates();
-    setSavedStateDateFilter("");
-    setSaveNameDraft("");
-    setSaveDialogOpen(true);
+  const openSaveDialog = () => {
+    void runWithBusy("header-open-save-dialog", async () => {
+      await refreshSavedStates();
+      setSavedStateDateFilter("");
+      setSaveNameDraft("");
+      setSaveDialogOpen(true);
+    });
   };
 
-  const openLoadDialog = async () => {
-    await refreshSavedStates();
-    setSavedStateDateFilter("");
-    setLoadFileError(null);
-    setLoadDialogOpen(true);
+  const openLoadDialog = () => {
+    void runWithBusy("header-open-load-dialog", async () => {
+      await refreshSavedStates();
+      setSavedStateDateFilter("");
+      setLoadFileError(null);
+      setLoadDialogOpen(true);
+    });
   };
 
   const openNewDialog = () => {
@@ -5104,7 +5196,13 @@ function ProjectApp() {
       setTimeDoctorImportStep("resolve");
       return;
     }
-    finalizeTimeDoctorImport(timeDoctorPreview);
+    void runWithBusy(
+      "time-doctor-finalize-import",
+      async () => {
+        finalizeTimeDoctorImport(timeDoctorPreview);
+      },
+      { yieldBeforeRun: true }
+    );
   };
 
   const confirmTimeDoctorStaff = () => {
@@ -5114,12 +5212,24 @@ function ProjectApp() {
       setTimeDoctorImportStep("resolve");
       return;
     }
-    finalizeTimeDoctorImport(timeDoctorPreview);
+    void runWithBusy(
+      "time-doctor-finalize-import",
+      async () => {
+        finalizeTimeDoctorImport(timeDoctorPreview);
+      },
+      { yieldBeforeRun: true }
+    );
   };
 
   const confirmTimeDoctorResolve = () => {
     if (!timeDoctorPreview) return;
-    finalizeTimeDoctorImport(timeDoctorPreview);
+    void runWithBusy(
+      "time-doctor-finalize-import",
+      async () => {
+        finalizeTimeDoctorImport(timeDoctorPreview);
+      },
+      { yieldBeforeRun: true }
+    );
   };
 
   const backTimeDoctorResolve = () => {
@@ -5144,47 +5254,53 @@ function ProjectApp() {
     setBudgetImportStep("summary");
   };
 
-  const confirmBudgetImport = async () => {
+  const confirmBudgetImport = () => {
     if (!budgetImportPreview) return;
-    const result = buildBudgetImportResult(budgetImportPreview);
-    const nextStartDate = budgetImportPreview.selectedStartDate ?? budgetImportPreview.startDate;
-    const nextProjectStartDate = nextStartDate ? new Date(nextStartDate) : new Date(projectStartDate);
+    void runWithBusy(
+      "budget-import-apply",
+      async () => {
+        const result = buildBudgetImportResult(budgetImportPreview);
+        const nextStartDate = budgetImportPreview.selectedStartDate ?? budgetImportPreview.startDate;
+        const nextProjectStartDate = nextStartDate ? new Date(nextStartDate) : new Date(projectStartDate);
 
-    // Автосохранение baseline-плана: "план = состояние на момент импорта"
-    const baselineName = `Plan (Budget CSV) ${formatDateTimeStamp(new Date())}`;
-    const baselineSnapshot: ProjectSnapshot = {
-      tasksData: result.tasksNext,
-      groups: result.groupsNext,
-      roles: result.rolesNext,
-      taskTypes,
-      workNorms,
-      epicTemplates,
-      resources: result.resourcesNext,
-      resourceRates: result.resourceRatesNext,
-      resourceLoads: result.resourceLoadsNext,
-      resourcePayments: result.resourcePaymentsNext,
-      serviceExpenses: result.serviceExpensesNext,
-      assignments: result.assignmentsNext,
-      resourceCalendars: result.resourceCalendarsNext,
-      reportingPeriods,
-      projectStartDate: nextProjectStartDate,
-      projectName,
-    };
-    await createPlanBaseline(baselineName, baselineSnapshot, projectId);
+        // Автосохранение baseline-плана: "план = состояние на момент импорта"
+        const baselineName = `Plan (Budget CSV) ${formatDateTimeStamp(new Date())}`;
+        const baselineSnapshot: ProjectSnapshot = {
+          tasksData: result.tasksNext,
+          groups: result.groupsNext,
+          roles: result.rolesNext,
+          taskTypes,
+          workNorms,
+          epicTemplates,
+          resources: result.resourcesNext,
+          resourceRates: result.resourceRatesNext,
+          resourceLoads: result.resourceLoadsNext,
+          resourcePayments: result.resourcePaymentsNext,
+          serviceExpenses: result.serviceExpensesNext,
+          assignments: result.assignmentsNext,
+          resourceCalendars: result.resourceCalendarsNext,
+          reportingPeriods,
+          projectStartDate: nextProjectStartDate,
+          projectName,
+        };
+        await createPlanBaseline(baselineName, baselineSnapshot, projectId);
 
-    setGroups(result.groupsNext);
-    setTasksData(result.tasksNext);
-    setAssignments(result.assignmentsNext);
-    setResources(result.resourcesNext);
-    setResourceRates(result.resourceRatesNext);
-    setResourceLoads(result.resourceLoadsNext);
-    setResourcePayments(result.resourcePaymentsNext);
-    setServiceExpenses(result.serviceExpensesNext);
-    setResourceCalendars(result.resourceCalendarsNext);
-    setRoles(result.rolesNext);
-    if (nextStartDate) setProjectStartDate(nextProjectStartDate);
-    setBudgetImportPreview(null);
-    setBudgetImportStep("dates");
+        setGroups(result.groupsNext);
+        setTasksData(result.tasksNext);
+        setAssignments(result.assignmentsNext);
+        setResources(result.resourcesNext);
+        setResourceRates(result.resourceRatesNext);
+        setResourceLoads(result.resourceLoadsNext);
+        setResourcePayments(result.resourcePaymentsNext);
+        setServiceExpenses(result.serviceExpensesNext);
+        setResourceCalendars(result.resourceCalendarsNext);
+        setRoles(result.rolesNext);
+        if (nextStartDate) setProjectStartDate(nextProjectStartDate);
+        setBudgetImportPreview(null);
+        setBudgetImportStep("dates");
+      },
+      { yieldBeforeRun: true }
+    );
   };
 
   const cancelBudgetImport = () => {
@@ -5192,18 +5308,20 @@ function ProjectApp() {
     setBudgetImportStep("dates");
   };
 
-  const handleSaveState = async () => {
+  const handleSaveState = () => {
     const trimmed = saveNameDraft.trim();
     if (!trimmed) return;
-    const nameWithTimestamp = `${trimmed} ${formatDateTimeStamp(new Date())}`;
-    const snapshot = createSnapshot();
-    const saved = await createSavedState(nameWithTimestamp, snapshot, projectId);
-    downloadSnapshotFile(snapshot, trimmed || projectName);
-    if (saved) {
-      await refreshSavedStates();
-      setSaveNameDraft("");
-      setSavedStateDateFilter("");
-    }
+    void runWithBusy("dialog-save-state", async () => {
+      const nameWithTimestamp = `${trimmed} ${formatDateTimeStamp(new Date())}`;
+      const snapshot = createSnapshot();
+      const saved = await createSavedState(nameWithTimestamp, snapshot, projectId);
+      downloadSnapshotFile(snapshot, trimmed || projectName);
+      if (saved) {
+        await refreshSavedStates();
+        setSaveNameDraft("");
+        setSavedStateDateFilter("");
+      }
+    });
   };
 
   const handleLoadState = async (id: string) => {
@@ -6436,8 +6554,14 @@ function ProjectApp() {
 
   const recalculateProjectNow = useCallback(() => {
     if (isProjectArchived) return;
-    applyProjectRecalculation(schedulePreview);
-  }, [applyProjectRecalculation, isProjectArchived, schedulePreview]);
+    void runWithBusy(
+      "project-rollup-recalculate",
+      () => {
+        applyProjectRecalculation(schedulePreview);
+      },
+      { yieldBeforeRun: true }
+    );
+  }, [applyProjectRecalculation, isProjectArchived, runWithBusy, schedulePreview]);
 
   useEffect(() => {
     if (!isStateReady) return;
@@ -15914,6 +16038,7 @@ function ProjectApp() {
                 <input
                   type="checkbox"
                   checked={scenarioToProjectConfirmChecked}
+                  disabled={isActionBusy("scenario-convert-confirm")}
                   onChange={(e) => setScenarioToProjectConfirmChecked(e.target.checked)}
                   className="mt-0.5"
                 />
@@ -15924,18 +16049,21 @@ function ProjectApp() {
             <div className="flex gap-3 justify-end">
               <button
                 onClick={cancelScenarioToProjectConvert}
+                disabled={isActionBusy("scenario-convert-confirm")}
                 className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors"
               >
                 Отменить
               </button>
               <button
                 onClick={confirmScenarioToProject}
-                disabled={!scenarioToProjectConfirmChecked}
-                className={`px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors ${
-                  !scenarioToProjectConfirmChecked ? "opacity-50 cursor-not-allowed" : ""
+                disabled={!scenarioToProjectConfirmChecked || isActionBusy("scenario-convert-confirm")}
+                aria-busy={isActionBusy("scenario-convert-confirm")}
+                className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors ${
+                  !scenarioToProjectConfirmChecked || isActionBusy("scenario-convert-confirm") ? "opacity-50 cursor-not-allowed" : ""
                 }`}
               >
-                Подтвердить перенос
+                {renderBusySpinner(isActionBusy("scenario-convert-confirm"), "h-4 w-4")}
+                <span>Подтвердить перенос</span>
               </button>
             </div>
           </div>
@@ -15973,14 +16101,18 @@ function ProjectApp() {
                   key={`optimizer-mode-${item.mode}`}
                   type="button"
                   onClick={() => runScenarioOptimizer(item.mode)}
-                  disabled={scenarioOptimizerLoading}
+                  disabled={scenarioOptimizerLoading || isActionBusy(`scenario-optimizer-mode:${item.mode}`)}
+                  aria-busy={isActionBusy(`scenario-optimizer-mode:${item.mode}`)}
                   className={`px-2 py-1 text-[10px] rounded border transition-colors ${
                     scenarioOptimizerDialog.mode === item.mode
                       ? "border-brand-black bg-brand-black text-white"
                       : "border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
-                  } ${scenarioOptimizerLoading ? "opacity-60 cursor-wait" : ""}`}
+                  } ${scenarioOptimizerLoading ? "opacity-60 cursor-wait" : ""}${busyButtonClassName(isActionBusy(`scenario-optimizer-mode:${item.mode}`))}`}
                 >
-                  {item.label}
+                  <span className="inline-flex items-center gap-1.5">
+                    {renderBusySpinner(isActionBusy(`scenario-optimizer-mode:${item.mode}`), "h-3 w-3")}
+                    <span>{item.label}</span>
+                  </span>
                 </button>
               ))}
             </div>
@@ -16075,19 +16207,25 @@ function ProjectApp() {
                 type="button"
                 onClick={applyScenarioOptimization}
                 disabled={
+                  isActionBusy("scenario-optimizer-apply") ||
                   scenarioOptimizerLoading ||
                   !scenarioOptimizerDialog.result ||
                   scenarioOptimizerDialog.result.actions.length === 0
                 }
+                aria-busy={isActionBusy("scenario-optimizer-apply")}
                 className={`px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold ${
+                  isActionBusy("scenario-optimizer-apply") ||
                   scenarioOptimizerLoading ||
                   !scenarioOptimizerDialog.result ||
                   scenarioOptimizerDialog.result.actions.length === 0
                     ? "opacity-50 cursor-not-allowed"
-                    : "hover:bg-brand-yellow/80"
+                    : `hover:bg-brand-yellow/80${busyButtonClassName(isActionBusy("scenario-optimizer-apply"))}`
                 }`}
               >
-                Применить
+                <span className="inline-flex items-center gap-2">
+                  {renderBusySpinner(isActionBusy("scenario-optimizer-apply"), "h-3.5 w-3.5")}
+                  <span>Применить</span>
+                </span>
               </button>
             </div>
           </div>
@@ -16575,10 +16713,12 @@ function ProjectApp() {
                   </button>
                   <button
                     onClick={confirmTimeDoctorTasks}
-                    disabled={timeDoctorHasBlockingCollisionPolicies}
-                    className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                    disabled={timeDoctorHasBlockingCollisionPolicies || isActionBusy("time-doctor-finalize-import")}
+                    aria-busy={isActionBusy("time-doctor-finalize-import")}
+                    className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("time-doctor-finalize-import"))}`}
                   >
-                    Подтвердить задачи
+                    {renderBusySpinner(isActionBusy("time-doctor-finalize-import"), "h-4 w-4")}
+                    <span>Подтвердить задачи</span>
                   </button>
                 </div>
               </>
@@ -16701,9 +16841,12 @@ function ProjectApp() {
                   </button>
                   <button
                     onClick={confirmTimeDoctorStaff}
-                    className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+                    disabled={isActionBusy("time-doctor-finalize-import")}
+                    aria-busy={isActionBusy("time-doctor-finalize-import")}
+                    className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("time-doctor-finalize-import"))}`}
                   >
-                    Подтвердить сотрудников
+                    {renderBusySpinner(isActionBusy("time-doctor-finalize-import"), "h-4 w-4")}
+                    <span>Подтвердить сотрудников</span>
                   </button>
                 </div>
               </div>
@@ -16780,9 +16923,12 @@ function ProjectApp() {
                   </button>
                   <button
                     onClick={confirmTimeDoctorResolve}
-                    className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
+                    disabled={isActionBusy("time-doctor-finalize-import")}
+                    aria-busy={isActionBusy("time-doctor-finalize-import")}
+                    className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("time-doctor-finalize-import"))}`}
                   >
-                    Подтвердить
+                    {renderBusySpinner(isActionBusy("time-doctor-finalize-import"), "h-4 w-4")}
+                    <span>Подтвердить</span>
                   </button>
                 </div>
               </div>
@@ -17468,9 +17614,12 @@ function ProjectApp() {
               {budgetImportStep === "summary" && (
                 <button
                   onClick={confirmBudgetImport}
-                  className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm"
+                  disabled={isActionBusy("budget-import-apply")}
+                  aria-busy={isActionBusy("budget-import-apply")}
+                  className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("budget-import-apply"))}`}
                 >
-                  Применить импорт
+                  {renderBusySpinner(isActionBusy("budget-import-apply"), "h-4 w-4")}
+                  <span>Применить импорт</span>
                 </button>
               )}
             </div>
@@ -19913,18 +20062,22 @@ function ProjectApp() {
                   <button
                     type="button"
                     onClick={handleGeneratePeriodPlan}
-                    disabled={periodReportLoading || !selectedPeriodReportRange}
-                    className="px-3 py-1.5 rounded border border-brand-yellow/70 text-[10px] text-brand-black bg-brand-yellow/30 hover:bg-brand-yellow/50 disabled:opacity-50"
+                    disabled={periodReportLoading || !selectedPeriodReportRange || isActionBusy("analytics-generate-period-plan")}
+                    aria-busy={isActionBusy("analytics-generate-period-plan")}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded border border-brand-yellow/70 text-[10px] text-brand-black bg-brand-yellow/30 hover:bg-brand-yellow/50 disabled:opacity-50${busyButtonClassName(isActionBusy("analytics-generate-period-plan"))}`}
                   >
-                    Сформировать план периода
+                    {renderBusySpinner(isActionBusy("analytics-generate-period-plan"), "h-3 w-3")}
+                    <span>Сформировать план периода</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleGeneratePeriodPlanFact}
-                    disabled={periodReportLoading || !selectedPeriodReportRange}
-                    className="px-3 py-1.5 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+                    disabled={periodReportLoading || !selectedPeriodReportRange || isActionBusy("analytics-generate-period-plan-fact")}
+                    aria-busy={isActionBusy("analytics-generate-period-plan-fact")}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50${busyButtonClassName(isActionBusy("analytics-generate-period-plan-fact"))}`}
                   >
-                    Сформировать план-факт
+                    {renderBusySpinner(isActionBusy("analytics-generate-period-plan-fact"), "h-3 w-3")}
+                    <span>Сформировать план-факт</span>
                   </button>
                   <button
                     type="button"
@@ -20185,18 +20338,23 @@ function ProjectApp() {
                   </select>
                   <button
                     type="button"
-                    onClick={refreshPlanBaselines}
-                    className="px-2 py-1 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20"
+                    onClick={handleRefreshPlanBaselines}
+                    disabled={isActionBusy("analytics-refresh-plan-baselines")}
+                    aria-busy={isActionBusy("analytics-refresh-plan-baselines")}
+                    className={`inline-flex items-center gap-2 px-2 py-1 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("analytics-refresh-plan-baselines"))}`}
                   >
-                    Обновить
+                    {renderBusySpinner(isActionBusy("analytics-refresh-plan-baselines"), "h-3 w-3")}
+                    <span>Обновить</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleDeleteSelectedPlanBaseline}
-                    disabled={!selectedPlanBaselineId}
-                    className="px-2 py-1 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+                    disabled={!selectedPlanBaselineId || isActionBusy("analytics-delete-plan-baseline")}
+                    aria-busy={isActionBusy("analytics-delete-plan-baseline")}
+                    className={`inline-flex items-center gap-2 px-2 py-1 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50${busyButtonClassName(isActionBusy("analytics-delete-plan-baseline"))}`}
                   >
-                    Удалить
+                    {renderBusySpinner(isActionBusy("analytics-delete-plan-baseline"), "h-3 w-3")}
+                    <span>Удалить</span>
                   </button>
                   {planBaselineLoading && (
                     <span className="text-[10px] text-brand-black/60">Загрузка…</span>
@@ -21145,10 +21303,12 @@ function ProjectApp() {
               </button>
               <button
                 onClick={handleSaveState}
-                disabled={!saveNameDraft.trim()}
-                className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50"
+                disabled={!saveNameDraft.trim() || isActionBusy("dialog-save-state")}
+                aria-busy={isActionBusy("dialog-save-state")}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50${busyButtonClassName(isActionBusy("dialog-save-state"))}`}
               >
-                Save
+                {renderBusySpinner(isActionBusy("dialog-save-state"))}
+                <span>Save</span>
               </button>
             </div>
             <div className="mt-4 border-t border-brand-gray/60 pt-3">
@@ -21182,10 +21342,17 @@ function ProjectApp() {
                       </div>
                     </div>
                     <button
-                      onClick={() => handleDownloadSavedState(item.id, item.name)}
-                      className="px-3 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10"
+                      onClick={() => {
+                        void runWithBusy(`dialog-download-saved-state:${item.id}`, async () => {
+                          await handleDownloadSavedState(item.id, item.name);
+                        });
+                      }}
+                      disabled={isActionBusy(`dialog-download-saved-state:${item.id}`)}
+                      aria-busy={isActionBusy(`dialog-download-saved-state:${item.id}`)}
+                      className={`inline-flex items-center gap-2 px-3 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy(`dialog-download-saved-state:${item.id}`))}`}
                     >
-                      Скачать
+                      {renderBusySpinner(isActionBusy(`dialog-download-saved-state:${item.id}`), "h-3 w-3")}
+                      <span>Скачать</span>
                     </button>
                   </div>
                 ))}
@@ -21256,10 +21423,17 @@ function ProjectApp() {
                     </div>
                   </div>
                   <button
-                    onClick={() => handleLoadState(item.id)}
-                    className="px-3 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10"
+                    onClick={() => {
+                      void runWithBusy(`dialog-load-saved-state:${item.id}`, async () => {
+                        await handleLoadState(item.id);
+                      });
+                    }}
+                    disabled={isActionBusy(`dialog-load-saved-state:${item.id}`)}
+                    aria-busy={isActionBusy(`dialog-load-saved-state:${item.id}`)}
+                    className={`inline-flex items-center gap-2 px-3 py-1 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy(`dialog-load-saved-state:${item.id}`))}`}
                   >
-                    Load
+                    {renderBusySpinner(isActionBusy(`dialog-load-saved-state:${item.id}`), "h-3 w-3")}
+                    <span>Load</span>
                   </button>
                 </div>
               ))}
@@ -21436,19 +21610,23 @@ function ProjectApp() {
                 type="button"
                 onMouseDown={stopMouseDown}
                 onClick={openSaveDialog}
-                disabled={isProjectArchived}
-                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
+                disabled={isProjectArchived || isActionBusy("header-open-save-dialog")}
+                aria-busy={isActionBusy("header-open-save-dialog")}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white${busyButtonClassName(isActionBusy("header-open-save-dialog"))}`}
               >
-                Save
+                {renderBusySpinner(isActionBusy("header-open-save-dialog"))}
+                <span>Save</span>
               </button>
               <button
                 type="button"
                 onMouseDown={stopMouseDown}
                 onClick={openLoadDialog}
-                disabled={isProjectArchived}
-                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
+                disabled={isProjectArchived || isActionBusy("header-open-load-dialog")}
+                aria-busy={isActionBusy("header-open-load-dialog")}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white${busyButtonClassName(isActionBusy("header-open-load-dialog"))}`}
               >
-                Load
+                {renderBusySpinner(isActionBusy("header-open-load-dialog"))}
+                <span>Load</span>
               </button>
               <button
                 type="button"
@@ -21608,18 +21786,20 @@ function ProjectApp() {
             </div>
             <button
               onClick={recalculateProjectNow}
-              disabled={isProjectArchived}
-              className={`flex h-9 w-[190px] items-center justify-center whitespace-nowrap px-3 py-2 text-xs border rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              disabled={isProjectArchived || isActionBusy("project-rollup-recalculate")}
+              aria-busy={isActionBusy("project-rollup-recalculate")}
+              className={`flex h-9 w-[190px] items-center justify-center whitespace-nowrap gap-2 px-3 py-2 text-xs border rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                 projectRollup.isStale
                   ? "text-brand-black bg-brand-yellow/20 hover:bg-brand-yellow/30 border-brand-yellow/60"
                   : "text-emerald-800 bg-emerald-100 border-emerald-300 hover:bg-emerald-200"
-              }`}
+              }${busyButtonClassName(isActionBusy("project-rollup-recalculate"))}`}
               title={
                 projectRollup.isStale
                   ? "Пересчитать проектные даты и KPI"
                   : "Расчет проекта актуален"
               }
             >
+              {renderBusySpinner(isActionBusy("project-rollup-recalculate"))}
               <span>{projectRollup.isStale ? "Пересчитать" : "Расчет актуален"}</span>
             </button>
           </div>
@@ -21873,10 +22053,12 @@ function ProjectApp() {
                     <button
                       type="button"
                       onClick={handleCalculateScenarioSchedule}
-                      disabled={scenarioCalculating || isProjectArchived}
-                      className="px-4 py-2 text-xs font-medium rounded border border-accent bg-accent text-brand-black hover:bg-accent-strong disabled:opacity-50 disabled:cursor-not-allowed"
+                      disabled={isActionBusy("scenarios-calculate-schedule") || isProjectArchived}
+                      aria-busy={isActionBusy("scenarios-calculate-schedule")}
+                      className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded border border-accent bg-accent text-brand-black hover:bg-accent-strong disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("scenarios-calculate-schedule"))}`}
                     >
-                      {scenarioCalculating ? "Расчёт..." : "Сделать расчёт"}
+                      {renderBusySpinner(isActionBusy("scenarios-calculate-schedule"))}
+                      <span>Сделать расчёт</span>
                     </button>
                     {scenarioCalculatedSchedule && (
                       <div className="flex items-center gap-3 text-[11px]">
@@ -22799,10 +22981,12 @@ function ProjectApp() {
                   </button>
                   <button
                     onClick={handleSaveScenario}
-                    disabled={isProjectArchived}
-                    className="px-3 py-1 bg-accent text-brand-black rounded text-xs hover:bg-accent-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-accent"
+                    disabled={isProjectArchived || isActionBusy("scenarios-save")}
+                    aria-busy={isActionBusy("scenarios-save")}
+                    className={`inline-flex items-center gap-2 px-3 py-1 bg-accent text-brand-black rounded text-xs hover:bg-accent-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-accent${busyButtonClassName(isActionBusy("scenarios-save"))}`}
                   >
-                    {editingScenario ? "Сохранить" : "Создать"}
+                    {renderBusySpinner(isActionBusy("scenarios-save"), "h-3 w-3")}
+                    <span>{editingScenario ? "Сохранить" : "Создать"}</span>
                   </button>
                 </div>
               </div>
@@ -22836,33 +23020,69 @@ function ProjectApp() {
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => requestScenarioToProjectConvert(scenario.id, { saveAsPlan: true })}
-                            disabled={isProjectArchived}
-                            className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
+                            onClick={() => {
+                              void runWithBusy(`scenarios-open-convert:${scenario.id}`, async () => {
+                                await requestScenarioToProjectConvert(scenario.id, { saveAsPlan: true });
+                              });
+                            }}
+                            disabled={isProjectArchived || isActionBusy(`scenarios-open-convert:${scenario.id}`)}
+                            aria-busy={isActionBusy(`scenarios-open-convert:${scenario.id}`)}
+                            className={`inline-flex items-center gap-2 px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white${busyButtonClassName(isActionBusy(`scenarios-open-convert:${scenario.id}`))}`}
                             title="Сделать сценарий рабочим и сохранить baseline-план"
                           >
-                            В проект + план
+                            {renderBusySpinner(isActionBusy(`scenarios-open-convert:${scenario.id}`), "h-3 w-3")}
+                            <span>В проект + план</span>
                           </button>
                           <button
-                            onClick={() => handleEditScenario(scenario.id)}
-                            className="p-1 text-brand-black/60 hover:text-accent-strong transition-colors"
+                            onClick={() => {
+                              void runWithBusy(`scenarios-edit:${scenario.id}`, async () => {
+                                await handleEditScenario(scenario.id);
+                              });
+                            }}
+                            disabled={isActionBusy(`scenarios-edit:${scenario.id}`)}
+                            aria-busy={isActionBusy(`scenarios-edit:${scenario.id}`)}
+                            className={`p-1 text-brand-black/60 hover:text-accent-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy(`scenarios-edit:${scenario.id}`))}`}
                             title="Редактировать"
                           >
-                            <FolderOpen className="w-4 h-4" />
+                            {isActionBusy(`scenarios-edit:${scenario.id}`) ? (
+                              <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <FolderOpen className="w-4 h-4" />
+                            )}
                           </button>
                           <button
-                            onClick={() => handleCloneScenario(scenario.id)}
-                            className="p-1 text-brand-black/60 hover:text-accent-strong transition-colors"
+                            onClick={() => {
+                              void runWithBusy(`scenarios-clone:${scenario.id}`, async () => {
+                                await handleCloneScenario(scenario.id);
+                              });
+                            }}
+                            disabled={isActionBusy(`scenarios-clone:${scenario.id}`)}
+                            aria-busy={isActionBusy(`scenarios-clone:${scenario.id}`)}
+                            className={`p-1 text-brand-black/60 hover:text-accent-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy(`scenarios-clone:${scenario.id}`))}`}
                             title="Клонировать"
                           >
-                            <Plus className="w-4 h-4" />
+                            {isActionBusy(`scenarios-clone:${scenario.id}`) ? (
+                              <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Plus className="w-4 h-4" />
+                            )}
                           </button>
                           <button
-                            onClick={() => handleDeleteScenario(scenario.id)}
-                            className="p-1 text-brand-black/60 hover:text-red-500 transition-colors"
+                            onClick={() => {
+                              void runWithBusy(`scenarios-delete:${scenario.id}`, async () => {
+                                await handleDeleteScenario(scenario.id);
+                              });
+                            }}
+                            disabled={isActionBusy(`scenarios-delete:${scenario.id}`)}
+                            aria-busy={isActionBusy(`scenarios-delete:${scenario.id}`)}
+                            className={`p-1 text-brand-black/60 hover:text-red-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy(`scenarios-delete:${scenario.id}`))}`}
                             title="Удалить"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            {isActionBusy(`scenarios-delete:${scenario.id}`) ? (
+                              <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-4 h-4" />
+                            )}
                           </button>
                         </div>
                       </div>
@@ -22876,10 +23096,17 @@ function ProjectApp() {
                       <h4 className="text-xs font-semibold text-brand-black">Сравнение</h4>
                       <button
                         type="button"
-                        onClick={() => loadScenariosForComparison()}
-                        className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                        onClick={() => {
+                          void runWithBusy("scenarios-refresh-comparison", async () => {
+                            await loadScenariosForComparison();
+                          });
+                        }}
+                        disabled={isActionBusy("scenarios-refresh-comparison")}
+                        aria-busy={isActionBusy("scenarios-refresh-comparison")}
+                        className={`inline-flex items-center gap-2 px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("scenarios-refresh-comparison"))}`}
                       >
-                        Обновить
+                        {renderBusySpinner(isActionBusy("scenarios-refresh-comparison"), "h-3 w-3")}
+                        <span>Обновить</span>
                       </button>
                     </div>
                     <div className="mt-2 text-[10px] text-brand-black/60">
