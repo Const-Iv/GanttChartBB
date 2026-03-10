@@ -109,6 +109,8 @@ Default-mode completion rule (chat replies outside conveyor command):
    - before deploy steps, run local source preflight: allow only branch `main`, require clean working tree (`git status --porcelain` empty), run `git fetch origin main`, and require `HEAD == origin/main`; if preflight fails, stop before rollout and print sync command;
    - execute deploy steps strictly in order `1 -> 2` with automatic transition on success;
    - production DB schema updates are manual-only and must run through `db:prod:*` commands; deploy conveyor must not auto-apply migrations;
+   - if deploy is blocked by pending DB migrations, before proposing/applying `db:prod:migrate` provide mandatory migration triage in response: pending ids, creation commit + exact date per id, migration changes (DDL/DML + target tables/columns), functional impact/risk, explicit recommendation (`применять`/`не применять`) and next command;
+   - after migration decision/action, run and report `npm run db:prod:status` (pending count) before returning to deploy;
    - local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is local-only and must stay ignored by git (do not `git add -f` / do not push this file);
    - for step `1` run backend server update in order (`git pull` -> migration preflight status check -> `docker compose down/up -d` -> health checks);
    - for step `2` run frontend update in order (`npm run build` -> `rsync` -> frontend availability check);

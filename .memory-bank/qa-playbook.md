@@ -154,8 +154,10 @@ Mandatory order for nightly pipeline:
   - capture pending migration ids from `db:prod:status`;
   - identify creation commit and exact date for each migration id;
   - inspect what each migration changes (DDL/DML and target tables/columns);
+  - assess functional impact/risk for production if migration is not applied;
   - map migrations to related task history (`Docs/qa-implementation-log.md` and/or `Docs/task-history.md`);
   - provide explicit recommendation `применять` or `не применять` with risk rationale.
+- Migration triage response format is mandatory: `pending ids` -> `created at + commit` -> `what changes` -> `impact` -> `recommendation + next command`.
 - Mandatory prod DB flow before backend rollout:
   1. `npm run db:prod:status`
   2. `npm run db:prod:migrate -- --label <release-tag>` (includes backup/verify/rollback)

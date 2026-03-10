@@ -59,6 +59,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) must map to `npm run deploy:agent` with strict step order `1 -> 2`, stop-on-error, and resume command from failed step.
 - Deploy rollout preflight is mandatory: run only from clean local `main` synchronized with `origin/main` (`git fetch origin main`, `HEAD == origin/main`) before any backend/frontend update.
 - Production DB schema updates are manual-only via `npm run db:prod:status|backup|migrate|restore`; neither `task:*` nor `deploy:agent` nor backend production startup may auto-apply migrations.
+- If deploy is blocked by pending migrations, response must include migration triage blocks: `pending ids`, `created at + commit`, `what changes (DDL/DML)`, `functional impact/risk`, and explicit `применять/не применять` recommendation with next command.
 - Local DB reverse-sync (`worktree -> local main`) is manual-only via `npm run task:db:promote-local`; finish/merge conveyors must not auto-copy SQLite snapshots.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` is sensitive/local-only and must remain git-ignored (never force-add/push).
 - Plan templates in `plans/` must stay text-first and include explicit status checkboxes (`Не начато`, `В процессе`, `Завершено`).
@@ -93,6 +94,11 @@ Entries:
   - Root cause pattern: Static export может отдать `/gant/`, но не воспроизводит динамический project-route/runtime, который нужен smoke-тестам CRUD/Tasks/Gantt flows.
   - Prevention rule: Для ручного fallback `qa:smoke:pr` не подменять Next runtime статической раздачей `out`; если штатный isolated webServer заблокирован по портам, запускать smoke только на живом Next runtime или явно фиксировать QA как blocked-by-environment.
   - Verification check: Перед ручным smoke проверить, что после `Создать проект` маршрут `/gant/p/<projectId>` реально открывается и видна кнопка `Гант`; иначе не считать запуск валидным smoke.
+- 2026-03-04
+  - Context: Пользователь повторно указал на регрессию качества ответа при блокировке deploy по pending migration: был выдан только общий совет `запусти db:prod:migrate` без запрошенной конкретики.
+  - Root cause pattern: Правило детального migration triage оставалось частично в оперативной памяти/QA-разделе и не было закреплено единым обязательным форматом во всех каноничных governance-источниках.
+  - Prevention rule: При каждом `deploy`-блокере `pending migrations` обязательно выдавать 5-блочный triage: `id`, `дата+commit`, `что меняет`, `на что влияет`, `рекомендация + следующая команда`; после решения всегда показывать повторный `db:prod:status`.
+  - Verification check: В ответе на deploy-blocker присутствуют все 5 блоков и отдельная строка со статусом `pendingCount` после действия (`migrate`/`skip`).
 - 2026-03-02
   - Context: Пользователь потребовал исключить проверки на рабочих проектах/БД и добавить UI gate, потому что без UI можно получить ложный PASS для project create/archive/delete/status.
   - Root cause pattern: QA контур мог проходить без изоляции данных и без обязательной UI-валидации CRUD-потока проекта, что скрывает реальные регрессии и оставляет следы в рабочей базе.
@@ -489,6 +495,11 @@ Entries:
   - Decision: Reused one shared task-view filter state in `src/app/page.tsx`, merged filter UI into one modal, added `showCompleted` to `filterTasksForGantt`, and extended `buildTimelineTaskRows` with group/completed filters.
   - Impact: `Гант` и `Таймлайн` теперь применяют одинаковые группы/сотрудников/`Без сотрудника`/`Показывать завершенные`; при скрытии завершенных пустые родительские ветки и завершенные группы исчезают без backend changes.
   - Follow-up: Провести живой browser smoke по чеклисту фильтров, потому что в текущей сессии preview поднялся только частично (`frontend ok`, `backend port 4000 occupied`).
+- 2026-03-04
+  - Task: Harden deploy-blocker communication for pending DB migrations and promote it to canonical rules.
+  - Decision: Synced mandatory migration triage format across `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, and `CODEX_MEMORY.md`.
+  - Impact: При блокировке деплоя по миграциям агент обязан давать операционный разбор с датой/commit, влиянием и рекомендацией, а не только команду `db:prod:migrate`.
+  - Follow-up: При следующем таком инциденте проверить, что в ответе есть полный triage и post-check `db:prod:status`.
 - 2026-03-04
   - Task: Add busy UX to the header recalculation button (`Пересчитать`).
   - Decision: Wrapped `recalculateProjectNow` with action-key busy helper and applied standard spinner + dim + local disable/`aria-busy` on the button.

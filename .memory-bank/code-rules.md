@@ -64,6 +64,8 @@
 - Local DB reverse-sync from task worktree to local `main` must be manual-only via `npm run task:db:promote-local -- --task-id <id>|--from-path <path> [--dry-run] [--yes]`; do not auto-copy DB in `task:finish:core`/`task:merge:main`.
 - Production DB schema updates are manual-only via `npm run db:prod:status|backup|migrate|restore`; `task:*` and `deploy:agent` must never auto-apply migrations.
 - `deploy:agent` step 1 must fail fast when pending migrations exist and print manual remediation command `npm run db:prod:migrate -- --label <release-tag>`.
+- If deploy is blocked by pending migrations, provide mandatory migration triage before migration command: `pending ids` + `created at/date + commit` + `what changes (DDL/DML, tables/columns)` + `functional impact/risk` + explicit recommendation (`применять`/`не применять`) and next command.
+- After migration decision/action, rerun and report `npm run db:prod:status` (pending count) before returning to deploy.
 - Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a snapshot built via `npm run task:history -- sync`.
 - Before `git add/commit` in `codex/*` finish flow, run `npm run task:history -- sync --task-id <task-id>`.
 - In `task:finish:core`, if preview was prepared in `task:qa:agent` for current `HEAD` (`previewPreparedSha` matches), skip repeated `--preview ok|skip` prompt and treat finish start as implicit approval; if preview checkpoint is missing/stale, run fallback local preview gate (`npm run dev:all`) with explicit `--preview ok|skip`.
