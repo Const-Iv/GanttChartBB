@@ -23,8 +23,10 @@ export type TimelineTaskRow = {
 type BuildTimelineTaskRowsParams = {
   tasks: Task[];
   assignmentsByTaskId: ReadonlyMap<string, TaskAssignment[]>;
+  selectedGroupIds: string[];
   selectedResourceIds: string[];
   includeUnassigned: boolean;
+  showCompleted: boolean;
   sortMode: TimelineSortMode;
   resourceSortKeyById?: ReadonlyMap<string, string>;
 };
@@ -90,17 +92,30 @@ export const buildTimelineTaskRows = (params: BuildTimelineTaskRowsParams): Time
   const {
     tasks,
     assignmentsByTaskId,
+    selectedGroupIds,
     selectedResourceIds,
     includeUnassigned,
+    showCompleted,
     sortMode,
     resourceSortKeyById,
   } = params;
 
+  const selectedGroupIdSet = new Set(selectedGroupIds);
+  const isGroupFilterActive = selectedGroupIds.length > 0;
   const selectedResourceIdSet = new Set(selectedResourceIds);
   const isResourceFilterActive = selectedResourceIds.length > 0 || includeUnassigned;
+  const shouldHideCompleted = !showCompleted;
 
   const rows = tasks
     .filter((task) => !task.isParent)
+    .filter((task) => {
+      if (!isGroupFilterActive) return true;
+      return selectedGroupIdSet.has(task.groupId);
+    })
+    .filter((task) => {
+      if (!shouldHideCompleted) return true;
+      return task.status !== "done";
+    })
     .filter((task) => {
       if (!isResourceFilterActive) return true;
       const taskAssignments = assignmentsByTaskId.get(task.id) || [];
@@ -132,4 +147,3 @@ export const buildTimelineTaskRows = (params: BuildTimelineTaskRowsParams): Time
   rows.sort((left, right) => compareTimelineRows(left, right, sortMode));
   return rows;
 };
-

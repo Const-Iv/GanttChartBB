@@ -222,6 +222,11 @@ export const openGanttTab = async (page: Page) => {
   await expect(page.getByRole("button", { name: "Старт", exact: true })).toBeVisible({ timeout: 60_000 });
 };
 
+export const openTimelineTab = async (page: Page) => {
+  await page.getByRole("button", { name: "Таймлайн", exact: true }).first().click();
+  await expect(page.getByText(/Плоский таймлайн/)).toBeVisible({ timeout: 60_000 });
+};
+
 const ensureTasksForSegmentSmoke = async (page: Page) => {
   const rows = getTaskRowsWithSegments(page);
   if ((await rows.count()) > 0) return;

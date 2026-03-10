@@ -32,6 +32,7 @@
 ## UI and Data Rules
 
 - Every table must have explicit, readable column labels.
+- Inline manual-input grids and compact table-like editors must show explicit visible labels for each input column; placeholder-only labeling is not sufficient.
 - For icon-only headers, provide explicit text label or accessible `aria-label`.
 - Keep date/time handling deterministic across serialize/deserialize boundaries.
 

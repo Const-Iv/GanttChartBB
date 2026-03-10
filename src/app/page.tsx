@@ -20,6 +20,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import React from "react";
 import { createPortal } from "react-dom";
+import { shouldShowTaskLevelResourceOverload } from "@/lib/gantt/taskLevelOverloadVisibility";
 import type {
   CalendarException,
   ConstraintType,
@@ -187,6 +188,7 @@ import {
   normalizeToLocalMidnight,
 } from "@/lib/dateUtils";
 import {
+  appendTaskSegment as appendTaskSegmentModel,
   buildSegmentsAfterMove as buildSegmentsAfterMoveModel,
   buildSegmentsAfterSplitShift as buildSegmentsAfterSplitShiftModel,
   buildSegmentsFromWorkingDates as buildSegmentsFromWorkingDatesModel,
@@ -1268,7 +1270,7 @@ function ProjectApp() {
   const assigneeDropdownRef = useRef<HTMLDivElement>(null);
   const assigneeTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
-  const [ganttResourceFilterOpen, setGanttResourceFilterOpen] = useState(false);
+  const [taskViewFilterOpen, setTaskViewFilterOpen] = useState(false);
   const [ganttGroupFilterIds, setGanttGroupFilterIds] = useState<string[]>([]);
   const [ganttGroupFilterDraftIds, setGanttGroupFilterDraftIds] = useState<string[]>([]);
   const [ganttGroupFilterImplicitAll, setGanttGroupFilterImplicitAll] = useState(true);
@@ -1279,12 +1281,9 @@ function ProjectApp() {
   const [ganttResourceFilterDraftImplicitAll, setGanttResourceFilterDraftImplicitAll] = useState(true);
   const [ganttIncludeUnassigned, setGanttIncludeUnassigned] = useState(false);
   const [ganttIncludeUnassignedDraft, setGanttIncludeUnassignedDraft] = useState(false);
-  const [timelineFilterOpen, setTimelineFilterOpen] = useState(false);
+  const [taskViewShowCompleted, setTaskViewShowCompleted] = useState(true);
+  const [taskViewShowCompletedDraft, setTaskViewShowCompletedDraft] = useState(true);
   const [timelineSortMode, setTimelineSortMode] = useState<TimelineSortMode>("date_asc");
-  const [timelineResourceFilterIds, setTimelineResourceFilterIds] = useState<string[]>([]);
-  const [timelineResourceFilterDraftIds, setTimelineResourceFilterDraftIds] = useState<string[]>([]);
-  const [timelineIncludeUnassigned, setTimelineIncludeUnassigned] = useState(false);
-  const [timelineIncludeUnassignedDraft, setTimelineIncludeUnassignedDraft] = useState(false);
   const [timelineCreateTaskOpen, setTimelineCreateTaskOpen] = useState(false);
   const [timelineCreateTaskGroupId, setTimelineCreateTaskGroupId] = useState("");
   const [timelineCreateTaskError, setTimelineCreateTaskError] = useState<string | null>(null);
@@ -2420,29 +2419,6 @@ function ProjectApp() {
     ganttResourceFilterImplicitAll,
     resources,
   ]);
-
-  useEffect(() => {
-    if (resources.length === 0) {
-      if (timelineResourceFilterIds.length > 0) {
-        setTimelineResourceFilterIds([]);
-      }
-      if (timelineResourceFilterDraftIds.length > 0) {
-        setTimelineResourceFilterDraftIds([]);
-      }
-      return;
-    }
-
-    const validResourceIds = new Set(resources.map(resource => resource.id));
-    const nextAppliedIds = timelineResourceFilterIds.filter(id => validResourceIds.has(id));
-    if (nextAppliedIds.length !== timelineResourceFilterIds.length) {
-      setTimelineResourceFilterIds(nextAppliedIds);
-    }
-
-    const nextDraftIds = timelineResourceFilterDraftIds.filter(id => validResourceIds.has(id));
-    if (nextDraftIds.length !== timelineResourceFilterDraftIds.length) {
-      setTimelineResourceFilterDraftIds(nextDraftIds);
-    }
-  }, [resources, timelineResourceFilterDraftIds, timelineResourceFilterIds]);
 
   useEffect(() => {
     if (groups.length === 0) {
@@ -6589,7 +6565,7 @@ function ProjectApp() {
     }
   }, [tasks]);
 
-  const ganttSelectedGroupIdsForFilter = useMemo(() => {
+  const taskViewSelectedGroupIdsForFilter = useMemo(() => {
     if (ganttGroupFilterImplicitAll) {
       return [];
     }
@@ -6599,7 +6575,7 @@ function ProjectApp() {
     return ganttGroupFilterIds;
   }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll]);
 
-  const ganttSelectedResourceIdsForFilter = useMemo(() => {
+  const taskViewSelectedResourceIdsForFilter = useMemo(() => {
     if (ganttResourceFilterImplicitAll) {
       return [];
     }
@@ -6609,21 +6585,23 @@ function ProjectApp() {
     return ganttResourceFilterIds;
   }, [ganttIncludeUnassigned, ganttResourceFilterIds, ganttResourceFilterImplicitAll]);
 
-  const ganttIncludeUnassignedForFilter = ganttResourceFilterImplicitAll
+  const taskViewIncludeUnassignedForFilter = ganttResourceFilterImplicitAll
     ? false
     : ganttIncludeUnassigned;
 
-  const ganttFilteredTasks = useMemo(() => {
+  const taskViewFilteredTasks = useMemo(() => {
     return filterTasksForGantt(tasks, assignmentsByTaskIdMap, {
-      selectedGroupIds: ganttSelectedGroupIdsForFilter,
-      selectedResourceIds: ganttSelectedResourceIdsForFilter,
-      includeUnassigned: ganttIncludeUnassignedForFilter,
+      selectedGroupIds: taskViewSelectedGroupIdsForFilter,
+      selectedResourceIds: taskViewSelectedResourceIdsForFilter,
+      includeUnassigned: taskViewIncludeUnassignedForFilter,
+      showCompleted: taskViewShowCompleted,
     });
   }, [
     assignmentsByTaskIdMap,
-    ganttIncludeUnassignedForFilter,
-    ganttSelectedGroupIdsForFilter,
-    ganttSelectedResourceIdsForFilter,
+    taskViewIncludeUnassignedForFilter,
+    taskViewSelectedGroupIdsForFilter,
+    taskViewSelectedResourceIdsForFilter,
+    taskViewShowCompleted,
     tasks,
   ]);
 
@@ -6640,11 +6618,11 @@ function ProjectApp() {
 
   // Видимые задачи с учетом свернутых родителей и скрытых периодов, отсортированные по order
   const visibleTasks = useMemo(() => {
-    return ganttFilteredTasks
+    return taskViewFilteredTasks
       .filter(task => {
         // Если есть родитель и он свернут - скрываем
         if (task.parentId) {
-          const parent = ganttFilteredTasks.find(t => t.id === task.parentId);
+          const parent = taskViewFilteredTasks.find(t => t.id === task.parentId);
           if (parent && parent.isCollapsed) return false;
         }
 
@@ -6683,7 +6661,7 @@ function ProjectApp() {
       })
       .sort((a, b) => a.order - b.order);
   }, [
-    ganttFilteredTasks,
+    taskViewFilteredTasks,
     collapseLastWeek,
     collapseOlderPeriod,
     lastWeekStartDayIndex,
@@ -6698,7 +6676,7 @@ function ProjectApp() {
   const ganttRenderableGroups = useMemo(() => {
     const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
     if (ganttGroupFilterImplicitAll) {
-      return sortedGroups;
+      return sortedGroups.filter(group => visibleGroupIds.has(group.id));
     }
     const selectedGroupIds = new Set(ganttGroupFilterIds);
     return sortedGroups.filter(
@@ -6797,8 +6775,8 @@ function ProjectApp() {
   }, [tasks]);
 
   const ganttFilteredTaskIds = useMemo(
-    () => new Set(ganttFilteredTasks.map(task => task.id)),
-    [ganttFilteredTasks]
+    () => new Set(taskViewFilteredTasks.map(task => task.id)),
+    [taskViewFilteredTasks]
   );
 
   const getResourceInitial = (resource: Resource) =>
@@ -6822,16 +6800,20 @@ function ProjectApp() {
     return buildTimelineTaskRows({
       tasks,
       assignmentsByTaskId: assignmentsByTaskIdMap,
-      selectedResourceIds: timelineResourceFilterIds,
-      includeUnassigned: timelineIncludeUnassigned,
+      selectedGroupIds: taskViewSelectedGroupIdsForFilter,
+      selectedResourceIds: taskViewSelectedResourceIdsForFilter,
+      includeUnassigned: taskViewIncludeUnassignedForFilter,
+      showCompleted: taskViewShowCompleted,
       sortMode: timelineSortMode,
       resourceSortKeyById: timelineResourceSortKeyById,
     });
   }, [
     assignmentsByTaskIdMap,
     tasks,
-    timelineIncludeUnassigned,
-    timelineResourceFilterIds,
+    taskViewIncludeUnassignedForFilter,
+    taskViewSelectedGroupIdsForFilter,
+    taskViewSelectedResourceIdsForFilter,
+    taskViewShowCompleted,
     timelineResourceSortKeyById,
     timelineSortMode,
   ]);
@@ -6977,17 +6959,10 @@ function ProjectApp() {
     () => sortedResources.map(resource => resource.id),
     [sortedResources]
   );
-  const allTimelineResourceIds = useMemo(
-    () => sortedResources.map(resource => resource.id),
-    [sortedResources]
-  );
   const isGanttGroupDraftSelected = (groupId: string) =>
     ganttGroupFilterDraftImplicitAll || ganttGroupFilterDraftIds.includes(groupId);
   const isGanttResourceDraftSelected = (resourceId: string) =>
     ganttResourceFilterDraftImplicitAll || ganttResourceFilterDraftIds.includes(resourceId);
-  const isTimelineResourceDraftSelected = (resourceId: string) =>
-    timelineResourceFilterDraftIds.includes(resourceId);
-  const isTimelineUnassignedDraftSelected = timelineIncludeUnassignedDraft;
   const isGanttUnassignedDraftSelected =
     ganttResourceFilterDraftImplicitAll || ganttIncludeUnassignedDraft;
   const ganttGroupDraftSelectedCount = ganttGroupFilterDraftImplicitAll
@@ -7002,10 +6977,6 @@ function ProjectApp() {
     !ganttResourceFilterDraftImplicitAll &&
     ganttResourceFilterDraftIds.length === 0 &&
     !ganttIncludeUnassignedDraft;
-  const timelineResourceDraftSelectedCount =
-    timelineResourceFilterDraftIds.length + (timelineIncludeUnassignedDraft ? 1 : 0);
-  const isTimelineResourceDraftFullyCleared =
-    timelineResourceFilterDraftIds.length === 0 && !timelineIncludeUnassignedDraft;
 
   const hasProjectData = useMemo(() => {
     return (
@@ -7664,6 +7635,18 @@ function ProjectApp() {
       unitCount,
       applyUnitCount: true,
     });
+  };
+
+  const addTaskSegment = (taskId: string) => {
+    const task = tasksData.find(item => item.id === taskId);
+    if (!task) return;
+    const nextSegments = appendTaskSegmentModel({
+      taskId: task.id,
+      segments: getTaskSegments(task),
+      manualWorkingDates: task.manualWorkingDates,
+      createSegmentUid,
+    });
+    updateTaskSegments(taskId, nextSegments);
   };
 
   const applySegmentEditorChanges = () => {
@@ -11302,7 +11285,7 @@ function ProjectApp() {
     setAnalyticsResourcePopupOpen(false);
   };
 
-  const openGanttResourceFilter = () => {
+  const openTaskViewFilter = () => {
     setGanttGroupFilterDraftIds(ganttGroupFilterIds);
     setGanttGroupFilterDraftImplicitAll(ganttGroupFilterImplicitAll);
     setGanttResourceFilterDraftIds(ganttResourceFilterIds);
@@ -11310,11 +11293,12 @@ function ProjectApp() {
     setGanttIncludeUnassignedDraft(
       ganttResourceFilterImplicitAll ? false : ganttIncludeUnassigned
     );
-    setGanttResourceFilterOpen(true);
+    setTaskViewShowCompletedDraft(taskViewShowCompleted);
+    setTaskViewFilterOpen(true);
   };
 
-  const closeGanttResourceFilter = () => {
-    setGanttResourceFilterOpen(false);
+  const closeTaskViewFilter = () => {
+    setTaskViewFilterOpen(false);
   };
 
   const toggleGanttGroupFilterDraft = (groupId: string) => {
@@ -11408,15 +11392,20 @@ function ProjectApp() {
     setGanttResourceFilterDraftImplicitAll(true);
   };
 
-  const resetGanttResourceFilterDraft = () => {
+  const toggleTaskViewShowCompletedDraft = () => {
+    setTaskViewShowCompletedDraft(prev => !prev);
+  };
+
+  const resetTaskViewFilterDraft = () => {
     setGanttGroupFilterDraftIds([]);
     setGanttGroupFilterDraftImplicitAll(true);
     setGanttResourceFilterDraftIds([]);
     setGanttIncludeUnassignedDraft(false);
     setGanttResourceFilterDraftImplicitAll(true);
+    setTaskViewShowCompletedDraft(true);
   };
 
-  const applyGanttResourceFilter = () => {
+  const applyTaskViewFilter = () => {
     setGanttGroupFilterIds(ganttGroupFilterDraftIds);
     setGanttGroupFilterImplicitAll(ganttGroupFilterDraftImplicitAll);
     setGanttResourceFilterIds(ganttResourceFilterDraftIds);
@@ -11424,43 +11413,8 @@ function ProjectApp() {
       ganttResourceFilterDraftImplicitAll ? false : ganttIncludeUnassignedDraft
     );
     setGanttResourceFilterImplicitAll(ganttResourceFilterDraftImplicitAll);
-    setGanttResourceFilterOpen(false);
-  };
-
-  const openTimelineFilter = () => {
-    setTimelineResourceFilterDraftIds(timelineResourceFilterIds);
-    setTimelineIncludeUnassignedDraft(timelineIncludeUnassigned);
-    setTimelineFilterOpen(true);
-  };
-
-  const closeTimelineFilter = () => {
-    setTimelineFilterOpen(false);
-  };
-
-  const toggleTimelineResourceFilterDraft = (resourceId: string) => {
-    setTimelineResourceFilterDraftIds(prev =>
-      prev.includes(resourceId) ? prev.filter(id => id !== resourceId) : [...prev, resourceId]
-    );
-  };
-
-  const toggleTimelineIncludeUnassignedDraft = () => {
-    setTimelineIncludeUnassignedDraft(prev => !prev);
-  };
-
-  const clearTimelineResourceFilterDraft = () => {
-    setTimelineResourceFilterDraftIds([]);
-    setTimelineIncludeUnassignedDraft(false);
-  };
-
-  const selectAllTimelineResourceFilterDraft = () => {
-    setTimelineResourceFilterDraftIds(allTimelineResourceIds);
-    setTimelineIncludeUnassignedDraft(true);
-  };
-
-  const applyTimelineResourceFilter = () => {
-    setTimelineResourceFilterIds(timelineResourceFilterDraftIds);
-    setTimelineIncludeUnassigned(timelineIncludeUnassignedDraft);
-    setTimelineFilterOpen(false);
+    setTaskViewShowCompleted(taskViewShowCompletedDraft);
+    setTaskViewFilterOpen(false);
   };
 
   const openTimelineCreateTaskModal = () => {
@@ -11800,7 +11754,7 @@ function ProjectApp() {
   const resourceOverloadByTaskId = useMemo(() => {
     const map = new Map<string, TaskViolation>();
     tasks.forEach(task => {
-      if (task.isParent) return;
+      if (!shouldShowTaskLevelResourceOverload({ ...task, taskWorkHours: getTaskWorkHours(task) })) return;
       const taskAssignments = getTaskAssignments(task.id);
       if (taskAssignments.length === 0) return;
       const actualStart = new Date(task.startDate);
@@ -12816,7 +12770,7 @@ function ProjectApp() {
     variant: "header" | "grid"
   ) => {
     if (day.isDeadline) return variant === "header" ? "bg-red-100/80" : "bg-red-100/60";
-    if (day.isToday) return variant === "header" ? "bg-blue-100/80" : "bg-blue-100/70";
+    if (day.isToday) return variant === "header" ? "bg-green-100/80" : "bg-green-100/70";
     if (day.milestoneCount > 0) {
       return variant === "header" ? "bg-blue-100/80" : "bg-blue-100/70";
     }
@@ -13586,6 +13540,7 @@ function ProjectApp() {
     return (
       <React.Fragment key={task.id}>
         <div
+          data-task-row-id={task.id}
           className={`relative flex border-b border-brand-gray/70 hover:bg-surface-muted transition-colors group-task ${
             isEpic ? 'bg-surface-soft' : ''
           } ${hasCriticalViolations ? 'bg-red-50 ring-2 ring-red-500/70 ring-inset' : ''} ${
@@ -14844,6 +14799,7 @@ function ProjectApp() {
                 <div
                   key={`${task.id}-segment-${segmentIndex}`}
                   data-gantt-bar="true"
+                  data-task-segment-id={segment.segmentId}
                   className={`absolute top-1/2 -translate-y-1/2 shadow-sm hover:shadow-md transition-all overflow-hidden group/bar ${
                     task.isParent ? 'cursor-default' : isAltPressed ? 'cursor-col-resize' : 'cursor-grab active:cursor-grabbing'
                   } ${
@@ -16937,10 +16893,10 @@ function ProjectApp() {
         </div>
       )}
 
-      {ganttResourceFilterOpen && (
+      {taskViewFilterOpen && (
         <div
           className="fixed inset-0 z-[1500] flex items-center justify-center bg-black/40"
-          onClick={closeGanttResourceFilter}
+          onClick={closeTaskViewFilter}
         >
           <div
             className="w-full max-w-3xl rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
@@ -16948,15 +16904,24 @@ function ProjectApp() {
             onMouseDown={stopMouseDown}
           >
             <div className="mb-3 flex items-center justify-between">
-              <span className="text-sm font-semibold text-brand-black">Фильтр Ганта</span>
+              <span className="text-sm font-semibold text-brand-black">Фильтр задач</span>
               <button
                 type="button"
-                onClick={closeGanttResourceFilter}
+                onClick={closeTaskViewFilter}
                 className="text-xs text-brand-black/60 hover:text-brand-black"
               >
                 Закрыть
               </button>
             </div>
+            <label className="mb-3 flex items-center gap-2 rounded border border-brand-gray/60 px-3 py-2 text-xs text-brand-black">
+              <input
+                type="checkbox"
+                checked={taskViewShowCompletedDraft}
+                onChange={toggleTaskViewShowCompletedDraft}
+                className="h-4 w-4 accent-brand-yellow"
+              />
+              <span>Показывать завершенные задачи и группы</span>
+            </label>
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded border border-brand-gray/60">
                 <div className="flex items-center justify-between gap-3 border-b border-brand-gray/60 px-3 py-2">
@@ -17063,134 +17028,26 @@ function ProjectApp() {
             </div>
             <div className="mt-4 flex items-center justify-between">
               <span className="text-[10px] text-brand-black/60">
-                Группы: {ganttGroupDraftSelectedCount} • Сотрудники: {ganttResourceDraftSelectedCount}
+                Группы: {ganttGroupDraftSelectedCount} • Сотрудники: {ganttResourceDraftSelectedCount} • Завершенные: {taskViewShowCompletedDraft ? "да" : "нет"}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={resetGanttResourceFilterDraft}
+                  onClick={resetTaskViewFilterDraft}
                   className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
                 >
                   Сбросить
                 </button>
                 <button
                   type="button"
-                  onClick={closeGanttResourceFilter}
+                  onClick={closeTaskViewFilter}
                   className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
                 >
                   Отмена
                 </button>
                 <button
                   type="button"
-                  onClick={applyGanttResourceFilter}
-                  className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold"
-                >
-                  Применить
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {timelineFilterOpen && (
-        <div
-          className="fixed inset-0 z-[1500] flex items-center justify-center bg-black/40"
-          onClick={closeTimelineFilter}
-        >
-          <div
-            className="w-full max-w-xl rounded-lg border border-brand-gray bg-white p-4 shadow-lg"
-            onClick={(event) => event.stopPropagation()}
-            onMouseDown={stopMouseDown}
-          >
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-sm font-semibold text-brand-black">Фильтр Таймлайна</span>
-              <button
-                type="button"
-                onClick={closeTimelineFilter}
-                className="text-xs text-brand-black/60 hover:text-brand-black"
-              >
-                Закрыть
-              </button>
-            </div>
-            <div className="rounded border border-brand-gray/60">
-              <div className="flex items-center justify-between gap-3 border-b border-brand-gray/60 px-3 py-2">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-brand-black/60">
-                  Сотрудники
-                </span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={clearTimelineResourceFilterDraft}
-                    disabled={isTimelineResourceDraftFullyCleared}
-                    className="rounded border border-brand-gray px-1.5 py-0.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Сбросить все
-                  </button>
-                  <button
-                    type="button"
-                    onClick={selectAllTimelineResourceFilterDraft}
-                    disabled={timelineResourceDraftSelectedCount === allTimelineResourceIds.length + 1}
-                    className="rounded border border-brand-gray px-1.5 py-0.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Выбрать все
-                  </button>
-                </div>
-              </div>
-              <div className="max-h-72 overflow-y-auto px-3 py-2">
-                <label className="flex items-center gap-2 py-1 text-xs text-brand-black">
-                  <input
-                    type="checkbox"
-                    checked={isTimelineUnassignedDraftSelected}
-                    onChange={toggleTimelineIncludeUnassignedDraft}
-                    className="h-4 w-4 accent-brand-yellow"
-                  />
-                  <span>Без сотрудника</span>
-                </label>
-                <div className="my-2 border-t border-brand-gray/60" />
-                {sortedResources.map(resource => (
-                  <label
-                    key={resource.id}
-                    className="flex items-center gap-2 py-1 text-xs text-brand-black"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isTimelineResourceDraftSelected(resource.id)}
-                      onChange={() => toggleTimelineResourceFilterDraft(resource.id)}
-                      className="h-4 w-4 accent-brand-yellow"
-                    />
-                    <span>{getResourceDisplayName(resource)}</span>
-                  </label>
-                ))}
-                {sortedResources.length === 0 && (
-                  <div className="py-2 text-[10px] text-brand-black/40">
-                    Нет сотрудников для выбора
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="mt-4 flex items-center justify-between">
-              <span className="text-[10px] text-brand-black/60">
-                Выбрано: {timelineResourceDraftSelectedCount}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={clearTimelineResourceFilterDraft}
-                  className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
-                >
-                  Сбросить
-                </button>
-                <button
-                  type="button"
-                  onClick={closeTimelineFilter}
-                  className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
-                >
-                  Отмена
-                </button>
-                <button
-                  type="button"
-                  onClick={applyTimelineResourceFilter}
+                  onClick={applyTaskViewFilter}
                   className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold"
                 >
                   Применить
@@ -17739,7 +17596,7 @@ function ProjectApp() {
                       const isSegmentsExpanded = expandedTaskSegments.includes(task.id);
                       return (
                         <React.Fragment key={task.id}>
-                          <tr className="border-b border-brand-gray/60">
+                          <tr data-task-id={task.id} className="border-b border-brand-gray/60">
                             <td className="px-2 py-1.5">
                               <input
                                 type="text"
@@ -17865,14 +17722,40 @@ function ProjectApp() {
                             </td>
                           </tr>
                           {isSegmentsExpanded && (
-                            <tr className="border-b border-brand-gray/60">
+                            <tr data-task-id={task.id} className="border-b border-brand-gray/60">
                               <td colSpan={8} className="px-3 py-2 bg-surface-muted/40">
-                                <div className="flex flex-col gap-1 py-1 pl-8">
+                                <div className="flex flex-col gap-2 py-1 pl-8">
+                                  <div className="flex items-center justify-between gap-3 pl-3 pr-2">
+                                    <div className="text-[10px] font-semibold text-brand-black/70">
+                                      Сегменты задачи
+                                    </div>
+                                    <button
+                                      type="button"
+                                      data-task-segment-add="true"
+                                      onClick={() => addTaskSegment(task.id)}
+                                      className="text-[10px] text-brand-black/70 hover:text-brand-black"
+                                    >
+                                      Добавить сегмент
+                                    </button>
+                                  </div>
+                                  <div
+                                    data-task-segment-headers="true"
+                                    className="grid grid-cols-[20px_minmax(0,1fr)_110px_110px_auto_auto_auto] items-center gap-2 pl-3 text-[10px] font-semibold text-brand-black/60"
+                                  >
+                                    <div aria-hidden="true" />
+                                    <div>Сегмент</div>
+                                    <div className="text-right">Часы</div>
+                                    <div className="text-right">Единицы</div>
+                                    <div>Статус</div>
+                                    <div>Старт</div>
+                                    <div className="text-right">Дни</div>
+                                  </div>
                                   {taskSegments.map((segment, index) => {
                                     const status = normalizeSegmentStatus(segment.status);
                                     return (
                                       <div
                                         key={`${task.id}-seg-${segment.id}`}
+                                        data-task-segment-row="true"
                                         className="grid grid-cols-[20px_minmax(0,1fr)_110px_110px_auto_auto_auto] items-center gap-2 pl-3"
                                       >
                                         <button
@@ -17897,6 +17780,7 @@ function ProjectApp() {
                                         <input
                                           type="text"
                                           inputMode="decimal"
+                                          aria-label={`Часы сегмента ${index + 1}`}
                                           value={formatDecimalInput(segment.loadHours ?? null, 1)}
                                           onChange={(event) => {
                                             const parsed = parseOptionalSegmentMetricInput(event.target.value);
@@ -17910,6 +17794,7 @@ function ProjectApp() {
                                         <input
                                           type="text"
                                           inputMode="decimal"
+                                          aria-label={`Единицы сегмента ${index + 1}`}
                                           value={formatDecimalInput(segment.unitCount ?? null, 1)}
                                           onChange={(event) => {
                                             const parsed = parseOptionalSegmentMetricInput(event.target.value);
@@ -17925,6 +17810,7 @@ function ProjectApp() {
                                         </div>
                                         <input
                                           type="date"
+                                          aria-label={`Старт сегмента ${index + 1}`}
                                           value={formatDateKey(segment.startDate)}
                                           onChange={(e) => {
                                             if (!e.target.value) return;
@@ -23495,7 +23381,7 @@ function ProjectApp() {
               </select>
             </label>
             <button
-              onClick={openTimelineFilter}
+              onClick={openTaskViewFilter}
               className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
             >
               <Filter className="w-4 h-4" />
@@ -23555,7 +23441,7 @@ function ProjectApp() {
                     <span>Добавить группу</span>
                   </button>
                   <button
-                    onClick={openGanttResourceFilter}
+                    onClick={openTaskViewFilter}
                     className="flex h-10 w-[120px] shrink-0 items-center justify-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
                   >
                     <Filter className="w-4 h-4" />

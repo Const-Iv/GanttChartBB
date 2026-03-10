@@ -1,29 +1,50 @@
 import { describe, expect, it } from "vitest";
 
+import { appendTaskSegment, buildTaskScheduleFromSegments } from "@/lib/gantt/segments";
 import { buildTimelineTaskRows } from "@/lib/gantt/timelineView";
-import type { Task, TaskAssignment } from "@/lib/types";
+import type { Task, TaskAssignment, TaskSegment } from "@/lib/types";
 
 const date = (value: string) => new Date(`${value}T00:00:00`);
+const dateKey = (value: Date) => {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
 
 const createTask = (params: {
   id: string;
   startDate: string;
   order: number;
   isParent?: boolean;
+  groupId?: string;
+  status?: Task["status"];
 }): Task => ({
   id: params.id,
   name: params.id,
   startDate: date(params.startDate),
   duration: 1,
   dependencies: [],
-  status: "todo",
-  groupId: "group-1",
+  status: params.status ?? "todo",
+  groupId: params.groupId ?? "group-1",
   parentId: null,
   isParent: params.isParent ?? false,
   isCollapsed: false,
   level: 0,
   order: params.order,
   progress: 0,
+});
+
+const createSegment = (
+  id: string,
+  startDate: string,
+  duration: number,
+  status: TaskSegment["status"] = "todo"
+): TaskSegment => ({
+  id,
+  startDate: date(startDate),
+  duration,
+  status,
 });
 
 const buildAssignmentsByTaskMap = (items: TaskAssignment[]) => {
@@ -41,7 +62,7 @@ describe("gantt/timelineView", () => {
   it("sorts tasks by effective start date in ascending and descending order", () => {
     const tasks: Task[] = [
       createTask({ id: "task-c", startDate: "2026-03-04", order: 2 }),
-      createTask({ id: "task-a", startDate: "2026-03-01", order: 1 }), // Sunday -> Monday (03-02)
+      createTask({ id: "task-a", startDate: "2026-03-01", order: 1 }),
       createTask({ id: "task-b", startDate: "2026-03-02", order: 0 }),
     ];
 
@@ -50,8 +71,10 @@ describe("gantt/timelineView", () => {
     const asc = buildTimelineTaskRows({
       tasks,
       assignmentsByTaskId,
+      selectedGroupIds: [],
       selectedResourceIds: [],
       includeUnassigned: false,
+      showCompleted: true,
       sortMode: "date_asc",
     });
     expect(asc.map((row) => row.task.id)).toEqual(["task-b", "task-a", "task-c"]);
@@ -59,8 +82,10 @@ describe("gantt/timelineView", () => {
     const desc = buildTimelineTaskRows({
       tasks,
       assignmentsByTaskId,
+      selectedGroupIds: [],
       selectedResourceIds: [],
       includeUnassigned: false,
+      showCompleted: true,
       sortMode: "date_desc",
     });
     expect(desc.map((row) => row.task.id)).toEqual(["task-c", "task-b", "task-a"]);
@@ -76,8 +101,10 @@ describe("gantt/timelineView", () => {
     const rows = buildTimelineTaskRows({
       tasks,
       assignmentsByTaskId: buildAssignmentsByTaskMap([]),
+      selectedGroupIds: [],
       selectedResourceIds: [],
       includeUnassigned: false,
+      showCompleted: true,
       sortMode: "date_asc",
     });
 
@@ -92,7 +119,7 @@ describe("gantt/timelineView", () => {
     ];
     const assignmentsByTaskId = buildAssignmentsByTaskMap([
       { taskId: "task-1", resourceId: "r2", units: 100, actualHours: 0 },
-      { taskId: "task-1", resourceId: "r1", units: 50, actualHours: 0 }, // should not affect primary
+      { taskId: "task-1", resourceId: "r1", units: 50, actualHours: 0 },
       { taskId: "task-2", resourceId: "r1", units: 100, actualHours: 0 },
     ]);
     const resourceSortKeyById = new Map([
@@ -103,8 +130,10 @@ describe("gantt/timelineView", () => {
     const asc = buildTimelineTaskRows({
       tasks,
       assignmentsByTaskId,
+      selectedGroupIds: [],
       selectedResourceIds: [],
       includeUnassigned: false,
+      showCompleted: true,
       sortMode: "assignee_asc",
       resourceSortKeyById,
     });
@@ -113,8 +142,10 @@ describe("gantt/timelineView", () => {
     const desc = buildTimelineTaskRows({
       tasks,
       assignmentsByTaskId,
+      selectedGroupIds: [],
       selectedResourceIds: [],
       includeUnassigned: false,
+      showCompleted: true,
       sortMode: "assignee_desc",
       resourceSortKeyById,
     });
@@ -136,8 +167,10 @@ describe("gantt/timelineView", () => {
     const onlyR1 = buildTimelineTaskRows({
       tasks,
       assignmentsByTaskId,
+      selectedGroupIds: [],
       selectedResourceIds: ["r1"],
       includeUnassigned: false,
+      showCompleted: true,
       sortMode: "date_asc",
     });
     expect(onlyR1.map((row) => row.task.id)).toEqual(["task-r1"]);
@@ -145,8 +178,10 @@ describe("gantt/timelineView", () => {
     const onlyUnassigned = buildTimelineTaskRows({
       tasks,
       assignmentsByTaskId,
+      selectedGroupIds: [],
       selectedResourceIds: [],
       includeUnassigned: true,
+      showCompleted: true,
       sortMode: "date_asc",
     });
     expect(onlyUnassigned.map((row) => row.task.id)).toEqual(["task-empty"]);
@@ -154,10 +189,109 @@ describe("gantt/timelineView", () => {
     const mixed = buildTimelineTaskRows({
       tasks,
       assignmentsByTaskId,
+      selectedGroupIds: [],
       selectedResourceIds: ["r2"],
       includeUnassigned: true,
+      showCompleted: true,
       sortMode: "date_asc",
     });
     expect(mixed.map((row) => row.task.id)).toEqual(["task-r2", "task-empty"]);
+  });
+
+  it("filters by selected groups before sorting", () => {
+    const tasks: Task[] = [
+      createTask({ id: "task-g1", startDate: "2026-03-03", order: 0, groupId: "group-1" }),
+      createTask({ id: "task-g2", startDate: "2026-03-02", order: 1, groupId: "group-2" }),
+    ];
+
+    const rows = buildTimelineTaskRows({
+      tasks,
+      assignmentsByTaskId: buildAssignmentsByTaskMap([]),
+      selectedGroupIds: ["group-2"],
+      selectedResourceIds: [],
+      includeUnassigned: false,
+      showCompleted: true,
+      sortMode: "date_asc",
+    });
+
+    expect(rows.map((row) => row.task.id)).toEqual(["task-g2"]);
+  });
+
+  it("hides completed tasks when showCompleted is disabled", () => {
+    const tasks: Task[] = [
+      createTask({ id: "task-open", startDate: "2026-03-03", order: 0 }),
+      createTask({ id: "task-done", startDate: "2026-03-02", order: 1, status: "done" }),
+    ];
+
+    const rows = buildTimelineTaskRows({
+      tasks,
+      assignmentsByTaskId: buildAssignmentsByTaskMap([]),
+      selectedGroupIds: [],
+      selectedResourceIds: [],
+      includeUnassigned: false,
+      showCompleted: false,
+      sortMode: "date_asc",
+    });
+
+    expect(rows.map((row) => row.task.id)).toEqual(["task-open"]);
+  });
+
+  it("applies group, completed and resource filters together", () => {
+    const tasks: Task[] = [
+      createTask({ id: "task-g1-r1-done", startDate: "2026-03-03", order: 0, groupId: "group-1", status: "done" }),
+      createTask({ id: "task-g1-r1", startDate: "2026-03-02", order: 1, groupId: "group-1" }),
+      createTask({ id: "task-g2-r1", startDate: "2026-03-01", order: 2, groupId: "group-2" }),
+    ];
+    const assignmentsByTaskId = buildAssignmentsByTaskMap([
+      { taskId: "task-g1-r1-done", resourceId: "r1", units: 100, actualHours: 0 },
+      { taskId: "task-g1-r1", resourceId: "r1", units: 100, actualHours: 0 },
+      { taskId: "task-g2-r1", resourceId: "r1", units: 100, actualHours: 0 },
+    ]);
+
+    const rows = buildTimelineTaskRows({
+      tasks,
+      assignmentsByTaskId,
+      selectedGroupIds: ["group-1"],
+      selectedResourceIds: ["r1"],
+      includeUnassigned: false,
+      showCompleted: false,
+      sortMode: "date_asc",
+    });
+
+    expect(rows.map((row) => row.task.id)).toEqual(["task-g1-r1"]);
+  });
+
+  it("uses the shared schedule rebuilt from appended segments in timeline rows", () => {
+    const appendedSegments = appendTaskSegment({
+      taskId: "task-shared",
+      segments: [createSegment("seg-1", "2026-03-06", 1)],
+      manualWorkingDates: [],
+      createSegmentUid: () => "seg-2",
+    });
+    const schedule = buildTaskScheduleFromSegments(appendedSegments, []);
+    const tasks: Task[] = [
+      {
+        ...createTask({ id: "task-shared", startDate: "2026-03-06", order: 0 }),
+        startDate: schedule.startDate,
+        duration: schedule.duration,
+        breakDates: schedule.breakDates,
+        manualWorkingDates: schedule.manualWorkingDates,
+        segments: schedule.segments,
+      },
+    ];
+
+    const rows = buildTimelineTaskRows({
+      tasks,
+      assignmentsByTaskId: buildAssignmentsByTaskMap([]),
+      selectedGroupIds: [],
+      selectedResourceIds: [],
+      includeUnassigned: false,
+      showCompleted: true,
+      sortMode: "date_asc",
+    });
+
+    expect(rows).toHaveLength(1);
+    expect(dateKey(rows[0].effectiveStartDate)).toBe("2026-03-06");
+    expect(dateKey(rows[0].effectiveFinishDate)).toBe("2026-03-09");
   });
 });

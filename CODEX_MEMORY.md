@@ -78,6 +78,21 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-10
+  - Context: Во время интеграции нескольких open worktree `qa:smoke:pr` упал на baseline `project-crud-status` до завершения task-specific smoke-кейсов, хотя merged preview поднялся и все новые unit/regression tests прошли.
+  - Root cause pattern: Агрегационный publish может наследовать unrelated smoke-failure из общего bootstrap-флоу, и без явной классификации такой FAIL выглядит как регрессия текущего merge-набора.
+  - Prevention rule: Для conveyor-publish по агрегированной ветке сначала классифицировать первый упавший smoke-spec по области; если он вне changed feature surfaces, фиксировать spec/artifacts/scope note в QA-логе и отдельно подтверждать task-scoped coverage, а не помечать FAIL как безымянную регрессию merge-набора.
+  - Verification check: В `Docs/qa-implementation-log.md` для интеграционного publish есть явные поля `failing spec`, `artifact path`, `scope rationale`, `preview URLs` и отдельный статус task-scoped tests.
+- 2026-03-10
+  - Context: В UI-задаче точечная правка прошла, но `npm run task:qa:agent` упал до старта checkpoint-а из-за `SyntaxError: Duplicate export`, а фолбэк `npm run qa:agent` затем уперся в baseline perf-test вне зоны изменений.
+  - Root cause pattern: Конвейерная QA-обертка может ломаться на инфраструктурной ошибке скрипта раньше task-level проверки, и без явного фолбэка это скрывает реальный статус изменения.
+  - Prevention rule: Если `task:qa:agent` падает до выполнения стадий, сразу запускать фолбэк `npm run qa:agent` и `npm run dev:all`, а в QA-логе отдельно классифицировать `wrapper failure` и `baseline failure` относительно task scope.
+  - Verification check: В `Docs/qa-implementation-log.md` есть отдельные стадии для `task:qa:agent`, `qa:agent` и `dev:all` с явной причиной падения и runtime-URL preview.
+- 2026-03-10
+  - Context: Во время ручного fallback для `qa:smoke:pr` попытка заменить runtime статическим export-сервером дала ложный bootstrap и 404 на маршрутах `/gant/p/<projectId>` после создания проекта.
+  - Root cause pattern: Static export может отдать `/gant/`, но не воспроизводит динамический project-route/runtime, который нужен smoke-тестам CRUD/Tasks/Gantt flows.
+  - Prevention rule: Для ручного fallback `qa:smoke:pr` не подменять Next runtime статической раздачей `out`; если штатный isolated webServer заблокирован по портам, запускать smoke только на живом Next runtime или явно фиксировать QA как blocked-by-environment.
+  - Verification check: Перед ручным smoke проверить, что после `Создать проект` маршрут `/gant/p/<projectId>` реально открывается и видна кнопка `Гант`; иначе не считать запуск валидным smoke.
 - 2026-03-02
   - Context: Пользователь потребовал исключить проверки на рабочих проектах/БД и добавить UI gate, потому что без UI можно получить ложный PASS для project create/archive/delete/status.
   - Root cause pattern: QA контур мог проходить без изоляции данных и без обязательной UI-валидации CRUD-потока проекта, что скрывает реальные регрессии и оставляет следы в рабочей базе.
@@ -459,6 +474,21 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-10
+  - Task: Consolidate open worktrees into one conveyor publish branch.
+  - Decision: Collected diffs from the `today` color tweak, actionable overload visibility, shared Gantt/Timeline filters, and task-segment shared-base work into one integration worktree and prepared publish through the finish conveyor with a live preview gate.
+  - Impact: Параллельные незакоммиченные worktree сведены в единое runtime-состояние для `main`; QA/logging теперь показывают отдельно task-scoped passes и baseline blockers.
+  - Follow-up: После публикации проверить, нужны ли cleanup/архивация исходных source-worktree, чтобы не держать дубль незакоммиченной работы.
+- 2026-03-10
+  - Task: Limit task-level overload highlighting to actionable future tasks only.
+  - Decision: Added `taskLevelOverloadVisibility` helper + unit test and used it in the Gantt overload map so completed, started/past, milestone, and zero-work tasks no longer receive red task-level overload styling.
+  - Impact: Перегруз на задаче стал планировочным сигналом только для будущих `todo` задач; analytics/resource overview и move-warning popup не менялись.
+  - Follow-up: При следующем browser smoke цикле проверить UI-сценарий `toggle done -> пропадает ?/red highlight` и отдельный сценарий `manual move into overload -> warning popup`.
+- 2026-03-10
+  - Task: Unify Gantt and Timeline filters and add hide-completed behavior.
+  - Decision: Reused one shared task-view filter state in `src/app/page.tsx`, merged filter UI into one modal, added `showCompleted` to `filterTasksForGantt`, and extended `buildTimelineTaskRows` with group/completed filters.
+  - Impact: `Гант` и `Таймлайн` теперь применяют одинаковые группы/сотрудников/`Без сотрудника`/`Показывать завершенные`; при скрытии завершенных пустые родительские ветки и завершенные группы исчезают без backend changes.
+  - Follow-up: Провести живой browser smoke по чеклисту фильтров, потому что в текущей сессии preview поднялся только частично (`frontend ok`, `backend port 4000 occupied`).
 - 2026-03-04
   - Task: Add busy UX to the header recalculation button (`Пересчитать`).
   - Decision: Wrapped `recalculateProjectNow` with action-key busy helper and applied standard spinner + dim + local disable/`aria-busy` on the button.
@@ -882,3 +912,13 @@ Entries:
   - Decision: Implemented `timeline` tab state/history mapping (`timeline -> gantt` scope), extracted/used `buildTimelineTaskRows` for flat leaf ordering (`date_*`/`assignee_*` + employee filters), reused shared `renderTask` with `viewMode` switch to disable group/epic/hierarchy UI and vertical reorder in timeline, and added timeline-only `+ Задача` modal with mandatory group selection.
   - Impact: Пользователь получил отдельный упрощенный плоский таймлайн по датам/сотрудникам с теми же task-level edit/drag/resize/split handlers, без визуализации групп и эпиков.
   - Follow-up: Провести ручную parity-матрицу в браузере (date/duration/progress, assignee/units, dependencies, drag/resize/split, create/delete) и зафиксировать результат smoke.
+- 2026-03-10
+  - Task: Adjust Gantt `today` highlight to light green.
+  - Decision: Replaced timeline `today` background classes in `src/app/page.tsx` from blue to light green while preserving the existing milestone/deadline priority logic.
+  - Impact: Текущий день в шапке и сетке Ганта теперь визуально выделяется светло-зеленым, без изменения поведения таймлайна.
+  - Follow-up: Если понадобится более точное попадание в бренд-палитру, вынести цвет `today` в общую UI-константу/токен, чтобы не держать Tailwind-класс инлайн.
+- 2026-03-10
+  - Task: Add segment creation in Tasks tab with shared base for Gantt and Timeline.
+  - Decision: Added shared helper `appendTaskSegment`, wired Tasks-tab `Добавить сегмент` into existing canonical segment update pipeline, added explicit segment column labels, and extended unit/e2e coverage for shared-base behavior.
+  - Impact: Сегменты, созданные из вкладки `Задачи`, теперь сразу живут в общей `task.segments` модели и отображаются тем же способом в `Ганте` и `Таймлайне`.
+  - Follow-up: После освобождения preview/smoke runtime повторно прогнать полноценный browser smoke на живом Next runtime, чтобы закрыть environment-blocked часть QA.

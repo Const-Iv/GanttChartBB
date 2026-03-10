@@ -415,3 +415,12 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["загрузка","codexmemory","qaimplementationlog","components","projectslist","202603041732busybuttonindicators"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"загрузка"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"загрузка"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"загрузка"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"}]}}
 
+## 2026-03-10 19:19:13 — TRIZ_TRIGGER
+- Task ID: 20260310-190615-04cc
+- Branch: codex/20260310-190615-04cc-integratsiya-otkrytyh-worktree
+- Title: интеграция открытых worktree
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["интеграция","открытых","worktree","coderules","codexmemory","qaimplementationlog","gantt","filterstest","filters","segmentstest","segments","timelineviewtest","timelineview","helpers","prsmokespec","playwrightresults","lastrun","202603101825actionableoverloadhighlight","202603101827sharedtaskviewfilters","202603101840tasksegmentssharedbase","taskleveloverloadvisibilitytest","taskleveloverloadvisibility","projectcrudstatusprojec4fe34eeditarchivedeletechromium"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"worktree"}]}}
+

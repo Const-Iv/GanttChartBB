@@ -4,6 +4,7 @@ export type GanttTaskFilterCriteria = {
   selectedGroupIds: string[];
   selectedResourceIds: string[];
   includeUnassigned: boolean;
+  showCompleted: boolean;
 };
 
 export const filterTasksForGantt = (
@@ -11,7 +12,7 @@ export const filterTasksForGantt = (
   assignmentsByTaskId: ReadonlyMap<string, TaskAssignment[]>,
   criteria: GanttTaskFilterCriteria
 ): Task[] => {
-  const { selectedGroupIds, selectedResourceIds, includeUnassigned } = criteria;
+  const { selectedGroupIds, selectedResourceIds, includeUnassigned, showCompleted } = criteria;
 
   const isGroupFilterActive = selectedGroupIds.length > 0;
   const selectedGroupIdSet = new Set(selectedGroupIds);
@@ -19,8 +20,9 @@ export const filterTasksForGantt = (
     ? tasks.filter(task => selectedGroupIdSet.has(task.groupId))
     : tasks;
 
+  const shouldHideCompleted = !showCompleted;
   const isResourceFilterActive = selectedResourceIds.length > 0 || includeUnassigned;
-  if (!isResourceFilterActive) {
+  if (!isResourceFilterActive && !shouldHideCompleted) {
     return groupFilteredTasks;
   }
 
@@ -29,7 +31,22 @@ export const filterTasksForGantt = (
   const matchedTaskIds = new Set<string>();
 
   groupFilteredTasks.forEach(task => {
+    if (task.isParent) return;
+    if (shouldHideCompleted && task.status === "done") return;
+
     const taskAssignments = assignmentsByTaskId.get(task.id) || [];
+    if (!isResourceFilterActive) {
+      matchedTaskIds.add(task.id);
+      let parentId = task.parentId;
+      while (parentId) {
+        const parent = groupFilteredTaskById.get(parentId);
+        if (!parent) break;
+        matchedTaskIds.add(parentId);
+        parentId = parent.parentId ?? null;
+      }
+      return;
+    }
+
     const hasAssignments = taskAssignments.length > 0;
     const matchesSelectedResource = taskAssignments.some(assignment =>
       selectedResourceIdSet.has(assignment.resourceId)
