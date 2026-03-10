@@ -2216,3 +2216,53 @@
 - failed_stages: -
 
 <!-- /TASK:20260304-171228-6a32 -->
+
+## Task 20260310-190615-04cc — интеграция открытых worktree
+<!-- TASK:20260310-190615-04cc -->
+- Task ID: `20260310-190615-04cc`
+- Title: интеграция открытых worktree
+- Branch: `codex/20260310-190615-04cc-integratsiya-otkrytyh-worktree`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260310-190615-04cc/gantt-bb`
+- Created At: 2026-03-10 19:06:15
+- Base Ref: `origin/main`
+- Start SHA: `1d43e1db549fb72e0cc243f4fee70e23879767f5`
+
+### START — 2026-03-10 19:06:15
+- task_id: 20260310-190615-04cc
+- title: интеграция открытых worktree
+- branch: codex/20260310-190615-04cc-integratsiya-otkrytyh-worktree
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260310-190615-04cc/gantt-bb
+- base_ref: origin/main
+- start_sha: 1d43e1db549fb72e0cc243f4fee70e23879767f5
+- seed_message_preview: У меня есть несколько открытых веток и ворк трис. Слей всю информацию из них в мейн корректно по конвейеру и сделай коммит.
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-03-10 19:17:59
+- source: finish_gate
+- status: RUNNING
+- pid: 5893
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260310-190615-04cc-integratsiya-otkrytyh-worktree-dev-all.log
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-10 19:18:56
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-10 19:19:13
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, src/app/page.tsx, src/lib/gantt/filters.test.ts, src/lib/gantt/filters.ts, src/lib/gantt/segments.test.ts, src/lib/gantt/segments.ts, src/lib/gantt/timelineView.test.ts, src/lib/gantt/timelineView.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, tmp/playwright-results/.last-run.json, plans/2026-03-10-1825-actionable-overload-highlight.md, plans/2026-03-10-1827-shared-task-view-filters.md, plans/2026-03-10-1840-task-segments-shared-base.md, src/lib/gantt/taskLevelOverloadVisibility.test.ts, src/lib/gantt/taskLevelOverloadVisibility.ts, tmp/playwright-results/project-crud-status-Projec-4fe34-e---edit---archive---delete-chromium/
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["интеграция","открытых","worktree","coderules","codexmemory","qaimplementationlog","gantt","filterstest","filters","segmentstest","segments","timelineviewtest","timelineview","helpers","prsmokespec","playwrightresults","lastrun","202603101825actionableoverloadhighlight","202603101827sharedtaskviewfilters","202603101840tasksegmentssharedbase","taskleveloverloadvisibilitytest","taskleveloverloadvisibility","projectcrudstatusprojec4fe34eeditarchivedeletechromium"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"worktree"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-10 19:19:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260310-190615-04cc -->

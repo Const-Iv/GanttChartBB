@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { TaskSegment } from "@/lib/types";
 import {
+  appendTaskSegment,
+  buildTaskScheduleFromSegments,
   buildSegmentsAfterMove,
   buildSegmentsAfterSplitShift,
   calculateTaskProgressFromSegments,
@@ -178,5 +180,44 @@ describe("gantt/segments", () => {
     );
     expect(merged.loadHours).toBe(7.5);
     expect(merged.unitCount).toBe(3.5);
+  });
+
+  it("appends a new segment after the last working day and preserves explicit metrics", () => {
+    const next = appendTaskSegment({
+      taskId: "task-1",
+      segments: [createSegment("s1", "2026-02-20", 1, "todo", { loadHours: 8, unitCount: 5 })],
+      manualWorkingDates: [],
+      createSegmentUid: () => "s2",
+    });
+
+    expect(next).toHaveLength(2);
+    expect(next[0].loadHours).toBe(8);
+    expect(next[0].unitCount).toBe(5);
+    expect(next[1]).toMatchObject({
+      id: "s2",
+      duration: 1,
+      status: "todo",
+      loadHours: undefined,
+      unitCount: undefined,
+    });
+    expect(dateKey(next[1].startDate)).toBe("2026-02-23");
+  });
+
+  it("builds a canonical schedule from appended segments without drift", () => {
+    const next = appendTaskSegment({
+      taskId: "task-1",
+      segments: [createSegment("s1", "2026-02-20", 1, "todo", { loadHours: 8, unitCount: 5 })],
+      manualWorkingDates: [],
+      createSegmentUid: () => "s2",
+    });
+
+    const schedule = buildTaskScheduleFromSegments(next, []);
+
+    expect(dateKey(schedule.startDate)).toBe("2026-02-20");
+    expect(schedule.duration).toBe(2);
+    expect(schedule.breakDates).toEqual([]);
+    expect(schedule.manualWorkingDates).toEqual([]);
+    expect(schedule.segments).toHaveLength(2);
+    expect(dateKey(schedule.segments[1].startDate)).toBe("2026-02-23");
   });
 });

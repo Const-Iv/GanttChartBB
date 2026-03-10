@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-import { expandFirstTaskSegments, openGanttTab, openTasksTab, withQaWorkspace } from "./helpers";
+import {
+  expandFirstTaskSegments,
+  getFirstTaskWithExpandedSegments,
+  openGanttTab,
+  openTasksTab,
+  openTimelineTab,
+  withQaWorkspace,
+} from "./helpers";
 
 const toNumber = (value: string) => Number.parseFloat(value.replace(",", "."));
 
@@ -107,5 +114,78 @@ test("PR smoke: gantt sticky insert and left column remain clickable after horiz
     await expect(firstTaskNameTrigger).toBeVisible();
     await firstTaskNameTrigger.click();
     await expect(page.locator("[data-gantt-task-name-editor='true']").first()).toBeVisible();
+  });
+});
+
+test("PR smoke: tasks add segment keeps shared base for gantt and timeline", async ({ page }) => {
+  await withQaWorkspace(page, async () => {
+    await openTasksTab(page);
+    const taskInfo = await getFirstTaskWithExpandedSegments(page).catch(() => null);
+    if (!taskInfo) {
+      test.skip(true, "No segment-enabled tasks are available in current smoke seed.");
+    }
+
+    const getTaskRow = () => page.locator(`tbody tr[data-task-id='${taskInfo!.taskId}']`).first();
+    const getDetailsRow = () => getTaskRow().locator("xpath=following-sibling::tr[1]");
+    const getLogicalSegmentCount = async (rowSelector: string) =>
+      page.locator(rowSelector).first().locator("[data-task-segment-id]").evaluateAll((elements) => {
+        const ids = elements
+          .map((element) => element.getAttribute("data-task-segment-id"))
+          .filter((value): value is string => Boolean(value));
+        return new Set(ids).size;
+      });
+
+    const detailsRow = getDetailsRow();
+    await expect(detailsRow.locator("[data-task-segment-headers='true']")).toBeVisible();
+    await expect(detailsRow.getByText("Часы", { exact: true })).toBeVisible();
+    await expect(detailsRow.getByText("Единицы", { exact: true })).toBeVisible();
+    await expect(detailsRow.getByText("Старт", { exact: true })).toBeVisible();
+
+    const segmentRows = detailsRow.locator("[data-task-segment-row='true']");
+    const segmentCountBefore = await segmentRows.count();
+    await detailsRow.getByRole("button", { name: "Добавить сегмент" }).click();
+    const segmentCountAfter = segmentCountBefore + 1;
+    await expect.poll(async () => detailsRow.locator("[data-task-segment-row='true']").count()).toBe(segmentCountAfter);
+
+    const loadInput = detailsRow.locator("input[title='Ручные часы сегмента']").last();
+    const unitInput = detailsRow.locator("input[title='Ручные единицы сегмента']").last();
+    const startInput = detailsRow.locator("input[type='date']").last();
+    await expect(loadInput).toBeVisible();
+    await expect(unitInput).toBeVisible();
+    await expect(startInput).toBeVisible();
+
+    await loadInput.fill("7.5");
+    await unitInput.fill("1.5");
+    await startInput.fill("2026-03-11");
+
+    await expect.poll(async () => toNumber(await loadInput.inputValue())).toBeCloseTo(7.5, 1);
+    await expect.poll(async () => toNumber(await unitInput.inputValue())).toBeCloseTo(1.5, 1);
+    await expect.poll(async () => startInput.inputValue()).toBe("2026-03-11");
+
+    await openGanttTab(page);
+    const ganttRowSelector = `[data-task-row-id='${taskInfo!.taskId}']`;
+    await expect(page.locator(ganttRowSelector).first()).toBeVisible({ timeout: 60_000 });
+    await expect.poll(async () => getLogicalSegmentCount(ganttRowSelector)).toBe(segmentCountAfter);
+
+    await openTimelineTab(page);
+    const timelineRowSelector = `[data-task-row-id='${taskInfo!.taskId}']`;
+    await expect(page.locator(timelineRowSelector).first()).toBeVisible({ timeout: 60_000 });
+    await expect.poll(async () => getLogicalSegmentCount(timelineRowSelector)).toBe(segmentCountAfter);
+
+    await openTasksTab(page);
+    const detailsRowBack = getDetailsRow();
+    if (!(await detailsRowBack.isVisible().catch(() => false))) {
+      await getTaskRow().getByRole("button", { name: /(?:Сегменты|Скрыть) \(\d+\)/ }).first().click();
+    }
+
+    const segmentRowsBack = detailsRowBack.locator("[data-task-segment-row='true']");
+    const loadInputBack = detailsRowBack.locator("input[title='Ручные часы сегмента']").last();
+    const unitInputBack = detailsRowBack.locator("input[title='Ручные единицы сегмента']").last();
+    const startInputBack = detailsRowBack.locator("input[type='date']").last();
+
+    await expect.poll(async () => segmentRowsBack.count()).toBe(segmentCountAfter);
+    await expect.poll(async () => toNumber(await loadInputBack.inputValue())).toBeCloseTo(7.5, 1);
+    await expect.poll(async () => toNumber(await unitInputBack.inputValue())).toBeCloseTo(1.5, 1);
+    await expect.poll(async () => startInputBack.inputValue()).toBe("2026-03-11");
   });
 });

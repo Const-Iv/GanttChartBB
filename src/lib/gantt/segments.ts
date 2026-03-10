@@ -214,6 +214,56 @@ export const buildTaskScheduleFromSegments = (
   };
 };
 
+export const appendTaskSegment = (params: {
+  taskId: string;
+  segments: TaskSegment[];
+  manualWorkingDates?: string[];
+  createSegmentUid: (taskId: string) => string;
+}) => {
+  const { taskId, segments, manualWorkingDates, createSegmentUid } = params;
+  const normalizedSegments = segments.map((segment) => {
+    const loadHours = normalizeSegmentMetricValue(segment.loadHours);
+    const unitCount = normalizeSegmentMetricValue(segment.unitCount);
+    return {
+      ...segment,
+      startDate: new Date(segment.startDate),
+      duration: normalizeSegmentDuration(segment.duration),
+      status: normalizeSegmentStatus(segment.status),
+      loadHours,
+      unitCount,
+    };
+  });
+
+  const manualSet = new Set(manualWorkingDates ?? []);
+  const lastSegment = normalizedSegments[normalizedSegments.length - 1];
+  const nextStartDate = lastSegment
+    ? alignToTaskWorkingDayForward(
+        addCalendarDays(
+          getSegmentEndDate(
+            lastSegment,
+            manualWorkingDates ?? [],
+            !isWorkingDay(lastSegment.startDate)
+          ),
+          1
+        ),
+        new Set(),
+        manualSet
+      )
+    : alignToTaskWorkingDayForward(new Date(), new Set(), manualSet);
+
+  return [
+    ...normalizedSegments,
+    {
+      id: createSegmentUid(taskId),
+      startDate: nextStartDate,
+      duration: 1,
+      status: "todo" as const,
+      loadHours: undefined,
+      unitCount: undefined,
+    },
+  ];
+};
+
 export const shiftSegmentsByDays = (segments: TaskSegment[], deltaDays: number) =>
   segments.map((segment) => ({
     ...segment,

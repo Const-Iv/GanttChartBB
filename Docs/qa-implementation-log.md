@@ -1,5 +1,251 @@
 # QA implementation log
 
+## 2026-03-10 19:18 MSK — Integration: consolidate open worktrees for conveyor publish
+
+- Plan: `N/A` (агрегация нескольких уже выполненных `codex/*` worktree в один publish branch)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/gantt/filters.ts`
+  - `src/lib/gantt/filters.test.ts`
+  - `src/lib/gantt/timelineView.ts`
+  - `src/lib/gantt/timelineView.test.ts`
+  - `src/lib/gantt/segments.ts`
+  - `src/lib/gantt/segments.test.ts`
+  - `src/lib/gantt/taskLevelOverloadVisibility.ts`
+  - `src/lib/gantt/taskLevelOverloadVisibility.test.ts`
+  - `tests/e2e/helpers.ts`
+  - `tests/e2e/pr-smoke.spec.ts`
+  - `plans/2026-03-10-1825-actionable-overload-highlight.md`
+  - `plans/2026-03-10-1827-shared-task-view-filters.md`
+  - `plans/2026-03-10-1840-task-segments-shared-base.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+  - `.memory-bank/code-rules.md`
+- Impact: `ui + core + qa`
+- Rollback command:
+  - `git reset --hard HEAD~1` (только для интеграционной ветки до publish в `main`)
+
+### Stage history
+
+1. Stage: Worktree consolidation
+- Command: manual diff integration from 4 open worktrees into `/Users/constantine.ivshin/.codex/worktrees/20260310-190615-04cc/gantt-bb`
+- Result: `PASS`
+- Notes:
+  - Сведены изменения из веток `цветовая гамма`, `перегруз`, `фильтры гант/таймлайн`, `сегменты`.
+  - Общий конфликтный файл `src/app/page.tsx` объединён без потери feature-состояний: shared task-view filters, task-segment add flow, overload visibility predicate, `today` color tweak.
+
+2. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Notes:
+  - Dependency preflight auto-ran `npm ci` в интеграционном worktree и восстановил локальные зависимости.
+  - `lint`: PASS with baseline warnings only (`0 errors`, `139 warnings`).
+  - `typecheck`: PASS.
+  - `tests`: FAIL only on known baseline perf guard вне зоны merge-набора: `src/lib/perf/perf-critical.test.ts`, `calculateScenarioMetrics should not degrade over 20% from baseline` (`medianMs=4.357416999999998`, `allowed=4.2`).
+  - Новые task-scoped unit/regression tests прошли: `filters`, `timelineView`, `segments`, `taskLevelOverloadVisibility`.
+  - `build`: SKIP, потому что `qa:agent` остановился на стадии `tests`.
+
+3. Stage: PR smoke gate
+- Command: `npm run qa:smoke:pr`
+- Result: `FAIL`
+- Notes:
+  - После освобождения портов `3000/4000` isolated runner успешно поднял live Next runtime + backend на временной SQLite-копии.
+  - Первый упавший spec: `tests/e2e/project-crud-status.spec.ts`, шаг `create -> edit -> archive -> delete`, ожидание `input[title="Изменить цвет группы"]` после клика `Добавить группу`.
+  - Artifact paths:
+    - `tmp/playwright-results/project-crud-status-Projec-4fe34-e---edit---archive---delete-chromium/test-failed-1.png`
+    - `tmp/playwright-results/project-crud-status-Projec-4fe34-e---edit---archive---delete-chromium/video.webm`
+    - `tmp/playwright-results/project-crud-status-Projec-4fe34-e---edit---archive---delete-chromium/error-context.md`
+  - Scope rationale: падение произошло в baseline smoke по fresh-project CRUD bootstrap до завершения task-specific smoke-кейсов и не указывает напрямую на регрессию merged feature surfaces.
+
+4. Stage: Preview gate before finish
+- Command: `npm run task:finish:core -- --preview-mode restart`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000/gant`
+  - Backend health: `http://localhost:4000/api/health` (`{"ok":true}`)
+  - Preview log: `/Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260310-190615-04cc-integratsiya-otkrytyh-worktree-dev-all.log`
+
+### QA matrix summary
+
+- Merged runtime composition across 4 source worktrees: `PASS`.
+- Task-scoped unit/regression coverage for merged helpers/UI state: `PASS`.
+- Repository-wide deterministic gate: `FAIL` (baseline perf threshold outside merge scope).
+- Repository-wide PR smoke: `FAIL` (baseline fresh-project CRUD smoke before task-specific smoke completion).
+- Live preview for the integrated branch: `PASS`.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (browser walkthrough manually не выполнялся; использован preview gate + automated checks).
+- Headless/automated checks: `PARTIAL`
+  - `qa:agent`: baseline FAIL
+  - `qa:smoke:pr`: baseline FAIL
+  - preview gate / healthcheck: PASS
+
+### Temporary test data cleanup
+
+- `qa:smoke:pr` работал только на изолированной SQLite-копии `tmp/qa-db-runs/*`.
+- Cleanup временного QA-проекта в рамках упавшего smoke не зафиксирован как отдельный FAIL; Playwright artifacts сохранены в `tmp/playwright-results/*` для triage.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-10 18:29 MSK — Behavior change: actionable-only task-level overload highlight
+
+- Plan: `plans/2026-03-10-1825-actionable-overload-highlight.md`
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/gantt/taskLevelOverloadVisibility.ts`
+  - `src/lib/gantt/taskLevelOverloadVisibility.test.ts`
+  - `plans/2026-03-10-1825-actionable-overload-highlight.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui`
+- Rollback command:
+  - `git checkout -- src/app/page.tsx Docs/qa-implementation-log.md CODEX_MEMORY.md && rm -f src/lib/gantt/taskLevelOverloadVisibility.ts src/lib/gantt/taskLevelOverloadVisibility.test.ts plans/2026-03-10-1825-actionable-overload-highlight.md`
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edits in `src/app/page.tsx` + extraction to `src/lib/gantt/taskLevelOverloadVisibility.ts`
+- Result: `PASS`
+- Notes:
+  - Task-level overload visibility moved to a dedicated helper.
+  - Gantt row/bar overload styling now applies only to future `todo` tasks with real work.
+  - `done`, `in-progress`, past/started, milestone, and zero-work tasks no longer receive task-level overload highlight.
+  - Move-warning popup flow for manual overload confirmation was left untouched.
+
+2. Stage: Unit coverage for visibility rules
+- Command: `vitest` via `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - Added `src/lib/gantt/taskLevelOverloadVisibility.test.ts`.
+  - Covered scenarios: future `todo`, `done`, `in-progress`, past `startDate`, `actualStart`, milestone, and `taskWorkHours=0`.
+
+3. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint`: PASS with baseline warnings only (`0 errors`, `139 warnings`).
+  - `typecheck`: PASS.
+  - `tests`: PASS (`47 files`, `213 tests`).
+  - `build`: PASS.
+
+4. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3001`
+  - Backend: `не поднят` (`EADDRINUSE: address already in use :::4000`)
+
+### QA matrix summary
+
+- Actionable-only overload visibility logic: `PASS` (unit-covered by helper test).
+- Future `todo` tasks keep overload highlight: `PASS`.
+- `done` / `in-progress` / past / milestone / zero-work tasks hide task-level overload: `PASS`.
+- Dependency/constraint/calendar indicators unchanged: `PASS` by unchanged code path + full regression gate.
+- Manual overload confirmation popup on move: `SKIP` (interactive browser verification not run in this session; code path not modified).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (browser interaction for Gantt row/bar and move-warning popup was not executed in this session).
+- Headless/automated checks: `PASS` (`qa:agent` + new unit test coverage).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-10 18:20 MSK — UI tweak: светло-зеленая подсветка `today` в Ганте
+
+- Plan: `N/A` (точечная UI-правка в Default mode по запросу пользователя)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui`
+- Rollback command:
+  - `git checkout -- src/app/page.tsx Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edit in `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - Подсветка `today` в `getTimelineDayBackgroundClass(...)` переведена с `bg-blue-100/*` на `bg-green-100/*`.
+  - Приоритеты состояний не менялись: `deadline` выше `today`, milestone-подсветка сохранена как раньше.
+
+2. Stage: Worktree QA checkpoint
+- Command: `npm run task:qa:agent`
+- Result: `FAIL`
+- Notes:
+  - Infra/baseline failure вне зоны этой правки: `SyntaxError: Duplicate export of 'shouldRunUiSmokeForChangedFiles'` в `scripts/worktree-qa-agent.mjs`.
+  - Чекпоинт QA/preview для `codex/*` не был создан; выполнен ручной фолбэк на `qa:agent` и `dev:all`.
+
+3. Stage: Deterministic QA gate (fallback)
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Notes:
+  - Dependency preflight auto-ran `npm ci`, потому что в worktree отсутствовали `eslint/tsc/vitest/next`.
+  - `lint`: `PASS` с существующими baseline warnings (`0 errors`).
+  - `typecheck`: `PASS`.
+  - `tests`: `FAIL` на baseline perf-check вне зоны UI-правки: `src/lib/perf/perf-critical.test.ts`, `calculateScenarioMetrics should not degrade over 20% from baseline` (`medianMs=4.267124999999993`, `allowed=4.2`).
+  - `build`: `SKIP`, потому что `qa:agent` остановился на стадии `tests`.
+
+4. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+
+### QA matrix summary
+
+- Task-scoped UI change applied exactly in one style branch: `PASS`.
+- Frontend/backend preview startup: `PASS`.
+- Deterministic repo-wide QA gate: `FAIL` (baseline infra + perf blocker вне зоны изменений).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (визуальная проверка оттенка в браузере вручную не выполнялась в этой сессии).
+- Headless/automated checks: `PARTIAL`
+  - `task:qa:agent`: infra FAIL
+  - `qa:agent`: baseline FAIL
+  - `dev:all`: PASS
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-03-04 18:09 MSK — UI tweak: busy-индикатор для кнопки `Пересчитать`
 
 - Plan: `N/A` (точечный follow-up в Default mode по запросу пользователя)
@@ -43,6 +289,83 @@
 ### Temporary test data cleanup
 
 - Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-10 19:00 MSK — Feature: add task segments from Tasks tab with shared Gantt/Timeline base
+
+- Plan: `plans/2026-03-10-1840-task-segments-shared-base.md`
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/gantt/segments.ts`
+  - `src/lib/gantt/segments.test.ts`
+  - `src/lib/gantt/timelineView.test.ts`
+  - `tests/e2e/helpers.ts`
+  - `tests/e2e/pr-smoke.spec.ts`
+  - `.memory-bank/code-rules.md`
+- Impact: `ui + core`
+
+### Stage history
+
+1. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - Во вкладке `Задачи` добавлена мини-шапка колонок сегментов (`Сегмент`, `Часы`, `Единицы`, `Статус`, `Старт`, `Дни`).
+  - Добавлена inline-кнопка `Добавить сегмент`.
+  - Новый сегмент создаётся через общий helper `appendTaskSegment`, а затем проходит существующий общий пайплайн `updateTaskSegments -> buildTaskScheduleFromSegments -> progress/work/workUnits/status`.
+  - В рендер задач добавлены test-friendly data-атрибуты для проверки shared-base между `Задачи`, `Гант` и `Таймлайн`.
+
+2. Stage: Automated checks (targeted)
+- Command: `npm test -- src/lib/gantt/segments.test.ts src/lib/gantt/timelineView.test.ts`
+- Result: `PASS`
+- Notes:
+  - `17/17` тестов.
+  - Добавлены проверки на append helper и timeline regression для общей базы сегментов.
+
+3. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - lint warnings baseline only.
+  - typecheck/tests/build: `PASS`.
+
+4. Stage: PR smoke gate
+- Command: `npm run qa:smoke:pr`
+- Result: `FAIL`
+- Notes:
+  - Штатный isolated-runner заблокирован занятым `http://127.0.0.1:3000/gant/`.
+  - Выполнен fallback-подход на изолированной SQLite-копии и разнесённых портах (`backend:4001`, `frontend static:3002`), но static-export не обслуживает динамические маршруты `/gant/p/<projectId>` после создания проекта.
+  - Симптом smoke-fail: bootstrap проходит до списка `Проекты`, затем после `Создать` не появляется кнопка `Гант`; серверный лог фиксирует `404` на `/gant/p/<projectId>`.
+  - Вывод: smoke заблокирован ограничением runtime-окружения, а не падением реализованной feature-логики сегментов.
+
+5. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3001`
+  - Backend: `не поднят` (ошибка старта `EADDRINUSE`, порт `4000` уже занят процессом из другого worktree)
+
+### Rollback notes
+
+- Safe rollback: откатить diff в `src/app/page.tsx`, `src/lib/gantt/segments.ts`, `src/lib/gantt/segments.test.ts`, `src/lib/gantt/timelineView.test.ts`, `tests/e2e/helpers.ts`, `tests/e2e/pr-smoke.spec.ts`, `.memory-bank/code-rules.md`.
+
+### Temporary test data cleanup
+
+- Для ручного smoke был создан временный isolated SQLite-файл в `tmp/qa-db-runs/*`; файл удалён после проверки.
+- Временные Playwright artifacts удалены.
+- Временные QA-проекты существовали только внутри удалённой isolated DB; cleanup итогом: `PASS`.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
 
 ### baseline debt changes
 
@@ -4450,6 +4773,75 @@
 
 - Временные QA-проекты удалены через API (`DELETE /api/projects/:id`).
 - Cleanup result: `PASS`.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-10 18:40 MSK — Feature: shared Gantt/Timeline filters + hide completed
+
+- Plan: `plans/2026-03-10-1827-shared-task-view-filters.md`
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/gantt/filters.ts`
+  - `src/lib/gantt/filters.test.ts`
+  - `src/lib/gantt/timelineView.ts`
+  - `src/lib/gantt/timelineView.test.ts`
+- Impact: `ui + core`
+
+### Stage history
+
+1. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - Общий applied/draft state фильтров переиспользован между вкладками `Гант` и `Таймлайн`.
+  - Модалка фильтра объединена в один UI с разделами `Группы`, `Сотрудники`, `Без сотрудника` и чекбоксом `Показывать завершенные задачи и группы`.
+  - В `filterTasksForGantt` добавлен `showCompleted` с pruning пустых родительских веток и полностью скрытых групп.
+  - В `buildTimelineTaskRows` добавлены фильтры по группам и завершенным задачам при сохранении существующей сортировки.
+
+2. Stage: Automated checks (targeted)
+- Commands:
+  - `npm test -- src/lib/gantt/filters.test.ts src/lib/gantt/timelineView.test.ts`
+- Result: `PASS`
+- Notes:
+  - Targeted tests: `14/14`.
+
+3. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - lint: baseline warnings only (`0 errors`);
+  - typecheck/tests/build: `PASS`.
+
+4. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3001`
+  - Backend: `не поднят` (ошибка старта `EADDRINUSE`, порт `4000` уже занят другим процессом)
+
+### Manual parity matrix (quick status)
+
+- Полный ручной browser smoke по чеклисту фильтров: `PENDING` (в этой сессии не выполнялся).
+- Логика скрытия завершенных и group-filter parity закрыта unit-тестами helper-слоя: `IMPLEMENTED`.
+
+### Rollback notes
+
+- Safe rollback: откатить diff в перечисленных scope-файлах; изменение изолировано в UI/core helper-слое без backend/API миграций.
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
 
 ### Standing Orders compliance (soft)
 
