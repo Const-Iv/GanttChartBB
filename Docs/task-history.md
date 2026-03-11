@@ -2266,3 +2266,53 @@
 - failed_stages: -
 
 <!-- /TASK:20260310-190615-04cc -->
+
+## Task 20260311-114455-2850 — критический путь
+<!-- TASK:20260311-114455-2850 -->
+- Task ID: `20260311-114455-2850`
+- Title: критический путь
+- Branch: `codex/20260311-114455-2850-kriticheskiy-put`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260311-114455-2850/gantt-bb`
+- Created At: 2026-03-11 11:44:55
+- Base Ref: `origin/main`
+- Start SHA: `25b85d3e8dff564f54686ae9a1e99dac661fbf30`
+
+### START — 2026-03-11 11:44:55
+- task_id: 20260311-114455-2850
+- title: критический путь
+- branch: codex/20260311-114455-2850-kriticheskiy-put
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260311-114455-2850/gantt-bb
+- base_ref: origin/main
+- start_sha: 25b85d3e8dff564f54686ae9a1e99dac661fbf30
+- seed_message_preview: Создай новый worktree "критический путь"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-03-11 13:33:29
+- source: finish_gate
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-11 13:33:39
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-11 13:33:56
+- status: required
+- reasons: historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, src/app/page.tsx, plans/2026-03-11-1324-critical-path-visual-toggle.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["критический","codexmemory","qaimplementationlog","202603111324criticalpathvisualtoggle"],"matches":[{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"критический"},{"source":"Docs/qa-implementation-log.md","token":"критический"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-11 13:33:56
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260311-114455-2850 -->

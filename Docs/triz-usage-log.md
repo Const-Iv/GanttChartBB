@@ -424,3 +424,12 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["интеграция","открытых","worktree","coderules","codexmemory","qaimplementationlog","gantt","filterstest","filters","segmentstest","segments","timelineviewtest","timelineview","helpers","prsmokespec","playwrightresults","lastrun","202603101825actionableoverloadhighlight","202603101827sharedtaskviewfilters","202603101840tasksegmentssharedbase","taskleveloverloadvisibilitytest","taskleveloverloadvisibility","projectcrudstatusprojec4fe34eeditarchivedeletechromium"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"worktree"}]}}
 
+## 2026-03-11 13:33:56 — TRIZ_TRIGGER
+- Task ID: 20260311-114455-2850
+- Branch: codex/20260311-114455-2850-kriticheskiy-put
+- Title: критический путь
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["критический","codexmemory","qaimplementationlog","202603111324criticalpathvisualtoggle"],"matches":[{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"критический"},{"source":"Docs/qa-implementation-log.md","token":"критический"}]}}
+

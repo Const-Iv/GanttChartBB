@@ -480,6 +480,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-11
+  - Task: Add a critical-path visual toggle to the Gantt toolbar.
+  - Decision: Added session-level `showCriticalPathVisuals` in `src/app/page.tsx` and routed CP badges, CP border/palette, and CP tooltip text through `showCriticalPathAccent` while leaving `hasCriticalViolations` styling independent.
+  - Impact: Пользователь может убрать визуальный шум критического пути в `Гант` и `Таймлайн` без влияния на CPM calculations, header stats, analytics, и warning/highlight по нарушениям.
+  - Follow-up: Если переключатель окажется востребованным, можно вынести его в persistable view settings и добавить отдельный browser smoke с seeded violation-сценарием.
 - 2026-03-10
   - Task: Consolidate open worktrees into one conveyor publish branch.
   - Decision: Collected diffs from the `today` color tweak, actionable overload visibility, shared Gantt/Timeline filters, and task-segment shared-base work into one integration worktree and prepared publish through the finish conveyor with a live preview gate.

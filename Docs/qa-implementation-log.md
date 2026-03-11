@@ -1,5 +1,87 @@
 # QA implementation log
 
+## 2026-03-11 13:28 MSK — Behavior change: critical path visual toggle in Gantt toolbar
+
+- Plan: `plans/2026-03-11-1324-critical-path-visual-toggle.md`
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `plans/2026-03-11-1324-critical-path-visual-toggle.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui`
+- Rollback command:
+  - `git checkout -- src/app/page.tsx Docs/qa-implementation-log.md CODEX_MEMORY.md && rm -f plans/2026-03-11-1324-critical-path-visual-toggle.md`
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edits in `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - Добавлен session-level флаг `showCriticalPathVisuals` и чекбокс `Критический путь` слева от summary-блока CP в toolbar Ганта.
+  - CP-бейджи, CP-рамка, CP-палитра и CP-текст в `title` переведены на общий признак `showCriticalPathAccent`.
+  - `hasCriticalViolations` оставлен отдельным сигналом: warning/ring по нарушениям не связан с новым чекбоксом.
+  - Так как используется общий `renderTask`, тот же de-accent работает и в `Таймлайн`, без отдельного control в этом табе.
+
+2. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - Dependency preflight автоматически выполнил `npm ci`, потому что отсутствовали локальные runtime-файлы `eslint/tsc/vitest/next`.
+  - `lint`: PASS with baseline warnings only (`0 errors`, `139 warnings`).
+  - `typecheck`: PASS.
+  - `tests`: PASS (`47 files`, `222 tests`).
+  - `build`: PASS.
+
+3. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000/gant`
+  - Backend: `http://localhost:4000/api/health`
+
+4. Stage: Headless browser smoke (targeted)
+- Command: `node --input-type=module` + Playwright quick smoke against `http://127.0.0.1:3000/gant/`
+- Result: `PARTIAL`
+- Notes:
+  - Стартовая точка — список проектов; smoke проходил через реальный пользовательский шаг `Открыть`.
+  - После открытия проекта checkbox `Критический путь` был найден и summary `CP:` остался видимым.
+  - В Ганте количество баровых CP-бейджей `[title="Критический путь"]` уменьшилось `2 -> 0` после `uncheck`.
+  - После перехода в `Таймлайн` количество `[title="Критический путь"]` осталось `0`, что подтверждает shared renderer behavior.
+  - В локальном проекте не было готового `hasCriticalViolations` сценария, поэтому browser-проверка separation `warning/ring` vs `CP visual` осталась `SKIP`.
+
+### QA matrix summary
+
+- Новый checkbox `Критический путь` в toolbar Ганта: `PASS`.
+- Отключение CP-бейджей и CP-визуала без изменения summary-блока: `PASS`.
+- Shared effect на `Таймлайн` через общий `renderTask`: `PASS`.
+- Separation от `hasCriticalViolations`: `PARTIAL` (кодовая ветка не менялась, но отдельный browser-сценарий локально не воспроизведён).
+- Repository-wide deterministic gate: `PASS`.
+- Local preview runtime: `PASS`.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (ручной walkthrough с кликами/drag не выполнялся в этой сессии).
+- Headless/automated checks: `PASS` (`qa:agent` + targeted Playwright smoke), с одним локальным `SKIP` по dedicated violation-сценарию.
+
+### Temporary test data cleanup
+
+- Использован существующий локальный проект из списка; временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-03-10 19:18 MSK — Integration: consolidate open worktrees for conveyor publish
 
 - Plan: `N/A` (агрегация нескольких уже выполненных `codex/*` worktree в один publish branch)
