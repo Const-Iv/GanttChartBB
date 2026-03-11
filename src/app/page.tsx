@@ -1313,6 +1313,7 @@ function ProjectApp() {
     type: CrewHistoryKind;
   } | null>(null);
   const [showHeatmap, setShowHeatmap] = useState(true);
+  const [showCriticalPathVisuals, setShowCriticalPathVisuals] = useState(true);
   const [inactiveHeatmapExpanded, setInactiveHeatmapExpanded] = useState(false);
   const [analyticsRoleIds, setAnalyticsRoleIds] = useState<string[]>([]);
   const [analyticsResourceIds, setAnalyticsResourceIds] = useState<string[]>([]);
@@ -13483,6 +13484,8 @@ function ProjectApp() {
     );
     const hasOverloadViolation = taskViolations.some(v => v.kind === "resource_overload");
     const hasCriticalViolations = hasBlockingViolations || hasOverloadViolation;
+    const showCriticalPathAccent = showCriticalPathVisuals && task.isCritical;
+    const disableCriticalPathMotion = task.isCritical && !showCriticalPathVisuals;
     const violationsTitle = hasBlockingViolations ? "Критические нарушения" : "Перегрузка ресурсов";
     const violationsIcon = "?";
     const depMenuPosition = dependencyDropdownOpen === task.id
@@ -14250,7 +14253,7 @@ function ProjectApp() {
                     document.body
                   )}
                   <div className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white">
-                    {task.isCritical && (
+                    {showCriticalPathAccent && (
                       <span className="inline-flex items-center h-4 px-1 rounded-full bg-brand-black text-brand-yellow text-[8px] font-semibold">
                         CP
                       </span>
@@ -14800,10 +14803,12 @@ function ProjectApp() {
                   key={`${task.id}-segment-${segmentIndex}`}
                   data-gantt-bar="true"
                   data-task-segment-id={segment.segmentId}
-                  className={`absolute top-1/2 -translate-y-1/2 shadow-sm hover:shadow-md transition-all overflow-hidden group/bar ${
+                  className={`absolute top-1/2 -translate-y-1/2 shadow-sm overflow-hidden group/bar ${
+                    disableCriticalPathMotion ? 'transition-none' : 'hover:shadow-md transition-all'
+                  } ${
                     task.isParent ? 'cursor-default' : isAltPressed ? 'cursor-col-resize' : 'cursor-grab active:cursor-grabbing'
                   } ${
-                    task.isCritical 
+                    showCriticalPathAccent
                       ? 'border-2 border-red-500 rounded-md' 
                       : isEpic
                       ? 'rounded-sm'
@@ -14817,7 +14822,7 @@ function ProjectApp() {
                     height: `${taskBarHeight}px`,
                     zIndex: GANTT_LAYER_TIMELINE,
                   }}
-                  title={`${task.progress || 0}% выполнено | ${taskRangeLabel} | ${task.duration}д${task.isCritical ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
+                  title={`${task.progress || 0}% выполнено | ${taskRangeLabel} | ${task.duration}д${showCriticalPathAccent ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
                   onMouseDown={(event) => {
                     if (task.isParent || taskWorkingDates.length === 0) return;
                     setSegmentEditor(null);
@@ -14924,7 +14929,7 @@ function ProjectApp() {
               <div className={`absolute inset-0 z-0 pointer-events-none ${
                 hasCriticalViolations
                   ? 'bg-red-400/40'
-                  : task.isCritical 
+                  : showCriticalPathAccent
                   ? 'bg-brand-yellow/60' 
                   : isEpic
                   ? 'bg-brand-black/60'
@@ -14935,8 +14940,10 @@ function ProjectApp() {
               
               {/* Progress fill layer */}
               <div 
-                className={`absolute top-0 left-0 h-full transition-all duration-300 pointer-events-none ${
-                  task.isCritical 
+                className={`absolute top-0 left-0 h-full pointer-events-none ${
+                  disableCriticalPathMotion ? 'transition-none' : 'transition-all duration-300'
+                } ${
+                  showCriticalPathAccent
                     ? 'bg-brand-yellow' 
                     : isEpic
                     ? 'bg-brand-black/90'
@@ -14970,7 +14977,7 @@ function ProjectApp() {
                       <span className={`text-[10px] font-bold whitespace-nowrap ${
                         task.progress === 100 
                           ? 'text-success' 
-                          : task.isCritical 
+                          : showCriticalPathAccent
                           ? 'text-brand-yellow' 
                           : 'text-brand-black/60'
                       }`}>
@@ -14982,7 +14989,7 @@ function ProjectApp() {
                     }`}>
                       {task.duration}д
                     </span>
-                    {task.isCritical && (
+                    {showCriticalPathAccent && (
                       <span className="text-[10px] font-semibold text-brand-yellow bg-brand-black px-1 rounded" title="Критический путь">
                         CP
                       </span>
@@ -23313,6 +23320,15 @@ function ProjectApp() {
           </div>
 
           <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 text-xs text-brand-black/70">
+              <input
+                type="checkbox"
+                checked={showCriticalPathVisuals}
+                onChange={(e) => setShowCriticalPathVisuals(e.target.checked)}
+                className="w-3 h-3 cursor-pointer"
+              />
+              Критический путь
+            </label>
             <div className="flex items-center gap-3 px-4 py-2 bg-brand-yellow/10 border border-brand-yellow/30 rounded-md">
               <div className="flex items-center gap-2">
                 <div className="w-3 h-3 bg-brand-black rounded-sm"></div>
