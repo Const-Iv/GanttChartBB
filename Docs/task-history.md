@@ -2316,3 +2316,101 @@
 - failed_stages: -
 
 <!-- /TASK:20260311-114455-2850 -->
+
+## Task 20260312-142602-77d9 — review
+<!-- TASK:20260312-142602-77d9 -->
+- Task ID: `20260312-142602-77d9`
+- Title: review
+- Branch: `codex/20260312-142602-77d9-review`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260312-142602-77d9/gantt-bb`
+- Created At: 2026-03-12 14:26:02
+- Base Ref: `origin/main`
+- Start SHA: `0790ef0ee92437962adc3eba52e452655eef9cca`
+
+### START — 2026-03-12 14:26:02
+- task_id: 20260312-142602-77d9
+- title: review
+- branch: codex/20260312-142602-77d9-review
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260312-142602-77d9/gantt-bb
+- base_ref: origin/main
+- start_sha: 0790ef0ee92437962adc3eba52e452655eef9cca
+- seed_message_preview: Создай новый worktree "review"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-03-12 16:32:14
+- source: finish_gate
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-12 16:32:31
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-12 16:32:52
+- status: required
+- reasons: historical_recurrence
+- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .gitignore, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/codex-code-review.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["review","workflows","qanightly","qaplaybook","agents","codexmemory","qaimplementationlog","codexcodereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-12 16:32:52
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### TRIZ_TRIGGER — 2026-03-12 16:33:08
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .gitignore, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/codex-code-review.md
+- details: {"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["review","workflows","qanightly","qaplaybook","agents","codexmemory","qaimplementationlog","codexcodereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-12 16:33:08
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### TRIZ_TRIGGER — 2026-03-12 16:33:25
+- status: required
+- reasons: qa_chunk_exhausted
+- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .gitignore, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/codex-code-review.md
+- details: {"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["review","workflows","qanightly","qaplaybook","agents","codexmemory","qaimplementationlog","codexcodereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #3 — 2026-03-12 16:33:25
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### QA_ATTEMPT #4 — 2026-03-12 16:34:17
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### QA_ATTEMPT #5 — 2026-03-12 16:34:35
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### QA_ATTEMPT #6 — 2026-03-12 16:34:51
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### QA_ATTEMPT #7 — 2026-03-12 16:41:46
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260312-142602-77d9 -->

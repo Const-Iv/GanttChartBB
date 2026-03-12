@@ -19,6 +19,8 @@ Gate order is fixed and must not be reordered:
 - `test`
 - `build`
 
+Performance baseline guard is not part of `qa:agent`; run it only via explicit `npm run qa:perf:critical`.
+
 If any stage is non-recoverable:
 - return non-zero exit code;
 - print stage-level summary (`PASS`/`FAIL`/`SKIP`);
@@ -105,6 +107,19 @@ Mandatory order for PR pipeline:
 4. `npm run qa:security`
 5. `npm run qa:coverage:critical`
 6. `npm run qa:perf:critical`
+
+## Codex Review Severity Baseline
+
+When Codex code review is enabled for this repository, treat only the following as high-priority findings:
+
+- user-visible regressions in `ui` / `api` / `core`;
+- API contract breaks or parity drift between `/api/*` and `/gant/api/*`;
+- SQLite data loss/corruption risks, unsafe migration behavior, or persistence regressions;
+- missing cleanup or non-isolated QA fixtures/projects that make QA evidence unreliable;
+- security issues in GitHub Actions, secret handling, dependencies, CORS, or production config;
+- flaky or environment-leaking CI/QA behavior that can invalidate PR gates.
+
+Do not escalate style-only, naming-only, formatting-only, or comment-only feedback as high-priority. If no high-priority issues are found, prefer a short no-findings review summary.
 
 ## Nightly QA Gate
 

@@ -52,6 +52,7 @@ Docs/*
 !Docs/qa-baseline.md
 !Docs/change-ledger.md
 !Docs/triz-usage-log.md
+!Docs/codex-code-review.md
 research/*.txt
 package (2).json
 src/app/page (*).tsx

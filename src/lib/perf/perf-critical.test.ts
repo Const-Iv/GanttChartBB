@@ -23,6 +23,8 @@ type PerfBaseline = {
   };
 };
 
+const perfGuardDescribe = process.env.PERF_GUARD === "1" ? describe : describe.skip;
+
 const perfBaseline = JSON.parse(
   readFileSync(path.resolve(process.cwd(), "Docs/qa-perf-baseline.json"), "utf8"),
 ) as PerfBaseline;
@@ -128,7 +130,7 @@ const buildScenarioLinesFixture = (count: number): ScenarioLine[] =>
           ],
   }));
 
-describe("critical performance baseline", () => {
+perfGuardDescribe("critical performance baseline", () => {
   it("calculateSchedule should not degrade over 20% from baseline", () => {
     const scheduleBaseline = perfBaseline.targets.calculateSchedule.baselineMs;
     const allowed = getAllowedTime(scheduleBaseline);

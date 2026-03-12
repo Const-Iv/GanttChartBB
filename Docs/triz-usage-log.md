@@ -433,3 +433,30 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["критический","codexmemory","qaimplementationlog","202603111324criticalpathvisualtoggle"],"matches":[{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"критический"},{"source":"Docs/qa-implementation-log.md","token":"критический"}]}}
 
+## 2026-03-12 16:32:52 — TRIZ_TRIGGER
+- Task ID: 20260312-142602-77d9
+- Branch: codex/20260312-142602-77d9-review
+- Title: review
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["review","workflows","qanightly","qaplaybook","agents","codexmemory","qaimplementationlog","codexcodereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-03-12 16:33:08 — TRIZ_TRIGGER
+- Task ID: 20260312-142602-77d9
+- Branch: codex/20260312-142602-77d9-review
+- Title: review
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from qa chunk attempt #2
+- Details: {"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["review","workflows","qanightly","qaplaybook","agents","codexmemory","qaimplementationlog","codexcodereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-03-12 16:33:25 — TRIZ_TRIGGER
+- Task ID: 20260312-142602-77d9
+- Branch: codex/20260312-142602-77d9-review
+- Title: review
+- Status: required
+- Reasons: qa_chunk_exhausted
+- Summary: Auto-trigger from qa chunk attempt #3
+- Details: {"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["review","workflows","qanightly","qaplaybook","agents","codexmemory","qaimplementationlog","codexcodereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
