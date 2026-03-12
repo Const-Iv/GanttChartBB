@@ -1,5 +1,222 @@
 # QA implementation log
 
+## 2026-03-12 16:40 MSK — Bugfix: isolate perf guard from qa:agent and reduce scenario metrics hot-path overhead
+
+- Plan: `N/A` (bugfix in `Default` mode)
+- Commit: `pending`
+- Scope:
+  - `src/lib/perf/perf-critical.test.ts`
+  - `src/lib/scenarios/calculateScenarioMetrics.ts`
+  - `package.json`
+  - `.memory-bank/qa-playbook.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/qa-implementation-log.md`
+- Impact: `qa + core`
+- Rollback command:
+  - `git checkout -- src/lib/perf/perf-critical.test.ts src/lib/scenarios/calculateScenarioMetrics.ts package.json .memory-bank/qa-playbook.md CODEX_MEMORY.md Docs/qa-implementation-log.md`
+
+### Bugfix workflow
+
+- Source: user + finish conveyor failure.
+- Environment: local Codex worktree `codex/20260312-142602-77d9-review`, date `2026-03-12`.
+- Severity: `P1` for task conveyor, because `Заверши задачу` was blocked by a QA false-negative path.
+- Reproduction:
+  - run `npm run task:finish:core -- --preview ok`;
+  - finish enters `qa:agent`;
+  - `tests` fail on `src/lib/perf/perf-critical.test.ts` even though perf guard is supposed to live in separate `qa:perf:critical`.
+- Expected:
+  - `qa:agent` uses only deterministic baseline (`lint -> typecheck -> test -> build`) and does not execute perf guard;
+  - perf guard remains available through explicit `npm run qa:perf:critical`.
+- Actual:
+  - `perf-critical.test.ts` executed inside ordinary `npm test`, repeatedly blocking finish with unrelated baseline perf failures.
+- Root cause hypothesis confirmed:
+  - Perf guard file lived in the default Vitest suite, so `qa:agent` inherited it via `npm test`.
+  - This violated the existing repo contract where performance guard is a separate QA profile.
+- Fix strategy:
+  - Keep perf guard intact, but run it only when `PERF_GUARD=1`.
+  - Update `qa:perf:critical` script to set that flag explicitly.
+  - Apply low-risk hot-path lookup caching in `calculateScenarioMetrics` to reduce repeated `find/filter` work without changing output semantics.
+- Non-goals:
+  - no relaxation of perf thresholds;
+  - no removal of `qa:perf:critical`;
+  - no changes to product-facing API or scenario behavior.
+
+### Stage history
+
+1. Stage: Root-cause validation
+- Command:
+  - inspect `src/lib/perf/perf-critical.test.ts`
+  - inspect `package.json`
+  - inspect `src/lib/scenarios/calculateScenarioMetrics.ts`
+- Result: `PASS`
+- Notes:
+  - Confirmed that `qa:agent` indirectly ran perf guard through default `npm test`.
+  - Confirmed repeated finish failures were caused by the same out-of-band perf stage.
+
+2. Stage: Minimal fix implementation
+- Command: file edits in perf/core/QA config files
+- Result: `PASS`
+- Notes:
+  - `src/lib/perf/perf-critical.test.ts` now skips by default and runs only under `PERF_GUARD=1`.
+  - `package.json` updates `qa:perf:critical` to set `PERF_GUARD=1`.
+  - `src/lib/scenarios/calculateScenarioMetrics.ts` now uses lookup maps/cache to reduce repeated linear scans.
+  - `.memory-bank/qa-playbook.md` and `CODEX_MEMORY.md` updated to lock the intended QA contract.
+
+3. Stage: Targeted regression checks
+- Command: `npm test -- src/lib/scenarios/calculateScenarioMetrics.test.ts src/lib/perf/perf-critical.test.ts --run`
+- Result: `PASS`
+- Notes:
+  - Functional scenario metrics tests passed.
+  - Perf suite is skipped in default test profile as intended (`2 skipped`), which is the desired fix for `qa:agent`.
+
+4. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint`: PASS with baseline warnings only (`0 errors`, existing warnings remain).
+  - `typecheck`: PASS.
+  - `tests`: PASS (`46 passed`, `1 skipped` file = perf guard).
+  - `build`: PASS.
+
+5. Stage: Explicit performance gate
+- Command: `npm run qa:perf:critical`
+- Result: `FAIL`
+- Notes:
+  - Guard still runs in explicit perf profile and still catches current baseline drift for `calculateScenarioMetrics`.
+  - Latest isolated failure: `medianMs=4.373958000000016`, `allowed=4.2`.
+  - This confirms the fix removed the false blocker from `qa:agent` without hiding the perf debt.
+
+### QA matrix summary
+
+- `qa:agent` no longer executes perf guard implicitly: `PASS`.
+- `qa:perf:critical` still executes explicit perf guard: `PASS`.
+- `calculateScenarioMetrics` behavior/regression tests: `PASS`.
+- Current isolated perf baseline status: `FAIL` (known debt remains visible in dedicated profile).
+- Finish blocker root cause removed: `PASS`.
+
+### Rollout and rollback
+
+- Safe rollout:
+  - use updated `qa:agent` for finish conveyor;
+  - keep `qa:perf:critical` in explicit PR/nightly/full QA contexts.
+- Rollback:
+  - restore the touched files from git if you intentionally want perf guard back in default `npm test`.
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+## 2026-03-12 14:44 MSK — Governance/CI hardening: Codex review policy and GitHub-native PR checks
+
+- Plan: `N/A` (реализация по согласованному chat-plan без отдельного plan-файла, режим `Default`)
+- Commit: `pending`
+- Scope:
+  - `.gitignore`
+  - `AGENTS.md`
+  - `.memory-bank/qa-playbook.md`
+  - `.github/workflows/qa-pr.yml`
+  - `.github/workflows/qa-nightly.yml`
+  - `Docs/codex-code-review.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `qa + api + core`
+- Rollback command:
+  - `git checkout -- .gitignore AGENTS.md .memory-bank/qa-playbook.md .github/workflows/qa-pr.yml .github/workflows/qa-nightly.yml Docs/codex-code-review.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: Governance and documentation update
+- Command: file edits in governance/docs/workflow files
+- Result: `PASS`
+- Notes:
+  - Добавлена обязательная severity taxonomy для Codex code review в `AGENTS.md` и `.memory-bank/qa-playbook.md`.
+  - Добавлен user-facing документ `Docs/codex-code-review.md` с настройкой Code review, branch protection checks и списком полезных open-source skills.
+  - В `.gitignore` добавлен точечный unignore для `Docs/codex-code-review.md`, чтобы новая документация попадала в git, не раскрывая локальные приватные заметки из `Docs/`.
+  - `qa-pr.yml` и `qa-nightly.yml` усилены новыми jobs: `workflow-lint`, `codeql`, `actions-security`; для PR добавлен `dependency-review`.
+
+2. Stage: Workflow security hardening validation
+- Command:
+  - local `actionlint` v1.7.11
+  - local `zizmor` v1.23.1
+- Result: `PASS`
+- Notes:
+  - `actionlint` прошёл после исправления YAML quoting для shell-команды запуска бинаря.
+  - Первый запуск `zizmor` выявил high-priority supply-chain issue: все `uses:` были только на тегах.
+  - После remediation все action references в `qa-pr.yml` и `qa-nightly.yml` закреплены на commit SHA; повторный `zizmor` вернул `No findings to report`.
+
+3. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Notes:
+  - Dependency preflight автоматически выполнил `npm ci`, потому что отсутствовали локальные runtime-файлы `eslint/tsc/vitest/next`.
+  - `lint`: PASS with baseline warnings only (`0 errors`, `139 warnings`).
+  - `typecheck`: PASS.
+  - `tests`: FAIL вне зоны изменений на baseline perf guard `src/lib/perf/perf-critical.test.ts` (`medianMs=4.403999999999996`, `allowed=4.2`).
+  - `build`: SKIP, потому что `qa:agent` остановился на стадии `tests`.
+
+4. Stage: PR QA profile
+- Command: `npm run qa:pr`
+- Result: `FAIL`
+- Notes:
+  - Пайплайн остановился на вложенном `qa:agent`, downstream stages (`qa:smoke:pr`, `qa:contracts`, `qa:security`, `qa:coverage:critical`, `qa:perf:critical`) не запускались.
+  - Причина та же baseline perf-regression вне scope workflow/governance-изменений: `src/lib/perf/perf-critical.test.ts` (`medianMs=4.601583000000005`, `allowed=4.2`).
+
+5. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000/gant/`
+  - Backend: `http://localhost:4000/api/health`
+- Notes:
+  - `curl -I http://localhost:3000/gant/` returned `HTTP/1.1 200 OK`.
+  - `curl http://localhost:4000/api/health` returned `{"ok":true}`.
+
+### QA matrix summary
+
+- Codex review severity policy synced in Codex-primary sources: `PASS`.
+- User-facing setup doc for Codex review: `PASS`.
+- Local workflow lint (`actionlint`): `PASS`.
+- Local workflow security audit (`zizmor`): `PASS` after SHA pinning remediation.
+- Repository-wide deterministic gate: `FAIL` (existing perf baseline outside task scope).
+- Repository-wide PR profile: `FAIL` (same baseline perf failure before downstream stages).
+- Local preview runtime: `PASS`.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (GitHub UI / branch protection toggles вручную не проверялись в этой сессии).
+- Headless/automated checks: `PARTIAL`
+  - `actionlint`: PASS
+  - `zizmor`: PASS after remediation
+  - `qa:agent`: baseline FAIL
+  - `qa:pr`: baseline FAIL
+  - `dev:all` + health checks: PASS
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+- Существующий baseline debt подтвержден: perf guard в `src/lib/perf/perf-critical.test.ts` остаётся нестабильным относительно текущего порога.
+
+### Codex applicability check
+
+- [x] Новые/обновленные mandatory-правила внесены в `AGENTS.md` и/или `.memory-bank/*`.
+- [x] Не осталось mandatory-правил только в `.cursorrules`.
+- Итог:
+  - Codex review severity policy зафиксирован в `AGENTS.md` и `.memory-bank/qa-playbook.md`.
+  - `.cursorrules` не использовался как единственный источник новых обязательных правил.
+
 ## 2026-03-11 13:28 MSK — Behavior change: critical path visual toggle in Gantt toolbar
 
 - Plan: `plans/2026-03-11-1324-critical-path-visual-toggle.md`

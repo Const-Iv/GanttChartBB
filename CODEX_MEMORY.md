@@ -79,6 +79,16 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-12
+  - Context: Finish-конвейер многократно упирался в `src/lib/perf/perf-critical.test.ts`, потому что perf guard выполнялся внутри обычного `npm test` и тем самым нарушал контракт `qa:agent` как детерминированного базового gate.
+  - Root cause pattern: Критичный perf-guard, предназначенный для отдельного профиля `qa:perf:critical`, может случайно оказаться в общем test-suite и блокировать unrelated feature/doc tasks ложными baseline-fails.
+  - Prevention rule: Perf baseline tests должны запускаться только при явном флаге/команде (`qa:perf:critical`) и не должны входить в базовый `npm test`, который используется внутри `qa:agent` и finish-conveyor.
+  - Verification check: `npm run qa:agent` не исполняет `critical performance baseline`, а `npm run qa:perf:critical` по-прежнему запускает `src/lib/perf/perf-critical.test.ts`.
+- 2026-03-12
+  - Context: После добавления GitHub-native security checks локальный `zizmor` сразу поднял high-priority finding на workflow `uses:` references, закреплённые только на тегах.
+  - Root cause pattern: При hardening GitHub Actions легко добавить новые security jobs, но оставить существующие action references на mutable tags, что создаёт supply-chain риск и мгновенно бьёт по `actions-security`.
+  - Prevention rule: Любое изменение `.github/workflows/*` завершать локальным `actionlint` + `zizmor`; все `uses:` в затронутых workflow пиновать на commit SHA с комментарием версии тега.
+  - Verification check: `actionlint` проходит, `zizmor` возвращает `No findings to report`, а все `uses:` в изменённых workflow имеют формат `owner/action@<sha> # vX`.
 - 2026-03-10
   - Context: Во время интеграции нескольких open worktree `qa:smoke:pr` упал на baseline `project-crud-status` до завершения task-specific smoke-кейсов, хотя merged preview поднялся и все новые unit/regression tests прошли.
   - Root cause pattern: Агрегационный publish может наследовать unrelated smoke-failure из общего bootstrap-флоу, и без явной классификации такой FAIL выглядит как регрессия текущего merge-набора.
@@ -938,3 +948,8 @@ Entries:
   - Decision: Added shared helper `appendTaskSegment`, wired Tasks-tab `Добавить сегмент` into existing canonical segment update pipeline, added explicit segment column labels, and extended unit/e2e coverage for shared-base behavior.
   - Impact: Сегменты, созданные из вкладки `Задачи`, теперь сразу живут в общей `task.segments` модели и отображаются тем же способом в `Ганте` и `Таймлайне`.
   - Follow-up: После освобождения preview/smoke runtime повторно прогнать полноценный browser smoke на живом Next runtime, чтобы закрыть environment-blocked часть QA.
+- 2026-03-12
+  - Task: Harden Codex review policy and GitHub-native PR checks.
+  - Decision: Added Codex code review severity rules to `AGENTS.md` and `.memory-bank/qa-playbook.md`, created `Docs/codex-code-review.md`, and extended PR/nightly workflows with `workflow-lint`, `dependency-review`, `codeql`, `actions-security`, plus SHA-pinned action references.
+  - Impact: PR pipeline now has repository-level review/security policy and GitHub-native checks for workflow syntax, dependency drift, code scanning, and Actions supply-chain risks.
+  - Follow-up: When the existing perf baseline debt is stabilized, rerun the full PR gate on a clean branch and enable the new checks in GitHub branch protection.

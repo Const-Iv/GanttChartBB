@@ -140,6 +140,23 @@ For tasks with a plan file, each plan must include:
 - Update `Docs/qa-implementation-log.md` with stage/commit history, failures, fixes, and rollback notes.
 - For bugfix tasks without planning mode, capture equivalent QA evidence in task output and in `Docs/qa-implementation-log.md`.
 
+## Codex Code Review Severity Policy (Mandatory)
+
+Use this policy when configuring Codex code review and when defining what should count as a high-priority issue in `AGENTS.md`.
+
+- High-priority issues for this repository are limited to:
+  - user-visible regressions in `ui`, `api`, or `core` flows;
+  - API contract breaks or route parity regressions (`/api/*` vs `/gant/api/*`);
+  - SQLite data loss, corruption, unsafe migration behavior, or persistence regressions;
+  - missing cleanup or non-isolated QA fixtures/projects that make QA results unreliable;
+  - security defects in GitHub Actions, secrets handling, dependencies, CORS, or production config;
+  - flaky, non-deterministic, or environment-leaking QA/CI behavior that can invalidate PR gates.
+- Non-high-priority findings must stay concise and should not spam PRs:
+  - style-only, naming-only, formatting-only, and comment-only suggestions;
+  - low-signal refactor ideas without a concrete correctness, reliability, or security impact;
+  - optional polish/nit feedback that does not change release risk.
+- When Codex review finds no high-priority issue, prefer a short no-findings response over multiple low-value comments.
+
 ## TRIZ Escalation Protocol (Mandatory)
 
 - Canonical TRIZ knowledge for this repo is stored in:

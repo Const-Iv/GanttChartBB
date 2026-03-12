@@ -13,7 +13,6 @@ import {
   getScenarioLineHoursPerUnit,
   getScenarioLineTotalHours,
   getScenarioLineUnits,
-  getScenarioLineRate,
 } from "@/lib/scenarios/lineMath";
 import { countWorkingDaysBetween, shiftWorkingDays } from "@/lib/schedule/dates";
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
@@ -51,37 +50,148 @@ type ScenarioCalcBuilt = {
   taskIdsByLineId: Map<string, string[]>;
 };
 
+type ScenarioCalcLookups = {
+  taskTypeById: Map<string, TaskType>;
+  primaryNormByTaskTypeId: Map<string, WorkNorm>;
+  workNormById: Map<string, WorkNorm>;
+  resourceById: Map<string, Resource>;
+  defaultResourceIdByTaskTypeId: Map<string, string>;
+  resourceCalendarByResourceId: Map<string, ResourceCalendar>;
+  resourceLoadEntriesByResourceId: Map<string, ResourceLoadEntry[]>;
+  calendarCache: Map<string, ResourceCalendar>;
+};
+
 const HOURS_PER_DAY_DEFAULT = 8;
 const DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK = 40;
 
 const normalizeDate = normalizeToLocalMidnight;
 
+const buildScenarioCalcLookups = (context: ScenarioCalcContext): ScenarioCalcLookups => {
+  const taskTypeById = new Map<string, TaskType>();
+  context.taskTypes.forEach(taskType => {
+    taskTypeById.set(taskType.id, taskType);
+  });
+
+  const primaryNormByTaskTypeId = new Map<string, WorkNorm>();
+  const workNormById = new Map<string, WorkNorm>();
+  context.workNorms.forEach(norm => {
+    workNormById.set(norm.id, norm);
+    if (!primaryNormByTaskTypeId.has(norm.taskTypeId)) {
+      primaryNormByTaskTypeId.set(norm.taskTypeId, norm);
+    }
+  });
+
+  const resourceById = new Map<string, Resource>();
+  context.resources.forEach(resource => {
+    resourceById.set(resource.id, resource);
+  });
+
+  const defaultResourceIdByTaskTypeId = new Map<string, string>();
+  context.taskTypes.forEach(taskType => {
+    const preferredRoleId = taskType.preferredRoleIds[0];
+    if (!preferredRoleId) return;
+    const resource = context.resources.find(item => item.roleId === preferredRoleId && item.isActive);
+    if (resource) {
+      defaultResourceIdByTaskTypeId.set(taskType.id, resource.id);
+    }
+  });
+
+  const resourceCalendarByResourceId = new Map<string, ResourceCalendar>();
+  context.resourceCalendars.forEach(calendar => {
+    resourceCalendarByResourceId.set(calendar.resourceId, calendar);
+  });
+
+  const resourceLoadEntriesByResourceId = new Map<string, ResourceLoadEntry[]>();
+  context.resourceLoads.forEach(entry => {
+    const items = resourceLoadEntriesByResourceId.get(entry.resourceId);
+    if (items) {
+      items.push(entry);
+      return;
+    }
+    resourceLoadEntriesByResourceId.set(entry.resourceId, [entry]);
+  });
+  resourceLoadEntriesByResourceId.forEach(entries => {
+    entries.sort((left, right) => left.effectiveDate.getTime() - right.effectiveDate.getTime());
+  });
+
+  return {
+    taskTypeById,
+    primaryNormByTaskTypeId,
+    workNormById,
+    resourceById,
+    defaultResourceIdByTaskTypeId,
+    resourceCalendarByResourceId,
+    resourceLoadEntriesByResourceId,
+    calendarCache: new Map<string, ResourceCalendar>(),
+  };
+};
+
+const getScenarioLineNorm = (
+  line: ScenarioLine,
+  lookups: Pick<ScenarioCalcLookups, "primaryNormByTaskTypeId" | "workNormById">
+): WorkNorm | null => {
+  if (line.workNormId) {
+    return lookups.workNormById.get(line.workNormId) ?? null;
+  }
+  if (!line.taskTypeId) return null;
+  return lookups.primaryNormByTaskTypeId.get(line.taskTypeId) ?? null;
+};
+
+const getScenarioLineRateFromLookups = (
+  line: ScenarioLine,
+  taskType: TaskType | null,
+  lookups: Pick<ScenarioCalcLookups, "resourceById" | "defaultResourceIdByTaskTypeId">
+): number => {
+  const explicitResourceId = line.assignments?.[0]?.resourceId;
+  const defaultResourceId = taskType ? (lookups.defaultResourceIdByTaskTypeId.get(taskType.id) ?? null) : null;
+  const resourceId = explicitResourceId ?? defaultResourceId;
+  if (!resourceId) return 0;
+  const resource = lookups.resourceById.get(resourceId);
+  if (!resource || resource.isActive === false) return 0;
+  return resource.hourlyRate ?? 0;
+};
+
 const getResourceCalendarForCalc = (
   resourceId: string,
   date: Date,
-  context: Pick<ScenarioCalcContext, "resourceCalendars" | "resources" | "resourceLoads">
+  context: Pick<ScenarioCalcContext, "resourceCalendars" | "resources" | "resourceLoads">,
+  lookups?: ScenarioCalcLookups
 ): ResourceCalendar => {
+  const dateKey = date.toISOString().slice(0, 10);
+  const cached = lookups?.calendarCache.get(`${resourceId}:${dateKey}`);
+  if (cached) {
+    return cached;
+  }
+
   const { resourceCalendars, resources, resourceLoads } = context;
-  const existing = resourceCalendars.find(calendar => calendar.resourceId === resourceId);
-  const resource = resources.find(item => item.id === resourceId);
+  const existing = lookups?.resourceCalendarByResourceId.get(resourceId)
+    ?? resourceCalendars.find(calendar => calendar.resourceId === resourceId);
+  const resource = lookups?.resourceById.get(resourceId) ?? resources.find(item => item.id === resourceId);
   const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
   let weeklyHours = resource?.maxUnits ?? HOURS_PER_DAY_DEFAULT * workingDays.length;
-  const loadsForResource = resourceLoads.filter(entry => entry.resourceId === resourceId);
+  const loadsForResource = lookups?.resourceLoadEntriesByResourceId.get(resourceId)
+    ?? resourceLoads.filter(entry => entry.resourceId === resourceId);
   const matchedLoad = findEffectiveEntry(loadsForResource, date, entry => entry.effectiveDate);
   if (matchedLoad && typeof matchedLoad.maxUnits === "number") {
     weeklyHours = matchedLoad.maxUnits;
   }
   const workingHoursPerDay = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
-  return {
+  const calendar = {
     resourceId,
     workingDays,
     workingHoursPerDay,
     exceptions: existing?.exceptions || [],
   };
+  lookups?.calendarCache.set(`${resourceId}:${dateKey}`, calendar);
+  return calendar;
 };
 
-const buildScenarioPreview = (lines: ScenarioLine[], context: ScenarioCalcContext): ScenarioCalcBuilt => {
-  const { taskTypes, workNorms, resources, groups, projectStartDate } = context;
+const buildScenarioPreview = (
+  lines: ScenarioLine[],
+  context: ScenarioCalcContext,
+  lookups: ScenarioCalcLookups
+): ScenarioCalcBuilt => {
+  const { groups, projectStartDate } = context;
   const assignments: ScenarioPreviewAssignment[] = [];
   const tasks: Task[] = [];
 
@@ -93,37 +203,30 @@ const buildScenarioPreview = (lines: ScenarioLine[], context: ScenarioCalcContex
     taskIdsByLineId.set(line.id, ids);
   });
 
-  const getDefaultResourceId = (taskType: TaskType | null): string | null => {
-    if (!taskType) return null;
-    if (!taskType.preferredRoleIds.length) return null;
-    const preferredRole = taskType.preferredRoleIds[0];
-    return resources.find(r => r.roleId === preferredRole && r.isActive)?.id ?? null;
-  };
-
   const groupId = groups[0]?.id || "group-scenario-preview";
 
   lines.forEach((line, lineIndex) => {
-    const taskType = taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
-    const norm = taskType ? workNorms.find(wn => wn.taskTypeId === taskType.id) || null : null;
+    const taskType = (line.taskTypeId ? lookups.taskTypeById.get(line.taskTypeId) : null) ?? null;
+    const norm = getScenarioLineNorm(line, lookups);
 
     const unitTaskIds = taskIdsByLineId.get(line.id) || [];
     if (unitTaskIds.length === 0) return;
 
     const unitsRaw = getScenarioLineUnits(line);
     const unitCount = Number.isFinite(unitsRaw) ? Math.max(0, Math.round(unitsRaw)) : 0;
-    const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm, workNorms);
+    const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm);
     const totalHours = unitCount > 0 && hoursPerUnit > 0 ? unitCount * hoursPerUnit : 0;
     if (totalHours <= 0) return;
 
     // Assignments
     const explicitAssignment = line.assignments?.[0] ?? null;
     const explicitResourceId = explicitAssignment?.resourceId ?? null;
-    const defaultResourceId = getDefaultResourceId(taskType);
+    const defaultResourceId = taskType ? (lookups.defaultResourceIdByTaskTypeId.get(taskType.id) ?? null) : null;
     const resolvedResourceId = explicitResourceId || defaultResourceId;
 
     let resolvedLoadHoursPerWeek = DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK;
     if (resolvedResourceId) {
-      const calendar = getResourceCalendarForCalc(resolvedResourceId, projectStartDate, context);
+      const calendar = getResourceCalendarForCalc(resolvedResourceId, projectStartDate, context, lookups);
       const weeklyCapacity = Math.max(0, calendar.workingHoursPerDay) * (calendar.workingDays?.length ?? 0);
 
       // Загрузка берется из каталога (resourceLoads), а не из assignment
@@ -204,7 +307,8 @@ const buildScenarioPreview = (lines: ScenarioLine[], context: ScenarioCalcContex
 };
 
 export const calculateScenarioMetrics = (lines: ScenarioLine[], context: ScenarioCalcContext): ScenarioMetrics => {
-  const { taskTypes, workNorms, resources, projectStartDate } = context;
+  const { projectStartDate } = context;
+  const lookups = buildScenarioCalcLookups(context);
 
   let totalHours = 0;
   let totalCost = 0;
@@ -213,12 +317,12 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
 
   // Cost/Hours rollup (respect overrides + selected assignee if present)
   lines.forEach(line => {
-    const taskType = taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
-    const norm = taskType ? workNorms.find(wn => wn.taskTypeId === taskType.id) || null : null;
+    const taskType = (line.taskTypeId ? lookups.taskTypeById.get(line.taskTypeId) : null) ?? null;
+    const norm = getScenarioLineNorm(line, lookups);
 
-    const hours = getScenarioLineTotalHours(line, norm, workNorms);
+    const hours = getScenarioLineTotalHours(line, norm);
     if (hours <= 0) return;
-    const rate = getScenarioLineRate(line, taskType, resources);
+    const rate = getScenarioLineRateFromLookups(line, taskType, lookups);
     const cost = hours > 0 && rate > 0 ? hours * rate : 0;
 
     totalHours += hours;
@@ -229,33 +333,29 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
     costByRole[roleId] = (costByRole[roleId] || 0) + cost;
   });
 
-  const built = buildScenarioPreview(lines, context);
+  const built = buildScenarioPreview(lines, context, lookups);
 
-  const getScenarioTaskDailyCapacityHours = (taskId: string, date: Date) => {
-    const taskAssignments = built.assignments.filter(a => a.taskId === taskId);
-    if (taskAssignments.length === 0) return 0;
-    return taskAssignments.reduce((sum, assignment) => {
-      const resource = resources.find(item => item.id === assignment.resourceId);
-      if (!resource || resource.isActive === false) return sum;
-      const calendar = getResourceCalendarForCalc(resource.id, date, context);
-      const days = calendar.workingDays?.length ?? 0;
-      if (days <= 0) return sum;
-      const perDay = assignment.loadHoursPerWeek / days;
-      const cappedPerDay = Math.min(Math.max(0, calendar.workingHoursPerDay), Math.max(0, perDay));
-      return sum + cappedPerDay;
-    }, 0);
-  };
+  const dailyCapacityByTaskId = new Map<string, number>();
+  built.assignments.forEach(assignment => {
+    const resource = lookups.resourceById.get(assignment.resourceId);
+    if (!resource || resource.isActive === false) return;
+    const calendar = getResourceCalendarForCalc(resource.id, projectStartDate, context, lookups);
+    const days = calendar.workingDays?.length ?? 0;
+    if (days <= 0) return;
+    const perDay = assignment.loadHoursPerWeek / days;
+    const cappedPerDay = Math.min(Math.max(0, calendar.workingHoursPerDay), Math.max(0, perDay));
+    dailyCapacityByTaskId.set(assignment.taskId, (dailyCapacityByTaskId.get(assignment.taskId) ?? 0) + cappedPerDay);
+  });
 
   const durationsByTaskId = new Map<string, number>();
   lines.forEach(line => {
     const taskIds = built.taskIdsByLineId.get(line.id) || [];
     if (taskIds.length === 0) return;
-    const taskType = taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
-    const norm = taskType ? workNorms.find(wn => wn.taskTypeId === taskType.id) || null : null;
-    const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm, workNorms);
+    const norm = getScenarioLineNorm(line, lookups);
+    const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm);
     const totalHoursForLine = hoursPerUnit > 0 ? taskIds.length * hoursPerUnit : 0;
     if (totalHoursForLine <= 0) return;
-    const dailyCapacity = getScenarioTaskDailyCapacityHours(taskIds[0], projectStartDate);
+    const dailyCapacity = dailyCapacityByTaskId.get(taskIds[0]) ?? 0;
     const totalDuration =
       dailyCapacity > 0
         ? Math.max(1, Math.ceil(totalHoursForLine / dailyCapacity))
@@ -275,7 +375,7 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
     if (typeof forcedDuration === "number") {
       return { ...task, duration: forcedDuration, work: workHours };
     }
-    const dailyCapacity = getScenarioTaskDailyCapacityHours(task.id, task.startDate);
+    const dailyCapacity = dailyCapacityByTaskId.get(task.id) ?? 0;
     if (dailyCapacity <= 0) {
       return { ...task, duration: Math.max(1, task.duration || 1), work: workHours };
     }
