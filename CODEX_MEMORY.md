@@ -953,3 +953,8 @@ Entries:
   - Decision: Added Codex code review severity rules to `AGENTS.md` and `.memory-bank/qa-playbook.md`, created `Docs/codex-code-review.md`, and extended PR/nightly workflows with `workflow-lint`, `dependency-review`, `codeql`, `actions-security`, plus SHA-pinned action references.
   - Impact: PR pipeline now has repository-level review/security policy and GitHub-native checks for workflow syntax, dependency drift, code scanning, and Actions supply-chain risks.
   - Follow-up: When the existing perf baseline debt is stabilized, rerun the full PR gate on a clean branch and enable the new checks in GitHub branch protection.
+- 2026-03-12
+  - Task: Implement team period plans (`Daily / Weekly / Cycle`) with draft/publish/markdown flow.
+  - Decision: Added dedicated `period_plan_versions` persistence/API/generator layer and a separate `Планы команды` UI block, while keeping existing period analytics intact.
+  - Impact: PM теперь может сгенерировать, опубликовать и скопировать Markdown-версию командного плана из проекта, а команда видит опубликованный срез в одном месте без изменения самих задач.
+  - Follow-up: Если продукт подтвердит сценарий, перевести legacy-блок `Автоотчет периода` на thin-wrapper над новым слоем, чтобы убрать двойной UX и двойную вычислительную логику.

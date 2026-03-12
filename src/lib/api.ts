@@ -1,6 +1,15 @@
 import type {
   EpicTemplate,
   Group,
+  PeriodPlanDateRow,
+  PeriodPlanEmployeeRow,
+  PeriodPlanGroupRow,
+  PeriodPlanKind,
+  PeriodPlanPayloadSummary,
+  PeriodPlanRange,
+  PeriodPlanTaskRow,
+  PeriodPlanVersion,
+  PeriodPlanVersionSummary,
   ProjectSnapshot,
   ReportingPeriod,
   ResourceCalendar,
@@ -82,6 +91,38 @@ type ServiceExpenseDto = Omit<ServiceExpense, "date"> & {
 type ReportingPeriodDto = Omit<ReportingPeriod, "startDate" | "endDate"> & {
   startDate: string | null;
   endDate: string | null;
+};
+
+type PeriodPlanRangeDto = Omit<PeriodPlanRange, "startDate" | "endDate"> & {
+  startDate: string | null;
+  endDate: string | null;
+};
+
+type PeriodPlanDateRowDto = PeriodPlanDateRow;
+type PeriodPlanGroupRowDto = PeriodPlanGroupRow;
+type PeriodPlanPayloadSummaryDto = PeriodPlanPayloadSummary;
+
+type PeriodPlanVersionSummaryDto = Omit<
+  PeriodPlanVersionSummary,
+  "startDate" | "endDate" | "createdAt" | "updatedAt" | "publishedAt"
+> & {
+  startDate: string | null;
+  endDate: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  publishedAt: string | null;
+};
+
+type PeriodPlanVersionDto = PeriodPlanVersionSummaryDto & {
+  payload: {
+    range: PeriodPlanRangeDto;
+    summary: PeriodPlanPayloadSummaryDto;
+    employeeRows: PeriodPlanEmployeeRow[];
+    dateRows: PeriodPlanDateRowDto[];
+    groupRows: PeriodPlanGroupRowDto[];
+    markdown: string;
+  };
+  markdown: string;
 };
 
 type ProjectSnapshotDto = Omit<
@@ -344,6 +385,32 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
   })),
   projectStartDate: fromIsoRequired(snapshot.projectStartDate),
   projectName: snapshot.projectName,
+});
+
+const deserializePeriodPlanRange = (range: PeriodPlanRangeDto): PeriodPlanRange => ({
+  ...range,
+  startDate: fromIsoRequired(range.startDate),
+  endDate: fromIsoRequired(range.endDate),
+});
+
+const deserializePeriodPlanVersionSummary = (
+  item: PeriodPlanVersionSummaryDto
+): PeriodPlanVersionSummary => ({
+  ...item,
+  startDate: fromIsoRequired(item.startDate),
+  endDate: fromIsoRequired(item.endDate),
+  createdAt: fromIsoRequired(item.createdAt),
+  updatedAt: fromIsoRequired(item.updatedAt),
+  publishedAt: fromIso(item.publishedAt),
+});
+
+const deserializePeriodPlanVersion = (item: PeriodPlanVersionDto): PeriodPlanVersion => ({
+  ...deserializePeriodPlanVersionSummary(item),
+  payload: {
+    ...item.payload,
+    range: deserializePeriodPlanRange(item.payload.range),
+  },
+  markdown: item.markdown,
 });
 
 const serializeEntityPatch = <T, D, U>(
@@ -840,6 +907,85 @@ export const deletePlanBaseline = async (id: string, projectId?: string): Promis
   } catch (error) {
      
     console.warn("Не удалось удалить план.", error);
+    return false;
+  }
+};
+
+// ============ Period Plan Versions ============
+
+export const listPeriodPlanVersions = async (
+  kind: PeriodPlanKind,
+  projectId?: string
+): Promise<PeriodPlanVersionSummary[]> => {
+  try {
+    const url = buildProjectUrl(`/api/period-plans`, projectId);
+    const response = await fetch(`${url}${url.includes("?") ? "&" : "?"}kind=${encodeURIComponent(kind)}`);
+    if (!response.ok) return [];
+    const payload = await response.json();
+    return Array.isArray(payload?.items)
+      ? (payload.items as PeriodPlanVersionSummaryDto[]).map(deserializePeriodPlanVersionSummary)
+      : [];
+  } catch (error) {
+    console.warn("Не удалось загрузить версии планов команды.", error);
+    return [];
+  }
+};
+
+export const generatePeriodPlanVersion = async (
+  input: { kind: PeriodPlanKind; periodId?: string; dayDate?: string },
+  projectId?: string
+): Promise<PeriodPlanVersion | null> => {
+  try {
+    const response = await fetch(buildProjectUrl("/api/period-plans/generate", projectId), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(input),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    return payload?.item ? deserializePeriodPlanVersion(payload.item as PeriodPlanVersionDto) : null;
+  } catch (error) {
+    console.warn("Не удалось сгенерировать план команды.", error);
+    return null;
+  }
+};
+
+export const loadPeriodPlanVersion = async (id: string, projectId?: string): Promise<PeriodPlanVersion | null> => {
+  try {
+    const response = await fetch(buildProjectUrl(`/api/period-plans/${id}`, projectId));
+    if (!response.ok) return null;
+    const payload = await response.json();
+    return payload?.item ? deserializePeriodPlanVersion(payload.item as PeriodPlanVersionDto) : null;
+  } catch (error) {
+    console.warn("Не удалось загрузить план команды.", error);
+    return null;
+  }
+};
+
+export const publishPeriodPlanVersion = async (id: string, projectId?: string): Promise<PeriodPlanVersion | null> => {
+  try {
+    const response = await fetch(buildProjectUrl(`/api/period-plans/${id}/publish`, projectId), {
+      method: "POST",
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    return payload?.item ? deserializePeriodPlanVersion(payload.item as PeriodPlanVersionDto) : null;
+  } catch (error) {
+    console.warn("Не удалось опубликовать план команды.", error);
+    return null;
+  }
+};
+
+export const deletePeriodPlanVersion = async (id: string, projectId?: string): Promise<boolean> => {
+  try {
+    const response = await fetch(buildProjectUrl(`/api/period-plans/${id}`, projectId), {
+      method: "DELETE",
+    });
+    return response.ok;
+  } catch (error) {
+    console.warn("Не удалось удалить план команды.", error);
     return false;
   }
 };

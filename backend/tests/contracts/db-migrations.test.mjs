@@ -12,6 +12,7 @@ const LEGACY_MIGRATION_ID = "20260226_legacy_schema_bootstrap";
 const PLANNED_DAILY_HOURS_MIGRATION_ID = "20260225_tasks_planned_daily_hours";
 const LEGACY_REPAIR_MIGRATION_ID = "20260302_legacy_schema_repair_pass";
 const TASKS_IS_MILESTONE_MIGRATION_ID = "20260304_tasks_is_milestone";
+const PERIOD_PLAN_VERSIONS_MIGRATION_ID = "20260312_period_plan_versions";
 const tmpDir = path.resolve(process.cwd(), "tmp");
 const dbPath = path.join(tmpDir, `qa-db-migration-${Date.now()}.sqlite`);
 
@@ -101,6 +102,8 @@ describe("DB migrations", () => {
       assert.equal(hasPlannedDailyHours, true, "tasks.planned_daily_hours column should exist after initDb");
       const hasIsMilestone = taskColumns.some((column) => column.name === "is_milestone");
       assert.equal(hasIsMilestone, true, "tasks.is_milestone column should exist after initDb");
+      const periodPlanVersionsColumns = db.prepare("PRAGMA table_info(period_plan_versions)").all();
+      assert.ok(periodPlanVersionsColumns.length > 0, "period_plan_versions table should exist after initDb");
 
       const migrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
@@ -116,6 +119,11 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(TASKS_IS_MILESTONE_MIGRATION_ID);
       assert.ok(milestoneMigrationRow, "tasks_is_milestone migration should be marked as applied");
+
+      const periodPlanVersionsMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PERIOD_PLAN_VERSIONS_MIGRATION_ID);
+      assert.ok(periodPlanVersionsMigrationRow, "period_plan_versions migration should be marked as applied");
     } finally {
       db.close();
     }
@@ -143,6 +151,8 @@ describe("DB migrations", () => {
       );
       const hasIsMilestone = taskColumns.some((column) => column.name === "is_milestone");
       assert.equal(hasIsMilestone, true, "tasks.is_milestone column should be restored by migration");
+      const periodPlanVersionsColumns = db.prepare("PRAGMA table_info(period_plan_versions)").all();
+      assert.ok(periodPlanVersionsColumns.length > 0, "period_plan_versions table should be restored by migration");
 
       const repairMigrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
@@ -153,6 +163,11 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(TASKS_IS_MILESTONE_MIGRATION_ID);
       assert.ok(milestoneMigrationRow, "tasks_is_milestone migration should be marked as applied");
+
+      const periodPlanVersionsMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PERIOD_PLAN_VERSIONS_MIGRATION_ID);
+      assert.ok(periodPlanVersionsMigrationRow, "period_plan_versions migration should be marked as applied");
     } finally {
       db.close();
     }

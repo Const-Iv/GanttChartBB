@@ -628,6 +628,31 @@ const applyLegacySchemaMigration = () => {
       PRIMARY KEY (project_id, id)
     );
   `);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS period_plan_versions (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      range_id TEXT NOT NULL,
+      label TEXT NOT NULL,
+      status TEXT NOT NULL,
+      baseline_id TEXT NOT NULL,
+      source TEXT NOT NULL DEFAULT 'generated',
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      markdown TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      published_at TEXT,
+      PRIMARY KEY (project_id, id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_period_plan_versions_project_kind_created
+      ON period_plan_versions(project_id, kind, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_period_plan_versions_project_status_created
+      ON period_plan_versions(project_id, status, created_at DESC);
+  `);
 };
 
 const applyTasksPlannedDailyHoursMigration = () => {
@@ -656,6 +681,33 @@ const applyTasksIsMilestoneMigration = () => {
   db.prepare("UPDATE tasks SET is_milestone = 0 WHERE is_milestone IS NULL").run();
 };
 
+const applyPeriodPlanVersionsMigration = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS period_plan_versions (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      range_id TEXT NOT NULL,
+      label TEXT NOT NULL,
+      status TEXT NOT NULL,
+      baseline_id TEXT NOT NULL,
+      source TEXT NOT NULL DEFAULT 'generated',
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      markdown TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      published_at TEXT,
+      PRIMARY KEY (project_id, id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_period_plan_versions_project_kind_created
+      ON period_plan_versions(project_id, kind, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_period_plan_versions_project_status_created
+      ON period_plan_versions(project_id, status, created_at DESC);
+  `);
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
@@ -676,6 +728,11 @@ const MIGRATIONS = [
     id: "20260304_tasks_is_milestone",
     description: "Ensure tasks.is_milestone column exists for milestone support",
     apply: applyTasksIsMilestoneMigration,
+  },
+  {
+    id: "20260312_period_plan_versions",
+    description: "Create period_plan_versions table for generated team plans",
+    apply: applyPeriodPlanVersionsMigration,
   },
 ];
 
@@ -900,6 +957,7 @@ const deleteProject = (id) => {
     db.prepare("DELETE FROM saved_states WHERE project_id = ?").run(id);
     // Delete plan baselines
     db.prepare("DELETE FROM plan_baselines WHERE project_id = ?").run(id);
+    db.prepare("DELETE FROM period_plan_versions WHERE project_id = ?").run(id);
     // Delete the project itself
     db.prepare("DELETE FROM projects WHERE id = ?").run(id);
   });
@@ -955,6 +1013,121 @@ const deletePlanBaseline = (id, projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   const result = db
     .prepare("DELETE FROM plan_baselines WHERE project_id = ? AND id = ?")
+    .run(resolvedProjectId, id);
+  return result.changes > 0;
+};
+
+const mapPeriodPlanVersionRow = (row) => ({
+  id: row.id,
+  kind: row.kind,
+  rangeId: row.range_id,
+  label: row.label,
+  status: row.status,
+  baselineId: row.baseline_id,
+  source: row.source,
+  startDate: row.start_date,
+  endDate: row.end_date,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+  publishedAt: row.published_at ?? null,
+});
+
+const listPeriodPlanVersions = (projectId, kind) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const query = kind
+    ? "SELECT * FROM period_plan_versions WHERE project_id = ? AND kind = ? ORDER BY created_at DESC, id DESC"
+    : "SELECT * FROM period_plan_versions WHERE project_id = ? ORDER BY created_at DESC, id DESC";
+  const params = kind ? [resolvedProjectId, kind] : [resolvedProjectId];
+  return db.prepare(query).all(...params).map(mapPeriodPlanVersionRow);
+};
+
+const createPeriodPlanVersion = (input, projectId) => {
+  if (!input || typeof input !== "object") {
+    throw new Error("Missing period plan payload.");
+  }
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
+  const resolvedProjectId = resolveProjectId(projectId);
+  const id = `period-plan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const timestamp = new Date().toISOString();
+  const status = input.status || "draft";
+  db.prepare(`
+    INSERT INTO period_plan_versions (
+      id, project_id, kind, range_id, label, status, baseline_id, source,
+      start_date, end_date, payload, markdown, created_at, updated_at, published_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    resolvedProjectId,
+    String(input.kind),
+    String(input.rangeId),
+    String(input.label),
+    String(status),
+    String(input.baselineId),
+    String(input.source || "generated"),
+    normalizeDateString(input.startDate),
+    normalizeDateString(input.endDate),
+    toJson(input.payload, {}),
+    String(input.markdown || ""),
+    timestamp,
+    timestamp,
+    status === "published" ? timestamp : null
+  );
+  return loadPeriodPlanVersion(id, projectId);
+};
+
+const loadPeriodPlanVersion = (id, projectId) => {
+  if (!id) return null;
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db
+    .prepare("SELECT * FROM period_plan_versions WHERE project_id = ? AND id = ?")
+    .get(resolvedProjectId, id);
+  if (!row) return null;
+  return {
+    ...mapPeriodPlanVersionRow(row),
+    payload: fromJson(row.payload, {}),
+    markdown: row.markdown || "",
+  };
+};
+
+const publishPeriodPlanVersion = (id, projectId) => {
+  if (!id) {
+    throw new Error("Missing period plan id.");
+  }
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
+  const resolvedProjectId = resolveProjectId(projectId);
+  const existing = loadPeriodPlanVersion(id, projectId);
+  if (!existing) {
+    throw new Error("Period plan not found.");
+  }
+  if (existing.status !== "draft") {
+    throw new Error("Only draft period plans can be published.");
+  }
+  const timestamp = new Date().toISOString();
+  db.prepare(`
+    UPDATE period_plan_versions
+    SET status = 'published', published_at = ?, updated_at = ?
+    WHERE project_id = ? AND id = ?
+  `).run(timestamp, timestamp, resolvedProjectId, id);
+  return loadPeriodPlanVersion(id, projectId);
+};
+
+const deletePeriodPlanVersion = (id, projectId) => {
+  if (!id) return false;
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
+  const existing = loadPeriodPlanVersion(id, projectId);
+  if (!existing) {
+    return false;
+  }
+  if (existing.status === "published") {
+    throw new Error("Published period plan cannot be deleted.");
+  }
+  const resolvedProjectId = resolveProjectId(projectId);
+  const result = db
+    .prepare("DELETE FROM period_plan_versions WHERE project_id = ? AND id = ?")
     .run(resolvedProjectId, id);
   return result.changes > 0;
 };
@@ -2325,4 +2498,10 @@ module.exports = {
   createPlanBaseline,
   loadPlanBaseline,
   deletePlanBaseline,
+  // Period plan versions
+  listPeriodPlanVersions,
+  createPeriodPlanVersion,
+  loadPeriodPlanVersion,
+  publishPeriodPlanVersion,
+  deletePeriodPlanVersion,
 };
