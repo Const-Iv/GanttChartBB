@@ -82,6 +82,88 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-03-12 14:50 MSK — Feature: автогенерация планов команды Daily / Weekly / Cycle
+
+- Plan: user-approved in chat (реализация по утвержденному плану, Default mode)
+- Commit: `pending`
+- Scope:
+  - `backend/src/db.js`
+  - `backend/src/routes/periodPlans.js`
+  - `backend/src/periodPlans.js`
+  - `src/app/_components/TeamPlansPanel.tsx`
+  - `src/lib/api.ts`
+  - `src/lib/types.ts`
+  - `src/lib/periodPlans.ts`
+  - `backend/tests/contracts/period-plans.test.mjs`
+  - `src/lib/periodPlans.test.ts`
+- Impact: `ui + api + core`
+
+### Stage history
+
+1. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - Добавлена новая сущность `period_plan_versions` с draft/published flow поверх отдельного baseline snapshot.
+  - Реализованы backend endpoints `list/generate/load/publish/delete` для `period-plans` с паритетом `/api/*` и `/gant/api/*`.
+  - Добавлен генератор командного плана по сотрудникам/датам/группам с отдельным markdown-выходом и блоком `Без исполнителя`.
+  - На фронте добавлен новый блок `Планы команды` со сценарием `сгенерировать черновик -> опубликовать -> скопировать Markdown`.
+
+2. Stage: Automated checks (targeted)
+- Commands:
+  - `node --test backend/tests/contracts/route-parity.test.mjs backend/tests/contracts/db-migrations.test.mjs backend/tests/contracts/period-plans.test.mjs`
+  - `npm test -- --run src/lib/periodPlans.test.ts src/lib/reports/periodReports.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+  - `npm run build`
+- Result: `PASS`
+- Notes:
+  - Новый backend-контур, миграция, route parity и frontend helper-покрытие прошли.
+  - Production build: `PASS`.
+
+3. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Notes:
+  - lint: `PASS` (только существующие baseline warnings).
+  - typecheck: `PASS`.
+  - tests: `FAIL` на существующем perf-gate `src/lib/perf/perf-critical.test.ts`:
+    `calculateScenarioMetrics should not degrade over 20% from baseline`, observed median `4.83-4.90ms` при лимите `4.2ms`.
+  - Повторный isolated запуск `npm test -- --run src/lib/perf/perf-critical.test.ts --pool=threads --poolOptions.threads.singleThread` прошел, что указывает на шум baseline/окружения, а не на детерминированный сбой нового функционала.
+
+4. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+
+### Manual verification
+
+- Сгенерирован новый периодический план через backend API: `PASS`.
+- Draft загружается, публикуется и защищен от удаления после publish: `PASS`.
+- Markdown сохраняется в версии и доступен для копирования на фронте: `IMPLEMENTED` (ручной browser copy-click не выполнялся в этой сессии).
+
+### Rollback notes
+
+- Safe rollback: откатить diff в перечисленных scope-файлах; фича изолирована в новых route/db/entity и отдельном UI-блоке.
+
+### Temporary test data cleanup
+
+- Временная SQLite для contract tests удалена после прогона.
+- Дополнительные пользовательские QA-проекты в рабочей БД не создавались. Cleanup в основной БД не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-03-10 19:18 MSK — Integration: consolidate open worktrees for conveyor publish
 
 - Plan: `N/A` (агрегация нескольких уже выполненных `codex/*` worktree в один publish branch)

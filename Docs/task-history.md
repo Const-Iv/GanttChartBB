@@ -2316,3 +2316,81 @@
 - failed_stages: -
 
 <!-- /TASK:20260311-114455-2850 -->
+
+## Task 20260312-142749-e3fd — отчеты
+<!-- TASK:20260312-142749-e3fd -->
+- Task ID: `20260312-142749-e3fd`
+- Title: отчеты
+- Branch: `codex/20260312-142749-e3fd-otchety`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260312-142749-e3fd/gantt-bb`
+- Created At: 2026-03-12 14:27:49
+- Base Ref: `origin/main`
+- Start SHA: `0790ef0ee92437962adc3eba52e452655eef9cca`
+
+### START — 2026-03-12 14:27:49
+- task_id: 20260312-142749-e3fd
+- title: отчеты
+- branch: codex/20260312-142749-e3fd-otchety
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260312-142749-e3fd/gantt-bb
+- base_ref: origin/main
+- start_sha: 0790ef0ee92437962adc3eba52e452655eef9cca
+- seed_message_preview: Создай новый worktree "отчеты"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-03-12 16:46:47
+- source: finish_gate
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-12 16:46:55
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-12 16:47:19
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, backend/src/db.js, backend/src/index.js, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/route-parity.test.mjs, src/app/page.tsx, src/lib/api.ts, src/lib/types.ts, backend/src/periodPlans.js, backend/src/routes/periodPlans.js, backend/tests/contracts/period-plans.test.mjs, src/app/_components/TeamPlansPanel.tsx, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["отчеты","codexmemory","qaimplementationlog","contracts","dbmigrationstest","routeparitytest","types","periodplans","routes","periodplanstest","components","teamplanspanel"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-12 16:47:19
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### TRIZ_TRIGGER — 2026-03-12 16:47:38
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, backend/src/db.js, backend/src/index.js, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/route-parity.test.mjs, src/app/page.tsx, src/lib/api.ts, src/lib/types.ts, backend/src/periodPlans.js, backend/src/routes/periodPlans.js, backend/tests/contracts/period-plans.test.mjs, src/app/_components/TeamPlansPanel.tsx, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["отчеты","codexmemory","qaimplementationlog","contracts","dbmigrationstest","routeparitytest","types","periodplans","routes","periodplanstest","components","teamplanspanel"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-12 16:47:38
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### TRIZ_TRIGGER — 2026-03-12 16:47:56
+- status: required
+- reasons: qa_chunk_exhausted
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, backend/src/db.js, backend/src/index.js, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/route-parity.test.mjs, src/app/page.tsx, src/lib/api.ts, src/lib/types.ts, backend/src/periodPlans.js, backend/src/routes/periodPlans.js, backend/tests/contracts/period-plans.test.mjs, src/app/_components/TeamPlansPanel.tsx, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["отчеты","codexmemory","qaimplementationlog","contracts","dbmigrationstest","routeparitytest","types","periodplans","routes","periodplanstest","components","teamplanspanel"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
+### QA_ATTEMPT #3 — 2026-03-12 16:47:56
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### USER_DECISION — 2026-03-12 16:48:00
+- decision: skip
+- reason: qa_failed_after_retries
+
+<!-- /TASK:20260312-142749-e3fd -->

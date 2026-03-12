@@ -209,6 +209,10 @@ export type TaskViolation =
 
 export type ReportingPeriodKind = "year" | "quarter" | "cycle" | "week";
 
+export type PeriodPlanKind = "day" | "week" | "cycle";
+
+export type PeriodPlanVersionStatus = "draft" | "published" | "archived";
+
 export interface ReportingPeriod {
   id: string;
   kind: ReportingPeriodKind;
@@ -217,6 +221,95 @@ export interface ReportingPeriod {
   endDate: Date;
   order: number;
   parentId?: string | null;
+}
+
+export interface PeriodPlanRange {
+  id: string;
+  kind: PeriodPlanKind;
+  label: string;
+  startDate: Date;
+  endDate: Date;
+}
+
+export interface PeriodPlanPayloadSummary {
+  plannedHours: number;
+  plannedLaborCost: number;
+  plannedServiceCost: number;
+  plannedCost: number;
+  plannedProgressStart: number | null;
+  plannedProgressEnd: number | null;
+  plannedProgressDelta: number | null;
+  plannedCostPer1Percent: number | null;
+}
+
+export interface PeriodPlanGroupRow {
+  groupId: string;
+  groupLabel: string;
+  isServiceRow: boolean;
+  plannedHours: number;
+  plannedCost: number;
+  plannedProgressStart: number | null;
+  plannedProgressEnd: number | null;
+  plannedProgressDelta: number | null;
+  plannedCostPer1Percent: number | null;
+}
+
+export interface PeriodPlanTaskRow {
+  resourceId: string | null;
+  resourceLabel: string;
+  taskId: string;
+  taskLabel: string;
+  groupId: string;
+  groupLabel: string;
+  date: string;
+  dateLabel: string;
+  plannedHours: number;
+  plannedCost: number;
+  isUnassigned: boolean;
+}
+
+export interface PeriodPlanEmployeeRow {
+  resourceId: string | null;
+  resourceLabel: string;
+  isUnassigned: boolean;
+  plannedHours: number;
+  plannedCost: number;
+  taskRows: PeriodPlanTaskRow[];
+}
+
+export interface PeriodPlanDateRow {
+  date: string;
+  dateLabel: string;
+  plannedHours: number;
+  plannedCost: number;
+  employeeCount: number;
+}
+
+export interface PeriodPlanVersionSummary {
+  id: string;
+  kind: PeriodPlanKind;
+  rangeId: string;
+  label: string;
+  status: PeriodPlanVersionStatus;
+  baselineId: string;
+  source: string;
+  startDate: Date;
+  endDate: Date;
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+}
+
+export interface PeriodPlanVersion extends PeriodPlanVersionSummary {
+  payload: {
+    range: PeriodPlanRange;
+    summary: PeriodPlanPayloadSummary;
+    employeeRows: PeriodPlanEmployeeRow[];
+    dateRows: PeriodPlanDateRow[];
+    groupRows: PeriodPlanGroupRow[];
+    markdown: string;
+  };
+  markdown: string;
 }
 
 export type ProjectSnapshot = {

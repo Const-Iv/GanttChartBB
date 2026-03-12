@@ -938,3 +938,8 @@ Entries:
   - Decision: Added shared helper `appendTaskSegment`, wired Tasks-tab `Добавить сегмент` into existing canonical segment update pipeline, added explicit segment column labels, and extended unit/e2e coverage for shared-base behavior.
   - Impact: Сегменты, созданные из вкладки `Задачи`, теперь сразу живут в общей `task.segments` модели и отображаются тем же способом в `Ганте` и `Таймлайне`.
   - Follow-up: После освобождения preview/smoke runtime повторно прогнать полноценный browser smoke на живом Next runtime, чтобы закрыть environment-blocked часть QA.
+- 2026-03-12
+  - Task: Implement team period plans (`Daily / Weekly / Cycle`) with draft/publish/markdown flow.
+  - Decision: Added dedicated `period_plan_versions` persistence/API/generator layer and a separate `Планы команды` UI block, while keeping existing period analytics intact.
+  - Impact: PM теперь может сгенерировать, опубликовать и скопировать Markdown-версию командного плана из проекта, а команда видит опубликованный срез в одном месте без изменения самих задач.
+  - Follow-up: Если продукт подтвердит сценарий, перевести legacy-блок `Автоотчет периода` на thin-wrapper над новым слоем, чтобы убрать двойной UX и двойную вычислительную логику.

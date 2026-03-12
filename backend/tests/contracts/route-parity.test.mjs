@@ -67,6 +67,7 @@ describe("API route parity (/api/* vs /gant/api/*)", () => {
     { name: "saves", path: "/saves", query: "?projectId=qa-contracts" },
     { name: "scenarios", path: "/scenarios", query: "?projectId=qa-contracts" },
     { name: "plans", path: "/plans", query: "?projectId=qa-contracts" },
+    { name: "period-plans", path: "/period-plans", query: "?projectId=qa-contracts&kind=week" },
   ];
 
   endpointCases.forEach(({ name, path: endpointPath, query }) => {

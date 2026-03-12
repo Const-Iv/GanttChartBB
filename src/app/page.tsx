@@ -124,6 +124,7 @@ import {
 import { validateSchedule, autoFixScheduleErrors } from "@/lib/scenarios/validateSchedule";
 import ProjectsList from "@/app/_components/ProjectsList";
 import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
+import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
 import {
   buildScenarioComparisonRows,
   selectTopScenarioRows,
@@ -19585,6 +19586,8 @@ function ProjectApp() {
                 </div>
               </div>
             )}
+
+            <TeamPlansPanel projectId={projectId} reportingPeriods={reportingPeriods} />
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">

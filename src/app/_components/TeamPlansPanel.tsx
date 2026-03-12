@@ -1,0 +1,451 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import {
+  deletePeriodPlanVersion,
+  generatePeriodPlanVersion,
+  listPeriodPlanVersions,
+  loadPeriodPlanVersion,
+  publishPeriodPlanVersion,
+} from "@/lib/api";
+import { selectPreferredPeriodPlanVersion } from "@/lib/periodPlans";
+import { parseDateKey } from "@/lib/schedule/dates";
+import { resolveReportRange } from "@/lib/reports/periodReports";
+import type { PeriodPlanKind, PeriodPlanVersion, PeriodPlanVersionSummary, ReportingPeriod } from "@/lib/types";
+
+type TeamPlansPanelProps = {
+  projectId?: string;
+  reportingPeriods: ReportingPeriod[];
+};
+
+const formatMoney = (value: number) => `$${value.toFixed(2)}`;
+const formatHours = (value: number) => `${value.toFixed(1)} ч`;
+const formatShortDate = (date: Date | null) => {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("ru-RU");
+};
+
+const statusLabel: Record<string, string> = {
+  draft: "Черновик",
+  published: "Опубликован",
+  archived: "Архив",
+};
+
+export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlansPanelProps) {
+  const [kind, setKind] = useState<PeriodPlanKind>("cycle");
+  const [dayDate, setDayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [periodId, setPeriodId] = useState("");
+  const [versions, setVersions] = useState<PeriodPlanVersionSummary[]>([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [selectedVersion, setSelectedVersion] = useState<PeriodPlanVersion | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const periodOptions = useMemo(
+    () =>
+      reportingPeriods
+        .filter((period) => period.kind === kind)
+        .slice()
+        .sort((left, right) => (left.order || 0) - (right.order || 0)),
+    [kind, reportingPeriods]
+  );
+
+  useEffect(() => {
+    if (kind === "day") {
+      if (periodId) setPeriodId("");
+      return;
+    }
+    if (periodOptions.length === 0) {
+      if (periodId) setPeriodId("");
+      return;
+    }
+    if (!periodOptions.some((period) => period.id === periodId)) {
+      setPeriodId(periodOptions[0].id);
+    }
+  }, [kind, periodId, periodOptions]);
+
+  const selectedRange = useMemo(() => {
+    return resolveReportRange({
+      kind,
+      reportingPeriods,
+      periodId: kind === "day" ? undefined : periodId || undefined,
+      dayDate: kind === "day" && /^\d{4}-\d{2}-\d{2}$/.test(dayDate) ? parseDateKey(dayDate) : null,
+    });
+  }, [dayDate, kind, periodId, reportingPeriods]);
+
+  const refreshVersions = useCallback(
+    async (preferredId?: string) => {
+      const items = await listPeriodPlanVersions(kind, projectId);
+      setVersions(items);
+
+      const nextSummary =
+        (preferredId ? items.find((item) => item.id === preferredId) : null) ||
+        (selectedId ? items.find((item) => item.id === selectedId) : null) ||
+        selectPreferredPeriodPlanVersion(items);
+
+      if (!nextSummary) {
+        setSelectedId("");
+        setSelectedVersion(null);
+        return;
+      }
+
+      setSelectedId(nextSummary.id);
+      const loaded = await loadPeriodPlanVersion(nextSummary.id, projectId);
+      setSelectedVersion(loaded);
+    },
+    [kind, projectId, selectedId]
+  );
+
+  useEffect(() => {
+    void refreshVersions();
+  }, [refreshVersions]);
+
+  const handleSelectVersion = async (id: string) => {
+    setSelectedId(id);
+    setError(null);
+    const loaded = await loadPeriodPlanVersion(id, projectId);
+    setSelectedVersion(loaded);
+  };
+
+  const handleGenerate = async () => {
+    if (!selectedRange) {
+      setError("Не удалось определить период для генерации.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      const item = await generatePeriodPlanVersion(
+        {
+          kind,
+          periodId: kind === "day" ? undefined : periodId || undefined,
+          dayDate: kind === "day" ? dayDate : undefined,
+        },
+        projectId
+      );
+      if (!item) {
+        setError("Не удалось сгенерировать черновик плана.");
+        return;
+      }
+      await refreshVersions(item.id);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePublish = async () => {
+    if (!selectedVersion || selectedVersion.status !== "draft") return;
+    setLoading(true);
+    setError(null);
+    try {
+      const published = await publishPeriodPlanVersion(selectedVersion.id, projectId);
+      if (!published) {
+        setError("Не удалось опубликовать план.");
+        return;
+      }
+      setSelectedVersion(published);
+      await refreshVersions(published.id);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!selectedVersion || selectedVersion.status === "published") return;
+    setLoading(true);
+    setError(null);
+    try {
+      const ok = await deletePeriodPlanVersion(selectedVersion.id, projectId);
+      if (!ok) {
+        setError("Не удалось удалить версию плана.");
+        return;
+      }
+      await refreshVersions();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCopyMarkdown = async () => {
+    if (!selectedVersion?.markdown) return;
+    setCopying(true);
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(selectedVersion.markdown);
+    } catch (copyError) {
+      console.warn("Не удалось скопировать markdown плана команды.", copyError);
+      setError("Не удалось скопировать Markdown.");
+    } finally {
+      setCopying(false);
+    }
+  };
+
+  return (
+    <div className="border border-brand-gray rounded-md overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+        <span>Планы команды</span>
+        <span className="text-[10px] font-normal text-brand-black/60">
+          Черновик -&gt; публикация -&gt; копирование Markdown
+        </span>
+      </div>
+
+      <div className="p-4 space-y-4">
+        <div className="flex flex-wrap items-center gap-2 text-[10px]">
+          <label className="flex items-center gap-1">
+            <span className="text-brand-black/60">Тип периода</span>
+            <select
+              value={kind}
+              onChange={(event) => setKind(event.target.value as PeriodPlanKind)}
+              className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+            >
+              <option value="day">Daily</option>
+              <option value="week">Weekly</option>
+              <option value="cycle">Cycle</option>
+            </select>
+          </label>
+
+          {kind === "day" ? (
+            <label className="flex items-center gap-1">
+              <span className="text-brand-black/60">Дата</span>
+              <input
+                type="date"
+                value={dayDate}
+                onChange={(event) => setDayDate(event.target.value)}
+                className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+              />
+            </label>
+          ) : (
+            <label className="flex items-center gap-1">
+              <span className="text-brand-black/60">Период</span>
+              <select
+                value={periodId}
+                onChange={(event) => setPeriodId(event.target.value)}
+                className="min-w-44 rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+              >
+                {periodOptions.map((period) => (
+                  <option key={period.id} value={period.id}>
+                    {period.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <span className="text-brand-black/50">
+            {selectedRange
+              ? `${selectedRange.label} (${formatShortDate(selectedRange.startDate)} - ${formatShortDate(selectedRange.endDate)})`
+              : "Период не определен"}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleGenerate}
+            disabled={loading || !selectedRange}
+            className="inline-flex items-center gap-2 rounded border border-brand-yellow/70 bg-brand-yellow/30 px-3 py-1.5 text-[10px] text-brand-black hover:bg-brand-yellow/50 disabled:opacity-50"
+          >
+            <span>Сгенерировать черновик</span>
+          </button>
+          <button
+            type="button"
+            onClick={handlePublish}
+            disabled={loading || !selectedVersion || selectedVersion.status !== "draft"}
+            className="rounded border border-brand-gray px-3 py-1.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+          >
+            Опубликовать
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyMarkdown}
+            disabled={copying || !selectedVersion?.markdown}
+            className="rounded border border-brand-gray px-3 py-1.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+          >
+            {copying ? "Копирование..." : "Скопировать Markdown"}
+          </button>
+          <button
+            type="button"
+            onClick={handleDelete}
+            disabled={loading || !selectedVersion || selectedVersion.status === "published"}
+            className="rounded border border-brand-gray px-3 py-1.5 text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+          >
+            Удалить черновик
+          </button>
+          {loading && <span className="text-[10px] text-brand-black/60">Обновление...</span>}
+          {error && <span className="text-[10px] text-red-600">{error}</span>}
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+          <div className="rounded border border-brand-gray/60 bg-white">
+            <div className="border-b border-brand-gray/60 px-3 py-2 text-xs font-semibold text-brand-black">
+              Версии плана
+            </div>
+            <div className="max-h-[420px] overflow-y-auto p-2">
+              <div className="space-y-2">
+                {versions.map((version) => {
+                  const isSelected = version.id === selectedId;
+                  return (
+                    <button
+                      key={version.id}
+                      type="button"
+                      onClick={() => void handleSelectVersion(version.id)}
+                      className={`w-full rounded border px-3 py-2 text-left text-[10px] ${
+                        isSelected ? "border-brand-black bg-brand-gray/10" : "border-brand-gray/60 hover:bg-brand-gray/10"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-brand-black">{version.label}</span>
+                        <span className="text-brand-black/60">{statusLabel[version.status] || version.status}</span>
+                      </div>
+                      <div className="mt-1 text-brand-black/60">
+                        {formatShortDate(version.startDate)} - {formatShortDate(version.endDate)}
+                      </div>
+                      <div className="mt-1 text-brand-black/50">
+                        Создан: {formatShortDate(version.createdAt)}
+                        {version.publishedAt ? ` • Опубликован: ${formatShortDate(version.publishedAt)}` : ""}
+                      </div>
+                    </button>
+                  );
+                })}
+                {versions.length === 0 && (
+                  <div className="rounded border border-dashed border-brand-gray/60 px-3 py-4 text-center text-[10px] text-brand-black/50">
+                    Для этого типа периода пока нет версий.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            {selectedVersion ? (
+              <>
+                <div className="grid gap-3 md:grid-cols-3 text-[10px]">
+                  <div className="rounded border border-brand-gray/60 bg-white p-3">
+                    <div className="mb-1 text-brand-black/60">План</div>
+                    <div className="text-brand-black">
+                      {formatHours(selectedVersion.payload.summary.plannedHours)} •{" "}
+                      {formatMoney(selectedVersion.payload.summary.plannedCost)}
+                    </div>
+                  </div>
+                  <div className="rounded border border-brand-gray/60 bg-white p-3">
+                    <div className="mb-1 text-brand-black/60">Прогресс периода</div>
+                    <div className="text-brand-black">
+                      {selectedVersion.payload.summary.plannedProgressStart === null ||
+                      selectedVersion.payload.summary.plannedProgressEnd === null ||
+                      selectedVersion.payload.summary.plannedProgressDelta === null
+                        ? "—"
+                        : `${selectedVersion.payload.summary.plannedProgressStart.toFixed(2)}% -> ${selectedVersion.payload.summary.plannedProgressEnd.toFixed(2)}%`}
+                    </div>
+                  </div>
+                  <div className="rounded border border-brand-gray/60 bg-white p-3">
+                    <div className="mb-1 text-brand-black/60">Себестоимость 1%</div>
+                    <div className="text-brand-black">
+                      {selectedVersion.payload.summary.plannedCostPer1Percent === null
+                        ? "—"
+                        : formatMoney(selectedVersion.payload.summary.plannedCostPer1Percent)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded border border-brand-gray overflow-hidden">
+                  <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                    Кто что делает
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-brand-gray/60 bg-white">
+                          <th className="px-3 py-2 text-left">Сотрудник</th>
+                          <th className="px-3 py-2 text-left">Задача</th>
+                          <th className="px-3 py-2 text-left">Группа</th>
+                          <th className="px-3 py-2 text-left">Дата</th>
+                          <th className="px-3 py-2 text-right">План, ч</th>
+                          <th className="px-3 py-2 text-right">План, $</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedVersion.payload.employeeRows.flatMap((employee) =>
+                          employee.taskRows.map((taskRow) => (
+                            <tr key={`${employee.resourceLabel}-${taskRow.taskId}-${taskRow.date}`} className="border-b border-brand-gray/60">
+                              <td className="px-3 py-2 text-brand-black">{employee.resourceLabel}</td>
+                              <td className="px-3 py-2 text-brand-black">{taskRow.taskLabel}</td>
+                              <td className="px-3 py-2 text-brand-black/70">{taskRow.groupLabel}</td>
+                              <td className="px-3 py-2 text-brand-black/70">{taskRow.dateLabel}</td>
+                              <td className="px-3 py-2 text-right text-brand-black/70">{taskRow.plannedHours.toFixed(2)}</td>
+                              <td className="px-3 py-2 text-right text-brand-black/70">{formatMoney(taskRow.plannedCost)}</td>
+                            </tr>
+                          ))
+                        )}
+                        {selectedVersion.payload.employeeRows.length === 0 && (
+                          <tr>
+                            <td colSpan={6} className="px-3 py-4 text-center text-brand-black/40">
+                              Нет задач на выбранный период.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="rounded border border-brand-gray overflow-hidden">
+                  <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                    По группам
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-brand-gray/60 bg-white">
+                          <th className="px-3 py-2 text-left">Группа</th>
+                          <th className="px-3 py-2 text-right">План, ч</th>
+                          <th className="px-3 py-2 text-right">План, $</th>
+                          <th className="px-3 py-2 text-right">Прогресс</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedVersion.payload.groupRows.map((row) => (
+                          <tr key={row.groupId} className="border-b border-brand-gray/60">
+                            <td className="px-3 py-2 text-brand-black">{row.groupLabel}</td>
+                            <td className="px-3 py-2 text-right text-brand-black/70">{row.plannedHours.toFixed(2)}</td>
+                            <td className="px-3 py-2 text-right text-brand-black/70">{formatMoney(row.plannedCost)}</td>
+                            <td className="px-3 py-2 text-right text-brand-black/70">
+                              {row.plannedProgressStart === null ||
+                              row.plannedProgressEnd === null ||
+                              row.plannedProgressDelta === null
+                                ? "—"
+                                : `${row.plannedProgressStart.toFixed(2)}% -> ${row.plannedProgressEnd.toFixed(2)}%`}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="rounded border border-brand-gray overflow-hidden">
+                  <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                    Markdown
+                  </div>
+                  <div className="p-3">
+                    <textarea
+                      value={selectedVersion.markdown}
+                      readOnly
+                      className="min-h-64 w-full rounded border border-brand-gray bg-white px-3 py-2 font-mono text-[11px] text-brand-black"
+                    />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="rounded border border-dashed border-brand-gray/60 px-4 py-8 text-center text-sm text-brand-black/50">
+                Выберите существующую версию или сгенерируйте новый черновик.
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

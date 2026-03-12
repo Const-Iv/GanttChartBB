@@ -4,6 +4,7 @@ const stateRouter = require("./routes/state");
 const snapshotsRouter = require("./routes/snapshots");
 const scenariosRouter = require("./routes/scenarios");
 const plansRouter = require("./routes/plans");
+const periodPlansRouter = require("./routes/periodPlans");
 const pastPeriodRouter = require("./routes/pastPeriod");
 const projectsRouter = require("./routes/projects");
 const { initDb } = require("./db");
@@ -118,6 +119,7 @@ const createApp = () => {
   app.use("/api/saves", snapshotsRouter);
   app.use("/api/scenarios", scenariosRouter);
   app.use("/api/plans", plansRouter);
+  app.use("/api/period-plans", periodPlansRouter);
   app.use("/api/past-period", pastPeriodRouter);
   app.use("/api/projects", projectsRouter);
 
@@ -129,6 +131,7 @@ const createApp = () => {
   app.use("/gant/api/saves", snapshotsRouter);
   app.use("/gant/api/scenarios", scenariosRouter);
   app.use("/gant/api/plans", plansRouter);
+  app.use("/gant/api/period-plans", periodPlansRouter);
   app.use("/gant/api/past-period", pastPeriodRouter);
   app.use("/gant/api/projects", projectsRouter);
 
