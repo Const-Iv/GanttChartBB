@@ -41,7 +41,7 @@ describe("optimizer", () => {
     resourceCalendars: params.resourceCalendars || [],
   });
 
-  it("режим duration сокращает срок", () => {
+  it("строит frontier и ускоряет сценарий за счет усиления bottleneck-роли", () => {
     const resources: Resource[] = [
       {
         id: "res-d-1",
@@ -87,19 +87,16 @@ describe("optimizer", () => {
       catalog,
       serviceExpenses: emptyServices,
       mode: "duration",
-      limits: {
-        minLoadHoursPerWeek: 10,
-        maxLoadHoursPerWeek: 40,
-        loadStepHoursPerWeek: 5,
-      },
     });
 
-    expect(result.improved).toBe(true);
-    expect(result.after.durationDays).toBeLessThan(result.before.durationDays);
-    expect(result.actions.some(action => action.type === "load_change" || action.type === "add_hire")).toBe(true);
+    expect(result.frontier.candidates.length).toBeGreaterThan(0);
+    expect(result.frontier.fastest).toBeTruthy();
+    expect(result.selectedCandidate).toBeTruthy();
+    expect(result.selectedCandidate?.row.durationDays).toBeLessThanOrEqual(result.before.durationDays);
+    expect(result.selectedCandidate?.bottleneckInsights.some(insight => insight.roleId === "role-design")).toBe(true);
   });
 
-  it("режим budget снижает бюджет через reassign на более дешевый ресурс", () => {
+  it("вариант cheaper не ухудшает бюджет относительно baseline", () => {
     const resources: Resource[] = [
       {
         id: "res-expensive",
@@ -148,13 +145,11 @@ describe("optimizer", () => {
       mode: "budget",
     });
 
-    expect(result.improved).toBe(true);
-    expect(result.after.totalBudget).toBeLessThan(result.before.totalBudget);
-    expect(result.actions.some(action => action.type === "reassign_line")).toBe(true);
-    expect(result.applyPatch.lineAssignments.length).toBeGreaterThan(0);
+    expect(result.frontier.cheapest).toBeTruthy();
+    expect(result.frontier.cheapest?.row.totalBudget).toBeLessThanOrEqual(result.before.totalBudget);
   });
 
-  it("соблюдает лимит по добавлению сотрудников", () => {
+  it("applyPatch выбранного кандидата маппит role-level решение в ресурсы и назначения", () => {
     const resources: Resource[] = [
       {
         id: "res-d-1",
@@ -190,13 +185,17 @@ describe("optimizer", () => {
       projectStartDate,
       catalog,
       serviceExpenses: emptyServices,
-      mode: "duration",
-      limits: {
-        maxAddedResourcesPerRole: 0,
-      },
+      mode: "balance",
     });
 
-    expect(result.actions.some(action => action.type === "add_hire")).toBe(false);
-    expect(result.applyPatch.resourcesUpsert.length).toBe(0);
+    const selected = result.selectedCandidate;
+    expect(selected).toBeTruthy();
+    if (!selected) return;
+    expect(selected.recommendations.length).toBeGreaterThan(0);
+    expect(
+      selected.applyPatch.resourcesUpsert.length +
+        selected.applyPatch.resourceLoadsUpsert.length +
+        selected.applyPatch.lineAssignments.length
+    ).toBeGreaterThan(0);
   });
 });

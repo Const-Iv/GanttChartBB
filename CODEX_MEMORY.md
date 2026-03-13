@@ -80,6 +80,11 @@ Template:
 
 Entries:
 - 2026-03-12
+  - Context: После доработки scenario comparison/optimizer `qa:agent` упал не на изменённых модулях, а на baseline perf guard `calculateScenarioMetrics`, хотя targeted tests и standalone build прошли.
+  - Root cause pattern: При крупных изменениях вокруг сценарной аналитики репозиторный perf-baseline может выглядеть как регрессия фичи, даже если изменён только потребитель метрик, а не сам hot path.
+  - Prevention rule: Для изменений в `src/lib/scenarios/*`, которые не модифицируют `calculateScenarioMetrics`, после targeted tests отдельно запускать `npm run typecheck`, профильные scenario-regression tests и фиксировать baseline perf-test как separate QA debt, если падает только `src/lib/perf/perf-critical.test.ts`.
+  - Verification check: В `Docs/qa-implementation-log.md` есть отдельные стадии `targeted unit coverage`, `scenario regression tests`, `qa:agent` с явной классификацией perf-fail как baseline вне task-scope.
+- 2026-03-12
   - Context: Finish-конвейер многократно упирался в `src/lib/perf/perf-critical.test.ts`, потому что perf guard выполнялся внутри обычного `npm test` и тем самым нарушал контракт `qa:agent` как детерминированного базового gate.
   - Root cause pattern: Критичный perf-guard, предназначенный для отдельного профиля `qa:perf:critical`, может случайно оказаться в общем test-suite и блокировать unrelated feature/doc tasks ложными baseline-fails.
   - Prevention rule: Perf baseline tests должны запускаться только при явном флаге/команде (`qa:perf:critical`) и не должны входить в базовый `npm test`, который используется внутри `qa:agent` и finish-conveyor.
@@ -978,3 +983,8 @@ Entries:
   - Decision: Added dedicated `period_plan_versions` persistence/API/generator layer and a separate `Планы команды` UI block, while keeping existing period analytics intact.
   - Impact: PM теперь может сгенерировать, опубликовать и скопировать Markdown-версию командного плана из проекта, а команда видит опубликованный срез в одном месте без изменения самих задач.
   - Follow-up: Если продукт подтвердит сценарий, перевести legacy-блок `Автоотчет периода` на thin-wrapper над новым слоем, чтобы убрать двойной UX и двойную вычислительную логику.
+- 2026-03-12
+  - Task: Refresh scenario comparison with role-level team mix analytics and Pareto optimizer.
+  - Decision: Rebuilt `comparisonAnalysis` around role demand/capacity/utilization/shortage insights, replaced single-result optimizer with Pareto candidate frontier, and updated scenario popup/apply flow to use the selected candidate.
+  - Impact: Пользователь видит bottleneck-роли прямо в сравнении сценариев и получает несколько trade-off вариантов (`дешевле / быстрее / баланс`) вместо одного эвристического ответа.
+  - Follow-up: Добавить headed browser smoke на popup `Оптимизировать` с выбором кандидата и проверкой фактического пересчёта сравнения после `Применить`.

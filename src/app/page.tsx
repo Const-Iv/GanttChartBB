@@ -139,6 +139,7 @@ import {
 import {
   optimizeScenarioTeam,
   type OptimizationAction,
+  type ScenarioOptimizationCandidate,
   type ScenarioOptimizationMode,
   type ScenarioOptimizationResult,
 } from "@/lib/scenarios/optimizer";
@@ -473,6 +474,7 @@ type ScenarioOptimizerDialogState = {
   scenarioName: string;
   mode: ScenarioOptimizationMode;
   result: ScenarioOptimizationResult | null;
+  selectedCandidateId: string | null;
   error: string | null;
 };
 
@@ -3886,6 +3888,18 @@ function ProjectApp() {
     }));
   };
 
+  const getSelectedOptimizationCandidate = (
+    dialog: ScenarioOptimizerDialogState | null
+  ): ScenarioOptimizationCandidate | null => {
+    if (!dialog?.result) return null;
+    if (dialog.selectedCandidateId) {
+      return (
+        dialog.result.frontier.candidates.find(candidate => candidate.id === dialog.selectedCandidateId) ?? null
+      );
+    }
+    return dialog.result.selectedCandidate;
+  };
+
   const openScenarioOptimizer = (scenarioId: string, scenarioName: string) => {
     setScenarioOptimizerLoading(true);
     const optimization = evaluateScenarioOptimization(scenarioId, "balance");
@@ -3894,6 +3908,7 @@ function ProjectApp() {
       scenarioName,
       mode: "balance",
       result: optimization.result,
+      selectedCandidateId: optimization.result?.selectedCandidate?.id ?? null,
       error: optimization.error,
     });
     setScenarioOptimizerLoading(false);
@@ -3913,6 +3928,7 @@ function ProjectApp() {
                   ...prev,
                   mode,
                   result: optimization.result,
+                  selectedCandidateId: optimization.result?.selectedCandidate?.id ?? null,
                   error: optimization.error,
                 }
               : prev
@@ -3929,8 +3945,8 @@ function ProjectApp() {
     void runWithBusy(
       "scenario-optimizer-apply",
       async () => {
-        if (!scenarioOptimizerDialog?.result) return;
-        const optimizationResult = scenarioOptimizerDialog.result;
+        const optimizationResult = getSelectedOptimizationCandidate(scenarioOptimizerDialog);
+        if (!optimizationResult || !scenarioOptimizerDialog?.result) return;
         const targetScenario = comparisonData.find(item => item.scenario.id === scenarioOptimizerDialog.scenarioId)?.scenario;
         if (!targetScenario) {
           setScenarioOptimizerDialog(prev =>
@@ -16277,11 +16293,62 @@ function ProjectApp() {
 
             {scenarioOptimizerDialog.result && (() => {
               const result = scenarioOptimizerDialog.result;
-              const durationDelta = result.after.durationDays - result.before.durationDays;
-              const budgetDelta = result.after.totalBudget - result.before.totalBudget;
-              const costPerPercentDelta = result.after.costPerPercent - result.before.costPerPercent;
+              const selectedCandidate = getSelectedOptimizationCandidate(scenarioOptimizerDialog);
+              const after = selectedCandidate?.row ?? null;
+              if (!after) {
+                return (
+                  <div className="mt-3 rounded border border-brand-gray/70 bg-surface-muted/35 px-3 py-3 text-[11px] text-brand-black/60">
+                    Подходящие Pareto-варианты не найдены в рамках текущих лимитов.
+                  </div>
+                );
+              }
+              const currentCandidate = selectedCandidate as ScenarioOptimizationCandidate;
+              const durationDelta = after.durationDays - result.before.durationDays;
+              const budgetDelta = after.totalBudget - result.before.totalBudget;
+              const costPerPercentDelta = after.costPerPercent - result.before.costPerPercent;
               return (
                 <div className="mt-3 space-y-3">
+                  <div className="rounded border border-brand-gray/70 bg-white p-3">
+                    <h4 className="text-[11px] font-semibold text-brand-black">Pareto-варианты</h4>
+                    <div className="mt-2 grid gap-2 md:grid-cols-3">
+                      {result.frontier.candidates.map(candidate => {
+                        const isSelected = candidate.id === currentCandidate.id;
+                        return (
+                          <button
+                            key={candidate.id}
+                            type="button"
+                            onClick={() =>
+                              setScenarioOptimizerDialog(prev =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      selectedCandidateId: candidate.id,
+                                    }
+                                  : prev
+                              )
+                            }
+                            className={`rounded border px-3 py-2 text-left transition-colors ${
+                              isSelected
+                                ? "border-brand-black bg-brand-black text-white"
+                                : "border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                              <span>{candidate.label}</span>
+                              {candidate.isParetoOptimal && <span className="text-[9px] opacity-80">Pareto</span>}
+                            </div>
+                            <div className="mt-1 text-[10px] opacity-80">{candidate.summary}</div>
+                            <div className="mt-2 space-y-0.5 text-[10px] opacity-90">
+                              <div>Срок: {candidate.row.durationDays} дн</div>
+                              <div>Бюджет: {formatMoney(candidate.row.totalBudget)}</div>
+                              <div>Сервисы: {formatMoney(candidate.row.recurringServiceCost)}</div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="grid gap-3 md:grid-cols-2">
                     <div className="rounded border border-brand-gray/70 bg-surface-muted/35 p-3">
                       <h4 className="text-[11px] font-semibold text-brand-black">До</h4>
@@ -16295,41 +16362,109 @@ function ProjectApp() {
                     <div className="rounded border border-brand-gray/70 bg-white p-3">
                       <h4 className="text-[11px] font-semibold text-brand-black">После</h4>
                       <div className="mt-2 space-y-1 text-[11px] text-brand-black/80">
-                        <div>Финиш: {formatShortDateWithYear(result.after.finishDate)}</div>
+                        <div>Финиш: {formatShortDateWithYear(after.finishDate)}</div>
                         <div>
-                          Раб. дни: {result.after.durationDays}{" "}
+                          Раб. дни: {after.durationDays}{" "}
                           <span className={getComparisonDeltaClassName(durationDelta)}>
                             ({formatComparisonDaysDelta(durationDelta)})
                           </span>
                         </div>
                         <div>
-                          Бюджет: {formatMoney(result.after.totalBudget)}{" "}
+                          Бюджет: {formatMoney(after.totalBudget)}{" "}
                           <span className={getComparisonDeltaClassName(budgetDelta)}>
                             ({formatComparisonMoneyDelta(budgetDelta)})
                           </span>
                         </div>
                         <div>
-                          Стоимость 1%: {formatMoney(result.after.costPerPercent)}{" "}
+                          Стоимость 1%: {formatMoney(after.costPerPercent)}{" "}
                           <span className={getComparisonDeltaClassName(costPerPercentDelta)}>
                             ({formatComparisonMoneyDelta(costPerPercentDelta)})
                           </span>
                         </div>
+                        <div>Recurring сервисы: {formatMoney(after.recurringServiceCost)}</div>
                       </div>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    <div className="rounded border border-brand-gray/70 bg-white p-3">
+                      <h4 className="text-[11px] font-semibold text-brand-black">
+                        Целевая команда ({currentCandidate.recommendations.length})
+                      </h4>
+                      {currentCandidate.recommendations.length === 0 ? (
+                        <div className="mt-2 text-[10px] text-brand-black/60">
+                          Изменения по ролям не требуются.
+                        </div>
+                      ) : (
+                        <div className="mt-2 overflow-x-auto">
+                          <table className="w-full text-[10px]">
+                            <thead>
+                              <tr className="border-b border-brand-gray/40">
+                                <th className="px-1 py-1 text-left font-medium text-brand-black/60">Роль</th>
+                                <th className="px-1 py-1 text-right font-medium text-brand-black/60">Люди</th>
+                                <th className="px-1 py-1 text-right font-medium text-brand-black/60">Ч/нед</th>
+                                <th className="px-1 py-1 text-right font-medium text-brand-black/60">Требуется</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {currentCandidate.recommendations.map(recommendation => (
+                                <tr key={recommendation.roleId} className="border-b border-brand-gray/20">
+                                  <td className="px-1 py-1 text-brand-black">{recommendation.roleName}</td>
+                                  <td className="px-1 py-1 text-right text-brand-black">
+                                    {recommendation.currentHeadcount} → {recommendation.targetHeadcount}
+                                  </td>
+                                  <td className="px-1 py-1 text-right text-brand-black">
+                                    {formatLoadValue(recommendation.currentWeeklyCapacityHours)} →{" "}
+                                    {formatLoadValue(recommendation.targetWeeklyCapacityHours)}
+                                  </td>
+                                  <td className="px-1 py-1 text-right text-brand-black">
+                                    {formatLoadValue(recommendation.requiredWeeklyCapacityHours)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded border border-brand-gray/70 bg-white p-3">
+                      <h4 className="text-[11px] font-semibold text-brand-black">Почему это оптимально</h4>
+                      {currentCandidate.bottleneckInsights.length === 0 ? (
+                        <div className="mt-2 text-[10px] text-brand-black/60">
+                          Узкие роли не выявлены в рамках текущей модели.
+                        </div>
+                      ) : (
+                        <ul className="mt-2 space-y-2 text-[11px] text-brand-black/80">
+                          {currentCandidate.bottleneckInsights.map(insight => (
+                            <li key={`${currentCandidate.id}-${insight.roleId}`}>
+                              <div className="font-medium">{insight.roleName}</div>
+                              <div>{insight.message}</div>
+                              <div className="text-[10px] text-brand-black/60">
+                                {formatLoadValue(insight.currentWeeklyCapacityHours)} → {formatLoadValue(insight.targetWeeklyCapacityHours)} ч/нед,
+                                требуется {formatLoadValue(insight.requiredWeeklyCapacityHours)} ч/нед,
+                                эффект {formatComparisonDaysDelta(insight.estimatedDurationDeltaDays)} /
+                                {" "}{formatComparisonMoneyDelta(insight.estimatedBudgetDelta)}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   </div>
 
                   <div className="rounded border border-brand-gray/70 bg-white p-3">
                     <h4 className="text-[11px] font-semibold text-brand-black">
-                      Рекомендации ({result.actions.length})
+                      Действия применения ({currentCandidate.actions.length})
                     </h4>
-                    {result.actions.length === 0 ? (
+                    {currentCandidate.actions.length === 0 ? (
                       <div className="mt-2 text-[10px] text-brand-black/60">
                         Улучшения не найдены в рамках текущих лимитов.
                       </div>
                     ) : (
                       <ul className="mt-2 space-y-1 text-[11px] text-brand-black/80">
-                        {result.actions.map((action, index) => (
-                          <li key={`optimizer-action-${index}`}>• {formatOptimizationAction(action)}</li>
+                        {currentCandidate.actions.map((action, index) => (
+                          <li key={`optimizer-action-${currentCandidate.id}-${index}`}>• {formatOptimizationAction(action)}</li>
                         ))}
                       </ul>
                     )}
@@ -16356,14 +16491,16 @@ function ProjectApp() {
                   isActionBusy("scenario-optimizer-apply") ||
                   scenarioOptimizerLoading ||
                   !scenarioOptimizerDialog.result ||
-                  scenarioOptimizerDialog.result.actions.length === 0
+                  !getSelectedOptimizationCandidate(scenarioOptimizerDialog) ||
+                  getSelectedOptimizationCandidate(scenarioOptimizerDialog)?.actions.length === 0
                 }
                 aria-busy={isActionBusy("scenario-optimizer-apply")}
                 className={`px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold ${
                   isActionBusy("scenario-optimizer-apply") ||
                   scenarioOptimizerLoading ||
                   !scenarioOptimizerDialog.result ||
-                  scenarioOptimizerDialog.result.actions.length === 0
+                  !getSelectedOptimizationCandidate(scenarioOptimizerDialog) ||
+                  getSelectedOptimizationCandidate(scenarioOptimizerDialog)?.actions.length === 0
                     ? "opacity-50 cursor-not-allowed"
                     : `hover:bg-brand-yellow/80${busyButtonClassName(isActionBusy("scenario-optimizer-apply"))}`
                 }`}
@@ -23465,7 +23602,17 @@ function ProjectApp() {
                                       <td className="py-2 px-2 text-right text-brand-black">
                                         <div>{row.totalHeadcount} чел</div>
                                         <div className="text-[10px] text-brand-black/55">
-                                          {formatLoadValue(row.totalWeeklyLoadHours)} ч/нед
+                                          {formatLoadValue(row.totalWeeklyLoadHours)} / {formatLoadValue(row.totalRequiredWeeklyCapacityHours)} ч/нед
+                                        </div>
+                                        <div className="text-[10px] text-brand-black/55">
+                                          {row.totalWeeklyShortageHours > 0.01
+                                            ? `Дефицит ${formatLoadValue(row.totalWeeklyShortageHours)} ч/нед`
+                                            : "Команда сбалансирована"}
+                                        </div>
+                                        <div className="text-[10px] text-brand-black/45">
+                                          {row.bottleneckInsights[0]?.roleName
+                                            ? `Узкое место: ${row.bottleneckInsights[0].roleName}`
+                                            : "Узких ролей не найдено"}
                                         </div>
                                       </td>
                                       <td className="py-2 px-2 text-right">
@@ -23493,7 +23640,10 @@ function ProjectApp() {
                                                       <tr className="border-b border-brand-gray/50">
                                                         <th className="px-1 py-1 text-left font-medium text-brand-black/60">Роль</th>
                                                         <th className="px-1 py-1 text-right font-medium text-brand-black/60">Сотр.</th>
-                                                        <th className="px-1 py-1 text-right font-medium text-brand-black/60">Ч/нед</th>
+                                                        <th className="px-1 py-1 text-right font-medium text-brand-black/60">Текущие ч/нед</th>
+                                                        <th className="px-1 py-1 text-right font-medium text-brand-black/60">Требуется</th>
+                                                        <th className="px-1 py-1 text-right font-medium text-brand-black/60">Util.</th>
+                                                        <th className="px-1 py-1 text-right font-medium text-brand-black/60">Дефицит/резерв</th>
                                                         <th className="px-1 py-1 text-right font-medium text-brand-black/60">$/нед</th>
                                                         <th className="px-1 py-1 text-right font-medium text-brand-black/60">Труд, $</th>
                                                       </tr>
@@ -23511,7 +23661,18 @@ function ProjectApp() {
                                                             </span>
                                                           </td>
                                                           <td className="px-1 py-1 text-right text-brand-black">{role.headcount}</td>
-                                                          <td className="px-1 py-1 text-right text-brand-black">{formatLoadValue(role.weeklyLoadHours)}</td>
+                                                          <td className="px-1 py-1 text-right text-brand-black">{formatLoadValue(role.currentWeeklyCapacityHours)}</td>
+                                                          <td className="px-1 py-1 text-right text-brand-black">{formatLoadValue(role.requiredWeeklyCapacityHours)}</td>
+                                                          <td className="px-1 py-1 text-right text-brand-black">
+                                                            {Number.isFinite(role.utilizationRate)
+                                                              ? `${Math.round(role.utilizationRate * 100)}%`
+                                                              : "∞"}
+                                                          </td>
+                                                          <td className="px-1 py-1 text-right text-brand-black">
+                                                            {role.weeklyShortageHours > 0.01
+                                                              ? `-${formatLoadValue(role.weeklyShortageHours)}`
+                                                              : `+${formatLoadValue(role.weeklySurplusHours)}`}
+                                                          </td>
                                                           <td className="px-1 py-1 text-right text-brand-black">{formatMoney(role.weeklyCapacityCost)}</td>
                                                           <td className="px-1 py-1 text-right text-brand-black">{formatMoney(role.capacityCost)}</td>
                                                         </tr>
