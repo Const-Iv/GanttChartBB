@@ -44,6 +44,11 @@
 
 - Run anti-duplication scan before implementing.
 - For complex/repeat issues, run historical scan across `plans/*`, `Docs/qa-implementation-log.md`, and `Docs/change-ledger.md` before final fix strategy.
+- For high-priority or systemic issues, use structured triage `STAR + profile data + repo-RAG` before final fix selection:
+  - `STAR`: record `Situation`, `Task`, `Action`, `Result`.
+  - `profile data`: use hotspot file size / hook density / lint density and current perf / coverage / contracts / security / dirty-tree signals for prioritization.
+  - `repo-RAG`: check `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*`, and `CODEX_MEMORY.md` before treating a failure pattern as new.
+- If `historical_recurrence` or `cross_module_conflict` fires, run TRIZ before locking the final strategy.
 - Document impact radius before coding.
 - Classify each task impact in plan as `ui` / `api` / `core` (one or more).
 - Write all plan files in `plans/` in Russian.

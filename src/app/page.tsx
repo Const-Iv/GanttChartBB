@@ -49,7 +49,6 @@ import type {
   WorkNorm,
   Scenario,
   ScenarioCatalog,
-  ScenarioDependency,
   ScenarioLine,
   ScenarioEpic,
   ScheduleValidationError,
@@ -100,6 +99,14 @@ import {
   type PlanFactDimension,
   type PlanFactPeriodRow,
 } from "@/lib/reconciliation";
+import {
+  getOrderedReportingPeriodsByKind,
+  isActualServiceExpense,
+  parsePlanFactMetric,
+  parsePlanFactPeriodKind,
+  type PlanFactMetric,
+  type PlanFactPeriodKind,
+} from "@/lib/planFactControls";
 import { buildAnalysisPlanDailyMap, comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
 import {
   buildAutoPlanBaselinePrefix,
@@ -121,12 +128,16 @@ import {
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 import { calculatePlannedResourceAllocation } from "@/lib/schedule/resourceAllocation";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
-import { calculateResourceBasedSchedule, isScheduleOutdated } from "@/lib/scenarios/calculateResourceBasedSchedule";
+import { isScheduleOutdated } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import {
   isTaskCanonicalScheduleConsistent,
   syncTaskToCanonicalSchedule,
 } from "@/lib/schedule/taskCanonical";
-import { validateSchedule, autoFixScheduleErrors } from "@/lib/scenarios/validateSchedule";
+import {
+  calculateScenarioScheduleWithValidation,
+  migrateLegacyScenarioLines,
+  normalizeScenarioLines,
+} from "@/lib/scenarios/scenarioPageSeams";
 import ProjectsList from "@/app/_components/ProjectsList";
 import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
 import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
@@ -194,6 +205,8 @@ import {
   getCalendarDaySpanInclusive,
   normalizeToLocalMidnight,
 } from "@/lib/dateUtils";
+import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
+import { buildRenderableGanttGroups } from "@/lib/gantt/groupVisibility";
 import {
   appendTaskSegment as appendTaskSegmentModel,
   buildSegmentsAfterMove as buildSegmentsAfterMoveModel,
@@ -1362,9 +1375,9 @@ function ProjectApp() {
     budgetAssignments: {},
   });
 
-  const [planFactPeriodKind, setPlanFactPeriodKind] = useState<"week" | "cycle" | "quarter" | "year">("cycle");
+  const [planFactPeriodKind, setPlanFactPeriodKind] = useState<PlanFactPeriodKind>("cycle");
   const [planFactDimension, setPlanFactDimension] = useState<PlanFactDimension>("resource");
-  const [planFactMetric, setPlanFactMetric] = useState<"progress" | "load" | "budget">("budget");
+  const [planFactMetric, setPlanFactMetric] = useState<PlanFactMetric>("budget");
   const [planFactPeriodSort, setPlanFactPeriodSort] = useState<TableSortState>({ key: "period", direction: "asc" });
   const [bottleneckMode, setBottleneckMode] = useState<BottleneckMode>("hybrid_forecast");
   const [bottleneckPastPeriodKind, setBottleneckPastPeriodKind] = useState<BottleneckPastPeriodKind>("cycle");
@@ -2718,53 +2731,7 @@ function ProjectApp() {
     refreshScenarios();
   }, [activeTab, refreshScenarios]);
 
-  const normalizeScenarioLines = useCallback((lines: ScenarioLine[]) => {
-    return lines.map((line, index) => {
-      const prev = index > 0 ? lines[index - 1] : null;
-      const dependenciesRaw: ScenarioDependency[] = Array.isArray(line.dependencies)
-        ? (line.dependencies as ScenarioDependency[])
-        : prev
-        ? [{ predecessorLineId: prev.id, type: "FS", lag: 0 }]
-        : [];
-      // Scenario lag is not editable and must always be 0.
-      const dependencies = dependenciesRaw.map(dep => ({ ...dep, lag: 0 }));
-      return {
-        ...line,
-        units: Number.isFinite(line.units) ? Math.max(0, Math.round(line.units)) : 0,
-        dependencies,
-      };
-    });
-  }, []);
-
   const DEFAULT_SCENARIO_LOAD_HOURS = 40;
-
-  // Миграция старых сценариев: hoursOverride -> customHoursPerUnit, rateOverride -> обновление каталога
-  const migrateScenarioToNewFormat = useCallback(
-    (lines: ScenarioLine[]): ScenarioLine[] => {
-      return lines.map(line => {
-        // Конвертируем старые поля в новые (если они есть в данных из БД)
-        const legacyLine = line as any;
-        let customHoursPerUnit = line.customHoursPerUnit;
-        
-        // Миграция hoursOverride -> customHoursPerUnit
-        if (legacyLine.hoursOverride !== undefined && customHoursPerUnit === undefined) {
-          customHoursPerUnit = legacyLine.hoursOverride;
-        }
-        
-        // Очищаем assignments от deprecated полей loadHours/units
-        const cleanedAssignments = line.assignments?.map(a => ({
-          resourceId: a.resourceId,
-        }));
-
-        return {
-          ...line,
-          customHoursPerUnit,
-          assignments: cleanedAssignments,
-        };
-      });
-    },
-    []
-  );
 
   const cloneScenarioCatalog = useCallback((catalog: ScenarioCatalog): ScenarioCatalog => {
     return {
@@ -2899,7 +2866,7 @@ function ProjectApp() {
     const normalized = normalizeScenarioLines(scenario.lines);
     // Сценарии теперь используют каталог проекта (игнорируем scenario.catalog)
     // Мигрируем старые поля (hoursOverride, rateOverride, loadHours) в новый формат
-    const migratedLines = migrateScenarioToNewFormat(normalized);
+    const migratedLines = migrateLegacyScenarioLines(normalized);
     setScenarioLines(migratedLines);
     const reconstructedEpics = buildScenarioEpicsFromLines(migratedLines, epicTemplates).map(epic => ({
       ...epic,
@@ -3004,125 +2971,6 @@ function ProjectApp() {
     setScenarioError(null);
   };
 
-  const calculateScenarioScheduleInternal = useCallback((
-    lines: ScenarioLine[],
-    startDate: Date,
-    projectCatalog: ScenarioCatalog
-  ): { schedule: import("@/lib/types").ScenarioCalculatedSchedule; unfixableErrors: import("@/lib/types").ScheduleValidationError[] } | null => {
-    const filteredLines = lines.filter(line => line.units > 0 || line.customHoursPerUnit);
-    if (filteredLines.length === 0) return null;
-
-    const scheduleContext = {
-      projectStartDate: startDate,
-      taskTypes: projectCatalog.taskTypes,
-      workNorms: projectCatalog.workNorms,
-      resources: projectCatalog.resources,
-      resourceLoads: projectCatalog.resourceLoads,
-      resourceCalendars: projectCatalog.resourceCalendars,
-    };
-
-    const initialSchedule = calculateResourceBasedSchedule(filteredLines, scheduleContext);
-    const validationContext = {
-      projectStartDate: startDate,
-      projectDeadline: null as Date | null, // TODO: добавить поддержку дедлайна проекта
-      resources: projectCatalog.resources,
-      resourceLoads: projectCatalog.resourceLoads,
-      resourceCalendars: projectCatalog.resourceCalendars,
-    };
-
-    const MAX_FIX_ITERATIONS = 50;
-    let iteration = 0;
-    let currentSlots = initialSchedule.slots;
-    let unfixableErrors: import("@/lib/types").ScheduleValidationError[] = [];
-    let lastValidationErrorsJson = "";
-    let lastSlotsJson = "";
-
-    while (iteration < MAX_FIX_ITERATIONS) {
-      iteration++;
-
-      const tempSchedule = {
-        ...initialSchedule,
-        slots: currentSlots,
-      };
-
-      const validationResult = validateSchedule(tempSchedule, filteredLines, validationContext);
-
-      if (validationResult.isValid) {
-        unfixableErrors = [];
-        break;
-      }
-
-      const currentErrorsJson = JSON.stringify(validationResult.errors);
-      const currentSlotsJson = JSON.stringify(currentSlots);
-      if (currentErrorsJson === lastValidationErrorsJson && currentSlotsJson === lastSlotsJson) {
-        unfixableErrors = validationResult.errors;
-        break;
-      }
-      lastValidationErrorsJson = currentErrorsJson;
-      lastSlotsJson = currentSlotsJson;
-
-      if (validationResult.fixableErrors.length > 0) {
-        const fixResult = autoFixScheduleErrors(
-          currentSlots,
-          validationResult.errors,
-          filteredLines,
-          validationContext
-        );
-        currentSlots = fixResult.slots;
-        unfixableErrors = fixResult.remainingErrors;
-        if (validationResult.fixableErrors.length === 0 || fixResult.remainingErrors.length === validationResult.errors.length) {
-          break;
-        }
-      } else {
-        unfixableErrors = validationResult.unfixableErrors;
-        break;
-      }
-    }
-
-    if (iteration >= MAX_FIX_ITERATIONS) {
-      const tempSchedule = {
-        ...initialSchedule,
-        slots: currentSlots,
-      };
-      const validationResult = validateSchedule(tempSchedule, filteredLines, validationContext);
-      if (!validationResult.isValid) {
-        unfixableErrors = validationResult.errors;
-      }
-    }
-
-    const start = new Date(startDate);
-    let finishDate = start;
-    const workingDaysSet = new Set<string>();
-
-    for (const slot of currentSlots) {
-      const slotEnd = new Date(slot.endDate);
-      if (slotEnd.getTime() > finishDate.getTime()) {
-        finishDate = slotEnd;
-      }
-      for (const dateKey of Object.keys(slot.hoursPerDay)) {
-        workingDaysSet.add(dateKey);
-      }
-    }
-
-    const formatDateKey = (date: Date): string => {
-      const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    };
-
-    const calendarDays = getCalendarDaySpanInclusive(start, finishDate);
-
-    const finalSchedule = {
-      ...initialSchedule,
-      slots: currentSlots,
-      totalDurationDays: Math.max(1, workingDaysSet.size),
-      totalCalendarDays: calendarDays,
-      forecastFinish: formatDateKey(finishDate),
-      unfixableErrors: unfixableErrors.length > 0 ? unfixableErrors : undefined,
-    };
-
-    return { schedule: finalSchedule, unfixableErrors };
-  }, []);
-
   const handleCalculateScenarioSchedule = useCallback(() => {
     void runWithBusy(
       "scenarios-calculate-schedule",
@@ -3131,7 +2979,11 @@ function ProjectApp() {
         setScenarioUnfixableErrors([]);
         try {
           const projectCatalog = buildScenarioCatalogSnapshot();
-          const computed = calculateScenarioScheduleInternal(scenarioLines, scenarioStartDateDraft, projectCatalog);
+          const computed = calculateScenarioScheduleWithValidation(
+            scenarioLines,
+            scenarioStartDateDraft,
+            projectCatalog,
+          );
           if (!computed) {
             setScenarioError("Добавьте хотя бы одну строку с данными для расчёта");
             return;
@@ -3149,7 +3001,6 @@ function ProjectApp() {
     );
   }, [
     buildScenarioCatalogSnapshot,
-    calculateScenarioScheduleInternal,
     runWithBusy,
     scenarioLines,
     scenarioStartDateDraft,
@@ -4117,10 +3968,10 @@ function ProjectApp() {
     // Сценарии всегда используют каталог проекта (не заменяем каталог проекта)
     const projectCatalog = buildScenarioCatalogSnapshot();
     const normalizedScenarioLines = normalizeScenarioLines(scenario.lines);
-    const conversionScheduleResult = calculateScenarioScheduleInternal(
+    const conversionScheduleResult = calculateScenarioScheduleWithValidation(
       normalizedScenarioLines,
       scenarioStartDate,
-      projectCatalog
+      projectCatalog,
     );
     const conversionSchedule = conversionScheduleResult?.schedule ?? null;
     if (!conversionSchedule) {
@@ -4131,22 +3982,13 @@ function ProjectApp() {
       ? parseDateKey(conversionSchedule.forecastStart)
       : new Date(scenarioStartDate);
 
-    const getCatalogResourceCalendar = (resourceId: string, referenceDate: Date = scenarioStartDate) => {
-      const existing = projectCatalog.resourceCalendars.find(calendar => calendar.resourceId === resourceId);
-      const resource = projectCatalog.resources.find(item => item.id === resourceId);
-      const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
-      let weeklyHours = resource?.maxUnits ?? HOURS_PER_DAY * workingDays.length;
-      const loadsForResource = projectCatalog.resourceLoads.filter(entry => entry.resourceId === resourceId);
-      const matchedLoad = findEffectiveEntry(loadsForResource, referenceDate, entry => entry.effectiveDate);
-      if (matchedLoad && typeof matchedLoad.maxUnits === "number") {
-        weeklyHours = matchedLoad.maxUnits;
-      }
-      const workingHoursPerDay = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
-      return {
-        workingDays,
-        workingHoursPerDay,
-      };
-    };
+    const getCatalogResourceCalendar = (resourceId: string, referenceDate: Date = scenarioStartDate) =>
+      resolveResourceCalendarForDate(resourceId, referenceDate, {
+        resourceCalendars: projectCatalog.resourceCalendars,
+        resources: projectCatalog.resources,
+        resourceLoads: projectCatalog.resourceLoads,
+        defaultHoursPerDay: HOURS_PER_DAY,
+      });
     const baseId = Date.now();
     const linesToConvert = normalizedScenarioLines.filter(line => line.units > 0 || line.customHoursPerUnit);
     const reconstructedEpics = buildScenarioEpicsFromLines(normalizedScenarioLines, epicTemplates);
@@ -5440,24 +5282,16 @@ function ProjectApp() {
     </div>
   );
 
-  function getResourceCalendar(resourceId: string, date: Date = new Date()): ResourceCalendar {
-    const existing = resourceCalendars.find(calendar => calendar.resourceId === resourceId);
-    const resource = resources.find(item => item.id === resourceId);
-    const workingDays = existing?.workingDays || [1, 2, 3, 4, 5];
-    let weeklyHours = resource?.maxUnits ?? HOURS_PER_DAY * workingDays.length;
-    const loadsForResource = resourceLoads.filter(entry => entry.resourceId === resourceId);
-    const matchedLoad = findEffectiveEntry(loadsForResource, date, entry => entry.effectiveDate);
-    if (matchedLoad && typeof matchedLoad.maxUnits === "number") {
-      weeklyHours = matchedLoad.maxUnits;
-    }
-    const workingHoursPerDay = workingDays.length > 0 ? weeklyHours / workingDays.length : 0;
-    return {
-      resourceId,
-      workingDays,
-      workingHoursPerDay,
-      exceptions: existing?.exceptions || [],
-    };
-  }
+  const getResourceCalendar = useCallback(
+    (resourceId: string, date: Date = new Date()): ResourceCalendar =>
+      resolveResourceCalendarForDate(resourceId, date, {
+        resourceCalendars,
+        resources,
+        resourceLoads,
+        defaultHoursPerDay: HOURS_PER_DAY,
+      }),
+    [resourceCalendars, resourceLoads, resources]
+  );
 
 
   const normalizeDate = normalizeToLocalMidnight;
@@ -6702,15 +6536,14 @@ function ProjectApp() {
   );
 
   const ganttRenderableGroups = useMemo(() => {
-    const sortedGroups = [...groups].sort((a, b) => a.order - b.order);
-    if (ganttGroupFilterImplicitAll) {
-      return sortedGroups.filter(group => visibleGroupIds.has(group.id));
-    }
-    const selectedGroupIds = new Set(ganttGroupFilterIds);
-    return sortedGroups.filter(
-      group => selectedGroupIds.has(group.id) && visibleGroupIds.has(group.id)
-    );
-  }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groups, visibleGroupIds]);
+    return buildRenderableGanttGroups({
+      groups,
+      tasks,
+      visibleTaskGroupIds: visibleGroupIds,
+      selectedGroupIds: ganttGroupFilterIds,
+      implicitAll: ganttGroupFilterImplicitAll,
+    });
+  }, [ganttGroupFilterIds, ganttGroupFilterImplicitAll, groups, tasks, visibleGroupIds]);
 
   useEffect(() => {
     const currentSnapshot = createSnapshot();
@@ -12404,10 +12237,7 @@ function ProjectApp() {
 
   const planFactPeriodRows = useMemo(() => {
     if (!selectedPlanBaseline) return [];
-    const periods = (reportingPeriods || [])
-      .filter(p => p.kind === planFactPeriodKind)
-      .slice()
-      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const periods = getOrderedReportingPeriodsByKind(reportingPeriods || [], planFactPeriodKind);
     return buildPlanFactByPeriods({
       baseline: selectedPlanBaseline,
       current: currentSnapshotForAnalytics,
@@ -12418,10 +12248,7 @@ function ProjectApp() {
 
   const planFactServicePeriodRows = useMemo(() => {
     if (!selectedPlanBaseline) return [];
-    const periods = (reportingPeriods || [])
-      .filter(p => p.kind === planFactPeriodKind)
-      .slice()
-      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const periods = getOrderedReportingPeriodsByKind(reportingPeriods || [], planFactPeriodKind);
     return periods.map(period => {
       const start = new Date(period.startDate);
       const end = new Date(period.endDate);
@@ -12431,7 +12258,7 @@ function ProjectApp() {
         return d.getTime() >= start.getTime() && d.getTime() <= end.getTime() ? sum + (e.amount || 0) : sum;
       }, 0);
       const actual = (currentSnapshotForAnalytics.serviceExpenses || [])
-        .filter(e => (e?.kind as any) === "actual")
+        .filter(isActualServiceExpense)
         .reduce((sum, e) => {
           const d = e?.date ? new Date(e.date) : null;
           if (!d) return sum;
@@ -20675,7 +20502,7 @@ function ProjectApp() {
                             <span className="text-brand-black/60">Период</span>
                             <select
                               value={planFactPeriodKind}
-                              onChange={(e) => setPlanFactPeriodKind(e.target.value as any)}
+                              onChange={(e) => setPlanFactPeriodKind(parsePlanFactPeriodKind(e.target.value, planFactPeriodKind))}
                               className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
                             >
                               <option value="week">Недели</option>
@@ -20703,7 +20530,7 @@ function ProjectApp() {
                             <span className="text-brand-black/60">Метрика</span>
                             <select
                               value={planFactMetric}
-                              onChange={(e) => setPlanFactMetric(e.target.value as any)}
+                              onChange={(e) => setPlanFactMetric(parsePlanFactMetric(e.target.value, planFactMetric))}
                               className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
                             >
                               <option value="progress">Прогресс</option>

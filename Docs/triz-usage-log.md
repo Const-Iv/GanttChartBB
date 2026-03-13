@@ -614,6 +614,24 @@
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["coderules","projectcontext","qaplaybook","agents","codexmemory","qabaseline","qaimplementationlog","trizusagelog","deterministicfeedbackloop","worktreefinishcore","worktreefinishcoretest","worktreemergemain","worktreeqaagent","202603131222finishpublishstabilization","worktreedocconflicts","worktreedocconflictstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
 
+## 2026-03-13 14:38:00 — TRIZ_TRIGGER
+- Task ID: 20260313-140712-9ca5
+- Branch: codex/20260313-140712-9ca5-bagi-koda
+- Title: System hardening audit
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: History scan и состав diff подтвердили рецидив класса проблем "грязный QA runtime + тихая деградация persistence + hotspot-page монолит" сразу в нескольких зонах.
+- Details: {"crossModuleConflict":{"zones":["ui","api","core"],"zoneCount":3},"historicalRecurrence":{"matched":true,"sources":["plans/*","Docs/qa-implementation-log.md","Docs/change-ledger.md","CODEX_MEMORY.md"]}}
+
+## 2026-03-13 14:38:01 — TRIZ_APPLIED
+- Task ID: 20260313-140712-9ca5
+- Branch: codex/20260313-140712-9ca5-bagi-koda
+- Title: System hardening audit
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-принципы для устранения системных рисков без широкого rewrite: изоляция QA side effects, явная диагностика corruption и локальная сегментация hotspot-seams.
+- Details: {"contradiction":"нужно резко снизить риск будущих регрессий и environment leaks, но не заходить в дорогой и опасный полный rewrite монолитов","principles":["1: сегментация (вынос scenario/resource/plan-fact helpers из page-hotspot)","10: предварительное действие (runtime-temp + clean-tree self-check для coverage)","24: посредник (context-aware JSON parser между raw SQLite payloads и runtime-моделью)"],"resolved":"убраны tracked QA side effects, critical corruption больше не маскируется fallback-ами, а самые рискованные seams page.tsx переведены на typed pure helpers"}
+
 ## Формат записи
 
 - Timestamp
@@ -624,3 +642,12 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-13 14:53:13 — TRIZ_TRIGGER
+- Task ID: 20260313-140712-9ca5
+- Branch: codex/20260313-140712-9ca5-bagi-koda
+- Title: баги кода
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["coderules","agents","codexmemory","qaimplementationlog","trizusagelog","coveragecritical","types2","coveragesummary","overlayaftersegmentsave","overlaydetect","playwrightafternewproject","projectopened","projectsaftercreate","qacontracts1771838837422","qacontracts1771838916370","qacontracts1771839629511","qacontracts1771839735372","qacontracts1771839753930","smokedragvsclick","smokefail","smokepopupfilled","smokepopupsyncstable","smokesegmentpopupfinal","tasksmoduleafterpopupedit","contracts","dbjsonsafetytest","202603131424systemhardeningaudit","planfactcontrolstest","planfactcontrols","resources"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+

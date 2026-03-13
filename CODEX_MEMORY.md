@@ -79,6 +79,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-13
+  - Context: Во время hardening-батча новые tests для legacy scenario migration сначала сломали `typecheck`, потому что legacy-shaped fixture был приведён напрямую к строгому `ScenarioLine`.
+  - Root cause pattern: В compatibility-тестах прямой cast object literal к строгому runtime-типу может падать на этапе компиляции раньше, чем будет проверен реальный migration/fallback path.
+  - Prevention rule: Для legacy-shaped fixtures в TypeScript tests использовать helper/type guard или `unknown` bridge вместо прямого приведения literal-объекта к строгому приложенческому интерфейсу.
+  - Verification check: После добавления compatibility tests запускать `npm run typecheck` и проверять, что fixture-компиляция обходится без `as any`.
 - 2026-03-12
   - Context: После доработки scenario comparison/optimizer `qa:agent` упал не на изменённых модулях, а на baseline perf guard `calculateScenarioMetrics`, хотя targeted tests и standalone build прошли.
   - Root cause pattern: При крупных изменениях вокруг сценарной аналитики репозиторный perf-baseline может выглядеть как регрессия фичи, даже если изменён только потребитель метрик, а не сам hot path.
@@ -505,6 +510,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-13
+  - Task: Harden QA artifacts, SQLite JSON safety, and page seams.
+  - Decision: Moved critical coverage output to OS temp with a clean-tree self-check, introduced context-aware JSON parsing in `backend/src/db.js`, and extracted typed scenario/resource/plan-fact helpers from `src/app/page.tsx` while syncing governance to `STAR + profile data + repo-RAG`.
+  - Impact: Репозиторий больше не получает tracked QA-артефакты от coverage, битый SQLite JSON не теряется за fallback-ами без контекста, а hotspot-логика `page.tsx` частично сегментирована без изменения публичных контрактов.
+  - Follow-up: Следующий этап должен продолжить декомпозицию `src/app/page.tsx` / `backend/src/db.js` и отдельно разобрать baseline/out-of-scope fail `tests/e2e/project-crud-status.spec.ts`.
 - 2026-03-13
   - Task: Harden governance rules for security warnings and safe file/refactor handling.
   - Decision: Synced `AGENTS.md`, `.memory-bank/code-rules.md`, and `.memory-bank/qa-playbook.md` so security findings now require `WARNING:` + safe alternative, real secret-bearing files are read-only, destructive whole-file operations require confirmation + rollback path, and refactors must reuse existing test baselines per logical change batch.

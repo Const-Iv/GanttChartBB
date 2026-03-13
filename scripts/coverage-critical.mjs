@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-const reportDir = path.resolve(process.cwd(), "tmp", "coverage-critical");
-const reportFile = path.resolve(reportDir, "coverage-summary.json");
+const gitCommand = process.platform === "win32" ? "git.exe" : "git";
 
 const criticalTargets = [
   { id: "schedule", match: "src/lib/schedule/calculateSchedule.ts", threshold: 70 },
@@ -19,7 +19,10 @@ const criticalTargets = [
   { id: "segments", match: "src/lib/gantt/segments.ts", threshold: 70 },
 ];
 
-const runCoverage = () =>
+const createRuntimeReportDir = () =>
+  mkdtempSync(path.join(tmpdir(), "gantt-bb-coverage-critical-"));
+
+const runCoverage = (reportDir) =>
   spawnSync(
     npmCommand,
     [
@@ -50,9 +53,22 @@ const runCoverage = () =>
 
 const normalizePath = (value) => value.split(path.sep).join("/");
 
-const getSummary = () => {
+const getSummary = (reportDir) => {
+  const reportFile = path.resolve(reportDir, "coverage-summary.json");
   const raw = readFileSync(reportFile, "utf8");
   return JSON.parse(raw);
+};
+
+const getGitStatusSnapshot = () => {
+  const status = spawnSync(gitCommand, ["status", "--short"], {
+    encoding: "utf8",
+    env: process.env,
+  });
+  if (status.status !== 0) {
+    const failureOutput = status.stderr || status.stdout || "unknown error";
+    throw new Error(`Failed to inspect git status after coverage gate: ${failureOutput}`);
+  }
+  return String(status.stdout || "").trimEnd();
 };
 
 const calculateTargetCoverage = (entries, target) => {
@@ -76,42 +92,60 @@ const calculateTargetCoverage = (entries, target) => {
 };
 
 const main = () => {
-  const coverageRun = runCoverage();
-  if (coverageRun.status !== 0) {
-    process.exitCode = 1;
-    return;
-  }
-
-  const summary = getSummary();
-  const entries = Object.entries(summary).filter(([key]) => key !== "total");
-  const failures = [];
-
-  criticalTargets.forEach((target) => {
-    const result = calculateTargetCoverage(entries, target);
-    if (!result.found) {
-      failures.push(`${target.id}: файлы не найдены в coverage отчете`);
+  const reportDir = createRuntimeReportDir();
+  try {
+    const gitStatusBefore = getGitStatusSnapshot();
+    const coverageRun = runCoverage(reportDir);
+    if (coverageRun.status !== 0) {
+      process.exitCode = 1;
       return;
     }
-    if (result.pct < target.threshold) {
-      failures.push(
-        `${target.id}: ${result.pct.toFixed(2)}% < ${target.threshold}%`,
+
+    const summary = getSummary(reportDir);
+    const entries = Object.entries(summary).filter(([key]) => key !== "total");
+    const failures = [];
+
+    criticalTargets.forEach((target) => {
+      const result = calculateTargetCoverage(entries, target);
+      if (!result.found) {
+        failures.push(`${target.id}: файлы не найдены в coverage отчете`);
+        return;
+      }
+      if (result.pct < target.threshold) {
+        failures.push(
+          `${target.id}: ${result.pct.toFixed(2)}% < ${target.threshold}%`,
+        );
+        return;
+      }
+      console.log(
+        `Coverage ${target.id}: ${result.pct.toFixed(2)}% (threshold ${target.threshold}%)`,
       );
+    });
+
+    if (failures.length > 0) {
+      console.error("Critical coverage gate: FAIL");
+      failures.forEach((entry) => console.error(`- ${entry}`));
+      process.exitCode = 1;
       return;
     }
-    console.log(
-      `Coverage ${target.id}: ${result.pct.toFixed(2)}% (threshold ${target.threshold}%)`,
-    );
-  });
 
-  if (failures.length > 0) {
-    console.error("Critical coverage gate: FAIL");
-    failures.forEach((entry) => console.error(`- ${entry}`));
-    process.exitCode = 1;
-    return;
+    const gitStatusAfter = getGitStatusSnapshot();
+    if (gitStatusBefore !== gitStatusAfter) {
+      console.error("Critical coverage gate: FAIL");
+      console.error("- qa:coverage:critical introduced working tree changes.");
+      console.error("- Before:");
+      console.error(gitStatusBefore || "(clean)");
+      console.error("- After:");
+      console.error(gitStatusAfter || "(clean)");
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log("Critical coverage gate: PASS");
+    process.exitCode = 0;
+  } finally {
+    rmSync(reportDir, { recursive: true, force: true });
   }
-
-  console.log("Critical coverage gate: PASS");
-  process.exitCode = 0;
 };
 
 main();
