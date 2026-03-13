@@ -134,6 +134,106 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-03-13 17:01 MSK — Feature: weekly-отчет в Analytics с legacy-import и project persistence
+
+- Plan: user-approved in chat (Default mode, без отдельного plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/app/_components/WeeklyReportPanel.tsx`
+  - `src/lib/reports/weeklyReports.ts`
+  - `src/app/page.tsx`
+  - `src/lib/types.ts`
+  - `src/lib/api.ts`
+  - `src/lib/initialState.ts`
+  - `backend/src/db.js`
+  - `backend/tests/contracts/*`
+  - `src/lib/*test.ts`
+- Impact: `ui + api + core`
+
+### Stage history
+
+1. Stage: Repo-RAG / history scan
+- Commands:
+  - `rg -n "weekly|weekly-отч|weekly report|legacy md|projects_weekly_fields|period plan versions" plans Docs/qa-implementation-log.md Docs/change-ledger.md Docs/triz-usage-log.md`
+- Result: `PASS`
+- Notes:
+  - канонической предыдущей weekly-реализации в репозитории не найдено;
+  - подтвержден cross-module impact (`ui/api/core`), поэтому для финализации выполнен TRIZ-pass и запись в `Docs/triz-usage-log.md`.
+
+2. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - добавлены weekly-типы в `ProjectSnapshot`, default profile и persistence/serialization для `weeklyProfile`, `weeklyReportHistory`, `weeklyReportLineConfig`;
+  - в `backend/src/db.js` weekly хранится в `projects` как JSON-поля + миграция `20260313_projects_weekly_fields`;
+  - добавлен weekly-engine `src/lib/reports/weeklyReports.ts`: legacy markdown parser, rollup по `group`/`milestone`, validation, recommendation engine, markdown render и archive export;
+  - в `src/app/page.tsx` weekly встроен в central state, autosave diff, analytics snapshot и UI блока `Analytics`;
+  - добавлен `WeeklyReportPanel` с import legacy `.md`, профилем weekly, line config, preview, narrative-полями, download weekly/archive.
+
+3. Stage: Targeted checks
+- Commands:
+  - `npm run typecheck`
+  - `npm test -- --run src/lib/reports/weeklyReports.test.ts src/lib/reports/periodReports.test.ts src/lib/reconciliation.test.ts src/lib/history/moduleHistory.test.ts`
+  - `node --test backend/tests/contracts/db-json-safety.test.mjs backend/tests/contracts/db-migrations.test.mjs backend/tests/contracts/period-plans.test.mjs`
+- Result: `PASS`
+- Notes:
+  - weekly parser initially падал на legacy-block parsing и TS-узких местах; исправлено до повторного прогона;
+  - backend contracts прогнаны через `node --test`, потому что `vitest` по текущему конфигу исключает `backend/tests/**`.
+
+4. Stage: Contract gate
+- Command: `npm run qa:contracts`
+- Result: `PASS`
+- Notes:
+  - route parity `/api/*` vs `/gant/api/*`: `PASS`;
+  - DB JSON safety + migration regressions для weekly-полей: `PASS`.
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - первый прогон `qa:agent` упал на новом lint-error `react-hooks/set-state-in-effect` в `WeeklyReportPanel`;
+  - root cause устранен переводом выбора недели на derived `resolvedSelectedWeekId` без синхронного `setState` в `useEffect`;
+  - повторный `qa:agent`: `lint/typecheck/tests/build = PASS`;
+  - repo-wide lint warnings остаются baseline-only и не были расширены этой задачей;
+  - build warnings про `rewrites` при `output: export` и Babel deopt на большом `src/app/page.tsx` — информативные, не блокирующие.
+
+6. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+- Notes:
+  - backend поднялся без конфликтов порта;
+  - frontend стартовал на стандартном dev-порту `3000`.
+
+### Manual parity matrix (quick status)
+
+- Импорт legacy markdown -> автонаполнение weekly profile / line config: `IMPLEMENTED`
+- Генерация weekly на основе `group` + `milestone` rollup и narrative recommendations: `IMPLEMENTED`
+- Ручной browser smoke `Analytics -> weekly`: `PENDING`
+
+### Rollback notes
+
+- Safe rollback: откатить diff в `src/app/_components/WeeklyReportPanel.tsx`, `src/lib/reports/weeklyReports.ts`, `src/app/page.tsx`, `src/lib/types.ts`, `src/lib/api.ts`, `src/lib/initialState.ts`, `backend/src/db.js` и связанных тестах.
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи в рабочей БД не создавались.
+- Contract tests использовали временные SQLite-файлы в `tmp/`, cleanup выполнен тестовыми harness-ами.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись; новый lint blocker исправлен в коде, а не замаскирован исключением.
 - Устранён реальный QA side effect: `qa:coverage:critical` больше не пишет tracked coverage summary в репозиторий.
 - Дополнительный `qa:smoke:pr` показал отдельный baseline/out-of-scope fail в `project-crud-status.spec.ts`; в рамках этого hardening-батча не исправлялся.
 

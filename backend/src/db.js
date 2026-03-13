@@ -88,6 +88,22 @@ const parseCriticalJsonField = (value, fallback, context) =>
 const parseOptionalJsonField = (value, fallback, context) =>
   parseJsonField(value, fallback, { ...context, mode: "optional" });
 
+const applyEntityPatchToList = (currentItems, patch, getKey) => {
+  const map = new Map(
+    (Array.isArray(currentItems) ? currentItems : []).map((item) => [getKey(item), item])
+  );
+
+  (Array.isArray(patch?.delete) ? patch.delete : []).forEach((id) => {
+    map.delete(id);
+  });
+
+  (Array.isArray(patch?.upsert) ? patch.upsert : []).forEach((item) => {
+    map.set(getKey(item), item);
+  });
+
+  return Array.from(map.values());
+};
+
 const parseUnitLabelFallback = (value) => {
   const raw = typeof value === "string" ? value.trim() : "";
   if (!raw) return { unitCount: 1, unitName: "" };
@@ -336,7 +352,10 @@ const applyLegacySchemaMigration = () => {
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
-      start_date TEXT
+      start_date TEXT,
+      weekly_profile TEXT NOT NULL DEFAULT 'null',
+      weekly_report_history TEXT NOT NULL DEFAULT '[]',
+      weekly_report_line_config TEXT NOT NULL DEFAULT '[]'
     );
 
     CREATE TABLE IF NOT EXISTS groups (
@@ -756,6 +775,46 @@ const applyPeriodPlanVersionsMigration = () => {
   `);
 };
 
+const applyProjectsWeeklyFieldsMigration = () => {
+  const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
+  if (projectColumns.length === 0) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        start_date TEXT,
+        weekly_profile TEXT NOT NULL DEFAULT 'null',
+        weekly_report_history TEXT NOT NULL DEFAULT '[]',
+        weekly_report_line_config TEXT NOT NULL DEFAULT '[]'
+      );
+    `);
+    return;
+  }
+  const hasWeeklyProfile = projectColumns.some((column) => column.name === "weekly_profile");
+  const hasWeeklyHistory = projectColumns.some((column) => column.name === "weekly_report_history");
+  const hasWeeklyLineConfig = projectColumns.some((column) => column.name === "weekly_report_line_config");
+
+  if (!hasWeeklyProfile) {
+    db.prepare("ALTER TABLE projects ADD COLUMN weekly_profile TEXT NOT NULL DEFAULT 'null'").run();
+  }
+  if (!hasWeeklyHistory) {
+    db.prepare("ALTER TABLE projects ADD COLUMN weekly_report_history TEXT NOT NULL DEFAULT '[]'").run();
+  }
+  if (!hasWeeklyLineConfig) {
+    db.prepare("ALTER TABLE projects ADD COLUMN weekly_report_line_config TEXT NOT NULL DEFAULT '[]'").run();
+  }
+
+  db.prepare(
+    "UPDATE projects SET weekly_profile = 'null' WHERE weekly_profile IS NULL OR TRIM(weekly_profile) = ''"
+  ).run();
+  db.prepare(
+    "UPDATE projects SET weekly_report_history = '[]' WHERE weekly_report_history IS NULL OR TRIM(weekly_report_history) = ''"
+  ).run();
+  db.prepare(
+    "UPDATE projects SET weekly_report_line_config = '[]' WHERE weekly_report_line_config IS NULL OR TRIM(weekly_report_line_config) = ''"
+  ).run();
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
@@ -781,6 +840,11 @@ const MIGRATIONS = [
     id: "20260312_period_plan_versions",
     description: "Create period_plan_versions table for generated team plans",
     apply: applyPeriodPlanVersionsMigration,
+  },
+  {
+    id: "20260313_projects_weekly_fields",
+    description: "Add weekly profile/history/config fields to projects",
+    apply: applyProjectsWeeklyFieldsMigration,
   },
 ];
 
@@ -1235,15 +1299,28 @@ const saveProjectState = (state, projectId) => {
   const calendars = Array.isArray(state.resourceCalendars) ? state.resourceCalendars : [];
   const reportingPeriods = Array.isArray(state.reportingPeriods) ? state.reportingPeriods : [];
   const epicTemplates = Array.isArray(state.epicTemplates) ? state.epicTemplates : [];
+  const weeklyProfile = state.weeklyProfile && typeof state.weeklyProfile === "object" ? state.weeklyProfile : null;
+  const weeklyReportHistory = Array.isArray(state.weeklyReportHistory) ? state.weeklyReportHistory : [];
+  const weeklyReportLineConfig = Array.isArray(state.weeklyReportLineConfig) ? state.weeklyReportLineConfig : [];
 
   const transaction = db.transaction(() => {
     db.prepare(`
-      INSERT INTO projects (id, name, start_date)
-      VALUES (?, ?, ?)
+      INSERT INTO projects (id, name, start_date, weekly_profile, weekly_report_history, weekly_report_line_config)
+      VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
-        start_date = excluded.start_date
-    `).run(resolvedProjectId, projectName, projectStartDate);
+        start_date = excluded.start_date,
+        weekly_profile = excluded.weekly_profile,
+        weekly_report_history = excluded.weekly_report_history,
+        weekly_report_line_config = excluded.weekly_report_line_config
+    `).run(
+      resolvedProjectId,
+      projectName,
+      projectStartDate,
+      toJson(weeklyProfile, null),
+      toJson(weeklyReportHistory, []),
+      toJson(weeklyReportLineConfig, [])
+    );
 
     clearProjectData(resolvedProjectId);
 
@@ -1603,15 +1680,75 @@ const applyProjectChanges = (payload, projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   const projectName = String(project.name || "Untitled project");
   const projectStartDate = normalizeDateString(project.startDate);
+  const existingProjectRow = db
+    .prepare("SELECT weekly_profile, weekly_report_history, weekly_report_line_config FROM projects WHERE id = ?")
+    .get(resolvedProjectId);
+
+  const currentWeeklyProfile = existingProjectRow
+    ? parseCriticalJsonField(existingProjectRow.weekly_profile, null, {
+        table: "projects",
+        field: "weekly_profile",
+        projectId: resolvedProjectId,
+        rowId: resolvedProjectId,
+      })
+    : null;
+  const currentWeeklyReportHistory = existingProjectRow
+    ? parseCriticalJsonField(existingProjectRow.weekly_report_history, [], {
+        table: "projects",
+        field: "weekly_report_history",
+        projectId: resolvedProjectId,
+        rowId: resolvedProjectId,
+      })
+    : [];
+  const currentWeeklyReportLineConfig = existingProjectRow
+    ? parseCriticalJsonField(existingProjectRow.weekly_report_line_config, [], {
+        table: "projects",
+        field: "weekly_report_line_config",
+        projectId: resolvedProjectId,
+        rowId: resolvedProjectId,
+      })
+    : [];
+
+  const weeklyProfilePatch = changes.weeklyProfile || {};
+  let nextWeeklyProfile = currentWeeklyProfile;
+  (Array.isArray(weeklyProfilePatch.delete) ? weeklyProfilePatch.delete : []).forEach((id) => {
+    if (nextWeeklyProfile && nextWeeklyProfile.id === id) {
+      nextWeeklyProfile = null;
+    }
+  });
+  (Array.isArray(weeklyProfilePatch.upsert) ? weeklyProfilePatch.upsert : []).forEach((profileItem) => {
+    nextWeeklyProfile = profileItem;
+  });
+
+  const nextWeeklyReportHistory = applyEntityPatchToList(
+    currentWeeklyReportHistory,
+    changes.weeklyReportHistory,
+    (item) => item.id
+  );
+  const nextWeeklyReportLineConfig = applyEntityPatchToList(
+    currentWeeklyReportLineConfig,
+    changes.weeklyReportLineConfig,
+    (item) => item.id
+  );
 
   const transaction = db.transaction(() => {
     db.prepare(`
-      INSERT INTO projects (id, name, start_date)
-      VALUES (?, ?, ?)
+      INSERT INTO projects (id, name, start_date, weekly_profile, weekly_report_history, weekly_report_line_config)
+      VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
-        start_date = excluded.start_date
-    `).run(resolvedProjectId, projectName, projectStartDate);
+        start_date = excluded.start_date,
+        weekly_profile = excluded.weekly_profile,
+        weekly_report_history = excluded.weekly_report_history,
+        weekly_report_line_config = excluded.weekly_report_line_config
+    `).run(
+      resolvedProjectId,
+      projectName,
+      projectStartDate,
+      toJson(nextWeeklyProfile, null),
+      toJson(nextWeeklyReportHistory, []),
+      toJson(nextWeeklyReportLineConfig, [])
+    );
 
     const groupsPatch = changes.groups || {};
     const deleteGroup = db.prepare("DELETE FROM groups WHERE project_id = ? AND id = ?");
@@ -2122,12 +2259,31 @@ const applyProjectChanges = (payload, projectId) => {
 const loadProjectState = (projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   const project = db
-    .prepare("SELECT id, name, start_date FROM projects WHERE id = ?")
+    .prepare("SELECT id, name, start_date, weekly_profile, weekly_report_history, weekly_report_line_config FROM projects WHERE id = ?")
     .get(resolvedProjectId);
 
   if (!project) {
     return null;
   }
+
+  const weeklyProfile = parseCriticalJsonField(project.weekly_profile, null, {
+    table: "projects",
+    field: "weekly_profile",
+    projectId: resolvedProjectId,
+    rowId: resolvedProjectId,
+  });
+  const weeklyReportHistory = parseCriticalJsonField(project.weekly_report_history, [], {
+    table: "projects",
+    field: "weekly_report_history",
+    projectId: resolvedProjectId,
+    rowId: resolvedProjectId,
+  });
+  const weeklyReportLineConfig = parseCriticalJsonField(project.weekly_report_line_config, [], {
+    table: "projects",
+    field: "weekly_report_line_config",
+    projectId: resolvedProjectId,
+    rowId: resolvedProjectId,
+  });
 
   const groups = db
     .prepare("SELECT * FROM groups WHERE project_id = ? ORDER BY order_index")
@@ -2396,6 +2552,9 @@ const loadProjectState = (projectId) => {
     resourceCalendars,
     reportingPeriods,
     epicTemplates,
+    weeklyProfile,
+    weeklyReportHistory,
+    weeklyReportLineConfig,
     projectStartDate: project.start_date,
     projectName: project.name,
   };

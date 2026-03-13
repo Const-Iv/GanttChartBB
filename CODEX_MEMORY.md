@@ -80,6 +80,11 @@ Template:
 
 Entries:
 - 2026-03-13
+  - Context: Первый `qa:agent` на weekly feature упал на `react-hooks/set-state-in-effect` в новом `WeeklyReportPanel`, потому что default selected week синхронизировался через `useEffect`.
+  - Root cause pattern: Для derived UI-selection state в React легко по привычке добавить синхронный `setState` в эффект, хотя состояние целиком выводимо из текущего props/state и должно считаться без эффекта.
+  - Prevention rule: Если значение можно полностью вывести из `props + local state` (selected id, fallback option, resolved tab/week), использовать derived `useMemo`/local expression и не синхронизировать его через `useEffect -> setState`.
+  - Verification check: Перед финальным QA гонять `eslint` по новым React-компонентам и отдельно проверять отсутствие `react-hooks/set-state-in-effect`.
+- 2026-03-13
   - Context: Во время hardening-батча новые tests для legacy scenario migration сначала сломали `typecheck`, потому что legacy-shaped fixture был приведён напрямую к строгому `ScenarioLine`.
   - Root cause pattern: В compatibility-тестах прямой cast object literal к строгому runtime-типу может падать на этапе компиляции раньше, чем будет проверен реальный migration/fallback path.
   - Prevention rule: Для legacy-shaped fixtures в TypeScript tests использовать helper/type guard или `unknown` bridge вместо прямого приведения literal-объекта к строгому приложенческому интерфейсу.
@@ -510,6 +515,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-13
+  - Task: Implement weekly report flow in Analytics with legacy markdown import and persisted history.
+  - Decision: Added weekly state/persistence fields to `ProjectSnapshot`, stored weekly data in `projects` JSON columns with migration `20260313_projects_weekly_fields`, extracted `weeklyReports` engine for parser/rollup/recommendations/markdown, and integrated dedicated `WeeklyReportPanel` into `Analytics`.
+  - Impact: Проект теперь хранит weekly profile/history/line config, может импортировать legacy archive, строить weekly по группам и milestone-задачам, предлагать narrative drafts и выгружать `weekly`/`archive` markdown.
+  - Follow-up: Следующий этап должен закрыть живой browser smoke матрицу для `Analytics -> weekly` и при необходимости вынести weekly state/helpers из `src/app/page.tsx` в отдельный seam, чтобы не наращивать hotspot-монолит.
 - 2026-03-13
   - Task: Harden QA artifacts, SQLite JSON safety, and page seams.
   - Decision: Moved critical coverage output to OS temp with a clean-tree self-check, introduced context-aware JSON parsing in `backend/src/db.js`, and extracted typed scenario/resource/plan-fact helpers from `src/app/page.tsx` while syncing governance to `STAR + profile data + repo-RAG`.

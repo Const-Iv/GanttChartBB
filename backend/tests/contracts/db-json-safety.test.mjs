@@ -59,6 +59,9 @@ const createProjectState = (projectName) => ({
   ],
   resourceCalendars: [],
   reportingPeriods: [],
+  weeklyProfile: null,
+  weeklyReportHistory: [],
+  weeklyReportLineConfig: [],
   tasksData: [
     {
       id: "task-1",
@@ -140,6 +143,39 @@ describe("DB JSON safety", () => {
     assert.throws(
       () => loadProjectState(projectId),
       /Corrupted JSON in tasks\.dependencies, projectId=qa-json-critical-task, rowId=task-1/,
+    );
+  });
+
+  it("fails fast on malformed weekly history JSON", () => {
+    const projectId = "qa-json-weekly-history";
+    const state = {
+      ...createProjectState("Weekly History JSON"),
+      weeklyProfile: {
+        id: "default",
+        kickoffDate: "2026-03-10T00:00:00.000Z",
+        finishLabel: "Готовность проекта",
+        deadlineDate: "2026-03-31T00:00:00.000Z",
+        overallProgressLabel: "Реализовано по проекту",
+        projectManagerName: "Иван Иванов",
+        idealConceptLabel: "ИК",
+        idealConceptUrl: "https://example.com/ik",
+        projectLinkLabel: "Проект",
+        projectLinkUrl: "https://example.com/project",
+      },
+      weeklyReportHistory: [],
+      weeklyReportLineConfig: [],
+    };
+    saveProjectState(state, projectId);
+
+    overwriteJsonField(
+      "UPDATE projects SET weekly_report_history = ? WHERE id = ?",
+      "{broken-weekly-history",
+      projectId,
+    );
+
+    assert.throws(
+      () => loadProjectState(projectId),
+      /Corrupted JSON in projects\.weekly_report_history, projectId=qa-json-weekly-history, rowId=qa-json-weekly-history/,
     );
   });
 

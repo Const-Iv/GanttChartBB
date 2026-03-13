@@ -207,6 +207,9 @@ const createSnapshot = (assignments: TaskAssignment[]): ProjectSnapshot => ({
   assignments,
   resourceCalendars: [] as ResourceCalendar[],
   reportingPeriods,
+  weeklyProfile: null,
+  weeklyReportHistory: [],
+  weeklyReportLineConfig: [],
   projectStartDate: new Date(2025, 3, 1),
   projectName: "Plan Fact Test",
 });

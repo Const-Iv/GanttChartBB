@@ -24,6 +24,11 @@ import type {
   TaskAssignment,
   TaskSegment,
   TaskType,
+  WeeklyReportComputedSnapshot,
+  WeeklyReportHistoryEntry,
+  WeeklyReportLineConfig,
+  WeeklyReportProfile,
+  WeeklyReportSourceRollup,
   WorkNorm,
 } from "@/lib/types";
 
@@ -93,6 +98,38 @@ type ReportingPeriodDto = Omit<ReportingPeriod, "startDate" | "endDate"> & {
   endDate: string | null;
 };
 
+type WeeklyReportProfileDto = Omit<WeeklyReportProfile, "kickoffDate" | "deadlineDate"> & {
+  kickoffDate: string | null;
+  deadlineDate: string | null;
+};
+
+type WeeklyReportLineConfigDto = WeeklyReportLineConfig;
+
+type WeeklyReportSourceRollupDto = WeeklyReportSourceRollup;
+
+type WeeklyReportComputedSnapshotDto = Omit<
+  WeeklyReportComputedSnapshot,
+  "rangeStartDate" | "rangeEndDate" | "kickoffDate" | "deadlineDate"
+> & {
+  rangeStartDate: string | null;
+  rangeEndDate: string | null;
+  kickoffDate: string | null;
+  deadlineDate: string | null;
+  groupRollups: WeeklyReportSourceRollupDto[];
+  milestoneRollups: WeeklyReportSourceRollupDto[];
+};
+
+type WeeklyReportHistoryEntryDto = Omit<
+  WeeklyReportHistoryEntry,
+  "rangeStartDate" | "rangeEndDate" | "generatedAt" | "updatedAt" | "snapshot"
+> & {
+  rangeStartDate: string | null;
+  rangeEndDate: string | null;
+  generatedAt: string | null;
+  updatedAt: string | null;
+  snapshot: WeeklyReportComputedSnapshotDto | null;
+};
+
 type PeriodPlanRangeDto = Omit<PeriodPlanRange, "startDate" | "endDate"> & {
   startDate: string | null;
   endDate: string | null;
@@ -135,6 +172,9 @@ type ProjectSnapshotDto = Omit<
   | "resourcePayments"
   | "serviceExpenses"
   | "reportingPeriods"
+  | "weeklyProfile"
+  | "weeklyReportHistory"
+  | "weeklyReportLineConfig"
 > & {
   tasksData: TaskDto[];
   resourceCalendars: ResourceCalendarDto[];
@@ -144,6 +184,9 @@ type ProjectSnapshotDto = Omit<
   resourcePayments: ResourcePaymentDto[];
   serviceExpenses: ServiceExpenseDto[];
   reportingPeriods: ReportingPeriodDto[];
+  weeklyProfile: WeeklyReportProfileDto | null;
+  weeklyReportHistory: WeeklyReportHistoryEntryDto[];
+  weeklyReportLineConfig: WeeklyReportLineConfigDto[];
 };
 
 const toIso = (value?: Date | null) => (value ? value.toISOString() : null);
@@ -183,6 +226,9 @@ export type ProjectChangesInput = {
     resourceCalendars?: EntityPatch<ResourceCalendar>;
     reportingPeriods?: EntityPatch<ReportingPeriod>;
     epicTemplates?: EntityPatch<EpicTemplate>;
+    weeklyProfile?: EntityPatch<WeeklyReportProfile>;
+    weeklyReportHistory?: EntityPatch<WeeklyReportHistoryEntry>;
+    weeklyReportLineConfig?: EntityPatch<WeeklyReportLineConfig>;
   };
 };
 
@@ -206,6 +252,9 @@ type ProjectChangesDto = {
     resourceCalendars?: EntityPatch<ResourceCalendarDto>;
     reportingPeriods?: EntityPatch<ReportingPeriodDto>;
     epicTemplates?: EntityPatch<EpicTemplate>;
+    weeklyProfile?: EntityPatch<WeeklyReportProfileDto>;
+    weeklyReportHistory?: EntityPatch<WeeklyReportHistoryEntryDto>;
+    weeklyReportLineConfig?: EntityPatch<WeeklyReportLineConfigDto>;
   };
 };
 
@@ -309,6 +358,39 @@ const serializeReportingPeriod = (period: ReportingPeriod): ReportingPeriodDto =
   endDate: toIso(period.endDate),
 });
 
+const serializeWeeklyReportProfile = (
+  profile: WeeklyReportProfile | null | undefined
+): WeeklyReportProfileDto | null => {
+  if (!profile) return null;
+  return {
+    ...profile,
+    kickoffDate: toIso(profile.kickoffDate),
+    deadlineDate: toIso(profile.deadlineDate),
+  };
+};
+
+const serializeWeeklyComputedSnapshot = (
+  snapshot: WeeklyReportComputedSnapshot | null | undefined
+): WeeklyReportComputedSnapshotDto | null => {
+  if (!snapshot) return null;
+  return {
+    ...snapshot,
+    rangeStartDate: toIso(snapshot.rangeStartDate),
+    rangeEndDate: toIso(snapshot.rangeEndDate),
+    kickoffDate: toIso(snapshot.kickoffDate),
+    deadlineDate: toIso(snapshot.deadlineDate),
+  };
+};
+
+const serializeWeeklyHistoryEntry = (entry: WeeklyReportHistoryEntry): WeeklyReportHistoryEntryDto => ({
+  ...entry,
+  rangeStartDate: toIso(entry.rangeStartDate),
+  rangeEndDate: toIso(entry.rangeEndDate),
+  generatedAt: toIso(entry.generatedAt),
+  updatedAt: toIso(entry.updatedAt),
+  snapshot: serializeWeeklyComputedSnapshot(entry.snapshot),
+});
+
 export const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto => ({
   tasksData: snapshot.tasksData.map(serializeTask),
   groups: snapshot.groups,
@@ -324,8 +406,46 @@ export const serializeSnapshot = (snapshot: ProjectSnapshot): ProjectSnapshotDto
   assignments: snapshot.assignments,
   resourceCalendars: snapshot.resourceCalendars.map(serializeResourceCalendar),
   reportingPeriods: snapshot.reportingPeriods.map(serializeReportingPeriod),
+  weeklyProfile: serializeWeeklyReportProfile(snapshot.weeklyProfile),
+  weeklyReportHistory: (snapshot.weeklyReportHistory || []).map(serializeWeeklyHistoryEntry),
+  weeklyReportLineConfig: (snapshot.weeklyReportLineConfig || []).map(item => ({ ...item })),
   projectStartDate: toIso(snapshot.projectStartDate),
   projectName: snapshot.projectName,
+});
+
+const deserializeWeeklyReportProfile = (
+  profile: WeeklyReportProfileDto | null | undefined
+): WeeklyReportProfile | null => {
+  if (!profile) return null;
+  return {
+    ...profile,
+    kickoffDate: fromIso(profile.kickoffDate),
+    deadlineDate: fromIso(profile.deadlineDate),
+  };
+};
+
+const deserializeWeeklyComputedSnapshot = (
+  snapshot: WeeklyReportComputedSnapshotDto | null | undefined
+): WeeklyReportComputedSnapshot | null => {
+  if (!snapshot) return null;
+  return {
+    ...snapshot,
+    rangeStartDate: fromIsoRequired(snapshot.rangeStartDate),
+    rangeEndDate: fromIsoRequired(snapshot.rangeEndDate),
+    kickoffDate: fromIso(snapshot.kickoffDate),
+    deadlineDate: fromIso(snapshot.deadlineDate),
+  };
+};
+
+const deserializeWeeklyHistoryEntry = (
+  entry: WeeklyReportHistoryEntryDto
+): WeeklyReportHistoryEntry => ({
+  ...entry,
+  rangeStartDate: fromIsoRequired(entry.rangeStartDate),
+  rangeEndDate: fromIsoRequired(entry.rangeEndDate),
+  generatedAt: fromIsoRequired(entry.generatedAt),
+  updatedAt: fromIsoRequired(entry.updatedAt),
+  snapshot: deserializeWeeklyComputedSnapshot(entry.snapshot),
 });
 
 export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapshot => ({
@@ -383,6 +503,9 @@ export const deserializeSnapshot = (snapshot: ProjectSnapshotDto): ProjectSnapsh
     startDate: fromIsoRequired(period.startDate),
     endDate: fromIsoRequired(period.endDate),
   })),
+  weeklyProfile: deserializeWeeklyReportProfile(snapshot.weeklyProfile),
+  weeklyReportHistory: (snapshot.weeklyReportHistory || []).map(deserializeWeeklyHistoryEntry),
+  weeklyReportLineConfig: (snapshot.weeklyReportLineConfig || []).map(item => ({ ...item })),
   projectStartDate: fromIsoRequired(snapshot.projectStartDate),
   projectName: snapshot.projectName,
 });
@@ -447,6 +570,15 @@ const serializeProjectChanges = (input: ProjectChangesInput): ProjectChangesDto 
     resourceCalendars: serializeEntityPatch(input.changes.resourceCalendars, serializeResourceCalendar),
     reportingPeriods: serializeEntityPatch(input.changes.reportingPeriods, serializeReportingPeriod),
     epicTemplates: serializeEntityPatch(input.changes.epicTemplates, template => template),
+    weeklyProfile: serializeEntityPatch(input.changes.weeklyProfile, (profile) => {
+      const serialized = serializeWeeklyReportProfile(profile);
+      if (!serialized) {
+        throw new Error("Weekly profile serialization returned null.");
+      }
+      return serialized;
+    }),
+    weeklyReportHistory: serializeEntityPatch(input.changes.weeklyReportHistory, serializeWeeklyHistoryEntry),
+    weeklyReportLineConfig: serializeEntityPatch(input.changes.weeklyReportLineConfig, item => ({ ...item })),
   },
 });
 

@@ -651,3 +651,38 @@
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["coderules","agents","codexmemory","qaimplementationlog","trizusagelog","coveragecritical","types2","coveragesummary","overlayaftersegmentsave","overlaydetect","playwrightafternewproject","projectopened","projectsaftercreate","qacontracts1771838837422","qacontracts1771838916370","qacontracts1771839629511","qacontracts1771839735372","qacontracts1771839753930","smokedragvsclick","smokefail","smokepopupfilled","smokepopupsyncstable","smokesegmentpopupfinal","tasksmoduleafterpopupedit","contracts","dbjsonsafetytest","202603131424systemhardeningaudit","planfactcontrolstest","planfactcontrols","resources"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
 
+## 2026-03-13 17:02:00 — TRIZ_TRIGGER
+- Task ID: 20260313-155904-d92e
+- Branch: codex/20260313-155904-d92e-weekly-otchet
+- Title: weekly отчет
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Weekly-реализация затронула одновременно `ui`, `api/persistence` и `core report engine`, при этом нужно было совместить legacy markdown-формат и текущую project model без отдельного route-sprawl.
+- Details: {"crossModuleConflict":{"zones":["ui","api","core"],"zoneCount":3},"historyScan":{"sources":["plans/*","Docs/qa-implementation-log.md","Docs/change-ledger.md","CODEX_MEMORY.md"],"matchedSpecificWeeklyCase":false}}
+
+## 2026-03-13 17:02:01 — TRIZ_APPLIED
+- Task ID: 20260313-155904-d92e
+- Branch: codex/20260313-155904-d92e-weekly-otchet
+- Title: weekly отчет
+- Status: applied
+- Reasons: cross_module_conflict
+- Summary: Применены TRIZ-принципы для встраивания weekly без тяжелого rewrite `page.tsx` и без размножения backend endpoints.
+- Details: {"contradiction":"нужно добавить weekly-архив, legacy-import и project-level persistence сразу в нескольких слоях, но не раздувать систему новыми таблицами/роутами и не ломать существующие snapshot-контракты","principles":["1: сегментация (weekly engine и UI вынесены в отдельные `weeklyReports.ts` и `WeeklyReportPanel.tsx`)","24: посредник (explicit `weeklyReportLineConfig` связывает фиксированные строки legacy-отчета с живыми rollup по group/milestone)","10: предварительное действие (legacy parser + validation block generation до user-edit при битом mapping)"],"resolved":"weekly собран поверх существующего snapshot/persistence контура, legacy markdown импортируется в history, а генерация блокируется явной конфигурационной ошибкой вместо тихой деградации"}
+## 2026-03-13 17:11:58 — TRIZ_TRIGGER
+- Task ID: 20260313-155904-d92e
+- Branch: codex/20260313-155904-d92e-weekly-otchet
+- Title: weekly отчет
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["weekly","отчет","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest","periodplanstest","modulehistorytest","initialstate","reconciliationtest","reports","periodreportstest","types","components","weeklyreportpanel","weeklyreportstest","weeklyreports"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"}]}}
+
+## 2026-03-13 17:12:46 — TRIZ_TRIGGER
+- Task ID: 20260313-155904-d92e
+- Branch: codex/20260313-155904-d92e-weekly-otchet
+- Title: weekly отчет
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["weekly","отчет","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest","periodplanstest","modulehistorytest","initialstate","reconciliationtest","reports","periodreportstest","types","components","weeklyreportpanel","weeklyreportstest","weeklyreports"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"}]}}
+

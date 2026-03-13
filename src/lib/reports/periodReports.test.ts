@@ -163,6 +163,9 @@ const createSnapshot = (params: {
   assignments: params.assignments,
   resourceCalendars: [],
   reportingPeriods,
+  weeklyProfile: null,
+  weeklyReportHistory: [],
+  weeklyReportLineConfig: [],
   projectStartDate: new Date(2025, 3, 2),
   projectName: "Test",
 });

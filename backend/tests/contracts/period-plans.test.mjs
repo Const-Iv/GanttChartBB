@@ -119,6 +119,9 @@ const projectState = {
       isCritical: false,
     },
   ],
+  weeklyProfile: null,
+  weeklyReportHistory: [],
+  weeklyReportLineConfig: [],
 };
 
 const fetchJson = async (route, init) => {

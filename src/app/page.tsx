@@ -47,6 +47,9 @@ import type {
   TaskType,
   TaskViolation,
   WorkNorm,
+  WeeklyReportHistoryEntry,
+  WeeklyReportLineConfig,
+  WeeklyReportProfile,
   Scenario,
   ScenarioCatalog,
   ScenarioLine,
@@ -57,6 +60,7 @@ import {
   DEFAULT_EPIC_TEMPLATES,
   DEFAULT_TASK_TYPES,
   DEFAULT_WORK_NORMS,
+  createDefaultWeeklyProfile,
   createInitialSnapshot,
   createReportingPeriods,
 } from "@/lib/initialState";
@@ -141,6 +145,7 @@ import {
 import ProjectsList from "@/app/_components/ProjectsList";
 import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
 import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
+import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
 import {
   buildScenarioComparisonRows,
   selectTopScenarioRows,
@@ -799,6 +804,45 @@ function ProjectApp() {
   const [reportingPeriods, setReportingPeriods] = useState<ReportingPeriod[]>(
     initialSnapshot.reportingPeriods?.length ? initialSnapshot.reportingPeriods : createReportingPeriods()
   );
+  const [weeklyProfile, setWeeklyProfile] = useState<WeeklyReportProfile | null>(
+    initialSnapshot.weeklyProfile
+      ? {
+          ...initialSnapshot.weeklyProfile,
+          kickoffDate: initialSnapshot.weeklyProfile.kickoffDate
+            ? new Date(initialSnapshot.weeklyProfile.kickoffDate)
+            : null,
+          deadlineDate: initialSnapshot.weeklyProfile.deadlineDate
+            ? new Date(initialSnapshot.weeklyProfile.deadlineDate)
+            : null,
+        }
+      : createDefaultWeeklyProfile(initialSnapshot.projectStartDate)
+  );
+  const [weeklyReportHistory, setWeeklyReportHistory] = useState<WeeklyReportHistoryEntry[]>(
+    (initialSnapshot.weeklyReportHistory || []).map((entry) => ({
+      ...entry,
+      rangeStartDate: new Date(entry.rangeStartDate),
+      rangeEndDate: new Date(entry.rangeEndDate),
+      generatedAt: new Date(entry.generatedAt),
+      updatedAt: new Date(entry.updatedAt),
+      snapshot: entry.snapshot
+        ? {
+            ...entry.snapshot,
+            rangeStartDate: new Date(entry.snapshot.rangeStartDate),
+            rangeEndDate: new Date(entry.snapshot.rangeEndDate),
+            kickoffDate: entry.snapshot.kickoffDate ? new Date(entry.snapshot.kickoffDate) : null,
+            deadlineDate: entry.snapshot.deadlineDate ? new Date(entry.snapshot.deadlineDate) : null,
+            groupRollups: entry.snapshot.groupRollups.map((rollup) => ({ ...rollup })),
+            milestoneRollups: entry.snapshot.milestoneRollups.map((rollup) => ({ ...rollup })),
+            lineSnapshots: entry.snapshot.lineSnapshots.map((line) => ({ ...line })),
+          }
+        : null,
+      recommendations: { ...entry.recommendations },
+      narrative: { ...entry.narrative },
+    }))
+  );
+  const [weeklyReportLineConfig, setWeeklyReportLineConfig] = useState<WeeklyReportLineConfig[]>(
+    (initialSnapshot.weeklyReportLineConfig || []).map((line) => ({ ...line }))
+  );
 
   const activeResources = useMemo(
     () => resources.filter(resource => resource.isActive !== false),
@@ -857,6 +901,9 @@ function ProjectApp() {
     resourceCalendars: new Map<string, string>(),
     reportingPeriods: new Map<string, string>(),
     epicTemplates: new Map<string, string>(),
+    weeklyProfile: new Map<string, string>(),
+    weeklyReportHistory: new Map<string, string>(),
+    weeklyReportLineConfig: new Map<string, string>(),
   });
   const staleSuppressionRef = useRef(false);
   const autoRecalcRevisionRef = useRef<number | null>(null);
@@ -1509,6 +1556,41 @@ function ProjectApp() {
       endDate: new Date(period.endDate),
     }));
 
+  const cloneWeeklyProfile = (profile: WeeklyReportProfile | null | undefined): WeeklyReportProfile | null => {
+    if (!profile) return null;
+    return {
+      ...profile,
+      kickoffDate: profile.kickoffDate ? new Date(profile.kickoffDate) : null,
+      deadlineDate: profile.deadlineDate ? new Date(profile.deadlineDate) : null,
+    };
+  };
+
+  const cloneWeeklyReportHistory = (history: WeeklyReportHistoryEntry[]) =>
+    history.map((entry) => ({
+      ...entry,
+      rangeStartDate: new Date(entry.rangeStartDate),
+      rangeEndDate: new Date(entry.rangeEndDate),
+      generatedAt: new Date(entry.generatedAt),
+      updatedAt: new Date(entry.updatedAt),
+      snapshot: entry.snapshot
+        ? {
+            ...entry.snapshot,
+            rangeStartDate: new Date(entry.snapshot.rangeStartDate),
+            rangeEndDate: new Date(entry.snapshot.rangeEndDate),
+            kickoffDate: entry.snapshot.kickoffDate ? new Date(entry.snapshot.kickoffDate) : null,
+            deadlineDate: entry.snapshot.deadlineDate ? new Date(entry.snapshot.deadlineDate) : null,
+            groupRollups: entry.snapshot.groupRollups.map((rollup) => ({ ...rollup })),
+            milestoneRollups: entry.snapshot.milestoneRollups.map((rollup) => ({ ...rollup })),
+            lineSnapshots: entry.snapshot.lineSnapshots.map((line) => ({ ...line })),
+          }
+        : null,
+      recommendations: { ...entry.recommendations },
+      narrative: { ...entry.narrative },
+    }));
+
+  const cloneWeeklyReportLineConfig = (config: WeeklyReportLineConfig[]) =>
+    config.map((line) => ({ ...line }));
+
   const createSnapshot = useCallback((): ProjectSnapshot => ({
     tasksData: tasksData.map(cloneTask),
     groups: groups.map(group => ({ ...group })),
@@ -1527,6 +1609,9 @@ function ProjectApp() {
     })),
     resourceCalendars: cloneResourceCalendars(resourceCalendars),
     reportingPeriods: cloneReportingPeriods(reportingPeriods),
+    weeklyProfile: cloneWeeklyProfile(weeklyProfile),
+    weeklyReportHistory: cloneWeeklyReportHistory(weeklyReportHistory),
+    weeklyReportLineConfig: cloneWeeklyReportLineConfig(weeklyReportLineConfig),
     projectStartDate: new Date(projectStartDate),
     projectName,
   }), [
@@ -1545,6 +1630,9 @@ function ProjectApp() {
     assignments,
     resourceCalendars,
     reportingPeriods,
+    weeklyProfile,
+    weeklyReportHistory,
+    weeklyReportLineConfig,
     projectStartDate,
     projectName,
   ]);
@@ -1739,6 +1827,14 @@ function ProjectApp() {
     reportingPeriods.forEach(period => previous.reportingPeriods.set(period.id, serializeForDiff(period)));
     previous.epicTemplates.clear();
     epicTemplates.forEach(template => previous.epicTemplates.set(template.id, serializeForDiff(template)));
+    previous.weeklyProfile.clear();
+    if (weeklyProfile) {
+      previous.weeklyProfile.set(weeklyProfile.id, serializeForDiff(weeklyProfile));
+    }
+    previous.weeklyReportHistory.clear();
+    weeklyReportHistory.forEach(entry => previous.weeklyReportHistory.set(entry.id, serializeForDiff(entry)));
+    previous.weeklyReportLineConfig.clear();
+    weeklyReportLineConfig.forEach(line => previous.weeklyReportLineConfig.set(line.id, serializeForDiff(line)));
   }, [
     assignments,
     buildAssignmentKey,
@@ -1755,6 +1851,9 @@ function ProjectApp() {
     serviceExpenses,
     taskTypes,
     tasksData,
+    weeklyProfile,
+    weeklyReportHistory,
+    weeklyReportLineConfig,
     workNorms,
   ]);
 
@@ -1867,6 +1966,9 @@ function ProjectApp() {
       const fallback = key ? defaultNicknameByKey.get(key) : undefined;
       return fallback ? { ...resource, nickname: fallback } : resource;
     });
+    const weeklyProfileNext = cloneWeeklyProfile(snapshot.weeklyProfile) ?? createDefaultWeeklyProfile(snapshot.projectStartDate);
+    const weeklyReportHistoryNext = cloneWeeklyReportHistory(snapshot.weeklyReportHistory ?? []);
+    const weeklyReportLineConfigNext = cloneWeeklyReportLineConfig(snapshot.weeklyReportLineConfig ?? []);
 
     return {
       ...snapshot,
@@ -1875,8 +1977,14 @@ function ProjectApp() {
       epicTemplates: epicTemplatesNext,
       tasksData: tasksDataNext,
       resources: resourcesNext,
+      weeklyProfile: weeklyProfileNext,
+      weeklyReportHistory: weeklyReportHistoryNext,
+      weeklyReportLineConfig: weeklyReportLineConfigNext,
     };
   }, [
+    cloneWeeklyProfile,
+    cloneWeeklyReportHistory,
+    cloneWeeklyReportLineConfig,
     cloneEpicTemplates,
     defaultNicknameByKey,
     lockCompletedTasksWork,
@@ -1942,6 +2050,9 @@ function ProjectApp() {
       ? normalizedSnapshot.reportingPeriods
       : createReportingPeriods();
     setReportingPeriods(cloneReportingPeriods(nextReportingPeriods));
+    setWeeklyProfile(cloneWeeklyProfile(normalizedSnapshot.weeklyProfile));
+    setWeeklyReportHistory(cloneWeeklyReportHistory(normalizedSnapshot.weeklyReportHistory || []));
+    setWeeklyReportLineConfig(cloneWeeklyReportLineConfig(normalizedSnapshot.weeklyReportLineConfig || []));
     setProjectStartDate(new Date(normalizedSnapshot.projectStartDate));
     setProjectRollup({
       startDate: null,
@@ -1984,6 +2095,9 @@ function ProjectApp() {
         assignments: [],
         resourceCalendars: [],
         reportingPeriods: createReportingPeriods(),
+        weeklyProfile: createDefaultWeeklyProfile(now),
+        weeklyReportHistory: [],
+        weeklyReportLineConfig: [],
         projectStartDate: now,
         projectName: name || "Новый проект",
       };
@@ -2026,6 +2140,9 @@ function ProjectApp() {
     previous.resourceCalendars.clear();
     previous.reportingPeriods.clear();
     previous.epicTemplates.clear();
+    previous.weeklyProfile.clear();
+    previous.weeklyReportHistory.clear();
+    previous.weeklyReportLineConfig.clear();
     hasLoadedRemoteStateRef.current = false;
     setIsStateReady(false);
     const loadState = async () => {
@@ -2106,6 +2223,9 @@ function ProjectApp() {
       previous.resourceCalendars.clear();
       previous.reportingPeriods.clear();
       previous.epicTemplates.clear();
+      previous.weeklyProfile.clear();
+      previous.weeklyReportHistory.clear();
+      previous.weeklyReportLineConfig.clear();
       prevProjectMetaRef.current = null;
     }
     autosaveEnabledRef.current = !isProjectArchived;
@@ -2328,6 +2448,48 @@ function ProjectApp() {
       appendEntityChanges("epicTemplates", { upsert, delete: deletions });
     }
   }, [appendEntityChanges, computeDiff, epicTemplates, isStateReady, serializeForDiff]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      weeklyProfile ? [weeklyProfile] : [],
+      previousEntitiesRef.current.weeklyProfile,
+      profile => profile.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("weeklyProfile", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, weeklyProfile]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      weeklyReportHistory,
+      previousEntitiesRef.current.weeklyReportHistory,
+      entry => entry.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("weeklyReportHistory", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, weeklyReportHistory]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    const { upsert, deletions } = computeDiff(
+      weeklyReportLineConfig,
+      previousEntitiesRef.current.weeklyReportLineConfig,
+      line => line.id,
+      key => key,
+      serializeForDiff
+    );
+    if (upsert.length || deletions.length) {
+      appendEntityChanges("weeklyReportLineConfig", { upsert, delete: deletions });
+    }
+  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, weeklyReportLineConfig]);
 
   useEffect(() => {
     if (roles.length === 0) {
@@ -4366,6 +4528,9 @@ function ProjectApp() {
         assignments: assignmentsNext,
         resourceCalendars: projectCatalog.resourceCalendars,
         reportingPeriods,
+        weeklyProfile,
+        weeklyReportHistory,
+        weeklyReportLineConfig,
         projectStartDate: convertedProjectStartDate,
         projectName,
       };
@@ -5126,6 +5291,9 @@ function ProjectApp() {
           assignments: result.assignmentsNext,
           resourceCalendars: result.resourceCalendarsNext,
           reportingPeriods,
+          weeklyProfile,
+          weeklyReportHistory,
+          weeklyReportLineConfig,
           projectStartDate: nextProjectStartDate,
           projectName,
         };
@@ -12197,6 +12365,9 @@ function ProjectApp() {
       assignments,
       resourceCalendars,
       reportingPeriods,
+      weeklyProfile,
+      weeklyReportHistory,
+      weeklyReportLineConfig,
       projectStartDate,
       projectName,
     };
@@ -12216,6 +12387,9 @@ function ProjectApp() {
     serviceExpenses,
     taskTypes,
     tasksData,
+    weeklyProfile,
+    weeklyReportHistory,
+    weeklyReportLineConfig,
     workNorms,
   ]);
 
@@ -12469,6 +12643,9 @@ function ProjectApp() {
       assignments,
       resourceCalendars,
       reportingPeriods,
+      weeklyProfile,
+      weeklyReportHistory,
+      weeklyReportLineConfig,
       projectStartDate,
       projectName,
     };
@@ -12495,6 +12672,9 @@ function ProjectApp() {
     serviceExpenses,
     taskTypes,
     tasksData,
+    weeklyProfile,
+    weeklyReportHistory,
+    weeklyReportLineConfig,
     workNorms,
   ]);
 
@@ -15200,6 +15380,9 @@ function ProjectApp() {
       assignments: budgetImportResultPreview.assignmentsNext,
       resourceCalendars: budgetImportResultPreview.resourceCalendarsNext,
       reportingPeriods,
+      weeklyProfile,
+      weeklyReportHistory,
+      weeklyReportLineConfig,
       projectStartDate: nextProjectStartDate,
       projectName,
     };
@@ -15219,6 +15402,9 @@ function ProjectApp() {
     projectStartDate,
     reportingPeriods,
     taskTypes,
+    weeklyProfile,
+    weeklyReportHistory,
+    weeklyReportLineConfig,
     workNorms,
   ]);
   const crewHistoryEntry = useMemo(() => {
@@ -20043,6 +20229,18 @@ function ProjectApp() {
                 </div>
               </div>
             </div>
+
+            <WeeklyReportPanel
+              projectId={projectId}
+              snapshot={currentSnapshotForAnalytics}
+              reportingPeriods={reportingPeriods}
+              weeklyProfile={weeklyProfile}
+              weeklyReportHistory={weeklyReportHistory}
+              weeklyReportLineConfig={weeklyReportLineConfig}
+              onWeeklyProfileChange={setWeeklyProfile}
+              onWeeklyReportHistoryChange={setWeeklyReportHistory}
+              onWeeklyReportLineConfigChange={setWeeklyReportLineConfig}
+            />
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
