@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-03-04 18:22:40
+- Created At: 2026-03-13 17:23:00
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1620,6 +1620,13 @@
 - backup_path: /data/backups/mvp-2.73-milestone-2026-03-04T15-22-15-302Z.sqlite
 - status: done
 - pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-03-13 17:23:00
+- label: 2026-03-13-mvp-2.86
+- backup_path: /data/backups/2026-03-13-mvp-2.86-2026-03-13T14-22-51-366Z.sqlite
+- status: done
+- pending_before: 2
 - pending_after: 0
 
 <!-- /TASK:prod-db-maintenance -->
@@ -3501,4 +3508,128 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-13 17:13:52
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7324560ae4bfd2c2b2de180787c3e9548e6b33bd
+- autocommit_applied: true
+- autocommit_sha: 7324560ae4bfd2c2b2de180787c3e9548e6b33bd
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-13 17:16:57
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-13 17:16:57
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 9b7eaf160912697251be8fe9be9422f59d364a8a
+- cleanup_status: done
+
 <!-- /TASK:20260313-155904-d92e -->
+
+## Task 20260313-172514-e32d — сохранение данных проекта
+<!-- TASK:20260313-172514-e32d -->
+- Task ID: `20260313-172514-e32d`
+- Title: сохранение данных проекта
+- Branch: `codex/20260313-172514-e32d-sohranenie-dannyh-proekta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260313-172514-e32d/gantt-bb`
+- Created At: 2026-03-13 17:25:15
+- Base Ref: `origin/main`
+- Start SHA: `7324560ae4bfd2c2b2de180787c3e9548e6b33bd`
+
+### START — 2026-03-13 17:25:15
+- task_id: 20260313-172514-e32d
+- title: сохранение данных проекта
+- branch: codex/20260313-172514-e32d-sohranenie-dannyh-proekta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260313-172514-e32d/gantt-bb
+- base_ref: origin/main
+- start_sha: 7324560ae4bfd2c2b2de180787c3e9548e6b33bd
+- seed_message_preview: Создай новый worktree "сохранение данных проекта"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-13 18:16:00
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-13 18:16:01
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/db.js, backend/src/routes/snapshots.js, backend/src/routes/state.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-migrations.test.mjs, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, plans/2026-03-13-1745-workspace-persistence.md, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["сохранение","данных","проекта","codexmemory","qaimplementationlog","trizusagelog","routes","snapshots","state","contracts","dbjsonsafetytest","dbmigrationstest","apihttpmethodfallbacktest","202603131745workspacepersistence","projectviewstatetest","projectviewstate"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"данных"}]}}
+
+### PREVIEW_READY — 2026-03-13 18:31:28
+- source: finish_gate
+- status: RUNNING
+- pid: 35891
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260313-172514-e32d-sohranenie-dannyh-proekta-dev-all.log
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-13 18:31:45
+- decision: preview_ok
+- reason: local_preview_gate
+
+### QA_ATTEMPT #2 — 2026-03-13 18:32:01
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-03-13 18:32:03
+- qa_status: PASS
+- commit_sha: c0f1aabb9fbc77839f26bd1bf78b49d394bef8a9
+- commit_message: MVP 2.87 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/db.js, backend/src/routes/snapshots.js, backend/src/routes/state.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-migrations.test.mjs, plans/2026-03-13-1745-workspace-persistence.md, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-13 18:32:11
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260313-172514-e32d-sohranenie-dannyh-proekta
+- merge_commit_sha: 4314e9975e7a08f46499b3cac6b3cd6c5f3a0a1a
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260313-172514-e32d -->
+
+## Task 20260313-174240-5bf5 — daily
+<!-- TASK:20260313-174240-5bf5 -->
+- Task ID: `20260313-174240-5bf5`
+- Title: daily
+- Branch: `codex/20260313-174240-5bf5-daily`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260313-174240-5bf5/gantt-bb`
+- Created At: 2026-03-13 17:42:40
+- Base Ref: `origin/main`
+- Start SHA: `7324560ae4bfd2c2b2de180787c3e9548e6b33bd`
+
+### START — 2026-03-13 17:42:40
+- task_id: 20260313-174240-5bf5
+- title: daily
+- branch: codex/20260313-174240-5bf5-daily
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260313-174240-5bf5/gantt-bb
+- base_ref: origin/main
+- start_sha: 7324560ae4bfd2c2b2de180787c3e9548e6b33bd
+- seed_message_preview: Создай новый worktree "daily"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260313-174240-5bf5 -->
