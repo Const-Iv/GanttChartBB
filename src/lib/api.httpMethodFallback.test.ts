@@ -4,9 +4,12 @@ import {
   createProject,
   deleteProject,
   saveProjectChanges,
+  saveProjectState,
   setProjectArchived,
   type ProjectChangesInput,
 } from "@/lib/api";
+import { createInitialSnapshot } from "@/lib/initialState";
+import { createDefaultPersistedProjectViewState } from "@/lib/projectViewState";
 
 const jsonResponse = (payload: unknown, status = 200) =>
   new Response(JSON.stringify(payload), {
@@ -76,6 +79,10 @@ describe("api method fallback", () => {
       project: {
         name: "Fallback test",
         startDate: new Date("2026-03-02T00:00:00.000Z"),
+        viewState: {
+          ...createDefaultPersistedProjectViewState(new Date("2026-03-02T00:00:00.000Z")),
+          showCriticalPathVisuals: false,
+        },
       },
       changes: {},
     };
@@ -89,6 +96,28 @@ describe("api method fallback", () => {
     expect(fetchMock.mock.calls[1]?.[1]?.method).toBe("POST");
     const headers = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
     expect(headers.get("x-http-method-override")).toBe("PATCH");
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
+    expect(requestBody.project.viewState.showCriticalPathVisuals).toBe(false);
+  });
+
+  it("sends full state save with persisted viewState payload", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    const snapshot = createInitialSnapshot();
+    const viewState = {
+      ...createDefaultPersistedProjectViewState(snapshot.projectStartDate),
+      activeTab: "analytics" as const,
+      showCriticalPathVisuals: false,
+    };
+
+    await saveProjectState(snapshot, viewState, "project-5");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/state?projectId=project-5");
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("PUT");
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(requestBody.viewState.activeTab).toBe("analytics");
+    expect(requestBody.viewState.showCriticalPathVisuals).toBe(false);
   });
 
   it("creates project placeholder via POST before opening workspace", async () => {

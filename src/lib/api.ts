@@ -18,7 +18,9 @@ import type {
   ResourceRateEntry,
   Resource,
   Role,
+  Scenario,
   ScenarioCatalog,
+  ScenarioLine,
   ServiceExpense,
   Task,
   TaskAssignment,
@@ -31,6 +33,7 @@ import type {
   WeeklyReportSourceRollup,
   WorkNorm,
 } from "@/lib/types";
+import type { PersistedProjectViewState } from "@/lib/projectViewState";
 
 const normalizeBaseUrl = (value: string) => value.replace(/\/+$/, "");
 
@@ -189,6 +192,36 @@ type ProjectSnapshotDto = Omit<
   weeklyReportLineConfig: WeeklyReportLineConfigDto[];
 };
 
+type PersistedProjectViewStateDto = PersistedProjectViewState;
+
+export type ProjectStateBundle = {
+  state: ProjectSnapshot | null;
+  viewState: PersistedProjectViewState | null;
+};
+
+export type ProjectWorkspacePlanBaseline = {
+  id: string;
+  name: string;
+  createdAt: string;
+  state: ProjectSnapshot;
+};
+
+export type ProjectWorkspaceDocument = {
+  version: 2;
+  state: ProjectSnapshot;
+  viewState: PersistedProjectViewState | null;
+  scenarios: Scenario[];
+  planBaselines: ProjectWorkspacePlanBaseline[];
+  periodPlanVersions: PeriodPlanVersion[];
+};
+
+type ProjectWorkspacePlanBaselineDto = {
+  id: string;
+  name: string;
+  createdAt: string;
+  state: ProjectSnapshotDto;
+};
+
 const toIso = (value?: Date | null) => (value ? value.toISOString() : null);
 const fromIso = (value?: string | null) => (value ? new Date(value) : null);
 const fromIsoRequired = (value?: string | null) => (value ? new Date(value) : new Date());
@@ -210,6 +243,7 @@ export type ProjectChangesInput = {
   project: {
     name: string;
     startDate: Date | null;
+    viewState?: PersistedProjectViewState | null;
   };
   changes: {
     tasks?: EntityPatch<Task>;
@@ -236,6 +270,7 @@ type ProjectChangesDto = {
   project: {
     name: string;
     startDate: string | null;
+    viewState?: PersistedProjectViewStateDto | null;
   };
   changes: {
     tasks?: EntityPatch<TaskDto>;
@@ -554,6 +589,7 @@ const serializeProjectChanges = (input: ProjectChangesInput): ProjectChangesDto 
   project: {
     name: input.project.name,
     startDate: toIso(input.project.startDate),
+    ...(input.project.viewState !== undefined ? { viewState: input.project.viewState } : {}),
   },
   changes: {
     tasks: serializeEntityPatch(input.changes.tasks, serializeTask),
@@ -770,7 +806,7 @@ export const loadPastPeriodDataset = async (): Promise<PastPeriodDataset | null>
   }
 };
 
-export const loadProjectState = async (projectId?: string): Promise<ProjectSnapshot | null> => {
+export const loadProjectState = async (projectId?: string): Promise<ProjectStateBundle | null> => {
   const url = buildProjectUrl("/api/state", projectId);
   try {
     const response = await fetch(url);
@@ -793,9 +829,14 @@ export const loadProjectState = async (projectId?: string): Promise<ProjectSnaps
     }
     const payloadRecord =
       payload && typeof payload === "object" ? (payload as Record<string, unknown>) : null;
-    const payloadKeys = payloadRecord ? Object.keys(payloadRecord).slice(0, 12) : [];
     if (!payloadRecord?.state) return null;
-    return deserializeSnapshot(payloadRecord.state as ProjectSnapshotDto);
+    return {
+      state: deserializeSnapshot(payloadRecord.state as ProjectSnapshotDto),
+      viewState:
+        payloadRecord.viewState && typeof payloadRecord.viewState === "object"
+          ? (payloadRecord.viewState as PersistedProjectViewStateDto)
+          : null,
+    };
   } catch (error) {
      
     console.warn("Не удалось загрузить состояние проекта.", error);
@@ -833,7 +874,11 @@ export const saveProjectChanges = async (
   }
 };
 
-export const saveProjectState = async (snapshot: ProjectSnapshot, projectId?: string): Promise<void> => {
+export const saveProjectState = async (
+  snapshot: ProjectSnapshot,
+  viewState: PersistedProjectViewState | null = null,
+  projectId?: string
+): Promise<void> => {
   try {
     const url = buildProjectUrl("/api/state", projectId);
     const response = await fetchWithMethodOverride(url, {
@@ -841,7 +886,7 @@ export const saveProjectState = async (snapshot: ProjectSnapshot, projectId?: st
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(serializeSnapshot(snapshot)),
+      body: JSON.stringify({ state: serializeSnapshot(snapshot), viewState }),
     });
     if (!response.ok) {
       const errorBody = await response
@@ -943,21 +988,30 @@ export const listSavedStates = async (projectId?: string): Promise<SavedStateSum
 
 export const createSavedState = async (
   name: string,
-  snapshot: ProjectSnapshot,
-  projectId?: string
+  projectId?: string,
+  snapshot?: ProjectSnapshot,
+  viewState?: PersistedProjectViewState | null
 ): Promise<SavedStateSummary | null> => {
   try {
     const url = buildProjectUrl("/api/saves", projectId);
+    const payload =
+      snapshot === undefined
+        ? { name }
+        : {
+            name,
+            state: serializeSnapshot(snapshot),
+            viewState: viewState ?? null,
+          };
     const response = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ name, state: serializeSnapshot(snapshot) }),
+      body: JSON.stringify(payload),
     });
     if (!response.ok) return null;
-    const payload = await response.json();
-    return payload?.item ?? null;
+    const responsePayload = await response.json();
+    return responsePayload?.item ?? null;
   } catch (error) {
      
     console.warn("Не удалось сохранить состояние проекта.", error);
@@ -965,18 +1019,51 @@ export const createSavedState = async (
   }
 };
 
-export const loadSavedState = async (id: string, projectId?: string): Promise<ProjectSnapshot | null> => {
+export const loadSavedState = async (id: string, projectId?: string): Promise<unknown | null> => {
   try {
     const response = await fetch(buildProjectUrl(`/api/saves/${id}`, projectId));
     if (!response.ok) return null;
     const payload = await response.json();
-    if (!payload?.state) return null;
-    return deserializeSnapshot(payload.state as ProjectSnapshotDto);
+    return payload?.payload ?? payload?.state ?? null;
   } catch (error) {
      
     console.warn("Не удалось загрузить сохраненное состояние.", error);
     return null;
   }
+};
+
+export const restoreProjectWorkspace = async (payload: unknown, projectId?: string): Promise<boolean> => {
+  try {
+    const response = await fetch(buildProjectUrl("/api/state/restore-workspace", projectId), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ payload }),
+    });
+    return response.ok;
+  } catch (error) {
+     
+    console.warn("Не удалось восстановить workspace проекта.", error);
+    return false;
+  }
+};
+
+export const loadSavedWorkspaceDocument = async (
+  id: string,
+  projectId?: string
+): Promise<ProjectWorkspaceDocument | ProjectSnapshot | null> => {
+  const payload = await loadSavedState(id, projectId);
+  if (!payload) return null;
+  const workspace = deserializeProjectWorkspaceDocument(payload);
+  if (workspace) return workspace;
+  if (payload && typeof payload === "object" && "state" in (payload as Record<string, unknown>)) {
+    const legacyWrapped = payload as { state?: ProjectSnapshotDto };
+    if (legacyWrapped.state) {
+      return deserializeSnapshot(legacyWrapped.state);
+    }
+  }
+  return deserializeSnapshot(payload as ProjectSnapshotDto);
 };
 
 // ============ Plan Baselines (Plan-vs-Fact) ============
@@ -1124,8 +1211,6 @@ export const deletePeriodPlanVersion = async (id: string, projectId?: string): P
 
 // ============ Scenario Estimation Module ============
 
-import type { Scenario, ScenarioLine } from "@/lib/types";
-
 // catalog больше не сохраняется в сценариях - сценарии используют каталог проекта
 export type ScenarioDto = Omit<Scenario, "createdAt" | "startDate" | "calculatedSchedule"> & {
   createdAt: string;
@@ -1147,6 +1232,41 @@ const deserializeScenario = (dto: ScenarioDto): Scenario => ({
   // catalog игнорируется - сценарии используют каталог проекта
   calculatedSchedule: dto.calculatedSchedule ?? null,
 });
+
+const deserializeProjectWorkspaceDocument = (payload: unknown): ProjectWorkspaceDocument | null => {
+  if (!payload || typeof payload !== "object") return null;
+  const record = payload as Record<string, unknown>;
+  if (record.version !== 2 || !record.state) return null;
+
+  const scenarios = Array.isArray(record.scenarios)
+    ? record.scenarios.map((item) => deserializeScenario(item as ScenarioDto))
+    : [];
+  const planBaselines = Array.isArray(record.planBaselines)
+    ? record.planBaselines
+        .filter((item): item is ProjectWorkspacePlanBaselineDto => Boolean(item && typeof item === "object"))
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          createdAt: item.createdAt,
+          state: deserializeSnapshot(item.state),
+        }))
+    : [];
+  const periodPlanVersions = Array.isArray(record.periodPlanVersions)
+    ? record.periodPlanVersions.map((item) => deserializePeriodPlanVersion(item as PeriodPlanVersionDto))
+    : [];
+
+  return {
+    version: 2,
+    state: deserializeSnapshot(record.state as ProjectSnapshotDto),
+    viewState:
+      record.viewState && typeof record.viewState === "object"
+        ? (record.viewState as PersistedProjectViewStateDto)
+        : null,
+    scenarios,
+    planBaselines,
+    periodPlanVersions,
+  };
+};
 
 export const listScenarios = async (projectId?: string): Promise<ScenarioSummary[]> => {
   try {

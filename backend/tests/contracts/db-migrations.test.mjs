@@ -14,6 +14,7 @@ const LEGACY_REPAIR_MIGRATION_ID = "20260302_legacy_schema_repair_pass";
 const TASKS_IS_MILESTONE_MIGRATION_ID = "20260304_tasks_is_milestone";
 const PERIOD_PLAN_VERSIONS_MIGRATION_ID = "20260312_period_plan_versions";
 const PROJECTS_WEEKLY_FIELDS_MIGRATION_ID = "20260313_projects_weekly_fields";
+const PROJECTS_VIEW_STATE_MIGRATION_ID = "20260313_projects_view_state";
 const tmpDir = path.resolve(process.cwd(), "tmp");
 const dbPath = path.join(tmpDir, `qa-db-migration-${Date.now()}.sqlite`);
 
@@ -109,9 +110,11 @@ describe("DB migrations", () => {
       const hasWeeklyProfile = projectColumns.some((column) => column.name === "weekly_profile");
       const hasWeeklyHistory = projectColumns.some((column) => column.name === "weekly_report_history");
       const hasWeeklyLineConfig = projectColumns.some((column) => column.name === "weekly_report_line_config");
+      const hasViewState = projectColumns.some((column) => column.name === "view_state");
       assert.equal(hasWeeklyProfile, true, "projects.weekly_profile column should exist after initDb");
       assert.equal(hasWeeklyHistory, true, "projects.weekly_report_history column should exist after initDb");
       assert.equal(hasWeeklyLineConfig, true, "projects.weekly_report_line_config column should exist after initDb");
+      assert.equal(hasViewState, true, "projects.view_state column should exist after initDb");
 
       const migrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
@@ -137,6 +140,11 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PROJECTS_WEEKLY_FIELDS_MIGRATION_ID);
       assert.ok(projectsWeeklyFieldsMigrationRow, "projects_weekly_fields migration should be marked as applied");
+
+      const projectsViewStateMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PROJECTS_VIEW_STATE_MIGRATION_ID);
+      assert.ok(projectsViewStateMigrationRow, "projects_view_state migration should be marked as applied");
     } finally {
       db.close();
     }
@@ -170,9 +178,11 @@ describe("DB migrations", () => {
       const hasWeeklyProfile = projectColumns.some((column) => column.name === "weekly_profile");
       const hasWeeklyHistory = projectColumns.some((column) => column.name === "weekly_report_history");
       const hasWeeklyLineConfig = projectColumns.some((column) => column.name === "weekly_report_line_config");
+      const hasViewState = projectColumns.some((column) => column.name === "view_state");
       assert.equal(hasWeeklyProfile, true, "projects.weekly_profile column should be restored by migration");
       assert.equal(hasWeeklyHistory, true, "projects.weekly_report_history column should be restored by migration");
       assert.equal(hasWeeklyLineConfig, true, "projects.weekly_report_line_config column should be restored by migration");
+      assert.equal(hasViewState, true, "projects.view_state column should be restored by migration");
 
       const repairMigrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
@@ -193,6 +203,11 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PROJECTS_WEEKLY_FIELDS_MIGRATION_ID);
       assert.ok(projectsWeeklyFieldsMigrationRow, "projects_weekly_fields migration should be marked as applied");
+
+      const projectsViewStateMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PROJECTS_VIEW_STATE_MIGRATION_ID);
+      assert.ok(projectsViewStateMigrationRow, "projects_view_state migration should be marked as applied");
     } finally {
       db.close();
     }
