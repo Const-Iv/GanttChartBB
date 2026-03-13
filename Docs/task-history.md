@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-02-25 19:18:06
+- Created At: 2026-03-04 18:22:40
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1601,6 +1601,25 @@
 - backup_path: /data/backups/release-20260225-191739-2026-02-25T16-17-56-519Z.sqlite
 - status: done
 - pending_before: 2
+- pending_after: 0
+
+### DB_PROD_BACKUP — 2026-03-02 13:45:01
+- label: deploy-2026-03-02-repair-pass
+- backup_path: /data/backups/deploy-2026-03-02-repair-pass-2026-03-02T10-44-58-301Z.sqlite
+- status: done
+
+### DB_PROD_MIGRATE — 2026-03-02 13:45:19
+- label: deploy-2026-03-02-repair-pass
+- backup_path: /data/backups/deploy-2026-03-02-repair-pass-2026-03-02T10-45-11-399Z.sqlite
+- status: done
+- pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-03-04 18:22:40
+- label: mvp-2.73-milestone
+- backup_path: /data/backups/mvp-2.73-milestone-2026-03-04T15-22-15-302Z.sqlite
+- status: done
+- pending_before: 1
 - pending_after: 0
 
 <!-- /TASK:prod-db-maintenance -->
@@ -1626,6 +1645,94 @@
 - db_bootstrap_status: copied
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-02 13:27:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### TRIZ_TRIGGER — 2026-03-02 13:27:13
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/types.ts, plans/2026-03-02-1213-scenario-epic-groups-transfer.md, src/lib/scenarios/scenarioEpicTransfer.test.ts, src/lib/scenarios/scenarioEpicTransfer.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перенос","эпиков","сценария","codexmemory","qaimplementationlog","trizusagelog","types","202603021213scenarioepicgroupstransfer","scenarios","scenarioepictransfertest","scenarioepictransfer"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перенос"}]}}
+
+### QA_CHECKPOINT — 2026-03-02 13:27:13
+- status: PASS
+- head_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+- qa_last_pass_at: 2026-03-02 13:27:13
+
+### PREVIEW_READY — 2026-03-02 13:27:14
+- source: qa_cycle
+- status: RUNNING
+- pid: 61165
+- frontend_url: http://localhost:3002/gant
+- backend_url: -
+- backend_issue: EADDRINUSE:4000
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260302-120036-289d-perenos-epikov-iz-stsenariya-dev-all.log
+- prepared_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+
+### USER_DECISION — 2026-03-02 13:27:23
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+
+### QA_REUSE — 2026-03-02 13:27:23
+- status: PASS
+- head_sha: e662a4cf641148966f4763a9e8692d5d488a021a
+- qa_last_pass_at: 2026-03-02 13:27:13
+
+### COMMIT_PUSH — 2026-03-02 13:27:25
+- qa_status: PASS
+- commit_sha: bd4438e4b1176bc2a42feec57bd6ebca0d5fc27f
+- commit_message: MVP 2.66 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, plans/2026-03-02-1213-scenario-epic-groups-transfer.md, src/app/page.tsx, src/lib/scenarios/scenarioEpicTransfer.test.ts, src/lib/scenarios/scenarioEpicTransfer.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-02 13:27:27
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260302-120036-289d-perenos-epikov-iz-stsenariya
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260302-120036-289d-perenos-epikov-iz-stsenariya -> main завершился с ошибкой. Разрешите конфликт и повторите.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_ATTEMPT #2 — 2026-03-02 13:31:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### MERGE_MAIN — 2026-03-02 13:31:13
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260302-120036-289d-perenos-epikov-iz-stsenariya
+- merge_commit_sha: abf33a582a79bce1b786618f70aaf68c9cbfa5f6
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-03-02 13:31:32
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: abf33a582a79bce1b786618f70aaf68c9cbfa5f6
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-02 13:32:07
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-02 13:32:07
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: bd4438e4b1176bc2a42feec57bd6ebca0d5fc27f
+- cleanup_status: done
 
 <!-- /TASK:20260302-120036-289d -->
 
@@ -1902,6 +2009,42 @@
 - reason: Авто-merge codex/20260302-120322-de37-perenos-na-vyhodnoy -> main завершился с ошибкой. Разрешите конфликт и повторите.
 - resume_command: npm run task:finish:core -- --publish-main retry
 
+### QA_ATTEMPT #3 — 2026-03-02 12:58:55
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### MERGE_MAIN — 2026-03-02 12:58:57
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260302-120322-de37-perenos-na-vyhodnoy
+- merge_commit_sha: 0891876ab6c7b75eb0948d22aea68dc254db9a7f
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-03-02 12:59:28
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 0891876ab6c7b75eb0948d22aea68dc254db9a7f
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-02 13:02:31
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-02 13:02:31
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: b5443b2c1ba8d8e6bbe4a3409e4fde7d1667aab3
+- cleanup_status: done
+
 <!-- /TASK:20260302-120322-de37 -->
 
 ## Task 20260302-120432-f8af — импорт ТД
@@ -1982,6 +2125,47 @@
 - reason: Авто-merge codex/20260302-120432-f8af-import-td -> main завершился с ошибкой. Разрешите конфликт и повторите.
 - resume_command: npm run task:finish:core -- --publish-main retry
 
+### QA_ATTEMPT #2 — 2026-03-02 13:22:30
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### QA_REUSE — 2026-03-02 13:22:51
+- status: PASS
+- head_sha: 790066d52801f55fc17d5846921762ef20ad2c2d
+- qa_last_pass_at: 2026-03-02 13:22:30
+
+### MERGE_MAIN — 2026-03-02 13:22:57
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260302-120432-f8af-import-td
+- merge_commit_sha: 9fc079a21ecff6671b2319287c63723587ed1161
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-03-02 13:23:16
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 9fc079a21ecff6671b2319287c63723587ed1161
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-02 13:25:11
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-02 13:25:11
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 790066d52801f55fc17d5846921762ef20ad2c2d
+- cleanup_status: done
+
 <!-- /TASK:20260302-120432-f8af -->
 
 ## Task 20260302-122714-e782 — дедлайн
@@ -2043,7 +2227,96 @@
 - head_sha: c4e628f8f0132b8fa652169cc82280ef005389ee
 - qa_last_pass_at: 2026-03-02 13:32:55
 
+### COMMIT_PUSH — 2026-03-02 13:33:05
+- qa_status: PASS
+- commit_sha: c557ae26cb3ac313582d53e220d686cc8003b576
+- commit_message: MVP 2.67 feat: implement task scope changes | билд прошел
+- changed_files: Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/schedule/recalculateProject.test.ts, src/lib/schedule/recalculateProject.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-02 13:33:07
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260302-122714-e782-dedlayn
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260302-122714-e782-dedlayn -> main завершился с ошибкой. Разрешите конфликт и повторите.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_ATTEMPT #2 — 2026-03-02 13:36:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### MERGE_MAIN — 2026-03-02 13:36:24
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260302-122714-e782-dedlayn
+- merge_commit_sha: 9394ce1da700a067d91dea155a1294706c88b3f3
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-03-02 13:36:34
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_REUSE — 2026-03-02 13:37:09
+- status: PASS
+- head_sha: c557ae26cb3ac313582d53e220d686cc8003b576
+- qa_last_pass_at: 2026-03-02 13:36:22
+
+### PUSH_MAIN — 2026-03-02 13:37:25
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 9394ce1da700a067d91dea155a1294706c88b3f3
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-02 13:38:04
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-02 13:38:04
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: c557ae26cb3ac313582d53e220d686cc8003b576
+- cleanup_status: done
+
 <!-- /TASK:20260302-122714-e782 -->
+
+## Task 20260302-134607-dda4 — удаление проекта
+<!-- TASK:20260302-134607-dda4 -->
+- Task ID: `20260302-134607-dda4`
+- Title: удаление проекта
+- Branch: `codex/20260302-134607-dda4-udalenie-proekta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260302-134607-dda4/gantt-bb`
+- Created At: 2026-03-02 13:46:08
+- Base Ref: `origin/main`
+- Start SHA: `9394ce1da700a067d91dea155a1294706c88b3f3`
+
+### START — 2026-03-02 13:46:08
+- task_id: 20260302-134607-dda4
+- title: удаление проекта
+- branch: codex/20260302-134607-dda4-udalenie-proekta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260302-134607-dda4/gantt-bb
+- base_ref: origin/main
+- start_sha: 9394ce1da700a067d91dea155a1294706c88b3f3
+- seed_message_preview: Создай новый worktree "удаление проекта"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260302-134607-dda4 -->
 
 ## Task 20260302-151129-4571 — QA проверка
 <!-- TASK:20260302-151129-4571 -->
@@ -2093,7 +2366,226 @@
 - first_failed_stage: -
 - failed_stages: -
 
+### COMMIT_PUSH — 2026-03-02 15:58:32
+- qa_status: PASS
+- commit_sha: 09d4655fe945d3c106dba15620be387da53ae36c
+- commit_message: MVP 2.72 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, README.md, package.json, playwright.config.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, scripts/worktree-qa-agent.mjs, scripts/worktree-qa-agent.test.ts, tests/e2e/helpers.ts, tests/e2e/nightly-full.spec.ts, tests/e2e/project-crud-status.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-02 15:58:35
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260302-151129-4571-qa-proverka
+- merge_commit_sha: 1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-03-02 15:58:53
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-02 16:22:44
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-02 16:22:44
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 09d4655fe945d3c106dba15620be387da53ae36c
+- cleanup_status: done
+
 <!-- /TASK:20260302-151129-4571 -->
+
+## Task 20260304-160524-7ad9 — Вехи
+<!-- TASK:20260304-160524-7ad9 -->
+- Task ID: `20260304-160524-7ad9`
+- Title: Вехи
+- Branch: `codex/20260304-160524-7ad9-vehi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260304-160524-7ad9/gantt-bb`
+- Created At: 2026-03-04 16:05:24
+- Base Ref: `origin/main`
+- Start SHA: `1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7`
+
+### START — 2026-03-04 16:05:24
+- task_id: 20260304-160524-7ad9
+- title: Вехи
+- branch: codex/20260304-160524-7ad9-vehi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260304-160524-7ad9/gantt-bb
+- base_ref: origin/main
+- start_sha: 1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7
+- seed_message_preview: Создай новый worktree "Вехи"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-04 16:30:05
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-03-04 16:30:05
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, backend/tests/contracts/db-migrations.test.mjs, scripts/worktree-qa-agent.mjs, src/app/page.tsx, src/lib/types (2).ts, src/lib/types.ts, src/lib/gantt/milestoneMarkers.test.ts, src/lib/gantt/milestoneMarkers.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["contracts","dbmigrationstest","worktreeqaagent","types2","types","gantt","milestonemarkerstest","milestonemarkers"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-04 16:30:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-04 16:30:44
+- status: PASS
+- head_sha: 1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7
+- qa_last_pass_at: 2026-03-04 16:30:44
+
+### QA_ATTEMPT #2 — 2026-03-04 16:31:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-04 16:31:20
+- status: PASS
+- head_sha: 1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7
+- qa_last_pass_at: 2026-03-04 16:31:20
+
+### PREVIEW_READY — 2026-03-04 16:31:20
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: -
+- backend_issue: backend_url_not_detected
+- log_path: -
+- prepared_sha: 1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7
+
+### QA_ATTEMPT #3 — 2026-03-04 16:44:31
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #4 — 2026-03-04 16:45:05
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-04 16:45:17
+- status: PASS
+- head_sha: 1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7
+- qa_last_pass_at: 2026-03-04 16:45:17
+
+### PREVIEW_READY — 2026-03-04 16:45:17
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: -
+- backend_issue: backend_url_not_detected
+- log_path: -
+- prepared_sha: 1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7
+
+<!-- /TASK:20260304-160524-7ad9 -->
+
+## Task 20260304-161520-2e7d — Timeline
+<!-- TASK:20260304-161520-2e7d -->
+- Task ID: `20260304-161520-2e7d`
+- Title: Timeline
+- Branch: `codex/20260304-161520-2e7d-timeline`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260304-161520-2e7d/gantt-bb`
+- Created At: 2026-03-04 16:15:20
+- Base Ref: `origin/main`
+- Start SHA: `1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7`
+
+### START — 2026-03-04 16:15:20
+- task_id: 20260304-161520-2e7d
+- title: Timeline
+- branch: codex/20260304-161520-2e7d-timeline
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260304-161520-2e7d/gantt-bb
+- base_ref: origin/main
+- start_sha: 1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7
+- seed_message_preview: Создай новый worktree "Timeline"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260304-161520-2e7d -->
+
+## Task 20260304-162649-adf8 — loading
+<!-- TASK:20260304-162649-adf8 -->
+- Task ID: `20260304-162649-adf8`
+- Title: loading
+- Branch: `codex/20260304-162649-adf8-loading`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260304-162649-adf8/gantt-bb`
+- Created At: 2026-03-04 16:26:49
+- Base Ref: `origin/main`
+- Start SHA: `1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7`
+
+### START — 2026-03-04 16:26:49
+- task_id: 20260304-162649-adf8
+- title: loading
+- branch: codex/20260304-162649-adf8-loading
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260304-162649-adf8/gantt-bb
+- base_ref: origin/main
+- start_sha: 1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7
+- seed_message_preview: Создай новый worktree "loading"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260304-162649-adf8 -->
+
+## Task 20260304-170241-47c4 — таймлайн
+<!-- TASK:20260304-170241-47c4 -->
+- Task ID: `20260304-170241-47c4`
+- Title: таймлайн
+- Branch: `codex/20260304-170241-47c4-taymlayn`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260304-170241-47c4/gantt-bb`
+- Created At: 2026-03-04 17:02:41
+- Base Ref: `origin/main`
+- Start SHA: `1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7`
+
+### START — 2026-03-04 17:02:41
+- task_id: 20260304-170241-47c4
+- title: таймлайн
+- branch: codex/20260304-170241-47c4-taymlayn
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260304-170241-47c4/gantt-bb
+- base_ref: origin/main
+- start_sha: 1965d5c48cb12893e80fd1b19dc3cdd83d68e7d7
+- seed_message_preview: Создай новый worktree "таймлайн"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260304-170241-47c4 -->
 
 ## Task 20260304-170802-65ab — Таймлайн3
 <!-- TASK:20260304-170802-65ab -->
@@ -2158,6 +2650,43 @@
 - first_failed_stage: -
 - failed_stages: -
 
+### COMMIT_PUSH — 2026-03-04 18:09:07
+- qa_status: PASS
+- commit_sha: 447efec44809d804cdf55e3b3671a9e4971a64e6
+- commit_message: MVP 2.74 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/timelineView.test.ts, src/lib/gantt/timelineView.ts, src/lib/history/moduleHistory.test.ts, src/lib/history/moduleHistory.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-04 18:09:18
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260304-170802-65ab-taymlayn3
+- merge_commit_sha: 8026c3cd9f1c34866705587785ad83896e79a76c
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-03-04 18:09:38
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8026c3cd9f1c34866705587785ad83896e79a76c
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-04 18:10:22
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-04 18:10:22
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 447efec44809d804cdf55e3b3671a9e4971a64e6
+- cleanup_status: done
+
 <!-- /TASK:20260304-170802-65ab -->
 
 ## Task 20260304-171228-6a32 — загрузка
@@ -2214,7 +2743,159 @@
 - first_failed_stage: -
 - failed_stages: -
 
+### COMMIT_PUSH — 2026-03-04 18:11:57
+- qa_status: PASS
+- commit_sha: 1cfa41e5a422986ebbffa6b7322e2b1fa58f21f6
+- commit_message: MVP 2.73 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, plans/2026-03-04-1732-busy-button-indicators.md, src/app/_components/ProjectsList.tsx, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-04 18:12:00
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260304-171228-6a32-zagruzka
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260304-171228-6a32-zagruzka -> main завершился с ошибкой. Разрешите конфликт и повторите.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### QA_ATTEMPT #3 — 2026-03-04 18:13:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+### QA_REUSE — 2026-03-04 18:13:37
+- status: PASS
+- head_sha: 1cfa41e5a422986ebbffa6b7322e2b1fa58f21f6
+- qa_last_pass_at: 2026-03-04 18:13:09
+
+### MERGE_MAIN — 2026-03-04 18:13:40
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260304-171228-6a32-zagruzka
+- merge_commit_sha: 1d43e1db549fb72e0cc243f4fee70e23879767f5
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-03-04 18:14:00
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 1d43e1db549fb72e0cc243f4fee70e23879767f5
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-04 18:15:54
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-04 18:15:54
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 1cfa41e5a422986ebbffa6b7322e2b1fa58f21f6
+- cleanup_status: done
+
 <!-- /TASK:20260304-171228-6a32 -->
+
+## Task 20260310-181602-4581 — перегруз
+<!-- TASK:20260310-181602-4581 -->
+- Task ID: `20260310-181602-4581`
+- Title: перегруз
+- Branch: `codex/20260310-181602-4581-peregruz`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260310-181602-4581/gantt-bb`
+- Created At: 2026-03-10 18:16:02
+- Base Ref: `origin/main`
+- Start SHA: `1d43e1db549fb72e0cc243f4fee70e23879767f5`
+
+### START — 2026-03-10 18:16:02
+- task_id: 20260310-181602-4581
+- title: перегруз
+- branch: codex/20260310-181602-4581-peregruz
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260310-181602-4581/gantt-bb
+- base_ref: origin/main
+- start_sha: 1d43e1db549fb72e0cc243f4fee70e23879767f5
+- seed_message_preview: Создай новый worktree "перегруз"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260310-181602-4581 -->
+
+## Task 20260310-181712-a460 — цветовая гамма
+<!-- TASK:20260310-181712-a460 -->
+- Task ID: `20260310-181712-a460`
+- Title: цветовая гамма
+- Branch: `codex/20260310-181712-a460-tsvetovaya-gamma`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260310-181712-a460/gantt-bb`
+- Created At: 2026-03-10 18:17:12
+- Base Ref: `origin/main`
+- Start SHA: `1d43e1db549fb72e0cc243f4fee70e23879767f5`
+
+### START — 2026-03-10 18:17:12
+- task_id: 20260310-181712-a460
+- title: цветовая гамма
+- branch: codex/20260310-181712-a460-tsvetovaya-gamma
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260310-181712-a460/gantt-bb
+- base_ref: origin/main
+- start_sha: 1d43e1db549fb72e0cc243f4fee70e23879767f5
+- seed_message_preview: Создай новый worktree "цветовая гамма"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260310-181712-a460 -->
+
+## Task 20260310-181846-98ed — фильтры гант/таймлайн
+<!-- TASK:20260310-181846-98ed -->
+- Task ID: `20260310-181846-98ed`
+- Title: фильтры гант/таймлайн
+- Branch: `codex/20260310-181846-98ed-filtry-gant-taymlayn`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260310-181846-98ed/gantt-bb`
+- Created At: 2026-03-10 18:18:46
+- Base Ref: `origin/main`
+- Start SHA: `1d43e1db549fb72e0cc243f4fee70e23879767f5`
+
+### START — 2026-03-10 18:18:46
+- task_id: 20260310-181846-98ed
+- title: фильтры гант/таймлайн
+- branch: codex/20260310-181846-98ed-filtry-gant-taymlayn
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260310-181846-98ed/gantt-bb
+- base_ref: origin/main
+- start_sha: 1d43e1db549fb72e0cc243f4fee70e23879767f5
+- seed_message_preview: Создай новый worktree "фильтры гант/таймлайн"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260310-181846-98ed -->
+
+## Task 20260310-182315-011f — сегменты
+<!-- TASK:20260310-182315-011f -->
+- Task ID: `20260310-182315-011f`
+- Title: сегменты
+- Branch: `codex/20260310-182315-011f-segmenty`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260310-182315-011f/gantt-bb`
+- Created At: 2026-03-10 18:23:15
+- Base Ref: `origin/main`
+- Start SHA: `1d43e1db549fb72e0cc243f4fee70e23879767f5`
+
+### START — 2026-03-10 18:23:15
+- task_id: 20260310-182315-011f
+- title: сегменты
+- branch: codex/20260310-182315-011f-segmenty
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260310-182315-011f/gantt-bb
+- base_ref: origin/main
+- start_sha: 1d43e1db549fb72e0cc243f4fee70e23879767f5
+- seed_message_preview: Создай новый worktree "сегменты"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260310-182315-011f -->
 
 ## Task 20260310-190615-04cc — интеграция открытых worktree
 <!-- TASK:20260310-190615-04cc -->
@@ -2263,6 +2944,40 @@
 - exit_code: 0
 - first_failed_stage: -
 - failed_stages: -
+
+### COMMIT_PUSH — 2026-03-10 19:19:15
+- qa_status: PASS
+- commit_sha: dd3c846e12884a0a55689f3c12f11e4033c8084a
+- commit_message: MVP 2.76 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, plans/2026-03-10-1825-actionable-overload-highlight.md, plans/2026-03-10-1827-shared-task-view-filters.md, plans/2026-03-10-1840-task-segments-shared-base.md, src/app/page.tsx, src/lib/gantt/filters.test.ts, src/lib/gantt/filters.ts, src/lib/gantt/segments.test.ts, src/lib/gantt/segments.ts, src/lib/gantt/taskLevelOverloadVisibility.test.ts, src/lib/gantt/taskLevelOverloadVisibility.ts, src/lib/gantt/timelineView.test.ts, src/lib/gantt/timelineView.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, tmp/playwright-results/.last-run.json, tmp/playwright-results/project-crud-status-Projec-4fe34-e---edit---archive---delete-chromium/error-context.md, tmp/playwright-results/project-crud-status-Projec-4fe34-e---edit---archive---delete-chromium/test-failed-1.png, tmp/playwright-results/project-crud-status-Projec-4fe34-e---edit---archive---delete-chromium/video.webm
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-10 19:19:17
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260310-190615-04cc-integratsiya-otkrytyh-worktree
+- merge_commit_sha: ae1478d761b7f990d9216c2a3f2f78f4e335e60b
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-03-10 19:19:42
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: ae1478d761b7f990d9216c2a3f2f78f4e335e60b
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-10 19:20:48
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-03-10 19:20:48
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: dd3c846e12884a0a55689f3c12f11e4033c8084a
+- cleanup_status: skipped
 
 <!-- /TASK:20260310-190615-04cc -->
 
@@ -2314,530 +3029,147 @@
 - first_failed_stage: -
 - failed_stages: -
 
+### COMMIT_PUSH — 2026-03-11 13:33:58
+- qa_status: PASS
+- commit_sha: 70601c9f4edef10cf88910e1c0a539e669b226e8
+- commit_message: MVP 2.79 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, plans/2026-03-11-1324-critical-path-visual-toggle.md, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-11 13:34:13
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260311-114455-2850-kriticheskiy-put
+- merge_commit_sha: 0790ef0ee92437962adc3eba52e452655eef9cca
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-03-11 13:34:32
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 0790ef0ee92437962adc3eba52e452655eef9cca
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-11 13:35:43
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-11 13:35:43
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 70601c9f4edef10cf88910e1c0a539e669b226e8
+- cleanup_status: done
+
 <!-- /TASK:20260311-114455-2850 -->
 
-## Task 20260312-142602-77d9 — review
-<!-- TASK:20260312-142602-77d9 -->
-- Task ID: `20260312-142602-77d9`
-- Title: review
-- Branch: `codex/20260312-142602-77d9-review`
-- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260312-142602-77d9/gantt-bb`
-- Created At: 2026-03-12 14:26:02
+## Task 20260313-120110-012c — QA
+<!-- TASK:20260313-120110-012c -->
+- Task ID: `20260313-120110-012c`
+- Title: QA
+- Branch: `codex/20260313-120110-012c-qa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260313-120110-012c/gantt-bb`
+- Created At: 2026-03-13 12:01:10
 - Base Ref: `origin/main`
-- Start SHA: `0790ef0ee92437962adc3eba52e452655eef9cca`
+- Start SHA: `b2fd26a5b5429c2365fd6b6a7267273fca9611ff`
 
-### START — 2026-03-12 14:26:02
-- task_id: 20260312-142602-77d9
-- title: review
-- branch: codex/20260312-142602-77d9-review
-- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260312-142602-77d9/gantt-bb
+### START — 2026-03-13 12:01:10
+- task_id: 20260313-120110-012c
+- title: QA
+- branch: codex/20260313-120110-012c-qa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260313-120110-012c/gantt-bb
 - base_ref: origin/main
-- start_sha: 0790ef0ee92437962adc3eba52e452655eef9cca
-- seed_message_preview: Создай новый worktree "review"
+- start_sha: b2fd26a5b5429c2365fd6b6a7267273fca9611ff
+- seed_message_preview: Создай новый worktree "QA"
 - db_bootstrap_status: copied
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
-### PREVIEW_READY — 2026-03-12 16:32:14
-- source: finish_gate
-- status: RUNNING
-- pid: -
-- frontend_url: http://localhost:3000/gant
-- backend_url: http://localhost:4000/api/health
-- backend_issue: -
-- log_path: -
-- prepared_sha: -
+### QA_ATTEMPT #1 — 2026-03-13 13:40:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
 
-### USER_DECISION — 2026-03-12 16:32:31
-- decision: preview_ok
-- reason: local_preview_gate
-
-### TRIZ_TRIGGER — 2026-03-12 16:32:52
+### TRIZ_TRIGGER — 2026-03-13 13:40:22
 - status: required
 - reasons: historical_recurrence
-- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .gitignore, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/codex-code-review.md
-- details: {"historicalRecurrence":{"matched":true,"tokens":["review","workflows","qanightly","qaplaybook","agents","codexmemory","qaimplementationlog","codexcodereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-baseline.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, scripts/deterministic-feedback-loop.mjs, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-merge-main.mjs, scripts/worktree-qa-agent.mjs, plans/2026-03-13-1222-finish-publish-stabilization.md, scripts/worktree-doc-conflicts.mjs, scripts/worktree-doc-conflicts.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["coderules","projectcontext","qaplaybook","agents","codexmemory","qabaseline","qaimplementationlog","trizusagelog","deterministicfeedbackloop","worktreefinishcore","worktreefinishcoretest","worktreemergemain","worktreeqaagent","202603131222finishpublishstabilization","worktreedocconflicts","worktreedocconflictstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
 
-### QA_ATTEMPT #1 — 2026-03-12 16:32:52
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### TRIZ_TRIGGER — 2026-03-12 16:33:08
-- status: required
-- reasons: qa_repeat_stage
-- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .gitignore, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/codex-code-review.md
-- details: {"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["review","workflows","qanightly","qaplaybook","agents","codexmemory","qaimplementationlog","codexcodereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
-
-### QA_ATTEMPT #2 — 2026-03-12 16:33:08
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### TRIZ_TRIGGER — 2026-03-12 16:33:25
-- status: required
-- reasons: qa_chunk_exhausted
-- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .gitignore, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/codex-code-review.md
-- details: {"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["review","workflows","qanightly","qaplaybook","agents","codexmemory","qaimplementationlog","codexcodereview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
-
-### QA_ATTEMPT #3 — 2026-03-12 16:33:25
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### QA_ATTEMPT #4 — 2026-03-12 16:34:17
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### QA_ATTEMPT #5 — 2026-03-12 16:34:35
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### QA_ATTEMPT #6 — 2026-03-12 16:34:51
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### QA_ATTEMPT #7 — 2026-03-12 16:41:46
+### QA_CHECKPOINT — 2026-03-13 13:40:22
 - status: PASS
-- exit_code: 0
-- first_failed_stage: -
-- failed_stages: -
+- head_sha: b2fd26a5b5429c2365fd6b6a7267273fca9611ff
+- qa_last_pass_at: 2026-03-13 13:40:22
 
-### COMMIT_PUSH — 2026-03-12 16:41:47
-- qa_status: PASS
-- commit_sha: 00bdf203e6fea1c53e5385758fc8cfc5334be398
-- commit_message: MVP 2.80 feat: implement task scope changes | билд прошел
-- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .gitignore, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/codex-code-review.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, package.json, src/lib/perf/perf-critical.test.ts, src/lib/scenarios/calculateScenarioMetrics.ts
-- push_status: ok
-
-### MERGE_MAIN — 2026-03-12 16:42:09
-- mode: auto-local
-- status: SUCCESS
-- source_branch: codex/20260312-142602-77d9-review
-- merge_commit_sha: a3fd17119cf34bd929d43f46dc2a10e494b76bd9
-- reason: -
-- resume_command: -
-
-### PUSH_MAIN — 2026-03-12 16:42:24
-- status: FAIL
-- qa_status: FAIL
-- commit_sha: -
-- autocommit_applied: false
-- autocommit_sha: -
-- reason: qa:agent не прошел на локальном main перед push в origin/main.
-- resume_command: npm run task:finish:core -- --publish-main retry
-
-### QA_ATTEMPT #8 — 2026-03-12 16:43:59
-- status: PASS
-- exit_code: 0
-- first_failed_stage: -
-- failed_stages: -
-
-### PUSH_MAIN — 2026-03-12 16:44:39
-- status: SUCCESS
-- qa_status: PASS
-- commit_sha: a2b0acc666d35494c51b2fb02bedbd5fedbbc196
-- autocommit_applied: true
-- autocommit_sha: a2b0acc666d35494c51b2fb02bedbd5fedbbc196
-- reason: -
-- resume_command: -
-
-### CLEANUP — 2026-03-12 16:46:10
-- decision: yes
-- worktree_removed: true
-- worktree_force: false
-- branch_removed: true
-- branch_force: false
-
-### FINISH — 2026-03-12 16:46:10
-- qa_attempts: 8
-- qa_final_status: pass
-- commit_sha: 00bdf203e6fea1c53e5385758fc8cfc5334be398
-- cleanup_status: done
-
-<!-- /TASK:20260312-142602-77d9 -->
-
-## Task 20260312-142749-e3fd — отчеты
-<!-- TASK:20260312-142749-e3fd -->
-- Task ID: `20260312-142749-e3fd`
-- Title: отчеты
-- Branch: `codex/20260312-142749-e3fd-otchety`
-- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260312-142749-e3fd/gantt-bb`
-- Created At: 2026-03-12 14:27:49
-- Base Ref: `origin/main`
-- Start SHA: `0790ef0ee92437962adc3eba52e452655eef9cca`
-
-### START — 2026-03-12 14:27:49
-- task_id: 20260312-142749-e3fd
-- title: отчеты
-- branch: codex/20260312-142749-e3fd-otchety
-- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260312-142749-e3fd/gantt-bb
-- base_ref: origin/main
-- start_sha: 0790ef0ee92437962adc3eba52e452655eef9cca
-- seed_message_preview: Создай новый worktree "отчеты"
-- db_bootstrap_status: copied
-- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
-- db_bootstrap_reason: -
-
-### PREVIEW_READY — 2026-03-12 16:46:47
-- source: finish_gate
+### PREVIEW_READY — 2026-03-13 13:40:24
+- source: qa_cycle
 - status: RUNNING
-- pid: -
+- pid: 90473
 - frontend_url: http://localhost:3000/gant
 - backend_url: http://localhost:4000/api/health
 - backend_issue: -
-- log_path: -
-- prepared_sha: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260313-120110-012c-qa-dev-all.log
+- prepared_sha: b2fd26a5b5429c2365fd6b6a7267273fca9611ff
 
-### USER_DECISION — 2026-03-12 16:46:55
-- decision: preview_ok
-- reason: local_preview_gate
+### USER_DECISION — 2026-03-13 13:40:27
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: b2fd26a5b5429c2365fd6b6a7267273fca9611ff
 
-### TRIZ_TRIGGER — 2026-03-12 16:47:19
-- status: required
-- reasons: cross_module_conflict, historical_recurrence
-- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, backend/src/db.js, backend/src/index.js, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/route-parity.test.mjs, src/app/page.tsx, src/lib/api.ts, src/lib/types.ts, backend/src/periodPlans.js, backend/src/routes/periodPlans.js, backend/tests/contracts/period-plans.test.mjs, src/app/_components/TeamPlansPanel.tsx, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts
-- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["отчеты","codexmemory","qaimplementationlog","contracts","dbmigrationstest","routeparitytest","types","periodplans","routes","periodplanstest","components","teamplanspanel"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
-
-### QA_ATTEMPT #1 — 2026-03-12 16:47:19
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### TRIZ_TRIGGER — 2026-03-12 16:47:38
-- status: required
-- reasons: qa_repeat_stage
-- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, backend/src/db.js, backend/src/index.js, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/route-parity.test.mjs, src/app/page.tsx, src/lib/api.ts, src/lib/types.ts, backend/src/periodPlans.js, backend/src/routes/periodPlans.js, backend/tests/contracts/period-plans.test.mjs, src/app/_components/TeamPlansPanel.tsx, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts
-- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["отчеты","codexmemory","qaimplementationlog","contracts","dbmigrationstest","routeparitytest","types","periodplans","routes","periodplanstest","components","teamplanspanel"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
-
-### QA_ATTEMPT #2 — 2026-03-12 16:47:38
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### TRIZ_TRIGGER — 2026-03-12 16:47:56
-- status: required
-- reasons: qa_chunk_exhausted
-- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, backend/src/db.js, backend/src/index.js, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/route-parity.test.mjs, src/app/page.tsx, src/lib/api.ts, src/lib/types.ts, backend/src/periodPlans.js, backend/src/routes/periodPlans.js, backend/tests/contracts/period-plans.test.mjs, src/app/_components/TeamPlansPanel.tsx, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts
-- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["отчеты","codexmemory","qaimplementationlog","contracts","dbmigrationstest","routeparitytest","types","periodplans","routes","periodplanstest","components","teamplanspanel"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
-
-### QA_ATTEMPT #3 — 2026-03-12 16:47:56
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### USER_DECISION — 2026-03-12 16:48:00
-- decision: skip
-- reason: qa_failed_after_retries
-
-### COMMIT_PUSH — 2026-03-12 16:48:02
-- qa_status: FAIL
-- commit_sha: db1438346098ebd00a95df2062285c0224966815
-- commit_message: MVP 2.80 feat: implement task scope changes | билд не прошел
-- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, backend/src/db.js, backend/src/index.js, backend/src/periodPlans.js, backend/src/routes/periodPlans.js, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/period-plans.test.mjs, backend/tests/contracts/route-parity.test.mjs, src/app/_components/TeamPlansPanel.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts, src/lib/types.ts
-- push_status: ok
-
-### MERGE_MAIN — 2026-03-12 16:48:04
-- mode: auto-local
-- status: FAIL
-- source_branch: codex/20260312-142749-e3fd-otchety
-- merge_commit_sha: -
-- reason: Авто-merge codex/20260312-142749-e3fd-otchety -> main завершился с ошибкой. Разрешите конфликт и повторите.
-- resume_command: npm run task:finish:core -- --publish-main retry
-
-### QA_ATTEMPT #4 — 2026-03-12 16:51:41
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### QA_ATTEMPT #5 — 2026-03-12 16:51:58
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### QA_ATTEMPT #6 — 2026-03-12 16:52:14
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### USER_DECISION — 2026-03-12 16:53:18
-- decision: skip
-- reason: qa_failed_after_retries
-
-### QA_ATTEMPT #7 — 2026-03-12 16:54:40
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### QA_ATTEMPT #8 — 2026-03-12 16:54:58
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### QA_ATTEMPT #9 — 2026-03-12 16:55:14
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### USER_DECISION — 2026-03-12 16:55:36
-- decision: skip
-- reason: qa_failed_after_retries
-
-### MERGE_MAIN — 2026-03-12 16:55:38
-- mode: auto-local
-- status: SUCCESS_ALREADY
-- source_branch: codex/20260312-142749-e3fd-otchety
-- merge_commit_sha: 1a68926d43edb0d7bfaa395e85294319f96715a6
-- reason: -
-- resume_command: -
-
-### PUSH_MAIN — 2026-03-12 16:56:15
-- status: SUCCESS
-- qa_status: PASS
-- commit_sha: 1a68926d43edb0d7bfaa395e85294319f96715a6
-- autocommit_applied: false
-- autocommit_sha: -
-- reason: -
-- resume_command: -
-
-### CLEANUP — 2026-03-12 16:58:22
-- decision: yes
-- worktree_removed: true
-- worktree_force: false
-- branch_removed: true
-- branch_force: false
-
-### FINISH — 2026-03-12 16:58:22
-- qa_attempts: 9
-- qa_final_status: fail
-- commit_sha: db1438346098ebd00a95df2062285c0224966815
-- cleanup_status: done
-
-<!-- /TASK:20260312-142749-e3fd -->
-
-## Task 20260312-143057-cde1 — план факт
-<!-- TASK:20260312-143057-cde1 -->
-- Task ID: `20260312-143057-cde1`
-- Title: план факт
-- Branch: `codex/20260312-143057-cde1-plan-fakt`
-- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260312-143057-cde1/gantt-bb`
-- Created At: 2026-03-12 14:30:57
-- Base Ref: `origin/main`
-- Start SHA: `0790ef0ee92437962adc3eba52e452655eef9cca`
-
-### START — 2026-03-12 14:30:57
-- task_id: 20260312-143057-cde1
-- title: план факт
-- branch: codex/20260312-143057-cde1-plan-fakt
-- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260312-143057-cde1/gantt-bb
-- base_ref: origin/main
-- start_sha: 0790ef0ee92437962adc3eba52e452655eef9cca
-- seed_message_preview: Создай новый worktree "план факт"
-- db_bootstrap_status: copied
-- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
-- db_bootstrap_reason: -
-
-### PREVIEW_READY — 2026-03-13 11:06:19
-- source: finish_gate
-- status: RUNNING
-- pid: 1490
-- frontend_url: http://localhost:3000/gant
-- backend_url: http://localhost:4000/api/health
-- backend_issue: -
-- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260312-143057-cde1-plan-fakt-dev-all.log
-- prepared_sha: -
-
-### USER_DECISION — 2026-03-13 11:07:13
-- decision: preview_ok
-- reason: local_preview_gate
-
-### TRIZ_TRIGGER — 2026-03-13 11:07:33
-- status: required
-- reasons: cross_module_conflict, historical_recurrence
-- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/reconciliation.ts, plans/2026-03-12-1436-plan-fact-periods.md, src/lib/reconciliation.test.ts
-- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["codexmemory","qaimplementationlog","trizusagelog","reconciliation","202603121436planfactperiods","reconciliationtest"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"reconciliation"},{"source":"Docs/qa-implementation-log.md","token":"reconciliation"}]}}
-
-### QA_ATTEMPT #1 — 2026-03-13 11:07:33
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### TRIZ_TRIGGER — 2026-03-13 11:07:51
-- status: required
-- reasons: qa_repeat_stage
-- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/reconciliation.ts, plans/2026-03-12-1436-plan-fact-periods.md, src/lib/reconciliation.test.ts
-- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["codexmemory","qaimplementationlog","trizusagelog","reconciliation","202603121436planfactperiods","reconciliationtest"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"reconciliation"},{"source":"Docs/qa-implementation-log.md","token":"reconciliation"}]}}
-
-### QA_ATTEMPT #2 — 2026-03-13 11:07:51
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### TRIZ_TRIGGER — 2026-03-13 11:08:08
-- status: required
-- reasons: qa_chunk_exhausted
-- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/reconciliation.ts, plans/2026-03-12-1436-plan-fact-periods.md, src/lib/reconciliation.test.ts
-- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["codexmemory","qaimplementationlog","trizusagelog","reconciliation","202603121436planfactperiods","reconciliationtest"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"reconciliation"},{"source":"Docs/qa-implementation-log.md","token":"reconciliation"}]}}
-
-### QA_ATTEMPT #3 — 2026-03-13 11:08:08
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### QA_ATTEMPT #4 — 2026-03-13 11:10:20
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### QA_ATTEMPT #5 — 2026-03-13 11:10:38
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### QA_ATTEMPT #6 — 2026-03-13 11:10:55
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### QA_ATTEMPT #7 — 2026-03-13 11:17:12
+### QA_REUSE — 2026-03-13 13:40:27
 - status: PASS
-- exit_code: 0
-- first_failed_stage: -
-- failed_stages: -
+- head_sha: b2fd26a5b5429c2365fd6b6a7267273fca9611ff
+- qa_last_pass_at: 2026-03-13 13:40:22
 
-### COMMIT_PUSH — 2026-03-13 11:17:14
+### COMMIT_PUSH — 2026-03-13 13:40:28
 - qa_status: PASS
-- commit_sha: 17b9db0eca2bcbe872a5d0d7fbd5f65a9303777b
-- commit_message: MVP 2.80 feat: implement task scope changes | билд прошел
-- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, plans/2026-03-12-1436-plan-fact-periods.md, src/app/page.tsx, src/lib/reconciliation.test.ts, src/lib/reconciliation.ts, src/lib/scenarios/calculateScenarioMetrics.ts
+- commit_sha: 4f5eb83ffbac567a112122d4de5035220db5dccf
+- commit_message: MVP 2.81 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-baseline.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, plans/2026-03-13-1222-finish-publish-stabilization.md, scripts/deterministic-feedback-loop.mjs, scripts/worktree-doc-conflicts.mjs, scripts/worktree-doc-conflicts.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-merge-main.mjs, scripts/worktree-qa-agent.mjs
 - push_status: ok
 
-### MERGE_MAIN — 2026-03-13 11:17:16
+### MERGE_MAIN — 2026-03-13 13:40:31
 - mode: auto-local
-- status: FAIL
-- source_branch: codex/20260312-143057-cde1-plan-fakt
-- merge_commit_sha: -
-- reason: Авто-merge codex/20260312-143057-cde1-plan-fakt -> main завершился с ошибкой. Разрешите конфликт и повторите.
-- resume_command: npm run task:finish:core -- --publish-main retry
+- status: SUCCESS
+- source_branch: codex/20260313-120110-012c-qa
+- merge_commit_sha: 60dbaa6ee3e38847d33044dcab6a8c42b4fbf046
+- reason: -
+- resume_command: -
 
-<!-- /TASK:20260312-143057-cde1 -->
+<!-- /TASK:20260313-120110-012c -->
 
-## Task 20260312-143828-e7aa — сценарии
-<!-- TASK:20260312-143828-e7aa -->
-- Task ID: `20260312-143828-e7aa`
-- Title: сценарии
-- Branch: `codex/20260312-143828-e7aa-stsenarii`
-- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260312-143828-e7aa/gantt-bb`
-- Created At: 2026-03-12 14:38:28
+## Task 20260313-120248-c0e4 — безопасность
+<!-- TASK:20260313-120248-c0e4 -->
+- Task ID: `20260313-120248-c0e4`
+- Title: безопасность
+- Branch: `codex/20260313-120248-c0e4-bezopasnost`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260313-120248-c0e4/gantt-bb`
+- Created At: 2026-03-13 12:02:49
 - Base Ref: `origin/main`
-- Start SHA: `0790ef0ee92437962adc3eba52e452655eef9cca`
+- Start SHA: `b2fd26a5b5429c2365fd6b6a7267273fca9611ff`
 
-### START — 2026-03-12 14:38:28
-- task_id: 20260312-143828-e7aa
-- title: сценарии
-- branch: codex/20260312-143828-e7aa-stsenarii
-- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260312-143828-e7aa/gantt-bb
+### START — 2026-03-13 12:02:49
+- task_id: 20260313-120248-c0e4
+- title: безопасность
+- branch: codex/20260313-120248-c0e4-bezopasnost
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260313-120248-c0e4/gantt-bb
 - base_ref: origin/main
-- start_sha: 0790ef0ee92437962adc3eba52e452655eef9cca
-- seed_message_preview: Создай новый worktree "сценарии"
+- start_sha: b2fd26a5b5429c2365fd6b6a7267273fca9611ff
+- seed_message_preview: Создай новый worktree "безопасность"
 - db_bootstrap_status: copied
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
-### PREVIEW_READY — 2026-03-13 11:23:27
-- source: finish_gate
-- status: RUNNING
-- pid: -
-- frontend_url: http://localhost:3000/gant
-- backend_url: -
-- backend_issue: backend_url_not_detected
-- log_path: -
-- prepared_sha: -
-
-### USER_DECISION — 2026-03-13 11:23:38
-- decision: preview_ok
-- reason: local_preview_gate
-
-### TRIZ_TRIGGER — 2026-03-13 11:23:59
-- status: required
-- reasons: cross_module_conflict, historical_recurrence
-- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/scenarios/comparisonAnalysis.test.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/optimizer.test.ts, src/lib/scenarios/optimizer.ts
-- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","codexmemory","qaimplementationlog","trizusagelog","scenarios","comparisonanalysistest","comparisonanalysis","optimizertest","optimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
-
-### QA_ATTEMPT #1 — 2026-03-13 11:23:59
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### TRIZ_TRIGGER — 2026-03-13 11:24:16
-- status: required
-- reasons: qa_repeat_stage
-- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/scenarios/comparisonAnalysis.test.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/optimizer.test.ts, src/lib/scenarios/optimizer.ts
-- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","codexmemory","qaimplementationlog","trizusagelog","scenarios","comparisonanalysistest","comparisonanalysis","optimizertest","optimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
-
-### QA_ATTEMPT #2 — 2026-03-13 11:24:16
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### TRIZ_TRIGGER — 2026-03-13 11:24:32
-- status: required
-- reasons: qa_chunk_exhausted
-- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/scenarios/comparisonAnalysis.test.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/optimizer.test.ts, src/lib/scenarios/optimizer.ts
-- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["сценарии","codexmemory","qaimplementationlog","trizusagelog","scenarios","comparisonanalysistest","comparisonanalysis","optimizertest","optimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
-
-### QA_ATTEMPT #3 — 2026-03-13 11:24:32
-- status: FAIL
-- exit_code: 1
-- first_failed_stage: tests
-- failed_stages: tests
-
-### USER_DECISION — 2026-03-13 11:24:54
-- decision: skip
-- reason: qa_failed_after_retries
-
-### COMMIT_PUSH — 2026-03-13 11:24:55
-- qa_status: FAIL
-- commit_sha: 1835034dc1546d3ac2538c68fb7c919af69aa38d
-- commit_message: MVP 2.80 feat: implement task scope changes | билд не прошел
-- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/scenarios/comparisonAnalysis.test.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/optimizer.test.ts, src/lib/scenarios/optimizer.ts
-- push_status: ok
-
-### MERGE_MAIN — 2026-03-13 11:24:57
-- mode: auto-local
-- status: FAIL
-- source_branch: codex/20260312-143828-e7aa-stsenarii
-- merge_commit_sha: -
-- reason: Авто-merge codex/20260312-143828-e7aa-stsenarii -> main завершился с ошибкой. Разрешите конфликт и повторите.
-- resume_command: npm run task:finish:core -- --publish-main retry
-
-<!-- /TASK:20260312-143828-e7aa -->
+<!-- /TASK:20260313-120248-c0e4 -->
 
 ## Task 20260313-120332-6fa4 — безоп
 <!-- TASK:20260313-120332-6fa4 -->
@@ -2886,5 +3218,42 @@
 - exit_code: 0
 - first_failed_stage: -
 - failed_stages: -
+
+### COMMIT_PUSH — 2026-03-13 13:23:04
+- qa_status: PASS
+- commit_sha: fdc6293ef3a87a8b85bbcc02841d2a917aaa3a6a
+- commit_message: MVP 2.81 docs: update task documentation and logs | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/task-history.md, Docs/triz-usage-log.md, plans/2026-03-13-1225-security-governance.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-13 13:23:07
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260313-120332-6fa4-bezop
+- merge_commit_sha: b71335c19507b79e95502e9c9e3f2d9684428cf5
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-03-13 13:23:28
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b71335c19507b79e95502e9c9e3f2d9684428cf5
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-13 13:37:45
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-13 13:37:45
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: fdc6293ef3a87a8b85bbcc02841d2a917aaa3a6a
+- cleanup_status: done
 
 <!-- /TASK:20260313-120332-6fa4 -->
