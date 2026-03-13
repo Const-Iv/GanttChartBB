@@ -506,6 +506,11 @@ Template:
 
 Entries:
 - 2026-03-13
+  - Task: Harden governance rules for security warnings and safe file/refactor handling.
+  - Decision: Synced `AGENTS.md`, `.memory-bank/code-rules.md`, and `.memory-bank/qa-playbook.md` so security findings now require `WARNING:` + safe alternative, real secret-bearing files are read-only, destructive whole-file operations require confirmation + rollback path, and refactors must reuse existing test baselines per logical change batch.
+  - Impact: Agent behavior for security triage, credential-bearing files, and refactor QA is stricter and less ambiguous without adding new enforcement tooling.
+  - Follow-up: If these standing orders drift in practice, promote them into automated lint/check tooling instead of widening prompt text further.
+- 2026-03-13
   - Task: Remove finish-conveyor perf blocker for the period plan/fact task.
   - Decision: Replaced scenario forecast scheduling in `src/lib/scenarios/calculateScenarioMetrics.ts` with a lightweight forward-only pass plus catalog-index caching, while keeping the period plan/fact table work unchanged.
   - Impact: `qa:agent` снова проходит без ослабления perf-baseline, а `task:finish:core` можно продолжать без `skip`.

@@ -26,6 +26,10 @@
 - Do not output placeholder implementations (`// ... existing code`, omitted blocks) for completed work.
 - Default to `diff-first` output; provide full file content only on explicit user request.
 - Never reveal secrets (passwords, tokens, API keys, private keys, connection strings); redact sensitive values in logs/snippets.
+- For security findings in chat or review, prefix the warning with `WARNING:` and include a safe alternative.
+- Do not implement insecure patterns even on explicit user request; refuse the unsafe path briefly and propose a safe one.
+- Treat files with real secrets or credentials as read-only: do not modify, overwrite, or print their contents. Use redacted snippets or template examples instead. Example/template files with placeholder values are not secret-bearing files.
+- Do not delete, truncate, fully overwrite, or rename-replace an existing file without explicit confirmation and a rollback-ready backup path; normal patch edits are allowed.
 - Do not delete user data or existing functionality without explicit instruction and rollback-ready notes.
 - Keep communication in Russian by default; keep code/comments/identifiers in English.
 
@@ -47,6 +51,7 @@
 - In Codex collaboration mode `Default`, a plan is optional and created only by explicit user request.
 - For bugfix tasks, planning mode is optional; if a bugfix plan/report is created, use `plans/_bugfix_template.md`.
 - Plan files must be text-first and readable as plain documents with explicit status checkboxes (`[ ] Не начато`, `[ ] В процессе`, `[ ] Завершено`).
+- Before refactors, search for existing tests for the impacted area. If relevant tests exist, run the nearest baseline before changes and rerun them after each logical change batch; if no relevant tests exist, record that gap in QA evidence and still finish with `npm run qa:agent`.
 - If a process/git/QA rule changes, update Codex-primary rule files in the same task and verify no mandatory rule is left only in `.cursorrules`.
 - For implementation tasks, use deterministic gate `npm run qa:agent` before completion.
 - If QA creates temporary test entities (projects/tasks/fixtures), cleanup is mandatory before finishing QA; record cleanup result in `Docs/qa-implementation-log.md`.

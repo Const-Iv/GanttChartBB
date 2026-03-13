@@ -1,5 +1,83 @@
 # QA implementation log
 
+## 2026-03-13 12:29 MSK — Governance: security warning + secret-file safety + refactor QA baseline
+
+- Plan: `plans/2026-03-13-1225-security-governance.md`
+- Commit: `pending`
+- Scope:
+  - `AGENTS.md`
+  - `.memory-bank/code-rules.md`
+  - `.memory-bank/qa-playbook.md`
+  - `CODEX_MEMORY.md`
+  - `plans/2026-03-13-1225-security-governance.md`
+  - `Docs/qa-implementation-log.md`
+- Impact: `process + governance`
+- Rollback command:
+  - `git checkout -- AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md CODEX_MEMORY.md Docs/qa-implementation-log.md plans/2026-03-13-1225-security-governance.md`
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edits in governance docs, memory files, QA log, and plan file
+- Result: `PASS`
+- Notes:
+  - В `AGENTS.md` добавлены mandatory-правила для `WARNING:` на security-находках, запрета на unsafe implementation, read-only режима для файлов с реальными секретами, защиты от destructive whole-file операций и baseline/rerun-порядка для refactor.
+  - В `.memory-bank/code-rules.md` закреплены те же правила в короткой enforceable-форме с явным исключением для example/template файлов с placeholder-значениями.
+  - В `.memory-bank/qa-playbook.md` добавлен отдельный refactor QA routine с baseline run, rerun по logical change batches и обязательным финальным `npm run qa:agent`.
+
+2. Stage: Static governance verification
+- Commands:
+  - `rg -n "WARNING:|unsafe|read-only|destructive|refactor" AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md CODEX_MEMORY.md`
+  - `rg -n "WARNING:|read-only|refactor" .cursorrules`
+- Result: `PASS`
+- Notes:
+  - Новые mandatory-правила найдены в канонических источниках.
+  - `.cursorrules` не получил новых unique mandatory-правил по этой теме; поиск вернул `no matches`.
+
+3. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - Dependency preflight обнаружил отсутствующие root QA executables и автоматически выполнил `npm ci`.
+  - `lint`: `PASS` c существующими baseline warnings only (`0 errors`, `150 warnings`).
+  - `typecheck`, `tests`, `build`: `PASS`.
+
+4. Stage: Manual wording verification
+- Command: manual review of changed governance wording
+- Result: `PASS`
+- Notes:
+  - Правило destructive operations явно ограничено delete/truncate/full overwrite/rename-replace и не задевает обычный patch-edit.
+  - Read-only правило явно исключает `.env.example`, фикстуры и template-файлы с placeholder-значениями.
+  - Формулировка refactor QA привязана к logical change batch, а не к каждому save/keystroke.
+
+5. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+
+### Rollback notes
+
+- Safe rollback: откатить diff в перечисленных governance/doc-файлах; продуктовый код, API и схема данных не менялись.
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-03-12 16:48 MSK — Feature: scenario comparison team mix + Pareto optimizer refresh
 
 - Plan: `N/A` (план согласован в чате и реализован в Default mode)
