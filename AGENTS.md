@@ -77,15 +77,17 @@ Execution protocol:
    - when current `HEAD == previewPreparedSha` from state (prepared by `task:qa:agent`), treat `Заверши задачу` as implicit preview approval and skip repeated `--preview ok/--preview skip` gate;
    - for preview startup conflicts (`.next/dev/lock` / occupied preview ports), enforce explicit mode gate `--preview-mode ask|reuse|restart` (default `ask`); do not continue with ambiguous partial preview status;
    - if preview checkpoint is missing/stale for current `HEAD`, run fallback preview gate in `task:finish:core`: start local preview and request explicit `--preview ok` or `--preview skip`;
-   - before finish gate, compare current `HEAD` with saved QA checkpoint (`qaLastPassSha`);
+   - if task branch is already committed (`commitSha` exists), treat task-QA/task-commit as closed and continue only with publish stage; `npm run task:finish:core -- --publish-main retry` is publish-only resume and must not rerun task-QA;
+   - before finish gate for uncommitted task branch, compare current `HEAD` with saved QA checkpoint (`qaLastPassSha`);
    - if `HEAD == qaLastPassSha`, skip repeated `qa:agent` run and write `QA_REUSE`;
-   - if checkpoint is missing or SHA differs, run QA cycle in chunks of 3 attempts (`npm run qa:agent`);
-   - after 3 failed attempts, ask user: `повторить` (next 3 attempts) or `пропустить`;
-   - if user selects `пропустить`, continue finish flow with `билд не прошел`;
-   - before `git add/commit` in `codex/*`, run `npm run task:history -- sync --task-id <task-id>` to refresh `Docs/task-history.md` snapshot from runtime-history;
+   - if checkpoint is missing or SHA differs, run `qa:agent` once, classify the first failure via machine summary + `Docs/qa-baseline.md`, and choose behavior by class:
+     - `retryable_flake`: run QA in chunks of 3 attempts and, after chunk exhaustion, ask user only `повторить`;
+     - `baseline_debt`, `infra_blocker`, `task_regression`: stop before commit/push, print structured analysis (`class`, `firstFailedStage`, `failure fingerprint`, `scope relation`, `recommended next step`, `resume command`), and do not offer skip-based commit;
    - run commit/push automatically with mandatory commit format;
    - after commit/push, run critical section with lock `main-publish.lock`: `fetch` -> `pull --ff-only origin main` -> merge `codex/* -> local main` -> `qa:agent` on local `main` -> `push origin main`;
-   - in local `main` publish stage, if tracked changes appear after merge/qa, auto-commit them using mandatory MVP commit format before push (`mainAutoCommit*` in task state), then enforce clean working tree;
+   - generate `Docs/task-history.md` snapshot only in local `main` publish stage from runtime-history (single writer); do not sync this snapshot in task branch before commit;
+   - in local `main` publish stage, if merge conflicts touch only `Docs/task-history.md`, `Docs/qa-implementation-log.md`, or `Docs/triz-usage-log.md`, auto-resolve them (`task-history` via regeneration, append-only docs via section merge+dedup); any `CODEX_MEMORY.md` or code conflict must stop publish with explicit blocking file list;
+   - in local `main` publish stage, if tracked changes appear after merge/qa/snapshot sync, auto-commit them using mandatory MVP commit format before push (`mainAutoCommit*` in task state), then enforce clean working tree;
    - for local `main` cleanliness gate in publish stage, allow only legacy dirty `Docs/task-history.md`: archive local copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, auto-restore file from `HEAD`, then continue pull; any other modified file must still stop the flow;
    - if publish stage fails, keep finish open and require explicit retry command `npm run task:finish:core -- --publish-main retry`;
    - before cleanup, ask for explicit confirmation;
@@ -223,7 +225,7 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run task:ledger -- list --limit N`: list change ledger entries with filters.
 - `npm run task:ledger -- stable --limit N`: list stable versions (`main + билд прошел`).
 - `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`: show detailed ledger entry (`--patch` for full diff).
-- `npm run task:finish:core -- --decision retry|skip`: continue finish flow after QA chunk decision.
+- `npm run task:finish:core -- --decision retry`: continue finish flow after retryable QA chunk decision.
 - `npm run task:finish:core -- --publish-main retry`: resume failed `origin/main` publish stage after local merge/qa in main worktree.
 - `npm run task:finish:core -- --preview ok|skip`: continue finish flow for fallback preview gate only (used when preview checkpoint is missing/stale for current `HEAD`).
 - `npm run task:finish:core -- --cleanup yes|no`: confirm cleanup after merge + publish (`codex/* -> local main -> origin/main`).

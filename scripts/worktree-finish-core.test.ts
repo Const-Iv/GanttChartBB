@@ -1,10 +1,25 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
 import {
   buildLocalMergeResumeCommand,
+  classifyQaFailure,
+  determineQaAttemptBudget,
   ensureStateDefaults,
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
+  shouldRunTaskQaPhase,
 } from "./worktree-finish-core.mjs";
+
+const tempRoots: string[] = [];
+
+afterEach(() => {
+  for (const tempRoot of tempRoots.splice(0, tempRoots.length)) {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
 
 describe("worktree-finish-core helpers", () => {
   it("fills backward-compatible local merge defaults", () => {
@@ -25,6 +40,13 @@ describe("worktree-finish-core helpers", () => {
     expect(state.mainAutoCommitAt).toBeNull();
     expect(state.previewStatus).toBeNull();
     expect(state.pendingPreviewDecision).toBe(false);
+    expect(state.qaFailureClass).toBeNull();
+    expect(state.qaFailureFingerprint).toBeNull();
+    expect(state.qaFailureScopeRelation).toBeNull();
+    expect(state.qaFailureRecommendedAction).toBeNull();
+    expect(state.qaFailureBaselineId).toBeNull();
+    expect(state.qaFailureDetectedAt).toBeNull();
+    expect(state.qaFailureFirstStage).toBeNull();
     expect(state.previewPid).toBeNull();
     expect(state.previewManagedByTask).toBe(false);
     expect(state.previewStartedAt).toBeNull();
@@ -89,5 +111,67 @@ describe("worktree-finish-core helpers", () => {
     expect(parsed.cleanup).toBe("yes");
     expect(parsed.maxAttempts).toBe(5);
     expect(parsed.trizSummary).toBe("Применены принципы 1 и 10");
+  });
+
+  it("skips task QA phase after commit has been created", () => {
+    expect(shouldRunTaskQaPhase({ commitSha: null })).toBe(true);
+    expect(shouldRunTaskQaPhase({ commitSha: "abc123" })).toBe(false);
+  });
+
+  it("keeps single attempt for known baseline debt", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-baseline-"));
+    tempRoots.push(repoRoot);
+    fs.mkdirSync(path.join(repoRoot, "Docs"), { recursive: true });
+    fs.writeFileSync(
+      path.join(repoRoot, "Docs", "qa-baseline.md"),
+      [
+        "# QA baseline debt register",
+        "",
+        "## Active debt items",
+        "",
+        "| ID | Failure Class | Fingerprint | Match Pattern | Area | Scope | Why temporary | Owner | Remove by | Recommended action |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| QAB-900 | baseline_debt | lint-no-require-imports | @typescript-eslint/no-require-imports | lint baseline | backend/src/**/*.js | legacy | Platform | 2026-04-30 | Устранить baseline lint debt перед новым finish. |",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const classification = classifyQaFailure({
+      repoRoot,
+      changedFiles: ["src/app/page.tsx"],
+      qaSummary: {
+        firstFailedStage: "lintInitial",
+        firstFailedStageTitle: "lint (initial)",
+        firstFailedStageOutputExcerpt: "error  @typescript-eslint/no-require-imports  legacy import",
+        firstFailedStageOutputDigest: "digest-1",
+        failureAudit: ["lint (initial): exit 1"],
+      },
+    });
+
+    expect(classification.failureClass).toBe("baseline_debt");
+    expect(classification.failureFingerprint).toBe("lint-no-require-imports");
+    expect(classification.scopeRelation).toBe("outside_changed_scope");
+    expect(classification.baselineEntryId).toBe("QAB-900");
+    expect(determineQaAttemptBudget(classification, 3)).toBe(1);
+  });
+
+  it("keeps retry chunk for retryable flake failures", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-flake-"));
+    tempRoots.push(repoRoot);
+
+    const classification = classifyQaFailure({
+      repoRoot,
+      changedFiles: ["scripts/worktree-finish-core.mjs"],
+      qaSummary: {
+        firstFailedStage: "tests",
+        firstFailedStageTitle: "tests",
+        firstFailedStageOutputExcerpt: "Test timed out after 30000ms while worker exited unexpectedly",
+        firstFailedStageOutputDigest: "digest-2",
+        failureAudit: ["tests: exit 1"],
+      },
+    });
+
+    expect(classification.failureClass).toBe("retryable_flake");
+    expect(determineQaAttemptBudget(classification, 3)).toBe(3);
   });
 });

@@ -304,6 +304,139 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
+
+## 2026-03-13 12:35 MSK — Bugfix: stabilize multi-worktree finish/publish conveyor
+
+- Plan: `plans/2026-03-13-1222-finish-publish-stabilization.md`
+- Commit: `pending`
+- Scope:
+  - `scripts/deterministic-feedback-loop.mjs`
+  - `scripts/worktree-doc-conflicts.mjs`
+  - `scripts/worktree-finish-core.mjs`
+  - `scripts/worktree-merge-main.mjs`
+  - `scripts/worktree-qa-agent.mjs`
+  - `scripts/worktree-finish-core.test.ts`
+  - `scripts/worktree-doc-conflicts.test.ts`
+  - `AGENTS.md`
+  - `.memory-bank/code-rules.md`
+  - `.memory-bank/qa-playbook.md`
+  - `.memory-bank/project-context.md`
+  - `Docs/qa-baseline.md`
+  - `CODEX_MEMORY.md`
+- Impact: `scripts + governance`
+
+### Bugfix notes
+
+- Source: пользовательский отчёт в чате о повторном входе `finish` в общий task-QA, цикле `retry/skip`, unwanted commit-path `| билд не прошел` и регулярных merge-конфликтах generated docs в multi-worktree.
+- Environment: локальный multi-worktree conveyor на ветке `codex/20260313-120110-012c-qa`.
+- Severity: `P1` (конвейер мог повторно гонять unrelated QA, оставлять publish в подвешенном состоянии и подталкивать к плохим failed-build commits).
+
+### Reproduction
+
+1. Иметь task-ветку, где publish в `main` сорвался после task commit/push.
+2. Запустить `npm run task:finish:core -- --publish-main retry`.
+3. Получить повторный вход в task-QA/task-commit, 3-attempt chunk на том же baseline-fail вне scope и prompt `retry/skip`.
+
+- Expected: `--publish-main retry` выполняет только publish-stage; known baseline/out-of-scope fail останавливает finish до коммита со structured analysis; generated docs не создают multi-writer конфликт в task-ветке.
+- Actual: retry повторно запускал task-QA, предлагал skip-based continuation к `| билд не прошел`, а `Docs/task-history.md` синхронизировался в task-ветке и повышал конфликтность merge/publish.
+
+### Root cause
+
+- `task:finish:core` определял необходимость QA только через checkpoint mismatch (`qaLastPassSha` vs текущий `HEAD`), но не разделял фазу uncommitted task-QA и фазу committed publish recovery.
+- `Docs/task-history.md` обновлялся до task commit, из-за чего generated snapshot становился multi-writer артефактом между параллельными worktree.
+- QA loop не различал baseline debt / infra blockers / task regressions и всегда уходил в одинаковый retry/skip сценарий.
+
+### Fix strategy
+
+- Разделить state machine на uncommitted task-QA и committed publish-stage через `commitSha`.
+- Захватывать machine-readable failure excerpt/fingerprint в `deterministic-feedback-loop` и классифицировать первый fail через `Docs/qa-baseline.md`.
+- Убрать skip-based commit path при failed task-QA: conveyor должен останавливаться до commit/push и печатать structured analysis.
+- Генерировать `Docs/task-history.md` только в local `main` publish stage и авторазруливать только generated/append-only docs conflicts.
+
+### Stage history
+
+0. Stage: Dependency preflight
+- Command: `npm ci`
+- Result: `PASS`
+- Notes:
+  - В worktree отсутствовали runtime зависимости; root `node_modules` восстановлены до запуска тестов и `qa:agent`.
+
+1. Stage: History scan + TRIZ intake
+- Command: `rg -n "publish-main retry|task-history|qa chunk|build did not pass|билд не прошел|task-QA|publish-only|finish-conveyor|stop-before-commit|qa-baseline" plans Docs/qa-implementation-log.md Docs/change-ledger.md`
+- Result: `PASS`
+- Notes:
+  - Найдены повторяющиеся кейсы `Docs/task-history.md` publish blocker, старые `qa_fail | билд не прошел` записи в change-ledger и предыдущий план с `--publish-main retry`.
+  - Рецидив признан системным, TRIZ нужен по триггеру `historical_recurrence` и по пользовательскому кейсу исчерпанного QA-chunk.
+
+2. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/deterministic-feedback-loop.mjs`: добавлены excerpt/digest поля для failed stages, чтобы finish мог классифицировать причину первой поломки по machine summary.
+  - `scripts/worktree-finish-core.mjs`: введён publish-only resume после `commitSha`, adaptive QA attempt budget, structured stop-before-commit report и запрет `--decision skip`.
+  - `scripts/worktree-doc-conflicts.mjs` + integration into `worktree-finish-core` / `worktree-merge-main`: docs-only conflict auto-resolve только для `Docs/task-history.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`.
+  - `scripts/worktree-qa-agent.mjs`: убран дублирующий re-export `shouldRunUiSmokeForChangedFiles`, из-за которого `task:qa:agent` не парсился в Node и блокировал штатный finish path.
+  - `Docs/task-history.md` больше не синхронизируется в task-ветке перед commit; snapshot регенерируется в local `main` после merge/QA.
+  - Governance/memory синхронизированы с новым правилом: no failed-build commit path, publish-only retry, single-writer task-history, no auto-merge for `CODEX_MEMORY.md`.
+
+3. Stage: Automated checks (targeted)
+- Commands:
+  - `npm test -- scripts/worktree-finish-core.test.ts scripts/worktree-finish-core.integration.test.ts scripts/worktree-merge-main.test.ts scripts/worktree-history.test.ts scripts/worktree-doc-conflicts.test.ts --run`
+  - `node scripts/worktree-qa-agent.mjs --help`
+  - `npm test -- scripts/worktree-qa-agent.test.ts --run`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - Targeted conveyor/history suite: `5` files, `17` tests, без регрессий.
+  - `task:qa:agent` снова парсится штатно; `scripts/worktree-qa-agent.test.ts`: `6/6 PASS`.
+  - Добавлено покрытие publish-only resume, baseline classification/attempt budget и docs-only conflict resolution.
+  - Typecheck: `PASS`.
+
+4. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint`: baseline warnings only (`0 errors`);
+  - `typecheck`: `PASS`;
+  - `tests`: `PASS` (`49` files green, `1` perf file skipped как отдельный профиль, `232` tests total with skips);
+  - `build`: `PASS`;
+  - machine summary status: `PASS`.
+
+5. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000/gant/` (`HTTP 200`; root `http://localhost:3000/` returns `404`)
+  - Backend health: `http://localhost:4000/api/health` -> `{"ok":true}`
+
+### Manual parity matrix (quick status)
+
+- `publish-main retry` skips task-QA/task-commit after `commitSha`: `IMPLEMENTED + COVERED` (`scripts/worktree-finish-core.test.ts`).
+- baseline/out-of-scope fail stops before commit with structured classification: `IMPLEMENTED + COVERED` (`scripts/worktree-finish-core.test.ts` + `Docs/qa-baseline.md` classifier).
+- docs-only conflict auto-resolve and `CODEX_MEMORY.md` blocking behavior: `IMPLEMENTED + COVERED` (`scripts/worktree-doc-conflicts.test.ts`).
+- Full sandbox smoke с двумя реальными worktree и настоящим `task:finish:core -- --publish-main retry`: `PENDING` (не запускался в этой сессии).
+
+### Rollback notes
+
+- Safe rollback:
+  - `git checkout -- scripts/deterministic-feedback-loop.mjs scripts/worktree-finish-core.mjs scripts/worktree-merge-main.mjs scripts/worktree-finish-core.test.ts AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md .memory-bank/project-context.md Docs/qa-baseline.md CODEX_MEMORY.md Docs/qa-implementation-log.md Docs/triz-usage-log.md`
+  - `rm -f scripts/worktree-doc-conflicts.mjs scripts/worktree-doc-conflicts.test.ts plans/2026-03-13-1222-finish-publish-stabilization.md`
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Обновлён формат `Docs/qa-baseline.md`: добавлены machine-readable поля `Failure Class`, `Fingerprint`, `Area`, `Recommended action`.
+- Существующие baseline entry нормализованы под новый classifier; новые исключения и послабления порогов не добавлялись.
 - Существующий baseline debt подтвержден: perf guard в `src/lib/perf/perf-critical.test.ts` остаётся нестабильным относительно текущего порога.
 
 ### Codex applicability check

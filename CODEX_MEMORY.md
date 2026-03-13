@@ -46,12 +46,12 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - In Default-mode implementation/bugfix completion replies (outside explicit conveyor commands), run `npm run dev:all` before final report and provide factual frontend/backend URLs (or `не поднят` + concrete reason).
 - For preview startup, if dependencies are missing, attempt auto-recovery first (`npm ci` and `npm --prefix backend ci` when backend deps are missing) before reporting startup failure.
 - `qa:agent` must run dependency preflight and auto-run `npm ci` when required `node_modules/*` runtime files are missing; fail only if recovery did not restore dependencies.
-- Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) when available; otherwise run QA in 3-attempt chunks and explicitly ask user `повторить` vs `пропустить` before bypassing QA failure.
+- Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) only for uncommitted task branch; after `commitSha` appears, task-QA is closed and later reruns/`--publish-main retry` must skip directly to publish state.
+- For uncommitted task branch, `task:finish:core` must classify the first `qa:agent` failure via machine summary + `Docs/qa-baseline.md`: only `retryable_flake` may use 3-attempt chunks with explicit `--decision retry`; `baseline_debt`, `infra_blocker`, and `task_regression` must stop before commit with structured analysis and no skip-based commit.
 - Conveyor finish flow must auto-merge committed `codex/*` task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` before cleanup confirmation.
 - In local `main` publish stages (`task:finish:core`/`task:merge:main`), auto-commit tracked post-merge changes (if any) with mandatory MVP format before push, then enforce clean working tree.
 - If `origin/main` publish fails in finish flow, cleanup must be blocked until explicit retry `npm run task:finish:core -- --publish-main retry`.
-- Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` must be updated via `task:history sync` (snapshot mode).
-- Before `git add/commit` in `codex/*`, finish flow must run `task:history sync --task-id <task-id>`.
+- Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a single-writer snapshot generated only on local `main` during publish.
 - Conveyor start must attempt auto-open of a new Codex chat for the created worktree and surface a manual-switch warning if automation fails.
 - Conveyor start must pass and auto-send the full seed request to the newly opened chat so work can continue there without manual retyping.
 - Conveyor merge-to-main fallback command must execute `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent -> push origin main` with stop-on-error and retry command output.
@@ -323,11 +323,11 @@ Entries:
   - Root cause pattern: Workflow rules were scoped by task type only, which forced plan overhead in `Default` mode.
   - Prevention rule: When governance references planning, always bind mandatory behavior to explicit collaboration mode (`Plan` vs `Default`) and keep `Default` plan-less unless user requests otherwise.
   - Verification check: `AGENTS.md`, `.memory-bank/code-rules.md`, and `CODEX_MEMORY.md` all contain aligned mode-based wording; no conflicting mandatory wording remains.
-- 2026-02-20
-  - Context: User requested automatic finish behavior despite known baseline lint debt and required explicit `повторить/пропустить` branch on QA failure.
-  - Root cause pattern: A single-pass finish command can silently fail or force manual retries without deterministic user-controlled branching.
-  - Prevention rule: In conveyor finish flow, enforce fixed QA chunks (3 attempts), then require explicit user decision (`retry` or `skip`) before commit/push with failed QA.
-  - Verification check: Finish script returns decision-required status after failed chunk and logs `USER_DECISION` before any skip-based commit.
+- 2026-03-13
+  - Context: Multi-worktree finish repeatedly re-entered task-QA after failed publish and previously allowed `skip`-style continuation toward `| билд не прошел`, which user explicitly rejected.
+  - Root cause pattern: Finish state machine mixed uncommitted task validation and committed publish recovery, while generated docs (`Docs/task-history.md`) were still treated like task-branch artifacts.
+  - Prevention rule: After `commitSha` appears, treat task-QA as closed and allow only publish-stage resume; for uncommitted task branch classify the first QA failure and stop before commit for anything except `retryable_flake`. Generated history/docs snapshots must be single-writer on `main`, with auto-merge only for append-only docs.
+  - Verification check: `shouldRunTaskQaPhase({ commitSha })` is `false`, `classifyQaFailure()` maps known baseline registry entries to `baseline_debt`, `task:finish:core` never offers `skip`, and publish-stage regenerates `Docs/task-history.md` only on `main`.
 - 2026-02-20
   - Context: Worktree was created, but implementation still continued in original chat because workspace open does not implicitly migrate active thread context.
   - Root cause pattern: Automation opened target workspace but omitted explicit new-chat trigger and fallback notice.
@@ -510,6 +510,11 @@ Entries:
   - Decision: Replaced scenario forecast scheduling in `src/lib/scenarios/calculateScenarioMetrics.ts` with a lightweight forward-only pass plus catalog-index caching, while keeping the period plan/fact table work unchanged.
   - Impact: `qa:agent` снова проходит без ослабления perf-baseline, а `task:finish:core` можно продолжать без `skip`.
   - Follow-up: Если в будущем для scenario metrics понадобятся late dates/float, добавлять это отдельным режимом, а не возвращать backward-pass в default forecast path.
+- 2026-03-13
+  - Task: Stabilize multi-worktree finish/publish state machine and generated docs handling.
+  - Decision: Split uncommitted task-QA from publish recovery, removed skip-based failed-QA commits from `task:finish:core`, moved `Docs/task-history.md` regeneration to `main` publish stage, and auto-resolve only append-only docs conflicts (`qa-implementation`, `triz-usage`, regenerated `task-history`).
+  - Impact: `--publish-main retry` is now publish-only, failed task-QA blocks commit with structured analysis, and parallel worktrees no longer fight over generated history snapshots in task branches.
+  - Follow-up: Add a higher-level sandbox test for full `task:finish:core` publish retry path across two real worktrees after current script-level coverage stabilizes.
 - 2026-03-12
   - Task: Strengthen period plan/fact analytics table in the reconciliation flow.
   - Decision: Extended `buildPlanFactByPeriods` with deterministic period ordering, stable labels for `resource/group/epic/task`, and `Итого по периоду` rows, then rewired the analytics table in `src/app/page.tsx` to sort/render those rows without duplicating calculations.

@@ -583,3 +583,30 @@
 - Reasons: qa_chunk_exhausted
 - Summary: Auto-trigger from qa chunk attempt #3
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["сценарии","codexmemory","qaimplementationlog","trizusagelog","scenarios","comparisonanalysistest","comparisonanalysis","optimizertest","optimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-03-13 12:35:00 — TRIZ_TRIGGER
+- Task ID: 20260313-120110-012c
+- Branch: codex/20260313-120110-012c-qa
+- Title: Системная стабилизация finish/publish конвейера в multi-worktree
+- Status: required
+- Reasons: historical_recurrence, qa_chunk_exhausted
+- Summary: История подтвердила рецидив finish/publish проблем: repeated `qa_fail | билд не прошел`, старые блокеры вокруг `Docs/task-history.md`, и пользовательский кейс с исчерпанием 3-attempt QA chunk на вне-scope baseline fail.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Docs/task-history.md publish blocker"},{"source":"Docs/qa-implementation-log.md","token":"auto-stash Docs/task-history.md around pull"},{"source":"Docs/change-ledger.md","token":"qa_fail | билд не прошел"},{"source":"plans/2026-02-24-1522-task-conveyor-preview-local-main.md","token":"--publish-main retry"}]},"qaChunkExhausted":{"evidence":"user report described repeated 3-attempt QA chunks on the same baseline perf guard outside changed scope"}}
+
+## 2026-03-13 12:35:01 — TRIZ_APPLIED
+- Task ID: 20260313-120110-012c
+- Branch: codex/20260313-120110-012c-qa
+- Title: Системная стабилизация finish/publish конвейера в multi-worktree
+- Status: applied
+- Reasons: historical_recurrence, qa_chunk_exhausted
+- Summary: Применён TRIZ-подход для развязки противоречия между строгим deterministic gate и устойчивым multi-worktree publish без ложных retry/skip циклов и failed-build commits.
+- Details: {"contradiction":"нужно сохранить строгий task-QA и publish discipline, но не загонять unrelated baseline debt и generated-doc conflicts в повторяющийся retry/skip цикл с commit `| билд не прошел`","principles":["1: сегментация (task-QA и main publish разделены как отдельные фазы state machine)","2: вынесение (generated `Docs/task-history.md` убран из task-branch path и генерируется только на `main`)","10: предварительное действие (первый qa-fail классифицируется по machine summary и baseline registry до запуска лишних повторов)","24: посредник (machine-readable fingerprint + baseline registry связывают raw QA output с conveyor decision)"],"resolved":"`--publish-main retry` стал publish-only resume, failed task-QA останавливается до commit с structured analysis, а auto-merge ограничен только generated/append-only docs"}
+## 2026-03-13 13:40:22 — TRIZ_TRIGGER
+- Task ID: 20260313-120110-012c
+- Branch: codex/20260313-120110-012c-qa
+- Title: QA
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["coderules","projectcontext","qaplaybook","agents","codexmemory","qabaseline","qaimplementationlog","trizusagelog","deterministicfeedbackloop","worktreefinishcore","worktreefinishcoretest","worktreemergemain","worktreeqaagent","202603131222finishpublishstabilization","worktreedocconflicts","worktreedocconflictstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
