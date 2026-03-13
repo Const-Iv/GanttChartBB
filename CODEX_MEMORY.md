@@ -89,6 +89,16 @@ Entries:
   - Root cause pattern: При hardening GitHub Actions легко добавить новые security jobs, но оставить существующие action references на mutable tags, что создаёт supply-chain риск и мгновенно бьёт по `actions-security`.
   - Prevention rule: Любое изменение `.github/workflows/*` завершать локальным `actionlint` + `zizmor`; все `uses:` в затронутых workflow пиновать на commit SHA с комментарием версии тега.
   - Verification check: `actionlint` проходит, `zizmor` возвращает `No findings to report`, а все `uses:` в изменённых workflow имеют формат `owner/action@<sha> # vX`.
+- 2026-03-13
+  - Context: После feature-правки `reconciliation/page` finish-conveyor повторно падал на `perf-critical`, потому что `calculateScenarioMetrics` для простого scenario-forecast использовал полный CPM scheduler с backward-pass.
+  - Root cause pattern: Общий helper может тянуть существенно более тяжелый алгоритм, чем нужен конкретному consumer-у, и baseline perf-gate проявляет это только на финальном детерминированном прогоне.
+  - Prevention rule: Если consumerу нужны только `forecast start/finish/duration`, сначала проектировать отдельный lightweight forward-only расчет и лишь затем подключать общий CPM; при любом perf-fail обязательно прогонять и regression-тест модуля, и `perf-critical`.
+  - Verification check: В diff есть явное отделение lightweight forecast от общего scheduler-пути, а QA содержит `npm test -- src/lib/scenarios/calculateScenarioMetrics.test.ts` и `npm test -- src/lib/perf/perf-critical.test.ts`.
+- 2026-03-12
+  - Context: Во время feature-задачи по `plan/fact` полный `qa:agent` упал на `perf-critical` для `calculateScenarioMetrics`, хотя затронуты были только `reconciliation` и analytics UI.
+  - Root cause pattern: Общий deterministic gate может сигнализировать FAIL из-за baseline perf-долга вне changed scope, и без отдельной классификации это выглядит как регрессия текущего diff.
+  - Prevention rule: Если `qa:agent` падает на perf/security baseline вне измененных модулей, обязательно сделать узкий re-run упавшего теста, отдельно прогнать `typecheck/build` по текущему diff и зафиксировать scope rationale в `Docs/qa-implementation-log.md` вместо безадресного FAIL.
+  - Verification check: В QA-логе есть отдельные записи для `qa:agent`, узкого re-run baseline-теста, `typecheck/build`, и явно указано, что fail находится вне измененных файлов.
 - 2026-03-10
   - Context: Во время интеграции нескольких open worktree `qa:smoke:pr` упал на baseline `project-crud-status` до завершения task-specific smoke-кейсов, хотя merged preview поднялся и все новые unit/regression tests прошли.
   - Root cause pattern: Агрегационный publish может наследовать unrelated smoke-failure из общего bootstrap-флоу, и без явной классификации такой FAIL выглядит как регрессия текущего merge-набора.
@@ -490,6 +500,16 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-13
+  - Task: Remove finish-conveyor perf blocker for the period plan/fact task.
+  - Decision: Replaced scenario forecast scheduling in `src/lib/scenarios/calculateScenarioMetrics.ts` with a lightweight forward-only pass plus catalog-index caching, while keeping the period plan/fact table work unchanged.
+  - Impact: `qa:agent` снова проходит без ослабления perf-baseline, а `task:finish:core` можно продолжать без `skip`.
+  - Follow-up: Если в будущем для scenario metrics понадобятся late dates/float, добавлять это отдельным режимом, а не возвращать backward-pass в default forecast path.
+- 2026-03-12
+  - Task: Strengthen period plan/fact analytics table in the reconciliation flow.
+  - Decision: Extended `buildPlanFactByPeriods` with deterministic period ordering, stable labels for `resource/group/epic/task`, and `Итого по периоду` rows, then rewired the analytics table in `src/app/page.tsx` to sort/render those rows without duplicating calculations.
+  - Impact: Пользователь получил управляемую period table с разрезами, закрепленными total-строками, понятным empty-state и отдельной сервисной таблицей без изменений backend/API/DB.
+  - Follow-up: При следующем живом browser smoke прогнать матрицу `период × разрез × метрика` и решить, стоит ли переиспользовать тот же data-shape в `Автоотчете периода`.
 - 2026-03-11
   - Task: Add a critical-path visual toggle to the Gantt toolbar.
   - Decision: Added session-level `showCriticalPathVisuals` in `src/app/page.tsx` and routed CP badges, CP border/palette, and CP tooltip text through `showCriticalPathAccent` while leaving `hasCriticalViolations` styling independent.

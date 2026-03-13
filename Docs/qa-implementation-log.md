@@ -5237,6 +5237,96 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-03-12 14:47 MSK — Feature: аналитическая таблица plan/fact по периодам
+
+- Plan: `plans/2026-03-12-1436-plan-fact-periods.md`
+- Commit: `pending`
+- Scope:
+  - `src/lib/reconciliation.ts`
+  - `src/lib/reconciliation.test.ts`
+  - `src/app/page.tsx`
+  - `src/lib/scenarios/calculateScenarioMetrics.ts`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/triz-usage-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui + core`
+
+### Stage history
+
+1. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - В `buildPlanFactByPeriods` добавлены deterministic period sort, стабильные label для `resource/group/epic/task` и строки `Итого по периоду`.
+  - В `src/app/page.tsx` таблица `План/факт по периодам` переведена на управляемую сортировку по колонкам, компактную summary-строку, улучшенный empty-state и limit-note по детализации.
+  - Сервисы оставлены отдельной периодной таблицей, без смешивания с трудозатратами.
+
+2. Stage: Automated checks (targeted)
+- Commands:
+  - `npm test -- src/lib/reconciliation.test.ts`
+  - `npm run typecheck`
+  - `npm run build`
+- Result: `PASS`
+- Notes:
+  - Новый unit-test закрывает порядок периодов, `epic` через `parentId`, total-row и все разрезы `resource/group/epic/task`.
+  - Typecheck: `PASS`.
+  - Build: `PASS`.
+
+3. Stage: Deterministic gate (initial)
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Notes:
+  - `lint`: baseline warnings only (`0 errors`);
+  - `typecheck`: `PASS`;
+  - `tests`: `FAIL` на `src/lib/perf/perf-critical.test.ts` (`calculateScenarioMetrics should not degrade over 20% from baseline`);
+  - узкий прогон `npm test -- src/lib/perf/perf-critical.test.ts` подтвердил нестабильность around-threshold (`4.210959ms` при лимите `4.2ms`);
+  - после этого задача была расширена минимальным perf-fix в `src/lib/scenarios/calculateScenarioMetrics.ts`, потому что finish-conveyor повторно воспроизводил тот же fail.
+
+4. Stage: Perf remediation
+- Commands:
+  - `npm test -- src/lib/scenarios/calculateScenarioMetrics.test.ts`
+  - `npm test -- src/lib/perf/perf-critical.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - `calculateScenarioMetrics` переведен с полного `calculateSchedule` на lightweight forward-only forecast, так как для scenario metrics нужен только forecast finish, а не полный backward-pass CPM;
+  - добавлен кеш индексов каталога (`task types / norms / resources / calendars / loads`) для повторных вызовов;
+  - regression tests: `10/10 PASS`;
+  - perf baseline: `PASS`;
+  - typecheck: `PASS`.
+
+5. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+
+### Manual parity matrix (quick status)
+
+- Полный browser smoke по переключениям `Недели/Циклы/Кварталы/Годы`, `Сотрудники/Группы/Эпики/Задачи`, `Прогресс/Загрузка/Бюджет`: `PENDING`.
+- Compile/runtime подтверждение новой таблицы и расчета: `IMPLEMENTED`.
+
+### Rollback notes
+
+- Safe rollback: откатить diff в `src/lib/reconciliation.ts`, `src/lib/reconciliation.test.ts`, `src/app/page.tsx` и сопровождающих документах; backend/API/DB не затронуты.
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся; вместо этого устранен реальный perf hotspot в `src/lib/scenarios/calculateScenarioMetrics.ts`, чтобы `src/lib/perf/perf-critical.test.ts` снова проходил без послабления порога.
+
 ## 2026-03-04 17:39 MSK — Feature: новый вид "Таймлайн" (task-level parity с Гант)
 
 - Plan: user-approved in chat (Default mode, без отдельного plan-файла)

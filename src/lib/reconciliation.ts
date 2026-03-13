@@ -333,9 +333,13 @@ export type PlanFactDimension = "resource" | "group" | "epic" | "task";
 export type PlanFactPeriodRow = {
   periodId: string;
   periodLabel: string;
+  periodOrder: number;
+  periodStartDate: Date;
   dimension: PlanFactDimension;
   entityId: string;
   entityLabel: string;
+  entitySortLabel: string;
+  isPeriodTotal: boolean;
   plannedHours: number;
   actualHours: number;
   deltaHours: number;
@@ -350,6 +354,7 @@ export type PlanFactPeriodRow = {
 type DailyValueMap = Map<string, number>; // dateKey -> value
 
 const normalizeDate = normalizeToLocalMidnight;
+const PERIOD_TOTAL_ENTITY_ID = "__period_total__";
 
 const isDateInRange = (date: Date, start: Date, end: Date) => {
   const t = normalizeDate(date).getTime();
@@ -360,6 +365,11 @@ const isDateInRange = (date: Date, start: Date, end: Date) => {
 
 const addToDailyMap = (map: DailyValueMap, dateKey: string, value: number) => {
   map.set(dateKey, (map.get(dateKey) || 0) + value);
+};
+
+const normalizeEntityLabel = (value: string | null | undefined, fallback = "Без названия") => {
+  const normalized = String(value || "").trim();
+  return normalized || fallback;
 };
 
 const getEpicIdForTask = (taskId: string, taskById: Map<string, Task>) => {
@@ -374,11 +384,69 @@ const getEpicIdForTask = (taskId: string, taskById: Map<string, Task>) => {
   return cursor?.id || taskId;
 };
 
+const getEntityLabelMap = (params: {
+  baseline: ProjectSnapshot;
+  current: ProjectSnapshot;
+  dimension: PlanFactDimension;
+}) => {
+  const labelByEntityId = new Map<string, string>();
+
+  if (params.dimension === "resource") {
+    params.current.resources.forEach(resource =>
+      labelByEntityId.set(resource.id, normalizeEntityLabel(getResourceDisplayNameFallback(resource), "Без имени"))
+    );
+    params.baseline.resources.forEach(resource => {
+      if (!labelByEntityId.has(resource.id)) {
+        labelByEntityId.set(resource.id, normalizeEntityLabel(getResourceDisplayNameFallback(resource), "Без имени"));
+      }
+    });
+  }
+
+  if (params.dimension === "group") {
+    params.current.groups.forEach(group => labelByEntityId.set(group.id, normalizeEntityLabel(group.name)));
+    params.baseline.groups.forEach(group => {
+      if (!labelByEntityId.has(group.id)) labelByEntityId.set(group.id, normalizeEntityLabel(group.name));
+    });
+  }
+
+  if (params.dimension === "task") {
+    params.current.tasksData.forEach(task => {
+      if (!task.isParent) labelByEntityId.set(task.id, normalizeEntityLabel(task.name));
+    });
+    params.baseline.tasksData.forEach(task => {
+      if (!task.isParent && !labelByEntityId.has(task.id)) {
+        labelByEntityId.set(task.id, normalizeEntityLabel(task.name));
+      }
+    });
+  }
+
+  if (params.dimension === "epic") {
+    const baselineTaskById = new Map(params.baseline.tasksData.map(task => [task.id, task]));
+    const currentTaskById = new Map(params.current.tasksData.map(task => [task.id, task]));
+
+    params.current.tasksData.forEach(task => {
+      const epicId = getEpicIdForTask(task.id, currentTaskById);
+      const epicTask = currentTaskById.get(epicId) || task;
+      labelByEntityId.set(epicId, normalizeEntityLabel(epicTask.name));
+    });
+    params.baseline.tasksData.forEach(task => {
+      const epicId = getEpicIdForTask(task.id, baselineTaskById);
+      if (labelByEntityId.has(epicId)) return;
+      const epicTask = baselineTaskById.get(epicId) || task;
+      labelByEntityId.set(epicId, normalizeEntityLabel(epicTask.name));
+    });
+  }
+
+  return labelByEntityId;
+};
+
 const buildDimensionDailyMaps = (snapshot: ProjectSnapshot, dimension: PlanFactDimension) => {
   const taskById = new Map(snapshot.tasksData.map(task => [task.id, task]));
   const hoursByEntity = new Map<string, DailyValueMap>();
   const costByEntity = new Map<string, DailyValueMap>();
-  const totalPlannedHoursByEntity = new Map<string, number>();  snapshot.assignments.forEach(assignment => {
+  const totalPlannedHoursByEntity = new Map<string, number>();
+
+  snapshot.assignments.forEach(assignment => {
     const dailyHours = buildDailyHoursForAssignment(assignment, taskById);
     if (dailyHours.size === 0) return;
     const task = taskById.get(assignment.taskId);
@@ -425,33 +493,32 @@ export const buildPlanFactByPeriods = (params: {
   dimension: PlanFactDimension;
 }): PlanFactPeriodRow[] => {
   const baselineMaps = buildDimensionDailyMaps(params.baseline, params.dimension);
-  const currentMaps = buildDimensionDailyMaps(params.current, params.dimension);  const entityIdSet = new Set<string>([
+  const currentMaps = buildDimensionDailyMaps(params.current, params.dimension);
+  const entityIdSet = new Set<string>([
     ...Array.from(baselineMaps.hoursByEntity.keys()),
     ...Array.from(currentMaps.hoursByEntity.keys()),
-  ]);  const labelByEntityId = new Map<string, string>();
-  if (params.dimension === "resource") {
-    params.current.resources.forEach(r => labelByEntityId.set(r.id, getResourceDisplayNameFallback(r)));
-    params.baseline.resources.forEach(r => {
-      if (!labelByEntityId.has(r.id)) labelByEntityId.set(r.id, getResourceDisplayNameFallback(r));
-    });
-  }
-  if (params.dimension === "group") {
-    params.current.groups.forEach(g => labelByEntityId.set(g.id, g.name));
-    params.baseline.groups.forEach(g => {
-      if (!labelByEntityId.has(g.id)) labelByEntityId.set(g.id, g.name);
-    });
-  }
-  if (params.dimension === "task" || params.dimension === "epic") {
-    params.current.tasksData.forEach(t => labelByEntityId.set(t.id, t.name));
-    params.baseline.tasksData.forEach(t => {
-      if (!labelByEntityId.has(t.id)) labelByEntityId.set(t.id, t.name);
-    });
-  }
+  ]);
+  const labelByEntityId = getEntityLabelMap(params);
+  const sortedPeriods = [...params.periods].sort((left, right) => {
+    const byOrder = (left.order ?? 0) - (right.order ?? 0);
+    if (byOrder !== 0) return byOrder;
+    const byStart = normalizeDate(new Date(left.startDate)).getTime() - normalizeDate(new Date(right.startDate)).getTime();
+    if (byStart !== 0) return byStart;
+    return left.label.localeCompare(right.label, "ru", { sensitivity: "base" });
+  });
 
   const rows: PlanFactPeriodRow[] = [];
-  params.periods.forEach(period => {
+  sortedPeriods.forEach((period, periodIndex) => {
     const start = new Date(period.startDate);
     const end = new Date(period.endDate);
+    const detailRows: PlanFactPeriodRow[] = [];
+    let periodPlannedHours = 0;
+    let periodActualHours = 0;
+    let periodPlannedCost = 0;
+    let periodActualCost = 0;
+    let overallPlannedToEnd = 0;
+    let overallActualToEnd = 0;
+    let overallBaselineTotal = 0;
 
     entityIdSet.forEach(entityId => {
       const plannedHoursMap = baselineMaps.hoursByEntity.get(entityId);
@@ -510,14 +577,27 @@ export const buildPlanFactByPeriods = (params: {
       const deltaProgressPercent =
         plannedProgressPercent !== null && actualProgressPercent !== null ? actualProgressPercent - plannedProgressPercent : null;
 
-      if (plannedHours === 0 && actualHours === 0 && plannedCost === 0 && actualCost === 0) return;
+      overallPlannedToEnd += plannedToEnd;
+      overallActualToEnd += actualToEnd;
+      overallBaselineTotal += baselineTotal;
 
-      rows.push({
+      if (plannedHours === 0 && actualHours === 0 && plannedCost === 0 && actualCost === 0) return;
+      const entitySortLabel = normalizeEntityLabel(labelByEntityId.get(entityId), "Без названия");
+      periodPlannedHours += plannedHours;
+      periodActualHours += actualHours;
+      periodPlannedCost += plannedCost;
+      periodActualCost += actualCost;
+
+      detailRows.push({
         periodId: period.id,
         periodLabel: period.label,
+        periodOrder: period.order ?? periodIndex,
+        periodStartDate: new Date(period.startDate),
         dimension: params.dimension,
         entityId,
-        entityLabel: labelByEntityId.get(entityId) || "—",
+        entityLabel: entitySortLabel,
+        entitySortLabel,
+        isPeriodTotal: false,
         plannedHours: round2(plannedHours),
         actualHours: round2(actualHours),
         deltaHours: round2(actualHours - plannedHours),
@@ -529,12 +609,49 @@ export const buildPlanFactByPeriods = (params: {
         deltaProgressPercent: deltaProgressPercent !== null ? round2(deltaProgressPercent) : null,
       });
     });
+
+    if (detailRows.length === 0) return;
+
+    const periodPlannedProgressPercent =
+      overallBaselineTotal > 0 ? Math.max(0, Math.min(100, (overallPlannedToEnd / overallBaselineTotal) * 100)) : null;
+    const periodActualProgressPercent =
+      overallBaselineTotal > 0 ? Math.max(0, Math.min(100, (overallActualToEnd / overallBaselineTotal) * 100)) : null;
+    const periodDeltaProgressPercent =
+      periodPlannedProgressPercent !== null && periodActualProgressPercent !== null
+        ? periodActualProgressPercent - periodPlannedProgressPercent
+        : null;
+
+    rows.push({
+      periodId: period.id,
+      periodLabel: period.label,
+      periodOrder: period.order ?? periodIndex,
+      periodStartDate: new Date(period.startDate),
+      dimension: params.dimension,
+      entityId: PERIOD_TOTAL_ENTITY_ID,
+      entityLabel: "Итого по периоду",
+      entitySortLabel: "",
+      isPeriodTotal: true,
+      plannedHours: round2(periodPlannedHours),
+      actualHours: round2(periodActualHours),
+      deltaHours: round2(periodActualHours - periodPlannedHours),
+      plannedCost: round2(periodPlannedCost),
+      actualCost: round2(periodActualCost),
+      deltaCost: round2(periodActualCost - periodPlannedCost),
+      plannedProgressPercent: periodPlannedProgressPercent !== null ? round2(periodPlannedProgressPercent) : null,
+      actualProgressPercent: periodActualProgressPercent !== null ? round2(periodActualProgressPercent) : null,
+      deltaProgressPercent: periodDeltaProgressPercent !== null ? round2(periodDeltaProgressPercent) : null,
+    });
+
+    detailRows
+      .sort((left, right) => left.entitySortLabel.localeCompare(right.entitySortLabel, "ru", { sensitivity: "base" }))
+      .forEach(row => rows.push(row));
   });
 
   rows.sort((a, b) => {
-    const p = a.periodLabel.localeCompare(b.periodLabel, "ru");
-    if (p) return p;
-    return a.entityLabel.localeCompare(b.entityLabel, "ru");
+    const byPeriodOrder = a.periodOrder - b.periodOrder;
+    if (byPeriodOrder !== 0) return byPeriodOrder;
+    if (a.isPeriodTotal !== b.isPeriodTotal) return a.isPeriodTotal ? -1 : 1;
+    return a.entitySortLabel.localeCompare(b.entitySortLabel, "ru", { sensitivity: "base" });
   });
   return rows;
 };

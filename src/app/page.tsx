@@ -94,7 +94,12 @@ import type {
 } from "@/lib/api";
 import taskGroupMap from "@/lib/taskGroupMap.json";
 import { withBasePath } from "@/lib/assetPath";
-import { buildPlanFactByPeriods, reconcilePlanVsFact, type PlanFactDimension } from "@/lib/reconciliation";
+import {
+  buildPlanFactByPeriods,
+  reconcilePlanVsFact,
+  type PlanFactDimension,
+  type PlanFactPeriodRow,
+} from "@/lib/reconciliation";
 import { buildAnalysisPlanDailyMap, comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
 import {
   buildAutoPlanBaselinePrefix,
@@ -437,6 +442,8 @@ type TableColumn<T> = {
   render: (row: T) => React.ReactNode;
 };
 
+type PlanFactPeriodSortKey = "period" | "entity" | "planned" | "actual" | "delta";
+
 type AnalyticsMetricRow = {
   period: ReportingPeriod;
   hours: number;
@@ -445,6 +452,8 @@ type AnalyticsMetricRow = {
   cycleWeekLabel: string;
   hasPlan: boolean;
 };
+
+const PLAN_FACT_PERIOD_DETAIL_LIMIT = 300;
 
 type BudgetDetailRow = {
   assignment: TaskAssignment;
@@ -1354,6 +1363,7 @@ function ProjectApp() {
   const [planFactPeriodKind, setPlanFactPeriodKind] = useState<"week" | "cycle" | "quarter" | "year">("cycle");
   const [planFactDimension, setPlanFactDimension] = useState<PlanFactDimension>("resource");
   const [planFactMetric, setPlanFactMetric] = useState<"progress" | "load" | "budget">("budget");
+  const [planFactPeriodSort, setPlanFactPeriodSort] = useState<TableSortState>({ key: "period", direction: "asc" });
   const [bottleneckMode, setBottleneckMode] = useState<BottleneckMode>("hybrid_forecast");
   const [bottleneckPastPeriodKind, setBottleneckPastPeriodKind] = useState<BottleneckPastPeriodKind>("cycle");
   const [bottleneckPastPeriodId, setBottleneckPastPeriodId] = useState<string>("");
@@ -12421,6 +12431,178 @@ function ProjectApp() {
     });
   }, [currentSnapshotForAnalytics.serviceExpenses, planFactPeriodKind, reportingPeriods, selectedPlanBaseline]);
 
+  const planFactDimensionLabel =
+    planFactDimension === "resource"
+      ? "Сотрудник"
+      : planFactDimension === "group"
+      ? "Группа"
+      : planFactDimension === "epic"
+      ? "Эпик"
+      : "Задача";
+
+  const planFactPeriodKindLabel =
+    planFactPeriodKind === "week"
+      ? "недели"
+      : planFactPeriodKind === "cycle"
+      ? "циклы"
+      : planFactPeriodKind === "quarter"
+      ? "кварталы"
+      : "годы";
+
+  const getPlanFactMetricValue = useCallback(
+    (row: PlanFactPeriodRow, slot: "planned" | "actual" | "delta") => {
+      if (planFactMetric === "load") {
+        if (slot === "planned") return row.plannedHours;
+        if (slot === "actual") return row.actualHours;
+        return row.deltaHours;
+      }
+      if (planFactMetric === "budget") {
+        if (slot === "planned") return row.plannedCost;
+        if (slot === "actual") return row.actualCost;
+        return row.deltaCost;
+      }
+      if (slot === "planned") return row.plannedProgressPercent ?? Number.NEGATIVE_INFINITY;
+      if (slot === "actual") return row.actualProgressPercent ?? Number.NEGATIVE_INFINITY;
+      return row.deltaProgressPercent ?? Number.NEGATIVE_INFINITY;
+    },
+    [planFactMetric]
+  );
+
+  const planFactPeriodSummary = useMemo(() => {
+    const detailRows = planFactPeriodRows.filter(row => !row.isPeriodTotal);
+    if (detailRows.length === 0) return null;
+
+    const totals = detailRows.reduce(
+      (acc, row) => {
+        acc.planned += getPlanFactMetricValue(row, "planned");
+        acc.actual += getPlanFactMetricValue(row, "actual");
+        acc.delta += getPlanFactMetricValue(row, "delta");
+        return acc;
+      },
+      { planned: 0, actual: 0, delta: 0 }
+    );
+
+    return {
+      periodCount: new Set(detailRows.map(row => row.periodId)).size,
+      detailCount: detailRows.length,
+      ...totals,
+    };
+  }, [getPlanFactMetricValue, planFactPeriodRows]);
+
+  const planFactPeriodTableState = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        periodId: string;
+        periodLabel: string;
+        periodOrder: number;
+        periodStartDate: Date;
+        totalRow: PlanFactPeriodRow | null;
+        detailRows: PlanFactPeriodRow[];
+      }
+    >();
+
+    planFactPeriodRows.forEach(row => {
+      const existing = groups.get(row.periodId) || {
+        periodId: row.periodId,
+        periodLabel: row.periodLabel,
+        periodOrder: row.periodOrder,
+        periodStartDate: row.periodStartDate,
+        totalRow: null,
+        detailRows: [],
+      };
+      if (row.isPeriodTotal) {
+        existing.totalRow = row;
+      } else {
+        existing.detailRows.push(row);
+      }
+      groups.set(row.periodId, existing);
+    });
+
+    const periodGroups = Array.from(groups.values()).sort((left, right) => {
+      const direction = planFactPeriodSort?.direction === "desc" ? -1 : 1;
+      if (planFactPeriodSort?.key === "period") {
+        const byOrder = (left.periodOrder - right.periodOrder) * direction;
+        if (byOrder !== 0) return byOrder;
+        return left.periodLabel.localeCompare(right.periodLabel, "ru", { sensitivity: "base" }) * direction;
+      }
+      const byOrder = left.periodOrder - right.periodOrder;
+      if (byOrder !== 0) return byOrder;
+      return left.periodLabel.localeCompare(right.periodLabel, "ru", { sensitivity: "base" });
+    });
+
+    const compareDetailRows = (left: PlanFactPeriodRow, right: PlanFactPeriodRow) => {
+      const direction = planFactPeriodSort?.direction === "desc" ? -1 : 1;
+      const key = (planFactPeriodSort?.key as PlanFactPeriodSortKey | undefined) ?? "period";
+
+      if (key === "entity" || key === "period") {
+        const byLabel = left.entitySortLabel.localeCompare(right.entitySortLabel, "ru", { sensitivity: "base" });
+        if (byLabel !== 0) return byLabel * direction;
+        return left.entityId.localeCompare(right.entityId, "ru", { sensitivity: "base" }) * direction;
+      }
+
+      const byMetric = (getPlanFactMetricValue(left, key) - getPlanFactMetricValue(right, key)) * direction;
+      if (byMetric !== 0) return byMetric;
+      return left.entitySortLabel.localeCompare(right.entitySortLabel, "ru", { sensitivity: "base" }) * direction;
+    };
+
+    let shownDetailCount = 0;
+    let shownPeriodCount = 0;
+    let truncated = false;
+    const rows: PlanFactPeriodRow[] = [];
+
+    for (const periodGroup of periodGroups) {
+      const sortedDetailRows = [...periodGroup.detailRows].sort(compareDetailRows);
+      const remaining = PLAN_FACT_PERIOD_DETAIL_LIMIT - shownDetailCount;
+      if (remaining <= 0) {
+        truncated = truncated || sortedDetailRows.length > 0;
+        break;
+      }
+
+      const visibleDetailRows = sortedDetailRows.slice(0, remaining);
+      if (visibleDetailRows.length === 0) continue;
+
+      shownPeriodCount += 1;
+      if (periodGroup.totalRow) rows.push(periodGroup.totalRow);
+      rows.push(...visibleDetailRows);
+      shownDetailCount += visibleDetailRows.length;
+
+      if (visibleDetailRows.length < sortedDetailRows.length) {
+        truncated = true;
+        break;
+      }
+    }
+
+    return {
+      rows,
+      shownDetailCount,
+      shownPeriodCount,
+      totalDetailCount: planFactPeriodRows.filter(row => !row.isPeriodTotal).length,
+      totalPeriodCount: periodGroups.length,
+      truncated,
+    };
+  }, [getPlanFactMetricValue, planFactPeriodRows, planFactPeriodSort]);
+
+  const togglePlanFactPeriodSort = (columnKey: PlanFactPeriodSortKey) => {
+    setPlanFactPeriodSort(prev => {
+      if (!prev || prev.key !== columnKey) {
+        return { key: columnKey, direction: "asc" };
+      }
+      if (prev.direction === "asc") {
+        return { key: columnKey, direction: "desc" };
+      }
+      return null;
+    });
+  };
+
+  const renderPlanFactPeriodSortIcon = (columnKey: PlanFactPeriodSortKey) => {
+    if (planFactPeriodSort?.key !== columnKey) return null;
+    if (planFactPeriodSort.direction === "asc") {
+      return <ChevronUp className="w-3 h-3 text-brand-black/60" />;
+    }
+    return <ChevronDown className="w-3 h-3 text-brand-black/60" />;
+  };
+
   const pastPeriodReport = useMemo(() => {
     if (!pastPeriodDataset?.analysisMarkdown) {
       return {
@@ -20396,61 +20578,198 @@ function ProjectApp() {
                       </div>
 
                       <div className="p-4 space-y-3">
+                        <div className="rounded border border-brand-gray/60 bg-white px-3 py-2 text-[10px] text-brand-black/75">
+                          {planFactPeriodSummary ? (
+                            planFactMetric === "load" ? (
+                              <>
+                                Периодов с данными: {planFactPeriodSummary.periodCount} • Строк детализации:{" "}
+                                {planFactPeriodSummary.detailCount} • Сумма по детализации: План{" "}
+                                {formatLoadValue(planFactPeriodSummary.planned)} ч, Факт{" "}
+                                {formatLoadValue(planFactPeriodSummary.actual)} ч, Δ{" "}
+                                {formatLoadValue(planFactPeriodSummary.delta)} ч.
+                              </>
+                            ) : planFactMetric === "budget" ? (
+                              <>
+                                Периодов с данными: {planFactPeriodSummary.periodCount} • Строк детализации:{" "}
+                                {planFactPeriodSummary.detailCount} • Сумма по детализации: План{" "}
+                                {formatMoney(planFactPeriodSummary.planned)}, Факт{" "}
+                                {formatMoney(planFactPeriodSummary.actual)}, Δ{" "}
+                                {formatMoney(planFactPeriodSummary.delta)}.
+                              </>
+                            ) : (
+                              <>
+                                Периодов с данными: {planFactPeriodSummary.periodCount} • Строк детализации:{" "}
+                                {planFactPeriodSummary.detailCount} • Итог по каждому периоду закреплен первой строкой,
+                                прогресс считается накопленно относительно baseline-объема.
+                              </>
+                            )
+                          ) : (
+                            <>
+                              Для {planFactPeriodKindLabel} в разрезе "{planFactDimensionLabel.toLowerCase()}" пока нет
+                              данных по трудозатратам. Проверьте выбранный baseline и назначения с часами.
+                            </>
+                          )}
+                        </div>
+
                         <div className="overflow-x-auto">
                           <table className="min-w-[900px] w-full text-xs">
                             <thead>
                               <tr className="border-b border-brand-gray/60 bg-white">
-                                <th className="px-3 py-2 text-left">Период</th>
                                 <th className="px-3 py-2 text-left">
-                                  {planFactDimension === "resource"
-                                    ? "Сотрудник"
-                                    : planFactDimension === "group"
-                                    ? "Группа"
-                                    : planFactDimension === "epic"
-                                    ? "Эпик"
-                                    : "Задача"}
+                                  <button
+                                    type="button"
+                                    onClick={() => togglePlanFactPeriodSort("period")}
+                                    className="inline-flex items-center gap-1 hover:text-brand-black"
+                                  >
+                                    <span>Период</span>
+                                    {renderPlanFactPeriodSortIcon("period")}
+                                  </button>
+                                </th>
+                                <th className="px-3 py-2 text-left">
+                                  <button
+                                    type="button"
+                                    onClick={() => togglePlanFactPeriodSort("entity")}
+                                    className="inline-flex items-center gap-1 hover:text-brand-black"
+                                  >
+                                    <span>{planFactDimensionLabel}</span>
+                                    {renderPlanFactPeriodSortIcon("entity")}
+                                  </button>
                                 </th>
 
                                 {planFactMetric === "load" && (
                                   <>
-                                    <th className="px-3 py-2 text-right">План, ч</th>
-                                    <th className="px-3 py-2 text-right">Факт, ч</th>
-                                    <th className="px-3 py-2 text-right">Δ, ч</th>
+                                    <th className="px-3 py-2 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => togglePlanFactPeriodSort("planned")}
+                                        className="ml-auto inline-flex items-center gap-1 hover:text-brand-black"
+                                      >
+                                        <span>План, ч</span>
+                                        {renderPlanFactPeriodSortIcon("planned")}
+                                      </button>
+                                    </th>
+                                    <th className="px-3 py-2 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => togglePlanFactPeriodSort("actual")}
+                                        className="ml-auto inline-flex items-center gap-1 hover:text-brand-black"
+                                      >
+                                        <span>Факт, ч</span>
+                                        {renderPlanFactPeriodSortIcon("actual")}
+                                      </button>
+                                    </th>
+                                    <th className="px-3 py-2 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => togglePlanFactPeriodSort("delta")}
+                                        className="ml-auto inline-flex items-center gap-1 hover:text-brand-black"
+                                      >
+                                        <span>Δ, ч</span>
+                                        {renderPlanFactPeriodSortIcon("delta")}
+                                      </button>
+                                    </th>
                                   </>
                                 )}
 
                                 {planFactMetric === "budget" && (
                                   <>
-                                    <th className="px-3 py-2 text-right">План, $</th>
-                                    <th className="px-3 py-2 text-right">Факт, $</th>
-                                    <th className="px-3 py-2 text-right">Δ, $</th>
+                                    <th className="px-3 py-2 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => togglePlanFactPeriodSort("planned")}
+                                        className="ml-auto inline-flex items-center gap-1 hover:text-brand-black"
+                                      >
+                                        <span>План, $</span>
+                                        {renderPlanFactPeriodSortIcon("planned")}
+                                      </button>
+                                    </th>
+                                    <th className="px-3 py-2 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => togglePlanFactPeriodSort("actual")}
+                                        className="ml-auto inline-flex items-center gap-1 hover:text-brand-black"
+                                      >
+                                        <span>Факт, $</span>
+                                        {renderPlanFactPeriodSortIcon("actual")}
+                                      </button>
+                                    </th>
+                                    <th className="px-3 py-2 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => togglePlanFactPeriodSort("delta")}
+                                        className="ml-auto inline-flex items-center gap-1 hover:text-brand-black"
+                                      >
+                                        <span>Δ, $</span>
+                                        {renderPlanFactPeriodSortIcon("delta")}
+                                      </button>
+                                    </th>
                                   </>
                                 )}
 
                                 {planFactMetric === "progress" && (
                                   <>
-                                    <th className="px-3 py-2 text-right">План, %</th>
-                                    <th className="px-3 py-2 text-right">Факт, %</th>
-                                    <th className="px-3 py-2 text-right">Δ, %</th>
+                                    <th className="px-3 py-2 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => togglePlanFactPeriodSort("planned")}
+                                        className="ml-auto inline-flex items-center gap-1 hover:text-brand-black"
+                                      >
+                                        <span>План, %</span>
+                                        {renderPlanFactPeriodSortIcon("planned")}
+                                      </button>
+                                    </th>
+                                    <th className="px-3 py-2 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => togglePlanFactPeriodSort("actual")}
+                                        className="ml-auto inline-flex items-center gap-1 hover:text-brand-black"
+                                      >
+                                        <span>Факт, %</span>
+                                        {renderPlanFactPeriodSortIcon("actual")}
+                                      </button>
+                                    </th>
+                                    <th className="px-3 py-2 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => togglePlanFactPeriodSort("delta")}
+                                        className="ml-auto inline-flex items-center gap-1 hover:text-brand-black"
+                                      >
+                                        <span>Δ, %</span>
+                                        {renderPlanFactPeriodSortIcon("delta")}
+                                      </button>
+                                    </th>
                                   </>
                                 )}
                               </tr>
                             </thead>
                             <tbody>
-                              {planFactPeriodRows.slice(0, 300).map((row, idx) => (
-                                <tr key={`${row.periodId}::${row.entityId}::${idx}`} className="border-b border-brand-gray/60">
-                                  <td className="px-3 py-2 text-brand-black">{row.periodLabel}</td>
-                                  <td className="px-3 py-2 text-brand-black/80">{row.entityLabel}</td>
+                              {planFactPeriodTableState.rows.map((row, idx) => (
+                                <tr
+                                  key={`${row.periodId}::${row.entityId}::${idx}`}
+                                  className={`border-b border-brand-gray/60 ${
+                                    row.isPeriodTotal ? "bg-surface-muted/40" : "bg-white"
+                                  }`}
+                                >
+                                  <td className={`px-3 py-2 ${row.isPeriodTotal ? "font-semibold text-brand-black" : "text-brand-black"}`}>
+                                    {row.periodLabel}
+                                  </td>
+                                  <td
+                                    className={`px-3 py-2 ${
+                                      row.isPeriodTotal ? "font-semibold text-brand-black" : "text-brand-black/80"
+                                    }`}
+                                  >
+                                    {row.entityLabel}
+                                  </td>
 
                                   {planFactMetric === "load" && (
                                     <>
-                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                      <td className={`px-3 py-2 text-right ${row.isPeriodTotal ? "font-semibold text-brand-black" : "text-brand-black/70"}`}>
                                         {formatLoadValue(row.plannedHours)}
                                       </td>
-                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                      <td className={`px-3 py-2 text-right ${row.isPeriodTotal ? "font-semibold text-brand-black" : "text-brand-black/70"}`}>
                                         {formatLoadValue(row.actualHours)}
                                       </td>
-                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                      <td className={`px-3 py-2 text-right ${row.isPeriodTotal ? "font-semibold text-brand-black" : "text-brand-black/70"}`}>
                                         {formatLoadValue(row.deltaHours)}
                                       </td>
                                     </>
@@ -20458,13 +20777,13 @@ function ProjectApp() {
 
                                   {planFactMetric === "budget" && (
                                     <>
-                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                      <td className={`px-3 py-2 text-right ${row.isPeriodTotal ? "font-semibold text-brand-black" : "text-brand-black/70"}`}>
                                         {formatMoney(row.plannedCost)}
                                       </td>
-                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                      <td className={`px-3 py-2 text-right ${row.isPeriodTotal ? "font-semibold text-brand-black" : "text-brand-black/70"}`}>
                                         {formatMoney(row.actualCost)}
                                       </td>
-                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                      <td className={`px-3 py-2 text-right ${row.isPeriodTotal ? "font-semibold text-brand-black" : "text-brand-black/70"}`}>
                                         {formatMoney(row.deltaCost)}
                                       </td>
                                     </>
@@ -20472,17 +20791,17 @@ function ProjectApp() {
 
                                   {planFactMetric === "progress" && (
                                     <>
-                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                      <td className={`px-3 py-2 text-right ${row.isPeriodTotal ? "font-semibold text-brand-black" : "text-brand-black/70"}`}>
                                         {row.plannedProgressPercent === null
                                           ? "—"
                                           : `${row.plannedProgressPercent.toFixed(1)}%`}
                                       </td>
-                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                      <td className={`px-3 py-2 text-right ${row.isPeriodTotal ? "font-semibold text-brand-black" : "text-brand-black/70"}`}>
                                         {row.actualProgressPercent === null
                                           ? "—"
                                           : `${row.actualProgressPercent.toFixed(1)}%`}
                                       </td>
-                                      <td className="px-3 py-2 text-right text-brand-black/70">
+                                      <td className={`px-3 py-2 text-right ${row.isPeriodTotal ? "font-semibold text-brand-black" : "text-brand-black/70"}`}>
                                         {row.deltaProgressPercent === null
                                           ? "—"
                                           : `${row.deltaProgressPercent.toFixed(1)}%`}
@@ -20491,10 +20810,11 @@ function ProjectApp() {
                                   )}
                                 </tr>
                               ))}
-                              {planFactPeriodRows.length === 0 && (
+                              {planFactPeriodTableState.rows.length === 0 && (
                                 <tr>
                                   <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
-                                    Нет данных для выбранного периода/разреза
+                                    Нет данных для {planFactPeriodKindLabel} в разрезе "{planFactDimensionLabel.toLowerCase()}
+                                    ". Проверьте baseline и наличие часов в назначениях.
                                   </td>
                                 </tr>
                               )}
@@ -20502,9 +20822,17 @@ function ProjectApp() {
                           </table>
                         </div>
 
-                        {planFactPeriodRows.length > 300 && (
+                        <div className="text-[10px] text-brand-black/50">
+                          Сортировка по колонкам применяется внутри периода; строка "Итого по периоду" закреплена
+                          первой.
+                        </div>
+
+                        {planFactPeriodTableState.truncated && (
                           <div className="text-[10px] text-brand-black/50">
-                            Показаны первые 300 строк (всего: {planFactPeriodRows.length}).
+                            Показаны {planFactPeriodTableState.shownPeriodCount} периодов и первые{" "}
+                            {planFactPeriodTableState.shownDetailCount} строк детализации из{" "}
+                            {planFactPeriodTableState.totalDetailCount}. Лимит применяется только к детализации, итоги
+                            по показанным периодам сохранены.
                           </div>
                         )}
 
