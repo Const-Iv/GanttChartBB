@@ -147,14 +147,18 @@ Mandatory order for nightly pipeline:
 - In `task:finish:core`, if `HEAD == previewPreparedSha` (prepared by `task:qa:agent`), skip repeated preview confirmation (`preview_ok_auto`); if checkpoint is missing/stale, run fallback preview gate: launch `npm run dev:all`, provide actual frontend/backend URLs for this session, report backend `не поднят` with reason on startup failure, and require explicit `--preview ok` or `--preview skip`.
 - For preview process conflicts (lock/occupied ports), use explicit mode gate `--preview-mode` (`ask` default): stop and request `reuse` or `restart` decision instead of reporting ambiguous partial preview status.
 - For implementation/bugfix completion replies outside explicit conveyor commands, still run `npm run dev:all` and provide factual frontend/backend URLs from the current session (or explicit startup failure reason).
-- If `HEAD == qaLastPassSha`, skip repeated QA run and record `QA_REUSE` in runtime-history.
-- If checkpoint is missing or SHA differs, run `npm run qa:agent` in chunks of 3 attempts.
+- If task branch is already committed (`commitSha` exists), skip task-QA/task-commit and continue only with publish stage; `--publish-main retry` is publish-only resume.
+- If `HEAD == qaLastPassSha` for uncommitted task branch, skip repeated QA run and record `QA_REUSE` in runtime-history.
+- If checkpoint is missing or SHA differs for uncommitted task branch, run `npm run qa:agent` once, classify the failure via machine summary + `Docs/qa-baseline.md`, and apply:
+  - `retryable_flake` -> continue with 3-attempt chunks and explicit `--decision retry` after chunk exhaustion;
+  - `baseline_debt` / `infra_blocker` / `task_regression` -> stop before commit, print structured analysis, do not offer skip-based commit.
 - In `task:qa:agent`, after successful `qa:agent` run `qa:smoke:pr` automatically when changed files hit `ui/api/projects/state` zones; if smoke fails, treat attempt as FAIL and do not prepare preview checkpoint.
-- If all 3 attempts fail, ask user whether to `повторить` (another 3-attempt chunk) or `пропустить`.
-- If user selects `пропустить`, continue commit/push with QA result `билд не прошел` and record decision in runtime-history.
-- Before `git add/commit` in `codex/*`, run `npm run task:history -- sync --task-id <task-id>` to update `Docs/task-history.md` snapshot from runtime-history.
+- If retryable QA chunk exhausts all 3 attempts, ask user only whether to `повторить` another chunk; otherwise require fix before rerun.
+- Do not create task-branch commit/push when task-QA is not `PASS`.
+- Generate `Docs/task-history.md` snapshot only in local `main` publish stage from runtime-history; do not sync it in task branch before commit.
 - After commit/push, automatically merge task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` under main-publish lock.
-- Before push in local `main` publish stages, auto-commit any tracked post-merge changes (if present) with mandatory MVP commit format; after push, enforce clean working tree.
+- Before push in local `main` publish stages, auto-resolve conflicts only for `Docs/task-history.md`, `Docs/qa-implementation-log.md`, and `Docs/triz-usage-log.md`; block on `CODEX_MEMORY.md` and code conflicts.
+- Before push in local `main` publish stages, auto-commit any tracked post-merge changes (if present, including regenerated history snapshot) with mandatory MVP commit format; after push, enforce clean working tree.
 - In local `main` cleanliness preflight for publish/merge, allow only legacy dirty `Docs/task-history.md`: archive copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, restore file from `HEAD`, then continue `pull --ff-only`; stop on any other modified file.
 - If publish fails, require explicit resume command `npm run task:finish:core -- --publish-main retry` before cleanup is allowed.
 - Always record each attempt as `QA_ATTEMPT #n` in runtime-history.

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,8 +26,50 @@ const stageOrder = [
 const stageResults = {};
 const failureAudit = [];
 
-const setStageResult = (key, status, exitCode) => {
-  stageResults[key] = { status, exitCode };
+const ANSI_ESCAPE_PATTERN = /\u001B\[[0-9;]*m/g;
+
+const stripAnsi = (value) => String(value ?? "").replace(ANSI_ESCAPE_PATTERN, "");
+
+const normalizeFailureText = (value) => {
+  return stripAnsi(value)
+    .toLowerCase()
+    .replace(/\b[0-9a-f]{7,40}\b/g, "<hex>")
+    .replace(/\b\d+(?:\.\d+)?(?:ms|s|mb|kb|gb|%)?\b/g, "<num>")
+    .replace(/\s+/g, " ")
+    .trim();
+};
+
+const buildFailureDigest = (value) => {
+  const normalized = normalizeFailureText(value);
+  if (!normalized) {
+    return null;
+  }
+  return crypto.createHash("sha1").update(normalized).digest("hex").slice(0, 16);
+};
+
+const extractFailureExcerpt = (value, maxLines = 40, maxChars = 2000) => {
+  const normalized = stripAnsi(value)
+    .replaceAll("\r\n", "\n")
+    .trim();
+  if (!normalized) {
+    return null;
+  }
+
+  const lines = normalized.split("\n");
+  const excerpt = lines.slice(Math.max(lines.length - maxLines, 0)).join("\n").trim();
+  if (excerpt.length <= maxChars) {
+    return excerpt;
+  }
+  return excerpt.slice(Math.max(excerpt.length - maxChars, 0));
+};
+
+const setStageResult = (key, status, exitCode, metadata = {}) => {
+  stageResults[key] = {
+    status,
+    exitCode,
+    failureExcerpt: metadata.failureExcerpt ?? null,
+    failureDigest: metadata.failureDigest ?? null,
+  };
 };
 
 const skipStage = (key) => {
@@ -41,9 +84,16 @@ const runStage = (key) => {
 
   console.log(`\n=== ${stage.title} ===`);
   const result = spawnSync(npmCommand, ["run", stage.script], {
-    stdio: "inherit",
+    stdio: ["ignore", "pipe", "pipe"],
+    encoding: "utf8",
     env: process.env,
   });
+  if (result.stdout) {
+    process.stdout.write(result.stdout);
+  }
+  if (result.stderr) {
+    process.stderr.write(result.stderr);
+  }
 
   const exitCode = typeof result.status === "number" ? result.status : 1;
   if (result.error) {
@@ -51,7 +101,14 @@ const runStage = (key) => {
   }
 
   const passed = !result.error && exitCode === 0;
-  setStageResult(key, passed ? "PASS" : "FAIL", exitCode);
+  const failureExcerpt = passed
+    ? null
+    : extractFailureExcerpt([result.stdout ?? "", result.stderr ?? ""].filter(Boolean).join("\n"));
+  const failureDigest = passed ? null : buildFailureDigest(failureExcerpt);
+  setStageResult(key, passed ? "PASS" : "FAIL", exitCode, {
+    failureExcerpt,
+    failureDigest,
+  });
   if (!passed) {
     failureAudit.push(
       `${stage.title}: exit ${exitCode}${result.error ? `; ${result.error.message}` : ""}`,
@@ -95,19 +152,26 @@ const buildMachineSummary = ({ failed }) => {
       title: stage.title,
       status: result.status,
       exitCode: result.exitCode,
+      failureExcerpt: result.failureExcerpt ?? null,
+      failureDigest: result.failureDigest ?? null,
     };
   });
 
   const failedStages = stages
     .filter((stage) => stage.status === "FAIL")
     .map((stage) => stage.key);
+  const firstFailedStage = failedStages[0] ?? null;
+  const firstFailedStageDetails = stages.find((stage) => stage.key === firstFailedStage) ?? null;
 
   return {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
     status: failed ? "FAIL" : "PASS",
-    firstFailedStage: failedStages[0] ?? null,
+    firstFailedStage,
     failedStageKeys: failedStages,
+    firstFailedStageTitle: firstFailedStageDetails?.title ?? null,
+    firstFailedStageOutputExcerpt: firstFailedStageDetails?.failureExcerpt ?? null,
+    firstFailedStageOutputDigest: firstFailedStageDetails?.failureDigest ?? null,
     stages,
     failureAudit: [...failureAudit],
   };
@@ -135,8 +199,12 @@ const run = () => {
     stdio: "inherit",
   });
   if (!isDependencyPreflightSuccessful(dependencyPreflight.status)) {
-    failureAudit.push(`dependency preflight: ${describeDependencyPreflightFailure(dependencyPreflight)}`);
-    setStageResult("lintInitial", "FAIL", dependencyPreflight.installExitCode ?? 1);
+    const dependencyFailure = `dependency preflight: ${describeDependencyPreflightFailure(dependencyPreflight)}`;
+    failureAudit.push(dependencyFailure);
+    setStageResult("lintInitial", "FAIL", dependencyPreflight.installExitCode ?? 1, {
+      failureExcerpt: dependencyFailure,
+      failureDigest: buildFailureDigest(dependencyFailure),
+    });
     skipStage("lintFix");
     skipStage("lintRecheck");
     skipStage("typecheck");

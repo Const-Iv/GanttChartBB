@@ -11,7 +11,8 @@ import {
   TASK_HISTORY_PATH,
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
-import { appendTaskHistoryEvent, resolveRepoRoot } from "./worktree-history.mjs";
+import { appendTaskHistoryEvent, resolveRepoRoot, syncTaskHistorySnapshot } from "./worktree-history.mjs";
+import { resolveAutoResolvableDocConflicts } from "./worktree-doc-conflicts.mjs";
 import { ensurePreviewDefaults } from "./worktree-preview-utils.mjs";
 
 const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
@@ -756,7 +757,31 @@ const run = () => {
             );
 
             if (mergeResult.status !== 0) {
-              throw new Error(`merge ${mergeSourceRef} -> main завершился с ошибкой. Разрешите конфликт и повторите.`);
+              const conflictResolution = resolveAutoResolvableDocConflicts({
+                repoRoot,
+                regenerateTaskHistory: () => {
+                  syncTaskHistorySnapshot({
+                    repoRoot,
+                    dryRun: false,
+                  });
+                },
+              });
+              if (conflictResolution.resolved) {
+                runCommand("git", ["commit", "--no-edit"], {
+                  cwd: repoRoot,
+                  stdio: "inherit",
+                });
+              } else {
+                const blockingFiles = conflictResolution.blockingFiles.length > 0
+                  ? conflictResolution.blockingFiles
+                  : conflictResolution.unresolvedFiles;
+                if (blockingFiles.length > 0) {
+                  throw new Error(
+                    `merge ${mergeSourceRef} -> main требует ручного разрешения конфликтов: ${blockingFiles.join(", ")}.`,
+                  );
+                }
+                throw new Error(`merge ${mergeSourceRef} -> main завершился с ошибкой вне auto-resolve docs flow.`);
+              }
             }
 
             markMergeDone({
@@ -787,6 +812,11 @@ const run = () => {
 
         state.mainPublishQaStatus = "pass";
         saveState(statePath, state);
+
+        syncTaskHistorySnapshot({
+          repoRoot,
+          dryRun: false,
+        });
 
         maybeAutoCommitMainTrackedChanges({
           repoRoot,

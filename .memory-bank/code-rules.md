@@ -72,21 +72,24 @@
 - If deploy is blocked by pending migrations, provide mandatory migration triage before migration command: `pending ids` + `created at/date + commit` + `what changes (DDL/DML, tables/columns)` + `functional impact/risk` + explicit recommendation (`применять`/`не применять`) and next command.
 - After migration decision/action, rerun and report `npm run db:prod:status` (pending count) before returning to deploy.
 - Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a snapshot built via `npm run task:history -- sync`.
-- Before `git add/commit` in `codex/*` finish flow, run `npm run task:history -- sync --task-id <task-id>`.
+- Do not sync `Docs/task-history.md` in task branch before commit; rebuild the snapshot only in local `main` publish stage so `main` is the single writer of generated history docs.
 - In `task:finish:core`, if preview was prepared in `task:qa:agent` for current `HEAD` (`previewPreparedSha` matches), skip repeated `--preview ok|skip` prompt and treat finish start as implicit approval; if preview checkpoint is missing/stale, run fallback local preview gate (`npm run dev:all`) with explicit `--preview ok|skip`.
 - For preview startup conflicts (existing `.next/dev/lock`/occupied preview ports), do not silently continue with partial status: require explicit operator mode `--preview-mode reuse|restart` (`ask` by default), then either reuse active runtime or perform controlled restart.
 - In Default-mode completion replies (outside explicit conveyor command), for implementation/bugfix tasks run `npm run dev:all` before final report and provide factual frontend/backend URLs (or `не поднят` + concrete reason for backend failure).
 - For local preview start, if dependencies are missing, auto-run recovery (`npm ci` and `npm --prefix backend ci` when backend deps are missing) before reporting a preview startup failure.
 - Deploy conveyor must run strict ordered steps `1 -> 2` with automatic transition only on success.
 - In `task:finish:core`, after commit/push in `origin/codex/*`, run locked main-publish critical section: `fetch -> pull --ff-only origin main -> merge codex/* -> qa:agent on local main -> push origin main`.
-- In local `main` publish stages (`task:finish:core` and `task:merge:main`), if tracked changes appear after merge/qa, auto-commit them with mandatory MVP format before push and enforce clean working tree after push.
+- Once `task:finish:core` has written `commitSha`, task-QA is closed for that task branch; later `finish` reruns and `--publish-main retry` must skip preview/task-QA/task-commit and resume only publish state.
+- For uncommitted task branch in `task:finish:core`, classify the first `qa:agent` failure via machine summary + `Docs/qa-baseline.md`: `retryable_flake` may use 3-attempt chunks with explicit `--decision retry`, while `baseline_debt`, `infra_blocker`, and `task_regression` must stop before commit with structured analysis and no skip-based commit.
+- In local `main` publish stages (`task:finish:core` and `task:merge:main`), auto-resolve merge conflicts only for generated/append-only docs (`Docs/task-history.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`); any `CODEX_MEMORY.md` or code conflict remains blocking.
+- In local `main` publish stages (`task:finish:core` and `task:merge:main`), if tracked changes appear after merge/qa/snapshot regeneration, auto-commit them with mandatory MVP format before push and enforce clean working tree after push.
 - If main publish fails, require explicit resume `npm run task:finish:core -- --publish-main retry` and block cleanup until publish succeeds.
 - Local deploy playbook `Docs/Инструкция по деплою проекта _Gantt-bb_.md` must remain local-only (ignored by git) and must not be force-added or pushed.
 - If deploy fails at any step, stop immediately, report `FAILED_STEP` + reason + resume command, and wait for explicit user decision.
 - In production runtime, `FRONTEND_ORIGIN` is mandatory and wildcard `*` is forbidden.
 - `task:start` must attempt to open a new Codex chat in created worktree and auto-send seed message (best effort). If automation fails, assistant must explicitly tell user to switch manually and resend message.
-- For conveyor finish flow, first compare `HEAD` with `qaLastPassSha`: if equal, skip repeated QA and log `QA_REUSE`; otherwise run QA in 3-attempt chunks.
-- If user selects `пропустить` after QA failures, keep finish flow moving and commit with `| билд не прошел`.
+- For conveyor finish flow, first compare `HEAD` with `qaLastPassSha`: if equal, skip repeated QA and log `QA_REUSE`; otherwise classify the first `qa:agent` failure and retry only for `retryable_flake`.
+- `task:finish:core` must never create commit/push with failed task-QA; structured analysis and retry/fix are required before commit.
 - After `task:finish:core` commit/push, auto-merge task branch into local `main` and publish `origin/main` before cleanup confirmation.
 - Before cleanup in conveyor finish flow, always require explicit user confirmation.
 - For conveyor merge fallback flow, run `fetch -> pull --ff-only main -> merge --no-ff <local-or-origin/codex/*> -> qa:agent -> push origin main` and stop-on-error with retry command.

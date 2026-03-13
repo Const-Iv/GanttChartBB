@@ -15,6 +15,7 @@ import {
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
 import { appendTaskHistoryEvent, resolveRepoRoot, syncTaskHistorySnapshot } from "./worktree-history.mjs";
+import { resolveAutoResolvableDocConflicts } from "./worktree-doc-conflicts.mjs";
 import {
   ensurePreviewDefaults,
   ensurePreviewServerSession,
@@ -40,6 +41,7 @@ import {
 
 const EXIT_MISSING_STATE = 22;
 const EXIT_NEEDS_QA_DECISION = 30;
+const EXIT_QA_BLOCKED = 32;
 const EXIT_NEEDS_PREVIEW_DECISION = 35;
 const EXIT_NEEDS_CLEANUP_DECISION = 40;
 const EXIT_NEEDS_MAIN_PUBLISH_RETRY = 50;
@@ -48,6 +50,35 @@ const EXIT_NEEDS_PREVIEW_MODE_DECISION = 55;
 const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
 const MAIN_PUBLISH_LOCK_POLL_MS = 500;
 const MAIN_PUBLISH_LOCK_STALE_MS = 30 * 60 * 1000;
+const QA_BASELINE_REGISTRY_PATH = "Docs/qa-baseline.md";
+const QA_FAILURE_CLASS = {
+  BASELINE_DEBT: "baseline_debt",
+  INFRA_BLOCKER: "infra_blocker",
+  RETRYABLE_FLAKE: "retryable_flake",
+  TASK_REGRESSION: "task_regression",
+};
+const RETRYABLE_FLAKE_PATTERNS = [
+  /timed?\s*out/i,
+  /timeout/i,
+  /worker.+exited unexpectedly/i,
+  /resource temporarily unavailable/i,
+  /econnreset/i,
+  /econnrefused/i,
+  /\bkilled\b/i,
+  /terminated/i,
+  /flake/i,
+];
+const INFRA_BLOCKER_PATTERNS = [
+  /dependency preflight/i,
+  /cannot find module/i,
+  /module_not_found/i,
+  /enoent/i,
+  /eacces/i,
+  /eaddrinuse/i,
+  /address already in use/i,
+  /out of memory/i,
+  /heap limit/i,
+];
 
 const parseArgs = (argv) => {
   const parsed = {
@@ -123,7 +154,6 @@ const printUsage = () => {
   console.log("Usage:");
   console.log("  node scripts/worktree-finish-core.mjs");
   console.log("  node scripts/worktree-finish-core.mjs --decision retry");
-  console.log("  node scripts/worktree-finish-core.mjs --decision skip");
   console.log("  node scripts/worktree-finish-core.mjs --preview ok");
   console.log("  node scripts/worktree-finish-core.mjs --preview skip");
   console.log("  node scripts/worktree-finish-core.mjs --preview-mode reuse|restart|ask");
@@ -301,6 +331,27 @@ const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "dbPromoteBackup")) {
     next.dbPromoteBackup = null;
   }
+  if (!Object.hasOwn(next, "qaFailureClass")) {
+    next.qaFailureClass = null;
+  }
+  if (!Object.hasOwn(next, "qaFailureFingerprint")) {
+    next.qaFailureFingerprint = null;
+  }
+  if (!Object.hasOwn(next, "qaFailureScopeRelation")) {
+    next.qaFailureScopeRelation = null;
+  }
+  if (!Object.hasOwn(next, "qaFailureRecommendedAction")) {
+    next.qaFailureRecommendedAction = null;
+  }
+  if (!Object.hasOwn(next, "qaFailureBaselineId")) {
+    next.qaFailureBaselineId = null;
+  }
+  if (!Object.hasOwn(next, "qaFailureDetectedAt")) {
+    next.qaFailureDetectedAt = null;
+  }
+  if (!Object.hasOwn(next, "qaFailureFirstStage")) {
+    next.qaFailureFirstStage = null;
+  }
   ensurePreviewDefaults(next);
   ensureTrizDefaults(next);
   return next;
@@ -331,14 +382,228 @@ const ensureWorkingTreeClean = ({ repoRoot, contextLabel }) => {
 
 const qaResultLabel = (status) => (status === "pass" ? "билд прошел" : "билд не прошел");
 
+const normalizePathForScopeMatch = (value) => String(value ?? "").replace(/\\/g, "/");
+
+const globToRegExp = (pattern) => {
+  const escaped = normalizePathForScopeMatch(pattern)
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*\*/g, ":::DOUBLE_WILDCARD:::")
+    .replace(/\*/g, "[^/]*")
+    .replace(/:::DOUBLE_WILDCARD:::/g, ".*");
+  return new RegExp(`^${escaped}$`);
+};
+
+const splitTableRow = (line) => {
+  return line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((cell) => cell.trim());
+};
+
+const parseBaselineRegistry = (content) => {
+  const lines = String(content ?? "").split(/\r?\n/);
+  const tableStart = lines.findIndex((line) => line.trim().startsWith("| ID |"));
+  if (tableStart < 0 || tableStart + 2 >= lines.length) {
+    return [];
+  }
+
+  const headers = splitTableRow(lines[tableStart]).map((header) => header.toLowerCase());
+  const entries = [];
+  for (let index = tableStart + 2; index < lines.length; index += 1) {
+    const line = lines[index].trim();
+    if (!line.startsWith("|")) {
+      break;
+    }
+    const cells = splitTableRow(line);
+    if (cells.length !== headers.length) {
+      continue;
+    }
+    const entry = {};
+    headers.forEach((header, cellIndex) => {
+      entry[header] = cells[cellIndex] ?? "";
+    });
+    if (entry.id) {
+      entries.push(entry);
+    }
+  }
+  return entries;
+};
+
+const loadQaBaselineRegistry = (repoRoot) => {
+  const baselinePath = path.join(repoRoot, QA_BASELINE_REGISTRY_PATH);
+  if (!fs.existsSync(baselinePath)) {
+    return [];
+  }
+  return parseBaselineRegistry(fs.readFileSync(baselinePath, "utf8"));
+};
+
+const findBaselineEntryForSummary = ({ repoRoot, qaSummary }) => {
+  const combinedText = [
+    qaSummary?.firstFailedStageTitle,
+    qaSummary?.firstFailedStageOutputExcerpt,
+    ...(Array.isArray(qaSummary?.failureAudit) ? qaSummary.failureAudit : []),
+  ]
+    .filter(Boolean)
+    .join("\n")
+    .toLowerCase();
+  if (!combinedText) {
+    return null;
+  }
+
+  const registry = loadQaBaselineRegistry(repoRoot);
+  return registry.find((entry) => {
+    const matchPattern = String(entry["match pattern"] ?? "").trim().toLowerCase();
+    return matchPattern.length > 0 && combinedText.includes(matchPattern);
+  }) ?? null;
+};
+
+const determineScopeRelation = ({ changedFiles, scope }) => {
+  const patterns = String(scope ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  if (patterns.length === 0) {
+    return "unknown";
+  }
+
+  const matchers = patterns.map((pattern) => globToRegExp(pattern));
+  const overlap = changedFiles.some((filePath) => {
+    const normalized = normalizePathForScopeMatch(filePath);
+    return matchers.some((matcher) => matcher.test(normalized));
+  });
+  return overlap ? "overlaps_changed_scope" : "outside_changed_scope";
+};
+
+const clearQaFailureState = (state) => {
+  state.qaFailureClass = null;
+  state.qaFailureFingerprint = null;
+  state.qaFailureScopeRelation = null;
+  state.qaFailureRecommendedAction = null;
+  state.qaFailureBaselineId = null;
+  state.qaFailureDetectedAt = null;
+  state.qaFailureFirstStage = null;
+};
+
+const applyQaFailureState = ({ state, classification, timestamp }) => {
+  state.qaFailureClass = classification.failureClass;
+  state.qaFailureFingerprint = classification.failureFingerprint;
+  state.qaFailureScopeRelation = classification.scopeRelation;
+  state.qaFailureRecommendedAction = classification.recommendedNextStep;
+  state.qaFailureBaselineId = classification.baselineEntryId;
+  state.qaFailureDetectedAt = timestamp;
+  state.qaFailureFirstStage = classification.firstFailedStage;
+};
+
+const classifyQaFailure = ({ repoRoot, qaSummary, changedFiles }) => {
+  const firstFailedStage = qaSummary?.firstFailedStage ?? "unknown";
+  const failureText = [
+    qaSummary?.firstFailedStageOutputExcerpt,
+    ...(Array.isArray(qaSummary?.failureAudit) ? qaSummary.failureAudit : []),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const failureDigest = qaSummary?.firstFailedStageOutputDigest ?? null;
+  const matchedBaseline = findBaselineEntryForSummary({ repoRoot, qaSummary });
+
+  if (matchedBaseline) {
+    const baselineId = String(matchedBaseline.id ?? "").trim() || null;
+    const failureFingerprint = String(matchedBaseline.fingerprint ?? "").trim()
+      || failureDigest
+      || `baseline:${firstFailedStage}`;
+    return {
+      failureClass: QA_FAILURE_CLASS.BASELINE_DEBT,
+      retryStrategy: "single_stop",
+      firstFailedStage,
+      failureFingerprint,
+      scopeRelation: determineScopeRelation({
+        changedFiles,
+        scope: matchedBaseline.scope,
+      }),
+      recommendedNextStep: String(matchedBaseline["recommended action"] ?? "").trim()
+        || "Устранить baseline debt системно и только потом повторять finish.",
+      baselineEntryId: baselineId,
+      baselineArea: String(matchedBaseline.area ?? "").trim() || null,
+      resumeCommand: "npm run task:finish:core",
+    };
+  }
+
+  if (RETRYABLE_FLAKE_PATTERNS.some((pattern) => pattern.test(failureText))) {
+    return {
+      failureClass: QA_FAILURE_CLASS.RETRYABLE_FLAKE,
+      retryStrategy: "chunked_retry",
+      firstFailedStage,
+      failureFingerprint: failureDigest || `flake:${firstFailedStage}`,
+      scopeRelation: "unknown",
+      recommendedNextStep: "Повторить QA-чанк; если паттерн повторяется, устранять flake/окружение перед новым finish.",
+      baselineEntryId: null,
+      baselineArea: null,
+      resumeCommand: "npm run task:finish:core -- --decision retry",
+    };
+  }
+
+  if (INFRA_BLOCKER_PATTERNS.some((pattern) => pattern.test(failureText))) {
+    return {
+      failureClass: QA_FAILURE_CLASS.INFRA_BLOCKER,
+      retryStrategy: "single_stop",
+      firstFailedStage,
+      failureFingerprint: failureDigest || `infra:${firstFailedStage}`,
+      scopeRelation: "unknown",
+      recommendedNextStep: "Исправить инфраструктурный блокер/окружение и только потом повторять finish.",
+      baselineEntryId: null,
+      baselineArea: null,
+      resumeCommand: "npm run task:finish:core",
+    };
+  }
+
+  return {
+    failureClass: QA_FAILURE_CLASS.TASK_REGRESSION,
+    retryStrategy: "single_stop",
+    firstFailedStage,
+    failureFingerprint: failureDigest || `task:${firstFailedStage}`,
+    scopeRelation: "overlaps_changed_scope",
+    recommendedNextStep: "Исправить регрессию в текущем diff и повторить task QA перед finish.",
+    baselineEntryId: null,
+    baselineArea: null,
+    resumeCommand: "npm run task:finish:core",
+  };
+};
+
+const determineQaAttemptBudget = (classification, maxAttempts) => {
+  if (classification?.retryStrategy === "chunked_retry") {
+    return Math.max(maxAttempts, 3);
+  }
+  return 1;
+};
+
+const shouldRunTaskQaPhase = (state) => !state.commitSha;
+
+const printQaFailureReport = ({ classification, qaSummary }) => {
+  console.log("");
+  console.log("[worktree-finish-core] Commit blocked by task QA:");
+  console.log(`- class: ${classification.failureClass}`);
+  console.log(`- firstFailedStage: ${classification.firstFailedStage ?? "-"}`);
+  console.log(`- failure fingerprint: ${classification.failureFingerprint ?? "-"}`);
+  console.log(`- scope relation: ${classification.scopeRelation ?? "-"}`);
+  console.log(`- baseline entry: ${classification.baselineEntryId ?? "-"}`);
+  console.log(`- recommended next step: ${classification.recommendedNextStep}`);
+  console.log(`- resume command: ${classification.resumeCommand}`);
+  const excerpt = qaSummary?.firstFailedStageOutputExcerpt;
+  if (excerpt) {
+    console.log("- failure excerpt:");
+    console.log(excerpt);
+  }
+};
+
 const requestQaDecision = (state, statePath) => {
   state.pendingQaDecision = true;
   saveState(statePath, state);
   console.log("");
   console.log("[worktree-finish-core] Требуется решение пользователя:");
-  console.log("- qa:agent не прошел после лимита попыток.");
+  console.log("- qa:agent попал в retryable/flake-класс и исчерпал текущий QA-чанк.");
   console.log("- Повторить:   npm run task:finish:core -- --decision retry");
-  console.log("- Пропустить:  npm run task:finish:core -- --decision skip");
+  console.log("- Остановиться, исправить причину и затем повторить finish: npm run task:finish:core");
   process.exit(EXIT_NEEDS_QA_DECISION);
 };
 
@@ -758,14 +1023,27 @@ const runQaChunk = ({ repoRoot, state, statePath, maxAttempts }) => {
   ensureStateDefaults(state);
   const changedFiles = getChangedFiles(repoRoot);
   const chunkAttempts = [];
+  let attemptBudget = Math.max(maxAttempts, 1);
+  let lastClassification = null;
 
-  for (let i = 0; i < maxAttempts; i += 1) {
+  for (let i = 0; i < attemptBudget; i += 1) {
     const attemptNumber = state.qaAttempts.length + 1;
     const startedAt = toIsoDateTime(new Date());
     const { qaRun, qaSummary } = runQaAgent(repoRoot);
     const exitCode = typeof qaRun.status === "number" ? qaRun.status : 1;
     const passed = !qaRun.error && exitCode === 0;
     const failedStages = Array.isArray(qaSummary?.failedStageKeys) ? qaSummary.failedStageKeys : [];
+    const classification = passed
+      ? null
+      : classifyQaFailure({
+        repoRoot,
+        qaSummary,
+        changedFiles,
+      });
+    lastClassification = classification;
+    if (!passed) {
+      attemptBudget = determineQaAttemptBudget(classification, maxAttempts);
+    }
 
     const record = {
       attemptNumber,
@@ -776,6 +1054,10 @@ const runQaChunk = ({ repoRoot, state, statePath, maxAttempts }) => {
       firstFailedStage: qaSummary?.firstFailedStage ?? null,
       failedStages,
       qaSummaryStatus: qaSummary?.status ?? null,
+      failureClass: classification?.failureClass ?? null,
+      failureFingerprint: classification?.failureFingerprint ?? null,
+      scopeRelation: classification?.scopeRelation ?? null,
+      baselineEntryId: classification?.baselineEntryId ?? null,
     };
     state.qaAttempts.push(record);
     chunkAttempts.push(record);
@@ -806,6 +1088,10 @@ const runQaChunk = ({ repoRoot, state, statePath, maxAttempts }) => {
         exit_code: exitCode,
         first_failed_stage: record.firstFailedStage ?? "-",
         failed_stages: failedStages,
+        failure_class: record.failureClass ?? "-",
+        failure_fingerprint: record.failureFingerprint ?? "-",
+        scope_relation: record.scopeRelation ?? "-",
+        baseline_entry_id: record.baselineEntryId ?? "-",
       },
     });
 
@@ -816,14 +1102,47 @@ const runQaChunk = ({ repoRoot, state, statePath, maxAttempts }) => {
       state.pendingQaDecision = false;
       state.qaLastPassSha = getHeadSha(repoRoot);
       state.qaLastPassAt = toIsoDateTime(new Date());
+      clearQaFailureState(state);
       saveState(statePath, state);
-      return "pass";
+      return {
+        status: "pass",
+        qaSummary,
+        classification: null,
+      };
+    }
+
+    if (classification?.retryStrategy !== "chunked_retry") {
+      state.qaFinalStatus = "fail";
+      state.pendingQaDecision = false;
+      applyQaFailureState({
+        state,
+        classification,
+        timestamp: record.finishedAt,
+      });
+      saveState(statePath, state);
+      return {
+        status: "blocked",
+        qaSummary,
+        classification,
+      };
     }
   }
 
   state.qaFinalStatus = "fail";
+  state.pendingQaDecision = true;
+  if (lastClassification) {
+    applyQaFailureState({
+      state,
+      classification: lastClassification,
+      timestamp: toIsoDateTime(new Date()),
+    });
+  }
   saveState(statePath, state);
-  return "fail";
+  return {
+    status: "needs_retry_decision",
+    qaSummary: null,
+    classification: lastClassification,
+  };
 };
 
 const getNextVersion = (repoRoot) => {
@@ -905,12 +1224,9 @@ const maybeAutoCommitMainTrackedChanges = ({ controlRoot, state, statePath }) =>
 };
 
 const performCommitAndPush = ({ repoRoot, state, statePath, forcedType, forcedDescription }) => {
-  syncTaskHistorySnapshot({
-    repoRoot,
-    taskId: state.taskId,
-    dryRun: false,
-  });
-
+  if (state.qaFinalStatus !== "pass") {
+    throw new Error("Коммит задачи заблокирован: task QA не завершен статусом PASS.");
+  }
   const changedFiles = getChangedFiles(repoRoot);
   if (changedFiles.length === 0) {
     throw new Error("Нет изменений для commit. Завершение задачи невозможно.");
@@ -1226,7 +1542,7 @@ const performLocalMainMerge = ({ repoRoot, commonDir, state, statePath }) => {
     blockingMessagePrefix: "Основной локальный worktree не чистый.",
   });
 
-  if (!state.commitSha) {
+  if (shouldRunTaskQaPhase(state)) {
     throw new Error("Невозможно выполнить auto-merge в main: отсутствует commitSha задачи.");
   }
 
@@ -1283,7 +1599,47 @@ const performLocalMainMerge = ({ repoRoot, commonDir, state, statePath }) => {
   });
 
   if (mergeResult.status !== 0) {
-    const reason = `Авто-merge ${state.branch} -> main завершился с ошибкой. Разрешите конфликт и повторите.`;
+    const conflictResolution = resolveAutoResolvableDocConflicts({
+      repoRoot: controlRoot,
+      regenerateTaskHistory: () => {
+        syncTaskHistorySnapshot({
+          repoRoot: controlRoot,
+          dryRun: false,
+        });
+      },
+    });
+    if (conflictResolution.resolved) {
+      runCommand("git", ["commit", "--no-edit"], {
+        cwd: controlRoot,
+        stdio: "inherit",
+      });
+    } else {
+      const blockingFiles = conflictResolution.blockingFiles.length > 0
+        ? conflictResolution.blockingFiles
+        : conflictResolution.unresolvedFiles;
+      const reason = blockingFiles.length > 0
+        ? `Авто-merge ${state.branch} -> main требует ручного разрешения конфликтов: ${blockingFiles.join(", ")}.`
+        : `Авто-merge ${state.branch} -> main завершился с ошибкой вне auto-resolve docs flow.`;
+      state.localMainMergeStatus = "fail";
+      saveState(statePath, state);
+      appendLocalMergeEvent({
+        controlRoot,
+        state,
+        status: "FAIL",
+        reason,
+        resumeCommand,
+        at: toIsoDateTime(new Date()),
+      });
+      throw new Error(reason);
+    }
+  }
+
+  const mergeHeadExists = runCommand("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], {
+    cwd: controlRoot,
+    allowFailure: true,
+  });
+  if (mergeHeadExists.status === 0) {
+    const reason = `Авто-merge ${state.branch} -> main оставил незавершенный merge state. Завершите merge вручную и повторите.`;
     state.localMainMergeStatus = "fail";
     saveState(statePath, state);
     appendLocalMergeEvent({
@@ -1379,6 +1735,11 @@ const performMainPublish = ({ repoRoot, commonDir, state, statePath }) => {
 
   state.mainPublishQaStatus = "pass";
   saveState(statePath, state);
+
+  syncTaskHistorySnapshot({
+    repoRoot: controlRoot,
+    dryRun: false,
+  });
 
   maybeAutoCommitMainTrackedChanges({
     controlRoot,
@@ -1645,79 +2006,76 @@ const run = () => {
     return;
   }
 
-  if (state.pendingQaDecision && !args.decision) {
-    requestQaDecision(state, statePath);
-  }
-
-  if (state.pendingQaDecision && args.decision === "retry") {
-    state.pendingQaDecision = false;
-    saveState(statePath, state);
-    const qaRetryResult = runQaChunk({
-      repoRoot,
-      state,
-      statePath,
-      maxAttempts: Math.max(args.maxAttempts, 1),
-    });
-    if (qaRetryResult !== "pass") {
+  if (!state.commitSha) {
+    if (state.pendingQaDecision && !args.decision) {
       requestQaDecision(state, statePath);
     }
-  } else if (state.pendingQaDecision && args.decision === "skip") {
-    state.pendingQaDecision = false;
-    state.qaFinalStatus = "fail";
-    saveState(statePath, state);
-    appendTaskHistoryEvent({
-      repoRoot,
-      taskId: state.taskId,
-      title: state.title,
-      branch: state.branch,
-      worktreePath: state.worktreePath,
-      createdAt: state.createdAt,
-      baseRef: state.baseRef,
-      startedSha: state.startedSha,
-      eventName: "USER_DECISION",
-      eventTimestamp: toIsoDateTime(new Date()),
-      fields: {
-        decision: "skip",
-        reason: "qa_failed_after_retries",
-      },
-    });
-  } else if (!state.pendingQaDecision) {
-    const headSha = getHeadSha(repoRoot);
-    if (state.qaLastPassSha && state.qaLastPassSha === headSha) {
-      state.qaFinalStatus = "pass";
+
+    if (state.pendingQaDecision && args.decision === "retry") {
       state.pendingQaDecision = false;
       saveState(statePath, state);
-      appendTaskHistoryEvent({
-        repoRoot,
-        taskId: state.taskId,
-        title: state.title,
-        branch: state.branch,
-        worktreePath: state.worktreePath,
-        createdAt: state.createdAt,
-        baseRef: state.baseRef,
-        startedSha: state.startedSha,
-        eventName: "QA_REUSE",
-        eventTimestamp: toIsoDateTime(new Date()),
-        fields: {
-          status: "PASS",
-          head_sha: headSha,
-          qa_last_pass_at: state.qaLastPassAt ?? "-",
-        },
-      });
-    } else {
-      const qaResult = runQaChunk({
+      const qaRetryResult = runQaChunk({
         repoRoot,
         state,
         statePath,
         maxAttempts: Math.max(args.maxAttempts, 1),
       });
-      if (qaResult !== "pass") {
+      if (qaRetryResult.status === "needs_retry_decision") {
         requestQaDecision(state, statePath);
       }
+      if (qaRetryResult.status === "blocked") {
+        printQaFailureReport({
+          classification: qaRetryResult.classification,
+          qaSummary: qaRetryResult.qaSummary,
+        });
+        process.exit(EXIT_QA_BLOCKED);
+      }
+    } else if (state.pendingQaDecision && args.decision === "skip") {
+      throw new Error("Режим --decision skip больше не поддерживается: finish не коммитит task-ветку при failed task QA.");
+    } else if (!state.pendingQaDecision) {
+      const headSha = getHeadSha(repoRoot);
+      if (state.qaLastPassSha && state.qaLastPassSha === headSha) {
+        state.qaFinalStatus = "pass";
+        state.pendingQaDecision = false;
+        clearQaFailureState(state);
+        saveState(statePath, state);
+        appendTaskHistoryEvent({
+          repoRoot,
+          taskId: state.taskId,
+          title: state.title,
+          branch: state.branch,
+          worktreePath: state.worktreePath,
+          createdAt: state.createdAt,
+          baseRef: state.baseRef,
+          startedSha: state.startedSha,
+          eventName: "QA_REUSE",
+          eventTimestamp: toIsoDateTime(new Date()),
+          fields: {
+            status: "PASS",
+            head_sha: headSha,
+            qa_last_pass_at: state.qaLastPassAt ?? "-",
+          },
+        });
+      } else {
+        const qaResult = runQaChunk({
+          repoRoot,
+          state,
+          statePath,
+          maxAttempts: Math.max(args.maxAttempts, 1),
+        });
+        if (qaResult.status === "needs_retry_decision") {
+          requestQaDecision(state, statePath);
+        }
+        if (qaResult.status === "blocked") {
+          printQaFailureReport({
+            classification: qaResult.classification,
+            qaSummary: qaResult.qaSummary,
+          });
+          process.exit(EXIT_QA_BLOCKED);
+        }
+      }
     }
-  }
 
-  if (!state.commitSha) {
     performCommitAndPush({
       repoRoot,
       state,
@@ -1766,11 +2124,14 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 
 export {
   buildLocalMergeResumeCommand,
+  classifyQaFailure,
+  determineQaAttemptBudget,
   ensureStateDefaults,
   normalizeLegacyTaskHistoryDirtyState,
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
   pullMainWithTaskHistoryNormalization,
   resolveControlRoot,
+  shouldRunTaskQaPhase,
   run,
 };
