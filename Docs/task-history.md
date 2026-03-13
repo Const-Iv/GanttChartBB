@@ -3145,6 +3145,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-13 13:40:50
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7d72d294a5cd23ea839a44499d9165a316ccc070
+- autocommit_applied: true
+- autocommit_sha: 7d72d294a5cd23ea839a44499d9165a316ccc070
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-13 13:42:13
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-13 13:42:13
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 4f5eb83ffbac567a112122d4de5035220db5dccf
+- cleanup_status: done
+
 <!-- /TASK:20260313-120110-012c -->
 
 ## Task 20260313-120248-c0e4 — безопасность
@@ -3257,3 +3279,105 @@
 - cleanup_status: done
 
 <!-- /TASK:20260313-120332-6fa4 -->
+
+## Task 20260313-140712-9ca5 — баги кода
+<!-- TASK:20260313-140712-9ca5 -->
+- Task ID: `20260313-140712-9ca5`
+- Title: баги кода
+- Branch: `codex/20260313-140712-9ca5-bagi-koda`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260313-140712-9ca5/gantt-bb`
+- Created At: 2026-03-13 14:07:13
+- Base Ref: `origin/main`
+- Start SHA: `7d72d294a5cd23ea839a44499d9165a316ccc070`
+
+### START — 2026-03-13 14:07:13
+- task_id: 20260313-140712-9ca5
+- title: баги кода
+- branch: codex/20260313-140712-9ca5-bagi-koda
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260313-140712-9ca5/gantt-bb
+- base_ref: origin/main
+- start_sha: 7d72d294a5cd23ea839a44499d9165a316ccc070
+- seed_message_preview: Создай новый worktree "баги кода"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-13 14:52:36
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-13 14:53:13
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/db.js, scripts/coverage-critical.mjs, src/app/page.tsx, src/lib/types (2).ts, tmp/coverage-critical/coverage-summary.json, tmp/overlay-after-segment-save.png, tmp/overlay-detect.png, tmp/playwright-after-new-project.png, tmp/project-opened.png, tmp/projects-after-create.png, tmp/qa-contracts-1771838837422.sqlite, tmp/qa-contracts-1771838916370.sqlite, tmp/qa-contracts-1771839629511.sqlite, tmp/qa-contracts-1771839735372.sqlite, tmp/qa-contracts-1771839753930.sqlite, tmp/smoke-drag-vs-click.png, tmp/smoke-fail.png, tmp/smoke-popup-filled.png, tmp/smoke-popup-sync-stable.png, tmp/smoke-segment-popup-final.png, tmp/tasks-module-after-popup-edit.png, backend/tests/contracts/db-json-safety.test.mjs, plans/2026-03-13-1424-system-hardening-audit.md, src/lib/planFactControls.test.ts, src/lib/planFactControls.ts, src/lib/resources/, src/lib/scenarios/scenarioPageSeams.test.ts, src/lib/scenarios/scenarioPageSeams.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["coderules","agents","codexmemory","qaimplementationlog","trizusagelog","coveragecritical","types2","coveragesummary","overlayaftersegmentsave","overlaydetect","playwrightafternewproject","projectopened","projectsaftercreate","qacontracts1771838837422","qacontracts1771838916370","qacontracts1771839629511","qacontracts1771839735372","qacontracts1771839753930","smokedragvsclick","smokefail","smokepopupfilled","smokepopupsyncstable","smokesegmentpopupfinal","tasksmoduleafterpopupedit","contracts","dbjsonsafetytest","202603131424systemhardeningaudit","planfactcontrolstest","planfactcontrols","resources"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-13 15:01:18
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-13 15:01:33
+- status: PASS
+- head_sha: 7d72d294a5cd23ea839a44499d9165a316ccc070
+- qa_last_pass_at: 2026-03-13 15:01:33
+
+### QA_ATTEMPT #2 — 2026-03-13 15:01:57
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-13 15:02:13
+- status: PASS
+- head_sha: 7d72d294a5cd23ea839a44499d9165a316ccc070
+- qa_last_pass_at: 2026-03-13 15:02:13
+
+### PREVIEW_READY — 2026-03-13 15:02:13
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: -
+- backend_issue: backend_url_not_detected
+- log_path: -
+- prepared_sha: 7d72d294a5cd23ea839a44499d9165a316ccc070
+
+### USER_DECISION — 2026-03-13 15:02:19
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 7d72d294a5cd23ea839a44499d9165a316ccc070
+
+### QA_REUSE — 2026-03-13 15:02:19
+- status: PASS
+- head_sha: 7d72d294a5cd23ea839a44499d9165a316ccc070
+- qa_last_pass_at: 2026-03-13 15:02:13
+
+### COMMIT_PUSH — 2026-03-13 15:02:20
+- qa_status: PASS
+- commit_sha: 83f89dd5b83d761cdaad25a8b189440b3197e9c0
+- commit_message: MVP 2.83 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/db.js, backend/tests/contracts/db-json-safety.test.mjs, plans/2026-03-13-1424-system-hardening-audit.md, scripts/coverage-critical.mjs, src/app/page.tsx, src/lib/gantt/groupVisibility.test.ts, src/lib/gantt/groupVisibility.ts, src/lib/planFactControls.test.ts, src/lib/planFactControls.ts, src/lib/resources/resourceCalendar.test.ts, src/lib/resources/resourceCalendar.ts, src/lib/scenarios/scenarioPageSeams.test.ts, src/lib/scenarios/scenarioPageSeams.ts, src/lib/types (2).ts, tests/e2e/pr-smoke.spec.ts, tmp/coverage-critical/coverage-summary.json, tmp/overlay-after-segment-save.png, tmp/overlay-detect.png, tmp/playwright-after-new-project.png, tmp/project-opened.png, tmp/projects-after-create.png, tmp/qa-contracts-1771838837422.sqlite, tmp/qa-contracts-1771838916370.sqlite, tmp/qa-contracts-1771839629511.sqlite, tmp/qa-contracts-1771839735372.sqlite, tmp/qa-contracts-1771839753930.sqlite, tmp/smoke-drag-vs-click.png, tmp/smoke-fail.png, tmp/smoke-popup-filled.png, tmp/smoke-popup-sync-stable.png, tmp/smoke-segment-popup-final.png, tmp/tasks-module-after-popup-edit.png
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-13 15:02:22
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260313-140712-9ca5-bagi-koda
+- merge_commit_sha: fe90d01149de4234e1cbee451bde4215eeb6f2fe
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260313-140712-9ca5 -->
