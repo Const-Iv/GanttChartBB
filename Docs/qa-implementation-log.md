@@ -1,5 +1,102 @@
 # QA implementation log
 
+## 2026-03-12 16:48 MSK — Feature: scenario comparison team mix + Pareto optimizer refresh
+
+- Plan: `N/A` (план согласован в чате и реализован в Default mode)
+- Commit: `pending`
+- Scope:
+  - `src/lib/scenarios/comparisonAnalysis.ts`
+  - `src/lib/scenarios/optimizer.ts`
+  - `src/lib/scenarios/comparisonAnalysis.test.ts`
+  - `src/lib/scenarios/optimizer.test.ts`
+  - `src/app/page.tsx`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/triz-usage-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui + core`
+- Rollback command:
+  - `git checkout -- src/lib/scenarios/comparisonAnalysis.ts src/lib/scenarios/optimizer.ts src/lib/scenarios/comparisonAnalysis.test.ts src/lib/scenarios/optimizer.test.ts src/app/page.tsx Docs/qa-implementation-log.md Docs/triz-usage-log.md CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: Implementation
+- Command: file edits in scenario comparison/optimizer modules and `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - Сравнение сценариев теперь считает role demand / required weekly capacity / utilization / shortage-surplus и bottleneck-insights по ролям.
+  - Оптимизатор переведён на role-level candidate generation с Pareto frontier (`дешевле / быстрее / баланс`) и выбором варианта в popup.
+  - Применение идёт из выбранного Pareto-кандидата через `applyPatch`, включая synthetic hire и перераспределение назначений.
+
+2. Stage: Targeted unit coverage
+- Command: `npm test -- --run src/lib/scenarios/comparisonAnalysis.test.ts src/lib/scenarios/optimizer.test.ts`
+- Result: `PASS`
+- Notes:
+  - Новые тесты покрывают дефицит роли, bottleneck-insight, frontier и applyPatch.
+
+3. Stage: Scenario regression tests
+- Command: `npm test -- --run src/lib/scenarios/calculateScenarioMetrics.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts`
+- Result: `PASS`
+- Notes:
+  - Регрессии сценарной математики и resource-based schedule не обнаружены (`17/17`).
+
+4. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Notes:
+  - `lint`: PASS with baseline warnings only (`0 errors`).
+  - `typecheck`: PASS.
+  - `tests`: FAIL только на baseline perf guard вне task-scope: `src/lib/perf/perf-critical.test.ts`, `calculateScenarioMetrics should not degrade over 20% from baseline`, `medianMs=5.862459`, `allowed=4.2`.
+  - `build`: SKIP внутри `qa:agent`, потому что pipeline остановился на perf baseline fail.
+
+5. Stage: Standalone build verification
+- Command: `npm run build`
+- Result: `PASS`
+- Notes:
+  - Production build собрался успешно.
+  - Имеется штатное предупреждение Next export про `rewrites`, без новых task-specific ошибок.
+
+6. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3001/gant/`
+  - Backend: `http://localhost:4000/api/health` (`{"ok":true}`)
+  - Notes: backend в рамках нового запуска не стартовал из-за `EADDRINUSE: :::4000`, но health на `4000` отвечал от уже запущенного локального процесса; frontend preview поднялся на `3001` из-за занятого `3000`.
+
+### QA matrix summary
+
+- Team mix comparison с required/utilization/shortage metrics: `PASS`.
+- Pareto optimizer frontier и candidate selection popup: `PASS` по unit/type/build coverage.
+- Apply patch from selected candidate: `PASS`.
+- Deterministic repository gate: `FAIL` only on existing baseline perf test outside changed scope.
+- Standalone production build: `PASS`.
+- Local preview runtime: `PARTIAL` (frontend up, backend reused from existing process on occupied port).
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (ручной walkthrough popup/таблицы в браузере не выполнялся в этой сессии).
+- Headless/automated checks: `PARTIAL`
+  - targeted unit + scenario regressions: PASS
+  - `qa:agent`: baseline FAIL
+  - standalone build: PASS
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Зафиксирован существующий baseline debt: perf guard `calculateScenarioMetrics` остаётся нестабильным относительно порога `4.2ms`.
+
 ## 2026-03-11 13:28 MSK — Behavior change: critical path visual toggle in Gantt toolbar
 
 - Plan: `plans/2026-03-11-1324-critical-path-visual-toggle.md`

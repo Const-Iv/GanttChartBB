@@ -140,6 +140,71 @@ describe("comparisonAnalysis", () => {
     expect(other.delta.durationDays).toBeGreaterThanOrEqual(0);
     expect(other.totalHeadcount).toBe(1);
     expect(other.totalWeeklyLoadHours).toBeCloseTo(40, 6);
+    expect(other.totalRequiredWeeklyCapacityHours).toBeGreaterThan(0);
+  });
+
+  it("показывает дефицит роли и bottleneck-insight при недостаточной weekly capacity", () => {
+    const constrainedCatalog: ScenarioCatalog = {
+      ...catalog,
+      resources: [
+        {
+          ...resources[0],
+          id: "res-low-design",
+          maxUnits: 10,
+          hourlyRate: 20,
+        },
+      ],
+      resourceLoads: [
+        {
+          id: "load-low-design",
+          resourceId: "res-low-design",
+          effectiveDate: new Date(2026, 0, 1),
+          maxUnits: 10,
+        },
+      ],
+    };
+
+    const scenario = {
+      ...createScenario("sc-tight", "Tight", 400),
+      lines: [
+        {
+          id: "line-tight",
+          taskTypeId: "tt-design",
+          units: 400,
+          assignments: [{ resourceId: "res-low-design" }],
+          dependencies: [],
+        },
+      ],
+    };
+
+    const rows = buildScenarioComparisonRows({
+      items: [
+        {
+          scenario,
+          metrics: calculateScenarioMetrics(scenario.lines, {
+            projectStartDate,
+            groups: [{ id: "g-1" }],
+            taskTypes,
+            workNorms,
+            resources: constrainedCatalog.resources,
+            resourceLoads: constrainedCatalog.resourceLoads,
+            resourceCalendars,
+          }),
+        },
+      ],
+      catalog: constrainedCatalog,
+      serviceExpenses,
+      projectStartDate,
+      baselineScenarioId: scenario.id,
+    });
+
+    expect(rows).toHaveLength(1);
+    const role = rows[0]?.roleBreakdown[0];
+    expect(role).toBeTruthy();
+    if (!role) return;
+    expect(role.weeklyShortageHours).toBeGreaterThan(0);
+    expect(role.schedulePressure).toBeGreaterThan(1);
+    expect(rows[0]?.bottleneckInsights[0]?.roleId).toBe(role.roleId);
   });
 
   it("выбирает top-2 сценария по метрике", () => {

@@ -433,3 +433,47 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["критический","codexmemory","qaimplementationlog","202603111324criticalpathvisualtoggle"],"matches":[{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"критический"},{"source":"Docs/qa-implementation-log.md","token":"критический"}]}}
 
+## 2026-03-12 16:48:00 — TRIZ_TRIGGER
+- Task ID: main-local-20260312-scenario-pareto-optimizer
+- Branch: main
+- Title: scenario comparison team mix + Pareto optimizer refresh
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Изменения затронули одновременно `core + ui`; в истории уже был близкий кейс `side-by-side optimizer`, но требовалось снять противоречие между наглядностью team mix и математически полезной оптимизацией.
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"optimizer"},{"source":"Docs/qa-implementation-log.md","token":"Implement side-by-side scenario comparison extension with team optimizer"}]}}
+
+## 2026-03-12 16:48:01 — TRIZ_APPLIED
+- Task ID: main-local-20260312-scenario-pareto-optimizer
+- Branch: main
+- Title: scenario comparison team mix + Pareto optimizer refresh
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применён TRIZ-подход для развязки противоречия между простой таблицей сравнения и необходимостью показать пользователю реальную узкую роль и Pareto-компромиссы по бюджету/сроку.
+- Details: {"contradiction":"нужно сохранить простое сравнение сценариев и безопасный apply-flow, но одновременно дать математически обоснованные рекомендации по ролям и нескольким trade-off вариантам без перехода к тяжелой multi-assignee модели","principles":["1: сегментация (разделили анализ на role-level breakdown, bottleneck insights и frontier candidates)","13: наоборот/инверсия (вместо одного 'лучшего' ответа показывается Pareto-набор компромиссных решений)","15: динамичность (popup позволяет переключаться между вариантами `дешевле / быстрее / баланс` и применять выбранный сценарий)"],"resolved":"comparison rows теперь показывают дефицит/утилизацию ролей, а optimizer строит и объясняет Pareto-варианты с выбором и применением role-level рекомендации"}
+## 2026-03-13 11:23:59 — TRIZ_TRIGGER
+- Task ID: 20260312-143828-e7aa
+- Branch: codex/20260312-143828-e7aa-stsenarii
+- Title: сценарии
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","codexmemory","qaimplementationlog","trizusagelog","scenarios","comparisonanalysistest","comparisonanalysis","optimizertest","optimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-03-13 11:24:16 — TRIZ_TRIGGER
+- Task ID: 20260312-143828-e7aa
+- Branch: codex/20260312-143828-e7aa-stsenarii
+- Title: сценарии
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from qa chunk attempt #2
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","codexmemory","qaimplementationlog","trizusagelog","scenarios","comparisonanalysistest","comparisonanalysis","optimizertest","optimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-03-13 11:24:32 — TRIZ_TRIGGER
+- Task ID: 20260312-143828-e7aa
+- Branch: codex/20260312-143828-e7aa-stsenarii
+- Title: сценарии
+- Status: required
+- Reasons: qa_chunk_exhausted
+- Summary: Auto-trigger from qa chunk attempt #3
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["сценарии","codexmemory","qaimplementationlog","trizusagelog","scenarios","comparisonanalysistest","comparisonanalysis","optimizertest","optimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+

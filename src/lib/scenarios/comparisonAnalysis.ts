@@ -28,6 +28,18 @@ export type ScenarioDelta = {
   costPerPercent: number;
 };
 
+export type ScenarioBottleneckInsight = {
+  roleId: string;
+  roleName: string;
+  roleColor: string;
+  kind: "shortage" | "surplus";
+  message: string;
+  currentWeeklyCapacityHours: number;
+  requiredWeeklyCapacityHours: number;
+  deltaWeeklyHours: number;
+  schedulePressure: number;
+};
+
 export type ScenarioRoleBreakdown = {
   roleId: string;
   roleName: string;
@@ -39,6 +51,13 @@ export type ScenarioRoleBreakdown = {
   workHours: number;
   laborCost: number;
   resourceIds: string[];
+  requiredWeeklyCapacityHours: number;
+  currentWeeklyCapacityHours: number;
+  utilizationRate: number;
+  schedulePressure: number;
+  weeklyShortageHours: number;
+  weeklySurplusHours: number;
+  demandHours: number;
 };
 
 export type ScenarioCashFlowMonth = {
@@ -68,6 +87,11 @@ export type ScenarioComparisonRow = {
   totalHeadcount: number;
   totalWeeklyLoadHours: number;
   totalWeeklyCapacityCost: number;
+  totalRequiredWeeklyCapacityHours: number;
+  totalWeeklyShortageHours: number;
+  maxSchedulePressure: number;
+  bottleneckInsights: ScenarioBottleneckInsight[];
+  teamHealthScore: number;
   delta: ScenarioDelta;
 };
 
@@ -107,6 +131,16 @@ type ResolvedLine = {
   laborCost: number;
 };
 
+type RoleBucket = {
+  roleName: string;
+  roleColor: string;
+  workHours: number;
+  laborCost: number;
+  resourceIds: Set<string>;
+  weeklyCapacityHours: number;
+  weeklyCapacityCost: number;
+};
+
 const UNASSIGNED_ROLE_ID = "unassigned";
 const UNASSIGNED_ROLE_NAME = "Без роли";
 const UNASSIGNED_ROLE_COLOR = "#9CA3AF";
@@ -115,6 +149,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const normalizeDate = normalizeToLocalMidnight;
 
 const ensureNonNegative = (value: number) => (Number.isFinite(value) && value > 0 ? value : 0);
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 const toIsoMonth = (date: Date): string => {
   const normalized = normalizeDate(date);
@@ -247,43 +283,37 @@ const resolveLineRows = (
     .filter(item => item.hours > 0);
 };
 
+const getRoleBucket = (
+  roleMap: Map<string, RoleBucket>,
+  roleId: string,
+  roleName: string,
+  roleColor: string
+): RoleBucket => {
+  const existing = roleMap.get(roleId);
+  if (existing) return existing;
+  const created: RoleBucket = {
+    roleName,
+    roleColor,
+    workHours: 0,
+    laborCost: 0,
+    resourceIds: new Set<string>(),
+    weeklyCapacityHours: 0,
+    weeklyCapacityCost: 0,
+  };
+  roleMap.set(roleId, created);
+  return created;
+};
+
 const buildRoleBreakdown = (
   resolvedLines: ResolvedLine[],
   startDate: Date,
   activeWeeks: number,
   catalog: ScenarioCatalog
 ): ScenarioRoleBreakdown[] => {
-  const roleMap = new Map<
-    string,
-    {
-      roleName: string;
-      roleColor: string;
-      workHours: number;
-      laborCost: number;
-      resourceIds: Set<string>;
-      weeklyLoadHours: number;
-      weeklyCapacityCost: number;
-    }
-  >();
-
-  const getRoleBucket = (roleId: string, roleName: string, roleColor: string) => {
-    const existing = roleMap.get(roleId);
-    if (existing) return existing;
-    const created = {
-      roleName,
-      roleColor,
-      workHours: 0,
-      laborCost: 0,
-      resourceIds: new Set<string>(),
-      weeklyLoadHours: 0,
-      weeklyCapacityCost: 0,
-    };
-    roleMap.set(roleId, created);
-    return created;
-  };
+  const roleMap = new Map<string, RoleBucket>();
 
   resolvedLines.forEach(item => {
-    const bucket = getRoleBucket(item.roleId, item.roleName, item.roleColor);
+    const bucket = getRoleBucket(roleMap, item.roleId, item.roleName, item.roleColor);
     bucket.workHours += item.hours;
     bucket.laborCost += item.laborCost;
     if (item.resolvedResource?.id) {
@@ -292,48 +322,94 @@ const buildRoleBreakdown = (
   });
 
   roleMap.forEach((bucket, roleId) => {
-    bucket.resourceIds.forEach(resourceId => {
-      const weeklyLoad = ensureNonNegative(
+    const roleResources =
+      bucket.resourceIds.size > 0
+        ? [...bucket.resourceIds]
+        : catalog.resources
+            .filter(resource => resource.roleId === roleId && resource.isActive !== false)
+            .slice(0, 1)
+            .map(resource => resource.id);
+
+    roleResources.forEach(resourceId => {
+      const weeklyCapacityHours = ensureNonNegative(
         getEffectiveLoadForDate(resourceId, startDate, catalog.resourceLoads, catalog.resources)
       );
       const weeklyRate = ensureNonNegative(
         getEffectiveRateForDate(resourceId, startDate, catalog.resourceRates, catalog.resources)
       );
-      bucket.weeklyLoadHours += weeklyLoad;
-      bucket.weeklyCapacityCost += weeklyLoad * weeklyRate;
+      bucket.weeklyCapacityHours += weeklyCapacityHours;
+      bucket.weeklyCapacityCost += weeklyCapacityHours * weeklyRate;
+      bucket.resourceIds.add(resourceId);
     });
-    if (bucket.resourceIds.size === 0) {
-      const roleResource = catalog.resources.find(
-        resource => resource.roleId === roleId && resource.isActive !== false
-      );
-      if (roleResource) {
-        const weeklyLoad = ensureNonNegative(
-          getEffectiveLoadForDate(roleResource.id, startDate, catalog.resourceLoads, catalog.resources)
-        );
-        const weeklyRate = ensureNonNegative(
-          getEffectiveRateForDate(roleResource.id, startDate, catalog.resourceRates, catalog.resources)
-        );
-        bucket.weeklyLoadHours += weeklyLoad;
-        bucket.weeklyCapacityCost += weeklyLoad * weeklyRate;
-      }
-    }
   });
 
   return [...roleMap.entries()]
-    .map(([roleId, bucket]) => ({
-      roleId,
-      roleName: bucket.roleName,
-      roleColor: bucket.roleColor,
-      headcount: bucket.resourceIds.size,
-      weeklyLoadHours: bucket.weeklyLoadHours,
-      weeklyCapacityCost: bucket.weeklyCapacityCost,
-      capacityCost: bucket.weeklyCapacityCost * activeWeeks,
-      workHours: bucket.workHours,
-      laborCost: bucket.laborCost,
-      resourceIds: [...bucket.resourceIds],
-    }))
-    .sort((a, b) => b.capacityCost - a.capacityCost);
+    .map(([roleId, bucket]) => {
+      const requiredWeeklyCapacityHours = activeWeeks > 0 ? bucket.workHours / activeWeeks : bucket.workHours;
+      const currentWeeklyCapacityHours = bucket.weeklyCapacityHours;
+      const utilizationRate =
+        currentWeeklyCapacityHours > 0 ? requiredWeeklyCapacityHours / currentWeeklyCapacityHours : requiredWeeklyCapacityHours > 0 ? Number.POSITIVE_INFINITY : 0;
+      const weeklyShortageHours = Math.max(0, requiredWeeklyCapacityHours - currentWeeklyCapacityHours);
+      const weeklySurplusHours = Math.max(0, currentWeeklyCapacityHours - requiredWeeklyCapacityHours);
+      const schedulePressure =
+        currentWeeklyCapacityHours > 0
+          ? requiredWeeklyCapacityHours / currentWeeklyCapacityHours
+          : requiredWeeklyCapacityHours > 0
+          ? 999
+          : 0;
+
+      return {
+        roleId,
+        roleName: bucket.roleName,
+        roleColor: bucket.roleColor,
+        headcount: bucket.resourceIds.size,
+        weeklyLoadHours: currentWeeklyCapacityHours,
+        weeklyCapacityCost: bucket.weeklyCapacityCost,
+        capacityCost: bucket.weeklyCapacityCost * activeWeeks,
+        workHours: bucket.workHours,
+        laborCost: bucket.laborCost,
+        resourceIds: [...bucket.resourceIds],
+        requiredWeeklyCapacityHours,
+        currentWeeklyCapacityHours,
+        utilizationRate,
+        schedulePressure,
+        weeklyShortageHours,
+        weeklySurplusHours,
+        demandHours: bucket.workHours,
+      };
+    })
+    .sort((a, b) => {
+      if (Math.abs(b.schedulePressure - a.schedulePressure) > 1e-9) {
+        return b.schedulePressure - a.schedulePressure;
+      }
+      return b.capacityCost - a.capacityCost;
+    });
 };
+
+const buildBottleneckInsights = (roleBreakdown: ScenarioRoleBreakdown[]): ScenarioBottleneckInsight[] =>
+  roleBreakdown
+    .filter(role => role.weeklyShortageHours > 0.01 || role.weeklySurplusHours > 0.01)
+    .map(role => {
+      const isShortage = role.weeklyShortageHours >= role.weeklySurplusHours;
+      const kind: ScenarioBottleneckInsight["kind"] = isShortage ? "shortage" : "surplus";
+      const deltaWeeklyHours = isShortage ? role.weeklyShortageHours : -role.weeklySurplusHours;
+      const message = isShortage
+        ? `${role.roleName} ограничивает срок: не хватает ${role.weeklyShortageHours.toFixed(1)} ч/нед`
+        : `${role.roleName} имеет резерв ${role.weeklySurplusHours.toFixed(1)} ч/нед`;
+      return {
+        roleId: role.roleId,
+        roleName: role.roleName,
+        roleColor: role.roleColor,
+        kind,
+        message,
+        currentWeeklyCapacityHours: role.currentWeeklyCapacityHours,
+        requiredWeeklyCapacityHours: role.requiredWeeklyCapacityHours,
+        deltaWeeklyHours,
+        schedulePressure: role.schedulePressure,
+      };
+    })
+    .sort((a, b) => Math.abs(b.deltaWeeklyHours) - Math.abs(a.deltaWeeklyHours))
+    .slice(0, 3);
 
 const buildCashFlow = (
   startDate: Date,
@@ -382,10 +458,13 @@ const computeBalanceScores = (rows: ScenarioComparisonRow[]): ScenarioComparison
   const maxBudget = Math.max(...rows.map(row => row.totalBudget));
   const minDuration = Math.min(...rows.map(row => row.durationDays));
   const maxDuration = Math.max(...rows.map(row => row.durationDays));
+  const minHealth = Math.min(...rows.map(row => row.teamHealthScore));
+  const maxHealth = Math.max(...rows.map(row => row.teamHealthScore));
   return rows.map(row => {
     const budgetNorm = normalizeValue(row.totalBudget, minBudget, maxBudget);
     const durationNorm = normalizeValue(row.durationDays, minDuration, maxDuration);
-    const balanceScore = 0.5 * budgetNorm + 0.5 * durationNorm;
+    const healthNorm = normalizeValue(row.teamHealthScore, minHealth, maxHealth);
+    const balanceScore = 0.45 * budgetNorm + 0.45 * durationNorm + 0.1 * healthNorm;
     return { ...row, balanceScore };
   });
 };
@@ -441,8 +520,18 @@ export const buildScenarioComparisonRow = (
   const recurringServiceCost = cashFlow.reduce((sum, month) => sum + month.serviceCost, 0);
   const totalBudget = teamCapacityCost + recurringServiceCost;
   const totalHeadcount = roleBreakdown.reduce((sum, role) => sum + role.headcount, 0);
-  const totalWeeklyLoadHours = roleBreakdown.reduce((sum, role) => sum + role.weeklyLoadHours, 0);
+  const totalWeeklyLoadHours = roleBreakdown.reduce((sum, role) => sum + role.currentWeeklyCapacityHours, 0);
   const totalWeeklyCapacityCost = roleBreakdown.reduce((sum, role) => sum + role.weeklyCapacityCost, 0);
+  const totalRequiredWeeklyCapacityHours = roleBreakdown.reduce(
+    (sum, role) => sum + role.requiredWeeklyCapacityHours,
+    0
+  );
+  const totalWeeklyShortageHours = roleBreakdown.reduce((sum, role) => sum + role.weeklyShortageHours, 0);
+  const maxSchedulePressure = roleBreakdown.reduce((max, role) => Math.max(max, role.schedulePressure), 0);
+  const bottleneckInsights = buildBottleneckInsights(roleBreakdown);
+  const teamHealthScore =
+    clamp(maxSchedulePressure, 0, 999) +
+    totalWeeklyShortageHours / Math.max(totalRequiredWeeklyCapacityHours, 1);
 
   return {
     scenarioId,
@@ -463,6 +552,11 @@ export const buildScenarioComparisonRow = (
     totalHeadcount,
     totalWeeklyLoadHours,
     totalWeeklyCapacityCost,
+    totalRequiredWeeklyCapacityHours,
+    totalWeeklyShortageHours,
+    maxSchedulePressure,
+    bottleneckInsights,
+    teamHealthScore,
     delta: createZeroDelta(),
   };
 };
@@ -519,8 +613,6 @@ export const selectTopScenarioRows = (
   const sorted = [...rows].sort((a, b) => {
     const metricDiff = getRowMetricValue(a, metric) - getRowMetricValue(b, metric);
     if (Math.abs(metricDiff) > 1e-9) return metricDiff;
-    const durationDiff = a.durationDays - b.durationDays;
-    if (durationDiff !== 0) return durationDiff;
     return a.totalBudget - b.totalBudget;
   });
   return sorted.slice(0, Math.max(1, count));

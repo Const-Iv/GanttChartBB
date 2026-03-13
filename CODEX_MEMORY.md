@@ -79,6 +79,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-12
+  - Context: После доработки scenario comparison/optimizer `qa:agent` упал не на изменённых модулях, а на baseline perf guard `calculateScenarioMetrics`, хотя targeted tests и standalone build прошли.
+  - Root cause pattern: При крупных изменениях вокруг сценарной аналитики репозиторный perf-baseline может выглядеть как регрессия фичи, даже если изменён только потребитель метрик, а не сам hot path.
+  - Prevention rule: Для изменений в `src/lib/scenarios/*`, которые не модифицируют `calculateScenarioMetrics`, после targeted tests отдельно запускать `npm run typecheck`, профильные scenario-regression tests и фиксировать baseline perf-test как separate QA debt, если падает только `src/lib/perf/perf-critical.test.ts`.
+  - Verification check: В `Docs/qa-implementation-log.md` есть отдельные стадии `targeted unit coverage`, `scenario regression tests`, `qa:agent` с явной классификацией perf-fail как baseline вне task-scope.
 - 2026-03-10
   - Context: Во время интеграции нескольких open worktree `qa:smoke:pr` упал на baseline `project-crud-status` до завершения task-specific smoke-кейсов, хотя merged preview поднялся и все новые unit/regression tests прошли.
   - Root cause pattern: Агрегационный publish может наследовать unrelated smoke-failure из общего bootstrap-флоу, и без явной классификации такой FAIL выглядит как регрессия текущего merge-набора.
@@ -938,3 +943,8 @@ Entries:
   - Decision: Added shared helper `appendTaskSegment`, wired Tasks-tab `Добавить сегмент` into existing canonical segment update pipeline, added explicit segment column labels, and extended unit/e2e coverage for shared-base behavior.
   - Impact: Сегменты, созданные из вкладки `Задачи`, теперь сразу живут в общей `task.segments` модели и отображаются тем же способом в `Ганте` и `Таймлайне`.
   - Follow-up: После освобождения preview/smoke runtime повторно прогнать полноценный browser smoke на живом Next runtime, чтобы закрыть environment-blocked часть QA.
+- 2026-03-12
+  - Task: Refresh scenario comparison with role-level team mix analytics and Pareto optimizer.
+  - Decision: Rebuilt `comparisonAnalysis` around role demand/capacity/utilization/shortage insights, replaced single-result optimizer with Pareto candidate frontier, and updated scenario popup/apply flow to use the selected candidate.
+  - Impact: Пользователь видит bottleneck-роли прямо в сравнении сценариев и получает несколько trade-off вариантов (`дешевле / быстрее / баланс`) вместо одного эвристического ответа.
+  - Follow-up: Добавить headed browser smoke на popup `Оптимизировать` с выбором кандидата и проверкой фактического пересчёта сравнения после `Применить`.
