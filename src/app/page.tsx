@@ -67,17 +67,18 @@ import {
 import {
   createSavedState,
   createPlanBaseline,
-  deserializeSnapshot,
   loadPastPeriodDataset,
   listSavedStates,
   listPlanBaselines,
   loadProjectState,
   loadPlanBaseline,
+  loadPeriodPlanVersion,
   loadSavedState,
+  restoreProjectWorkspace,
   deletePlanBaseline,
   saveProjectChanges,
   saveProjectState,
-  serializeSnapshot,
+  listPeriodPlanVersions,
   listScenarios,
   getScenario,
   createScenario,
@@ -179,6 +180,11 @@ import {
   formatTransferredEpicName,
   type ScenarioEpicGroupMeta,
 } from "@/lib/scenarios/scenarioEpicTransfer";
+import {
+  createDefaultPersistedProjectViewState,
+  normalizePersistedProjectViewState,
+  type PersistedProjectViewState,
+} from "@/lib/projectViewState";
 import {
   addCalendarDays,
   alignToTaskWorkingDayBackward,
@@ -886,6 +892,7 @@ function ProjectApp() {
     payload: ProjectChangesInput;
   } | null>(null);
   const prevProjectMetaRef = useRef<{ name: string; startDate: string | null } | null>(null);
+  const prevProjectViewStateRef = useRef<string | null>(null);
   const previousEntitiesRef = useRef({
     tasks: new Map<string, string>(),
     groups: new Map<string, string>(),
@@ -1087,8 +1094,7 @@ function ProjectApp() {
 
   const [loadFileError, setLoadFileError] = useState<string | null>(null);
   const [pendingLoadAction, setPendingLoadAction] = useState<{
-    snapshot: ProjectSnapshot;
-    source: "saved" | "file";
+    payload: unknown;
     label: string;
   } | null>(null);
   const [timeDoctorPreview, setTimeDoctorPreview] = useState<TimeDoctorImportPreview | null>(null);
@@ -1445,6 +1451,7 @@ function ProjectApp() {
   const [periodReportMarkdownOpen, setPeriodReportMarkdownOpen] = useState(false);
   const [periodReportLoading, setPeriodReportLoading] = useState(false);
   const [periodReportError, setPeriodReportError] = useState<string | null>(null);
+  const [teamPlansPanelRevision, setTeamPlansPanelRevision] = useState(0);
 
   const mainTabs = [
     { id: "gantt", label: "Гант" },
@@ -1591,6 +1598,158 @@ function ProjectApp() {
   const cloneWeeklyReportLineConfig = (config: WeeklyReportLineConfig[]) =>
     config.map((line) => ({ ...line }));
 
+  const parsePersistedDate = (value: string | null) => (value ? new Date(value) : null);
+
+  const applyPersistedViewState = useCallback(
+    (value: PersistedProjectViewState | null, snapshotProjectStartDate?: Date | null) => {
+      const normalized =
+        value !== null
+          ? normalizePersistedProjectViewState(value, snapshotProjectStartDate ?? projectStartDate)
+          : createDefaultPersistedProjectViewState(snapshotProjectStartDate ?? projectStartDate);
+
+      setActiveTab(normalized.activeTab as AppTab);
+      setDictTab(normalized.dictTab as DictTab);
+      setTaskFilters({ ...normalized.taskFilters });
+      setGanttGroupFilterIds([...normalized.ganttGroupFilterIds]);
+      setGanttGroupFilterDraftIds([...normalized.ganttGroupFilterIds]);
+      setGanttGroupFilterImplicitAll(normalized.ganttGroupFilterImplicitAll);
+      setGanttGroupFilterDraftImplicitAll(normalized.ganttGroupFilterImplicitAll);
+      setGanttResourceFilterIds([...normalized.ganttResourceFilterIds]);
+      setGanttResourceFilterDraftIds([...normalized.ganttResourceFilterIds]);
+      setGanttResourceFilterImplicitAll(normalized.ganttResourceFilterImplicitAll);
+      setGanttResourceFilterDraftImplicitAll(normalized.ganttResourceFilterImplicitAll);
+      setGanttIncludeUnassigned(normalized.ganttIncludeUnassigned);
+      setGanttIncludeUnassignedDraft(normalized.ganttIncludeUnassigned);
+      setTaskViewShowCompleted(normalized.taskViewShowCompleted);
+      setTaskViewShowCompletedDraft(normalized.taskViewShowCompleted);
+      setTimelineSortMode(normalized.timelineSortMode);
+      setShowHeatmap(normalized.showHeatmap);
+      setShowCriticalPathVisuals(normalized.showCriticalPathVisuals);
+      setInactiveHeatmapExpanded(normalized.inactiveHeatmapExpanded);
+      setExpandedTaskSegments([...normalized.expandedTaskSegments]);
+      setExpandedResourceId(normalized.expandedResourceId);
+      setTeamIntervalStart(parsePersistedDate(normalized.teamIntervalStart));
+      setTeamIntervalEnd(parsePersistedDate(normalized.teamIntervalEnd));
+      setSelectedPlanBaselineId(normalized.selectedPlanBaselineId);
+      setAnalyticsRoleIds([...normalized.analyticsRoleIds]);
+      setAnalyticsResourceIds([...normalized.analyticsResourceIds]);
+      setAnalyticsIntervalStart(parsePersistedDate(normalized.analyticsIntervalStart));
+      setAnalyticsIntervalEnd(parsePersistedDate(normalized.analyticsIntervalEnd));
+      setAnalyticsIntervalIsDefault(normalized.analyticsIntervalIsDefault);
+      setTableSorts(normalized.tableSorts as Record<string, TableSortState>);
+      setTableFilters(normalized.tableFilters as Record<string, TableFiltersState>);
+      setPlanFactPeriodKind(normalized.planFactPeriodKind);
+      setPlanFactDimension(normalized.planFactDimension);
+      setPlanFactMetric(normalized.planFactMetric);
+      setPlanFactPeriodSort(normalized.planFactPeriodSort as TableSortState);
+      setBottleneckMode(normalized.bottleneckMode);
+      setBottleneckPastPeriodKind(normalized.bottleneckPastPeriodKind);
+      setBottleneckPastPeriodId(normalized.bottleneckPastPeriodId);
+      setPeriodReportKind(normalized.periodReportKind);
+      setPeriodReportDay(normalized.periodReportDay);
+      setPeriodReportPeriodId(normalized.periodReportPeriodId);
+      setSelectedScenarioIds([...normalized.selectedScenarioIds]);
+      setComparisonBaselineScenarioId(normalized.comparisonBaselineScenarioId);
+      setComparisonTopMetric(normalized.comparisonTopMetric);
+      setComparisonExpandedRoleRows({ ...normalized.comparisonExpandedRoleRows });
+    },
+    [projectStartDate]
+  );
+
+  const currentPersistedViewState = useMemo<PersistedProjectViewState>(
+    () =>
+      normalizePersistedProjectViewState(
+        {
+          activeTab,
+          dictTab,
+          taskFilters,
+          ganttGroupFilterIds,
+          ganttGroupFilterImplicitAll,
+          ganttResourceFilterIds,
+          ganttResourceFilterImplicitAll,
+          ganttIncludeUnassigned,
+          taskViewShowCompleted,
+          timelineSortMode,
+          showHeatmap,
+          showCriticalPathVisuals,
+          inactiveHeatmapExpanded,
+          expandedTaskSegments,
+          expandedResourceId,
+          teamIntervalStart: teamIntervalStart?.toISOString() ?? null,
+          teamIntervalEnd: teamIntervalEnd?.toISOString() ?? null,
+          selectedPlanBaselineId,
+          analyticsRoleIds,
+          analyticsResourceIds,
+          analyticsIntervalStart: analyticsIntervalStart?.toISOString() ?? null,
+          analyticsIntervalEnd: analyticsIntervalEnd?.toISOString() ?? null,
+          analyticsIntervalIsDefault,
+          tableSorts,
+          tableFilters,
+          planFactPeriodKind,
+          planFactDimension,
+          planFactMetric,
+          planFactPeriodSort,
+          bottleneckMode,
+          bottleneckPastPeriodKind,
+          bottleneckPastPeriodId,
+          periodReportKind,
+          periodReportDay,
+          periodReportPeriodId,
+          selectedScenarioIds,
+          comparisonBaselineScenarioId,
+          comparisonTopMetric,
+          comparisonExpandedRoleRows,
+        },
+        projectStartDate
+      ),
+    [
+      activeTab,
+      analyticsIntervalEnd,
+      analyticsIntervalIsDefault,
+      analyticsIntervalStart,
+      analyticsResourceIds,
+      analyticsRoleIds,
+      bottleneckMode,
+      bottleneckPastPeriodId,
+      bottleneckPastPeriodKind,
+      comparisonBaselineScenarioId,
+      comparisonExpandedRoleRows,
+      comparisonTopMetric,
+      dictTab,
+      expandedResourceId,
+      expandedTaskSegments,
+      ganttGroupFilterIds,
+      ganttGroupFilterImplicitAll,
+      ganttIncludeUnassigned,
+      ganttResourceFilterIds,
+      ganttResourceFilterImplicitAll,
+      inactiveHeatmapExpanded,
+      periodReportDay,
+      periodReportKind,
+      periodReportPeriodId,
+      planFactDimension,
+      planFactMetric,
+      planFactPeriodKind,
+      planFactPeriodSort,
+      projectStartDate,
+      selectedPlanBaselineId,
+      selectedScenarioIds,
+      showCriticalPathVisuals,
+      showHeatmap,
+      tableFilters,
+      tableSorts,
+      taskFilters,
+      taskViewShowCompleted,
+      teamIntervalEnd,
+      teamIntervalStart,
+      timelineSortMode,
+    ]
+  );
+  const serializedPersistedViewState = useMemo(
+    () => JSON.stringify(currentPersistedViewState),
+    [currentPersistedViewState]
+  );
+
   const createSnapshot = useCallback((): ProjectSnapshot => ({
     tasksData: tasksData.map(cloneTask),
     groups: groups.map(group => ({ ...group })),
@@ -1637,6 +1796,7 @@ function ProjectApp() {
     projectName,
   ]);
   const createSnapshotRef = useRef(createSnapshot);
+  const createPersistedViewStateRef = useRef<() => PersistedProjectViewState>(() => currentPersistedViewState);
 
   const rolesWithSortOrder = useMemo(
     () => roles.map((role, index) => ({ ...role, sortOrder: index })),
@@ -1721,12 +1881,20 @@ function ProjectApp() {
       pendingChangesRef.current = {
         projectId,
         payload: {
-          project: { name: projectName, startDate: projectStartDate },
+          project: {
+            name: projectName,
+            startDate: projectStartDate,
+            viewState: createPersistedViewStateRef.current(),
+          },
           changes: {},
         },
       };
     } else {
-      pendingChangesRef.current.payload.project = { name: projectName, startDate: projectStartDate };
+      pendingChangesRef.current.payload.project = {
+        name: projectName,
+        startDate: projectStartDate,
+        viewState: createPersistedViewStateRef.current(),
+      };
     }
     scheduleFlush();
   }, [projectId, projectName, projectStartDate, scheduleFlush]);
@@ -1790,8 +1958,33 @@ function ProjectApp() {
     }
     if (!isStateReadyRef.current || isProjectArchivedRef.current) return;
     const targetProjectId = pending?.projectId ?? projectId;
-    void saveProjectState(createSnapshotRef.current(), targetProjectId);
+    void saveProjectState(
+      createSnapshotRef.current(),
+      createPersistedViewStateRef.current(),
+      targetProjectId
+    );
   }, [flushChanges, projectId]);
+
+  const clearPreviousEntityCaches = useCallback(() => {
+    const previous = previousEntitiesRef.current;
+    previous.tasks.clear();
+    previous.groups.clear();
+    previous.roles.clear();
+    previous.taskTypes.clear();
+    previous.workNorms.clear();
+    previous.resources.clear();
+    previous.resourceRates.clear();
+    previous.resourceLoads.clear();
+    previous.resourcePayments.clear();
+    previous.serviceExpenses.clear();
+    previous.assignments.clear();
+    previous.resourceCalendars.clear();
+    previous.reportingPeriods.clear();
+    previous.epicTemplates.clear();
+    previous.weeklyProfile.clear();
+    previous.weeklyReportHistory.clear();
+    previous.weeklyReportLineConfig.clear();
+  }, []);
 
   const seedPreviousEntities = useCallback(() => {
     const previous = previousEntitiesRef.current;
@@ -2068,12 +2261,13 @@ function ProjectApp() {
     setSnapshotRevision(previous => previous + 1);
   }, [normalizeSnapshot]);
 
-  const applySnapshotWithHistoryReset = useCallback(
-    (snapshot: ProjectSnapshot) => {
+  const applyWorkspaceState = useCallback(
+    (snapshot: ProjectSnapshot, viewState: PersistedProjectViewState | null) => {
       resetModuleHistory();
       applySnapshot(snapshot);
+      applyPersistedViewState(viewState, snapshot.projectStartDate);
     },
-    [applySnapshot, resetModuleHistory]
+    [applyPersistedViewState, applySnapshot, resetModuleHistory]
   );
 
   const buildEmptySnapshot = useCallback(
@@ -2105,66 +2299,84 @@ function ProjectApp() {
     [cloneEpicTemplates, initialSnapshot]
   );
 
-  const applySnapshotRef = useRef(applySnapshot);
   const buildEmptySnapshotRef = useRef(buildEmptySnapshot);
-
-  useEffect(() => {
-    applySnapshotRef.current = applySnapshot;
-    buildEmptySnapshotRef.current = buildEmptySnapshot;
-    createSnapshotRef.current = createSnapshot;
-  }, [applySnapshot, buildEmptySnapshot, createSnapshot]);
-
-  useEffect(() => {
-    let isMounted = true;
+  const resetWorkspacePersistenceSession = useCallback(() => {
     autosaveSessionRef.current += 1;
     autosaveEnabledRef.current = false;
     resetModuleHistory();
     pendingChangesRef.current = null;
     prevProjectMetaRef.current = null;
+    prevProjectViewStateRef.current = null;
     if (flushTimeoutRef.current) {
       clearTimeout(flushTimeoutRef.current);
       flushTimeoutRef.current = null;
     }
-    const previous = previousEntitiesRef.current;
-    previous.tasks.clear();
-    previous.groups.clear();
-    previous.roles.clear();
-    previous.taskTypes.clear();
-    previous.workNorms.clear();
-    previous.resources.clear();
-    previous.resourceRates.clear();
-    previous.resourceLoads.clear();
-    previous.resourcePayments.clear();
-    previous.serviceExpenses.clear();
-    previous.assignments.clear();
-    previous.resourceCalendars.clear();
-    previous.reportingPeriods.clear();
-    previous.epicTemplates.clear();
-    previous.weeklyProfile.clear();
-    previous.weeklyReportHistory.clear();
-    previous.weeklyReportLineConfig.clear();
+    clearPreviousEntityCaches();
     hasLoadedRemoteStateRef.current = false;
     setIsStateReady(false);
+  }, [clearPreviousEntityCaches, resetModuleHistory]);
+
+  const reloadWorkspaceFromServer = useCallback(
+    async (options?: { allowNewProjectFallback?: boolean }) => {
+      resetWorkspacePersistenceSession();
+      const loaded = await loadProjectState(projectId);
+      if (loaded?.state) {
+        hasLoadedRemoteStateRef.current = true;
+        applyWorkspaceState(loaded.state, loaded.viewState);
+        setIsStateReady(true);
+        return loaded;
+      }
+      if (options?.allowNewProjectFallback && isNewProject) {
+        const emptySnapshot = buildEmptySnapshotRef.current(newProjectNameParam);
+        applyWorkspaceState(emptySnapshot, null);
+        setIsStateReady(true);
+        return {
+          state: emptySnapshot,
+          viewState: null,
+        };
+      }
+      setIsStateReady(true);
+      return null;
+    },
+    [applyWorkspaceState, isNewProject, newProjectNameParam, projectId, resetWorkspacePersistenceSession]
+  );
+
+  useEffect(() => {
+    buildEmptySnapshotRef.current = buildEmptySnapshot;
+    createSnapshotRef.current = createSnapshot;
+    createPersistedViewStateRef.current = () => currentPersistedViewState;
+  }, [buildEmptySnapshot, createSnapshot, currentPersistedViewState]);
+
+  useEffect(() => {
+    let isMounted = true;
+    resetWorkspacePersistenceSession();
     const loadState = async () => {
       const loaded = await loadProjectState(projectId);
       if (!isMounted) return;
-      if (loaded) {
+      if (loaded?.state) {
         hasLoadedRemoteStateRef.current = true;
-        applySnapshotRef.current(loaded);
+        applyWorkspaceState(loaded.state, loaded.viewState);
         setIsStateReady(true);
         return;
       }
       if (isNewProject) {
-        applySnapshotRef.current(buildEmptySnapshotRef.current(newProjectNameParam));
+        applyWorkspaceState(buildEmptySnapshotRef.current(newProjectNameParam), null);
       }
       setIsStateReady(true);
     };
-    loadState();
+    void loadState();
     return () => {
       isMounted = false;
       flushPendingChangesOnTeardown();
     };
-  }, [flushPendingChangesOnTeardown, isNewProject, newProjectNameParam, projectId, resetModuleHistory]);
+  }, [
+    applyWorkspaceState,
+    flushPendingChangesOnTeardown,
+    isNewProject,
+    newProjectNameParam,
+    projectId,
+    resetWorkspacePersistenceSession,
+  ]);
 
   useEffect(() => {
     const handlePageHide = () => {
@@ -2207,33 +2419,27 @@ function ProjectApp() {
         name: projectName,
         startDate: projectStartDate.toISOString(),
       };
+      prevProjectViewStateRef.current = serializedPersistedViewState;
     } else {
-      const previous = previousEntitiesRef.current;
-      previous.tasks.clear();
-      previous.groups.clear();
-      previous.roles.clear();
-      previous.taskTypes.clear();
-      previous.workNorms.clear();
-      previous.resources.clear();
-      previous.resourceRates.clear();
-      previous.resourceLoads.clear();
-      previous.resourcePayments.clear();
-      previous.serviceExpenses.clear();
-      previous.assignments.clear();
-      previous.resourceCalendars.clear();
-      previous.reportingPeriods.clear();
-      previous.epicTemplates.clear();
-      previous.weeklyProfile.clear();
-      previous.weeklyReportHistory.clear();
-      previous.weeklyReportLineConfig.clear();
+      clearPreviousEntityCaches();
       prevProjectMetaRef.current = null;
+      prevProjectViewStateRef.current = null;
     }
     autosaveEnabledRef.current = !isProjectArchived;
     autosaveSeededRef.current = autosaveSessionRef.current;
     if (!hasLoadedRemoteStateRef.current && !isProjectArchived) {
       queueProjectMetaSave();
     }
-  }, [isProjectArchived, isStateReady, projectName, projectStartDate, queueProjectMetaSave, seedPreviousEntities]);
+  }, [
+    clearPreviousEntityCaches,
+    isProjectArchived,
+    isStateReady,
+    projectName,
+    projectStartDate,
+    queueProjectMetaSave,
+    seedPreviousEntities,
+    serializedPersistedViewState,
+  ]);
 
   useEffect(() => {
     if (!isStateReady || !autosaveEnabledRef.current) return;
@@ -2244,6 +2450,18 @@ function ProjectApp() {
       queueProjectMetaSave();
     }
   }, [isStateReady, projectName, projectStartDate, queueProjectMetaSave]);
+
+  useEffect(() => {
+    if (!isStateReady || !autosaveEnabledRef.current) return;
+    if (prevProjectViewStateRef.current === null) {
+      prevProjectViewStateRef.current = serializedPersistedViewState;
+      return;
+    }
+    if (prevProjectViewStateRef.current !== serializedPersistedViewState) {
+      prevProjectViewStateRef.current = serializedPersistedViewState;
+      queueProjectMetaSave();
+    }
+  }, [isStateReady, queueProjectMetaSave, serializedPersistedViewState]);
 
   useEffect(() => {
     if (!isStateReady || !autosaveEnabledRef.current) return;
@@ -3688,8 +3906,13 @@ function ProjectApp() {
   ]);
 
   const loadScenariosForComparison = useCallback(
-    async (options?: { scenariosOverride?: Scenario[]; catalogOverride?: ScenarioCatalog | null }) => {
-      if (selectedScenarioIds.length === 0) {
+    async (options?: {
+      selectedIdsOverride?: string[];
+      scenariosOverride?: Scenario[];
+      catalogOverride?: ScenarioCatalog | null;
+    }) => {
+      const targetScenarioIds = options?.selectedIdsOverride ?? selectedScenarioIds;
+      if (targetScenarioIds.length === 0) {
         setComparisonData([]);
         setComparisonLoading(false);
         return;
@@ -3699,7 +3922,7 @@ function ProjectApp() {
       try {
         const scenariosLoaded =
           options?.scenariosOverride ??
-          ((await Promise.all(selectedScenarioIds.map(id => getScenario(id, projectId)))).filter(
+          ((await Promise.all(targetScenarioIds.map(id => getScenario(id, projectId)))).filter(
             Boolean
           ) as Scenario[]);
 
@@ -4630,12 +4853,11 @@ function ProjectApp() {
     return () => {
       cancelled = true;
     };
-  }, [projectId, selectedPlanBaselineId]);
+  }, [projectId, selectedPlanBaselineId, snapshotRevision]);
 
-  const downloadSnapshotFile = (snapshot: ProjectSnapshot, name: string) => {
-    const safeName = sanitizeFileName(name || snapshot.projectName || "Project");
+  const downloadJsonFile = useCallback((payload: unknown, fallbackName: string) => {
+    const safeName = sanitizeFileName(fallbackName || projectName || "Project");
     const fileName = `${safeName}_${formatFileTimestamp(new Date())}.json`;
-    const payload = serializeSnapshot(snapshot);
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -4645,7 +4867,60 @@ function ProjectApp() {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-  };
+  }, [projectName]);
+
+  const buildCurrentWorkspaceDocument = useCallback(async () => {
+    const snapshot = createSnapshotRef.current();
+    const viewState = createPersistedViewStateRef.current();
+    const [scenarioItems, planBaselineItems, periodPlanSummaryGroups] = await Promise.all([
+      listScenarios(projectId),
+      listPlanBaselines(projectId),
+      Promise.all(
+        (["day", "week", "cycle"] as const).map((kind) => listPeriodPlanVersions(kind, projectId))
+      ),
+    ]);
+
+    const scenariosLoaded = (
+      await Promise.all(scenarioItems.map((item) => getScenario(item.id, projectId)))
+    ).filter(Boolean) as Scenario[];
+
+    const planBaselinesLoaded = (
+      await Promise.all(
+        planBaselineItems.map(async (item) => {
+          const state = await loadPlanBaseline(item.id, projectId);
+          if (!state) return null;
+          return {
+            id: item.id,
+            name: item.name,
+            createdAt: item.createdAt,
+            state,
+          };
+        })
+      )
+    ).filter(Boolean);
+
+    const uniquePeriodPlanIds = Array.from(
+      new Map(periodPlanSummaryGroups.flat().map((item) => [item.id, item])).values()
+    ).map((item) => item.id);
+
+    const periodPlanVersionsLoaded = (
+      await Promise.all(uniquePeriodPlanIds.map((id) => loadPeriodPlanVersion(id, projectId)))
+    ).filter(Boolean);
+
+    return {
+      version: 2 as const,
+      state: snapshot,
+      viewState,
+      scenarios: scenariosLoaded,
+      planBaselines: planBaselinesLoaded,
+      periodPlanVersions: periodPlanVersionsLoaded,
+    };
+  }, [projectId]);
+
+  const handleDownloadCurrentWorkspace = useCallback(async () => {
+    const workspaceDocument = await buildCurrentWorkspaceDocument();
+    downloadJsonFile(workspaceDocument, projectName);
+  }, [buildCurrentWorkspaceDocument, downloadJsonFile, projectName]);
 
   const handleTimeDoctorFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -5322,14 +5597,66 @@ function ProjectApp() {
     setBudgetImportStep("dates");
   };
 
+  const restoreWorkspacePayloadAndReload = useCallback(
+    async (payload: unknown) => {
+      const restored = await restoreProjectWorkspace(payload, projectId);
+      if (!restored) {
+        return false;
+      }
+
+      const reloaded = await reloadWorkspaceFromServer();
+      if (!reloaded?.state) {
+        return false;
+      }
+
+      const normalizedViewState = normalizePersistedProjectViewState(
+        reloaded.viewState,
+        reloaded.state.projectStartDate
+      );
+
+      const [loadedBaseline] = await Promise.all([
+        normalizedViewState.selectedPlanBaselineId
+          ? loadPlanBaseline(normalizedViewState.selectedPlanBaselineId, projectId)
+          : Promise.resolve(null),
+        refreshSavedStates(),
+        refreshScenarios(),
+        refreshPlanBaselines(),
+      ]);
+
+      setSelectedPlanBaseline(loadedBaseline);
+      setTeamPlansPanelRevision(previous => previous + 1);
+
+      if (normalizedViewState.activeTab === "scenarios" && normalizedViewState.selectedScenarioIds.length > 0) {
+        await loadScenariosForComparison({
+          selectedIdsOverride: normalizedViewState.selectedScenarioIds,
+        });
+      } else {
+        setComparisonData([]);
+      }
+
+      setPendingLoadAction(null);
+      setLoadFileError(null);
+      return true;
+    },
+    [
+      loadScenariosForComparison,
+      projectId,
+      refreshPlanBaselines,
+      refreshSavedStates,
+      refreshScenarios,
+      reloadWorkspaceFromServer,
+    ]
+  );
+
   const handleSaveState = () => {
     const trimmed = saveNameDraft.trim();
     if (!trimmed) return;
     void runWithBusy("dialog-save-state", async () => {
       const nameWithTimestamp = `${trimmed} ${formatDateTimeStamp(new Date())}`;
       const snapshot = createSnapshot();
-      const saved = await createSavedState(nameWithTimestamp, snapshot, projectId);
-      downloadSnapshotFile(snapshot, trimmed || projectName);
+      const viewState = createPersistedViewStateRef.current();
+      await saveProjectState(snapshot, viewState, projectId);
+      const saved = await createSavedState(nameWithTimestamp, projectId);
       if (saved) {
         await refreshSavedStates();
         setSaveNameDraft("");
@@ -5343,15 +5670,16 @@ function ProjectApp() {
     if (!loaded) return;
     if (hasProjectData) {
       setPendingLoadAction({
-        snapshot: loaded,
-        source: "saved",
+        payload: loaded,
         label: "Загрузка сохранения заменит текущие данные проекта.",
       });
       setLoadDialogOpen(false);
       return;
     }
-    applySnapshotWithHistoryReset(loaded);
-    setLoadDialogOpen(false);
+    const restored = await restoreWorkspacePayloadAndReload(loaded);
+    if (restored) {
+      setLoadDialogOpen(false);
+    }
   };
 
   const handleLoadFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -5360,19 +5688,18 @@ function ProjectApp() {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      const snapshot = deserializeSnapshot(parsed);
       if (hasProjectData) {
         setPendingLoadAction({
-          snapshot,
-          source: "file",
+          payload: parsed,
           label: "Загрузка файла заменит текущие данные проекта.",
         });
         setLoadDialogOpen(false);
         return;
       }
-      applySnapshotWithHistoryReset(snapshot);
-      setLoadFileError(null);
-      setLoadDialogOpen(false);
+      const restored = await restoreWorkspacePayloadAndReload(parsed);
+      if (restored) {
+        setLoadDialogOpen(false);
+      }
     } catch (error) {
        
       console.warn("Не удалось загрузить файл проекта.", error);
@@ -5384,8 +5711,9 @@ function ProjectApp() {
 
   const confirmPendingLoad = () => {
     if (!pendingLoadAction) return;
-    applySnapshotWithHistoryReset(pendingLoadAction.snapshot);
-    setPendingLoadAction(null);
+    void runWithBusy("dialog-confirm-pending-load", async () => {
+      await restoreWorkspacePayloadAndReload(pendingLoadAction.payload);
+    });
   };
 
   const cancelPendingLoad = () => {
@@ -5393,9 +5721,9 @@ function ProjectApp() {
   };
 
   const handleDownloadSavedState = async (id: string, name: string) => {
-    const snapshot = await loadSavedState(id, projectId);
-    if (!snapshot) return;
-    downloadSnapshotFile(snapshot, name);
+    const payload = await loadSavedState(id, projectId);
+    if (!payload) return;
+    downloadJsonFile(payload, name);
   };
 
   const handleCreateNewProject = () => {
@@ -19919,7 +20247,11 @@ function ProjectApp() {
               </div>
             )}
 
-            <TeamPlansPanel projectId={projectId} reportingPeriods={reportingPeriods} />
+            <TeamPlansPanel
+              key={`${projectId || "default"}:${teamPlansPanelRevision}`}
+              projectId={projectId}
+              reportingPeriods={reportingPeriods}
+            />
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
@@ -21853,10 +22185,17 @@ function ProjectApp() {
             </div>
             <div className="flex items-center justify-between">
               <button
-                onClick={() => downloadSnapshotFile(createSnapshot(), projectName)}
-                className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10"
+                onClick={() => {
+                  void runWithBusy("dialog-download-current-workspace", async () => {
+                    await handleDownloadCurrentWorkspace();
+                  });
+                }}
+                disabled={isActionBusy("dialog-download-current-workspace")}
+                aria-busy={isActionBusy("dialog-download-current-workspace")}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 disabled:opacity-50${busyButtonClassName(isActionBusy("dialog-download-current-workspace"))}`}
               >
-                Скачать текущие данные
+                {renderBusySpinner(isActionBusy("dialog-download-current-workspace"), "h-3 w-3")}
+                <span>Скачать текущие данные</span>
               </button>
               <div className="flex gap-2">
                 <button

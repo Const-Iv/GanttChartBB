@@ -80,6 +80,11 @@ Template:
 
 Entries:
 - 2026-03-13
+  - Context: Новый backend round-trip test на workspace persistence сначала показал, что `saveNamedState` теряет `viewState`, хотя live project already stored it in `projects.view_state`.
+  - Root cause pattern: При export helper с override-объектом опасно передавать optional ключи со значением `undefined`, если downstream logic различает `hasOwnProperty(key)` и `key absent` и трактует наличие ключа как явный override.
+  - Prevention rule: Для export/restore override-объектов собирать payload sparsely: добавлять optional keys только когда override действительно задан, и покрывать round-trip test-ом путь `persist live state -> named snapshot -> restore`.
+  - Verification check: В tests есть regression на `saveNamedState(...undefined...)`/`restoreProjectWorkspace(...)`, а saved workspace `v2` сохраняет и возвращает `viewState` без потери.
+- 2026-03-13
   - Context: Первый `qa:agent` на weekly feature упал на `react-hooks/set-state-in-effect` в новом `WeeklyReportPanel`, потому что default selected week синхронизировался через `useEffect`.
   - Root cause pattern: Для derived UI-selection state в React легко по привычке добавить синхронный `setState` в эффект, хотя состояние целиком выводимо из текущего props/state и должно считаться без эффекта.
   - Prevention rule: Если значение можно полностью вывести из `props + local state` (selected id, fallback option, resolved tab/week), использовать derived `useMemo`/local expression и не синхронизировать его через `useEffect -> setState`.
@@ -515,6 +520,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-13
+  - Task: Implement full DB-backed workspace persistence and exact Save/Load restore.
+  - Decision: Added `PersistedProjectViewState` + `projects.view_state`, expanded `/api/state` and `/api/saves` to work with workspace `v2`, introduced transactional `restore-workspace`, and wired `src/app/page.tsx` autosave/reload flow to persist filters/toggles/tabs/checkmarks alongside core project data.
+  - Impact: После reload восстанавливается не только `ProjectSnapshot`, но и persistable UI workspace state; named `Save` хранит полный workspace в БД без автоскачивания, а `Load`/JSON restore возвращают project state, `viewState`, scenarios, baselines и period plan versions одним round-trip.
+  - Follow-up: Когда освободятся внешние preview-порты `3000/4000`, прогнать живой browser smoke по matrix `reload -> save -> load -> download v2` и при необходимости вынести workspace-restore orchestration из `src/app/page.tsx` в отдельный seam.
 - 2026-03-13
   - Task: Implement weekly report flow in Analytics with legacy markdown import and persisted history.
   - Decision: Added weekly state/persistence fields to `ProjectSnapshot`, stored weekly data in `projects` JSON columns with migration `20260313_projects_weekly_fields`, extracted `weeklyReports` engine for parser/rollup/recommendations/markdown, and integrated dedicated `WeeklyReportPanel` into `Analytics`.

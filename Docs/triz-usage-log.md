@@ -686,3 +686,29 @@
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["weekly","отчет","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest","periodplanstest","modulehistorytest","initialstate","reconciliationtest","reports","periodreportstest","types","components","weeklyreportpanel","weeklyreportstest","weeklyreports"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"}]}}
 
+## 2026-03-13 18:14:00 — TRIZ_TRIGGER
+- Task ID: 20260313-172514-e32d
+- Branch: codex/20260313-172514-e32d-sohranenie-dannyh-proekta
+- Title: полная DB-backed персистентность workspace
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Workspace-persistence fix затронул одновременно `ui`, `api` и `core/db`, а history scan показал прямой рецидив проблем вокруг teardown autosave, shared filters и critical-path toggle persistence.
+- Details: {"crossModuleConflict":{"zones":["ui","api","core"],"zoneCount":3},"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-11-1324-critical-path-visual-toggle.md","plans/2026-03-10-1827-shared-task-view-filters.md","Docs/qa-implementation-log.md","CODEX_MEMORY.md"]}}
+
+## 2026-03-13 18:14:01 — TRIZ_APPLIED
+- Task ID: 20260313-172514-e32d
+- Branch: codex/20260313-172514-e32d-sohranenie-dannyh-proekta
+- Title: полная DB-backed персистентность workspace
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-принципы, чтобы сделать exact workspace restore без тяжелого переписывания монолитного `page.tsx` и без размножения ad-hoc persistence слоев.
+- Details: {"contradiction":"нужно сохранять и восстанавливать полный workspace state во всех слоях, но нельзя разнести persistence по десяткам локальных состояний и ломать legacy save/load payload","principles":["1: сегментация (вынесен отдельный `projectViewState` helper вместо инлайнового persistence в `page.tsx`)","24: посредник (единый `workspace v2` документ и backend restore endpoint между DB и UI)","10: предварительное действие (full `saveProjectState` перед named save и fail-fast contract tests на `view_state`/workspace restore)"],"resolved":"reload/save/load теперь работают через один канонический workspace-документ, legacy payload остается совместимым и не очищает artifacts, а `viewState` сохраняется в БД отдельно от domain diff-очереди"}
+## 2026-03-13 18:16:01 — TRIZ_TRIGGER
+- Task ID: 20260313-172514-e32d
+- Branch: codex/20260313-172514-e32d-sohranenie-dannyh-proekta
+- Title: сохранение данных проекта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["сохранение","данных","проекта","codexmemory","qaimplementationlog","trizusagelog","routes","snapshots","state","contracts","dbjsonsafetytest","dbmigrationstest","apihttpmethodfallbacktest","202603131745workspacepersistence","projectviewstatetest","projectviewstate"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"данных"}]}}
+

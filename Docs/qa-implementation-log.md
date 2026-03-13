@@ -135,6 +135,100 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-03-13 18:15 MSK — Feature: полная DB-backed персистентность workspace и корректный Save/Load
+
+- Plan: `plans/2026-03-13-1745-workspace-persistence.md`
+- Commit: `pending`
+- Scope:
+  - `src/lib/projectViewState.ts`
+  - `src/lib/api.ts`
+  - `src/app/page.tsx`
+  - `backend/src/db.js`
+  - `backend/src/routes/state.js`
+  - `backend/src/routes/snapshots.js`
+  - `backend/tests/contracts/db-migrations.test.mjs`
+  - `backend/tests/contracts/db-json-safety.test.mjs`
+  - `src/lib/projectViewState.test.ts`
+  - `src/lib/api.httpMethodFallback.test.ts`
+- Impact: `ui + api + core`
+
+### Stage history
+
+1. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - Добавлен канонический `PersistedProjectViewState` и normalization helper для DB-safe workspace state.
+  - `projects.view_state` включен в persistence/API слой (`GET/PUT/PATCH /api/state`).
+  - Named save переведен на `workspace document v2` (`state + viewState + scenarios + plan baselines + period plan versions`) без автоскачивания файла.
+  - `Load` из DB и JSON сведен к backend restore path с legacy-safe поведением: legacy payload не очищает artifacts.
+  - Frontend autosave теперь дебаунсит и `viewState`, а reload/restore применяют workspace целиком.
+
+2. Stage: Targeted regression checks
+- Commands:
+  - `npm test -- --run src/lib/api.httpMethodFallback.test.ts src/lib/projectViewState.test.ts`
+  - `node --test backend/tests/contracts/db-migrations.test.mjs backend/tests/contracts/db-json-safety.test.mjs`
+- Result: `PASS`
+- Notes:
+  - Добавлены проверки на `projects.view_state`, legacy restore fallback и round-trip полного workspace.
+
+3. Stage: Contracts
+- Command: `npm run qa:contracts`
+- Result: `PASS`
+- Notes:
+  - Route parity `/api/*` vs `/gant/api/*` и DB contracts прошли с новым workspace persistence контуром.
+
+4. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - lint/typecheck/test/build прошли.
+  - Набор lint warnings остался baseline-уровня; новых error не появилось.
+
+5. Stage: PR smoke gate
+- Command: `npm run qa:smoke:pr`
+- Result: `BLOCKED`
+- Failure summary:
+  - Isolated runner не смог стартовать, потому что `http://127.0.0.1:3000/gant/` уже занят внешним Next runtime.
+  - Порт `3000` удерживается процессом из другого worktree: `/Users/constantine.ivshin/.codex/worktrees/20260313-174240-5bf5/gantt-bb`.
+- Scope classification: `infra_blocker / environment conflict`, не продуктовая регрессия текущего diff.
+- Recommended retry: освободить порты `3000/4000` внешнего worktree и повторить `npm run qa:smoke:pr`.
+
+6. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3001`
+  - Backend: `не поднят` (`EADDRINUSE: :::4000`, порт занят внешним worktree)
+- Notes:
+  - Frontend автоматически ушел на `3001`, потому что `3000` уже был занят.
+  - Процесс frontend после проверки остановлен (`Ctrl+C`).
+
+### Manual verification status
+
+- Reload/save/load browser smoke по полному чеклисту workspace persistence: `PENDING` (в этой сессии не выполнен из-за blocker на isolated smoke/preview runtime).
+
+### Rollback notes
+
+- Safe rollback: откатить diff в перечисленных scope-файлах; изменение изолировано persistence/API/UI контуром без удаления пользовательских данных.
+
+### Temporary test data cleanup
+
+- `qa:smoke:pr` не стартовал до создания браузерных QA-проектов, cleanup не потребовался.
+- Contract/unit tests использовали изолированные SQLite-файлы в `tmp/`; артефакты cleanup выполнены автоматически.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись; `qa:smoke:pr` заблокирован внешним runtime-конфликтом, а не продуктовым baseline debt.
+
 ## 2026-03-13 17:01 MSK — Feature: weekly-отчет в Analytics с legacy-import и project persistence
 
 - Plan: user-approved in chat (Default mode, без отдельного plan-файла)

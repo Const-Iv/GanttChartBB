@@ -14,12 +14,16 @@ const {
   initDb,
   saveProjectState,
   loadProjectState,
+  loadProjectViewState,
   saveNamedState,
   loadSavedState,
   createPlanBaseline,
   loadPlanBaseline,
+  createPeriodPlanVersion,
+  loadPeriodPlanVersion,
   createScenario,
   getScenario,
+  restoreProjectWorkspace,
 } = require("../../src/db");
 
 const createProjectState = (projectName) => ({
@@ -99,6 +103,85 @@ const createProjectState = (projectName) => ({
       isCritical: false,
     },
   ],
+});
+
+const createWorkspaceViewState = () => ({
+  activeTab: "analytics",
+  dictTab: "services",
+  taskFilters: { name: "task", groupId: "group-1", status: "todo", taskTypeId: "" },
+  ganttGroupFilterIds: ["group-1"],
+  ganttGroupFilterImplicitAll: false,
+  ganttResourceFilterIds: ["res-1"],
+  ganttResourceFilterImplicitAll: false,
+  ganttIncludeUnassigned: true,
+  taskViewShowCompleted: false,
+  timelineSortMode: "assignee_asc",
+  showHeatmap: false,
+  showCriticalPathVisuals: false,
+  inactiveHeatmapExpanded: true,
+  expandedTaskSegments: ["task-1"],
+  expandedResourceId: "res-1",
+  teamIntervalStart: "2026-03-10T00:00:00.000Z",
+  teamIntervalEnd: "2026-03-20T00:00:00.000Z",
+  selectedPlanBaselineId: "",
+  analyticsRoleIds: [],
+  analyticsResourceIds: ["res-1"],
+  analyticsIntervalStart: "2026-03-10T00:00:00.000Z",
+  analyticsIntervalEnd: "2026-03-12T00:00:00.000Z",
+  analyticsIntervalIsDefault: false,
+  tableSorts: {
+    budgetAssignments: { key: "date", direction: "desc" },
+  },
+  tableFilters: {
+    budgetAssignments: { status: "todo" },
+  },
+  planFactPeriodKind: "cycle",
+  planFactDimension: "resource",
+  planFactMetric: "budget",
+  planFactPeriodSort: { key: "period", direction: "asc" },
+  bottleneckMode: "past_fact",
+  bottleneckPastPeriodKind: "week",
+  bottleneckPastPeriodId: "week-1",
+  periodReportKind: "cycle",
+  periodReportDay: "2026-03-10",
+  periodReportPeriodId: "cycle-1",
+  selectedScenarioIds: [],
+  comparisonBaselineScenarioId: "",
+  comparisonTopMetric: "balance",
+  comparisonExpandedRoleRows: {},
+});
+
+const createPeriodPlanPayload = (baselineId) => ({
+  kind: "cycle",
+  rangeId: "cycle-1",
+  label: "Cycle 1",
+  status: "draft",
+  baselineId,
+  source: "generated",
+  startDate: "2026-03-10T00:00:00.000Z",
+  endDate: "2026-03-14T00:00:00.000Z",
+  payload: {
+    range: {
+      kind: "cycle",
+      id: "cycle-1",
+      label: "Cycle 1",
+      startDate: "2026-03-10T00:00:00.000Z",
+      endDate: "2026-03-14T00:00:00.000Z",
+    },
+    summary: {
+      plannedHours: 8,
+      plannedCost: 800,
+      plannedProgressStart: 0,
+      plannedProgressEnd: 10,
+      plannedProgressDelta: 10,
+      plannedCostPer1Percent: 80,
+    },
+    employeeRows: [],
+    dateRows: [],
+    groupRows: [],
+    markdown: "# Team plan",
+  },
+  markdown: "# Team plan",
 });
 
 const withDb = (callback) => {
@@ -262,5 +345,116 @@ describe("DB JSON safety", () => {
       warnings[0],
       new RegExp(`Optional JSON parse fallback for scenarios\\.calculated_schedule, projectId=${projectId}, rowId=${created.id}`),
     );
+  });
+
+  it("fails fast on malformed persisted project view state JSON", () => {
+    const projectId = "qa-json-view-state";
+    saveProjectState(
+      {
+        state: createProjectState("View State JSON"),
+        viewState: createWorkspaceViewState(),
+      },
+      projectId,
+    );
+
+    overwriteJsonField(
+      "UPDATE projects SET view_state = ? WHERE id = ?",
+      "{broken-view-state",
+      projectId,
+    );
+
+    assert.throws(
+      () => loadProjectViewState(projectId),
+      /Corrupted JSON in projects\.view_state, projectId=qa-json-view-state, rowId=qa-json-view-state/,
+    );
+  });
+
+  it("restores full workspace document with view state and project artifacts", () => {
+    const projectId = "qa-workspace-roundtrip";
+    const initialState = createProjectState("Workspace Roundtrip");
+    const viewState = createWorkspaceViewState();
+    saveProjectState({ state: initialState, viewState }, projectId);
+
+    const scenario = createScenario(
+      "Scenario workspace",
+      [
+        {
+          id: "line-workspace",
+          taskTypeId: "task-type-1",
+          units: 2,
+          dependencies: [],
+        },
+      ],
+      "2026-03-10T00:00:00.000Z",
+      null,
+      projectId,
+      null,
+    );
+    const baseline = createPlanBaseline("Baseline workspace", initialState, projectId);
+    const periodPlanVersion = createPeriodPlanVersion(createPeriodPlanPayload(baseline.id), projectId);
+    const saved = saveNamedState("Workspace snapshot", undefined, projectId);
+    const workspacePayload = loadSavedState(saved.id, projectId);
+
+    saveProjectState(createProjectState("Workspace changed"), projectId);
+
+    const restoredWorkspace = restoreProjectWorkspace(workspacePayload, projectId);
+    const restoredState = loadProjectState(projectId);
+    const restoredViewState = loadProjectViewState(projectId);
+
+    assert.ok(restoredWorkspace);
+    assert.ok(restoredState);
+    assert.ok(restoredViewState);
+    assert.equal(workspacePayload.version, 2);
+    assert.equal(restoredState.projectName, initialState.projectName);
+    assert.equal(restoredViewState.showCriticalPathVisuals, false);
+    assert.equal(restoredViewState.activeTab, "analytics");
+    assert.ok(getScenario(scenario.id, projectId));
+    assert.ok(loadPlanBaseline(baseline.id, projectId));
+    assert.ok(loadPeriodPlanVersion(periodPlanVersion.id, projectId));
+  });
+
+  it("keeps scenarios and plan artifacts when restoring legacy workspace payload", () => {
+    const projectId = "qa-workspace-legacy";
+    const initialState = createProjectState("Legacy Workspace");
+    saveProjectState(initialState, projectId);
+
+    const baseline = createPlanBaseline("Legacy baseline", initialState, projectId);
+    const periodPlanVersion = createPeriodPlanVersion(createPeriodPlanPayload(baseline.id), projectId);
+    const scenario = createScenario(
+      "Legacy scenario",
+      [
+        {
+          id: "line-legacy",
+          taskTypeId: "task-type-1",
+          units: 1,
+          dependencies: [],
+        },
+      ],
+      "2026-03-10T00:00:00.000Z",
+      null,
+      projectId,
+      null,
+    );
+
+    restoreProjectWorkspace(
+      {
+        state: createProjectState("Legacy restore target"),
+        viewState: {
+          ...createWorkspaceViewState(),
+          activeTab: "gantt",
+        },
+      },
+      projectId,
+    );
+
+    const restoredState = loadProjectState(projectId);
+    const restoredViewState = loadProjectViewState(projectId);
+    assert.ok(restoredState);
+    assert.ok(restoredViewState);
+    assert.equal(restoredState.projectName, "Legacy restore target");
+    assert.equal(restoredViewState.activeTab, "gantt");
+    assert.ok(getScenario(scenario.id, projectId));
+    assert.ok(loadPlanBaseline(baseline.id, projectId));
+    assert.ok(loadPeriodPlanVersion(periodPlanVersion.id, projectId));
   });
 });

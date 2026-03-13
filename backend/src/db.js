@@ -88,6 +88,16 @@ const parseCriticalJsonField = (value, fallback, context) =>
 const parseOptionalJsonField = (value, fallback, context) =>
   parseJsonField(value, fallback, { ...context, mode: "optional" });
 
+const isPlainObject = (value) =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+const isProjectSnapshotPayload = (value) =>
+  isPlainObject(value) &&
+  Array.isArray(value.tasksData) &&
+  Array.isArray(value.groups) &&
+  Array.isArray(value.roles) &&
+  typeof value.projectName === "string";
+
 const applyEntityPatchToList = (currentItems, patch, getKey) => {
   const map = new Map(
     (Array.isArray(currentItems) ? currentItems : []).map((item) => [getKey(item), item])
@@ -353,6 +363,7 @@ const applyLegacySchemaMigration = () => {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       start_date TEXT,
+      view_state TEXT NOT NULL DEFAULT 'null',
       weekly_profile TEXT NOT NULL DEFAULT 'null',
       weekly_report_history TEXT NOT NULL DEFAULT '[]',
       weekly_report_line_config TEXT NOT NULL DEFAULT '[]'
@@ -783,6 +794,7 @@ const applyProjectsWeeklyFieldsMigration = () => {
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         start_date TEXT,
+        view_state TEXT NOT NULL DEFAULT 'null',
         weekly_profile TEXT NOT NULL DEFAULT 'null',
         weekly_report_history TEXT NOT NULL DEFAULT '[]',
         weekly_report_line_config TEXT NOT NULL DEFAULT '[]'
@@ -812,6 +824,33 @@ const applyProjectsWeeklyFieldsMigration = () => {
   ).run();
   db.prepare(
     "UPDATE projects SET weekly_report_line_config = '[]' WHERE weekly_report_line_config IS NULL OR TRIM(weekly_report_line_config) = ''"
+  ).run();
+};
+
+const applyProjectsViewStateMigration = () => {
+  const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
+  if (projectColumns.length === 0) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        start_date TEXT,
+        view_state TEXT NOT NULL DEFAULT 'null',
+        weekly_profile TEXT NOT NULL DEFAULT 'null',
+        weekly_report_history TEXT NOT NULL DEFAULT '[]',
+        weekly_report_line_config TEXT NOT NULL DEFAULT '[]'
+      );
+    `);
+    return;
+  }
+
+  const hasViewState = projectColumns.some((column) => column.name === "view_state");
+  if (!hasViewState) {
+    db.prepare("ALTER TABLE projects ADD COLUMN view_state TEXT NOT NULL DEFAULT 'null'").run();
+  }
+
+  db.prepare(
+    "UPDATE projects SET view_state = 'null' WHERE view_state IS NULL OR TRIM(view_state) = ''"
   ).run();
 };
 
@@ -845,6 +884,11 @@ const MIGRATIONS = [
     id: "20260313_projects_weekly_fields",
     description: "Add weekly profile/history/config fields to projects",
     apply: applyProjectsWeeklyFieldsMigration,
+  },
+  {
+    id: "20260313_projects_view_state",
+    description: "Add persisted workspace view_state field to projects",
+    apply: applyProjectsViewStateMigration,
   },
 ];
 
@@ -1280,36 +1324,49 @@ const saveProjectState = (state, projectId) => {
   if (!state || typeof state !== "object") {
     throw new Error("Invalid state payload.");
   }
+  assertProjectWritable(projectId);
 
   const resolvedProjectId = resolveProjectId(projectId);
-  const projectName = String(state.projectName || "Untitled project");
-  const projectStartDate = normalizeDateString(state.projectStartDate);
+  const statePayload = isProjectSnapshotPayload(state.state) ? state.state : state;
+  if (!isProjectSnapshotPayload(statePayload)) {
+    throw new Error("Invalid state payload.");
+  }
 
-  const tasks = Array.isArray(state.tasksData) ? state.tasksData : [];
-  const groups = Array.isArray(state.groups) ? state.groups : [];
-  const roles = Array.isArray(state.roles) ? state.roles : [];
-  const taskTypes = Array.isArray(state.taskTypes) ? state.taskTypes : [];
-  const workNorms = Array.isArray(state.workNorms) ? state.workNorms : [];
-  const resources = Array.isArray(state.resources) ? state.resources : [];
-  const resourceRates = Array.isArray(state.resourceRates) ? state.resourceRates : [];
-  const resourceLoads = Array.isArray(state.resourceLoads) ? state.resourceLoads : [];
-  const resourcePayments = Array.isArray(state.resourcePayments) ? state.resourcePayments : [];
-  const serviceExpenses = Array.isArray(state.serviceExpenses) ? state.serviceExpenses : [];
-  const assignments = Array.isArray(state.assignments) ? state.assignments : [];
-  const calendars = Array.isArray(state.resourceCalendars) ? state.resourceCalendars : [];
-  const reportingPeriods = Array.isArray(state.reportingPeriods) ? state.reportingPeriods : [];
-  const epicTemplates = Array.isArray(state.epicTemplates) ? state.epicTemplates : [];
-  const weeklyProfile = state.weeklyProfile && typeof state.weeklyProfile === "object" ? state.weeklyProfile : null;
-  const weeklyReportHistory = Array.isArray(state.weeklyReportHistory) ? state.weeklyReportHistory : [];
-  const weeklyReportLineConfig = Array.isArray(state.weeklyReportLineConfig) ? state.weeklyReportLineConfig : [];
+  const viewState = isPlainObject(state) && "state" in state
+    ? (isPlainObject(state.viewState) ? state.viewState : null)
+    : null;
+  const projectName = String(statePayload.projectName || "Untitled project");
+  const projectStartDate = normalizeDateString(statePayload.projectStartDate);
+
+  const tasks = Array.isArray(statePayload.tasksData) ? statePayload.tasksData : [];
+  const groups = Array.isArray(statePayload.groups) ? statePayload.groups : [];
+  const roles = Array.isArray(statePayload.roles) ? statePayload.roles : [];
+  const taskTypes = Array.isArray(statePayload.taskTypes) ? statePayload.taskTypes : [];
+  const workNorms = Array.isArray(statePayload.workNorms) ? statePayload.workNorms : [];
+  const resources = Array.isArray(statePayload.resources) ? statePayload.resources : [];
+  const resourceRates = Array.isArray(statePayload.resourceRates) ? statePayload.resourceRates : [];
+  const resourceLoads = Array.isArray(statePayload.resourceLoads) ? statePayload.resourceLoads : [];
+  const resourcePayments = Array.isArray(statePayload.resourcePayments) ? statePayload.resourcePayments : [];
+  const serviceExpenses = Array.isArray(statePayload.serviceExpenses) ? statePayload.serviceExpenses : [];
+  const assignments = Array.isArray(statePayload.assignments) ? statePayload.assignments : [];
+  const calendars = Array.isArray(statePayload.resourceCalendars) ? statePayload.resourceCalendars : [];
+  const reportingPeriods = Array.isArray(statePayload.reportingPeriods) ? statePayload.reportingPeriods : [];
+  const epicTemplates = Array.isArray(statePayload.epicTemplates) ? statePayload.epicTemplates : [];
+  const weeklyProfile =
+    statePayload.weeklyProfile && typeof statePayload.weeklyProfile === "object" ? statePayload.weeklyProfile : null;
+  const weeklyReportHistory = Array.isArray(statePayload.weeklyReportHistory) ? statePayload.weeklyReportHistory : [];
+  const weeklyReportLineConfig = Array.isArray(statePayload.weeklyReportLineConfig)
+    ? statePayload.weeklyReportLineConfig
+    : [];
 
   const transaction = db.transaction(() => {
     db.prepare(`
-      INSERT INTO projects (id, name, start_date, weekly_profile, weekly_report_history, weekly_report_line_config)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO projects (id, name, start_date, view_state, weekly_profile, weekly_report_history, weekly_report_line_config)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
+        view_state = excluded.view_state,
         weekly_profile = excluded.weekly_profile,
         weekly_report_history = excluded.weekly_report_history,
         weekly_report_line_config = excluded.weekly_report_line_config
@@ -1317,6 +1374,7 @@ const saveProjectState = (state, projectId) => {
       resolvedProjectId,
       projectName,
       projectStartDate,
+      toJson(viewState, null),
       toJson(weeklyProfile, null),
       toJson(weeklyReportHistory, []),
       toJson(weeklyReportLineConfig, [])
@@ -1663,12 +1721,14 @@ const saveProjectState = (state, projectId) => {
   });
 
   transaction();
+  touchProjectUpdatedAt(projectId);
 };
 
 const applyProjectChanges = (payload, projectId) => {
   if (!payload || typeof payload !== "object") {
     throw new Error("Invalid changes payload.");
   }
+  assertProjectWritable(projectId);
   const { project, changes } = payload;
   if (!project || typeof project !== "object") {
     throw new Error("Missing project payload.");
@@ -1681,8 +1741,19 @@ const applyProjectChanges = (payload, projectId) => {
   const projectName = String(project.name || "Untitled project");
   const projectStartDate = normalizeDateString(project.startDate);
   const existingProjectRow = db
-    .prepare("SELECT weekly_profile, weekly_report_history, weekly_report_line_config FROM projects WHERE id = ?")
+    .prepare(
+      "SELECT view_state, weekly_profile, weekly_report_history, weekly_report_line_config FROM projects WHERE id = ?"
+    )
     .get(resolvedProjectId);
+
+  const currentViewState = existingProjectRow
+    ? parseCriticalJsonField(existingProjectRow.view_state, null, {
+        table: "projects",
+        field: "view_state",
+        projectId: resolvedProjectId,
+        rowId: resolvedProjectId,
+      })
+    : null;
 
   const currentWeeklyProfile = existingProjectRow
     ? parseCriticalJsonField(existingProjectRow.weekly_profile, null, {
@@ -1720,6 +1791,13 @@ const applyProjectChanges = (payload, projectId) => {
     nextWeeklyProfile = profileItem;
   });
 
+  const nextViewState =
+    Object.prototype.hasOwnProperty.call(project, "viewState") && isPlainObject(project.viewState)
+      ? project.viewState
+      : project.viewState === null
+      ? null
+      : currentViewState;
+
   const nextWeeklyReportHistory = applyEntityPatchToList(
     currentWeeklyReportHistory,
     changes.weeklyReportHistory,
@@ -1733,11 +1811,12 @@ const applyProjectChanges = (payload, projectId) => {
 
   const transaction = db.transaction(() => {
     db.prepare(`
-      INSERT INTO projects (id, name, start_date, weekly_profile, weekly_report_history, weekly_report_line_config)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO projects (id, name, start_date, view_state, weekly_profile, weekly_report_history, weekly_report_line_config)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         start_date = excluded.start_date,
+        view_state = excluded.view_state,
         weekly_profile = excluded.weekly_profile,
         weekly_report_history = excluded.weekly_report_history,
         weekly_report_line_config = excluded.weekly_report_line_config
@@ -1745,6 +1824,7 @@ const applyProjectChanges = (payload, projectId) => {
       resolvedProjectId,
       projectName,
       projectStartDate,
+      toJson(nextViewState, null),
       toJson(nextWeeklyProfile, null),
       toJson(nextWeeklyReportHistory, []),
       toJson(nextWeeklyReportLineConfig, [])
@@ -2254,6 +2334,25 @@ const applyProjectChanges = (payload, projectId) => {
   });
 
   transaction();
+  touchProjectUpdatedAt(projectId);
+};
+
+const loadProjectViewState = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const project = db
+    .prepare("SELECT view_state FROM projects WHERE id = ?")
+    .get(resolvedProjectId);
+
+  if (!project) {
+    return null;
+  }
+
+  return parseCriticalJsonField(project.view_state, null, {
+    table: "projects",
+    field: "view_state",
+    projectId: resolvedProjectId,
+    rowId: resolvedProjectId,
+  });
 };
 
 const loadProjectState = (projectId) => {
@@ -2560,6 +2659,192 @@ const loadProjectState = (projectId) => {
   };
 };
 
+const exportProjectWorkspace = (projectId, overrides = {}) => {
+  const state = isProjectSnapshotPayload(overrides.state) ? overrides.state : loadProjectState(projectId);
+  if (!state) return null;
+
+  const hasViewStateOverride = Object.prototype.hasOwnProperty.call(overrides, "viewState");
+  const viewState = hasViewStateOverride
+    ? (isPlainObject(overrides.viewState) ? overrides.viewState : null)
+    : loadProjectViewState(projectId);
+
+  const scenarios = listScenarios(projectId)
+    .map((item) => getScenario(item.id, projectId))
+    .filter(Boolean);
+
+  const planBaselines = listPlanBaselines(projectId)
+    .map((item) => {
+      const baselineState = loadPlanBaseline(item.id, projectId);
+      if (!baselineState) return null;
+      return {
+        id: item.id,
+        name: item.name,
+        createdAt: item.createdAt,
+        state: baselineState,
+      };
+    })
+    .filter(Boolean);
+
+  const periodPlanVersions = listPeriodPlanVersions(projectId)
+    .map((item) => loadPeriodPlanVersion(item.id, projectId))
+    .filter(Boolean);
+
+  return {
+    version: 2,
+    state,
+    viewState,
+    scenarios,
+    planBaselines,
+    periodPlanVersions,
+  };
+};
+
+const normalizeWorkspaceRestorePayload = (payload) => {
+  if (!isPlainObject(payload)) {
+    throw new Error("Invalid workspace payload.");
+  }
+
+  if (payload.version === 2) {
+    if (!isProjectSnapshotPayload(payload.state)) {
+      throw new Error("Invalid workspace state payload.");
+    }
+    if (!Array.isArray(payload.scenarios) || !Array.isArray(payload.planBaselines) || !Array.isArray(payload.periodPlanVersions)) {
+      throw new Error("Invalid workspace artifacts payload.");
+    }
+    return {
+      state: payload.state,
+      viewState: isPlainObject(payload.viewState) ? payload.viewState : null,
+      scenarios: payload.scenarios,
+      planBaselines: payload.planBaselines,
+      periodPlanVersions: payload.periodPlanVersions,
+      replaceArtifacts: true,
+    };
+  }
+
+  if (isProjectSnapshotPayload(payload.state)) {
+    return {
+      state: payload.state,
+      viewState: isPlainObject(payload.viewState) ? payload.viewState : null,
+      scenarios: null,
+      planBaselines: null,
+      periodPlanVersions: null,
+      replaceArtifacts: false,
+    };
+  }
+
+  if (isProjectSnapshotPayload(payload)) {
+    return {
+      state: payload,
+      viewState: null,
+      scenarios: null,
+      planBaselines: null,
+      periodPlanVersions: null,
+      replaceArtifacts: false,
+    };
+  }
+
+  throw new Error("Invalid workspace payload.");
+};
+
+const restoreProjectWorkspace = (payload, projectId) => {
+  assertProjectWritable(projectId);
+  const resolvedProjectId = resolveProjectId(projectId);
+  const normalized = normalizeWorkspaceRestorePayload(payload);
+
+  const insertScenario = db.prepare(`
+    INSERT INTO scenarios (id, project_id, name, start_date, catalog, lines, created_at, calculated_schedule)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insertPlanBaseline = db.prepare(`
+    INSERT INTO plan_baselines (id, project_id, name, created_at, payload)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  const insertPeriodPlanVersion = db.prepare(`
+    INSERT INTO period_plan_versions (
+      id, project_id, kind, range_id, label, status, baseline_id, source,
+      start_date, end_date, payload, markdown, created_at, updated_at, published_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const transaction = db.transaction(() => {
+    saveProjectState({ state: normalized.state, viewState: normalized.viewState }, projectId);
+
+    if (!normalized.replaceArtifacts) {
+      return;
+    }
+
+    db.prepare("DELETE FROM scenarios WHERE project_id = ?").run(resolvedProjectId);
+    db.prepare("DELETE FROM plan_baselines WHERE project_id = ?").run(resolvedProjectId);
+    db.prepare("DELETE FROM period_plan_versions WHERE project_id = ?").run(resolvedProjectId);
+
+    normalized.scenarios.forEach((scenario) => {
+      if (!isPlainObject(scenario) || typeof scenario.id !== "string") {
+        throw new Error("Invalid scenario payload.");
+      }
+      insertScenario.run(
+        scenario.id,
+        resolvedProjectId,
+        String(scenario.name || "Untitled scenario"),
+        normalizeDateString(scenario.startDate),
+        toJson(null, null),
+        toJson(Array.isArray(scenario.lines) ? scenario.lines : [], []),
+        typeof scenario.createdAt === "string" ? scenario.createdAt : new Date().toISOString(),
+        toJson(scenario.calculatedSchedule ?? null, null)
+      );
+    });
+
+    normalized.planBaselines.forEach((baseline) => {
+      if (
+        !isPlainObject(baseline) ||
+        typeof baseline.id !== "string" ||
+        typeof baseline.name !== "string" ||
+        typeof baseline.createdAt !== "string" ||
+        !isProjectSnapshotPayload(baseline.state)
+      ) {
+        throw new Error("Invalid plan baseline payload.");
+      }
+      insertPlanBaseline.run(
+        baseline.id,
+        resolvedProjectId,
+        baseline.name,
+        baseline.createdAt,
+        toJson(baseline.state, {})
+      );
+    });
+
+    normalized.periodPlanVersions.forEach((version) => {
+      if (
+        !isPlainObject(version) ||
+        typeof version.id !== "string" ||
+        !isPlainObject(version.payload)
+      ) {
+        throw new Error("Invalid period plan version payload.");
+      }
+      insertPeriodPlanVersion.run(
+        version.id,
+        resolvedProjectId,
+        String(version.kind || ""),
+        String(version.rangeId || ""),
+        String(version.label || ""),
+        String(version.status || "draft"),
+        String(version.baselineId || ""),
+        String(version.source || "generated"),
+        normalizeDateString(version.startDate),
+        normalizeDateString(version.endDate),
+        toJson(version.payload, {}),
+        String(version.markdown || ""),
+        typeof version.createdAt === "string" ? version.createdAt : new Date().toISOString(),
+        typeof version.updatedAt === "string" ? version.updatedAt : new Date().toISOString(),
+        normalizeDateString(version.publishedAt)
+      );
+    });
+  });
+
+  transaction();
+  return exportProjectWorkspace(projectId);
+};
+
 const listSavedStates = (projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   return db
@@ -2575,18 +2860,33 @@ const listSavedStates = (projectId) => {
 };
 
 const saveNamedState = (name, state, projectId) => {
-  if (!name || !state) {
+  if (!name) {
     throw new Error("Missing name or state payload.");
   }
+  assertProjectWritable(projectId);
+  touchProjectUpdatedAt(projectId);
   const id = `save-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const createdAt = new Date().toISOString();
   const resolvedProjectId = resolveProjectId(projectId);
+  const exportOverrides = {};
+  if (isProjectSnapshotPayload(state?.state)) {
+    exportOverrides.state = state.state;
+  } else if (isProjectSnapshotPayload(state)) {
+    exportOverrides.state = state;
+  }
+  if (Object.prototype.hasOwnProperty.call(state || {}, "viewState")) {
+    exportOverrides.viewState = state.viewState;
+  }
+  const workspace = exportProjectWorkspace(projectId, exportOverrides);
+  if (!workspace) {
+    throw new Error("Missing name or state payload.");
+  }
   db.prepare(
     `
       INSERT INTO saved_states (id, project_id, name, created_at, payload)
       VALUES (?, ?, ?, ?, ?)
     `
-  ).run(id, resolvedProjectId, String(name), createdAt, toJson(state, {}));
+  ).run(id, resolvedProjectId, String(name), createdAt, toJson(workspace, {}));
   return { id, name: String(name), createdAt };
 };
 
@@ -2778,8 +3078,11 @@ module.exports = {
   applyPendingMigrations,
   runIntegrityCheck,
   loadProjectState,
+  loadProjectViewState,
   applyProjectChanges,
   saveProjectState,
+  exportProjectWorkspace,
+  restoreProjectWorkspace,
   listSavedStates,
   saveNamedState,
   loadSavedState,
