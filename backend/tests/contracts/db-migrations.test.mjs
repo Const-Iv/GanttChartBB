@@ -13,6 +13,7 @@ const PLANNED_DAILY_HOURS_MIGRATION_ID = "20260225_tasks_planned_daily_hours";
 const LEGACY_REPAIR_MIGRATION_ID = "20260302_legacy_schema_repair_pass";
 const TASKS_IS_MILESTONE_MIGRATION_ID = "20260304_tasks_is_milestone";
 const PERIOD_PLAN_VERSIONS_MIGRATION_ID = "20260312_period_plan_versions";
+const PROJECTS_WEEKLY_FIELDS_MIGRATION_ID = "20260313_projects_weekly_fields";
 const tmpDir = path.resolve(process.cwd(), "tmp");
 const dbPath = path.join(tmpDir, `qa-db-migration-${Date.now()}.sqlite`);
 
@@ -104,6 +105,13 @@ describe("DB migrations", () => {
       assert.equal(hasIsMilestone, true, "tasks.is_milestone column should exist after initDb");
       const periodPlanVersionsColumns = db.prepare("PRAGMA table_info(period_plan_versions)").all();
       assert.ok(periodPlanVersionsColumns.length > 0, "period_plan_versions table should exist after initDb");
+      const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
+      const hasWeeklyProfile = projectColumns.some((column) => column.name === "weekly_profile");
+      const hasWeeklyHistory = projectColumns.some((column) => column.name === "weekly_report_history");
+      const hasWeeklyLineConfig = projectColumns.some((column) => column.name === "weekly_report_line_config");
+      assert.equal(hasWeeklyProfile, true, "projects.weekly_profile column should exist after initDb");
+      assert.equal(hasWeeklyHistory, true, "projects.weekly_report_history column should exist after initDb");
+      assert.equal(hasWeeklyLineConfig, true, "projects.weekly_report_line_config column should exist after initDb");
 
       const migrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
@@ -124,6 +132,11 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PERIOD_PLAN_VERSIONS_MIGRATION_ID);
       assert.ok(periodPlanVersionsMigrationRow, "period_plan_versions migration should be marked as applied");
+
+      const projectsWeeklyFieldsMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PROJECTS_WEEKLY_FIELDS_MIGRATION_ID);
+      assert.ok(projectsWeeklyFieldsMigrationRow, "projects_weekly_fields migration should be marked as applied");
     } finally {
       db.close();
     }
@@ -153,6 +166,13 @@ describe("DB migrations", () => {
       assert.equal(hasIsMilestone, true, "tasks.is_milestone column should be restored by migration");
       const periodPlanVersionsColumns = db.prepare("PRAGMA table_info(period_plan_versions)").all();
       assert.ok(periodPlanVersionsColumns.length > 0, "period_plan_versions table should be restored by migration");
+      const projectColumns = db.prepare("PRAGMA table_info(projects)").all();
+      const hasWeeklyProfile = projectColumns.some((column) => column.name === "weekly_profile");
+      const hasWeeklyHistory = projectColumns.some((column) => column.name === "weekly_report_history");
+      const hasWeeklyLineConfig = projectColumns.some((column) => column.name === "weekly_report_line_config");
+      assert.equal(hasWeeklyProfile, true, "projects.weekly_profile column should be restored by migration");
+      assert.equal(hasWeeklyHistory, true, "projects.weekly_report_history column should be restored by migration");
+      assert.equal(hasWeeklyLineConfig, true, "projects.weekly_report_line_config column should be restored by migration");
 
       const repairMigrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
@@ -168,6 +188,11 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PERIOD_PLAN_VERSIONS_MIGRATION_ID);
       assert.ok(periodPlanVersionsMigrationRow, "period_plan_versions migration should be marked as applied");
+
+      const projectsWeeklyFieldsMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PROJECTS_WEEKLY_FIELDS_MIGRATION_ID);
+      assert.ok(projectsWeeklyFieldsMigrationRow, "projects_weekly_fields migration should be marked as applied");
     } finally {
       db.close();
     }

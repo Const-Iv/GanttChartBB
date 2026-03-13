@@ -312,6 +312,96 @@ export interface PeriodPlanVersion extends PeriodPlanVersionSummary {
   markdown: string;
 }
 
+export type WeeklyReportSourceType = "group" | "milestone";
+
+export type WeeklyReportEntrySource = "generated" | "legacy";
+
+export type WeeklyReportRollupStatus = "todo" | "in-progress" | "done";
+
+export interface WeeklyReportProfile {
+  id: string;
+  kickoffDate: Date | null;
+  finishLabel: string;
+  deadlineDate: Date | null;
+  overallProgressLabel: string;
+  projectManagerName: string;
+  idealConceptLabel: string;
+  idealConceptUrl: string;
+  projectLinkLabel: string;
+  projectLinkUrl: string;
+}
+
+export interface WeeklyReportLineConfig {
+  id: string;
+  title: string;
+  sourceType: WeeklyReportSourceType;
+  sourceId: string;
+  order: number;
+}
+
+export interface WeeklyReportNarrativeBlocks {
+  goodNews: string;
+  challenges: string;
+  nextGoals: string;
+  conclusions: string;
+}
+
+export interface WeeklyReportSourceRollup {
+  sourceType: WeeklyReportSourceType;
+  sourceId: string;
+  sourceLabel: string;
+  progressPercent: number;
+  completedTaskCount: number;
+  totalTaskCount: number;
+  status: WeeklyReportRollupStatus;
+  comment: string;
+}
+
+export interface WeeklyReportLineSnapshot extends WeeklyReportSourceRollup {
+  configId: string;
+  title: string;
+}
+
+export interface WeeklyReportComputedSnapshot {
+  projectName: string;
+  periodId: string;
+  periodLabel: string;
+  rangeStartDate: Date;
+  rangeEndDate: Date;
+  kickoffDate: Date | null;
+  finishLabel: string;
+  deadlineDate: Date | null;
+  overallProgressLabel: string;
+  overallProgressPercent: number;
+  elapsedToDeadlinePercent: number | null;
+  weeklyPlannedHours: number;
+  weeklyActualHours: number;
+  totalActualHours: number;
+  projectManagerName: string;
+  idealConceptLabel: string;
+  idealConceptUrl: string;
+  projectLinkLabel: string;
+  projectLinkUrl: string;
+  groupRollups: WeeklyReportSourceRollup[];
+  milestoneRollups: WeeklyReportSourceRollup[];
+  lineSnapshots: WeeklyReportLineSnapshot[];
+}
+
+export interface WeeklyReportHistoryEntry {
+  id: string;
+  periodId: string;
+  periodLabel: string;
+  rangeStartDate: Date;
+  rangeEndDate: Date;
+  source: WeeklyReportEntrySource;
+  generatedAt: Date;
+  updatedAt: Date;
+  snapshot: WeeklyReportComputedSnapshot | null;
+  recommendations: WeeklyReportNarrativeBlocks;
+  narrative: WeeklyReportNarrativeBlocks;
+  markdown: string;
+}
+
 export type ProjectSnapshot = {
   tasksData: Task[];
   groups: Group[];
@@ -327,6 +417,9 @@ export type ProjectSnapshot = {
   assignments: TaskAssignment[];
   resourceCalendars: ResourceCalendar[];
   reportingPeriods: ReportingPeriod[];
+  weeklyProfile: WeeklyReportProfile | null;
+  weeklyReportHistory: WeeklyReportHistoryEntry[];
+  weeklyReportLineConfig: WeeklyReportLineConfig[];
   projectStartDate: Date;
   projectName: string;
 };

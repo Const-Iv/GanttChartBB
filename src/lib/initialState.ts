@@ -13,6 +13,7 @@ import type {
   Task,
   TaskAssignment,
   TaskType,
+  WeeklyReportProfile,
   WorkNorm,
 } from "@/lib/types";
 
@@ -25,6 +26,19 @@ const addDays = (date: Date, days: number) => {
   next.setDate(next.getDate() + days);
   return next;
 };
+
+export const createDefaultWeeklyProfile = (projectStartDate: Date): WeeklyReportProfile => ({
+  id: "default",
+  kickoffDate: new Date(projectStartDate),
+  finishLabel: "Готовность проекта",
+  deadlineDate: null,
+  overallProgressLabel: "Реализовано по проекту",
+  projectManagerName: "",
+  idealConceptLabel: "ИК",
+  idealConceptUrl: "",
+  projectLinkLabel: "Проект",
+  projectLinkUrl: "",
+});
 
 export const createReportingPeriods = (): ReportingPeriod[] => {
   const periods: ReportingPeriod[] = [];
@@ -1112,6 +1126,9 @@ export const createInitialSnapshot = (): ProjectSnapshot => {
     assignments,
     resourceCalendars,
     reportingPeriods,
+    weeklyProfile: createDefaultWeeklyProfile(projectStartDate),
+    weeklyReportHistory: [],
+    weeklyReportLineConfig: [],
     projectStartDate,
     projectName,
   };
