@@ -3380,4 +3380,125 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-13 15:02:45
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: dd5390b274c01494dbadacb8ed81697ce035ddd3
+- autocommit_applied: true
+- autocommit_sha: dd5390b274c01494dbadacb8ed81697ce035ddd3
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-13 15:58:16
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-13 15:58:16
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 83f89dd5b83d761cdaad25a8b189440b3197e9c0
+- cleanup_status: done
+
 <!-- /TASK:20260313-140712-9ca5 -->
+
+## Task 20260313-155904-d92e — weekly отчет
+<!-- TASK:20260313-155904-d92e -->
+- Task ID: `20260313-155904-d92e`
+- Title: weekly отчет
+- Branch: `codex/20260313-155904-d92e-weekly-otchet`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260313-155904-d92e/gantt-bb`
+- Created At: 2026-03-13 15:59:04
+- Base Ref: `origin/main`
+- Start SHA: `dd5390b274c01494dbadacb8ed81697ce035ddd3`
+
+### START — 2026-03-13 15:59:04
+- task_id: 20260313-155904-d92e
+- title: weekly отчет
+- branch: codex/20260313-155904-d92e-weekly-otchet
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260313-155904-d92e/gantt-bb
+- base_ref: origin/main
+- start_sha: dd5390b274c01494dbadacb8ed81697ce035ddd3
+- seed_message_preview: Создай новый worktree "weekly отчет"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-13 17:11:40
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-13 17:11:58
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/db.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/period-plans.test.mjs, src/app/page.tsx, src/lib/api.ts, src/lib/history/moduleHistory.test.ts, src/lib/initialState.ts, src/lib/reconciliation.test.ts, src/lib/reports/periodReports.test.ts, src/lib/types.ts, src/app/_components/WeeklyReportPanel.tsx, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["weekly","отчет","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest","periodplanstest","modulehistorytest","initialstate","reconciliationtest","reports","periodreportstest","types","components","weeklyreportpanel","weeklyreportstest","weeklyreports"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"}]}}
+
+### QA_CHECKPOINT — 2026-03-13 17:11:58
+- status: PASS
+- head_sha: dd5390b274c01494dbadacb8ed81697ce035ddd3
+- qa_last_pass_at: 2026-03-13 17:11:58
+
+### QA_ATTEMPT #1 — 2026-03-13 17:12:30
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-13 17:12:46
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/db.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/period-plans.test.mjs, src/app/page.tsx, src/lib/api.ts, src/lib/history/moduleHistory.test.ts, src/lib/initialState.ts, src/lib/reconciliation.test.ts, src/lib/reports/periodReports.test.ts, src/lib/types.ts, src/app/_components/WeeklyReportPanel.tsx, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["weekly","отчет","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest","periodplanstest","modulehistorytest","initialstate","reconciliationtest","reports","periodreportstest","types","components","weeklyreportpanel","weeklyreportstest","weeklyreports"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"}]}}
+
+### QA_CHECKPOINT — 2026-03-13 17:12:46
+- status: PASS
+- head_sha: dd5390b274c01494dbadacb8ed81697ce035ddd3
+- qa_last_pass_at: 2026-03-13 17:12:46
+
+### PREVIEW_READY — 2026-03-13 17:12:48
+- source: qa_cycle
+- status: RUNNING
+- pid: 61018
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260313-155904-d92e-weekly-otchet-dev-all.log
+- prepared_sha: dd5390b274c01494dbadacb8ed81697ce035ddd3
+
+### USER_DECISION — 2026-03-13 17:12:53
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: dd5390b274c01494dbadacb8ed81697ce035ddd3
+
+### QA_REUSE — 2026-03-13 17:12:53
+- status: PASS
+- head_sha: dd5390b274c01494dbadacb8ed81697ce035ddd3
+- qa_last_pass_at: 2026-03-13 17:12:46
+
+### COMMIT_PUSH — 2026-03-13 17:12:55
+- qa_status: PASS
+- commit_sha: 9b7eaf160912697251be8fe9be9422f59d364a8a
+- commit_message: MVP 2.85 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/db.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-migrations.test.mjs, backend/tests/contracts/period-plans.test.mjs, src/app/_components/WeeklyReportPanel.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/history/moduleHistory.test.ts, src/lib/initialState.ts, src/lib/reconciliation.test.ts, src/lib/reports/periodReports.test.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-13 17:13:30
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260313-155904-d92e-weekly-otchet
+- merge_commit_sha: 454a5d0d401caa5ad688923d46decf09ed11ec0d
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260313-155904-d92e -->
