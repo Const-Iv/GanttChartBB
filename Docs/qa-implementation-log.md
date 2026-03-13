@@ -1,5 +1,142 @@
 # QA implementation log
 
+## 2026-03-13 14:38 MSK — Refactor: system hardening audit (QA isolation, JSON safety, page seams)
+
+- Plan: `plans/2026-03-13-1424-system-hardening-audit.md`
+- Commit: `pending`
+- Scope:
+  - `AGENTS.md`
+  - `.memory-bank/code-rules.md`
+  - `scripts/coverage-critical.mjs`
+  - `backend/src/db.js`
+  - `backend/tests/contracts/db-json-safety.test.mjs`
+  - `src/app/page.tsx`
+  - `src/lib/scenarios/scenarioPageSeams.ts`
+  - `src/lib/scenarios/scenarioPageSeams.test.ts`
+  - `src/lib/resources/resourceCalendar.ts`
+  - `src/lib/resources/resourceCalendar.test.ts`
+  - `src/lib/planFactControls.ts`
+  - `src/lib/planFactControls.test.ts`
+  - `CODEX_MEMORY.md`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/triz-usage-log.md`
+  - `plans/2026-03-13-1424-system-hardening-audit.md`
+- Impact: `ui + api + core + qa + governance`
+- Rollback command:
+  - `git checkout -- AGENTS.md .memory-bank/code-rules.md scripts/coverage-critical.mjs backend/src/db.js backend/tests/contracts/db-json-safety.test.mjs src/app/page.tsx src/lib/scenarios/scenarioPageSeams.ts src/lib/scenarios/scenarioPageSeams.test.ts src/lib/resources/resourceCalendar.ts src/lib/resources/resourceCalendar.test.ts src/lib/planFactControls.ts src/lib/planFactControls.test.ts CODEX_MEMORY.md Docs/qa-implementation-log.md Docs/triz-usage-log.md plans/2026-03-13-1424-system-hardening-audit.md`
+
+### Stage history
+
+1. Stage: Baseline audit
+- Commands:
+  - `npm run qa:agent`
+  - `npm run qa:contracts`
+  - `npm run qa:security`
+  - `npm run qa:coverage:critical`
+  - `npm run qa:perf:critical`
+- Result: `PASS`
+- Notes:
+  - Baseline gates были зелёными до правок.
+  - Аудит подтвердил системный дефект: `qa:coverage:critical` менял tracked `tmp/coverage-critical/coverage-summary.json`.
+
+2. Stage: QA/runtime hardening
+- Command: file edits in coverage script + cleanup tracked runtime artifacts
+- Result: `PASS`
+- Notes:
+  - `scripts/coverage-critical.mjs` переведен на runtime-temp в `os.tmpdir()` и теперь самопроверяет, что не меняет tracked-tree.
+  - Удалены подтверждённо лишние tracked runtime-артефакты из `tmp/` и stale duplicate `src/lib/types (2).ts`.
+  - Backup удалённых tracked-артефактов сохранён в `.git/codex-task-pipeline/history/legacy/repo-artifacts/2026-03-13-1424-system-hardening-audit`.
+
+3. Stage: Persistence JSON hardening
+- Command: file edits in `backend/src/db.js` + new contract tests
+- Result: `PASS`
+- Notes:
+  - Вынесен context-aware JSON parser с режимами `critical` / `optional`.
+  - Critical payload corruption теперь выбрасывает явную ошибку с `table/field/id`.
+  - Optional derived/cache payload corruption логируется и использует safe fallback.
+
+4. Stage: Page seam extraction
+- Command: file edits in `src/app/page.tsx` + extracted helpers/tests
+- Result: `PASS`
+- Notes:
+  - Извлечены pure helpers для scenario schedule/validation, resource calendar resolution и plan/fact control parsing.
+  - Убраны текущие `as any` в изменяемых участках `src/app/page.tsx`.
+  - Локальная декомпозиция выполнена без изменения success-path UX/API контрактов.
+
+5. Stage: Governance sync
+- Command: file edits in `AGENTS.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, logs, plan file
+- Result: `PASS`
+- Notes:
+  - В канонических правилах закреплен mandatory triage `STAR + profile data + repo-RAG`.
+  - Для `historical_recurrence` и `cross_module_conflict` финальная стратегия теперь явно привязана к TRIZ-pass.
+
+6. Stage: Targeted regression checks
+- Commands:
+  - `node --test backend/tests/contracts/db-json-safety.test.mjs`
+  - `npm test -- --run src/lib/scenarios/scenarioPageSeams.test.ts src/lib/resources/resourceCalendar.test.ts src/lib/planFactControls.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - Malformed JSON contracts verified.
+  - New pure helpers covered by unit tests.
+  - Typecheck подтвердил safe migration away from `as any`.
+
+7. Stage: Deterministic and auxiliary QA gates
+- Commands:
+  - `npm run qa:agent`
+  - `npm run qa:contracts`
+  - `npm run qa:security`
+  - `npm run qa:coverage:critical`
+  - `git status --short`
+  - `npm run qa:perf:critical`
+- Result: `PASS`
+- Notes:
+  - `qa:agent`: `PASS`; lint warnings остались baseline-only (`147 warnings`, `0 errors`), `typecheck/tests/build` зелёные.
+  - `qa:contracts`: `PASS`, включая новые DB JSON safety contracts.
+  - `qa:security`: `PASS` (`high=0`, `critical=0`).
+  - `qa:coverage:critical`: `PASS`; tracked-tree остался неизменным относительно рабочего diff, новых side effects не появилось.
+  - `qa:perf:critical`: `PASS`.
+
+8. Stage: Additional headless smoke
+- Command: `npm run qa:smoke:pr`
+- Result: `FAIL`
+- Notes:
+  - Failure is outside hardening diff surface: `tests/e2e/project-crud-status.spec.ts` не нашёл `input[title="Изменить цвет группы"]` после `Добавить группу`.
+  - Затронутый путь относится к project/group CRUD, тогда как текущий diff менял QA isolation, persistence JSON safety и scenario/resource/plan-fact seams.
+  - Временная SQLite была изолированной (`tmp/qa-db-runs/*`); tracked-tree не загрязнён.
+
+9. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+
+### Rollback notes
+
+- Safe rollback: откатить diff в перечисленных scope-файлах.
+- Для удалённых tracked runtime-артефактов и duplicate source file использовать backup из `.git/codex-task-pipeline/history/legacy/repo-artifacts/2026-03-13-1424-system-hardening-audit`.
+
+### Temporary test data cleanup
+
+- `qa:smoke:pr` работал через изолированную SQLite-копию в `tmp/qa-db-runs/*`; cleanup временной БД выполнен runner-ом без следов в tracked-tree.
+- В рабочей `backend/data/gantt-bb.sqlite` временные QA-проекты/задачи не создавались.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+- Устранён реальный QA side effect: `qa:coverage:critical` больше не пишет tracked coverage summary в репозиторий.
+- Дополнительный `qa:smoke:pr` показал отдельный baseline/out-of-scope fail в `project-crud-status.spec.ts`; в рамках этого hardening-батча не исправлялся.
+
 ## 2026-03-13 12:29 MSK — Governance: security warning + secret-file safety + refactor QA baseline
 
 - Plan: `plans/2026-03-13-1225-security-governance.md`

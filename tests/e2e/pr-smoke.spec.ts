@@ -11,6 +11,26 @@ import {
 
 const toNumber = (value: string) => Number.parseFloat(value.replace(",", "."));
 
+const parseDateInputValue = (value: string) => {
+  const [year, month, day] = value.split("-").map((part) => Number.parseInt(part, 10));
+  return new Date(year, (month || 1) - 1, day || 1);
+};
+
+const formatDateInputValue = (value: Date) => {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const getNextWorkingDateValue = (value: string) => {
+  const next = parseDateInputValue(value);
+  do {
+    next.setDate(next.getDate() + 1);
+  } while (next.getDay() === 0 || next.getDay() === 6);
+  return formatDateInputValue(next);
+};
+
 test("PR smoke: tasks segments, popup edit, sync check", async ({ page }) => {
   await withQaWorkspace(page, async () => {
     await openTasksTab(page);
@@ -154,13 +174,15 @@ test("PR smoke: tasks add segment keeps shared base for gantt and timeline", asy
     await expect(unitInput).toBeVisible();
     await expect(startInput).toBeVisible();
 
+    const targetStartDate = getNextWorkingDateValue(await startInput.inputValue());
+
     await loadInput.fill("7.5");
     await unitInput.fill("1.5");
-    await startInput.fill("2026-03-11");
+    await startInput.fill(targetStartDate);
 
     await expect.poll(async () => toNumber(await loadInput.inputValue())).toBeCloseTo(7.5, 1);
     await expect.poll(async () => toNumber(await unitInput.inputValue())).toBeCloseTo(1.5, 1);
-    await expect.poll(async () => startInput.inputValue()).toBe("2026-03-11");
+    await expect.poll(async () => startInput.inputValue()).toBe(targetStartDate);
 
     await openGanttTab(page);
     const ganttRowSelector = `[data-task-row-id='${taskInfo!.taskId}']`;
@@ -186,6 +208,6 @@ test("PR smoke: tasks add segment keeps shared base for gantt and timeline", asy
     await expect.poll(async () => segmentRowsBack.count()).toBe(segmentCountAfter);
     await expect.poll(async () => toNumber(await loadInputBack.inputValue())).toBeCloseTo(7.5, 1);
     await expect.poll(async () => toNumber(await unitInputBack.inputValue())).toBeCloseTo(1.5, 1);
-    await expect.poll(async () => startInputBack.inputValue()).toBe("2026-03-11");
+    await expect.poll(async () => startInputBack.inputValue()).toBe(targetStartDate);
   });
 });

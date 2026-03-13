@@ -46,14 +46,47 @@ const normalizeDateString = (value) => {
 const toJson = (value, fallback = null) =>
   JSON.stringify(value ?? fallback);
 
-const fromJson = (value, fallback) => {
+const formatJsonFieldContext = (context = {}) => {
+  const location = context.table && context.field
+    ? `${context.table}.${context.field}`
+    : context.field || "unknown_field";
+  const parts = [location];
+  if (context.projectId) {
+    parts.push(`projectId=${context.projectId}`);
+  }
+  if (context.rowId) {
+    parts.push(`rowId=${context.rowId}`);
+  }
+  return parts.join(", ");
+};
+
+const createJsonCorruptionError = (context, error) => {
+  const details = formatJsonFieldContext(context);
+  const corruptionError = new Error(`Corrupted JSON in ${details}`);
+  corruptionError.cause = error;
+  return corruptionError;
+};
+
+const parseJsonField = (value, fallback, context = { mode: "optional" }) => {
   if (!value) return fallback;
   try {
     return JSON.parse(value);
-  } catch {
+  } catch (error) {
+    if (context.mode === "critical") {
+      throw createJsonCorruptionError(context, error);
+    }
+    console.warn(
+      `[db] Optional JSON parse fallback for ${formatJsonFieldContext(context)}`
+    );
     return fallback;
   }
 };
+
+const parseCriticalJsonField = (value, fallback, context) =>
+  parseJsonField(value, fallback, { ...context, mode: "critical" });
+
+const parseOptionalJsonField = (value, fallback, context) =>
+  parseJsonField(value, fallback, { ...context, mode: "optional" });
 
 const parseUnitLabelFallback = (value) => {
   const raw = typeof value === "string" ? value.trim() : "";
@@ -554,9 +587,24 @@ const applyLegacySchemaMigration = () => {
         startDate: row.start_date,
         duration: row.duration,
         progress: row.progress,
-        breakDates: fromJson(row.break_dates, []),
-        manualWorkingDates: fromJson(row.manual_working_dates, []),
-        segments: fromJson(row.segments, []),
+        breakDates: parseCriticalJsonField(row.break_dates, [], {
+          table: "tasks",
+          field: "break_dates",
+          projectId: row.project_id,
+          rowId: row.id,
+        }),
+        manualWorkingDates: parseCriticalJsonField(row.manual_working_dates, [], {
+          table: "tasks",
+          field: "manual_working_dates",
+          projectId: row.project_id,
+          rowId: row.id,
+        }),
+        segments: parseCriticalJsonField(row.segments, [], {
+          table: "tasks",
+          field: "segments",
+          projectId: row.project_id,
+          rowId: row.id,
+        }),
         work: row.work,
         workUnits: row.work_units,
       });
@@ -1003,7 +1051,12 @@ const loadPlanBaseline = (id, projectId) => {
     .prepare("SELECT payload FROM plan_baselines WHERE project_id = ? AND id = ?")
     .get(resolvedProjectId, id);
   if (!row) return null;
-  return fromJson(row.payload, null);
+  return parseCriticalJsonField(row.payload, null, {
+    table: "plan_baselines",
+    field: "payload",
+    projectId: resolvedProjectId,
+    rowId: id,
+  });
 };
 
 const deletePlanBaseline = (id, projectId) => {
@@ -1086,7 +1139,12 @@ const loadPeriodPlanVersion = (id, projectId) => {
   if (!row) return null;
   return {
     ...mapPeriodPlanVersionRow(row),
-    payload: fromJson(row.payload, {}),
+    payload: parseCriticalJsonField(row.payload, {}, {
+      table: "period_plan_versions",
+      field: "payload",
+      projectId: resolvedProjectId,
+      rowId: id,
+    }),
     markdown: row.markdown || "",
   };
 };
@@ -2097,7 +2155,12 @@ const loadProjectState = (projectId) => {
     .map((row) => ({
       id: row.id,
       name: row.name,
-      preferredRoleIds: fromJson(row.preferred_role_ids, []),
+      preferredRoleIds: parseCriticalJsonField(row.preferred_role_ids, [], {
+        table: "task_types",
+        field: "preferred_role_ids",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      }),
       defaultUnits: row.default_units ?? undefined,
     }));
 
@@ -2177,7 +2240,12 @@ const loadProjectState = (projectId) => {
       resourceId: row.resource_id,
       units: row.units,
       actualHours: row.actual_hours ?? 0,
-      actualDaily: fromJson(row.actual_daily, null) ?? undefined,
+      actualDaily: parseCriticalJsonField(row.actual_daily, null, {
+        table: "assignments",
+        field: "actual_daily",
+        projectId: resolvedProjectId,
+        rowId: `${row.task_id}::${row.resource_id}`,
+      }) ?? undefined,
     }));
 
   const resourceCalendars = db
@@ -2185,9 +2253,19 @@ const loadProjectState = (projectId) => {
     .all(resolvedProjectId)
     .map((row) => ({
       resourceId: row.resource_id,
-      workingDays: fromJson(row.working_days, []),
+      workingDays: parseCriticalJsonField(row.working_days, [], {
+        table: "resource_calendars",
+        field: "working_days",
+        projectId: resolvedProjectId,
+        rowId: row.resource_id,
+      }),
       workingHoursPerDay: row.working_hours_per_day,
-      exceptions: fromJson(row.exceptions, []),
+      exceptions: parseCriticalJsonField(row.exceptions, [], {
+        table: "resource_calendars",
+        field: "exceptions",
+        projectId: resolvedProjectId,
+        rowId: row.resource_id,
+      }),
     }));
 
   const reportingPeriods = db
@@ -2209,17 +2287,37 @@ const loadProjectState = (projectId) => {
     .map((row) => ({
       id: row.id,
       name: row.name,
-      tasks: fromJson(row.tasks, []),
+      tasks: parseCriticalJsonField(row.tasks, [], {
+        table: "epic_templates",
+        field: "tasks",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      }),
     }));
 
   const tasksData = db
     .prepare("SELECT * FROM tasks WHERE project_id = ? ORDER BY order_index")
     .all(resolvedProjectId)
     .map((row) => {
-      const breakDates = fromJson(row.break_dates, []);
-      const manualWorkingDates = fromJson(row.manual_working_dates, []);
+      const breakDates = parseCriticalJsonField(row.break_dates, [], {
+        table: "tasks",
+        field: "break_dates",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      });
+      const manualWorkingDates = parseCriticalJsonField(row.manual_working_dates, [], {
+        table: "tasks",
+        field: "manual_working_dates",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      });
       const plannedDailyHours = normalizePlannedDailyHoursPayload(
-        fromJson(row.planned_daily_hours, {})
+        parseCriticalJsonField(row.planned_daily_hours, {}, {
+          table: "tasks",
+          field: "planned_daily_hours",
+          projectId: resolvedProjectId,
+          rowId: row.id,
+        })
       );
       const segments = normalizeSegmentsPayload({
         id: row.id,
@@ -2228,7 +2326,12 @@ const loadProjectState = (projectId) => {
         progress: row.progress,
         breakDates,
         manualWorkingDates,
-        segments: fromJson(row.segments, []),
+        segments: parseCriticalJsonField(row.segments, [], {
+          table: "tasks",
+          field: "segments",
+          projectId: resolvedProjectId,
+          rowId: row.id,
+        }),
         work: row.work,
         workUnits: row.work_units,
       });
@@ -2237,7 +2340,12 @@ const loadProjectState = (projectId) => {
         name: row.name,
         startDate: row.start_date,
         duration: row.duration,
-        dependencies: fromJson(row.dependencies, []),
+        dependencies: parseCriticalJsonField(row.dependencies, [], {
+          table: "tasks",
+          field: "dependencies",
+          projectId: resolvedProjectId,
+          rowId: row.id,
+        }),
         status: row.status,
         groupId: row.group_id,
         parentId: row.parent_id ?? null,
@@ -2249,7 +2357,12 @@ const loadProjectState = (projectId) => {
         taskTypeId: row.task_type_id ?? null,
         workUnits: row.work_units ?? undefined,
         work: row.work ?? undefined,
-        assignedResources: fromJson(row.assigned_resources, []),
+        assignedResources: parseCriticalJsonField(row.assigned_resources, [], {
+          table: "tasks",
+          field: "assigned_resources",
+          projectId: resolvedProjectId,
+          rowId: row.id,
+        }),
         constraintType: row.constraint_type ?? undefined,
         constraintDate: row.constraint_date ?? null,
         progress: row.progress ?? 0,
@@ -2325,7 +2438,12 @@ const loadSavedState = (id, projectId) => {
     .prepare("SELECT payload FROM saved_states WHERE project_id = ? AND id = ?")
     .get(resolvedProjectId, id);
   if (!row) return null;
-  return fromJson(row.payload, null);
+  return parseCriticalJsonField(row.payload, null, {
+    table: "saved_states",
+    field: "payload",
+    projectId: resolvedProjectId,
+    rowId: id,
+  });
 };
 
 
@@ -2342,8 +2460,18 @@ const listScenarios = (projectId) => {
       id: row.id,
       name: row.name,
       startDate: row.start_date ?? null,
-      catalog: fromJson(row.catalog, null),
-      lines: fromJson(row.lines, []),
+      catalog: parseOptionalJsonField(row.catalog, null, {
+        table: "scenarios",
+        field: "catalog",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      }),
+      lines: parseCriticalJsonField(row.lines, [], {
+        table: "scenarios",
+        field: "lines",
+        projectId: resolvedProjectId,
+        rowId: row.id,
+      }),
       createdAt: row.created_at,
     }));
 };
@@ -2359,10 +2487,25 @@ const getScenario = (id, projectId) => {
     id: row.id,
     name: row.name,
     startDate: row.start_date ?? null,
-    catalog: fromJson(row.catalog, null),
-    lines: fromJson(row.lines, []),
+    catalog: parseOptionalJsonField(row.catalog, null, {
+      table: "scenarios",
+      field: "catalog",
+      projectId: resolvedProjectId,
+      rowId: row.id,
+    }),
+    lines: parseCriticalJsonField(row.lines, [], {
+      table: "scenarios",
+      field: "lines",
+      projectId: resolvedProjectId,
+      rowId: row.id,
+    }),
     createdAt: row.created_at,
-    calculatedSchedule: fromJson(row.calculated_schedule, null),
+    calculatedSchedule: parseOptionalJsonField(row.calculated_schedule, null, {
+      table: "scenarios",
+      field: "calculated_schedule",
+      projectId: resolvedProjectId,
+      rowId: row.id,
+    }),
   };
 };
 

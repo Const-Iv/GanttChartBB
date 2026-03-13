@@ -28,6 +28,11 @@ These instructions apply only to the `gantt-bb` project directory.
 - For work in Codex, mandatory rule sources are `AGENTS.md`, `.memory-bank/*`, and `CODEX_MEMORY.md`.
 - `.cursorrules` is a compatibility mirror for Cursor and must not be the only location of mandatory project rules.
 - If a process/git/QA rule is added or changed, update a Codex-primary source in the same task.
+- For every high-priority or systemic issue, use structured triage `STAR + profile data + repo-RAG` before final fix selection:
+  - `STAR`: record `Situation`, `Task`, `Action`, `Result`.
+  - `profile data`: use file size / hook density / lint density, plus perf / coverage / contracts / security results and dirty-tree/environment-leak signals when prioritizing.
+  - `repo-RAG`: check `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*`, and `CODEX_MEMORY.md` before declaring the issue "new".
+- If `historical_recurrence` or `cross_module_conflict` is present, do not choose the final fix-path until a TRIZ pass is completed.
 - Before finishing a task, run a Codex applicability check:
   - confirm new/updated rules are present in `AGENTS.md` and/or `.memory-bank/*`,
   - confirm no mandatory rule remains only in `.cursorrules`,
