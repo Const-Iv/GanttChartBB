@@ -78,6 +78,14 @@ If backend/API behavior changed:
 - Validate at least two edge cases.
 - Validate nearby regression-prone areas.
 
+## Refactor QA Routine
+
+- Before editing, search for existing unit/integration/contract/e2e tests that cover the impacted modules or user flow.
+- If relevant tests exist, run the closest baseline before changes and record the command/result.
+- Apply refactor changes in logical change batches; after each batch rerun the relevant targeted tests. This means one coherent batch of edits, not every save or keystroke.
+- If no relevant tests exist, record that gap explicitly and use the smallest broader verification command available until the final gate.
+- `npm run qa:agent` remains the mandatory closing gate for the task.
+
 ## CI Failure Triage
 
 - Identify first failing job and first real failing test (ignore cascading failures initially).
@@ -90,6 +98,7 @@ If backend/API behavior changed:
 - Record pass/fail result per command.
 - Record manual checks performed and outcome.
 - Record residual risk when full verification is not possible.
+- For refactors, record the baseline command and each post-change rerun for the affected area.
 - Update `Docs/qa-implementation-log.md` with commit-stage history, failures, fixes, and rollback command.
 - Record all temporary lint/QA exceptions in `Docs/qa-baseline.md` and mirror changes in `Docs/qa-implementation-log.md` under `baseline debt changes`.
 - If QA creates temporary projects/tasks/fixtures, remove them after checks and record cleanup result in `Docs/qa-implementation-log.md` (status + what was deleted).

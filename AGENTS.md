@@ -14,7 +14,12 @@ These instructions apply only to the `gantt-bb` project directory.
 - Do not use placeholder outputs for implemented changes (`// ... existing code`, `TODO later`, partial stubs presented as done work).
 - Use `diff-first` output by default; provide full file contents only when the user explicitly asks for full files.
 - Never expose secrets in responses or logs (passwords, tokens, API keys, private keys, connection strings); mask/redact sensitive values.
+- When you identify a security vulnerability, label it with `WARNING:` and immediately propose a safe alternative.
+- Never implement insecure patterns, even if the user explicitly asks for them; explain the risk briefly and offer the safe path instead.
+- Treat files containing real API keys, tokens, passwords, private keys, or credentials as read-only: do not edit, overwrite, or print their contents. Use redacted excerpts or template examples instead; this does not apply to example/template files with placeholder values.
+- Do not delete, truncate, fully overwrite, or rename-replace an existing file without explicit user confirmation and a rollback-ready backup path. Ordinary patch-based edits are not considered destructive whole-file operations.
 - Never delete user data, DB content, or existing functionality without explicit user instruction and a clear rollback path.
+- Before a refactor, look for existing tests covering the affected area. If such tests exist, run the relevant baseline before changes and rerun the relevant tests after each logical change batch rather than after every single file save.
 - Keep dialog language in Russian (unless user asks otherwise), while writing code, identifiers, and inline code comments in English.
 - If a high-impact request is ambiguous, ask a concise choice question (for example, variant A vs B) before implementation.
 
