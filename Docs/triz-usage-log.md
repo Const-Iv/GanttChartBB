@@ -433,3 +433,55 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["критический","codexmemory","qaimplementationlog","202603111324criticalpathvisualtoggle"],"matches":[{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"критический"},{"source":"Docs/qa-implementation-log.md","token":"критический"}]}}
 
+## 2026-03-12 14:47:00 — TRIZ_TRIGGER
+- Task ID: 20260312-1436-plan-fact-periods
+- Branch: codex/20260312-143057-cde1-plan-fakt
+- Title: Доработка сравнения план/факт по периодам
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: History scan перед завершением подтвердил повторяемость домена period plan/fact и затронутые зоны `ui + core`.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"period plan/fact"},{"source":"Docs/change-ledger.md","token":"reports"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"периодам"}]}}
+
+## 2026-03-12 14:47:01 — TRIZ_APPLIED
+- Task ID: 20260312-1436-plan-fact-periods
+- Branch: codex/20260312-143057-cde1-plan-fakt
+- Title: Доработка сравнения план/факт по периодам
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены принципы TRIZ для разделения расчетного ядра и UI-представления period plan/fact без дублирования формул в `page.tsx`.
+- Details: {"contradiction":"нужно сделать period plan/fact аналитическим и сортируемым, не размазывая расчет по UI и не ломая существующие разрезы","principles":["1: сегментация (total-row и sort-поля формируются в reconciliation, а UI отвечает только за рендер/сортировку)","3: локальное качество (отдельные правила для total/detail rows и services table)","24: посредник (единый buildPlanFactByPeriods как источник данных для всех разрезов)"],"resolved":"ядро reconciliation теперь отдает deterministic rows с total-row и стабильными label, а таблица в analytics работает поверх готовых данных без повторного расчета"}
+## 2026-03-13 11:07:33 — TRIZ_TRIGGER
+- Task ID: 20260312-143057-cde1
+- Branch: codex/20260312-143057-cde1-plan-fakt
+- Title: план факт
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["codexmemory","qaimplementationlog","trizusagelog","reconciliation","202603121436planfactperiods","reconciliationtest"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"reconciliation"},{"source":"Docs/qa-implementation-log.md","token":"reconciliation"}]}}
+
+## 2026-03-13 11:07:51 — TRIZ_TRIGGER
+- Task ID: 20260312-143057-cde1
+- Branch: codex/20260312-143057-cde1-plan-fakt
+- Title: план факт
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from qa chunk attempt #2
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["codexmemory","qaimplementationlog","trizusagelog","reconciliation","202603121436planfactperiods","reconciliationtest"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"reconciliation"},{"source":"Docs/qa-implementation-log.md","token":"reconciliation"}]}}
+
+## 2026-03-13 11:08:08 — TRIZ_TRIGGER
+- Task ID: 20260312-143057-cde1
+- Branch: codex/20260312-143057-cde1-plan-fakt
+- Title: план факт
+- Status: required
+- Reasons: qa_chunk_exhausted
+- Summary: Auto-trigger from qa chunk attempt #3
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["codexmemory","qaimplementationlog","trizusagelog","reconciliation","202603121436planfactperiods","reconciliationtest"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"reconciliation"},{"source":"Docs/qa-implementation-log.md","token":"reconciliation"}]}}
+
+## 2026-03-13 11:15:02 — TRIZ_APPLIED
+- Task ID: 20260312-143057-cde1
+- Branch: codex/20260312-143057-cde1-plan-fakt
+- Title: план факт
+- Status: applied
+- Reasons: qa_chunk_exhausted, historical_recurrence
+- Summary: Повторный perf-fail закрыт через выделение lightweight scenario-forecast вместо повторного использования полного CPM scheduler.
+- Details: {"contradiction":"нужно пройти жесткий perf-baseline для scenario metrics, не ослабляя порог и не ломая общий scheduling stack","principles":["2: вынесение (forecast finish вынесен в отдельный forward-only путь без backward-pass)","10: предварительное действие (каталожные индексы кешируются один раз до многократных расчетов)","28: замена механической схемы (вместо общего CPM для прогноза используется более легкая специализированная схема)"],"resolved":"calculateScenarioMetrics больше не вызывает полный calculateSchedule для default forecast, поэтому perf-gate проходит без изменения baseline"}

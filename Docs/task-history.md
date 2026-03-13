@@ -2316,3 +2316,101 @@
 - failed_stages: -
 
 <!-- /TASK:20260311-114455-2850 -->
+
+## Task 20260312-143057-cde1 — план факт
+<!-- TASK:20260312-143057-cde1 -->
+- Task ID: `20260312-143057-cde1`
+- Title: план факт
+- Branch: `codex/20260312-143057-cde1-plan-fakt`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260312-143057-cde1/gantt-bb`
+- Created At: 2026-03-12 14:30:57
+- Base Ref: `origin/main`
+- Start SHA: `0790ef0ee92437962adc3eba52e452655eef9cca`
+
+### START — 2026-03-12 14:30:57
+- task_id: 20260312-143057-cde1
+- title: план факт
+- branch: codex/20260312-143057-cde1-plan-fakt
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260312-143057-cde1/gantt-bb
+- base_ref: origin/main
+- start_sha: 0790ef0ee92437962adc3eba52e452655eef9cca
+- seed_message_preview: Создай новый worktree "план факт"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-03-13 11:06:19
+- source: finish_gate
+- status: RUNNING
+- pid: 1490
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260312-143057-cde1-plan-fakt-dev-all.log
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-13 11:07:13
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-13 11:07:33
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/reconciliation.ts, plans/2026-03-12-1436-plan-fact-periods.md, src/lib/reconciliation.test.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["codexmemory","qaimplementationlog","trizusagelog","reconciliation","202603121436planfactperiods","reconciliationtest"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"reconciliation"},{"source":"Docs/qa-implementation-log.md","token":"reconciliation"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-13 11:07:33
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### TRIZ_TRIGGER — 2026-03-13 11:07:51
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/reconciliation.ts, plans/2026-03-12-1436-plan-fact-periods.md, src/lib/reconciliation.test.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["codexmemory","qaimplementationlog","trizusagelog","reconciliation","202603121436planfactperiods","reconciliationtest"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"reconciliation"},{"source":"Docs/qa-implementation-log.md","token":"reconciliation"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-13 11:07:51
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### TRIZ_TRIGGER — 2026-03-13 11:08:08
+- status: required
+- reasons: qa_chunk_exhausted
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/reconciliation.ts, plans/2026-03-12-1436-plan-fact-periods.md, src/lib/reconciliation.test.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"tests","repeatCount":3},"qaChunkExhausted":{"attempts":3,"minChunkSize":3},"historicalRecurrence":{"matched":true,"tokens":["codexmemory","qaimplementationlog","trizusagelog","reconciliation","202603121436planfactperiods","reconciliationtest"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"reconciliation"},{"source":"Docs/qa-implementation-log.md","token":"reconciliation"}]}}
+
+### QA_ATTEMPT #3 — 2026-03-13 11:08:08
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### QA_ATTEMPT #4 — 2026-03-13 11:10:20
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### QA_ATTEMPT #5 — 2026-03-13 11:10:38
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### QA_ATTEMPT #6 — 2026-03-13 11:10:55
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+
+### QA_ATTEMPT #7 — 2026-03-13 11:17:12
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+
+<!-- /TASK:20260312-143057-cde1 -->
