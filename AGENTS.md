@@ -32,6 +32,11 @@ These instructions apply only to the `gantt-bb` project directory.
   - `STAR`: record `Situation`, `Task`, `Action`, `Result`.
   - `profile data`: use file size / hook density / lint density, plus perf / coverage / contracts / security results and dirty-tree/environment-leak signals when prioritizing.
   - `repo-RAG`: check `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*`, and `CODEX_MEMORY.md` before declaring the issue "new".
+- For any bug or regression, do not close only the reported symptom by default:
+  - identify the defect class and the reusable invariant that was broken;
+  - implement a systemic fix on the shared seam/helper/path whenever practical;
+  - add a reusable guard (test/helper/check) that prevents the same class from recurring;
+  - if only a local patch is safe enough right now, mark it as `Exception` with explicit reason, risk, rollback path, and debt-removal follow-up.
 - If `historical_recurrence` or `cross_module_conflict` is present, do not choose the final fix-path until a TRIZ pass is completed.
 - Before finishing a task, run a Codex applicability check:
   - confirm new/updated rules are present in `AGENTS.md` and/or `.memory-bank/*`,
@@ -141,6 +146,7 @@ For tasks with a plan file, each plan must include:
 - Before/inside `qa:agent`, run dependency preflight: if required `node_modules/*` executables are missing, auto-run `npm ci` and continue QA; fail only if dependency recovery did not succeed.
 - Если в ходе QA были созданы временные тестовые проекты/задачи/фикстуры, обязательно удалить их в конце проверки (подчистка БД) и зафиксировать результат cleanup в QA-логах.
 - `qa:smoke:pr` и `qa:e2e:nightly` должны выполняться только через изолированный runner на временной копии SQLite (`tmp/qa-db-runs/*`), не на рабочей `backend/data/gantt-bb.sqlite`.
+- Любой прямой local Playwright run, создающий QA-сущности, должен завершаться fail-fast без `QA_E2E_DB_PATH`; обход isolated DB через рабочую локальную SQLite запрещен.
 - В UI e2e каждый тест обязан создавать отдельный fresh QA-проект; fallback на существующие пользовательские проекты запрещен.
 - Ошибка cleanup временного QA-проекта считается блокирующим QA-fail (нельзя завершать проверку статусом PASS).
 - Продовые UI CRUD-проверки разрешены только вручную через `qa:smoke:prod -- --base-url <url>`; автозапуск в PR/nightly/task-conveyor запрещен.
@@ -214,6 +220,7 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run qa:smoke:pr`: обязательный PR smoke (Playwright, критичный пользовательский путь) на изолированной копии SQLite.
 - `npm run qa:e2e:nightly`: расширенный nightly E2E (Playwright) на изолированной копии SQLite.
 - `npm run qa:smoke:prod -- --base-url <url>`: ручной продовый smoke `create/open/save/archive/delete` с временным QA-проектом и обязательным cleanup.
+- `npm run qa:cleanup -- --base-url <url> [--include-legacy] [--dry-run]`: sweep orphaned QA-проектов через API; для локальной разработки по умолчанию использует `http://127.0.0.1:3000/gant` и backend `:4000`.
 - `npm run qa:contracts`: проверка паритета `/api/*` и `/gant/api/*`.
 - `npm run qa:security`: secret scan + `npm audit --omit=dev --audit-level=high`.
 - `npm run qa:coverage:critical`: порог покрытия 70% для критичных модулей.
@@ -264,14 +271,20 @@ For any bugfix task, planning mode is optional (no mandatory pre-approval via pl
 3. Root cause:
    - Write a concrete cause hypothesis.
    - Confirm with evidence (logs, traces, code path).
+4. Class-level analysis:
+   - Define the defect class (what broader family of failures this bug belongs to).
+   - State the broken invariant explicitly.
+   - Identify the shared seam/helper/boundary where the class should be fixed systemically.
 4. Test-first:
    - Add a failing test that reproduces the issue when practical.
    - If not practical, explain why in bugfix notes (plan file optional).
 5. Fix strategy:
-   - Choose the lowest-risk fix.
+   - Choose the lowest-risk systemic fix that removes the class cause, not only the visible symptom.
    - State explicit non-goals to avoid unintended refactors.
+   - If a local-only patch is chosen, add an explicit `Exception` note with reason, risk, rollback, and debt-removal plan.
 6. QA matrix:
    - Verify bug scenario, happy path, edge cases, and nearby regression risks.
+   - For systemic fixes, include the reported case, at least 2 adjacent variants, and 1 same-class case with a different input shape.
 7. Rollout and rollback:
    - Define safe rollout approach.
    - Define rollback steps if behavior degrades.
@@ -280,6 +293,7 @@ For any bugfix task, planning mode is optional (no mandatory pre-approval via pl
    - Relevant tests pass.
    - QA results are recorded.
    - Changed files are listed in task output (and in plan, if used).
+   - The defect class, invariant, and reusable guard are documented.
 
 When a bugfix plan/report file is needed, use `plans/_bugfix_template.md`.
 

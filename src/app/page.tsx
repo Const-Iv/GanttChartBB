@@ -258,6 +258,13 @@ import {
   type ModuleHistoryEntry,
 } from "@/lib/history/moduleHistory";
 import {
+  buildBudgetImportPreview,
+  buildBudgetImportResult,
+  getBudgetSkipSuggestion,
+  type BudgetImportPerson,
+  type BudgetImportPreview,
+} from "@/lib/import/budgetImportPlanner";
+import {
   assessTimeDoctorDecision,
   buildTimeDoctorDecisionAssessments,
   buildTimeDoctorImportPreview,
@@ -272,6 +279,7 @@ import {
   type TimeDoctorImportPreview,
   type TimeDoctorImportStep,
 } from "@/lib/import/timeDoctorImportPlanner";
+import type { ImportColumnRole } from "@/lib/import/columnResolver";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -376,67 +384,11 @@ const createScenarioCalcContextFingerprint = (context: {
   return `scenario-context|${hashStringFNV1a32(JSON.stringify(canonical))}`;
 };
 
-type BudgetImportMatchCandidate = {
-  id: string;
-  label: string;
-  kind: "exact" | "similar";
-};
-
-type BudgetImportPerson = {
-  id: string;
-  sourceName: string;
-  firstName: string;
-  lastName: string;
-  roleName: string;
-  roleId: string | null;
-  hourlyRate: number;
-  matchedResourceId: string | null;
-  matchCandidates: BudgetImportMatchCandidate[];
-  conflicts: string[];
-};
-
-type BudgetImportEntry = {
-  key: string;
-  taskName: string;
-  personId: string;
-  dateHours: Record<string, number>;
-  totalHours: number;
-};
-
-type BudgetImportServiceEntry = {
-  id: string;
-  name: string;
-  date: Date;
-  amount: number;
-};
-
-type BudgetImportSkip = {
-  row: number;
-  taskName: string;
-  personName: string;
-  date: string;
-  hours: string;
-  reason: string;
-};
-
-type BudgetImportPreview = {
-  fileName: string;
-  startDate: Date | null;
-  endDate: Date | null;
-  selectedStartDate: Date | null;
-  dateKeys: string[];
-  rowsCount: number;
-  totalHours: number;
-  people: BudgetImportPerson[];
-  entries: BudgetImportEntry[];
-  serviceEntries: BudgetImportServiceEntry[];
-  skipped: BudgetImportSkip[];
-  newRoles: Role[];
-};
-
 type CrewHistoryKind = "load" | "rate" | "payment";
 
 type AppTab = HistoryTab;
+
+const ROUTABLE_PROJECT_TABS = new Set<AppTab>(["gantt", "timeline", "tasks", "budget"]);
 
 type DictTab = "roles" | "team" | "taskTypes" | "epicTypes" | "services";
 
@@ -592,147 +544,6 @@ const roundHoursValue = (value: number, precision = 2) => {
   const factor = 10 ** precision;
   return Math.round(value * factor) / factor;
 };
-const parseTimeDoctorDuration = (value: string): number | null => {
-  const raw = normalizeTextValue(value);
-  const parts = raw.split(":").map(Number);
-  if (parts.length < 2 || parts.some(part => isNaN(part))) return null;
-  const [hours, minutes, seconds = 0] = parts;
-  if (hours < 0 || minutes < 0 || seconds < 0) return null;
-  const total = hours + minutes / 60 + seconds / 3600;
-  if (total <= 0) return null;
-  const rounded = roundHoursValue(total, 4);
-  return rounded > 0 ? rounded : null;
-};
-const parseBudgetDate = (value: string): Date | null => {
-  const raw = normalizeTextValue(value);
-  const parts = raw.split(/[./-]/).filter(Boolean);
-  if (parts.length !== 3) return null;
-  const day = Number(parts[0]);
-  const month = Number(parts[1]);
-  const yearPart = Number(parts[2]);
-  if (!day || !month || isNaN(yearPart)) return null;
-  const year = yearPart < 100 ? 2000 + yearPart : yearPart;
-  const date = new Date(year, month - 1, day);
-  if (isNaN(date.getTime())) return null;
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-    return null;
-  }
-  return date;
-};
-const parseBudgetRate = (value: string): number | null => {
-  const raw = normalizeTextValue(value);
-  if (!raw) return null;
-  const normalized = raw.replace(/[^\d,.-]/g, "").replace(",", ".");
-  if (!normalized) return null;
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
-};
-const getBudgetSkipSuggestion = (reason: string) => {
-  switch (reason) {
-    case "Неполная строка CSV":
-      return "Заполните дату, задачу, сотрудника, часы и ставку. Роль можно оставить пустой.";
-    case "Некорректная дата":
-      return "Используйте формат ДД.ММ.ГГГГ (разделители ., / или -).";
-    case "Некорректное время":
-      return "Используйте формат Ч:ММ или Ч:ММ:СС, значение должно быть больше нуля.";
-    case "Некорректная ставка":
-      return "Укажите ставку числом, например 15 или 15.5.";
-    case "Некорректная сумма":
-      return "Укажите сумму числом, например 150 или 150.5.";
-    default:
-      return "Проверьте заполнение строки и формат данных.";
-  }
-};
-const detectCsvDelimiter = (line: string) => {
-  const counts = [
-    { char: ";", count: (line.match(/;/g) || []).length },
-    { char: ",", count: (line.match(/,/g) || []).length },
-    { char: "\t", count: (line.match(/\t/g) || []).length },
-  ];
-  return counts.sort((a, b) => b.count - a.count)[0].char;
-};
-const parseCsvLine = (line: string, delimiter: string) => {
-  const result: string[] = [];
-  let current = "";
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const char = line[i];
-    if (char === "\"") {
-      if (inQuotes && line[i + 1] === "\"") {
-        current += "\"";
-        i += 1;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (char === delimiter && !inQuotes) {
-      result.push(current);
-      current = "";
-    } else {
-      current += char;
-    }
-  }
-  result.push(current);
-  return result;
-};
-const parseCsvText = (text: string) => {
-  const cleanedText = text.replace(/\uFEFF/g, "");
-  const rawLines = cleanedText.split(/\r?\n/);
-  const lines: string[] = [];
-  let currentLine = "";
-  let inQuotes = false;
-  rawLines.forEach(rawLine => {
-    if (currentLine.length > 0) {
-      currentLine += "\n";
-    }
-    currentLine += rawLine;
-    for (let i = 0; i < rawLine.length; i += 1) {
-      const char = rawLine[i];
-      if (char === "\"") {
-        if (inQuotes && rawLine[i + 1] === "\"") {
-          i += 1;
-        } else {
-          inQuotes = !inQuotes;
-        }
-      }
-    }
-    if (!inQuotes) {
-      if (currentLine.trim().length > 0) {
-        lines.push(currentLine);
-      }
-      currentLine = "";
-    }
-  });
-  if (currentLine.trim().length > 0) {
-    lines.push(currentLine);
-  }
-  if (lines.length === 0) return [];
-  const delimiter = detectCsvDelimiter(lines[0]);
-  return lines.map(line => parseCsvLine(line, delimiter));
-};
-const normalizeHeaderCell = (value: string) => normalizeLookupKey(value).replace(/[^a-zа-я0-9]+/g, " ");
-const findHeaderIndex = (header: string[], markers: string[]) =>
-  header.findIndex(cell => markers.some(marker => cell.includes(marker)));
-const getBudgetHeaderIndexes = (headerRow: string[]) => {
-  const header = headerRow.map(normalizeHeaderCell);
-  const rateIndex = findHeaderIndex(header, ["ставка", "rate"]);
-  const amountIndex = findHeaderIndex(header, ["сумма", "amount", "стоимость", "cost"]);
-  return {
-    dateIndex: findHeaderIndex(header, ["последний день отчетной недели", "дата", "date"]),
-    taskIndex: findHeaderIndex(header, ["задача", "task"]),
-    nameIndex: findHeaderIndex(header, ["имя", "сотрудник", "пользователь", "user"]),
-    roleIndex: findHeaderIndex(header, ["роль", "role"]),
-    hoursIndex: findHeaderIndex(header, ["часы", "время", "time", "hours"]),
-    rateIndex,
-    amountIndex,
-  };
-};
-const isBudgetCsv = (rows: string[][]) => {
-  if (rows.length === 0) return false;
-  const header = rows[0].map(normalizeHeaderCell);
-  const markers = ["последний день отчетной недели", "задача", "имя", "роль", "часы", "ставка", "сумма", "amount"];
-  const score = markers.filter(marker => header.some(cell => cell.includes(marker))).length;
-  return score >= 3;
-};
 // Scheduling helpers + calculateSchedule moved to "@/lib/schedule/*"
 
 function ProjectApp() {
@@ -777,6 +588,11 @@ function ProjectApp() {
   const newProjectNameParam = useMemo(() => {
     const value = searchParams.get("name");
     return value ? value.trim() : "";
+  }, [searchParams]);
+  const requestedProjectTab = useMemo(() => {
+    const rawTab = searchParams.get("tab");
+    if (!rawTab) return null;
+    return ROUTABLE_PROJECT_TABS.has(rawTab as AppTab) ? (rawTab as AppTab) : null;
   }, [searchParams]);
 
   // Группы по умолчанию
@@ -1609,7 +1425,7 @@ function ProjectApp() {
           ? normalizePersistedProjectViewState(value, snapshotProjectStartDate ?? projectStartDate)
           : createDefaultPersistedProjectViewState(snapshotProjectStartDate ?? projectStartDate);
 
-      setActiveTab(normalized.activeTab as AppTab);
+      setActiveTab(requestedProjectTab ?? (normalized.activeTab as AppTab));
       setDictTab(normalized.dictTab as DictTab);
       setTaskFilters({ ...normalized.taskFilters });
       setGanttGroupFilterIds([...normalized.ganttGroupFilterIds]);
@@ -1655,7 +1471,7 @@ function ProjectApp() {
       setComparisonTopMetric(normalized.comparisonTopMetric);
       setComparisonExpandedRoleRows({ ...normalized.comparisonExpandedRoleRows });
     },
-    [projectStartDate]
+    [projectStartDate, requestedProjectTab]
   );
 
   const currentPersistedViewState = useMemo<PersistedProjectViewState>(
@@ -2379,6 +2195,11 @@ function ProjectApp() {
     projectId,
     resetWorkspacePersistenceSession,
   ]);
+
+  useEffect(() => {
+    if (!isStateReady || !requestedProjectTab) return;
+    setActiveTab((current) => (current === requestedProjectTab ? current : requestedProjectTab));
+  }, [isStateReady, requestedProjectTab]);
 
   useEffect(() => {
     const handlePageHide = () => {
@@ -5283,13 +5104,39 @@ function ProjectApp() {
     const file = event.target.files?.[0];
     if (!file) return;
     const csvText = await file.text();
-    const preview = buildBudgetImportPreview(csvText, file.name);
+    const preview = buildBudgetImportPreviewModel(csvText, file.name);
     setBudgetImportPreview(preview);
     setBudgetImportStep("dates");
     setTimeDoctorPreview(null);
     setTimeDoctorDecisionSearch({});
     setTimeDoctorConflictResolutionByKey({});
     event.target.value = "";
+  };
+
+  const updateTimeDoctorColumnOverride = (role: ImportColumnRole, nextIndex: number | null) => {
+    setTimeDoctorPreview(prev => {
+      if (!prev) return prev;
+      return buildTimeDoctorPreview(prev.rawCsvText, prev.fileName, {
+        ...prev.columnOverrides,
+        [role]: nextIndex,
+      });
+    });
+    setTimeDoctorDecisionSearch({});
+    setTimeDoctorConflictResolutionByKey({});
+  };
+
+  const updateBudgetColumnOverride = (role: ImportColumnRole, nextIndex: number | null) => {
+    setBudgetImportPreview(prev => {
+      if (!prev) return prev;
+      const rebuilt = buildBudgetImportPreviewModel(prev.rawCsvText, prev.fileName, {
+        ...prev.columnOverrides,
+        [role]: nextIndex,
+      });
+      if (prev.selectedStartDate) {
+        rebuilt.selectedStartDate = new Date(prev.selectedStartDate);
+      }
+      return rebuilt;
+    });
   };
 
   const updateTimeDoctorNewResource = (resourceId: string, updates: Partial<TimeDoctorImportNewResource>) => {
@@ -5817,6 +5664,7 @@ function ProjectApp() {
 
   const confirmTimeDoctorTasks = () => {
     if (!timeDoctorPreview) return;
+    if (timeDoctorPreview.hasBlockingColumnIssues) return;
     if (timeDoctorHasBlockingCollisionPolicies) return;
     if (timeDoctorPreview.newResources.length > 0) {
       setTimeDoctorImportStep("staff");
@@ -5837,6 +5685,7 @@ function ProjectApp() {
 
   const confirmTimeDoctorStaff = () => {
     if (!timeDoctorPreview) return;
+    if (timeDoctorPreview.hasBlockingColumnIssues) return;
     if (timeDoctorHasBlockingCollisionPolicies) return;
     if (timeDoctorCompletedConflicts.length > 0) {
       setTimeDoctorImportStep("resolve");
@@ -5876,11 +5725,13 @@ function ProjectApp() {
 
   const confirmBudgetImportDates = () => {
     if (!budgetImportPreview) return;
+    if (budgetImportPreview.hasBlockingColumnIssues) return;
     setBudgetImportStep("staff");
   };
 
   const confirmBudgetImportStaff = () => {
     if (!budgetImportPreview) return;
+    if (budgetImportPreview.hasBlockingColumnIssues) return;
     setBudgetImportStep("summary");
   };
 
@@ -5889,7 +5740,7 @@ function ProjectApp() {
     void runWithBusy(
       "budget-import-apply",
       async () => {
-        const result = buildBudgetImportResult(budgetImportPreview);
+        const result = buildBudgetImportResultModel(budgetImportPreview);
         const nextStartDate = budgetImportPreview.selectedStartDate ?? budgetImportPreview.startDate;
         const nextProjectStartDate = nextStartDate ? new Date(nextStartDate) : new Date(projectStartDate);
 
@@ -6291,10 +6142,15 @@ function ProjectApp() {
   };
 
   const buildTimeDoctorPreview = useCallback(
-    (csvText: string, fileName: string): TimeDoctorImportPreview =>
+    (
+      csvText: string,
+      fileName: string,
+      columnOverrides?: Partial<Record<ImportColumnRole, number | null>>,
+    ): TimeDoctorImportPreview =>
       buildTimeDoctorImportPreview({
         csvText,
         fileName,
+        columnOverrides,
         tasks: tasksData,
         assignments,
         groups,
@@ -6306,611 +6162,45 @@ function ProjectApp() {
     [assignments, groups, resources, tasksData]
   );
 
-  const buildBudgetImportPreview = useCallback((csvText: string, fileName: string): BudgetImportPreview => {
-    const skipped: BudgetImportSkip[] = [];
-    const entriesMap = new Map<string, BudgetImportEntry>();
-    const serviceEntries: BudgetImportServiceEntry[] = [];
-    const peopleMap = new Map<
-      string,
-      {
-        id: string;
-        sourceName: string;
-        firstName: string;
-        lastName: string;
-        roleNames: Set<string>;
-        rateValues: Set<number>;
-      }
-    >();
-    const roleNames = new Set<string>();
-    const dateKeys = new Set<string>();
-    const rows = parseCsvText(csvText);
-    let minDate: Date | null = null;
-    let maxDate: Date | null = null;
-    let totalHours = 0;
-    let rowsCount = 0;
-    let serviceTotal = 0;
-    let serviceRowsCount = 0;
-
-    if (rows.length === 0) {
-      return {
+  const buildBudgetImportPreviewModel = useCallback(
+    (
+      csvText: string,
+      fileName: string,
+      columnOverrides?: Partial<Record<ImportColumnRole, number | null>>,
+    ): BudgetImportPreview =>
+      buildBudgetImportPreview({
+        csvText,
         fileName,
-        startDate: null,
-        endDate: null,
-        selectedStartDate: null,
-        dateKeys: [],
-        rowsCount: 0,
-        totalHours: 0,
-        people: [],
-        entries: [],
-        serviceEntries: [],
-        skipped,
-        newRoles: [],
-      };
-    }
+        columnOverrides,
+        resources,
+        roles,
+        serviceRoleKeys: SERVICE_ROLE_KEYS,
+      }),
+    [resources, roles]
+  );
 
-    const headerIndexes = getBudgetHeaderIndexes(rows[0]);
-    const hasHeader = isBudgetCsv(rows);
-    const dataRows = hasHeader ? rows.slice(1) : rows;
-    const indexes = {
-      dateIndex: headerIndexes.dateIndex >= 0 ? headerIndexes.dateIndex : 0,
-      taskIndex: headerIndexes.taskIndex >= 0 ? headerIndexes.taskIndex : 1,
-      nameIndex: headerIndexes.nameIndex >= 0 ? headerIndexes.nameIndex : 2,
-      roleIndex: headerIndexes.roleIndex >= 0 ? headerIndexes.roleIndex : 3,
-      hoursIndex: headerIndexes.hoursIndex >= 0 ? headerIndexes.hoursIndex : 4,
-      rateIndex: headerIndexes.rateIndex >= 0 ? headerIndexes.rateIndex : 5,
-      amountIndex:
-        headerIndexes.amountIndex >= 0 ? headerIndexes.amountIndex : headerIndexes.rateIndex >= 0 ? headerIndexes.rateIndex : 5,
-    };
-    const serviceNameKeys = new Set<string>();
-    dataRows.forEach(row => {
-      const roleName = normalizeTextValue(row[indexes.roleIndex] || "");
-      const roleKey = normalizeLookupKey(roleName);
-      if (roleKey && SERVICE_ROLE_KEYS.includes(roleKey)) {
-        const personName = normalizeTextValue(row[indexes.nameIndex] || "");
-        const personKey = normalizeLookupKey(personName);
-        if (personKey) serviceNameKeys.add(personKey);
-      }
-    });
-
-    dataRows.forEach((row, index) => {
-      const rowNumber = hasHeader ? index + 2 : index + 1;
-      const dateRaw = normalizeTextValue(row[indexes.dateIndex] || "");
-      const taskName = normalizeTextValue(row[indexes.taskIndex] || "");
-      const personName = normalizeTextValue(row[indexes.nameIndex] || "");
-      const roleName = normalizeTextValue(row[indexes.roleIndex] || "");
-      const hoursRaw = normalizeTextValue(row[indexes.hoursIndex] || "");
-      const rateRaw = normalizeTextValue(row[indexes.rateIndex] || "");
-      const amountRaw = normalizeTextValue(row[indexes.amountIndex] || "");
-      const serviceAmountRaw = amountRaw || rateRaw;
-      const roleKey = normalizeLookupKey(roleName);
-      const personKeyCandidate = normalizeLookupKey(personName);
-      const isServiceRowByRole = roleKey ? SERVICE_ROLE_KEYS.includes(roleKey) : false;
-      const personTokenCount = personName ? personName.split(" ").filter(Boolean).length : 0;
-      const roleEmpty = !roleName;
-      const hoursEmpty = !hoursRaw;
-      const serviceAmountPresent = Boolean(serviceAmountRaw);
-      const isServiceNameCandidate = personKeyCandidate ? serviceNameKeys.has(personKeyCandidate) : false;
-      const isServiceRowByName = roleEmpty && hoursEmpty && serviceAmountPresent && isServiceNameCandidate;
-      const isServiceRow = isServiceRowByRole || isServiceRowByName;
-
-      if (isServiceRow) {
-        if (!dateRaw || !personName || !serviceAmountRaw) {
-          skipped.push({
-            row: rowNumber,
-            taskName: taskName || "—",
-            personName: personName || "—",
-            date: dateRaw || "—",
-            hours: hoursRaw || "—",
-            reason: "Неполная строка CSV",
-          });
-          return;
-        }
-
-        const date = parseBudgetDate(dateRaw);
-        if (!date) {
-          skipped.push({
-            row: rowNumber,
-            taskName,
-            personName,
-            date: dateRaw,
-            hours: hoursRaw || "—",
-            reason: "Некорректная дата",
-          });
-          return;
-        }
-
-        const amount = parseBudgetRate(serviceAmountRaw);
-        if (amount === null) {
-          skipped.push({
-            row: rowNumber,
-            taskName,
-            personName,
-            date: dateRaw,
-            hours: hoursRaw || "—",
-            reason: "Некорректная сумма",
-          });
-          return;
-        }
-
-        const dateKey = formatDateKey(date);
-        dateKeys.add(dateKey);
-        if (!minDate || date < minDate) minDate = new Date(date);
-        if (!maxDate || date > maxDate) maxDate = new Date(date);
-        serviceEntries.push({
-          id: `service-import-${normalizeLookupKey(personName)}-${rowNumber}`,
-          name: personName,
-          date,
-          amount,
-        });
-        serviceRowsCount += 1;
-        serviceTotal += amount;
-        return;
-      }
-
-      if (!dateRaw || !taskName || !personName || !hoursRaw || !rateRaw) {
-        skipped.push({
-          row: rowNumber,
-          taskName: taskName || "—",
-          personName: personName || "—",
-          date: dateRaw || "—",
-          hours: hoursRaw || "—",
-          reason: "Неполная строка CSV",
-        });
-        return;
-      }
-
-      const date = parseBudgetDate(dateRaw);
-      if (!date) {
-        skipped.push({
-          row: rowNumber,
-          taskName,
-          personName,
-          date: dateRaw,
-          hours: hoursRaw,
-          reason: "Некорректная дата",
-        });
-        return;
-      }
-
-      const hours = parseTimeDoctorDuration(hoursRaw);
-      if (!hours) {
-        skipped.push({
-          row: rowNumber,
-          taskName,
-          personName,
-          date: dateRaw,
-          hours: hoursRaw,
-          reason: "Некорректное время",
-        });
-        return;
-      }
-
-      const rate = parseBudgetRate(rateRaw);
-      if (rate === null) {
-        skipped.push({
-          row: rowNumber,
-          taskName,
-          personName,
-          date: dateRaw,
-          hours: hoursRaw,
-          reason: "Некорректная ставка",
-        });
-        return;
-      }
-
-      rowsCount += 1;
-      totalHours += hours;
-      const dateKey = formatDateKey(date);
-      dateKeys.add(dateKey);
-      if (!minDate || date < minDate) minDate = new Date(date);
-      if (!maxDate || date > maxDate) maxDate = new Date(date);
-
-      const personKey = normalizeLookupKey(personName);
-      let person = peopleMap.get(personKey);
-      if (!person) {
-        const parts = normalizeTextValue(personName).split(" ").filter(Boolean);
-        const firstName = parts[0] || personName;
-        const lastName = parts.slice(1).join(" ");
-        person = {
-          id: `budget-person-${personKey}`,
-          sourceName: personName,
-          firstName,
-          lastName,
-          roleNames: new Set<string>(),
-          rateValues: new Set<number>(),
-        };
-        peopleMap.set(personKey, person);
-      }
-      if (roleName) {
-        person.roleNames.add(roleName);
-        roleNames.add(roleName);
-      }
-      person.rateValues.add(rate);
-
-      const entryKey = `${normalizeLookupKey(taskName)}|${person.id}`;
-      const entry = entriesMap.get(entryKey) || {
-        key: entryKey,
-        taskName,
-        personId: person.id,
-        dateHours: {},
-        totalHours: 0,
-      };
-      const nextHours = roundHoursValue((entry.dateHours[dateKey] || 0) + hours, 4);
-      entry.dateHours[dateKey] = nextHours;
-      entry.totalHours = roundHoursValue(entry.totalHours + hours, 4);
-      entriesMap.set(entryKey, entry);
-    });
-
-    const roleByName = new Map<string, Role>();
-    roles.forEach(role => {
-      roleByName.set(normalizeLookupKey(role.name), role);
-    });
-    const newRoles: Role[] = [];
-    let newRoleIndex = 0;
-    roleNames.forEach(roleName => {
-      const key = normalizeLookupKey(roleName);
-      if (!key) return;
-      if (!roleByName.has(key)) {
-        const newRole: Role = {
-          id: `role-budget-${Date.now()}-${newRoleIndex}`,
-          name: roleName,
-          color: "#E5E7EB",
-        };
-        newRoleIndex += 1;
-        roleByName.set(key, newRole);
-        newRoles.push(newRole);
-      }
-    });
-
-    const people: BudgetImportPerson[] = [];
-    const resourceNameTokensCache = new Map<string, string[]>();
-    const getResourceTokens = (resource: Resource) => {
-      if (resourceNameTokensCache.has(resource.id)) return resourceNameTokensCache.get(resource.id)!;
-      const tokens = normalizeLookupKey(`${resource.firstName} ${resource.lastName}`)
-        .split(" ")
-        .filter(Boolean);
-      resourceNameTokensCache.set(resource.id, tokens);
-      return tokens;
-    };
-
-    peopleMap.forEach(person => {
-      const roleNameList = Array.from(person.roleNames).filter(Boolean);
-      const rateValues = Array.from(person.rateValues);
-      const conflicts: string[] = [];
-      const roleName = roleNameList[0] || "";
-      if (roleNameList.length > 1) conflicts.push("Несколько ролей");
-      const hourlyRate = rateValues[0] ?? 0;
-      if (rateValues.length > 1) conflicts.push("Несколько ставок");
-      const roleId = roleName ? roleByName.get(normalizeLookupKey(roleName))?.id ?? null : null;
-
-      const normalizedSource = normalizeLookupKey(person.sourceName);
-      const sourceTokens = normalizedSource.split(" ").filter(Boolean);
-      const exactMatches: Resource[] = [];
-      const similarMatches: { resource: Resource; score: number }[] = [];
-      resources.forEach(resource => {
-        const fullNameKey = normalizeLookupKey(`${resource.firstName} ${resource.lastName}`);
-        const nicknameKey = resource.nickname ? normalizeLookupKey(resource.nickname) : "";
-        if (normalizedSource && (normalizedSource === fullNameKey || (nicknameKey && normalizedSource === nicknameKey))) {
-          exactMatches.push(resource);
-          return;
-        }
-        const tokens = getResourceTokens(resource);
-        const score = sourceTokens.filter(token => tokens.includes(token)).length;
-        if (score > 0) {
-          similarMatches.push({ resource, score });
-        }
-      });
-      similarMatches.sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score;
-        return a.resource.firstName.localeCompare(b.resource.firstName, "ru");
-      });
-
-      const matchCandidates: BudgetImportMatchCandidate[] = [];
-      const seen = new Set<string>();
-      exactMatches.forEach(resource => {
-        if (seen.has(resource.id)) return;
-        seen.add(resource.id);
-        matchCandidates.push({
-          id: resource.id,
-          label: `${resource.firstName} ${resource.lastName}`.trim(),
-          kind: "exact",
-        });
-      });
-      similarMatches.slice(0, 5).forEach(({ resource }) => {
-        if (seen.has(resource.id)) return;
-        seen.add(resource.id);
-        matchCandidates.push({
-          id: resource.id,
-          label: `${resource.firstName} ${resource.lastName}`.trim(),
-          kind: "similar",
-        });
-      });
-
-      const matchedResourceId =
-        exactMatches[0]?.id ?? (similarMatches.length === 1 ? similarMatches[0].resource.id : null);
-
-      people.push({
-        id: person.id,
-        sourceName: person.sourceName,
-        firstName: person.firstName,
-        lastName: person.lastName,
-        roleName,
-        roleId,
-        hourlyRate,
-        matchedResourceId,
-        matchCandidates,
-        conflicts,
-      });
-    });
-
-    people.sort((a, b) => a.sourceName.localeCompare(b.sourceName, "ru"));
-
-    return {
-      fileName,
-      startDate: minDate ? new Date(minDate) : null,
-      endDate: maxDate ? new Date(maxDate) : null,
-      selectedStartDate: minDate ? new Date(minDate) : null,
-      dateKeys: Array.from(dateKeys).sort(),
-      rowsCount,
-      totalHours: roundHoursValue(totalHours, 4),
-      people,
-      entries: Array.from(entriesMap.values()),
-      serviceEntries,
-      skipped,
-      newRoles,
-    };
-  }, [resources, roles]);
-
-  const buildBudgetImportResult = useCallback((preview: BudgetImportPreview) => {
-    const techTaskGroupNameByTaskKey = (() => {
-      const csvText = pastPeriodDataset?.techWorksCsv;
-      if (!csvText) return null;
-      const rows = parseCsvText(csvText);
-      if (rows.length === 0) return null;
-      const header = rows[0].map(normalizeHeaderCell);
-      const taskIndex = findHeaderIndex(header, ["задача", "task"]);
-      const groupIndex = findHeaderIndex(header, ["группа", "group"]);
-      const hasHeader = taskIndex >= 0 || groupIndex >= 0;
-      const effectiveTaskIndex = taskIndex >= 0 ? taskIndex : 0;
-      const effectiveGroupIndex = groupIndex >= 0 ? groupIndex : 1;
-      const dataRows = hasHeader ? rows.slice(1) : rows;
-      const map = new Map<string, string>();
-      dataRows.forEach(row => {
-        const taskName = normalizeTextValue(row[effectiveTaskIndex] || "");
-        const groupName = normalizeTextValue(row[effectiveGroupIndex] || "");
-        const key = normalizeLookupKey(taskName);
-        if (!key || !groupName) return;
-        map.set(key, groupName);
-      });
-      return map;
-    })();
-
-    const createdAt = Date.now();
-    const groupsNext: Group[] = [];
-    const groupByKey = new Map<string, Group>();
-    let nextGroupOrder = 0;
-    let createdGroupIndex = 0;
-    const ensureGroupByName = (name: string) => {
-      const key = normalizeLookupKey(name);
-      const existing = groupByKey.get(key);
-      if (existing) return existing;
-      const created: Group = {
-        id: `group-budget-${createdAt}-${createdGroupIndex}`,
-        name,
-        color: "#111827",
-        isCollapsed: true,
-        order: nextGroupOrder,
-      };
-      createdGroupIndex += 1;
-      nextGroupOrder += 1;
-      groupByKey.set(key, created);
-      groupsNext.push(created);
-      return created;
-    };
-    const rolesNext = [...roles, ...preview.newRoles];
-    const roleById = new Map(rolesNext.map(role => [role.id, role]));
-    const resourceByIdLocal = new Map(resources.map(resource => [resource.id, resource]));
-    const resourceIdByPerson = new Map<string, string>();
-    const resourcesNextMap = new Map<string, Resource>();
-
-    preview.people.forEach((person, index) => {
-      const matched = person.matchedResourceId ? resourceByIdLocal.get(person.matchedResourceId) || null : null;
-      const role = person.roleId ? roleById.get(person.roleId) || null : null;
-      const resourceId = matched ? matched.id : `res-budget-${createdAt}-${index}`;
-      if (!resourcesNextMap.has(resourceId)) {
-        const resource: Resource = {
-          id: resourceId,
-          firstName: matched?.firstName ?? person.firstName,
-          lastName: matched?.lastName ?? person.lastName,
-          nickname: matched?.nickname ?? person.sourceName,
-          roleId: person.roleId,
-          color: matched?.color ?? role?.color ?? "#E5E7EB",
-          maxUnits: matched?.maxUnits ?? HOURS_PER_DAY * 5,
-          hourlyRate: person.hourlyRate,
-          isActive: true,
-        };
-        resourcesNextMap.set(resourceId, resource);
-      }
-      resourceIdByPerson.set(person.id, resourceId);
-    });
-
-    const resourcesNext = Array.from(resourcesNextMap.values());
-    const effectiveDate = preview.selectedStartDate ?? preview.startDate ?? new Date();
-    const resourceRatesNext: ResourceRateEntry[] = resourcesNext.map((resource, index) => ({
-      id: `rate-budget-${createdAt}-${index}`,
-      resourceId: resource.id,
-      effectiveDate: new Date(effectiveDate),
-      hourlyRate: resource.hourlyRate ?? 0,
-    }));
-    const resourceLoadsNext: ResourceLoadEntry[] = resourcesNext.map((resource, index) => ({
-      id: `load-budget-${createdAt}-${index}`,
-      resourceId: resource.id,
-      effectiveDate: new Date(effectiveDate),
-      maxUnits: resource.maxUnits ?? HOURS_PER_DAY * 5,
-    }));
-    const resourcePaymentsNext: ResourcePayment[] = [];
-    const resourceCalendarsNext: ResourceCalendar[] = resourcesNext.map(resource => ({
-      resourceId: resource.id,
-      workingDays: [1, 2, 3, 4, 5],
-      workingHoursPerDay: HOURS_PER_DAY,
-      exceptions: [],
-    }));
-    const serviceExpensesNext: ServiceExpense[] = preview.serviceEntries.map((entry, index) => ({
-      id: `service-budget-${createdAt}-${index}`,
-      name: entry.name,
-      date: new Date(entry.date),
-      amount: entry.amount,
-      kind: "actual",
-      note: "",
-    }));
-
-    const parseGroupNumberParts = (value: string) => {
-      const match = value.match(/^(\d+(?:[.,]\d+)*)/);
-      if (!match) return null;
-      const parts = match[1]
-        .replace(/,/g, ".")
-        .split(".")
-        .map(part => Number(part))
-        .filter(part => !Number.isNaN(part));
-      return parts.length > 0 ? parts : null;
-    };
-
-    const getGroupSortMeta = (group: Group) => {
-      const normalizedName = normalizeTextValue(group.name);
-      const lowerName = normalizedName.toLowerCase();
-      const coursePrefix = "курс ";
-      const taCoursePrefix = "та курс ";
-      if (lowerName.startsWith(coursePrefix)) {
-        const rest = normalizedName.slice(coursePrefix.length).trim();
-        return {
-          kind: 0,
-          numberParts: parseGroupNumberParts(rest),
-          name: normalizedName,
-        };
-      }
-      if (lowerName.startsWith(taCoursePrefix)) {
-        const rest = normalizedName.slice(taCoursePrefix.length).trim();
-        return {
-          kind: 1,
-          numberParts: parseGroupNumberParts(rest),
-          name: normalizedName,
-        };
-      }
-      return {
-        kind: 2,
-        numberParts: null,
-        name: normalizedName,
-      };
-    };
-
-    const compareNumberParts = (left: number[] | null, right: number[] | null) => {
-      if (left && right) {
-        const maxLength = Math.max(left.length, right.length);
-        for (let index = 0; index < maxLength; index += 1) {
-          const leftPart = left[index] ?? -1;
-          const rightPart = right[index] ?? -1;
-          if (leftPart !== rightPart) return leftPart - rightPart;
-        }
-        return 0;
-      }
-      if (left) return -1;
-      if (right) return 1;
-      return 0;
-    };
-
-    const tasksNext: Task[] = [];
-    const assignmentsNext: TaskAssignment[] = [];
-    const orderByGroupId = new Map<string, number>();
-    const getNextGroupOrder = (groupId: string) => {
-      const current = orderByGroupId.get(groupId) ?? 0;
-      orderByGroupId.set(groupId, current + 1);
-      return current;
-    };
-    preview.entries
-      .slice()
-      .sort((a, b) => a.taskName.localeCompare(b.taskName, "ru"))
-      .forEach((entry, index) => {
-        const resourceId = resourceIdByPerson.get(entry.personId);
-        if (!resourceId) return;
-        const dateKeyList = Object.keys(entry.dateHours).sort();
-        if (dateKeyList.length === 0) return;
-        // В факте сохраняем дату как есть (включая выходные). Для корректного отображения выходных
-        // в Gantt помечаем их как manualWorkingDates.
-        const schedule = buildTaskScheduleFromDates(dateKeyList, { respectWorkingDays: false });
-        const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(undefined, dateKeyList);
-        const taskId = `task-budget-${createdAt}-${index}`;
-        const mappedGroupName =
-          (techTaskGroupNameByTaskKey ? techTaskGroupNameByTaskKey.get(normalizeLookupKey(entry.taskName)) : null) ??
-          getMappedGroupName(entry.taskName);
-        const targetGroup = ensureGroupByName(mappedGroupName ?? BUDGET_IMPORT_GROUP_NAME);
-        const order = getNextGroupOrder(targetGroup.id);
-        const newTask: Task = {
-          id: taskId,
-          name: entry.taskName,
-          startDate: schedule.startDate,
-          duration: schedule.duration,
-          dependencies: [],
-          status: "todo",
-          groupId: targetGroup.id,
-          parentId: null,
-          isParent: false,
-          isMilestone: false,
-          isCollapsed: false,
-          level: 0,
-          order,
-          taskTypeId: null,
-          workUnits: undefined,
-          work: entry.totalHours > 0 ? roundHoursValue(entry.totalHours, 4) : undefined,
-          assignedResources: [resourceId],
-          constraintType: "ASAP",
-          constraintDate: new Date(schedule.startDate),
-          progress: 0,
-          actualStart: schedule.actualStart,
-          actualFinish: schedule.actualFinish,
-          breakDates: schedule.breakDates,
-          manualWorkingDates,
-        };
-        tasksNext.push(newTask);
-
-        const actualDaily = { ...entry.dateHours };
-        const actualHours = roundHoursValue(
-          Object.values(actualDaily).reduce((sum, value) => sum + value, 0),
-          4
-        );
-        assignmentsNext.push({
-          taskId: taskId,
-          resourceId,
-          units: 100,
-          actualHours,
-          actualDaily,
-        });
-      });
-
-    const groupsSorted = [...groupsNext].sort((a, b) => {
-      const left = getGroupSortMeta(a);
-      const right = getGroupSortMeta(b);
-      if (left.kind !== right.kind) return left.kind - right.kind;
-      if (left.kind < 2) {
-        const numberCompare = compareNumberParts(left.numberParts, right.numberParts);
-        if (numberCompare !== 0) return numberCompare;
-      }
-      return left.name.localeCompare(right.name, "ru");
-    });
-    const groupsFinal = groupsSorted.map((group, index) => ({ ...group, order: index }));
-
-    return {
-      groupsNext: groupsFinal,
-      tasksNext,
-      assignmentsNext,
-      resourcesNext,
-      resourceRatesNext,
-      resourceLoadsNext,
-      resourcePaymentsNext,
-      serviceExpensesNext,
-      resourceCalendarsNext,
-      rolesNext,
-    };
-  }, [buildTaskScheduleFromDates, pastPeriodDataset?.techWorksCsv, resources, roles]);
+  const buildBudgetImportResultModel = useCallback(
+    (preview: BudgetImportPreview) =>
+      buildBudgetImportResult({
+        preview,
+        resources,
+        roles,
+        techWorksCsv: pastPeriodDataset?.techWorksCsv,
+        getMappedGroupName,
+        hoursPerDay: HOURS_PER_DAY,
+        budgetImportGroupName: BUDGET_IMPORT_GROUP_NAME,
+        buildTaskScheduleFromDates,
+        mergeManualWorkingDatesFromDateKeys,
+      }),
+    [
+      buildTaskScheduleFromDates,
+      getMappedGroupName,
+      mergeManualWorkingDatesFromDateKeys,
+      pastPeriodDataset?.techWorksCsv,
+      resources,
+      roles,
+    ]
+  );
 
   const parseDateInput = (value: string) => {
     if (value.includes(".")) {
@@ -15968,6 +15258,7 @@ function ProjectApp() {
       return Boolean(assessment?.hasBlockingCollisionPolicy);
     });
   }, [timeDoctorDecisionAssessments, timeDoctorPreview]);
+  const timeDoctorHasBlockingColumnIssues = timeDoctorPreview?.hasBlockingColumnIssues ?? false;
   const timeDoctorIncludedDecisions = useMemo(
     () => (timeDoctorPreview ? timeDoctorPreview.decisions.filter(decision => decision.include) : []),
     [timeDoctorPreview]
@@ -16004,6 +15295,7 @@ function ProjectApp() {
     () => new Map(budgetImportRoles.map(role => [role.id, role])),
     [budgetImportRoles]
   );
+  const budgetImportHasBlockingColumnIssues = budgetImportPreview?.hasBlockingColumnIssues ?? false;
   const budgetImportSummary = useMemo(() => {
     if (!budgetImportPreview) return null;
     const serviceAmount = budgetImportPreview.serviceEntries.reduce((sum, entry) => sum + entry.amount, 0);
@@ -16019,17 +15311,23 @@ function ProjectApp() {
   }, [budgetImportPreview]);
 
   const budgetImportResultPreview = useMemo(() => {
-    if (!budgetImportPreview) return null;
+    if (!budgetImportPreview || budgetImportStep !== "summary") return null;
     try {
-      return buildBudgetImportResult(budgetImportPreview);
+      return buildBudgetImportResultModel(budgetImportPreview);
     } catch (error) {
-       
       console.warn("Не удалось построить превью результата импорта бюджета.", error);
       return null;
     }
-  }, [budgetImportPreview, buildBudgetImportResult]);
+  }, [budgetImportPreview, budgetImportStep, buildBudgetImportResultModel]);
 
   const budgetImportPastPeriodReport = useMemo(() => {
+    if (budgetImportStep !== "summary") {
+      return {
+        loaded: false,
+        error: null,
+        rows: [],
+      };
+    }
     if (!budgetImportResultPreview || !pastPeriodDataset?.analysisMarkdown) {
       return {
         loaded: false,
@@ -16066,6 +15364,7 @@ function ProjectApp() {
       analysisMarkdown: pastPeriodDataset.analysisMarkdown,
     });
   }, [
+    budgetImportStep,
     budgetImportPreview?.selectedStartDate,
     budgetImportPreview?.startDate,
     budgetImportResultPreview,
@@ -16081,6 +15380,129 @@ function ProjectApp() {
     weeklyReportLineConfig,
     workNorms,
   ]);
+  const importRoleLabel: Record<ImportColumnRole, string> = {
+    project: "Проект",
+    task: "Задача",
+    group: "Группа",
+    user: "Сотрудник",
+    role: "Роль",
+    date: "Дата",
+    time: "Время",
+    hours: "Часы",
+    rate: "Ставка",
+    amount: "Сумма",
+  };
+  const importResolutionSourceLabel: Record<string, string> = {
+    override: "Подтверждено вручную",
+    "header-exact": "Стандартный заголовок",
+    "header-synonym": "Синоним заголовка",
+    "sample-heuristic": "Эвристика по содержимому",
+    "fallback-order": "Fallback по порядку",
+    unresolved: "Не определено",
+  };
+  const renderImportColumnResolutionPanel = ({
+    title,
+    preview,
+    roles,
+    onChange,
+  }: {
+    title: string;
+    preview: {
+      availableColumns: Array<{ index: number; label: string; headerLabel: string | null; sampleValue: string }>;
+      columnResolutions: Array<{
+        role: ImportColumnRole;
+        index: number | null;
+        source: string;
+        confidence: string;
+        note: string;
+        headerLabel: string | null;
+      }>;
+      columnIssues: Array<{
+        role: ImportColumnRole;
+        severity: "blocking" | "warning";
+        message: string;
+      }>;
+      hasBlockingColumnIssues: boolean;
+    };
+    roles: ImportColumnRole[];
+    onChange: (role: ImportColumnRole, nextIndex: number | null) => void;
+  }) => {
+    const relevantResolutions = preview.columnResolutions.filter((resolution) => roles.includes(resolution.role));
+    if (relevantResolutions.length === 0) return null;
+
+    return (
+      <div className="border border-brand-gray rounded-md overflow-hidden">
+        <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">{title}</div>
+        <div className="px-3 py-3 space-y-3 text-[11px]">
+          {preview.columnIssues.length > 0 && (
+            <div
+              className={`rounded-md px-3 py-2 ${
+                preview.hasBlockingColumnIssues
+                  ? "border border-red-200 bg-red-50 text-red-700"
+                  : "border border-yellow-200 bg-yellow-50 text-yellow-700"
+              }`}
+            >
+              {preview.hasBlockingColumnIssues
+                ? "Есть неоднозначные или низкоуверенные колонки. Подтвердите их явно перед продолжением."
+                : "Есть предупреждения по сопоставлению колонок. Проверьте их перед применением."}
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            {relevantResolutions.map((resolution) => {
+              const issues = preview.columnIssues.filter((issue) => issue.role === resolution.role);
+              const selectValue = resolution.index !== null ? String(resolution.index) : "";
+              return (
+                <div key={`import-column-${resolution.role}`} className="border border-brand-gray/60 rounded p-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[11px] font-semibold text-brand-black">{importRoleLabel[resolution.role]}</div>
+                    {issues.some((issue) => issue.severity === "blocking") && (
+                      <span className="text-[10px] text-red-600">требует подтверждения</span>
+                    )}
+                  </div>
+                  <select
+                    value={selectValue}
+                    onChange={(event) =>
+                      onChange(
+                        resolution.role,
+                        event.target.value === "" ? null : Number(event.target.value),
+                      )
+                    }
+                    aria-label={`Колонка для роли ${importRoleLabel[resolution.role]}`}
+                    data-testid={`import-column-select-${resolution.role}`}
+                    className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
+                  >
+                    <option value="">Не выбрано</option>
+                    {preview.availableColumns.map((column) => (
+                      <option key={`import-column-option-${resolution.role}-${column.index}`} value={column.index}>
+                        {column.label}{column.sampleValue ? ` • ${column.sampleValue.slice(0, 28)}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="text-[10px] text-brand-black/60">
+                    {importResolutionSourceLabel[resolution.source] || resolution.source}
+                    {resolution.headerLabel ? ` • ${resolution.headerLabel}` : ""}
+                  </div>
+                  <div className="text-[10px] text-brand-black/50">{resolution.note}</div>
+                  {issues.length > 0 && (
+                    <div className="space-y-1">
+                      {issues.map((issue, index) => (
+                        <div
+                          key={`import-column-issue-${resolution.role}-${index}`}
+                          className={issue.severity === "blocking" ? "text-[10px] text-red-600" : "text-[10px] text-yellow-700"}
+                        >
+                          {issue.message}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
   const crewHistoryEntry = useMemo(() => {
     if (!crewHistoryConfirm) return null;
     const entries =
@@ -16241,7 +15663,7 @@ function ProjectApp() {
 
   if (!isStateReady) {
     return (
-      <div className="flex h-screen items-center justify-center bg-white">
+      <div className="flex h-screen items-center justify-center bg-white" data-testid="project-app-loading">
         <Image
           src={withBasePath("/logo-bb.png")}
           alt="Business Booster Logo"
@@ -16255,7 +15677,7 @@ function ProjectApp() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-white overflow-hidden">
+    <div className="flex h-screen flex-col bg-white overflow-hidden" data-testid="project-app-ready">
       {epicInsertPrompt &&
         createPortal(
           <div
@@ -17526,6 +16948,12 @@ function ProjectApp() {
 
             {timeDoctorImportStep === "tasks" && (
               <>
+                {renderImportColumnResolutionPanel({
+                  title: "Сопоставление колонок Time Doctor",
+                  preview: timeDoctorPreview,
+                  roles: ["project", "task", "user", "date", "time"],
+                  onChange: updateTimeDoctorColumnOverride,
+                })}
                 {timeDoctorCompletedConflicts.length > 0 && (
                   <div className="border border-yellow-200 bg-yellow-50 text-yellow-700 text-[11px] rounded-md px-3 py-2">
                     Есть завершённые задачи с новыми часами. После проверки списка откроется шаг выбора действия.
@@ -17683,7 +17111,11 @@ function ProjectApp() {
                   </button>
                   <button
                     onClick={confirmTimeDoctorTasks}
-                    disabled={timeDoctorHasBlockingCollisionPolicies || isActionBusy("time-doctor-finalize-import")}
+                    disabled={
+                      timeDoctorHasBlockingColumnIssues ||
+                      timeDoctorHasBlockingCollisionPolicies ||
+                      isActionBusy("time-doctor-finalize-import")
+                    }
                     aria-busy={isActionBusy("time-doctor-finalize-import")}
                     className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("time-doctor-finalize-import"))}`}
                   >
@@ -17811,7 +17243,7 @@ function ProjectApp() {
                   </button>
                   <button
                     onClick={confirmTimeDoctorStaff}
-                    disabled={isActionBusy("time-doctor-finalize-import")}
+                    disabled={timeDoctorHasBlockingColumnIssues || isActionBusy("time-doctor-finalize-import")}
                     aria-busy={isActionBusy("time-doctor-finalize-import")}
                     className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("time-doctor-finalize-import"))}`}
                   >
@@ -18155,6 +17587,12 @@ function ProjectApp() {
 
             {budgetImportStep === "dates" && (
               <div className="space-y-3 text-[11px]">
+                {renderImportColumnResolutionPanel({
+                  title: "Сопоставление колонок Budget CSV",
+                  preview: budgetImportPreview,
+                  roles: ["date", "task", "user", "role", "hours", "rate", "amount"],
+                  onChange: updateBudgetColumnOverride,
+                })}
                 {(() => {
                   const start = budgetImportPreview.startDate;
                   const end = budgetImportPreview.endDate;
@@ -18469,6 +17907,7 @@ function ProjectApp() {
               {budgetImportStep === "dates" && (
                 <button
                   onClick={confirmBudgetImportDates}
+                  disabled={budgetImportHasBlockingColumnIssues}
                   className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
                 >
                   Подтвердить даты
@@ -18477,6 +17916,7 @@ function ProjectApp() {
               {budgetImportStep === "staff" && (
                 <button
                   onClick={confirmBudgetImportStaff}
+                  disabled={budgetImportHasBlockingColumnIssues}
                   className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
                 >
                   Подтвердить сотрудников
@@ -18499,7 +17939,11 @@ function ProjectApp() {
       )}
 
       {activeTab === "tasks" && (
-        <div className="order-30 flex-1 overflow-auto bg-white">
+        <div
+          className="order-30 flex-1 overflow-auto bg-white"
+          data-testid="project-panel-tasks"
+          data-project-panel="tasks"
+        >
           <div className="p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-semibold text-brand-black">Задачи</h3>
@@ -20479,7 +19923,11 @@ function ProjectApp() {
       )}
 
       {activeTab === "budget" && (
-        <div className="order-30 flex-1 overflow-auto bg-white">
+        <div
+          className="order-30 flex-1 overflow-auto bg-white"
+          data-testid="project-panel-budget"
+          data-project-panel="budget"
+        >
           <div className="p-6 space-y-6">
             <div className="flex items-center justify-between gap-4">
               <h3 className="text-sm font-semibold text-brand-black">Budget</h3>
@@ -20488,6 +19936,7 @@ function ProjectApp() {
                   ref={budgetFileInputRef}
                   type="file"
                   accept=".csv,text/csv"
+                  data-testid="budget-import-file-input"
                   className="hidden"
                   onChange={handleBudgetFileChange}
                 />
@@ -20502,6 +19951,7 @@ function ProjectApp() {
                   ref={timeDoctorFileInputRef}
                   type="file"
                   accept=".csv,text/csv"
+                  data-testid="time-doctor-import-file-input"
                   className="hidden"
                   onChange={handleTimeDoctorFileChange}
                 />
@@ -22299,8 +21749,10 @@ function ProjectApp() {
         </div>
       )}
 
+      <div className="contents" data-testid="project-app-shell">
       {/* Top Application Header */}
       <header
+        key="project-header"
         className="order-10 relative z-30 flex h-20 flex-nowrap items-center justify-between overflow-hidden border-b border-brand-gray bg-white px-6 shadow-sm"
       >
         <div className="flex flex-1 min-w-0 items-center gap-8 overflow-hidden">
@@ -22577,7 +22029,14 @@ function ProjectApp() {
           {mainTabs.map(tab => (
             <button
               key={tab.id}
+              type="button"
               onClick={() => setActiveTab(tab.id)}
+              data-testid={`project-tab-${tab.id}`}
+              aria-pressed={
+                tab.id === "dict"
+                  ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
+                  : activeTab === tab.id
+              }
               className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
                 (tab.id === "dict"
                   ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
@@ -22592,6 +22051,7 @@ function ProjectApp() {
         </div>
       </header>
       <div
+        key="project-main-content"
         className={`order-40 flex flex-col min-h-0 ${
           (activeTab === "scenarios" || activeTab === "gantt" || activeTab === "timeline")
             ? "flex-1"
@@ -24156,7 +23616,11 @@ function ProjectApp() {
 
 
       {activeTab === "gantt" && (
-        <div className="order-20 flex items-center justify-between border-b border-brand-gray bg-white px-6 py-3">
+        <div
+          className="order-20 flex items-center justify-between border-b border-brand-gray bg-white px-6 py-3"
+          data-testid="project-panel-gantt"
+          data-project-panel="gantt"
+        >
           <div className="flex items-center gap-2">
             <button
               onClick={() => scrollToDayIndex(0)}
@@ -24258,7 +23722,11 @@ function ProjectApp() {
       )}
 
       {activeTab === "timeline" && (
-        <div className="order-20 flex items-center justify-between border-b border-brand-gray bg-white px-6 py-3">
+        <div
+          className="order-20 flex items-center justify-between border-b border-brand-gray bg-white px-6 py-3"
+          data-testid="project-panel-timeline"
+          data-project-panel="timeline"
+        >
           <div className="flex items-center gap-2">
             <button
               onClick={() => scrollToDayIndex(0)}
@@ -24350,7 +23818,9 @@ function ProjectApp() {
               {activeTab === "gantt" ? (
                 <>
                   <button
+                    type="button"
                     onClick={addGroup}
+                    data-testid="gantt-add-group"
                     className="flex h-10 items-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
                   >
                     <Plus className="w-4 h-4" />
@@ -24701,6 +24171,7 @@ function ProjectApp() {
             <div className="h-8" />
           </div>
         </div>
+      </div>
       </div>
       </div>
     </div>

@@ -1,5 +1,19 @@
 import { HIGH_CONFIDENCE_MATCH_SCORE, SIMILAR_MATCH_SCORE, matchPersonNames } from "@/lib/nameMatch";
 import type { Group, Resource, Task, TaskAssignment } from "@/lib/types";
+import {
+  hasBlockingColumnIssues,
+  normalizeImportLookupKey as normalizeLookupKey,
+  normalizeImportText as normalizeTextValue,
+  parseCsvText,
+  parseImportDate,
+  parseImportDuration,
+  resolveImportColumns,
+  type ColumnResolution,
+  type ColumnResolutionIssue,
+  type ImportColumnOption,
+  type ImportColumnOverrides,
+  type ImportSchemaProfile,
+} from "@/lib/import/columnResolver";
 
 export type TimeDoctorCollisionPolicy = "sum" | "replace";
 
@@ -90,6 +104,12 @@ export type TimeDoctorCompletedConflict = {
 
 export type TimeDoctorImportPreview = {
   fileName: string;
+  rawCsvText: string;
+  columnOverrides: ImportColumnOverrides;
+  availableColumns: ImportColumnOption[];
+  columnResolutions: ColumnResolution[];
+  columnIssues: ColumnResolutionIssue[];
+  hasBlockingColumnIssues: boolean;
   decisions: TimeDoctorImportDecisionItem[];
   blocked: TimeDoctorImportBlockedItem[];
   newResources: TimeDoctorImportNewResource[];
@@ -123,6 +143,7 @@ type ResolveResourceId = (resourceId: string) => string;
 type BuildPreviewParams = {
   csvText: string;
   fileName: string;
+  columnOverrides?: ImportColumnOverrides;
   tasks: Task[];
   assignments: TaskAssignment[];
   groups: Group[];
@@ -150,9 +171,6 @@ type RowTargetEvaluation = {
   appliedDaily: Record<string, number>;
 };
 
-const normalizeTextValue = (value: string) => value.trim().replace(/\s+/g, " ");
-const normalizeLookupKey = (value: string) => normalizeTextValue(value).toLowerCase();
-
 const roundHoursValue = (value: number, precision = 4) => {
   const factor = 10 ** precision;
   return Math.round(value * factor) / factor;
@@ -165,136 +183,144 @@ const formatDateKey = (value: Date) => {
   return `${year}-${month}-${day}`;
 };
 
-const parseTimeDoctorDate = (value: string): Date | null => {
-  const raw = normalizeTextValue(value);
-  const parts = raw.split(/[./-]/).filter(Boolean);
-  if (parts.length !== 3) return null;
-  const [firstPart, secondPart, thirdPart] = parts;
-  const first = Number(firstPart);
-  const second = Number(secondPart);
-  const third = Number(thirdPart);
-  if (!first || !second || !third || [first, second, third].some(part => Number.isNaN(part))) return null;
-
-  let year: number;
-  let month: number;
-  let day: number;
-  const isYearFirst = firstPart.length === 4 || first > 31;
-
-  if (isYearFirst) {
-    year = first;
-    month = second;
-    day = third;
-  } else {
-    year = third < 100 ? 2000 + third : third;
-    if (first > 12 && second <= 12) {
-      day = first;
-      month = second;
-    } else if (second > 12 && first <= 12) {
-      month = first;
-      day = second;
-    } else if (raw.includes("/")) {
-      month = first;
-      day = second;
-    } else {
-      day = first;
-      month = second;
-    }
-  }
-
-  const date = new Date(year, month - 1, day);
-  const isValidDate =
-    !Number.isNaN(date.getTime()) &&
-    date.getFullYear() === year &&
-    date.getMonth() === month - 1 &&
-    date.getDate() === day;
-  if (!isValidDate) return null;
-  return date;
-};
-
-const parseTimeDoctorDuration = (value: string): number | null => {
-  const raw = normalizeTextValue(value);
-  const parts = raw.split(":").map(Number);
-  if (parts.length < 2 || parts.some(part => Number.isNaN(part))) return null;
-  const [hours, minutes, seconds = 0] = parts;
-  if (hours < 0 || minutes < 0 || seconds < 0) return null;
-  const total = hours + minutes / 60 + seconds / 3600;
-  if (total <= 0) return null;
-  const rounded = roundHoursValue(total, 4);
-  return rounded > 0 ? rounded : null;
-};
-
-const detectCsvDelimiter = (line: string) => {
-  const counts = [
-    { char: ";", count: (line.match(/;/g) || []).length },
-    { char: ",", count: (line.match(/,/g) || []).length },
-    { char: "\t", count: (line.match(/\t/g) || []).length },
-  ];
-  return counts.sort((a, b) => b.count - a.count)[0].char;
-};
-
-const parseCsvLine = (line: string, delimiter: string) => {
-  const result: string[] = [];
-  let current = "";
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const char = line[i];
-    if (char === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        current += '"';
-        i += 1;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (char === delimiter && !inQuotes) {
-      result.push(current);
-      current = "";
-    } else {
-      current += char;
-    }
-  }
-  result.push(current);
-  return result;
-};
-
-const parseCsvText = (text: string) => {
-  const cleanedText = text.replace(/\uFEFF/g, "");
-  const rawLines = cleanedText.split(/\r?\n/);
-  const lines: string[] = [];
-  let currentLine = "";
-  let inQuotes = false;
-
-  rawLines.forEach(rawLine => {
-    if (currentLine.length > 0) {
-      currentLine += "\n";
-    }
-    currentLine += rawLine;
-
-    for (let i = 0; i < rawLine.length; i += 1) {
-      const char = rawLine[i];
-      if (char !== '"') continue;
-      if (inQuotes && rawLine[i + 1] === '"') {
-        i += 1;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    }
-
-    if (!inQuotes) {
-      if (currentLine.trim().length > 0) {
-        lines.push(currentLine);
-      }
-      currentLine = "";
-    }
+const createTimeDoctorImportProfile = ({
+  resources,
+  timeDoctorProjectName,
+}: {
+  resources: Resource[];
+  timeDoctorProjectName: string;
+}): ImportSchemaProfile => {
+  const resourceNames = resources.flatMap((resource) => {
+    const fullName = normalizeTextValue(`${resource.firstName} ${resource.lastName}`);
+    return resource.nickname ? [fullName, normalizeTextValue(resource.nickname)] : [fullName];
   });
+  const projectKey = normalizeLookupKey(timeDoctorProjectName);
+  const projectTokens = projectKey.split(" ").filter(Boolean);
 
-  if (currentLine.trim().length > 0) {
-    lines.push(currentLine);
-  }
-  if (lines.length === 0) return [];
+  const textScore = (columnValues: string[]) => {
+    const nonEmpty = columnValues.filter((value) => value.length > 0);
+    if (nonEmpty.length === 0) return 0;
+    const validTextCount = nonEmpty.filter(
+      (value) =>
+        parseImportDate(value) === null &&
+        parseImportDuration(value) === null &&
+        !/^[\d\s.,:-]+$/.test(value),
+    ).length;
+    return validTextCount / nonEmpty.length;
+  };
 
-  const delimiter = detectCsvDelimiter(lines[0]);
-  return lines.map(line => parseCsvLine(line, delimiter));
+  return {
+    id: "time-doctor",
+    minHeaderMatches: 3,
+    roles: [
+      {
+        role: "project",
+        required: true,
+        canonicalIndex: 0,
+        standardHeaders: ["project", "проект"],
+        sampleScore: ({ columnValues }) => {
+          const nonEmpty = columnValues.filter((value) => value.length > 0);
+          if (nonEmpty.length === 0) return 0;
+          const exactRatio =
+            nonEmpty.filter((value) => normalizeLookupKey(value) === projectKey).length / nonEmpty.length;
+          const overlapRatio =
+            nonEmpty.filter((value) => {
+              const valueTokens = normalizeLookupKey(value).split(" ").filter(Boolean);
+              if (valueTokens.length === 0 || projectTokens.length === 0) return false;
+              const overlap = valueTokens.filter((token) => projectTokens.includes(token)).length;
+              return overlap >= Math.min(2, projectTokens.length);
+            }).length / nonEmpty.length;
+          return Math.min(1, exactRatio * 0.8 + overlapRatio * 0.4);
+        },
+      },
+      {
+        role: "task",
+        required: true,
+        canonicalIndex: 1,
+        standardHeaders: ["task", "задача"],
+        sampleScore: ({ columnValues }) => {
+          const nonEmpty = columnValues.filter((value) => value.length > 0);
+          if (nonEmpty.length === 0) return 0;
+          const uniqueRatio = new Set(nonEmpty.map(normalizeLookupKey)).size / nonEmpty.length;
+          const resourceLikeRatio =
+            nonEmpty.filter((value) =>
+              resourceNames.some((candidate) => matchPersonNames(value, candidate).score >= SIMILAR_MATCH_SCORE),
+            ).length / nonEmpty.length;
+          return Math.max(0, textScore(nonEmpty) * 0.6 + uniqueRatio * 0.45 - resourceLikeRatio * 0.25);
+        },
+      },
+      {
+        role: "user",
+        required: true,
+        canonicalIndex: 2,
+        standardHeaders: ["user", "пользователь", "сотрудник"],
+        sampleScore: ({ columnValues }) => {
+          const nonEmpty = columnValues.filter((value) => value.length > 0);
+          if (nonEmpty.length === 0) return 0;
+          const resourceRatio =
+            nonEmpty.filter((value) =>
+              resourceNames.some((candidate) => matchPersonNames(value, candidate).score >= SIMILAR_MATCH_SCORE),
+            ).length / nonEmpty.length;
+          const nameLikeRatio =
+            nonEmpty.filter((value) => /^[\p{L}\s.'-]+$/u.test(value)).length / nonEmpty.length;
+          return Math.min(1, textScore(nonEmpty) * 0.35 + resourceRatio * 0.55 + nameLikeRatio * 0.35);
+        },
+      },
+      {
+        role: "date",
+        required: true,
+        canonicalIndex: 3,
+        standardHeaders: ["date", "дата"],
+        sampleScore: ({ columnValues }) => {
+          const nonEmpty = columnValues.filter((value) => value.length > 0);
+          if (nonEmpty.length === 0) return 0;
+          return nonEmpty.filter((value) => parseImportDate(value) !== null).length / nonEmpty.length;
+        },
+      },
+      {
+        role: "time",
+        required: true,
+        canonicalIndex: 4,
+        standardHeaders: ["time", "время"],
+        sampleScore: ({ columnValues }) => {
+          const nonEmpty = columnValues.filter((value) => value.length > 0);
+          if (nonEmpty.length === 0) return 0;
+          return nonEmpty.filter((value) => parseImportDuration(value) !== null).length / nonEmpty.length;
+        },
+      },
+    ],
+  };
 };
+
+const createEmptyPreview = ({
+  fileName,
+  rawCsvText,
+  columnOverrides,
+  tasksSnapshot,
+  assignmentsSnapshot,
+  groupsSnapshot,
+}: {
+  fileName: string;
+  rawCsvText: string;
+  columnOverrides: ImportColumnOverrides;
+  tasksSnapshot: Task[];
+  assignmentsSnapshot: TaskAssignment[];
+  groupsSnapshot: Group[];
+}): TimeDoctorImportPreview => ({
+  fileName,
+  rawCsvText,
+  columnOverrides,
+  availableColumns: [],
+  columnResolutions: [],
+  columnIssues: [],
+  hasBlockingColumnIssues: false,
+  decisions: [],
+  blocked: [],
+  newResources: [],
+  tasksSnapshot,
+  assignmentsSnapshot,
+  groupsSnapshot,
+});
 
 const getResourceNameCandidates = (resource: Resource) => {
   const fullName = `${resource.firstName} ${resource.lastName}`.trim();
@@ -796,6 +822,7 @@ export const deriveTimeDoctorCompletedConflicts = (
 export const buildTimeDoctorImportPreview = ({
   csvText,
   fileName,
+  columnOverrides = {},
   tasks,
   assignments,
   groups,
@@ -804,35 +831,57 @@ export const buildTimeDoctorImportPreview = ({
   importGroupLabel,
   getMappedGroupName,
 }: BuildPreviewParams): TimeDoctorImportPreview => {
+  const tasksSnapshot = cloneTasks(tasks);
+  const assignmentsSnapshot = cloneAssignments(assignments);
+  const groupsSnapshot = groups.map(group => ({ ...group }));
+  const preview = createEmptyPreview({
+    fileName,
+    rawCsvText: csvText,
+    columnOverrides,
+    tasksSnapshot,
+    assignmentsSnapshot,
+    groupsSnapshot,
+  });
+
+  const rows = parseCsvText(csvText);
+  if (rows.length === 0) {
+    return preview;
+  }
+  const profile = createTimeDoctorImportProfile({
+    resources,
+    timeDoctorProjectName,
+  });
+  const resolution = resolveImportColumns({
+    rows,
+    profile,
+    overrides: columnOverrides,
+  });
+  preview.availableColumns = resolution.availableColumns;
+  preview.columnResolutions = profile.roles
+    .map(config => resolution.columns[config.role])
+    .filter((item): item is ColumnResolution => Boolean(item));
+  preview.columnIssues = resolution.issues;
+  preview.hasBlockingColumnIssues = hasBlockingColumnIssues(resolution.issues);
+
+  const projectIndex = resolution.resolvedColumnMap.project;
+  const taskIndex = resolution.resolvedColumnMap.task;
+  const userIndex = resolution.resolvedColumnMap.user;
+  const dateIndex = resolution.resolvedColumnMap.date;
+  const timeIndex = resolution.resolvedColumnMap.time;
+  if (
+    projectIndex === undefined ||
+    taskIndex === undefined ||
+    userIndex === undefined ||
+    dateIndex === undefined ||
+    timeIndex === undefined
+  ) {
+    return preview;
+  }
+
   const blocked: TimeDoctorImportBlockedItem[] = [];
   const groupedRows = new Map<string, MutableGroupedRow>();
   const newResources: TimeDoctorImportNewResource[] = [];
   const newResourceByKey = new Map<string, TimeDoctorImportNewResource>();
-
-  const tasksSnapshot = cloneTasks(tasks);
-  const assignmentsSnapshot = cloneAssignments(assignments);
-  const groupsSnapshot = groups.map(group => ({ ...group }));
-
-  const rows = parseCsvText(csvText);
-  if (rows.length === 0) {
-    return {
-      fileName,
-      decisions: [],
-      blocked,
-      newResources,
-      tasksSnapshot,
-      assignmentsSnapshot,
-      groupsSnapshot,
-    };
-  }
-
-  const headerRow = rows[0].map(cell => normalizeLookupKey(cell));
-  const hasHeader = headerRow.some(value =>
-    ["project", "task", "user", "date", "time", "проект", "задача", "сотрудник", "пользователь", "дата", "время"].some(
-      marker => value.includes(marker)
-    )
-  );
-  const dataRows = hasHeader ? rows.slice(1) : rows;
 
   const findResourceByUserName = (userName: string) => {
     const matches = resources
@@ -877,12 +926,12 @@ export const buildTimeDoctorImportPreview = ({
   };
 
   let blockedIndex = 0;
-  dataRows.forEach(row => {
-    const project = normalizeTextValue(row[0] || "");
-    const taskName = normalizeTextValue(row[1] || "");
-    const userName = normalizeTextValue(row[2] || "");
-    const dateRaw = normalizeTextValue(row[3] || "");
-    const timeRaw = normalizeTextValue(row[4] || "");
+  resolution.dataRows.forEach(row => {
+    const project = normalizeTextValue(row[projectIndex] || "");
+    const taskName = normalizeTextValue(row[taskIndex] || "");
+    const userName = normalizeTextValue(row[userIndex] || "");
+    const dateRaw = normalizeTextValue(row[dateIndex] || "");
+    const timeRaw = normalizeTextValue(row[timeIndex] || "");
 
     const pushBlocked = (skipKind: TimeDoctorSkipKind, reason: string) => {
       blockedIndex += 1;
@@ -907,13 +956,13 @@ export const buildTimeDoctorImportPreview = ({
       return;
     }
 
-    const date = parseTimeDoctorDate(dateRaw);
+    const date = parseImportDate(dateRaw);
     if (!date) {
       pushBlocked("invalid-date", "Некорректная дата");
       return;
     }
 
-    const hours = parseTimeDoctorDuration(timeRaw);
+    const hours = parseImportDuration(timeRaw);
     if (!hours) {
       pushBlocked("invalid-time", "Некорректное время");
       return;
@@ -1068,12 +1117,9 @@ export const buildTimeDoctorImportPreview = ({
   });
 
   return {
-    fileName,
+    ...preview,
     decisions,
     blocked,
     newResources: newResourcesWithMatches,
-    tasksSnapshot,
-    assignmentsSnapshot,
-    groupsSnapshot,
   };
 };

@@ -89,6 +89,26 @@ Entries:
   - Root cause pattern: В больших UI-модулях легко исправить основной flow и пропустить дефолтный `useState`, из-за чего формально работающий экран всё равно стартует не в ожидаемом режиме.
   - Prevention rule: Для multi-mode панелей после behavior/UI правок отдельно проверять initial state (`useState` defaults) и подтверждать его живым DOM-считыванием в preview, а не только чтением кода.
   - Verification check: В preview первый `select` панели `Автоотчет периода` имеет `value="day"` без ручного переключения.
+- 2026-03-15
+  - Context: PR smoke repeatedly fell on project-page tab/add-group controls in headless dev runtime even after stable selectors were added; Playwright kept seeing detached header nodes and fresh QA projects often had no prerequisite structure for scroll/segment scenarios.
+  - Root cause pattern: In dev smoke, project-page header controls are not a reliable setup seam: tabs/remount-heavy header DOM can invalidate click actionability, and fresh isolated QA projects may legitimately lack groups/segments/overflow required by deeper UI cases.
+  - Prevention rule: For project-page smoke use canonical route/state seams for navigation (`?tab=...`) and treat missing seed prerequisites as explicit `skip`; do not couple smoke setup to unstable header controls when the scenario being verified is not header-control CRUD itself.
+  - Verification check: `qa:smoke:pr` passes with project tab navigation through `?tab=...`, skipped cases cite missing seed prerequisites, and no QA fixture leaks remain after the run.
+- 2026-03-15
+  - Context: После cleanup orphan QA-проектов пользователь все еще видел `Codex QA ...` в уже открытом списке проектов, хотя backend API и SQLite были чистыми.
+  - Root cause pattern: List view делал одноразовый fetch на mount и не перевалидировал данные, если сущности изменились внешним процессом (cleanup script, другая вкладка, QA runner).
+  - Prevention rule: Для списков, чьи данные могут мутировать вне текущего компонента, добавлять revalidation seam на `focus/pageshow/visibilitychange` и включать post-cleanup UI refresh-check в QA.
+  - Verification check: `projectListAutoRefresh` tests PASS, список проектов перечитывается после возврата фокуса/видимости, headless UI после cleanup показывает только актуальные записи.
+- 2026-03-15
+  - Context: Локальная рабочая SQLite накопила `QA project` / `QA debug` записи, хотя cleanup по правилам считался обязательным после e2e QA.
+  - Root cause pattern: Формальное правило cleanup без runtime fail-fast guard легко обходится ad-hoc/local Playwright прогоном; один `finally` в happy-path helper не закрывает осиротевшие сущности после ручного/debug-сценария.
+  - Prevention rule: Любой local browser QA, который создает тестовые сущности, должен либо идти через isolated DB (`QA_E2E_DB_PATH`), либо аварийно завершаться до создания данных; для recovery должен существовать отдельный sweep-command, удаляющий orphan QA-проекты по каноническому prefix.
+  - Verification check: helper блокирует localhost QA без `QA_E2E_DB_PATH`, тесты покрывают policy/cleanup seam, а `npm run qa:cleanup -- --include-legacy --dry-run` показывает `0` после cleanup.
+- 2026-03-15
+  - Context: Повторяющиеся CSV/table bugs в Budget и Time Doctor раньше лечились локальными header/index поправками в UI, из-за чего одно исправление не переносилось на соседние формы входных данных.
+  - Root cause pattern: Для табличного/CSV flow легко сделать точечный patch на один набор колонок или один порядок `row[n]`, оставив дублированную schema-логику в feature-layer и не сформулировав общий инвариант.
+  - Prevention rule: Для любых bugs в parser/import/table mapping сначала выделять общий resolver/validator seam с canonical roles, confidence и ambiguity diagnostics; feature code должен потреблять semantic column map и не читать raw indices напрямую. Если общий seam в текущем scope невозможен, фикс обязан быть оформлен как `Exception` с причиной, риском, rollback и планом снятия долга.
+  - Verification check: В diff есть shared resolver + минимум два consumer-а, QA matrix покрывает source case + 2 adjacent cases + 1 same-class different input shape, а финальные артефакты содержат либо `Systemic fix`, либо явный `Exception`.
 - 2026-03-13
   - Context: Пользователь повторно уточнил, что нужный формат относится не к новому блоку `Планы команды`, а к legacy `Аналитика -> Автоотчет периода`, где markdown по-прежнему выходил со старой шапкой и бюджетами.
   - Root cause pattern: В репозитории одновременно живут похожие reporting flows (`team plans`, `period auto-report`), и по названию "план" легко исправить соседний контур, не затронув реальный источник пользовательского файла.
@@ -565,6 +585,26 @@ Entries:
   - Decision: Changed the initial `periodReportKind` state in `src/app/page.tsx` from `cycle` to `day` and verified the default via headless preview DOM check.
   - Impact: `Аналитика -> Автоотчет периода` now opens in the user’s primary `Daily` mode without manual switching.
   - Follow-up: If the panel gets extracted from `page.tsx`, keep the default mode explicit in the extracted component props/tests to avoid silent regressions.
+- 2026-03-15
+  - Task: Stabilize PR smoke on project-page navigation and fresh QA seeds.
+  - Decision: Added routable project-tab seam via `?tab=...`, rewired Playwright helpers to switch tabs through URL state, and converted fresh-project prerequisite assumptions into explicit seed-state skips instead of driving unstable header controls.
+  - Impact: `qa:smoke:pr` no longer fails on detached project-page tab clicks in this task scope; isolated smoke now stays deterministic with honest skips for missing groups, segments, insert lines, or horizontal overflow.
+  - Follow-up: If those skipped gantt/segment scenarios must become mandatory on fresh projects, add a stable API/state bootstrap seam instead of recreating setup through remount-heavy dev header buttons.
+- 2026-03-15
+  - Task: Auto-refresh project list after external cleanup and make stale-list verification explicit in QA.
+  - Decision: Added `projectListAutoRefresh` seam with `focus/pageshow/visibilitychange` revalidation, wired `ProjectsList` to it, and updated QA/code rules so backend cleanup is not considered complete until the visible list is rechecked.
+  - Impact: Внешнее удаление QA-проектов больше не застревает в открытой вкладке как ложный пользовательский баг; список проектов подтягивает актуальное состояние после возврата к экрану.
+  - Follow-up: Если появятся другие externally-mutated list views, перевести их на тот же lifecycle seam вместо одноразового mount-fetch.
+- 2026-03-15
+  - Task: Prevent local QA DB pollution and add orphan cleanup sweep.
+  - Decision: Added `qa-project-policy` fail-fast guard for localhost Playwright runs without `QA_E2E_DB_PATH`, switched temporary project naming to `Codex QA ...`, added `npm run qa:cleanup` sweep utility, and cleaned `33` legacy QA projects from the local DB after creating a rollback backup.
+  - Impact: Working SQLite больше не должна тихо засоряться временными QA-проектами из стандартного e2e-контура, а старый мусор теперь удаляется отдельной поддерживаемой командой.
+  - Follow-up: Если понадобятся ad-hoc debug browser scripts вне `withQaWorkspace`, не создавать свои произвольные QA-prefix; использовать текущий policy-seam или сразу запускать cleanup sweep после эксперимента.
+- 2026-03-15
+  - Task: Build shared import-core and systemic bugfix governance for Budget / Time Doctor imports.
+  - Decision: Added `columnResolver` with semantic roles and ambiguity diagnostics, split Budget import into a reusable planner, moved Time Doctor to the same resolved-column seam, surfaced manual column overrides in import previews, and synced governance/templates/memory so bug closure now requires `defect class + invariant + reusable guard`.
+  - Impact: Перестановка колонок, синонимы заголовков, mixed labor/service CSV и headerless fallback теперь обрабатываются одним core-слоем вместо точечных UI-патчей; low-confidence mapping больше не применяется молча.
+  - Follow-up: Стабилизировать Playwright workspace/tab navigation и снять `fixme` с новых import smoke tests, чтобы включить их в реальный PR gate.
 - 2026-03-13
   - Task: Reformat legacy `Автоотчет периода -> План периода` for employee sharing.
   - Decision: Updated `src/lib/reports/periodReports.ts` so legacy `plan` markdown now uses `Daily/Weekly/Cycle/Quarter План ...`, weekly is anchored by the selected date, financial metrics are removed, and employee rows are grouped into personal blocks with `telegramTag`; aligned the analytics preview in `src/app/page.tsx` and added regression coverage in `src/lib/reports/periodReports.test.ts`.

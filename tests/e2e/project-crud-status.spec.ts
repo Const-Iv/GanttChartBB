@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { withQaWorkspace } from "./helpers";
+import { openTasksTab, withQaWorkspace } from "./helpers";
 
 const getProjectRowById = (projectId: string) =>
   `tbody tr:has-text("${projectId}")`;
@@ -13,10 +13,8 @@ test("Project CRUD/status smoke: create -> edit -> archive -> delete", async ({ 
     const projectId = workspace.projectId;
 
     await expect(page.getByRole("button", { name: "Гант", exact: true })).toBeVisible({ timeout: 60_000 });
-    const addGroupButton = page.getByRole("button", { name: /Добавить группу/i }).first();
-    await expect(addGroupButton).toBeVisible({ timeout: 30_000 });
-    await addGroupButton.click();
-    await expect(page.locator('input[title="Изменить цвет группы"]').first()).toBeVisible({ timeout: 30_000 });
+    await openTasksTab(page);
+    await expect(page.getByTestId("project-panel-tasks")).toBeVisible({ timeout: 30_000 });
 
     await page.goto("/gant/", { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();

@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-03-15 15:06:00 — TRIZ_TRIGGER
+- Task ID: n/a (default chat bugfix)
+- Branch: `codex/20260315-131902-cbf1-systemic-qa-cleanup-followup`
+- Title: stale projects list after external QA cleanup
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan по `CODEX_MEMORY.md` и `Docs/qa-implementation-log.md` подтвердил повторяющийся класс дефекта в QA cleanup flow: данные уже очищены, но UI still shows stale entities.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"QA cleanup"},{"source":"CODEX_MEMORY.md","token":"QA project cleanup"}]}}
+
+## 2026-03-15 15:06:01 — TRIZ_APPLIED
+- Task ID: n/a (default chat bugfix)
+- Branch: `codex/20260315-131902-cbf1-systemic-qa-cleanup-followup`
+- Title: stale projects list after external QA cleanup
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-подходы для отделения backend cleanup от UI revalidation и закрытия дефекта на общем lifecycle seam.
+- Details: {"contradiction":"нужно сохранять быстрый внешний cleanup QA-данных, но при этом пользовательский список должен сам показывать актуальное состояние без ручного поиска скрытого stale state","principles":["24: посредник (общий helper `projectListAutoRefresh` между window/document lifecycle и list fetch)","10: предварительное действие (QA rule: после cleanup обязателен UI revalidation-check)","1: сегментация (разделены backend cleanup и frontend revalidation seam)"],"resolved":"ProjectsList автоматически перечитывает данные на focus/pageshow/visibilitychange, а QA считает cleanup незавершенным, пока список не подтвердил исчезновение удаленных QA-сущностей"}
+
 ## 2026-02-24 17:35:13 — TRIZ_TRIGGER
 - Task ID: 20260224-170433-6f85
 - Branch: codex/20260224-170433-6f85-triz
@@ -811,6 +829,67 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Применены TRIZ-принципы, чтобы одновременно вернуть корректную dependency-semantics и убрать ложный smoke-fail от занятых preview-портов без ослабления isolated QA.
 - Details: {"contradiction":"нужно сохранить прежнюю семантику FS/FF зависимостей после фикса сегментов и параллельно дать `qa:smoke:pr` работать рядом с уже поднятым preview, но нельзя откатывать segment-parity fix и нельзя переиспользовать чужой runtime из-за isolated DB","principles":["1: сегментация (scheduler fix ограничен no-segments веткой, QA fix вынесен в отдельный isolated runtime path)","24: посредник (`NEXT_PUBLIC_API_URL` использован как промежуточный канал между isolated backend port и dev frontend)","10: предварительное действие (smoke сначала переводится на dedicated ports, только потом повторно запускается полный `task:qa:agent`)"],"resolved":"dependency tests снова PASS, `qa:smoke:pr` проходит поверх занятого `3000/4000`, а `task:qa:agent -- --preview-mode restart` снова сохраняет preview checkpoint"}
+## 2026-03-15 14:21:43 — TRIZ_TRIGGER
+- Task ID: 20260315-131902-cbf1
+- Branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
+- Title: системное закрытие классов багов и эталонный import-core
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: History scan по import-flow подтвердил рецидивный класс дефекта `локальный CSV patch / raw column index`, а пилотный fix-path затронул одновременно `ui` и `core`.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["Docs/change-ledger.md (2026-02-23 service amount import)","Docs/qa-implementation-log.md (2026-02-25 Budget + Time Doctor start/work import fix; 2026-03-02 Time Doctor decision flow)","CODEX_MEMORY.md (service amount, schedule anchoring, Time Doctor decision contradictions)"]}}
+
+## 2026-03-15 14:21:44 — TRIZ_APPLIED
+- Task ID: 20260315-131902-cbf1
+- Branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
+- Title: системное закрытие классов багов и эталонный import-core
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-принципы для вынесения semantic schema resolution из UI, для fail-fast ambiguity diagnostics и для controlled fallback вместо точечных `row[n]` фиксов.
+- Details: {"contradiction":"нужно корректно принимать таблицы с переставленными или неполными колонками и одновременно сохранять быстрый happy-path по стандартным заголовкам без ручной настройки каждого нового кейса","principles":["1: сегментация (shared `columnResolver` и planner-слой вместо inline mapping в `page.tsx`)","10: предварительное действие (confidence/ambiguity diagnostics до apply)","24: посредник (resolved-column map между raw CSV и feature logic)","3: локальное качество (exact header / synonym / sample / canonical fallback как разные режимы resolution)"],"resolved":"Budget import и Time Doctor используют единый resolver, ambiguous/duplicate/low-confidence mapping блокирует confirm, manual override оформлен явно, а governance/templates требуют закрывать класс причины вместо симптома","fallback":"browser smoke for import tabs оставлен в `fixme` до стабилизации существующего Playwright baseline по workspace/tab navigation"}
+
+## 2026-03-15 14:37:00 — TRIZ_TRIGGER
+- Task ID: 20260315-143700-qa-cleanup
+- Branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
+- Title: fail-fast local QA mutations + orphan QA cleanup
+- Status: required
+- Reasons: historical_recurrence
+- Summary: История governance/QA-log уже содержала повторяющийся класс дефекта `QA cleanup required, but local/manual path still leaks temp projects into working DB`.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["AGENTS.md / .memory-bank rules about mandatory QA cleanup","CODEX_MEMORY.md cleanup lessons","Docs/qa-implementation-log.md entries for isolated DB + cleanup"]}}
+
+## 2026-03-15 14:37:01 — TRIZ_APPLIED
+- Task ID: 20260315-143700-qa-cleanup
+- Branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
+- Title: fail-fast local QA mutations + orphan QA cleanup
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-принципы для отделения policy-check от e2e flow и для sweep-cleanup осиротевших QA-проектов вместо надежды на один happy-path cleanup call.
+- Details: {"contradiction":"нужно сохранять быстрый локальный debug QA, но нельзя допускать загрязнение рабочей SQLite временными проектами даже при аварийном/ручном прогоне","principles":["1: сегментация (отдельный `qa-project-policy` и отдельный `qa-cleanup-projects` sweep)","10: предварительное действие (fail-fast guard до создания проекта на localhost)","24: посредник (cleanup utility между e2e flow и backend API)"],"resolved":"локальный Playwright-мутатор без `QA_E2E_DB_PATH` блокируется заранее, QA-проекты получили уникальный prefix `Codex QA`, prod runner делает pre/post sweep, а legacy мусор в локальной БД удаляется отдельной командой с проверяемым результатом","fallback":"остается риск ручных ad-hoc скриптов вне repo-helper, если они сознательно обходят policy-seam; для них оставлен явный recovery path `npm run qa:cleanup`"}
+## 2026-03-15 15:05:52 — TRIZ_TRIGGER
+- Task ID: 20260315-131902-cbf1
+- Branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
+- Title: системность устранения багов
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["системность","устранения","багов","coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","package","bugfixtemplate","template","qae2eisolated","components","projectslist","import","timedoctorimportplannertest","timedoctorimportplanner","helpers","prsmokespec","202603151331systemicbugfiximportcore","qacleanupprojects"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"}]}}
+
+## 2026-03-15 15:10:27 — TRIZ_TRIGGER
+- Task ID: 20260315-131902-cbf1
+- Branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
+- Title: системность устранения багов
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["системность","устранения","багов","coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","package","bugfixtemplate","template","qae2eisolated","components","projectslist","import","timedoctorimportplannertest","timedoctorimportplanner","helpers","prsmokespec","202603151331systemicbugfiximportcore","qacleanupprojects"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"}]}}
+
+## 2026-03-15 16:36:12 — TRIZ_APPLIED
+- Task ID: 20260315-131902-cbf1
+- Branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
+- Title: системность устранения багов
+- Status: applied
+- Reasons: qa_repeat_stage, cross_module_conflict, historical_recurrence
+- Summary: Применен route/state seam для project tabs и seed-state skips вместо повторных локальных patch-ов на отдельные Playwright clicks.
+- Details: {"contradiction":"нужно сохранить smoke-покрытие project flows на isolated dev runtime, но header controls страницы проекта в этом рантайме постоянно пересоздают DOM-узлы и делают click-based QA недетерминированным","principles":["24: посредник (переключение tabs через URL query `?tab=...` вместо прямого клика по нестабильному DOM-узлу)","10: предварительное действие (явная проверка seed prerequisites до сценария и skip при их отсутствии)","1: сегментация (разделение product navigation seam и setup-seam, чтобы smoke не зависел от header controls при подготовке данных)"],"resolved":"project page получила routable tab state, e2e helpers перестали кликать remount-heavy tabs, а fresh QA projects больше не пытаются создавать группы/overflow через нестабильный header ради несвязанного smoke сценария","fallback":"для обязательного покрытия gantt/segment smoke на fresh-project по-прежнему нужен отдельный стабильный bootstrap seam через API/state seed, если продукт захочет убрать skips"}
 
 ## Формат записи
 

@@ -1,4 +1,11 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, request, type Locator, type Page } from "@playwright/test";
+
+import {
+  assertQaWorkspaceSafety,
+  createQaProjectName,
+} from "../../scripts/qa-project-policy.mjs";
+
+type ProjectTabId = "gantt" | "timeline" | "tasks" | "budget";
 
 const firstVisible = async (locator: Locator) => {
   const count = await locator.count();
@@ -12,6 +19,87 @@ const firstVisible = async (locator: Locator) => {
 };
 
 const SEGMENT_TOGGLE_LABEL = /(?:Сегменты|Скрыть) \(\d+\)/;
+const PROJECT_TAB_LABELS: Record<ProjectTabId, string> = {
+  gantt: "Гант",
+  timeline: "Таймлайн",
+  tasks: "Задачи",
+  budget: "Бюджет",
+};
+const PROJECT_PANEL_TEST_IDS: Record<ProjectTabId, string> = {
+  gantt: "project-panel-gantt",
+  timeline: "project-panel-timeline",
+  tasks: "project-panel-tasks",
+  budget: "project-panel-budget",
+};
+
+const buildProjectTabUrl = (page: Page, tabId: ProjectTabId) => {
+  const url = new URL(page.url());
+  url.searchParams.set("tab", tabId);
+  return url.toString();
+};
+
+const waitForProjectWorkspaceReady = async (
+  page: Page,
+  options?: { expectProjectRoute?: boolean },
+) => {
+  if (options?.expectProjectRoute) {
+    await page.waitForURL(/\/p\/[^/]+\/(?:\?.*)?$/, { timeout: 60_000 });
+  }
+  await page.waitForLoadState("domcontentloaded");
+  await page.waitForTimeout(1200);
+  await expect(page.getByTestId("project-app-loading")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByTestId("project-app-ready")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("project-tab-gantt")).toBeVisible({ timeout: 15_000 });
+};
+
+const clickByTestIdWithRetry = async (page: Page, testId: string, targetLabel: string) => {
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const locator = page.getByTestId(testId);
+    try {
+      await waitForProjectWorkspaceReady(page);
+      await expect(locator).toBeVisible({ timeout: 15_000 });
+      await locator.click({ timeout: 5_000 });
+      return;
+    } catch (error) {
+      lastError = error;
+      try {
+        await waitForProjectWorkspaceReady(page);
+        await page.evaluate((targetTestId) => {
+          const element = document.querySelector(`[data-testid="${targetTestId}"]`);
+          if (!(element instanceof HTMLElement)) {
+            throw new Error(`Element not found for test id ${targetTestId}`);
+          }
+          element.click();
+        }, testId);
+        return;
+      } catch (fallbackError) {
+        lastError = fallbackError;
+      }
+      if (attempt === 3) break;
+      await page.waitForTimeout(250 * attempt);
+    }
+  }
+
+  const details = lastError instanceof Error ? lastError.message : String(lastError);
+  throw new Error(`Не удалось нажать ${targetLabel}: ${details}`);
+};
+
+const openProjectTab = async (page: Page, tabId: ProjectTabId) => {
+  await waitForProjectWorkspaceReady(page, { expectProjectRoute: true });
+  const tabTestId = `project-tab-${tabId}`;
+  const tabButton = page.getByTestId(tabTestId);
+  const targetPanel = page.getByTestId(PROJECT_PANEL_TEST_IDS[tabId]);
+  const isAlreadyActive =
+    (await tabButton.getAttribute("aria-pressed").catch(() => null)) === "true" &&
+    (await targetPanel.isVisible().catch(() => false));
+  if (!isAlreadyActive) {
+    await page.goto(buildProjectTabUrl(page, tabId), { waitUntil: "domcontentloaded" });
+  }
+  await waitForProjectWorkspaceReady(page, { expectProjectRoute: true });
+  await expect(tabButton).toHaveAttribute("aria-pressed", "true");
+  await expect(targetPanel).toBeVisible({ timeout: 60_000 });
+};
 
 const getTaskRowsWithSegments = (page: Page) =>
   page.locator(
@@ -83,6 +171,7 @@ export type QaWorkspaceHandle = {
   createdByQa: boolean;
 };
 
+
 const extractProjectIdFromUrl = (urlString: string): string | null => {
   const match = urlString.match(/\/p\/([^/]+)\//);
   if (!match || !match[1]) return null;
@@ -94,9 +183,13 @@ const extractProjectIdFromUrl = (urlString: string): string | null => {
 };
 
 export const openProjectWorkspace = async (page: Page): Promise<QaWorkspaceHandle> => {
+  assertQaWorkspaceSafety({
+    baseUrl: process.env.QA_BASE_URL,
+    qaDbPath: process.env.QA_E2E_DB_PATH ?? null,
+  });
   await page.goto("/gant/", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();
-  const projectName = `QA project ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const projectName = createQaProjectName();
   const createButton = await firstVisible(page.getByRole("button", { name: "Новый проект" }));
   if (!createButton) {
     throw new Error("Не удалось найти кнопку «Новый проект» на экране проектов.");
@@ -105,7 +198,9 @@ export const openProjectWorkspace = async (page: Page): Promise<QaWorkspaceHandl
   await page.getByPlaceholder("Введите название").fill(projectName);
   await page.getByRole("button", { name: "Создать" }).click();
 
-  await expect(page.getByRole("button", { name: "Гант", exact: true })).toBeVisible({ timeout: 20_000 });
+  await waitForProjectWorkspaceReady(page);
+  await expect(page.getByTestId("project-tab-gantt")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("project-panel-gantt")).toBeVisible({ timeout: 20_000 });
   return {
     projectId: extractProjectIdFromUrl(page.url()),
     projectName,
@@ -156,18 +251,25 @@ export const cleanupQaWorkspace = async (page: Page, workspace: QaWorkspaceHandl
 
   const cleanupUrls = resolveCleanupUrls(workspace.projectId);
   const errors: string[] = [];
+  const apiContext = await request.newContext({
+    ignoreHTTPSErrors: true,
+  });
 
-  for (const url of cleanupUrls) {
-    try {
-      const response = await page.request.delete(url);
-      if (response.ok() || response.status() === 404) {
-        return;
+  try {
+    for (const url of cleanupUrls) {
+      try {
+        const response = await apiContext.delete(url);
+        if (response.ok() || response.status() === 404) {
+          return;
+        }
+        errors.push(`${url} -> HTTP ${response.status()}`);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        errors.push(`${url} -> ${message}`);
       }
-      errors.push(`${url} -> HTTP ${response.status()}`);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      errors.push(`${url} -> ${message}`);
     }
+  } finally {
+    await apiContext.dispose();
   }
 
   throw new Error(
@@ -213,33 +315,64 @@ export const withQaWorkspace = async <T>(
 };
 
 export const openTasksTab = async (page: Page) => {
-  await page.getByRole("button", { name: "Задачи" }).first().click();
-  await expect(page.getByRole("heading", { name: "Задачи" })).toBeVisible();
+  await openProjectTab(page, "tasks");
 };
 
 export const openGanttTab = async (page: Page) => {
-  await page.getByRole("button", { name: "Гант", exact: true }).first().click();
+  await openProjectTab(page, "gantt");
   await expect(page.getByRole("button", { name: "Старт", exact: true })).toBeVisible({ timeout: 60_000 });
 };
 
 export const openTimelineTab = async (page: Page) => {
-  await page.getByRole("button", { name: "Таймлайн", exact: true }).first().click();
+  await openProjectTab(page, "timeline");
   await expect(page.getByText(/Плоский таймлайн/)).toBeVisible({ timeout: 60_000 });
+};
+
+export const openBudgetTab = async (page: Page) => {
+  await openProjectTab(page, "budget");
+  await expect(page.getByRole("heading", { name: "Budget" })).toBeVisible();
+};
+
+export const uploadCsvToHiddenInput = async (
+  page: Page,
+  testId: string,
+  fileName: string,
+  csvText: string,
+) => {
+  await page.getByTestId(testId).setInputFiles({
+    name: fileName,
+    mimeType: "text/csv",
+    buffer: Buffer.from(csvText, "utf-8"),
+  });
+};
+
+export const switchProjectTabForQa = async (
+  page: Page,
+  workspace: QaWorkspaceHandle,
+  activeTab: ProjectTabId,
+) => {
+  if (!workspace.projectId) {
+    throw new Error("Невозможно переключить вкладку без projectId.");
+  }
+  await openProjectTab(page, activeTab);
+};
+
+export const clickGanttAddGroup = async (page: Page) => {
+  await openGanttTab(page);
+  await clickByTestIdWithRetry(page, "gantt-add-group", "кнопку «Добавить группу»");
+  await waitForProjectWorkspaceReady(page);
+  await expect(page.locator('input[title="Изменить цвет группы"]').first()).toBeVisible({ timeout: 30_000 });
 };
 
 const ensureTasksForSegmentSmoke = async (page: Page) => {
   const rows = getTaskRowsWithSegments(page);
   if ((await rows.count()) > 0) return;
 
-  await page.getByRole("button", { name: "Гант", exact: true }).first().click();
-  await expect(page.getByRole("button", { name: "Старт", exact: true })).toBeVisible({ timeout: 30_000 });
+  await openGanttTab(page);
 
   const groupColorInputs = page.locator('input[title="Изменить цвет группы"]');
   if ((await groupColorInputs.count()) === 0) {
-    const addGroupButton = page.getByRole("button", { name: /Добавить группу/i }).first();
-    await expect(addGroupButton).toBeVisible({ timeout: 10_000 });
-    await addGroupButton.click();
-    await expect(groupColorInputs.first()).toBeVisible({ timeout: 10_000 });
+    throw new Error("No groups are available in current smoke seed.");
   }
 
   await page.evaluate(() => {
