@@ -3608,6 +3608,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-13 18:32:33
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 535963c2053cae99f38fd8eb3d13fc6ccab8c742
+- autocommit_applied: true
+- autocommit_sha: 535963c2053cae99f38fd8eb3d13fc6ccab8c742
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-13 18:34:37
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-13 18:34:37
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: c0f1aabb9fbc77839f26bd1bf78b49d394bef8a9
+- cleanup_status: done
+
 <!-- /TASK:20260313-172514-e32d -->
 
 ## Task 20260313-174240-5bf5 — daily
@@ -3632,4 +3654,158 @@
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
+### QA_ATTEMPT #1 — 2026-03-15 13:34:40
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-15 13:34:43
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/node_modules/better-sqlite3/build/Makefile, backend/node_modules/better-sqlite3/build/Release/.deps/ba23eeee118cd63e16015df367567cb043fed872.intermediate.d, backend/node_modules/better-sqlite3/build/config.gypi, backend/src/db.js, backend/src/periodPlans.js, backend/tests/contracts/period-plans.test.mjs, src/app/_components/TeamPlansPanel.tsx, src/app/page.tsx, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/types.ts, /320/220/320/262/321/202/320/276/320/276/321/202/321/207/320/265/321/202
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["daily","coderules","codexmemory","qaimplementationlog","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","periodplans","contracts","periodplanstest","components","teamplanspanel","reports","periodreportstest","periodreports","types"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"build"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-15 13:35:09
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-15 13:35:41
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/node_modules/better-sqlite3/build/Makefile, backend/node_modules/better-sqlite3/build/Release/.deps/ba23eeee118cd63e16015df367567cb043fed872.intermediate.d, backend/node_modules/better-sqlite3/build/config.gypi, backend/src/db.js, backend/src/periodPlans.js, backend/tests/contracts/period-plans.test.mjs, src/app/_components/TeamPlansPanel.tsx, src/app/page.tsx, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/types.ts, /320/220/320/262/321/202/320/276/320/276/321/202/321/207/320/265/321/202
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["daily","coderules","codexmemory","qaimplementationlog","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","periodplans","contracts","periodplanstest","components","teamplanspanel","reports","periodreportstest","periodreports","types"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"build"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
+### QA_ATTEMPT #3 — 2026-03-15 13:47:33
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #4 — 2026-03-15 13:59:36
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #5 — 2026-03-15 14:00:15
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #6 — 2026-03-15 14:14:51
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-15 14:15:09
+- status: PASS
+- head_sha: 7324560ae4bfd2c2b2de180787c3e9548e6b33bd
+- qa_last_pass_at: 2026-03-15 14:15:09
+
+### PREVIEW_READY — 2026-03-15 14:15:11
+- source: qa_cycle
+- status: RUNNING
+- pid: 80604
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260313-174240-5bf5-daily-dev-all.log
+- prepared_sha: 7324560ae4bfd2c2b2de180787c3e9548e6b33bd
+
+### USER_DECISION — 2026-03-15 14:24:43
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 7324560ae4bfd2c2b2de180787c3e9548e6b33bd
+
+### QA_REUSE — 2026-03-15 14:24:43
+- status: PASS
+- head_sha: 7324560ae4bfd2c2b2de180787c3e9548e6b33bd
+- qa_last_pass_at: 2026-03-15 14:15:09
+
+### COMMIT_PUSH — 2026-03-15 14:24:44
+- qa_status: PASS
+- commit_sha: 167bcb577bd6dd5e306a827956167f55adda6821
+- commit_message: MVP 2.87 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/db.js, backend/src/periodPlans.js, backend/tests/contracts/period-plans.test.mjs, playwright.config.ts, scripts/qa-dev-server.mjs, scripts/qa-dev-server.test.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, src/app/_components/TeamPlansPanel.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/periodPlans.test.ts, src/lib/periodPlans.ts, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/recalculateProject.test.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-15 14:24:47
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260313-174240-5bf5-daily
+- merge_commit_sha: 9cdce9f0c9af4438cc26ea7148876495173ea333
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260313-174240-5bf5 -->
+
+## Task 20260315-131746-5962 — импотр ТД
+<!-- TASK:20260315-131746-5962 -->
+- Task ID: `20260315-131746-5962`
+- Title: импотр ТД
+- Branch: `codex/20260315-131746-5962-impotr-td`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260315-131746-5962/gantt-bb`
+- Created At: 2026-03-15 13:17:46
+- Base Ref: `origin/main`
+- Start SHA: `535963c2053cae99f38fd8eb3d13fc6ccab8c742`
+
+### START — 2026-03-15 13:17:46
+- task_id: 20260315-131746-5962
+- title: импотр ТД
+- branch: codex/20260315-131746-5962-impotr-td
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260315-131746-5962/gantt-bb
+- base_ref: origin/main
+- start_sha: 535963c2053cae99f38fd8eb3d13fc6ccab8c742
+- seed_message_preview: Создай новый worktree "импотр ТД"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260315-131746-5962 -->
+
+## Task 20260315-131902-cbf1 — системность устранения багов
+<!-- TASK:20260315-131902-cbf1 -->
+- Task ID: `20260315-131902-cbf1`
+- Title: системность устранения багов
+- Branch: `codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260315-131902-cbf1/gantt-bb`
+- Created At: 2026-03-15 13:19:02
+- Base Ref: `origin/main`
+- Start SHA: `535963c2053cae99f38fd8eb3d13fc6ccab8c742`
+
+### START — 2026-03-15 13:19:02
+- task_id: 20260315-131902-cbf1
+- title: системность устранения багов
+- branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260315-131902-cbf1/gantt-bb
+- base_ref: origin/main
+- start_sha: 535963c2053cae99f38fd8eb3d13fc6ccab8c742
+- seed_message_preview: Создай новый worktree "системность устранения багов"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260315-131902-cbf1 -->
