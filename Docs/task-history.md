@@ -3917,4 +3917,257 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-15 15:55:19
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- autocommit_applied: true
+- autocommit_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-15 16:04:44
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-15 16:04:44
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 8d8f372d1bb08accb35a83fdca8220f21bc4739d
+- cleanup_status: done
+
 <!-- /TASK:20260315-131902-cbf1 -->
+
+## Task 20260315-160904-d03f — мелькание проекта
+<!-- TASK:20260315-160904-d03f -->
+- Task ID: `20260315-160904-d03f`
+- Title: мелькание проекта
+- Branch: `codex/20260315-160904-d03f-melkanie-proekta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260315-160904-d03f/gantt-bb`
+- Created At: 2026-03-15 16:09:04
+- Base Ref: `origin/main`
+- Start SHA: `a96377519dce2b234be927b3b9a10ddd697437cd`
+
+### START — 2026-03-15 16:09:04
+- task_id: 20260315-160904-d03f
+- title: мелькание проекта
+- branch: codex/20260315-160904-d03f-melkanie-proekta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260315-160904-d03f/gantt-bb
+- base_ref: origin/main
+- start_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- seed_message_preview: Создай новый worktree "мелькание проекта"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-15 16:15:13
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-15 16:15:19
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/node_modules/better-sqlite3/build/Makefile, backend/node_modules/better-sqlite3/build/Release/.deps/ba23eeee118cd63e16015df367567cb043fed872.intermediate.d, backend/node_modules/better-sqlite3/build/config.gypi, src/app/page.tsx, src/lib/projectWorkspaceLoadKey.test.ts, src/lib/projectWorkspaceLoadKey.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["мелькание","проекта","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","projectworkspaceloadkeytest","projectworkspaceloadkey"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-15 16:15:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-15 16:16:14
+- status: PASS
+- head_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- qa_last_pass_at: 2026-03-15 16:16:14
+
+### PREVIEW_READY — 2026-03-15 16:16:15
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+
+### TRIZ_APPLIED — 2026-03-15 16:17:42
+- status: applied
+- reasons: historical_recurrence
+- contradiction: нужно мгновенно перезагружать workspace при реальной смене проекта/route, но нельзя допускать повторный bootstrap при обычных изменениях state внутри уже открытого проекта
+- principles: 24: посредник, 1: сегментация, 15: динамичность
+- resolved: bootstrap ProjectApp переведен на route-key + ref-based state applier, поэтому `/api/state` больше не зацикливается на живых state updates
+- fallback: полный вынос bootstrap/persistence logic из `src/app/page.tsx` в отдельный hook оставлен follow-up шагом
+
+<!-- /TASK:20260315-160904-d03f -->
+
+## Task 20260315-160947-5004 — тень задачи
+<!-- TASK:20260315-160947-5004 -->
+- Task ID: `20260315-160947-5004`
+- Title: тень задачи
+- Branch: `codex/20260315-160947-5004-ten-zadachi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260315-160947-5004/gantt-bb`
+- Created At: 2026-03-15 16:09:48
+- Base Ref: `origin/main`
+- Start SHA: `a96377519dce2b234be927b3b9a10ddd697437cd`
+
+### START — 2026-03-15 16:09:48
+- task_id: 20260315-160947-5004
+- title: тень задачи
+- branch: codex/20260315-160947-5004-ten-zadachi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260315-160947-5004/gantt-bb
+- base_ref: origin/main
+- start_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- seed_message_preview: Создай новый worktree "тень задачи"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-15 16:18:38
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-15 16:18:43
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/dragPreview.test.ts, src/lib/gantt/dragPreview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","dragpreviewtest","dragpreview"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-15 16:19:24
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-15 16:20:09
+- status: PASS
+- head_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- qa_last_pass_at: 2026-03-15 16:20:09
+
+### PREVIEW_READY — 2026-03-15 16:20:10
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+
+### USER_DECISION — 2026-03-15 16:22:19
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+
+### QA_REUSE — 2026-03-15 16:22:19
+- status: PASS
+- head_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- qa_last_pass_at: 2026-03-15 16:20:09
+
+### COMMIT_PUSH — 2026-03-15 16:22:24
+- qa_status: PASS
+- commit_sha: c8aaa27d4a86e4351acc06c474cd75fb5653854e
+- commit_message: MVP 2.91 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/dragPreview.test.ts, src/lib/gantt/dragPreview.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-15 16:23:13
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260315-160947-5004-ten-zadachi
+- merge_commit_sha: 59d7829ba647f99508f9bde319b9e833e352c4f4
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260315-160947-5004 -->
+
+## Task 20260315-161124-0b23 — импорт ТД
+<!-- TASK:20260315-161124-0b23 -->
+- Task ID: `20260315-161124-0b23`
+- Title: импорт ТД
+- Branch: `codex/20260315-161124-0b23-import-td`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260315-161124-0b23/gantt-bb`
+- Created At: 2026-03-15 16:11:25
+- Base Ref: `origin/main`
+- Start SHA: `a96377519dce2b234be927b3b9a10ddd697437cd`
+
+### START — 2026-03-15 16:11:25
+- task_id: 20260315-161124-0b23
+- title: импорт ТД
+- branch: codex/20260315-161124-0b23-import-td
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260315-161124-0b23/gantt-bb
+- base_ref: origin/main
+- start_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- seed_message_preview: Создай новый worktree "импорт ТД"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260315-161124-0b23 -->
+
+## Task 20260315-161625-bc3e — календарь визуал
+<!-- TASK:20260315-161625-bc3e -->
+- Task ID: `20260315-161625-bc3e`
+- Title: календарь визуал
+- Branch: `codex/20260315-161625-bc3e-kalendar-vizual`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260315-161625-bc3e/gantt-bb`
+- Created At: 2026-03-15 16:16:26
+- Base Ref: `origin/main`
+- Start SHA: `a96377519dce2b234be927b3b9a10ddd697437cd`
+
+### START — 2026-03-15 16:16:26
+- task_id: 20260315-161625-bc3e
+- title: календарь визуал
+- branch: codex/20260315-161625-bc3e-kalendar-vizual
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260315-161625-bc3e/gantt-bb
+- base_ref: origin/main
+- start_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- seed_message_preview: Создай новый worktree "календарь визуал"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260315-161625-bc3e -->
+
+## Task 20260315-161942-2ebc — дата старта
+<!-- TASK:20260315-161942-2ebc -->
+- Task ID: `20260315-161942-2ebc`
+- Title: дата старта
+- Branch: `codex/20260315-161942-2ebc-data-starta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260315-161942-2ebc/gantt-bb`
+- Created At: 2026-03-15 16:19:43
+- Base Ref: `origin/main`
+- Start SHA: `a96377519dce2b234be927b3b9a10ddd697437cd`
+
+### START — 2026-03-15 16:19:43
+- task_id: 20260315-161942-2ebc
+- title: дата старта
+- branch: codex/20260315-161942-2ebc-data-starta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260315-161942-2ebc/gantt-bb
+- base_ref: origin/main
+- start_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- seed_message_preview: Создай новый worktree "дата старта"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260315-161942-2ebc -->
