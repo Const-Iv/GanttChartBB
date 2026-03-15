@@ -31,6 +31,7 @@
 - PR smoke UI (isolated DB): `npm run qa:smoke:pr`
 - Nightly UI E2E (isolated DB): `npm run qa:e2e:nightly`
 - Prod UI smoke (manual-only): `npm run qa:smoke:prod -- --base-url <url>`
+- QA orphan cleanup sweep: `npm run qa:cleanup -- --base-url <url> [--include-legacy] [--dry-run]`
 - Deploy conveyor: `npm run deploy:agent` (steps `1 -> 2`, supports `--from-step/--to-step/--dry-run`)
 - Conveyor start: `npm run task:start -- --title "<task title>"`
 - Conveyor QA checkpoint: `npm run task:qa:agent`
@@ -48,6 +49,7 @@
 - Note: `task:start` also bootstraps `backend/data/gantt-bb.sqlite` in a new worktree by copying DB from local `main` worktree (fallback to current repo root DB; disable via `--no-copy-main-db`).
 - Note: `task:qa:agent` now prepares local preview checkpoint (`previewPreparedSha` + runtime frontend/backend URLs) by running/reusing `npm run dev:all`.
 - Note: local Playwright QA uses isolated SQLite copies in `tmp/qa-db-runs/*`; fresh QA project is created per test and cleanup failure is blocking.
+- Note: local Playwright flows that would mutate QA data without `QA_E2E_DB_PATH` now fail fast instead of touching working SQLite.
 - Note: `task:qa:agent` conditionally runs `qa:smoke:pr` for relevant `ui/api/projects/state` diffs and blocks checkpoint on smoke failure.
 - Note: `task:finish:core` reuses prepared preview when `HEAD == previewPreparedSha` (no repeated `--preview ok|skip` prompt); if checkpoint is missing/stale, it falls back to explicit preview gate, and after successful task commit any further rerun skips task-QA/task-commit and resumes only publish state.
 - Note: conveyor events are written to runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a single-writer snapshot generated on local `main` during publish, not in task branch before commit.

@@ -62,6 +62,9 @@ const buildCsv = (rows: Array<[string, string, string, string, string]>) =>
     ...rows.map(([project, task, user, date, time]) => `${project},${task},${user},${date},${time}`),
   ].join("\n");
 
+const buildCsvWithHeader = (header: string[], rows: string[][]) =>
+  [header.join(","), ...rows.map((row) => row.join(","))].join("\n");
+
 describe("timeDoctorImportPlanner", () => {
   it("автовыбирает одну high-confidence похожую задачу", () => {
     const tasks = [
@@ -256,6 +259,12 @@ describe("timeDoctorImportPlanner", () => {
     });
     const preview = {
       fileName: "td.csv",
+      rawCsvText: "",
+      columnOverrides: {},
+      availableColumns: [],
+      columnResolutions: [],
+      columnIssues: [],
+      hasBlockingColumnIssues: false,
       decisions: [
         {
           id: "d-1",
@@ -354,6 +363,12 @@ describe("timeDoctorImportPlanner", () => {
     });
     const preview = {
       fileName: "td.csv",
+      rawCsvText: "",
+      columnOverrides: {},
+      availableColumns: [],
+      columnResolutions: [],
+      columnIssues: [],
+      hasBlockingColumnIssues: false,
       decisions: [
         {
           id: "d-map",
@@ -395,5 +410,73 @@ describe("timeDoctorImportPlanner", () => {
     expect(completed).toHaveLength(1);
     expect(completed[0].resourceId).toBe("r-1");
     expect(completed[0].mergedDaily["2026-03-02"]).toBe(3);
+  });
+
+  it("автоматически маппит переставленные time-doctor колонки по заголовкам", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsvWithHeader(
+        ["Пользователь", "Дата", "Проект", "Время", "Задача"],
+        [["Наталья Лаврик", "2026-03-02", PROJECT_NAME, "1:30", "Проверка ТЗ"]],
+      ),
+      fileName: "td-shuffled.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.hasBlockingColumnIssues).toBe(false);
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].taskName).toBe("Проверка ТЗ");
+    expect(preview.decisions[0].resourceName).toBe("Наталья Лаврик");
+    expect(preview.decisions[0].incomingDaily["2026-03-02"]).toBe(1.5);
+    expect(preview.columnResolutions.find((item) => item.role === "project")?.index).toBe(2);
+    expect(preview.columnResolutions.find((item) => item.role === "task")?.index).toBe(4);
+    expect(preview.columnResolutions.find((item) => item.role === "user")?.index).toBe(0);
+    expect(preview.columnResolutions.find((item) => item.role === "date")?.index).toBe(1);
+    expect(preview.columnResolutions.find((item) => item.role === "time")?.index).toBe(3);
+  });
+
+  it("блокирует headerless time-doctor CSV до явного override и разблокирует после подтверждения", () => {
+    const csvText = `${PROJECT_NAME},Проверка ТЗ,Наталья Лаврик,2026-03-02,1:00`;
+
+    const fallbackPreview = buildTimeDoctorImportPreview({
+      csvText,
+      fileName: "td-no-header.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(fallbackPreview.hasBlockingColumnIssues).toBe(true);
+    const confirmedPreview = buildTimeDoctorImportPreview({
+      csvText,
+      fileName: "td-no-header.csv",
+      columnOverrides: {
+        project: 0,
+        task: 1,
+        user: 2,
+        date: 3,
+        time: 4,
+      },
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(confirmedPreview.hasBlockingColumnIssues).toBe(false);
+    expect(confirmedPreview.decisions).toHaveLength(1);
+    expect(confirmedPreview.decisions[0].incomingDaily["2026-03-02"]).toBe(1);
   });
 });

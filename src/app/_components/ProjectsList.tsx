@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FolderOpen, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 
 import { createProject, listProjects, setProjectArchived, deleteProject, type ProjectSummary } from "@/lib/api";
+import { bindProjectListAutoRefresh } from "@/lib/projectListAutoRefresh";
 
 type ProjectArchiveIntent = {
   project: ProjectSummary;
@@ -31,6 +32,7 @@ export default function ProjectsList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
+  const loadingRef = useRef(true);
 
   const [projectFilter, setProjectFilter] = useState("");
   const [startFilter, setStartFilter] = useState("");
@@ -54,11 +56,12 @@ export default function ProjectsList() {
   }, []);
 
   const refresh = useCallback(() => {
-    if (loading) return;
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     setLoading(true);
     setError(null);
     setRefreshToken((prev) => prev + 1);
-  }, [loading]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,6 +78,7 @@ export default function ProjectsList() {
       })
       .finally(() => {
         if (cancelled) return;
+        loadingRef.current = false;
         setLoading(false);
       });
 
@@ -82,6 +86,14 @@ export default function ProjectsList() {
       cancelled = true;
     };
   }, [refreshToken]);
+
+  useEffect(() => {
+    return bindProjectListAutoRefresh({
+      windowTarget: window,
+      documentTarget: document,
+      onRefreshRequested: refresh,
+    });
+  }, [refresh]);
 
   const normalizedProjectFilter = projectFilter.trim().toLowerCase();
   const normalizedStartFilter = startFilter.trim().toLowerCase();

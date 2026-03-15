@@ -21,6 +21,7 @@
     "qa:smoke:pr": "node scripts/qa-e2e-isolated.mjs --mode smoke",
     "qa:e2e:nightly": "node scripts/qa-e2e-isolated.mjs --mode nightly",
     "qa:smoke:prod": "node scripts/qa-e2e-isolated.mjs --mode prod",
+    "qa:cleanup": "node scripts/qa-cleanup-projects.mjs",
     "qa:contracts": "node --test backend/tests/contracts/*.test.mjs",
     "qa:security": "node scripts/security-gate.mjs",
     "qa:coverage:critical": "node scripts/coverage-critical.mjs",

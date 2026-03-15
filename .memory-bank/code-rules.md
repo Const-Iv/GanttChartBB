@@ -6,7 +6,10 @@
 - Do not swallow errors with empty `catch` blocks.
 - Do not change API response contracts without explicit plan scope and approval.
 - For bugfixes, keep the change minimal and avoid unrelated refactors.
+- For bugfixes and regressions, do not stop at the reported symptom by default: define the defect class, the broken invariant, and the shared seam where the class should be fixed.
 - Prefer existing abstractions over creating duplicate logic.
+- A bug is considered closed only when the reusable guard is added on the same seam (test, helper validation, contract check, or equivalent). A local-only patch is an `Exception`, not the default path.
+- For parser/import/table mapping logic, do not hardcode a one-off column/index fix in feature UI when the real issue is schema resolution; move the classification/resolution logic into a shared testable core helper and keep feature code as a consumer.
 - For task scheduling changes, treat `startDate + duration + breakDates + manualWorkingDates` as canonical source; run task timing mutations through `syncTaskToCanonicalSchedule` and use unified planned allocation helper instead of duplicated formulas.
 - For scenario math, compute normative hours per scenario task as `unitCount × minutesPerUnit / 60` via shared helper and reuse it across metrics/schedule/transfer/UI placeholders.
 - For scenario -> project conversion, do not hardcode assignment `units=100` when `calculatedSlot.hoursPerDay` exists; derive units from slot daily hours and resource daily capacity to avoid start-day overload spikes.
@@ -39,6 +42,7 @@
 - Inline manual-input grids and compact table-like editors must show explicit visible labels for each input column; placeholder-only labeling is not sufficient.
 - For icon-only headers, provide explicit text label or accessible `aria-label`.
 - Keep date/time handling deterministic across serialize/deserialize boundaries.
+- For list views backed by data that can change outside the current component/session (cleanup scripts, other tabs, external QA tools), revalidate on focus/visibility return or equivalent lifecycle seam; one-shot fetch on mount is not sufficient.
 
 ## Planning and Implementation Rules
 
@@ -48,6 +52,12 @@
   - `STAR`: record `Situation`, `Task`, `Action`, `Result`.
   - `profile data`: use hotspot file size / hook density / lint density and current perf / coverage / contracts / security / dirty-tree signals for prioritization.
   - `repo-RAG`: check `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*`, and `CODEX_MEMORY.md` before treating a failure pattern as new.
+- In bugfix/refactor plans, explicitly record:
+  - defect class;
+  - invariant;
+  - shared seam/helper/boundary for systemic fix;
+  - `Systemic fix` or `Exception`;
+  - adjacent regression variants to verify.
 - If `historical_recurrence` or `cross_module_conflict` fires, run TRIZ before locking the final strategy.
 - Document impact radius before coding.
 - Classify each task impact in plan as `ui` / `api` / `core` (one or more).
@@ -61,6 +71,7 @@
 - For implementation tasks, use deterministic gate `npm run qa:agent` before completion.
 - If QA creates temporary test entities (projects/tasks/fixtures), cleanup is mandatory before finishing QA; record cleanup result in `Docs/qa-implementation-log.md`.
 - Playwright local QA commands (`qa:smoke:pr`, `qa:e2e:nightly`) must run only via isolated DB runner (`scripts/qa-e2e-isolated.mjs`) on temporary SQLite copy (`tmp/qa-db-runs/*`), never on working `backend/data/gantt-bb.sqlite`.
+- If local Playwright flow would create QA entities while `QA_E2E_DB_PATH` is missing, fail fast instead of mutating the working SQLite; use `npm run qa:smoke:pr` / `npm run qa:e2e:nightly` or explicit cleanup sweep `npm run qa:cleanup`.
 - UI e2e must create a fresh QA project per test case; reuse of existing user projects is not allowed.
 - Cleanup failure of temporary QA project/fixtures is blocking and must fail QA.
 - In Default-mode chat conveyor, map semantic commands to scripts:

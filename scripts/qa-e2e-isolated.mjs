@@ -184,6 +184,28 @@ const cleanupIsolatedDb = (dbPath) => {
   return errors;
 };
 
+const runQaCleanupSweep = ({ repoRoot, baseUrl, includeLegacy = false, phase }) => {
+  const scriptPath = path.join(repoRoot, "scripts", "qa-cleanup-projects.mjs");
+  const args = [scriptPath, "--base-url", baseUrl];
+  if (includeLegacy) {
+    args.push("--include-legacy");
+  }
+
+  console.log(`[qa-e2e-isolated] QA cleanup sweep (${phase})`);
+  const result = spawnSync(process.execPath, args, {
+    cwd: repoRoot,
+    stdio: "inherit",
+    env: process.env,
+  });
+
+  if (result.error) {
+    throw new Error(`qa cleanup sweep failed to start: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error(`qa cleanup sweep failed (${result.status}) during ${phase}`);
+  }
+};
+
 const buildRunnerEnv = ({ mode, baseUrl, dbPath, parentEnv }) => {
   const env = {
     ...parentEnv,
@@ -246,6 +268,14 @@ const run = () => {
   let exitCode = 0;
 
   try {
+    if (options.mode === "prod") {
+      runQaCleanupSweep({
+        repoRoot,
+        baseUrl: options.baseUrl,
+        phase: "pre-run",
+      });
+    }
+
     if (options.useIsolatedDb) {
       const copyResult = prepareIsolatedDb({
         repoRoot,
@@ -267,6 +297,20 @@ const run = () => {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[qa-e2e-isolated] ${message}`);
     exitCode = 1;
+  }
+
+  if (options.mode === "prod") {
+    try {
+      runQaCleanupSweep({
+        repoRoot,
+        baseUrl: options.baseUrl,
+        phase: "post-run",
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`[qa-e2e-isolated] ${message}`);
+      exitCode = 1;
+    }
   }
 
   if (isolatedDbPath) {

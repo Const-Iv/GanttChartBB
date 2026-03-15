@@ -77,6 +77,11 @@ If backend/API behavior changed:
 - Validate happy path.
 - Validate at least two edge cases.
 - Validate nearby regression-prone areas.
+- For systemic fixes, validate:
+  - the original reported case;
+  - at least 2 adjacent variants of the same flow;
+  - at least 1 same-class case with a different input shape or column/order/schema variant;
+  - the reusable guard on the shared seam (unit/contract/helper/e2e, whichever is closest to the cause).
 
 ## Refactor QA Routine
 
@@ -98,12 +103,17 @@ If backend/API behavior changed:
 - Record pass/fail result per command.
 - Record manual checks performed and outcome.
 - Record residual risk when full verification is not possible.
+- For bugfix/systemic tasks, record `defect class`, `invariant`, `shared seam`, and whether the final path is `Systemic fix` or `Exception`.
 - For refactors, record the baseline command and each post-change rerun for the affected area.
 - Update `Docs/qa-implementation-log.md` with commit-stage history, failures, fixes, and rollback command.
 - Record all temporary lint/QA exceptions in `Docs/qa-baseline.md` and mirror changes in `Docs/qa-implementation-log.md` under `baseline debt changes`.
 - If QA creates temporary projects/tasks/fixtures, remove them after checks and record cleanup result in `Docs/qa-implementation-log.md` (status + what was deleted).
+- If local browser QA would create temporary entities on `localhost` without `QA_E2E_DB_PATH`, abort before creation and rerun through isolated runner; use `npm run qa:cleanup` to sweep orphaned QA projects when legacy/manual runs already polluted the DB.
 - For UI e2e, create a fresh QA project per test case; do not reuse existing user projects.
+- For project-page e2e, switch `gantt/timeline/tasks/budget` via canonical URL query `?tab=...`; do not depend on header tab clicks inside dev smoke when the runtime keeps replacing header DOM nodes.
+- If a fresh QA project lacks structural prerequisites for a smoke scenario (groups, segment rows, insert lines, horizontal gantt overflow), mark the case as explicit `skip` by seed-state instead of trying to generate setup via unstable header controls.
 - Cleanup failure of temporary QA entities is blocking and must fail the whole QA run.
+- After any external cleanup or sweep that changes list-backed entities, force UI revalidation (explicit refresh, focus-return auto-refresh, or reopened screen) and verify that removed QA entities disappear from the visible list; stale UI after backend-clean state is still a QA failure until confirmed.
 - Record `Standing Orders compliance (soft)` with `PASS`/`FAIL` for: pre-change explanation, no placeholders, secret redaction, diff-first/full-file-on-request policy, and no unauthorized data/function deletion; add remediation note when `FAIL`.
 
 ## PR QA Gate
