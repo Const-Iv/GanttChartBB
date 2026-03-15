@@ -56,6 +56,7 @@ export type TimeDoctorTaskMatchCandidate = {
   label: string;
   kind: "exact" | "similar" | "manual";
   score: number;
+  scope: "resource" | "project";
 };
 
 export type TimeDoctorImportBlockedItem = {
@@ -73,6 +74,8 @@ export type TimeDoctorImportDecisionItem = {
   taskName: string;
   resourceId: string;
   resourceName: string;
+  sourceProjectName: string;
+  isForeignProject: boolean;
   incomingDaily: Record<string, number>;
   dateKeys: string[];
   totalHours: number;
@@ -154,6 +157,8 @@ type BuildPreviewParams = {
 };
 
 type MutableGroupedRow = {
+  sourceProjectName: string;
+  isForeignProject: boolean;
   taskName: string;
   resourceId: string;
   resourceName: string;
@@ -181,6 +186,84 @@ const formatDateKey = (value: Date) => {
   const month = String(value.getMonth() + 1).padStart(2, "0");
   const day = String(value.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+};
+
+const buildTaskCandidate = ({
+  sourceTaskName,
+  task,
+  groupName,
+  scope,
+}: {
+  sourceTaskName: string;
+  task: Task;
+  groupName: string;
+  scope: "resource" | "project";
+}): TimeDoctorTaskMatchCandidate => {
+  const normalizedSourceTask = normalizeLookupKey(sourceTaskName);
+  const normalizedTask = normalizeLookupKey(task.name);
+
+  if (normalizedSourceTask && normalizedSourceTask === normalizedTask) {
+    return {
+      id: task.id,
+      taskName: task.name,
+      groupName,
+      label: `${task.name} • ${groupName}`,
+      kind: "exact",
+      score: 1,
+      scope,
+    };
+  }
+
+  const match = matchPersonNames(sourceTaskName, task.name);
+  if (match.score >= SIMILAR_MATCH_SCORE) {
+    return {
+      id: task.id,
+      taskName: task.name,
+      groupName,
+      label: `${task.name} • ${groupName}`,
+      kind: "similar",
+      score: match.score,
+      scope,
+    };
+  }
+
+  return {
+    id: task.id,
+    taskName: task.name,
+    groupName,
+    label: `${task.name} • ${groupName}`,
+    kind: "manual",
+    score: match.score,
+    scope,
+  };
+};
+
+const candidateKindRank = (candidate: Pick<TimeDoctorTaskMatchCandidate, "kind">) => {
+  const kindOrder = { exact: 0, similar: 1, manual: 2 } as const;
+  return kindOrder[candidate.kind];
+};
+
+const sortTaskCandidates = (left: TimeDoctorTaskMatchCandidate, right: TimeDoctorTaskMatchCandidate) => {
+  if (candidateKindRank(left) !== candidateKindRank(right)) {
+    return candidateKindRank(left) - candidateKindRank(right);
+  }
+  if (right.score !== left.score) return right.score - left.score;
+  return left.taskName.localeCompare(right.taskName, "ru");
+};
+
+const mergeUniqueTaskCandidates = (candidateGroups: TimeDoctorTaskMatchCandidate[][]) => {
+  const seen = new Set<string>();
+  const merged: TimeDoctorTaskMatchCandidate[] = [];
+
+  candidateGroups.forEach(group => {
+    group.forEach(candidate => {
+      if (seen.has(candidate.id)) return;
+      seen.add(candidate.id);
+      merged.push(candidate);
+    });
+  });
+
+  return merged;
 };
 
 const createTimeDoctorImportProfile = ({
@@ -422,53 +505,70 @@ const buildTaskMatchCandidatesForResource = ({
     resourceTasks.push(task);
   });
 
-  const normalizedSourceTask = normalizeLookupKey(taskName);
   const candidates = resourceTasks
-    .map(task => {
-      const normalizedTask = normalizeLookupKey(task.name);
-      const groupName = groupsById.get(task.groupId)?.name || "—";
-      if (normalizedSourceTask && normalizedSourceTask === normalizedTask) {
-        return {
-          id: task.id,
-          taskName: task.name,
-          groupName,
-          label: `${task.name} • ${groupName}`,
-          kind: "exact" as const,
-          score: 1,
-        };
-      }
-
-      const match = matchPersonNames(taskName, task.name);
-      if (match.score >= SIMILAR_MATCH_SCORE) {
-        return {
-          id: task.id,
-          taskName: task.name,
-          groupName,
-          label: `${task.name} • ${groupName}`,
-          kind: "similar" as const,
-          score: match.score,
-        };
-      }
-
-      return {
-        id: task.id,
-        taskName: task.name,
-        groupName,
-        label: `${task.name} • ${groupName}`,
-        kind: "manual" as const,
-        score: match.score,
-      };
-    })
-    .sort((a, b) => {
-      const kindOrder = { exact: 0, similar: 1, manual: 2 } as const;
-      if (kindOrder[a.kind] !== kindOrder[b.kind]) {
-        return kindOrder[a.kind] - kindOrder[b.kind];
-      }
-      if (b.score !== a.score) return b.score - a.score;
-      return a.taskName.localeCompare(b.taskName, "ru");
-    });
+    .map(task =>
+      buildTaskCandidate({
+        sourceTaskName: taskName,
+        task,
+        groupName: groupsById.get(task.groupId)?.name || "—",
+        scope: "resource",
+      })
+    )
+    .sort(sortTaskCandidates);
 
   return candidates;
+};
+
+export const searchTimeDoctorTargetCandidates = ({
+  decision,
+  query,
+  preview,
+}: {
+  decision: TimeDoctorImportDecisionItem;
+  query: string;
+  preview: Pick<TimeDoctorImportPreview, "tasksSnapshot" | "groupsSnapshot">;
+}): TimeDoctorTaskMatchCandidate[] => {
+  const groupsById = new Map(preview.groupsSnapshot.map(group => [group.id, group]));
+  const tasksById = new Map(preview.tasksSnapshot.map(task => [task.id, task]));
+  const searchKey = normalizeLookupKey(query);
+  const sameResourceCandidateIds = new Set(decision.targetCandidates.map(candidate => candidate.id));
+  const selectedTargetCandidate =
+    decision.selectedTargetTaskId && tasksById.has(decision.selectedTargetTaskId)
+      ? buildTaskCandidate({
+          sourceTaskName: decision.taskName,
+          task: tasksById.get(decision.selectedTargetTaskId)!,
+          groupName: groupsById.get(tasksById.get(decision.selectedTargetTaskId)!.groupId)?.name || "—",
+          scope: sameResourceCandidateIds.has(decision.selectedTargetTaskId) ? "resource" : "project",
+        })
+      : null;
+
+  if (!searchKey) {
+    return mergeUniqueTaskCandidates([selectedTargetCandidate ? [selectedTargetCandidate] : [], decision.targetCandidates]);
+  }
+
+  const matchesSearch = (taskName: string, groupName: string) =>
+    normalizeLookupKey(taskName).includes(searchKey) || normalizeLookupKey(groupName).includes(searchKey);
+
+  const resourceMatches = decision.targetCandidates.filter(candidate => matchesSearch(candidate.taskName, candidate.groupName));
+  const projectMatches = preview.tasksSnapshot
+    .filter(task => !task.isParent)
+    .filter(task => !sameResourceCandidateIds.has(task.id))
+    .filter(task => matchesSearch(task.name, groupsById.get(task.groupId)?.name || "—"))
+    .map(task =>
+      buildTaskCandidate({
+        sourceTaskName: decision.taskName,
+        task,
+        groupName: groupsById.get(task.groupId)?.name || "—",
+        scope: "project",
+      })
+    )
+    .sort(sortTaskCandidates);
+
+  return mergeUniqueTaskCandidates([
+    selectedTargetCandidate ? [selectedTargetCandidate] : [],
+    resourceMatches,
+    projectMatches,
+  ]);
 };
 
 const pickAutoTargetTaskId = (candidates: TimeDoctorTaskMatchCandidate[]): string | null => {
@@ -610,11 +710,9 @@ export const recomputeTimeDoctorDecisionForResource = ({
     assignments: preview.assignmentsSnapshot,
     groups: preview.groupsSnapshot,
   });
-  const selectedTargetInScope =
-    decision.selectedTargetTaskId && targetCandidates.some(candidate => candidate.id === decision.selectedTargetTaskId);
-  const nextSelectedTargetTaskId = selectedTargetInScope
-    ? decision.selectedTargetTaskId
-    : pickAutoTargetTaskId(targetCandidates);
+  const selectedTargetExists =
+    decision.selectedTargetTaskId && preview.tasksSnapshot.some(task => task.id === decision.selectedTargetTaskId);
+  const nextSelectedTargetTaskId = selectedTargetExists ? decision.selectedTargetTaskId : pickAutoTargetTaskId(targetCandidates);
 
   const tasksById = new Map(preview.tasksSnapshot.map(task => [task.id, task]));
   const groupsById = new Map(preview.groupsSnapshot.map(group => [group.id, group]));
@@ -706,6 +804,15 @@ export const deriveTimeDoctorDecisionHeuristic = (
   decision: TimeDoctorImportDecisionItem,
   assessment: Pick<TimeDoctorDecisionAssessment, "duplicateDateKeys" | "conflictDateKeys" | "newDateKeys">
 ): TimeDoctorDecisionHeuristic => {
+  if (decision.isForeignProject && !decision.include) {
+    return {
+      suggestedInclude: false,
+      canOverride: true,
+      skipKind: "other-project",
+      skipReason: `Другой проект Time Doctor: ${decision.sourceProjectName}. Включите вручную, если хотите добавить в текущий проект.`,
+    };
+  }
+
   if (decision.selectedTargetTaskId === null) {
     const hasSimilarCandidates = decision.targetCandidates.some(candidate => candidate.kind === "similar");
     if (hasSimilarCandidates) {
@@ -882,6 +989,7 @@ export const buildTimeDoctorImportPreview = ({
   const groupedRows = new Map<string, MutableGroupedRow>();
   const newResources: TimeDoctorImportNewResource[] = [];
   const newResourceByKey = new Map<string, TimeDoctorImportNewResource>();
+  const selectedProjectKey = normalizeLookupKey(timeDoctorProjectName);
 
   const findResourceByUserName = (userName: string) => {
     const matches = resources
@@ -951,11 +1059,6 @@ export const buildTimeDoctorImportPreview = ({
       return;
     }
 
-    if (project !== timeDoctorProjectName) {
-      pushBlocked("other-project", "Другой проект");
-      return;
-    }
-
     const date = parseImportDate(dateRaw);
     if (!date) {
       pushBlocked("invalid-date", "Некорректная дата");
@@ -971,10 +1074,14 @@ export const buildTimeDoctorImportPreview = ({
     const resolvedResource = findResourceByUserName(userName) || getOrCreateNewResource(userName);
     const resourceName = `${resolvedResource.firstName} ${resolvedResource.lastName}`.trim() || userName;
     const dateKey = formatDateKey(date);
-    const groupedKey = `${normalizeLookupKey(taskName)}|${resolvedResource.id}`;
+    const sourceProjectName = project;
+    const sourceProjectKey = normalizeLookupKey(sourceProjectName);
+    const groupedKey = `${sourceProjectKey}|${normalizeLookupKey(taskName)}|${resolvedResource.id}`;
     const grouped =
       groupedRows.get(groupedKey) ||
       {
+        sourceProjectName,
+        isForeignProject: sourceProjectKey !== selectedProjectKey,
         taskName,
         resourceId: resolvedResource.id,
         resourceName,
@@ -1085,12 +1192,14 @@ export const buildTimeDoctorImportPreview = ({
       taskName: grouped.taskName,
       resourceId: grouped.resourceId,
       resourceName: grouped.resourceName,
+      sourceProjectName: grouped.sourceProjectName,
+      isForeignProject: grouped.isForeignProject,
       incomingDaily,
       dateKeys,
       totalHours: roundHoursValue(dateKeys.reduce((sum, dateKey) => sum + (incomingDaily[dateKey] || 0), 0), 4),
       selectedTargetTaskId,
       targetCandidates: candidates,
-      include: true,
+      include: !grouped.isForeignProject,
       canOverride: true,
       autoSkipKind: null,
       autoSkipReason: null,

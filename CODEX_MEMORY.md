@@ -80,6 +80,11 @@ Template:
 
 Entries:
 - 2026-03-15
+  - Context: Пользователь сообщил, что Time Doctor import помечает нужные строки как `Другой проект`, а поле `Поиск задачи` не находит вручную выбранные merge-targets.
+  - Root cause pattern: В import decision-flow легко смешать hard validation и soft heuristics: project mismatch уходит в `blocked`, а search-input фильтрует только precomputed resource-scoped suggestions, из-за чего manual override формально есть в UI, но фактически недоступен.
+  - Prevention rule: Для import/manual-merge flow держать `blocked` только для структурно невалидных строк, а все override-able причины пропускать через decision model; ручной search для merge-targets должен искать project-wide и отдельно сохранять выбранный target вне текущей фильтрации.
+  - Verification check: Focused planner tests подтверждают, что valid `other-project` rows становятся decisions, query находит project-wide target, а выбранный target не исчезает после смены search string.
+- 2026-03-15
   - Context: Smoke по add-segment flow показал расхождение между raw `tasksData` и derived `schedulePreview.scheduledTasks`: вкладка `Задачи` держала два сегмента, а `Гант/Таймлайн` схлопывали их в один бар после `recalculateProject()`.
   - Root cause pattern: В scheduler pipeline легко сдвинуть `task.startDate` и забыть синхронно сдвинуть explicit `task.segments`, после чего canonical sync перестраивает окно задачи как один непрерывный сегмент.
   - Prevention rule: При изменениях в scheduling/recalc path для задач с explicit segments проверять не только raw state, но и derived `schedulePreview.scheduledTasks`; если scheduler двигает старт задачи, он должен двигать и `task.segments` до canonical sync.
@@ -1138,3 +1143,8 @@ Entries:
   - Decision: Fixed the no-segments branch in `calculateSchedule.ts`, allowed dev API calls to honor `NEXT_PUBLIC_API_URL`, and moved local smoke to dedicated frontend/backend ports with a stable QA webServer wrapper.
   - Impact: Core dependency scheduling is back to its original behavior, while `qa:smoke:pr` and `task:qa:agent` no longer fail just because another preview already occupies `3000/4000`.
   - Follow-up: Если захотите дожать это до конца конвейера, следующим шагом можно повторно вызвать `Заверши задачу`: checkpoint уже готов.
+- 2026-03-15
+  - Task: Restore manual override for Time Doctor `other-project` rows and make merge-target search work project-wide.
+  - Decision: Reworked `timeDoctorImportPlanner` so valid foreign-project rows enter the decision flow with `sourceProjectName`, normalized project matching, and project-wide target search that preserves manually chosen tasks outside the current filter.
+  - Impact: Пользователь снова может вручную включать нужные строки из других TD-проектов и реально находить задачу для склейки по части имени, без ослабления hard-block для битых CSV-строк.
+  - Follow-up: Добавить отдельный browser smoke на Time Doctor modal, когда текущий PR smoke baseline позволит проверять не только fallback-column override, но и manual merge search.

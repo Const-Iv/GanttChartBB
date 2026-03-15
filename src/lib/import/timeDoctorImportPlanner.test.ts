@@ -6,6 +6,7 @@ import {
   buildTimeDoctorImportPreview,
   deriveTimeDoctorCompletedConflicts,
   recomputeTimeDoctorDecisionForResource,
+  searchTimeDoctorTargetCandidates,
 } from "@/lib/import/timeDoctorImportPlanner";
 
 const PROJECT_NAME = "Разработка нового ББ";
@@ -123,6 +124,84 @@ describe("timeDoctorImportPlanner", () => {
     const ids = preview.decisions[0].targetCandidates.map(candidate => candidate.id);
     expect(ids).toContain("t-r1");
     expect(ids).not.toContain("t-r2");
+  });
+
+  it("не помечает строку как other-project, если отличается только регистр и лишние пробелы", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([["  разработка   нового   бб  ", "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.blocked).toHaveLength(0);
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].isForeignProject).toBe(false);
+    expect(preview.decisions[0].autoSkipKind).not.toBe("other-project");
+  });
+
+  it("переводит валидную foreign-project строку в decision-flow вместо blocked", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([["Другой проект", "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.blocked).toHaveLength(0);
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].include).toBe(false);
+    expect(preview.decisions[0].canOverride).toBe(true);
+    expect(preview.decisions[0].autoSkipKind).toBe("other-project");
+    expect(preview.decisions[0].sourceProjectName).toBe("Другой проект");
+  });
+
+  it("не склеивает одинаковые task+resource из разных TD-проектов в одну decision-card", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        ["Проект A", "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "1:00"],
+        ["Проект B", "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "2:00"],
+      ]),
+      fileName: "td.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(2);
+    expect(preview.decisions.map(item => item.sourceProjectName).sort()).toEqual(["Проект A", "Проект B"]);
+  });
+
+  it("оставляет битую foreign-project строку hard-blocked", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([["Другой проект", "Проверка ТЗ", "Наталья Лаврик", "not-a-date", "1:00"]]),
+      fileName: "td.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(0);
+    expect(preview.blocked).toHaveLength(1);
+    expect(preview.blocked[0].skipKind).toBe("invalid-date");
   });
 
   it("ставит duplicate как auto-skip, но сохраняет возможность override", () => {
@@ -271,6 +350,8 @@ describe("timeDoctorImportPlanner", () => {
           taskName: "Проверка ТЗ",
           resourceId: "r-1",
           resourceName: "Наталья Лаврик",
+          sourceProjectName: PROJECT_NAME,
+          isForeignProject: false,
           incomingDaily: { "2026-03-02": 1 },
           dateKeys: ["2026-03-02"],
           totalHours: 1,
@@ -288,6 +369,8 @@ describe("timeDoctorImportPlanner", () => {
           taskName: "Проверка ТЗ follow-up",
           resourceId: "r-1",
           resourceName: "Наталья Лаврик",
+          sourceProjectName: PROJECT_NAME,
+          isForeignProject: false,
           incomingDaily: { "2026-03-02": 2 },
           dateKeys: ["2026-03-02"],
           totalHours: 2,
@@ -375,6 +458,8 @@ describe("timeDoctorImportPlanner", () => {
           taskName: "Проверка ТЗ",
           resourceId: "res-td-new",
           resourceName: "Новый Сотрудник",
+          sourceProjectName: PROJECT_NAME,
+          isForeignProject: false,
           incomingDaily: { "2026-03-02": 1 },
           dateKeys: ["2026-03-02"],
           totalHours: 1,
@@ -438,6 +523,54 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.columnResolutions.find((item) => item.role === "user")?.index).toBe(0);
     expect(preview.columnResolutions.find((item) => item.role === "date")?.index).toBe(1);
     expect(preview.columnResolutions.find((item) => item.role === "time")?.index).toBe(3);
+  });
+
+  it("ищет target-задачу project-wide по query и сохраняет выбранный target при смене фильтра", () => {
+    const otherGroup: Group = {
+      id: "g-2",
+      name: "BB6",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const tasks = [
+      createTask({ id: "t-r1", name: "Проверка ТЗ", assignedResources: ["r-1"] }),
+      createTask({ id: "t-bb6", name: "BB6 - отчет", groupId: otherGroup.id, assignedResources: ["r-2"] }),
+    ];
+    const resources = [createResource({ id: "r-1" }), createResource({ id: "r-2", firstName: "Ирина", lastName: "Иванова" })];
+    const assignments = [
+      createAssignment({ taskId: "t-r1", resourceId: "r-1" }),
+      createAssignment({ taskId: "t-bb6", resourceId: "r-2" }),
+    ];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([["Другой проект", "Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, otherGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const searchResults = searchTimeDoctorTargetCandidates({
+      decision: preview.decisions[0],
+      query: "bb6",
+      preview,
+    });
+    expect(searchResults.map(candidate => candidate.id)).toContain("t-bb6");
+
+    const persistedSelectionResults = searchTimeDoctorTargetCandidates({
+      decision: {
+        ...preview.decisions[0],
+        selectedTargetTaskId: "t-bb6",
+      },
+      query: "zzz",
+      preview,
+    });
+    expect(persistedSelectionResults.map(candidate => candidate.id)).toContain("t-bb6");
   });
 
   it("блокирует headerless time-doctor CSV до явного override и разблокирует после подтверждения", () => {

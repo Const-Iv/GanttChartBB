@@ -9300,3 +9300,110 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся: устранены и core-regression, и QA port-conflict без ослабления gate.
+
+## 2026-03-15 16:27 MSK — Behavior-change: Time Doctor manual override for `other-project` + project-wide merge search
+
+- Plan: `plans/2026-03-15-1620-td-import-manual-override-search.md`
+- Commit: `pending`
+- Scope:
+  - `src/lib/import/timeDoctorImportPlanner.ts`
+  - `src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `src/app/page.tsx`
+  - `plans/2026-03-15-1620-td-import-manual-override-search.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui + core`
+
+### Intake
+
+- Source: пользовательский отчёт в чате + скриншот модалки импорта Time Doctor.
+- Environment: локальный worktree `/Users/constantine.ivshin/.codex/worktrees/20260315-161124-0b23/gantt-bb`.
+- Severity: `P1` (user-visible regression import flow: нужные строки нельзя вручную включить/склеить).
+
+### STAR + repo-RAG
+
+- Situation:
+  - valid rows with `Другой проект` попадали в `blocked`, а поле `Поиск задачи` фильтровало только resource-scoped suggestions, поэтому manual override был недоступен фактически.
+- Task:
+  - перевести valid `other-project` rows в decision-flow и сделать merge-target search реально project-wide.
+- Action:
+  - planner теперь нормализует project-name, держит `sourceProjectName` в decision, группирует foreign rows по `project + task + resource`, а ручной search ищет по всем non-parent задачам проекта и сохраняет выбранный target вне фильтра.
+- Result:
+  - targeted tests и deterministic gate `PASS`; `qa:smoke:pr` прошёл на isolated DB (`1 passed`, `5 skipped` baseline smoke cases).
+- repo-RAG:
+  - релевантная история подтверждена по `plans/2026-03-02-1234-td-import-merge-override.md`, `plans/2026-03-15-1331-systemic-bugfix-import-core.md`, `CODEX_MEMORY.md`.
+
+### TRIZ
+
+- Trigger: `historical_recurrence + cross_module_conflict`.
+- Applied principles:
+  - `Segmentation`: hard-block оставлен только для структурно битых CSV-строк.
+  - `Intermediary`: ручной search вынесен в planner helper, а не дублируется inline в UI.
+  - `Preliminary action`: project-name нормализуется до сравнения/классификации.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm test -- --run src/lib/import/timeDoctorImportPlanner.test.ts`
+- Result: `PASS`
+- Notes:
+  - локальный `vitest` отсутствовал, зависимости восстановлены;
+  - baseline planner tests: `10/10 PASS`.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `timeDoctorImportPlanner.ts`: valid foreign-project rows теперь идут в `decisions`, введены `sourceProjectName` / `isForeignProject`, project-wide target search helper и normalized project compare.
+  - `page.tsx`: модалка показывает source-project context, использует planner search helper и явное empty-state `Ничего не найдено`.
+
+3. Stage: targeted regression checks
+- Commands:
+  - `npm test -- --run src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - planner suite расширена до `15` tests;
+  - покрыты `other-project`, project-wide search и сохранение selected target вне filter.
+
+4. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint`: baseline warnings only (`147 warnings`, `0 errors`);
+  - `typecheck/tests/build`: `PASS`.
+
+5. Stage: isolated PR smoke
+- Command: `npm run qa:smoke:pr`
+- Result: `PASS`
+- Notes:
+  - isolated DB runner использован штатно;
+  - итог smoke: `1 passed`, `5 skipped` (legacy baseline skip-cases), блокирующих cleanup-fail нет.
+
+### Interactive manual checks
+
+- Status: `SKIP`
+- Notes:
+  - живой ручной walkthrough модалки Time Doctor в браузере не выполнялся в этой сессии;
+  - компенсировано planner regression tests + `qa:agent` + isolated `qa:smoke:pr`.
+
+### Temporary test data cleanup
+
+- UI smoke создавал QA-сущности только в isolated SQLite copy `tmp/qa-db-runs/*`.
+- Cleanup result: `PASS`
+- Notes:
+  - рабочая локальная БД `backend/data/gantt-bb.sqlite` не использовалась.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-exception не добавлялся.

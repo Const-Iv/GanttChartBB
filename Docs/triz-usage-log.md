@@ -901,3 +901,12 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-15 17:05:24 — TRIZ_TRIGGER
+- Task ID: 20260315-161124-0b23
+- Branch: codex/20260315-161124-0b23-import-td
+- Title: импорт ТД
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","codexmemory","qaimplementationlog","import","timedoctorimportplannertest","timedoctorimportplanner","202603151620tdimportmanualoverridesearch"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"Docs/qa-implementation-log.md","token":"импорт"}]}}
+
