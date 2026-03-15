@@ -576,6 +576,11 @@ Template:
 
 Entries:
 - 2026-03-15
+  - Task: Restore manual project start date editing in the header for existing projects.
+  - Decision: Re-enabled the project start calendar trigger with a confirmation popup, introduced `projectStartDateSync` to move only default-like dependent fields, and stopped page-level recalculation from overwriting `projectStartDate` with `projectRollup.startDate`.
+  - Impact: Пользователь снова может вручную менять старт проекта без потери этого значения после пересчета; analytics/team/weekly defaults двигаются только пока остаются в default-like состоянии.
+  - Follow-up: Добавить интерактивный browser smoke на кейс `смена старта -> cancel/confirm -> сохранение в шапке -> кастомный интервал не затирается`, чтобы закрыть UI-подтверждение не только unit-покрытием.
+- 2026-03-15
   - Task: Preserve explicit task segments in `schedulePreview` after add-segment flow.
   - Decision: Shifted `task.segments` together with scheduler-driven `startDate` changes inside `src/lib/schedule/calculateSchedule.ts` and added regression coverage in `src/lib/schedule/recalculateProject.test.ts`.
   - Impact: После `Добавить сегмент` raw `tasksData` и derived `schedulePreview.scheduledTasks` снова совпадают по split-структуре, поэтому `Гант/Таймлайн` не схлопывают сегменты в один бар.

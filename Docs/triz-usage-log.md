@@ -901,3 +901,12 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-15 16:49:07 — TRIZ_TRIGGER
+- Task ID: 20260315-161942-2ebc
+- Branch: codex/20260315-161942-2ebc-data-starta
+- Title: дата старта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["старта","codexmemory","qaimplementationlog","202603151630projectstartmanualedit","projectstartdatesynctest","projectstartdatesync"],"matches":[{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"старта"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"старта"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"старта"},{"source":"plans/2026-03-15-1630-project-start-manual-edit.md","token":"старта"},{"source":"plans/smooth-segment-drag_5b05f682.plan.md","token":"старта"}]}}
+

@@ -187,6 +187,7 @@ import {
   normalizePersistedProjectViewState,
   type PersistedProjectViewState,
 } from "@/lib/projectViewState";
+import { syncProjectStartDateDefaults } from "@/lib/projectStartDateSync";
 import {
   addCalendarDays,
   alignToTaskWorkingDayBackward,
@@ -676,7 +677,7 @@ function ProjectApp() {
   // Начальные данные задач (без вычисленных дат)
   const [tasksData, setTasksData] = useState<Task[]>(initialSnapshot.tasksData);
 
-  // Дата начала проекта (обновляется по пересчету)
+  // Дата начала проекта (пользовательская точка отсчета)
   const [projectStartDate, setProjectStartDate] = useState<Date>(initialSnapshot.projectStartDate);
 
   const [projectRollup, setProjectRollup] = useState<ProjectRollup>({
@@ -969,6 +970,11 @@ function ProjectApp() {
   const [teamDatePickerOpen, setTeamDatePickerOpen] = useState<"start" | "end" | null>(null);
   const teamDatePickerRef = useRef<HTMLDivElement>(null);
   const teamDateTriggerRefs = useRef(new Map<"start" | "end", HTMLButtonElement | null>());
+  const [projectStartChangeConfirm, setProjectStartChangeConfirm] = useState<{
+    previousDate: Date;
+    nextDate: Date;
+    leafTaskCount: number;
+  } | null>(null);
 
   const [rateDrafts, setRateDrafts] = useState<Record<string, { rate: string; date: string }>>({});
   const [loadDrafts, setLoadDrafts] = useState<Record<string, { load: string; date: string }>>({});
@@ -6505,20 +6511,10 @@ function ProjectApp() {
       isStale: false,
     });
     setTasksData(result.scheduledTasks.map(cloneTask));
-    if (result.projectRollup.startDate) {
-      const normalizedNextStart = normalizeDate(result.projectRollup.startDate);
-      setProjectStartDate(previousStart => {
-        const normalizedPreviousStart = normalizeDate(previousStart);
-        if (normalizedPreviousStart.getTime() === normalizedNextStart.getTime()) {
-          return previousStart;
-        }
-        return normalizedNextStart;
-      });
-    }
     setTimeout(() => {
       staleSuppressionRef.current = false;
     }, 0);
-  }, [cloneTask, normalizeDate]);
+  }, [cloneTask]);
 
   const recalculateProjectNow = useCallback(() => {
     if (isProjectArchived) return;
@@ -11166,6 +11162,27 @@ function ProjectApp() {
     return days;
   };
 
+  const openProjectDatePicker = () => {
+    if (isProjectArchived) return;
+    setCalendarDate(new Date(projectStartDate));
+    setShowDatePicker(true);
+  };
+
+  const requestProjectStartDateChange = useCallback(
+    (nextDate: Date) => {
+      const normalizedNextDate = new Date(nextDate.getFullYear(), nextDate.getMonth(), nextDate.getDate());
+      setShowDatePicker(false);
+      setCalendarDate(new Date(normalizedNextDate));
+      if (formatDateKey(normalizedNextDate) === formatDateKey(projectStartDate)) return;
+      setProjectStartChangeConfirm({
+        previousDate: new Date(projectStartDate),
+        nextDate: normalizedNextDate,
+        leafTaskCount: tasksData.filter((task) => !task.isParent).length,
+      });
+    },
+    [projectStartDate, tasksData]
+  );
+
   // Функция для выбора даты
   const selectDate = (day: number) => {
     const newDate = new Date(
@@ -11173,8 +11190,7 @@ function ProjectApp() {
       calendarDate.getMonth(),
       day
     );
-    setProjectStartDate(newDate);
-    setShowDatePicker(false);
+    requestProjectStartDateChange(newDate);
   };
 
   const openScenarioStartDatePicker = () => {
@@ -11440,7 +11456,7 @@ function ProjectApp() {
   };
 
   const resetAnalyticsInterval = () => {
-    const startDate = projectRollup.startDate ?? projectStartDate;
+    const startDate = projectStartDate;
     const endDate = projectRollup.deadlineDate ?? startDate;
     setAnalyticsIntervalStart(new Date(startDate));
     setAnalyticsIntervalEnd(new Date(endDate));
@@ -11523,6 +11539,44 @@ function ProjectApp() {
     setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1));
   };
 
+  const cancelProjectStartDateChange = useCallback(() => {
+    setProjectStartChangeConfirm(null);
+  }, []);
+
+  const confirmProjectStartDateChange = useCallback(() => {
+    if (!projectStartChangeConfirm) return;
+
+    const syncedDefaults = syncProjectStartDateDefaults({
+      previousProjectStartDate: projectStartChangeConfirm.previousDate,
+      nextProjectStartDate: projectStartChangeConfirm.nextDate,
+      projectDeadlineDate: projectRollup.deadlineDate,
+      weeklyProfile,
+      teamIntervalStart,
+      analyticsIntervalStart,
+      analyticsIntervalEnd,
+      analyticsIntervalIsDefault,
+    });
+
+    setProjectStartDate(new Date(projectStartChangeConfirm.nextDate));
+    setWeeklyProfile(cloneWeeklyProfile(syncedDefaults.weeklyProfile));
+    setTeamIntervalStart(syncedDefaults.teamIntervalStart ? new Date(syncedDefaults.teamIntervalStart) : null);
+    setAnalyticsIntervalStart(
+      syncedDefaults.analyticsIntervalStart ? new Date(syncedDefaults.analyticsIntervalStart) : null
+    );
+    setAnalyticsIntervalEnd(syncedDefaults.analyticsIntervalEnd ? new Date(syncedDefaults.analyticsIntervalEnd) : null);
+    setCalendarDate(new Date(projectStartChangeConfirm.nextDate));
+    setProjectStartChangeConfirm(null);
+  }, [
+    analyticsIntervalEnd,
+    analyticsIntervalIsDefault,
+    analyticsIntervalStart,
+    cloneWeeklyProfile,
+    projectRollup.deadlineDate,
+    projectStartChangeConfirm,
+    teamIntervalStart,
+    weeklyProfile,
+  ]);
+
   const projectDeadline = useMemo(
     () => projectRollup.deadlineDate ?? new Date(projectStartDate),
     [projectRollup.deadlineDate, projectStartDate]
@@ -11530,14 +11584,13 @@ function ProjectApp() {
 
   useEffect(() => {
     if (!analyticsIntervalIsDefault) return;
-    const startDate = projectRollup.startDate ?? projectStartDate;
+    const startDate = projectStartDate;
     const endDate = projectRollup.deadlineDate ?? startDate;
     setAnalyticsIntervalStart(new Date(startDate));
     setAnalyticsIntervalEnd(new Date(endDate));
   }, [
     analyticsIntervalIsDefault,
     projectRollup.deadlineDate,
-    projectRollup.startDate,
     projectStartDate,
   ]);
 
@@ -15851,6 +15904,49 @@ function ProjectApp() {
           </div>,
           document.body
         )}
+
+      {projectStartChangeConfirm && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center">
+          <div className="bg-white rounded-lg p-6 shadow-xl max-w-md w-full">
+            <h3 className="text-lg font-semibold text-brand-black mb-2">
+              Изменить старт проекта?
+            </h3>
+            <p className="text-sm text-brand-black/70 mb-3">
+              Старт проекта изменится с{" "}
+              <span className="font-semibold text-brand-black">
+                {formatLongDate(projectStartChangeConfirm.previousDate)}
+              </span>{" "}
+              на{" "}
+              <span className="font-semibold text-brand-black">
+                {formatLongDate(projectStartChangeConfirm.nextDate)}
+              </span>
+              .
+            </p>
+            <div className="bg-brand-yellow/10 border border-brand-yellow/30 rounded p-3 mb-4 text-xs text-brand-black/80">
+              <div className="font-medium text-brand-black mb-1">Что произойдет после подтверждения</div>
+              <div>Проект будет пересчитан от новой даты старта.</div>
+              <div>Листовых задач в проекте: {projectStartChangeConfirm.leafTaskCount}.</div>
+              <div className="mt-2 text-brand-black/70">
+                Задачи с жесткими ограничениями могут остаться позже выбранной даты даже после пересчета.
+              </div>
+            </div>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={cancelProjectStartDateChange}
+                className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors"
+              >
+                Отмена
+              </button>
+              <button
+                onClick={confirmProjectStartDateChange}
+                className="px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors"
+              >
+                Подтвердить
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Popup подтверждения удаления */}
       {taskToDelete && (
@@ -21868,21 +21964,29 @@ function ProjectApp() {
               </button>
             </div>
             
-            {/* Project Start Date - Auto from recalculation */}
+            {/* Project Start Date */}
             <div className="relative">
               <button
                 ref={datePickerTriggerRef}
                 onMouseDown={stopMouseDown}
-                onClick={(e) => e.stopPropagation()}
-                disabled
-                className="flex cursor-not-allowed items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-yellow/40 rounded-md opacity-80"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openProjectDatePicker();
+                }}
+                disabled={isProjectArchived}
+                title={
+                  isProjectArchived
+                    ? "Проект в архиве (режим просмотра). Для редактирования верните в активные."
+                    : "Изменить старт проекта"
+                }
+                className="flex items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-yellow/40 rounded-md transition-colors hover:bg-brand-yellow/20 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-brand-yellow/10"
               >
                 <Calendar className="w-4 h-4 text-brand-black/60" />
                 <span className="text-xs font-medium text-brand-black/60">
                   Старт:
                 </span>
                 <span className="text-sm font-semibold text-brand-black">
-                  {projectRollup.startDate ? formatLongDate(projectRollup.startDate) : "—"}
+                  {projectStartDate ? formatLongDate(projectStartDate) : "—"}
                 </span>
               </button>
 
@@ -21979,9 +22083,9 @@ function ProjectApp() {
                   <button
                     onClick={() => {
                       const today = new Date();
-                      setProjectStartDate(today);
-                      setCalendarDate(today);
-                      setShowDatePicker(false);
+                      requestProjectStartDateChange(
+                        new Date(today.getFullYear(), today.getMonth(), today.getDate())
+                      );
                     }}
                     onMouseDown={stopMouseDown}
                     className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
