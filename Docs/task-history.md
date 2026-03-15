@@ -4010,6 +4010,39 @@
 - resolved: bootstrap ProjectApp переведен на route-key + ref-based state applier, поэтому `/api/state` больше не зацикливается на живых state updates
 - fallback: полный вынос bootstrap/persistence logic из `src/app/page.tsx` в отдельный hook оставлен follow-up шагом
 
+### USER_DECISION — 2026-03-15 16:26:09
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+
+### QA_REUSE — 2026-03-15 16:26:09
+- status: PASS
+- head_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- qa_last_pass_at: 2026-03-15 16:16:14
+
+### COMMIT_PUSH — 2026-03-15 16:26:11
+- qa_status: PASS
+- commit_sha: e67fffaeed073fa07a233f8f3ce6b0e86a0e53ee
+- commit_message: MVP 2.91 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/projectWorkspaceLoadKey.test.ts, src/lib/projectWorkspaceLoadKey.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-15 16:26:13
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260315-160904-d03f-melkanie-proekta
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260315-160904-d03f-melkanie-proekta -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-15 16:30:47
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260315-160904-d03f-melkanie-proekta
+- merge_commit_sha: 33c7eee8ee47d80b08e98b4ac71b366ba341861d
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260315-160904-d03f -->
 
 ## Task 20260315-160947-5004 — тень задачи
@@ -4097,6 +4130,28 @@
 - merge_commit_sha: 59d7829ba647f99508f9bde319b9e833e352c4f4
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-03-15 16:23:37
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 5453d62766f858619bc141b062dbcde1961a4570
+- autocommit_applied: true
+- autocommit_sha: 5453d62766f858619bc141b062dbcde1961a4570
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-15 16:25:32
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-15 16:25:32
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: c8aaa27d4a86e4351acc06c474cd75fb5653854e
+- cleanup_status: done
 
 <!-- /TASK:20260315-160947-5004 -->
 
