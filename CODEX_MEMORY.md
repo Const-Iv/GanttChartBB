@@ -85,6 +85,11 @@ Entries:
   - Prevention rule: Для whole-task drag строить и хранить preview через общий segment-aware seam; если задача уже имеет explicit segments, после успешного move-gate применять те же moved segments к задаче, а не оставлять только window-only update.
   - Verification check: `src/lib/gantt/dragPreview.test.ts` покрывает сборку preview из explicit segments и clone/drop-path, а `npm run qa:agent` проходит после правки.
 - 2026-03-15
+  - Context: При открытии любого проекта локальный preview несколько раз в секунду возвращал экран к логотипу-заглушке и спамил `/api/state` на том же `projectId`.
+  - Root cause pattern: Bootstrap `useEffect` был связан с callback-ами, чья identity менялась от mutable workspace state (`projectStartDate` / apply-view-state path), поэтому обычные state updates внутри проекта ошибочно выглядели как смена route-target.
+  - Prevention rule: Для project/workspace bootstrap в React использовать явный route identity key и ref-based state applier; initial load-effect не должен зависеть от callback-ов, которые пересоздаются при изменении live workspace state.
+  - Verification check: Headless repro на `/gant/p/:projectId` показывает только начальный burst `/api/state`, `project-app-loading` исчезает один раз и не возвращается, а seam-level test на load key проходит.
+- 2026-03-15
   - Context: Smoke по add-segment flow показал расхождение между raw `tasksData` и derived `schedulePreview.scheduledTasks`: вкладка `Задачи` держала два сегмента, а `Гант/Таймлайн` схлопывали их в один бар после `recalculateProject()`.
   - Root cause pattern: В scheduler pipeline легко сдвинуть `task.startDate` и забыть синхронно сдвинуть explicit `task.segments`, после чего canonical sync перестраивает окно задачи как один непрерывный сегмент.
   - Prevention rule: При изменениях в scheduling/recalc path для задач с explicit segments проверять не только raw state, но и derived `schedulePreview.scheduledTasks`; если scheduler двигает старт задачи, он должен двигать и `task.segments` до canonical sync.
@@ -585,6 +590,11 @@ Entries:
   - Decision: Expanded `src/lib/gantt/dragPreview.ts` to carry segments/build schedule from them, rendered preview as dashed segment blocks in `src/app/page.tsx`, and reapplied moved explicit segments after a successful whole-task move gate.
   - Impact: При переносе задачи пунктир снова показывает полный будущий shape, включая gaps, а committed move не теряет explicit split-структуру.
   - Follow-up: Если move/resize logic будет выноситься из `src/app/page.tsx`, первым кандидатом на extraction остаётся общий drag-preview/controller seam, чтобы не дублировать pointer+segment rules.
+- 2026-03-15
+  - Task: Stop project-page loading flicker caused by bootstrap reload loop.
+  - Decision: Added `buildProjectWorkspaceLoadKey` and switched `src/app/page.tsx` bootstrap/reload flow to route-key + ref-based `applyWorkspaceState` instead of mutable callback dependencies.
+  - Impact: Открытие проекта больше не возвращает UI к loading-logo на обычных state updates, а локальная repro-проверка сократила `/api/state` трафик с repeated bursts до initial one-shot load.
+  - Follow-up: При следующей декомпозиции `src/app/page.tsx` вынести bootstrap/persistence orchestration в отдельный hook, чтобы route identity и workspace mutation concerns оставались разделены.
 - 2026-03-15
   - Task: Preserve explicit task segments in `schedulePreview` after add-segment flow.
   - Decision: Shifted `task.segments` together with scheduler-driven `startDate` changes inside `src/lib/schedule/calculateSchedule.ts` and added regression coverage in `src/lib/schedule/recalculateProject.test.ts`.

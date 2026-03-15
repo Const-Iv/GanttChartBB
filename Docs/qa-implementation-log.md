@@ -1,4 +1,116 @@
 # QA implementation log
+## 2026-03-15 16:17 MSK — Bugfix: project-page loading flicker on local preview
+
+- Plan: user report in chat (Default mode, без отдельного plan-файла)
+- Commit: `pending`
+- Source: user report
+- Environment: local preview, branch `codex/20260315-160904-d03f-melkanie-proekta`, commit `a9637751`
+- Severity: `P1`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/projectWorkspaceLoadKey.ts`
+  - `src/lib/projectWorkspaceLoadKey.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/triz-usage-log.md`
+- Impact: `ui + governance`
+- Defect class: route bootstrap coupled to mutable workspace state
+- Invariant: вход в существующий проект должен делать один bootstrap на смену route identity; обычные изменения state внутри проекта не должны повторно вызывать `/api/state` и возвращать экран в `project-app-loading`
+- Shared seam: project workspace bootstrap/load identity
+- Final path: `Systemic fix`
+
+### STAR + profile data + repo-RAG
+
+- Situation: при заходе в любой проект на локалке UI несколько раз в секунду показывал логотип-заглушку, тогда как список проектов работал стабильно.
+- Task: убрать reload loop без изменения API/persistence-контрактов.
+- Action: headless repro показал повторные `/api/state` запросы на одном и том же `projectId`; анализ hotspot-файла `src/app/page.tsx` (монолитный route/workspace seam с высокой hook density) и history scan по `CODEX_MEMORY.md` + `Docs/qa-implementation-log.md` подтвердили повторяемый класс дефектов вокруг workspace persistence/bootstrap.
+- Result: bootstrap переведен на стабильный route-key + ref-based state applier; локальная repro-проверка после фикса показала только начальную загрузку без возврата к `project-app-loading`, `qa:agent` и `task:qa:agent` прошли.
+
+### Stage history
+
+1. Stage: Reproduction and root cause confirmation
+- Commands:
+  - `curl -s http://127.0.0.1:4000/api/projects`
+  - headless Playwright repro against `http://127.0.0.1:3001/gant/p/project-1771832570089-doqac/`
+  - targeted code read of `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - До фикса route держался на одном и том же URL, но за ~5 секунд приходили десятки ответов `/api/state?projectId=...`, что подтверждало reload loop.
+  - Root cause: bootstrap-effect проекта зависел от callback-а `applyWorkspaceState`, который пересоздавался через `applyPersistedViewState` при изменении живого project state (`projectStartDate` и связанный view-state apply path).
+
+2. Stage: Baseline test coverage audit
+- Commands:
+  - `rg -n "loadProjectState|applyWorkspaceState|project-app-loading|project-app-ready" src/app/page.tsx src/lib`
+  - `sed -n '1,220p' vitest.config.ts`
+- Result: `PASS`
+- Notes:
+  - Выделенного seam-теста на route identity у bootstrap-флоу не было.
+  - Добавлен минимальный testable helper для load identity вместо попытки тащить giant React component test в node-only Vitest environment.
+
+3. Stage: Systemic UI fix
+- Command: file edits in bootstrap seam, new route-key helper, regression test, memory/docs sync
+- Result: `PASS`
+- Notes:
+  - Вынесен стабильный `buildProjectWorkspaceLoadKey`.
+  - Initial load/reload path переведен на route-key + ref-based `applyWorkspaceState`, чтобы mutable workspace callbacks не считались сменой маршрута.
+  - API contracts и workspace payload shape не менялись.
+
+4. Stage: Focused regression checks
+- Commands:
+  - `npm test -- --run src/lib/projectWorkspaceLoadKey.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - headless Playwright repro against `http://127.0.0.1:3001/gant/p/project-1771832570089-doqac/` after fix
+- Result: `PASS`
+- Notes:
+  - `src/lib/projectWorkspaceLoadKey.test.ts`: `PASS` (`3` tests).
+  - После фикса в той же repro-проверке за ~5 секунд осталось `2` ответа `/api/state`, а `project-app-loading` наблюдался только на начальном bootstrap и больше не возвращался.
+
+5. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - Current repository warning baseline after final hook cleanup: `147 warnings`, `0 errors`.
+  - `typecheck/tests/build`: `PASS`.
+
+6. Stage: Task QA checkpoint + isolated smoke
+- Commands:
+  - `npm run task:qa:agent -- --preview-mode reuse` (attempt 1)
+  - stop manual `npm run dev:all` preview to release `.next/dev/lock`
+  - `npm run task:qa:agent -- --preview-mode reuse` (attempt 2)
+- Result: `PASS`
+- Notes:
+  - Attempt 1: `FAIL` by environment only; isolated smoke runtime could not acquire `.next/dev/lock` while manual preview was still running.
+  - Attempt 2: `PASS`; `qa:smoke:pr` ran on isolated SQLite copy and finished `1 passed / 5 skipped` under the current seed-state policy.
+  - Preview checkpoint prepared for current `HEAD`: frontend `http://localhost:3000/gant`, backend health `http://localhost:4000/api/health`.
+
+7. Stage: Final preview verification on current worktree runtime
+- Commands:
+  - `npm run dev` (current worktree frontend, auto-bound to `http://localhost:3001`)
+  - headless Playwright repro against `http://127.0.0.1:3001/gant/p/project-1771832570089-doqac/`
+  - `curl -s http://127.0.0.1:4000/api/health`
+- Result: `PASS`
+- Notes:
+  - `localhost:3000` in this environment was occupied by a different preview process and still reproduced the old loop, so final verification was done on the current worktree runtime at `:3001`.
+  - On the verified runtime `:3001` the project route again showed only `2` `/api/state` responses over ~4 seconds, and `project-app-loading` disappeared once and did not return.
+
+### Temporary test data cleanup
+
+- Manual repro использовал существующий локальный проект `project-1771832570089-doqac`; новых сущностей в рабочей SQLite не создавал.
+- PR smoke выполнялся на изолированной копии SQLite в `tmp/qa-db-runs/*`, поэтому рабочая локальная БД не загрязнялась.
+- Итог cleanup: `PASS` (cleanup на рабочей БД не требовался).
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не менялся.
+- Новый baseline-долг не добавлялся; текущий warning baseline после финального hook-cleanup — `147 warnings`, он не связан с этим багфиксом.
 
 ## 2026-03-15 16:15 MSK — Bugfix: restore segment-aware move shadow on Gantt/Timeline
 
@@ -88,7 +200,7 @@
 - Result: `PASS`
 - Notes:
   - Frontend preview поднят на `http://127.0.0.1:3001/gant/` (порт `3000` был занят, Next автоматически перешёл на `3001`).
-  - Новый backend dev-процесс не стартовал из-за `EADDRINUSE: 4000`, но порт `4000` уже обслуживался живым `node`-процессом и health-check `http://127.0.0.1:4000/api/health` вернул `{"ok":true}`.
+  - Новый backend dev-процесс не стартовал из-за `EADDRINUSE: 4000`, но порт `4000` уже обслуживался живым `node`-процессом и health-check `http://127.0.0.1:4000/api/health` вернул `{\"ok\":true}`.
   - Итоговый runtime для проверки: frontend `3001`, backend `4000 (reuse)`.
 
 7. Stage: Task QA checkpoint + isolated smoke + final preview
