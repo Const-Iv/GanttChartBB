@@ -4043,6 +4043,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-15 16:31:10
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: aeab7ea9dc4f2fe8670bc05cc91e11f2464e8288
+- autocommit_applied: true
+- autocommit_sha: aeab7ea9dc4f2fe8670bc05cc91e11f2464e8288
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-15 16:47:25
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-15 16:47:25
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: e67fffaeed073fa07a233f8f3ce6b0e86a0e53ee
+- cleanup_status: done
+
 <!-- /TASK:20260315-160904-d03f -->
 
 ## Task 20260315-160947-5004 — тень задачи
@@ -4224,5 +4246,83 @@
 - db_bootstrap_status: copied
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-15 16:49:03
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-15 16:49:07
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, src/app/page.tsx, plans/2026-03-15-1630-project-start-manual-edit.md, src/lib/projectStartDateSync.test.ts, src/lib/projectStartDateSync.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["старта","codexmemory","qaimplementationlog","202603151630projectstartmanualedit","projectstartdatesynctest","projectstartdatesync"],"matches":[{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"старта"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"старта"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"старта"},{"source":"plans/2026-03-15-1630-project-start-manual-edit.md","token":"старта"},{"source":"plans/smooth-segment-drag_5b05f682.plan.md","token":"старта"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-15 16:49:38
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-15 16:50:18
+- status: PASS
+- head_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- qa_last_pass_at: 2026-03-15 16:50:18
+
+### PREVIEW_READY — 2026-03-15 16:50:20
+- source: qa_cycle
+- status: RUNNING
+- pid: 43047
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260315-161942-2ebc-data-starta-dev-all.log
+- prepared_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+
+### USER_DECISION — 2026-03-15 16:50:24
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+
+### QA_REUSE — 2026-03-15 16:50:24
+- status: PASS
+- head_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- qa_last_pass_at: 2026-03-15 16:50:18
+
+### COMMIT_PUSH — 2026-03-15 16:50:26
+- qa_status: PASS
+- commit_sha: 99c06582256c07c7183a1db22a1ce5f76e8028df
+- commit_message: MVP 2.91 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, plans/2026-03-15-1630-project-start-manual-edit.md, src/app/page.tsx, src/lib/projectStartDateSync.test.ts, src/lib/projectStartDateSync.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-15 16:50:29
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260315-161942-2ebc-data-starta
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260315-161942-2ebc-data-starta -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md, src/app/page.tsx.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### TRIZ_APPLIED — 2026-03-15 16:52:12
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разделены пользовательский старт проекта, расчетный rollup-старт и default-like sync зависимых диапазонов.
+- details: {"contradiction":"нужно позволить вручную менять старт существующего проекта и пересчитывать schedule от новой даты, но нельзя затирать выбранный project.startDate расчетным earliest start и нельзя переписывать кастомные kickoff/team/analytics диапазоны","principles":["1: сегментация (persisted projectStartDate отделен от projectRollup.startDate)","24: посредник (условия сдвига default-like зависимостей вынесены в helper projectStartDateSync)","10: предварительное действие (смена даты проходит через confirm-popup до пересчета)"],"resolved":"manual project start edit restored without rollup overwrite; dependent defaults move only while they remain default-like","fallback":"нужен browser smoke на cancel/confirm и сохранение custom intervals"}
+
+### MERGE_MAIN — 2026-03-15 16:54:04
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260315-161942-2ebc-data-starta
+- merge_commit_sha: 01da56c9be110b061d8cbc194589f19b63ea8cba
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260315-161942-2ebc -->
