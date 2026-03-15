@@ -4199,6 +4199,59 @@
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
+### PREVIEW_READY — 2026-03-15 17:04:44
+- source: finish_gate
+- status: RUNNING
+- pid: 80671
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260315-161124-0b23-import-td-dev-all.log
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-15 17:05:01
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-15 17:05:24
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, plans/2026-03-15-1620-td-import-manual-override-search.md
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","codexmemory","qaimplementationlog","import","timedoctorimportplannertest","timedoctorimportplanner","202603151620tdimportmanualoverridesearch"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"Docs/qa-implementation-log.md","token":"импорт"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-15 17:05:24
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-03-15 17:05:25
+- qa_status: PASS
+- commit_sha: 8f9f04a83cd79fd397bf86ade91e03e90d5c82ac
+- commit_message: MVP 2.91 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, plans/2026-03-15-1620-td-import-manual-override-search.md, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-15 17:05:27
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260315-161124-0b23-import-td
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260315-161124-0b23-import-td -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-15 17:10:37
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260315-161124-0b23-import-td
+- merge_commit_sha: 3efde01684fba2df90971dad6694d4c0f62064eb
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260315-161124-0b23 -->
 
 ## Task 20260315-161625-bc3e — календарь визуал
@@ -4305,6 +4358,28 @@
 - merge_commit_sha: e4d8cd9f7bc68ea992dbb730d0127b918b4e8fac
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-03-15 17:03:56
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 89cf9709ada46ff38229c2970f7f9d7295a2f7f3
+- autocommit_applied: true
+- autocommit_sha: 89cf9709ada46ff38229c2970f7f9d7295a2f7f3
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-15 17:04:40
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-15 17:04:40
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 966bf1b467ef1a3fe6da39bf7ef3bf0aa919adb6
+- cleanup_status: done
 
 <!-- /TASK:20260315-161625-bc3e -->
 
