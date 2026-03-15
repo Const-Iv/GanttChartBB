@@ -239,7 +239,11 @@ import {
   shiftSegmentsByDays as shiftSegmentsByDaysModel,
   getSegmentEndDate as getSegmentEndDateModel,
 } from "@/lib/gantt/segments";
-import { selectDropPreview } from "@/lib/gantt/dragPreview";
+import {
+  applyPreviewSegments,
+  selectDropPreview,
+  type ActiveGanttDragPreview,
+} from "@/lib/gantt/dragPreview";
 import { filterTasksForGantt } from "@/lib/gantt/filters";
 import { buildMilestoneMarkers } from "@/lib/gantt/milestoneMarkers";
 import { buildTimelineTaskRows, type TimelineSortMode } from "@/lib/gantt/timelineView";
@@ -1088,13 +1092,7 @@ function ProjectApp() {
     originBreakDates: string[];
     originManualWorkingDates: string[];
   } | null>(null);
-  const [ganttPreview, setGanttPreview] = useState<{
-    taskId: string;
-    startDate: Date;
-    duration: number;
-    breakDates: string[];
-    manualWorkingDates: string[];
-  } | null>(null);
+  const [ganttPreview, setGanttPreview] = useState<ActiveGanttDragPreview | null>(null);
   const [segmentDragPreview, setSegmentDragPreview] = useState<{
     taskId: string;
     segments: TaskSegment[];
@@ -1130,13 +1128,7 @@ function ProjectApp() {
   const ganttDragMovedRef = useRef(false);
   const ganttInteractionMovedRef = useRef(false);
   const isAltPressedRef = useRef(false);
-  const ganttPreviewRef = useRef<{
-    taskId: string;
-    startDate: Date;
-    duration: number;
-    breakDates: string[];
-    manualWorkingDates: string[];
-  } | null>(null);
+  const ganttPreviewRef = useRef<ActiveGanttDragPreview | null>(null);
   const panStateRef = useRef<{
     startX: number;
     startScrollLeft: number;
@@ -8012,12 +8004,14 @@ function ProjectApp() {
             shiftedBreaks
           )
         : shiftedManualWorkingDates;
-      return {
+      const preview = {
         startDate: alignedStart,
         duration: interaction.originDuration,
         breakDates: shiftedBreaks,
         manualWorkingDates: ensuredManualWorkingDates,
       };
+      const shiftedSegments = shiftSegmentsByDays(getTaskSegments(task), totalShiftDays);
+      return applyPreviewSegments(preview, shiftedSegments);
     }
 
     if (interaction.mode === 'resize-start') {
@@ -10475,13 +10469,6 @@ function ProjectApp() {
     ];
   };
 
-  const getTaskPosition = (task: Task, segmentsOverride?: TaskSegment[], manualOverride?: string[]) => {
-    const segments = getTaskRenderSegments(task, segmentsOverride, manualOverride);
-    const first = segments[0];
-    const last = segments[segments.length - 1];
-    return { left: first.left, width: last.left + last.width - first.left, right: last.left + last.width };
-  };
-
   // Закрытие календаря при клике вне его
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -10922,6 +10909,7 @@ function ProjectApp() {
         duration: preview.duration,
         breakDates: preview.breakDates,
         manualWorkingDates: preview.manualWorkingDates,
+        segments: preview.segments,
       });
     };
 
@@ -10980,7 +10968,7 @@ function ProjectApp() {
       }
 
       if (ganttInteraction.mode === "move") {
-        applyTaskTimingChange(
+        const applied = applyTaskTimingChange(
           task.id,
           {
             startDate: preview.startDate,
@@ -10991,6 +10979,9 @@ function ProjectApp() {
           },
           "move"
         );
+        if (applied && task.segments && task.segments.length > 0 && preview.segments) {
+          updateTaskSegments(task.id, preview.segments);
+        }
       } else if (ganttInteraction.mode === "resize-start") {
         if (autoDuration) {
           updateTaskAutoDuration(task.id, preview.duration);
@@ -13706,7 +13697,9 @@ function ProjectApp() {
           manualWorkingDates: previewForTask.manualWorkingDates,
         }
       : null;
-    const previewPosition = previewTask ? getTaskPosition(previewTask) : null;
+    const previewSegments = previewTask
+      ? getTaskRenderSegments(previewTask, previewForTask?.segments, previewForTask?.manualWorkingDates)
+      : [];
     const totalSegmentDays = taskSegments.reduce((sum, segment) => sum + segment.days, 0);
     let remainingFillDays = Math.round(totalSegmentDays * ((task.progress || 0) / 100));
 
@@ -14950,17 +14943,18 @@ function ProjectApp() {
                   style={{ left: `${hoveredDayIndex * DAY_WIDTH}px`, zIndex: GANTT_LAYER_DEPENDENCIES }}
                 />
               )}
-            {previewPosition && (
+            {previewSegments.map((segment, previewIndex) => (
               <div
+                key={`${task.id}-preview-${previewIndex}`}
                 className="absolute top-1/2 -translate-y-1/2 border-2 border-dashed border-brand-black/40 bg-brand-yellow/10 pointer-events-none"
                 style={{
-                  left: `${previewPosition.left}px`,
-                  width: `${previewPosition.width}px`,
+                  left: `${segment.left}px`,
+                  width: `${segment.width}px`,
                   height: `${taskBarHeight}px`,
                   zIndex: GANTT_LAYER_TIMELINE + 1,
                 }}
               />
-            )}
+            ))}
             {taskSegments.map((segment, segmentIndex) => {
               const fillDays = Math.min(segment.days, remainingFillDays);
               remainingFillDays -= fillDays;

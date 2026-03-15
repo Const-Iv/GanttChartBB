@@ -1,5 +1,127 @@
 # QA implementation log
 
+## 2026-03-15 16:15 MSK — Bugfix: restore segment-aware move shadow on Gantt/Timeline
+
+- Plan: user-approved in chat (Default mode, без отдельного plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/gantt/dragPreview.ts`
+  - `src/lib/gantt/dragPreview.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/triz-usage-log.md`
+- Impact: `ui`
+- Source: user report
+- Severity: `P1`
+- Defect class: whole-task drag preview/drop loses segment geometry for split/gapped tasks
+- Invariant: пунктирный preview и committed move должны использовать одну и ту же сегментную форму задачи, включая разрывы
+- Shared seam: `src/lib/gantt/dragPreview.ts` + preview render path inside `renderTask(...)`
+- Final path: `Systemic fix`
+
+### STAR + profile data + repo-RAG
+
+- Situation: пользователь сообщил, что shadow от сдвига задачи больше не показывает точное будущее положение и gaps на `Ганте/Таймлайне`.
+- Task: вернуть WYSIWYG preview для whole-task drag без локального JSX-костыля и без расхождения preview/drop для explicit segments.
+- Action: просмотрены `plans/smooth-segment-drag_5b05f682.plan.md`, `plans/2026-02-20-1550-precise-segments-inline.md`, релевантные секции `Docs/qa-implementation-log.md` и `Docs/change-ledger.md`; выбран shared fix-path через segment-aware preview seam.
+- Result: preview хранит moved segments, JSX рисует пунктир по сегментам, explicit segments повторно применяются после успешного move-gate.
+- Profile data:
+  - hotspot file: `src/app/page.tsx` (`24208` LOC, высокий hook-density)
+  - changed zones: `ui`
+  - dirty tree before fix: `3` task files
+- repo-RAG:
+  - `plans/smooth-segment-drag_5b05f682.plan.md`
+  - `plans/2026-02-20-1550-precise-segments-inline.md`
+  - `Docs/qa-implementation-log.md` (`Precise segment drag + inline segments UI`, `schedulePreview сохраняет split-сегменты`)
+  - `Docs/change-ledger.md` (`d2883e1c`)
+
+### Stage history
+
+1. Stage: Baseline coverage + dependency preflight
+- Commands:
+  - `npm test -- src/lib/gantt/dragPreview.test.ts src/lib/gantt/segments.test.ts --run`
+  - `npm ci`
+  - `npm test -- src/lib/gantt/dragPreview.test.ts src/lib/gantt/segments.test.ts --run`
+- Result: `PASS`
+- Notes:
+  - Первый запуск упал из-за отсутствующего `node_modules/vitest/vitest.mjs`; восстановление зависимостей через `npm ci` прошло успешно.
+  - Базовые тесты `dragPreview/segments` после dependency recovery: `PASS`.
+
+2. Stage: Test-first regression guard
+- Command: file edits in `src/lib/gantt/dragPreview.test.ts` + `npm test -- src/lib/gantt/dragPreview.test.ts --run`
+- Result: `PASS`
+- Notes:
+  - Добавлены guards на preview schedule из explicit segments и clone/drop-path для moved preview.
+  - Новый guard сначала падал ожидаемо (`applyPreviewSegments is not a function`, `segments` терялись в `selectDropPreview`), после фикса стал зелёным.
+
+3. Stage: Systemic UI fix
+- Command: file edits in `src/lib/gantt/dragPreview.ts` and `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - `dragPreview` теперь хранит optional `segments` и умеет собирать schedule-preview из shifted segments.
+  - Whole-task move preview строится через те же сегменты, что используются в рендере задачи.
+  - JSX больше не рисует один общий пунктирный прямоугольник; preview отрисовывается отдельными dashed-block сегментами, поэтому gaps остаются видимыми и в `Ганте`, и в `Таймлайне`.
+  - Для задач с explicit segments после успешного move-gate повторно применяется moved segment set, чтобы commit не расходился с preview.
+
+4. Stage: Targeted regression checks
+- Command: `npm test -- src/lib/gantt/dragPreview.test.ts src/lib/gantt/segments.test.ts --run`
+- Result: `PASS`
+- Notes:
+  - `17/17` tests green.
+  - Preview seam и сегментная логика не конфликтуют между собой.
+
+5. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint/typecheck/tests/build`: `PASS`.
+  - Repository baseline warnings unchanged (`143 warnings`, `0 errors`).
+
+6. Stage: Local preview runtime
+- Commands:
+  - `npm run dev:all`
+  - `curl -fsS http://127.0.0.1:4000/api/health`
+  - `curl -I -fsS http://127.0.0.1:3001/gant`
+  - `lsof -iTCP:4000 -sTCP:LISTEN -n -P`
+  - `lsof -iTCP:3001 -sTCP:LISTEN -n -P`
+- Result: `PASS`
+- Notes:
+  - Frontend preview поднят на `http://127.0.0.1:3001/gant/` (порт `3000` был занят, Next автоматически перешёл на `3001`).
+  - Новый backend dev-процесс не стартовал из-за `EADDRINUSE: 4000`, но порт `4000` уже обслуживался живым `node`-процессом и health-check `http://127.0.0.1:4000/api/health` вернул `{"ok":true}`.
+  - Итоговый runtime для проверки: frontend `3001`, backend `4000 (reuse)`.
+
+7. Stage: Task QA checkpoint + isolated smoke + final preview
+- Commands:
+  - `npm run task:qa:agent -- --preview-mode reuse` (attempt #1)
+  - stop parallel `dev:all` session to release `.next/dev/lock`
+  - `npm run task:qa:agent -- --preview-mode reuse` (attempt #2)
+  - `curl -I -fsS http://127.0.0.1:3000/gant`
+  - `curl -fsS http://127.0.0.1:4000/api/health`
+- Result: `PASS`
+- Notes:
+  - Первая попытка `task:qa:agent` упала по environment-blocker: isolated `qa:smoke:pr` не смог поднять frontend runner из-за `.next/dev/lock`, который держал параллельный `dev:all`; после остановки конфликтующего preview повторный прогон прошёл.
+  - `task:qa:agent` прогнал `qa:agent`, затем обязательный `qa:smoke:pr` на изолированных портах `58803/58804` и временной SQLite `tmp/qa-db-runs/smoke-1773580764424-82190.sqlite`; smoke итог: `1 passed`, `5 skipped`, cleanup выполнялся внутри isolated runner.
+  - Финальный preview checkpoint подготовлен на `http://localhost:3000/gant/`, backend health — `http://localhost:4000/api/health`; прямые `curl`-проверки после checkpoint успешны.
+
+### Temporary test data cleanup
+
+- В рамках этой задачи временные QA-сущности не создавались.
+- Итог cleanup: `PASS`.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не менялся.
+- Новый baseline-долг не добавлялся.
+
 ## 2026-03-15 14:57 MSK — Bugfix: stale projects list after external QA cleanup
 
 - Plan: user-approved in chat (Default mode, без отдельного plan-файла)
