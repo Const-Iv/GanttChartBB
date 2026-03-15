@@ -1,7 +1,28 @@
 import { describe, expect, it } from "vitest";
 
-import { selectPreferredPeriodPlanVersion } from "@/lib/periodPlans";
-import type { PeriodPlanVersionSummary } from "@/lib/types";
+import { resolveTeamPlanRange, selectPreferredPeriodPlanVersion } from "@/lib/periodPlans";
+import type { PeriodPlanVersionSummary, ReportingPeriod } from "@/lib/types";
+
+const reportingPeriods: ReportingPeriod[] = [
+  {
+    id: "week-1",
+    kind: "week",
+    label: "Week 1",
+    startDate: new Date("2026-03-02T00:00:00.000Z"),
+    endDate: new Date("2026-03-08T00:00:00.000Z"),
+    order: 1,
+    parentId: null,
+  },
+  {
+    id: "cycle-1",
+    kind: "cycle",
+    label: "Cycle 1",
+    startDate: new Date("2026-03-02T00:00:00.000Z"),
+    endDate: new Date("2026-03-15T00:00:00.000Z"),
+    order: 1,
+    parentId: null,
+  },
+];
 
 const buildSummary = (overrides: Partial<PeriodPlanVersionSummary>): PeriodPlanVersionSummary => ({
   id: overrides.id || "plan-1",
@@ -52,5 +73,39 @@ describe("selectPreferredPeriodPlanVersion", () => {
     ]);
 
     expect(result?.id).toBe("draft-new");
+  });
+});
+
+describe("resolveTeamPlanRange", () => {
+  it("builds daily team plan label from selected date", () => {
+    const range = resolveTeamPlanRange({
+      kind: "day",
+      reportingPeriods,
+      dayDate: new Date("2026-03-27T00:00:00.000Z"),
+    });
+
+    expect(range?.label).toBe("Daily План 27.03.26");
+    expect(range?.startDate.getFullYear()).toBe(2026);
+    expect(range?.startDate.getMonth()).toBe(2);
+    expect(range?.startDate.getDate()).toBe(27);
+    expect(range?.endDate.getFullYear()).toBe(2026);
+    expect(range?.endDate.getMonth()).toBe(2);
+    expect(range?.endDate.getDate()).toBe(27);
+  });
+
+  it("builds weekly team plan from arbitrary start date through next six calendar days", () => {
+    const range = resolveTeamPlanRange({
+      kind: "week",
+      reportingPeriods,
+      dayDate: new Date("2026-03-25T00:00:00.000Z"),
+    });
+
+    expect(range?.label).toBe("Weekly План 25.03.26-31.03.26");
+    expect(range?.startDate.getFullYear()).toBe(2026);
+    expect(range?.startDate.getMonth()).toBe(2);
+    expect(range?.startDate.getDate()).toBe(25);
+    expect(range?.endDate.getFullYear()).toBe(2026);
+    expect(range?.endDate.getMonth()).toBe(2);
+    expect(range?.endDate.getDate()).toBe(31);
   });
 });

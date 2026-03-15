@@ -34,12 +34,13 @@ import type {
 
 const normalizeBaseUrl = (value: string) => value.replace(/\/+$/, "");
 
-// DEV: всегда стучимся в локальный backend :4000
+// DEV: по умолчанию стучимся в локальный backend :4000, но QA smoke может переопределить URL через env.
 // PROD/build: если задан NEXT_PUBLIC_API_URL — он вшивается, иначе используем basePath (например /gant)
 const BASE_PATH = normalizeBaseUrl(process.env.NEXT_PUBLIC_BASE_PATH || "");
+const DEV_API_URL = normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000");
 const API_URL =
   process.env.NODE_ENV === "development"
-    ? "http://localhost:4000"
+    ? DEV_API_URL
     : normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL || BASE_PATH);
 
 type TaskDto = Omit<Task, "startDate" | "constraintDate" | "actualStart" | "actualFinish" | "earlyStart" | "earlyFinish" | "lateStart" | "lateFinish" | "segments"> & {

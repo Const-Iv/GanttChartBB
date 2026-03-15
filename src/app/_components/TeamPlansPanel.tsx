@@ -9,9 +9,8 @@ import {
   loadPeriodPlanVersion,
   publishPeriodPlanVersion,
 } from "@/lib/api";
-import { selectPreferredPeriodPlanVersion } from "@/lib/periodPlans";
+import { resolveTeamPlanRange, selectPreferredPeriodPlanVersion } from "@/lib/periodPlans";
 import { parseDateKey } from "@/lib/schedule/dates";
-import { resolveReportRange } from "@/lib/reports/periodReports";
 import type { PeriodPlanKind, PeriodPlanVersion, PeriodPlanVersionSummary, ReportingPeriod } from "@/lib/types";
 
 type TeamPlansPanelProps = {
@@ -19,11 +18,14 @@ type TeamPlansPanelProps = {
   reportingPeriods: ReportingPeriod[];
 };
 
-const formatMoney = (value: number) => `$${value.toFixed(2)}`;
 const formatHours = (value: number) => `${value.toFixed(1)} ч`;
 const formatShortDate = (date: Date | null) => {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "—";
   return date.toLocaleDateString("ru-RU");
+};
+const formatTelegramTag = (value?: string) => {
+  const normalized = String(value || "").trim().replace(/^@+/, "");
+  return normalized ? `@${normalized}` : "—";
 };
 
 const statusLabel: Record<string, string> = {
@@ -53,7 +55,7 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
   );
 
   useEffect(() => {
-    if (kind === "day") {
+    if (kind !== "cycle") {
       if (periodId) setPeriodId("");
       return;
     }
@@ -67,13 +69,26 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
   }, [kind, periodId, periodOptions]);
 
   const selectedRange = useMemo(() => {
-    return resolveReportRange({
+    return resolveTeamPlanRange({
       kind,
       reportingPeriods,
-      periodId: kind === "day" ? undefined : periodId || undefined,
-      dayDate: kind === "day" && /^\d{4}-\d{2}-\d{2}$/.test(dayDate) ? parseDateKey(dayDate) : null,
+      periodId: kind === "cycle" ? periodId || undefined : undefined,
+      dayDate: /^(?:\d{4}-\d{2}-\d{2})$/.test(dayDate) ? parseDateKey(dayDate) : null,
     });
   }, [dayDate, kind, periodId, reportingPeriods]);
+
+  const assignedEmployeeRows = useMemo(
+    () => (selectedVersion?.payload.employeeRows || []).filter(employee => !employee.isUnassigned),
+    [selectedVersion]
+  );
+  const unassignedEmployeeRow = useMemo(
+    () => selectedVersion?.payload.employeeRows.find(employee => employee.isUnassigned) || null,
+    [selectedVersion]
+  );
+  const visibleGroupRows = useMemo(
+    () => (selectedVersion?.payload.groupRows || []).filter(row => !row.isServiceRow),
+    [selectedVersion]
+  );
 
   const refreshVersions = useCallback(
     async (preferredId?: string) => {
@@ -121,8 +136,8 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
       const item = await generatePeriodPlanVersion(
         {
           kind,
-          periodId: kind === "day" ? undefined : periodId || undefined,
-          dayDate: kind === "day" ? dayDate : undefined,
+          periodId: kind === "cycle" ? periodId || undefined : undefined,
+          dayDate: kind === "cycle" ? undefined : dayDate,
         },
         projectId
       );
@@ -207,17 +222,7 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
             </select>
           </label>
 
-          {kind === "day" ? (
-            <label className="flex items-center gap-1">
-              <span className="text-brand-black/60">Дата</span>
-              <input
-                type="date"
-                value={dayDate}
-                onChange={(event) => setDayDate(event.target.value)}
-                className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-              />
-            </label>
-          ) : (
+          {kind === "cycle" ? (
             <label className="flex items-center gap-1">
               <span className="text-brand-black/60">Период</span>
               <select
@@ -232,13 +237,19 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
                 ))}
               </select>
             </label>
+          ) : (
+            <label className="flex items-center gap-1">
+              <span className="text-brand-black/60">{kind === "week" ? "Старт недели" : "Дата"}</span>
+              <input
+                type="date"
+                value={dayDate}
+                onChange={(event) => setDayDate(event.target.value)}
+                className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+              />
+            </label>
           )}
 
-          <span className="text-brand-black/50">
-            {selectedRange
-              ? `${selectedRange.label} (${formatShortDate(selectedRange.startDate)} - ${formatShortDate(selectedRange.endDate)})`
-              : "Период не определен"}
-          </span>
+          <span className="text-brand-black/50">{selectedRange ? selectedRange.label : "Период не определен"}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -325,10 +336,7 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
                 <div className="grid gap-3 md:grid-cols-3 text-[10px]">
                   <div className="rounded border border-brand-gray/60 bg-white p-3">
                     <div className="mb-1 text-brand-black/60">План</div>
-                    <div className="text-brand-black">
-                      {formatHours(selectedVersion.payload.summary.plannedHours)} •{" "}
-                      {formatMoney(selectedVersion.payload.summary.plannedCost)}
-                    </div>
+                    <div className="text-brand-black">{formatHours(selectedVersion.payload.summary.plannedHours)}</div>
                   </div>
                   <div className="rounded border border-brand-gray/60 bg-white p-3">
                     <div className="mb-1 text-brand-black/60">Прогресс периода</div>
@@ -341,12 +349,8 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
                     </div>
                   </div>
                   <div className="rounded border border-brand-gray/60 bg-white p-3">
-                    <div className="mb-1 text-brand-black/60">Себестоимость 1%</div>
-                    <div className="text-brand-black">
-                      {selectedVersion.payload.summary.plannedCostPer1Percent === null
-                        ? "—"
-                        : formatMoney(selectedVersion.payload.summary.plannedCostPer1Percent)}
-                    </div>
+                    <div className="mb-1 text-brand-black/60">Сотрудников в плане</div>
+                    <div className="text-brand-black">{assignedEmployeeRows.length}</div>
                   </div>
                 </div>
 
@@ -354,40 +358,50 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
                   <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                     Кто что делает
                   </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
-                      <thead>
-                        <tr className="border-b border-brand-gray/60 bg-white">
-                          <th className="px-3 py-2 text-left">Сотрудник</th>
-                          <th className="px-3 py-2 text-left">Задача</th>
-                          <th className="px-3 py-2 text-left">Группа</th>
-                          <th className="px-3 py-2 text-left">Дата</th>
-                          <th className="px-3 py-2 text-right">План, ч</th>
-                          <th className="px-3 py-2 text-right">План, $</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {selectedVersion.payload.employeeRows.flatMap((employee) =>
-                          employee.taskRows.map((taskRow) => (
-                            <tr key={`${employee.resourceLabel}-${taskRow.taskId}-${taskRow.date}`} className="border-b border-brand-gray/60">
-                              <td className="px-3 py-2 text-brand-black">{employee.resourceLabel}</td>
-                              <td className="px-3 py-2 text-brand-black">{taskRow.taskLabel}</td>
-                              <td className="px-3 py-2 text-brand-black/70">{taskRow.groupLabel}</td>
-                              <td className="px-3 py-2 text-brand-black/70">{taskRow.dateLabel}</td>
-                              <td className="px-3 py-2 text-right text-brand-black/70">{taskRow.plannedHours.toFixed(2)}</td>
-                              <td className="px-3 py-2 text-right text-brand-black/70">{formatMoney(taskRow.plannedCost)}</td>
-                            </tr>
-                          ))
-                        )}
-                        {selectedVersion.payload.employeeRows.length === 0 && (
-                          <tr>
-                            <td colSpan={6} className="px-3 py-4 text-center text-brand-black/40">
-                              Нет задач на выбранный период.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
+                  <div className="space-y-3 p-3">
+                    {assignedEmployeeRows.map(employee => (
+                      <div key={employee.resourceId || employee.resourceLabel} className="rounded border border-brand-gray/60 bg-white">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-gray/60 px-3 py-2">
+                          <div>
+                            <div className="text-xs font-semibold text-brand-black">{employee.resourceLabel}</div>
+                            <div className="text-[10px] text-brand-black/60">
+                              Telegram: {formatTelegramTag(employee.telegramTag)}
+                            </div>
+                          </div>
+                          <div className="text-[10px] text-brand-black/60">{formatHours(employee.plannedHours)}</div>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs">
+                            <thead>
+                              <tr className="border-b border-brand-gray/60 bg-white">
+                                <th className="px-3 py-2 text-left">Дата</th>
+                                <th className="px-3 py-2 text-left">Задача</th>
+                                <th className="px-3 py-2 text-left">Группа</th>
+                                <th className="px-3 py-2 text-right">План, ч</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {employee.taskRows.map(taskRow => (
+                                <tr
+                                  key={`${employee.resourceLabel}-${taskRow.taskId}-${taskRow.date}`}
+                                  className="border-b border-brand-gray/60"
+                                >
+                                  <td className="px-3 py-2 text-brand-black/70">{taskRow.dateLabel}</td>
+                                  <td className="px-3 py-2 text-brand-black">{taskRow.taskLabel}</td>
+                                  <td className="px-3 py-2 text-brand-black/70">{taskRow.groupLabel}</td>
+                                  <td className="px-3 py-2 text-right text-brand-black/70">{taskRow.plannedHours.toFixed(2)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ))}
+                    {assignedEmployeeRows.length === 0 && (
+                      <div className="px-3 py-4 text-center text-xs text-brand-black/40">
+                        Нет назначенных задач на выбранный период.
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -401,16 +415,14 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
                         <tr className="border-b border-brand-gray/60 bg-white">
                           <th className="px-3 py-2 text-left">Группа</th>
                           <th className="px-3 py-2 text-right">План, ч</th>
-                          <th className="px-3 py-2 text-right">План, $</th>
                           <th className="px-3 py-2 text-right">Прогресс</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {selectedVersion.payload.groupRows.map((row) => (
+                        {visibleGroupRows.map((row) => (
                           <tr key={row.groupId} className="border-b border-brand-gray/60">
                             <td className="px-3 py-2 text-brand-black">{row.groupLabel}</td>
                             <td className="px-3 py-2 text-right text-brand-black/70">{row.plannedHours.toFixed(2)}</td>
-                            <td className="px-3 py-2 text-right text-brand-black/70">{formatMoney(row.plannedCost)}</td>
                             <td className="px-3 py-2 text-right text-brand-black/70">
                               {row.plannedProgressStart === null ||
                               row.plannedProgressEnd === null ||
@@ -420,10 +432,50 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
                             </td>
                           </tr>
                         ))}
+                        {visibleGroupRows.length === 0 && (
+                          <tr>
+                            <td colSpan={3} className="px-3 py-4 text-center text-brand-black/40">
+                              Нет групп с задачами на выбранный период.
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>
                 </div>
+
+                {unassignedEmployeeRow && (
+                  <div className="rounded border border-brand-gray overflow-hidden">
+                    <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                      Без исполнителя
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-brand-gray/60 bg-white">
+                            <th className="px-3 py-2 text-left">Дата</th>
+                            <th className="px-3 py-2 text-left">Задача</th>
+                            <th className="px-3 py-2 text-left">Группа</th>
+                            <th className="px-3 py-2 text-right">План, ч</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {unassignedEmployeeRow.taskRows.map(taskRow => (
+                            <tr
+                              key={`unassigned-${taskRow.taskId}-${taskRow.date}`}
+                              className="border-b border-brand-gray/60"
+                            >
+                              <td className="px-3 py-2 text-brand-black/70">{taskRow.dateLabel}</td>
+                              <td className="px-3 py-2 text-brand-black">{taskRow.taskLabel}</td>
+                              <td className="px-3 py-2 text-brand-black/70">{taskRow.groupLabel}</td>
+                              <td className="px-3 py-2 text-right text-brand-black/70">{taskRow.plannedHours.toFixed(2)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
 
                 <div className="rounded border border-brand-gray overflow-hidden">
                   <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">

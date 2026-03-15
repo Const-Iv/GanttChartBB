@@ -117,7 +117,9 @@ import {
   buildPeriodPlanFactReport,
   buildPeriodPlanReport,
   buildPeriodReportMarkdown,
+  buildPeriodReportTitle,
   createAutoPlanBaselineName,
+  parsePeriodReportDayValue,
   resolveReportRange,
   type PeriodPlanFactReport,
   type PeriodPlanReport,
@@ -1429,7 +1431,7 @@ function ProjectApp() {
   const [bottleneckMode, setBottleneckMode] = useState<BottleneckMode>("hybrid_forecast");
   const [bottleneckPastPeriodKind, setBottleneckPastPeriodKind] = useState<BottleneckPastPeriodKind>("cycle");
   const [bottleneckPastPeriodId, setBottleneckPastPeriodId] = useState<string>("");
-  const [periodReportKind, setPeriodReportKind] = useState<PeriodReportKind>("cycle");
+  const [periodReportKind, setPeriodReportKind] = useState<PeriodReportKind>("day");
   const [periodReportDay, setPeriodReportDay] = useState(() => {
     const today = new Date();
     const year = today.getFullYear();
@@ -2651,6 +2653,12 @@ function ProjectApp() {
     return "Без имени";
   };
 
+  const formatTelegramTag = (value?: string | null) => {
+    const normalized = (value || "").trim();
+    if (!normalized) return "—";
+    return normalized.startsWith("@") ? normalized : `@${normalized}`;
+  };
+
   const getHeatmapResourceName = (resource: Resource) => {
     const firstName = resource.firstName?.trim() || "";
     const lastName = resource.lastName?.trim() || "";
@@ -2725,7 +2733,7 @@ function ProjectApp() {
       planFactReport,
     });
     setPeriodReportMarkdown(markdown);
-    setPeriodReportMarkdownTitle(mode === "plan" ? `План периода ${range.label}` : `План-факт ${range.label}`);
+    setPeriodReportMarkdownTitle(buildPeriodReportTitle(mode, range));
     setPeriodReportMarkdownOpen(true);
   };
 
@@ -2881,6 +2889,342 @@ function ProjectApp() {
     link.remove();
     URL.revokeObjectURL(url);
   };
+
+  const renderPeriodAutoReportPanel = () => (
+    <div className="border border-brand-gray rounded-md overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+        <span>Автоотчет периода</span>
+        <span className="text-[10px] font-normal text-brand-black/60">
+          Формирование плана и план-факта по Daily/Weekly/Cycle/Quarter
+        </span>
+      </div>
+
+      <div className="p-4 space-y-4">
+        <div className="flex flex-wrap items-center gap-2 text-[10px]">
+          <label className="flex items-center gap-1">
+            <span className="text-brand-black/60">Тип периода</span>
+            <select
+              value={periodReportKind}
+              onChange={(event) => setPeriodReportKind(event.target.value as PeriodReportKind)}
+              className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+            >
+              <option value="day">Daily</option>
+              <option value="week">Weekly</option>
+              <option value="cycle">Cycle</option>
+              <option value="quarter">Quarter</option>
+            </select>
+          </label>
+
+          {periodReportKind === "day" || periodReportKind === "week" ? (
+            <label className="flex items-center gap-1">
+              <span className="text-brand-black/60">
+                {periodReportKind === "week" ? "Старт недели" : "Дата"}
+              </span>
+              <input
+                type="date"
+                value={periodReportDay}
+                onChange={(event) => setPeriodReportDay(event.target.value)}
+                className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+              />
+            </label>
+          ) : (
+            <label className="flex items-center gap-1">
+              <span className="text-brand-black/60">Период</span>
+              <select
+                value={periodReportPeriodId}
+                onChange={(event) => setPeriodReportPeriodId(event.target.value)}
+                className="min-w-44 rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+              >
+                {periodReportPeriods.map(period => (
+                  <option key={period.id} value={period.id}>
+                    {period.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <span className="text-brand-black/50">
+            {renderReportRangeLabel(selectedPeriodReportRange)}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleGeneratePeriodPlan}
+            disabled={
+              periodReportLoading || !selectedPeriodReportRange || isActionBusy("analytics-generate-period-plan")
+            }
+            aria-busy={isActionBusy("analytics-generate-period-plan")}
+            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded border border-brand-yellow/70 text-[10px] text-brand-black bg-brand-yellow/30 hover:bg-brand-yellow/50 disabled:opacity-50${busyButtonClassName(isActionBusy("analytics-generate-period-plan"))}`}
+          >
+            {renderBusySpinner(isActionBusy("analytics-generate-period-plan"), "h-3 w-3")}
+            <span>Сформировать план периода</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleGeneratePeriodPlanFact}
+            disabled={
+              periodReportLoading ||
+              !selectedPeriodReportRange ||
+              isActionBusy("analytics-generate-period-plan-fact")
+            }
+            aria-busy={isActionBusy("analytics-generate-period-plan-fact")}
+            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50${busyButtonClassName(isActionBusy("analytics-generate-period-plan-fact"))}`}
+          >
+            {renderBusySpinner(isActionBusy("analytics-generate-period-plan-fact"), "h-3 w-3")}
+            <span>Сформировать план-факт</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPeriodReportMarkdownOpen(true)}
+            disabled={!periodReportMarkdown}
+            className="px-3 py-1.5 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
+          >
+            Открыть текст отчета
+          </button>
+          {periodReportLoading && (
+            <span className="text-[10px] text-brand-black/60">Формирование...</span>
+          )}
+          {periodReportError && (
+            <span className="text-[10px] text-red-600">{periodReportError}</span>
+          )}
+        </div>
+
+        {periodPlanReport && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[10px]">
+              <div className="rounded border border-brand-gray/60 bg-white p-3">
+                <div className="text-brand-black/60 mb-1">Плановые часы</div>
+                <div className="text-brand-black">
+                  {formatLoadValue(periodPlanReport.summary.plannedHours)} ч
+                </div>
+              </div>
+              <div className="rounded border border-brand-gray/60 bg-white p-3">
+                <div className="text-brand-black/60 mb-1">Прогресс (план)</div>
+                <div className="text-brand-black">
+                  {periodPlanReport.summary.plannedProgressStart === null ||
+                  periodPlanReport.summary.plannedProgressEnd === null ||
+                  periodPlanReport.summary.plannedProgressDelta === null
+                    ? "—"
+                    : `${periodPlanReport.summary.plannedProgressStart.toFixed(2)}% -> ${periodPlanReport.summary.plannedProgressEnd.toFixed(2)}% (Δ ${periodPlanReport.summary.plannedProgressDelta.toFixed(2)}%)`}
+                </div>
+              </div>
+              <div className="rounded border border-brand-gray/60 bg-white p-3">
+                <div className="text-brand-black/60 mb-1">Период</div>
+                <div className="text-brand-black">
+                  {formatShortDateWithYear(periodPlanReport.range.startDate)} -{" "}
+                  {formatShortDateWithYear(periodPlanReport.range.endDate)}
+                </div>
+              </div>
+            </div>
+
+            <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                План по группам
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-brand-gray/60 bg-white">
+                      <th className="px-3 py-2 text-left">Группа</th>
+                      <th className="px-3 py-2 text-right">План, ч</th>
+                      <th className="px-3 py-2 text-right">Прогресс</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {periodPlanReport.groupRows.filter(row => !row.isServiceRow).map(row => (
+                      <tr key={row.groupId} className="border-b border-brand-gray/60">
+                        <td className="px-3 py-2 text-brand-black">{row.groupLabel}</td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatLoadValue(row.plannedHours)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {row.plannedProgressStart === null ||
+                          row.plannedProgressEnd === null ||
+                          row.plannedProgressDelta === null
+                            ? "—"
+                            : `${row.plannedProgressStart.toFixed(2)} -> ${row.plannedProgressEnd.toFixed(2)} (Δ ${row.plannedProgressDelta.toFixed(2)})`}
+                        </td>
+                      </tr>
+                    ))}
+                    {periodPlanReport.groupRows.filter(row => !row.isServiceRow).length === 0 && (
+                      <tr>
+                        <td colSpan={3} className="px-3 py-4 text-center text-brand-black/40">
+                          Нет данных по группам
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="text-xs font-semibold text-brand-black">По сотрудникам</div>
+              {Array.from(
+                periodPlanReport.resourceTaskRows.reduce<
+                  Map<
+                    string,
+                    {
+                      resourceLabel: string;
+                      telegramTag?: string;
+                      rows: typeof periodPlanReport.resourceTaskRows;
+                    }
+                  >
+                >((map, row) => {
+                  const existing = map.get(row.resourceId) || {
+                    resourceLabel: row.resourceLabel,
+                    telegramTag: row.telegramTag,
+                    rows: [],
+                  };
+                  existing.rows.push(row);
+                  map.set(row.resourceId, existing);
+                  return map;
+                }, new Map())
+              )
+                .sort((left, right) => left[1].resourceLabel.localeCompare(right[1].resourceLabel, "ru"))
+                .map(([resourceId, resource]) => (
+                  <div key={resourceId} className="border border-brand-gray rounded-md overflow-hidden">
+                    <div className="px-4 py-2 bg-surface-muted">
+                      <div className="text-xs font-semibold text-brand-black">{resource.resourceLabel}</div>
+                      <div className="text-[10px] text-brand-black/60">
+                        Telegram: {formatTelegramTag(resource.telegramTag)}
+                      </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-brand-gray/60 bg-white">
+                            <th className="px-3 py-2 text-left">Задача</th>
+                            <th className="px-3 py-2 text-left">Группа</th>
+                            <th className="px-3 py-2 text-right">План, ч</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {resource.rows.map(row => (
+                            <tr key={`${resourceId}-${row.taskId}`} className="border-b border-brand-gray/60">
+                              <td className="px-3 py-2 text-brand-black/80">{row.taskLabel}</td>
+                              <td className="px-3 py-2 text-brand-black/70">{row.groupLabel}</td>
+                              <td className="px-3 py-2 text-right text-brand-black/70">
+                                {formatLoadValue(row.plannedHours)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ))}
+              {periodPlanReport.resourceTaskRows.length === 0 && (
+                <div className="rounded border border-brand-gray px-3 py-4 text-center text-xs text-brand-black/40">
+                  Нет задач в выбранном периоде
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {periodPlanFactReport && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[10px]">
+              <div className="rounded border border-brand-gray/60 bg-white p-3">
+                <div className="text-brand-black/60 mb-1">Часы</div>
+                <div className="text-brand-black">
+                  План: {formatLoadValue(periodPlanFactReport.summary.plannedHours)} • Факт:{" "}
+                  {formatLoadValue(periodPlanFactReport.summary.actualHours)} • Δ{" "}
+                  {formatLoadValue(periodPlanFactReport.summary.deltaHours)}
+                </div>
+              </div>
+              <div className="rounded border border-brand-gray/60 bg-white p-3">
+                <div className="text-brand-black/60 mb-1">Бюджет total</div>
+                <div className="text-brand-black">
+                  План: {formatMoney(periodPlanFactReport.summary.plannedCost)} • Факт:{" "}
+                  {formatMoney(periodPlanFactReport.summary.actualCost)} • Δ{" "}
+                  {formatMoney(periodPlanFactReport.summary.deltaCost)}
+                </div>
+              </div>
+              <div className="rounded border border-brand-gray/60 bg-white p-3">
+                <div className="text-brand-black/60 mb-1">Себестоимость 1%</div>
+                <div className="text-brand-black">
+                  План:{" "}
+                  {periodPlanFactReport.summary.plannedCostPer1Percent === null
+                    ? "—"
+                    : formatMoney(periodPlanFactReport.summary.plannedCostPer1Percent)}{" "}
+                  • Факт:{" "}
+                  {periodPlanFactReport.summary.actualCostPer1Percent === null
+                    ? "—"
+                    : formatMoney(periodPlanFactReport.summary.actualCostPer1Percent)}
+                </div>
+              </div>
+            </div>
+
+            <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                План-факт по группам
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-brand-gray/60 bg-white">
+                      <th className="px-3 py-2 text-left">Группа</th>
+                      <th className="px-3 py-2 text-right">План, ч</th>
+                      <th className="px-3 py-2 text-right">Факт, ч</th>
+                      <th className="px-3 py-2 text-right">Δ, ч</th>
+                      <th className="px-3 py-2 text-right">План, $</th>
+                      <th className="px-3 py-2 text-right">Факт, $</th>
+                      <th className="px-3 py-2 text-right">Δ, $</th>
+                      <th className="px-3 py-2 text-right">Себест. 1% план</th>
+                      <th className="px-3 py-2 text-right">Себест. 1% факт</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {periodPlanFactReport.groupRows.map(row => (
+                      <tr key={row.groupId} className="border-b border-brand-gray/60">
+                        <td className="px-3 py-2 text-brand-black">{row.groupLabel}</td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatLoadValue(row.plannedHours)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatLoadValue(row.actualHours)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatLoadValue(row.deltaHours)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatMoney(row.plannedCost)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatMoney(row.actualCost)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatMoney(row.deltaCost)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {row.plannedCostPer1Percent === null ? "—" : formatMoney(row.plannedCostPer1Percent)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {row.actualCostPer1Percent === null ? "—" : formatMoney(row.actualCostPer1Percent)}
+                        </td>
+                      </tr>
+                    ))}
+                    {periodPlanFactReport.groupRows.length === 0 && (
+                      <tr>
+                        <td colSpan={9} className="px-3 py-4 text-center text-brand-black/40">
+                          Нет данных для выбранного периода
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 
   // ============ Scenario Management Functions ============
   const refreshScenarios = useCallback(async () => {
@@ -8898,6 +9242,7 @@ function ProjectApp() {
       firstName: "Новый",
       lastName: "Сотрудник",
       nickname: "",
+      telegramTag: "",
       roleId: null,
       color: "#E5E7EB",
       maxUnits: 40,
@@ -8940,6 +9285,7 @@ function ProjectApp() {
       firstName: "Новый",
       lastName: "Сотрудник",
       nickname: "",
+      telegramTag: "",
       roleId: null,
       color: "#E5E7EB",
       maxUnits: 40,
@@ -12088,7 +12434,7 @@ function ProjectApp() {
   );
 
   useEffect(() => {
-    if (periodReportKind === "day") {
+    if (periodReportKind === "day" || periodReportKind === "week") {
       if (periodReportPeriodId) setPeriodReportPeriodId("");
       return;
     }
@@ -12103,11 +12449,11 @@ function ProjectApp() {
   }, [periodReportKind, periodReportPeriodId, periodReportPeriods]);
 
   const selectedPeriodReportRange = useMemo<PeriodReportRange | null>(() => {
-    const dayDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(periodReportDay) ? parseDateKey(periodReportDay) : null;
+    const dayDate = parsePeriodReportDayValue(periodReportDay);
     return resolveReportRange({
       kind: periodReportKind,
       reportingPeriods,
-      periodId: periodReportKind === "day" ? undefined : periodReportPeriodId || undefined,
+      periodId: periodReportKind === "day" || periodReportKind === "week" ? undefined : periodReportPeriodId || undefined,
       dayDate,
     });
   }, [periodReportDay, periodReportKind, periodReportPeriodId, reportingPeriods]);
@@ -18800,6 +19146,7 @@ function ProjectApp() {
                     <th className="px-2 py-1.5 text-left">Имя</th>
                     <th className="px-2 py-1.5 text-left">Фамилия</th>
                     <th className="px-2 py-1.5 text-left">TD ник</th>
+                    <th className="px-2 py-1.5 text-left">Telegram</th>
                     <th className="px-2 py-1.5 text-left">Роль</th>
                     <th className="px-2 py-1.5 text-left">Загрузка (ч/нед)</th>
                     <th className="px-2 py-1.5 text-left">Ставка</th>
@@ -18888,6 +19235,15 @@ function ProjectApp() {
                               onChange={(e) => updateResource(resource.id, { nickname: e.target.value })}
                               className="w-32 text-xs border border-brand-gray rounded px-2 py-1"
                               placeholder="Time Doctor"
+                            />
+                          </td>
+                          <td className="px-2 py-1">
+                            <input
+                              type="text"
+                              value={resource.telegramTag || ""}
+                              onChange={(e) => updateResource(resource.id, { telegramTag: e.target.value })}
+                              className="w-32 text-xs border border-brand-gray rounded px-2 py-1"
+                              placeholder="@telegram"
                             />
                           </td>
                           <td className="px-2 py-1">
@@ -19989,6 +20345,8 @@ function ProjectApp() {
               </span>
             </div>
 
+            {renderPeriodAutoReportPanel()}
+
             <div className="border border-brand-gray rounded-md overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Bottleneck-анализ</span>
@@ -20241,320 +20599,6 @@ function ProjectApp() {
               onWeeklyReportHistoryChange={setWeeklyReportHistory}
               onWeeklyReportLineConfigChange={setWeeklyReportLineConfig}
             />
-
-            <div className="border border-brand-gray rounded-md overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                <span>Автоотчет периода</span>
-                <span className="text-[10px] font-normal text-brand-black/60">
-                  Формирование плана и план-факта по Daily/Weekly/Cycle/Quarter
-                </span>
-              </div>
-
-              <div className="p-4 space-y-4">
-                <div className="flex flex-wrap items-center gap-2 text-[10px]">
-                  <label className="flex items-center gap-1">
-                    <span className="text-brand-black/60">Тип периода</span>
-                    <select
-                      value={periodReportKind}
-                      onChange={(event) => setPeriodReportKind(event.target.value as PeriodReportKind)}
-                      className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                    >
-                      <option value="day">Daily</option>
-                      <option value="week">Weekly</option>
-                      <option value="cycle">Cycle</option>
-                      <option value="quarter">Quarter</option>
-                    </select>
-                  </label>
-
-                  {periodReportKind === "day" ? (
-                    <label className="flex items-center gap-1">
-                      <span className="text-brand-black/60">Дата</span>
-                      <input
-                        type="date"
-                        value={periodReportDay}
-                        onChange={(event) => setPeriodReportDay(event.target.value)}
-                        className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                      />
-                    </label>
-                  ) : (
-                    <label className="flex items-center gap-1">
-                      <span className="text-brand-black/60">Период</span>
-                      <select
-                        value={periodReportPeriodId}
-                        onChange={(event) => setPeriodReportPeriodId(event.target.value)}
-                        className="min-w-44 rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                      >
-                        {periodReportPeriods.map(period => (
-                          <option key={period.id} value={period.id}>
-                            {period.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-
-                  <span className="text-brand-black/50">
-                    {renderReportRangeLabel(selectedPeriodReportRange)}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleGeneratePeriodPlan}
-                    disabled={periodReportLoading || !selectedPeriodReportRange || isActionBusy("analytics-generate-period-plan")}
-                    aria-busy={isActionBusy("analytics-generate-period-plan")}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded border border-brand-yellow/70 text-[10px] text-brand-black bg-brand-yellow/30 hover:bg-brand-yellow/50 disabled:opacity-50${busyButtonClassName(isActionBusy("analytics-generate-period-plan"))}`}
-                  >
-                    {renderBusySpinner(isActionBusy("analytics-generate-period-plan"), "h-3 w-3")}
-                    <span>Сформировать план периода</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleGeneratePeriodPlanFact}
-                    disabled={periodReportLoading || !selectedPeriodReportRange || isActionBusy("analytics-generate-period-plan-fact")}
-                    aria-busy={isActionBusy("analytics-generate-period-plan-fact")}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50${busyButtonClassName(isActionBusy("analytics-generate-period-plan-fact"))}`}
-                  >
-                    {renderBusySpinner(isActionBusy("analytics-generate-period-plan-fact"), "h-3 w-3")}
-                    <span>Сформировать план-факт</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPeriodReportMarkdownOpen(true)}
-                    disabled={!periodReportMarkdown}
-                    className="px-3 py-1.5 rounded border border-brand-gray text-[10px] text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
-                  >
-                    Открыть текст отчета
-                  </button>
-                  {periodReportLoading && (
-                    <span className="text-[10px] text-brand-black/60">Формирование...</span>
-                  )}
-                  {periodReportError && (
-                    <span className="text-[10px] text-red-600">{periodReportError}</span>
-                  )}
-                </div>
-
-                {periodPlanReport && (
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[10px]">
-                      <div className="rounded border border-brand-gray/60 bg-white p-3">
-                        <div className="text-brand-black/60 mb-1">План</div>
-                        <div className="text-brand-black">
-                          {formatLoadValue(periodPlanReport.summary.plannedHours)} ч •{" "}
-                          {formatMoney(periodPlanReport.summary.plannedCost)}
-                        </div>
-                      </div>
-                      <div className="rounded border border-brand-gray/60 bg-white p-3">
-                        <div className="text-brand-black/60 mb-1">Прогресс (план)</div>
-                        <div className="text-brand-black">
-                          {periodPlanReport.summary.plannedProgressStart === null ||
-                          periodPlanReport.summary.plannedProgressEnd === null ||
-                          periodPlanReport.summary.plannedProgressDelta === null
-                            ? "—"
-                            : `${periodPlanReport.summary.plannedProgressStart.toFixed(2)}% -> ${periodPlanReport.summary.plannedProgressEnd.toFixed(2)}% (Δ ${periodPlanReport.summary.plannedProgressDelta.toFixed(2)}%)`}
-                        </div>
-                      </div>
-                      <div className="rounded border border-brand-gray/60 bg-white p-3">
-                        <div className="text-brand-black/60 mb-1">Себестоимость 1%</div>
-                        <div className="text-brand-black">
-                          {periodPlanReport.summary.plannedCostPer1Percent === null
-                            ? "—"
-                            : formatMoney(periodPlanReport.summary.plannedCostPer1Percent)}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="border border-brand-gray rounded-md overflow-hidden">
-                      <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                        План по группам
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr className="border-b border-brand-gray/60 bg-white">
-                              <th className="px-3 py-2 text-left">Группа</th>
-                              <th className="px-3 py-2 text-right">План, ч</th>
-                              <th className="px-3 py-2 text-right">План, $</th>
-                              <th className="px-3 py-2 text-right">План, %</th>
-                              <th className="px-3 py-2 text-right">Себестоимость 1%</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {periodPlanReport.groupRows.map(row => (
-                              <tr key={row.groupId} className="border-b border-brand-gray/60">
-                                <td className="px-3 py-2 text-brand-black">{row.groupLabel}</td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {formatLoadValue(row.plannedHours)}
-                                </td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {formatMoney(row.plannedCost)}
-                                </td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {row.plannedProgressStart === null ||
-                                  row.plannedProgressEnd === null ||
-                                  row.plannedProgressDelta === null
-                                    ? "—"
-                                    : `${row.plannedProgressStart.toFixed(2)} -> ${row.plannedProgressEnd.toFixed(2)} (Δ ${row.plannedProgressDelta.toFixed(2)})`}
-                                </td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {row.plannedCostPer1Percent === null ? "—" : formatMoney(row.plannedCostPer1Percent)}
-                                </td>
-                              </tr>
-                            ))}
-                            {periodPlanReport.groupRows.length === 0 && (
-                              <tr>
-                                <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
-                                  Нет данных по группам
-                                </td>
-                              </tr>
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-
-                    <div className="border border-brand-gray rounded-md overflow-hidden">
-                      <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                        Кто что делает (сотрудник → задачи)
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr className="border-b border-brand-gray/60 bg-white">
-                              <th className="px-3 py-2 text-left">Сотрудник</th>
-                              <th className="px-3 py-2 text-left">Задача</th>
-                              <th className="px-3 py-2 text-left">Группа</th>
-                              <th className="px-3 py-2 text-right">План, ч</th>
-                              <th className="px-3 py-2 text-right">План, $</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {periodPlanReport.resourceTaskRows.map(row => (
-                              <tr key={`${row.resourceId}-${row.taskId}`} className="border-b border-brand-gray/60">
-                                <td className="px-3 py-2 text-brand-black">{row.resourceLabel}</td>
-                                <td className="px-3 py-2 text-brand-black/80">{row.taskLabel}</td>
-                                <td className="px-3 py-2 text-brand-black/70">{row.groupLabel}</td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {formatLoadValue(row.plannedHours)}
-                                </td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {formatMoney(row.plannedCost)}
-                                </td>
-                              </tr>
-                            ))}
-                            {periodPlanReport.resourceTaskRows.length === 0 && (
-                              <tr>
-                                <td colSpan={5} className="px-3 py-4 text-center text-brand-black/40">
-                                  Нет задач в выбранном периоде
-                                </td>
-                              </tr>
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {periodPlanFactReport && (
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[10px]">
-                      <div className="rounded border border-brand-gray/60 bg-white p-3">
-                        <div className="text-brand-black/60 mb-1">Часы</div>
-                        <div className="text-brand-black">
-                          План: {formatLoadValue(periodPlanFactReport.summary.plannedHours)} • Факт:{" "}
-                          {formatLoadValue(periodPlanFactReport.summary.actualHours)} • Δ{" "}
-                          {formatLoadValue(periodPlanFactReport.summary.deltaHours)}
-                        </div>
-                      </div>
-                      <div className="rounded border border-brand-gray/60 bg-white p-3">
-                        <div className="text-brand-black/60 mb-1">Бюджет total</div>
-                        <div className="text-brand-black">
-                          План: {formatMoney(periodPlanFactReport.summary.plannedCost)} • Факт:{" "}
-                          {formatMoney(periodPlanFactReport.summary.actualCost)} • Δ{" "}
-                          {formatMoney(periodPlanFactReport.summary.deltaCost)}
-                        </div>
-                      </div>
-                      <div className="rounded border border-brand-gray/60 bg-white p-3">
-                        <div className="text-brand-black/60 mb-1">Себестоимость 1%</div>
-                        <div className="text-brand-black">
-                          План:{" "}
-                          {periodPlanFactReport.summary.plannedCostPer1Percent === null
-                            ? "—"
-                            : formatMoney(periodPlanFactReport.summary.plannedCostPer1Percent)}{" "}
-                          • Факт:{" "}
-                          {periodPlanFactReport.summary.actualCostPer1Percent === null
-                            ? "—"
-                            : formatMoney(periodPlanFactReport.summary.actualCostPer1Percent)}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="border border-brand-gray rounded-md overflow-hidden">
-                      <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                        План-факт по группам
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr className="border-b border-brand-gray/60 bg-white">
-                              <th className="px-3 py-2 text-left">Группа</th>
-                              <th className="px-3 py-2 text-right">План, ч</th>
-                              <th className="px-3 py-2 text-right">Факт, ч</th>
-                              <th className="px-3 py-2 text-right">Δ, ч</th>
-                              <th className="px-3 py-2 text-right">План, $</th>
-                              <th className="px-3 py-2 text-right">Факт, $</th>
-                              <th className="px-3 py-2 text-right">Δ, $</th>
-                              <th className="px-3 py-2 text-right">Себест. 1% план</th>
-                              <th className="px-3 py-2 text-right">Себест. 1% факт</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {periodPlanFactReport.groupRows.map(row => (
-                              <tr key={row.groupId} className="border-b border-brand-gray/60">
-                                <td className="px-3 py-2 text-brand-black">{row.groupLabel}</td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {formatLoadValue(row.plannedHours)}
-                                </td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {formatLoadValue(row.actualHours)}
-                                </td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {formatLoadValue(row.deltaHours)}
-                                </td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {formatMoney(row.plannedCost)}
-                                </td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {formatMoney(row.actualCost)}
-                                </td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {formatMoney(row.deltaCost)}
-                                </td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {row.plannedCostPer1Percent === null ? "—" : formatMoney(row.plannedCostPer1Percent)}
-                                </td>
-                                <td className="px-3 py-2 text-right text-brand-black/70">
-                                  {row.actualCostPer1Percent === null ? "—" : formatMoney(row.actualCostPer1Percent)}
-                                </td>
-                              </tr>
-                            ))}
-                            {periodPlanFactReport.groupRows.length === 0 && (
-                              <tr>
-                                <td colSpan={9} className="px-3 py-4 text-center text-brand-black/40">
-                                  Нет данных для выбранного периода
-                                </td>
-                              </tr>
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">

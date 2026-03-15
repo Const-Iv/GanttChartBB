@@ -32,6 +32,7 @@ const projectState = {
       firstName: "Иван",
       lastName: "Иванов",
       nickname: "",
+      telegramTag: "ivanov",
       roleId: null,
       color: "#111111",
       maxUnits: 100,
@@ -160,14 +161,20 @@ describe("period plan versions API", () => {
     const generated = await fetchJson("/api/period-plans/generate?projectId=qa-period-plans", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "week", periodId: "week-1" }),
+      body: JSON.stringify({ kind: "week", dayDate: "2026-03-04" }),
     });
 
     assert.equal(generated.status, 201);
     assert.equal(generated.body.item.status, "draft");
-    assert.match(generated.body.item.markdown, /# План команды: Week 1/);
+    assert.equal(generated.body.item.label, "Weekly План 04.03.26-10.03.26");
+    assert.match(generated.body.item.markdown, /# Weekly План 04\.03\.26-10\.03\.26/);
+    assert.match(generated.body.item.markdown, /Сформировано: \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}:\d{2}/);
     assert.match(generated.body.item.markdown, /## По сотрудникам/);
+    assert.match(generated.body.item.markdown, /### Иван Иванов/);
+    assert.match(generated.body.item.markdown, /Telegram: @ivanov/);
+    assert.doesNotMatch(generated.body.item.markdown, /Плановый бюджет|Себестоимость|\$/);
     assert.equal(generated.body.item.payload.employeeRows.length, 1);
+    assert.equal(generated.body.item.payload.employeeRows[0].telegramTag, "ivanov");
 
     const listOwn = await fetchJson("/api/period-plans?projectId=qa-period-plans&kind=week");
     const listOther = await fetchJson("/api/period-plans?projectId=qa-period-plans-other&kind=week");
@@ -178,7 +185,7 @@ describe("period plan versions API", () => {
 
     const loadOwn = await fetchJson(`/api/period-plans/${generated.body.item.id}?projectId=qa-period-plans`);
     assert.equal(loadOwn.status, 200);
-    assert.equal(loadOwn.body.item.payload.summary.plannedHours, 8);
+    assert.equal(loadOwn.body.item.payload.summary.plannedHours, 4);
     assert.equal(loadOwn.body.item.payload.groupRows[0].groupLabel, "Backend");
 
     const publishOwn = await fetchJson(`/api/period-plans/${generated.body.item.id}/publish?projectId=qa-period-plans`, {
@@ -199,6 +206,8 @@ describe("period plan versions API", () => {
       body: JSON.stringify({ kind: "day", dayDate: "2026-03-03" }),
     });
     assert.equal(dayPlan.status, 201);
+    assert.equal(dayPlan.body.item.label, "Daily План 03.03.26");
+    assert.match(dayPlan.body.item.markdown, /# Daily План 03\.03\.26/);
     assert.equal(dayPlan.body.item.payload.summary.plannedHours, 4);
 
     const deleteDraft = await fetchJson(`/api/period-plans/${dayPlan.body.item.id}?projectId=qa-period-plans`, {

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Group, ProjectSnapshot, ReportingPeriod, Resource, Task, TaskAssignment } from "@/lib/types";
+import type { Group, ProjectSnapshot, ReportingPeriod, Resource, Task, TaskAssignment, TaskSegment } from "@/lib/types";
 import {
   buildPeriodPlanFactReport,
   buildPeriodPlanReport,
+  buildPeriodReportMarkdown,
   calculateCostPer1Percent,
+  parsePeriodReportDayValue,
   resolveReportRange,
 } from "@/lib/reports/periodReports";
 
@@ -18,6 +20,7 @@ const resources: Resource[] = [
     firstName: "Анна",
     lastName: "Иванова",
     nickname: "ann",
+    telegramTag: "ann_ivanova",
     roleId: null,
     color: "#111111",
     maxUnits: 40,
@@ -29,6 +32,7 @@ const resources: Resource[] = [
     firstName: "Борис",
     lastName: "Петров",
     nickname: "bor",
+    telegramTag: "@boris_petrov",
     roleId: null,
     color: "#222222",
     maxUnits: 40,
@@ -42,6 +46,10 @@ const createTask = (params: {
   name: string;
   groupId: string;
   startDate: Date;
+  assignedResources?: string[];
+  plannedDailyHours?: Record<string, number>;
+  segments?: TaskSegment[];
+  work?: number;
 }): Task => ({
   id: params.id,
   name: params.name,
@@ -57,13 +65,15 @@ const createTask = (params: {
   order: 0,
   taskTypeId: null,
   workUnits: undefined,
-  work: undefined,
-  assignedResources: [],
+  work: params.work,
+  assignedResources: params.assignedResources ?? [],
   progress: 0,
   actualStart: null,
   actualFinish: null,
   breakDates: [],
   manualWorkingDates: [],
+  plannedDailyHours: params.plannedDailyHours,
+  segments: params.segments,
 });
 
 const reportingPeriods: ReportingPeriod[] = [
@@ -97,8 +107,29 @@ const reportingPeriods: ReportingPeriod[] = [
 ];
 
 const tasks: Task[] = [
-  createTask({ id: "task-1", name: "Задача A", groupId: "group-a", startDate: new Date(2025, 3, 2) }),
-  createTask({ id: "task-2", name: "Задача B", groupId: "group-b", startDate: new Date(2025, 3, 5) }),
+  createTask({
+    id: "task-1",
+    name: "Задача A",
+    groupId: "group-a",
+    startDate: new Date(2025, 3, 2),
+    assignedResources: ["resource-1"],
+    plannedDailyHours: {
+      "2025-04-02": 4,
+      "2025-04-03": 2,
+    },
+    work: 6,
+  }),
+  createTask({
+    id: "task-2",
+    name: "Задача B",
+    groupId: "group-b",
+    startDate: new Date(2025, 3, 5),
+    assignedResources: ["resource-2"],
+    plannedDailyHours: {
+      "2025-04-05": 3,
+    },
+    work: 3,
+  }),
 ];
 
 const baselineAssignments: TaskAssignment[] = [
@@ -148,8 +179,9 @@ const currentAssignments: TaskAssignment[] = [
 const createSnapshot = (params: {
   assignments: TaskAssignment[];
   serviceExpenses: ProjectSnapshot["serviceExpenses"];
+  tasksData?: Task[];
 }): ProjectSnapshot => ({
-  tasksData: tasks,
+  tasksData: params.tasksData ?? tasks,
   groups,
   roles: [],
   taskTypes: [],
@@ -197,6 +229,34 @@ describe("resolveReportRange", () => {
     expect(weekRange?.id).toBe("week-1");
     expect(cycleRange?.id).toBe("cycle-1");
     expect(quarterRange?.id).toBe("quarter-1");
+  });
+
+  it("builds weekly range from selected start date", () => {
+    const weekRange = resolveReportRange({
+      kind: "week",
+      reportingPeriods,
+      dayDate: new Date(2025, 3, 3),
+    });
+
+    expect(weekRange?.id).toBe("week-2025-04-03");
+    expect(weekRange?.label).toBe("Неделя 03.04.25-09.04.25");
+    expect(weekRange?.startDate.getFullYear()).toBe(2025);
+    expect(weekRange?.startDate.getMonth()).toBe(3);
+    expect(weekRange?.startDate.getDate()).toBe(3);
+    expect(weekRange?.endDate.getFullYear()).toBe(2025);
+    expect(weekRange?.endDate.getMonth()).toBe(3);
+    expect(weekRange?.endDate.getDate()).toBe(9);
+  });
+});
+
+describe("parsePeriodReportDayValue", () => {
+  it("parses valid YYYY-MM-DD input for day auto reports", () => {
+    const parsed = parsePeriodReportDayValue("2025-04-02");
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.getFullYear()).toBe(2025);
+    expect(parsed?.getMonth()).toBe(3);
+    expect(parsed?.getDate()).toBe(2);
   });
 });
 
@@ -270,5 +330,94 @@ describe("period report aggregation", () => {
     expect(emptyDayReport.summary.actualProgressDelta).toBe(0);
     expect(emptyDayReport.summary.plannedCostPer1Percent).toBeNull();
     expect(emptyDayReport.summary.actualCostPer1Percent).toBeNull();
+  });
+
+  it("uses planned task schedule for future plan even when actual assignment hours are zero", () => {
+    const futureTask = createTask({
+      id: "task-future",
+      name: "Будущая задача",
+      groupId: "group-a",
+      startDate: new Date(2025, 3, 2),
+      assignedResources: ["resource-1"],
+      plannedDailyHours: {
+        "2025-04-02": 4,
+        "2025-04-03": 2,
+      },
+      work: 6,
+    });
+    const plannedOnlyAssignments: TaskAssignment[] = [
+      {
+        taskId: "task-future",
+        resourceId: "resource-1",
+        units: 100,
+        actualHours: 0,
+      },
+    ];
+    const plannedBaseline = createSnapshot({
+      tasksData: [futureTask],
+      assignments: plannedOnlyAssignments,
+      serviceExpenses: [],
+    });
+    const currentWithoutFact = createSnapshot({
+      tasksData: [futureTask],
+      assignments: plannedOnlyAssignments,
+      serviceExpenses: [],
+    });
+    const dayRange = resolveReportRange({
+      kind: "day",
+      reportingPeriods,
+      dayDate: new Date(2025, 3, 2),
+    });
+
+    expect(dayRange).not.toBeNull();
+
+    const planReport = buildPeriodPlanReport({
+      baseline: plannedBaseline,
+      range: dayRange!,
+    });
+    const planFactReport = buildPeriodPlanFactReport({
+      baseline: plannedBaseline,
+      current: currentWithoutFact,
+      range: dayRange!,
+    });
+
+    expect(planReport.summary.plannedHours).toBe(4);
+    expect(planReport.summary.plannedLaborCost).toBe(400);
+    expect(planReport.resourceTaskRows).toHaveLength(1);
+    expect(planReport.resourceTaskRows[0].plannedHours).toBe(4);
+
+    expect(planFactReport.summary.plannedHours).toBe(4);
+    expect(planFactReport.summary.actualHours).toBe(0);
+  });
+
+  it("builds shareable plan markdown without financial metrics and with employee blocks", () => {
+    const dayRange = resolveReportRange({
+      kind: "day",
+      reportingPeriods,
+      dayDate: new Date(2025, 3, 2),
+    });
+    expect(dayRange).not.toBeNull();
+
+    const planReport = buildPeriodPlanReport({
+      baseline,
+      range: dayRange!,
+    });
+
+    const markdown = buildPeriodReportMarkdown({
+      generatedAt: new Date(2026, 2, 13, 18, 30, 13),
+      mode: "plan",
+      range: dayRange!,
+      planReport,
+    });
+
+    expect(markdown).toContain("# Daily План 02.04.25");
+    expect(markdown).toContain("Сформировано: 13.03.2026");
+    expect(markdown).toContain("## По сотрудникам");
+    expect(markdown).toContain("### Анна Иванова");
+    expect(markdown).toContain("Telegram: @ann_ivanova");
+    expect(markdown).toContain("| Задача | Группа | План, ч |");
+    expect(markdown).not.toContain("Плановый бюджет");
+    expect(markdown).not.toContain("План, $");
+    expect(markdown).not.toContain("Себестоимость 1%");
   });
 });

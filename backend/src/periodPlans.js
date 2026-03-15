@@ -49,6 +49,16 @@ const formatFullDate = (date) => {
   return `${day}.${month}.${year}`;
 };
 
+const formatGeneratedAt = (date) =>
+  date.toLocaleString("ru-RU", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+
 const normalizeRange = (range) => {
   const startDate = normalizeToLocalMidnight(range.startDate);
   const endDate = normalizeToLocalMidnight(range.endDate);
@@ -57,6 +67,18 @@ const normalizeRange = (range) => {
     return { ...range, startDate, endDate };
   }
   return { ...range, startDate: endDate, endDate: startDate };
+};
+
+const addCalendarDays = (date, days) => {
+  const result = new Date(date);
+  result.setDate(result.getDate() + days);
+  return result;
+};
+
+const buildTeamPlanLabel = (kind, startDate, endDate, fallbackLabel) => {
+  if (kind === "day") return `Daily План ${formatShortDate(startDate)}`;
+  if (kind === "week") return `Weekly План ${formatShortDate(startDate)}-${formatShortDate(endDate)}`;
+  return fallbackLabel ? `Cycle План ${fallbackLabel}` : `Cycle План ${formatShortDate(startDate)}-${formatShortDate(endDate)}`;
 };
 
 const isDateInRange = (date, startDate, endDate) => {
@@ -72,10 +94,24 @@ const resolveReportRange = ({ kind, reportingPeriods, periodId, dayDate }) => {
     return {
       id: `day-${formatDateKey(normalizedDate)}`,
       kind,
-      label: `День ${formatShortDate(normalizedDate)}`,
+      label: buildTeamPlanLabel(kind, normalizedDate, normalizedDate),
       startDate: normalizedDate,
       endDate: normalizedDate,
     };
+  }
+
+  if (kind === "week") {
+    const normalizedDate = normalizeToLocalMidnight(dayDate);
+    if (normalizedDate) {
+      const endDate = addCalendarDays(normalizedDate, 6);
+      return {
+        id: `week-${formatDateKey(normalizedDate)}`,
+        kind,
+        label: buildTeamPlanLabel(kind, normalizedDate, endDate),
+        startDate: normalizedDate,
+        endDate,
+      };
+    }
   }
 
   const periods = (Array.isArray(reportingPeriods) ? reportingPeriods : [])
@@ -85,13 +121,17 @@ const resolveReportRange = ({ kind, reportingPeriods, periodId, dayDate }) => {
   if (periods.length === 0) return null;
   const selected = periodId ? periods.find((period) => period.id === periodId) : periods[0];
   if (!selected) return null;
-  return normalizeRange({
+  const normalizedRange = normalizeRange({
     id: selected.id,
     kind,
-    label: selected.label,
     startDate: selected.startDate,
     endDate: selected.endDate,
   });
+  if (!normalizedRange) return null;
+  return {
+    ...normalizedRange,
+    label: buildTeamPlanLabel(kind, normalizedRange.startDate, normalizedRange.endDate, selected.label),
+  };
 };
 
 const buildAutoPlanBaselinePrefix = (range) => `${AUTO_PLAN_BASELINE_PREFIX}::${range.kind}::${range.id}::`;
@@ -129,8 +169,6 @@ const buildTable = (headers, rows) => {
 };
 
 const formatHoursMarkdown = (value) => `${roundHours(value).toFixed(1)} ч`;
-const formatMoneyMarkdown = (value) => `$${roundMoney(value).toFixed(1)}`;
-const formatCostPer1Markdown = (value) => (value === null ? "—" : `$${roundMoney(value).toFixed(2)}`);
 
 const calculateCostPer1Percent = (cost, progressDelta) => {
   if (!Number.isFinite(cost) || !Number.isFinite(progressDelta) || progressDelta <= 0) return null;
@@ -180,6 +218,18 @@ const getResourceDisplayName = (snapshot, resourceId) => {
   if (firstName) return firstName;
   const nickname = String(resource.nickname || "").trim();
   return nickname || "Без имени";
+};
+
+const getResourceTelegramTag = (snapshot, resourceId) => {
+  if (!resourceId || resourceId === UNASSIGNED_RESOURCE_ID) return undefined;
+  const resource = (snapshot.resources || []).find((item) => item.id === resourceId);
+  const telegramTag = String(resource?.telegramTag || "").trim().replace(/^@+/, "");
+  return telegramTag || undefined;
+};
+
+const formatTelegramTag = (value) => {
+  const normalized = String(value || "").trim().replace(/^@+/, "");
+  return normalized ? `@${normalized}` : "—";
 };
 
 const getHourlyRateForDate = (snapshot, resourceId, date) => {
@@ -352,6 +402,7 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date() }) =
           employeeMap.set(resourceId, {
             resourceId: resourceId === UNASSIGNED_RESOURCE_ID ? null : resourceId,
             resourceLabel,
+            telegramTag: getResourceTelegramTag(snapshot, resourceId),
             isUnassigned: resourceId === UNASSIGNED_RESOURCE_ID,
             plannedHours: 0,
             plannedCost: 0,
@@ -450,6 +501,7 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date() }) =
     .map((row) => ({
       resourceId: row.resourceId,
       resourceLabel: row.resourceLabel,
+      telegramTag: row.telegramTag,
       isUnassigned: row.isUnassigned,
       plannedHours: roundHours(row.plannedHours),
       plannedCost: roundMoney(row.plannedCost),
@@ -524,67 +576,62 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date() }) =
 };
 
 const buildPeriodPlanMarkdown = ({ range, generatedAt, summary, employeeRows, groupRows }) => {
-  const header = `# План команды: ${escapeMd(range.label)}\n\nПериод: ${formatFullDate(
-    new Date(range.startDate)
-  )} — ${formatFullDate(new Date(range.endDate))}`;
-  const generated = `Сформировано: ${generatedAt.toLocaleString("ru-RU")}`;
+  const header = `# ${escapeMd(range.label)}`;
+  const generated = `Сформировано: ${formatGeneratedAt(generatedAt)}`;
   const summaryLines = [
+    `- Период: ${formatFullDate(new Date(range.startDate))} - ${formatFullDate(new Date(range.endDate))}`,
     `- Плановые часы: ${formatHoursMarkdown(summary.plannedHours)}`,
-    `- Плановый бюджет (люди): ${formatMoneyMarkdown(summary.plannedLaborCost)}`,
-    `- Плановый бюджет (сервисы): ${formatMoneyMarkdown(summary.plannedServiceCost)}`,
-    `- Плановый бюджет (total): ${formatMoneyMarkdown(summary.plannedCost)}`,
     `- Прогресс (старт -> финиш): ${
       summary.plannedProgressStart === null || summary.plannedProgressEnd === null || summary.plannedProgressDelta === null
         ? "—"
         : `${summary.plannedProgressStart.toFixed(2)}% -> ${summary.plannedProgressEnd.toFixed(2)}% (Δ ${summary.plannedProgressDelta.toFixed(2)}%)`
     }`,
-    `- Себестоимость 1%: ${formatCostPer1Markdown(summary.plannedCostPer1Percent)}`,
   ];
 
   const assignedRows = employeeRows.filter((row) => !row.isUnassigned);
   const unassignedRow = employeeRows.find((row) => row.isUnassigned) || null;
+  const visibleGroupRows = groupRows.filter((row) => !row.isServiceRow);
 
   const employeeSections = assignedRows
     .map((row) => {
       const table = buildTable(
-        ["Дата", "Задача", "Группа", "План, ч", "План, $"],
+        ["Дата", "Задача", "Группа", "План, ч"],
         row.taskRows.map((taskRow) => [
           escapeMd(taskRow.dateLabel),
           escapeMd(taskRow.taskLabel),
           escapeMd(taskRow.groupLabel),
           formatHoursMarkdown(taskRow.plannedHours),
-          formatMoneyMarkdown(taskRow.plannedCost),
         ])
       );
-      return `### ${escapeMd(row.resourceLabel)}\n\n${table}`;
+      return `### ${escapeMd(row.resourceLabel)}\nTelegram: ${escapeMd(formatTelegramTag(row.telegramTag))}\n\n${table}`;
     })
     .join("\n\n");
 
-  const groupsTable = buildTable(
-    ["Группа", "План, ч", "План, $", "Прогресс (старт -> финиш)", "Себестоимость 1%"],
-    groupRows.map((row) => [
-      escapeMd(row.groupLabel),
-      formatHoursMarkdown(row.plannedHours),
-      formatMoneyMarkdown(row.plannedCost),
-      row.plannedProgressStart === null || row.plannedProgressEnd === null || row.plannedProgressDelta === null
-        ? "—"
-        : `${row.plannedProgressStart.toFixed(2)}% -> ${row.plannedProgressEnd.toFixed(2)}% (Δ ${row.plannedProgressDelta.toFixed(2)}%)`,
-      formatCostPer1Markdown(row.plannedCostPer1Percent),
-    ])
-  );
+  const groupsTable =
+    visibleGroupRows.length > 0
+      ? buildTable(
+          ["Группа", "План, ч", "Прогресс (старт -> финиш)"],
+          visibleGroupRows.map((row) => [
+            escapeMd(row.groupLabel),
+            formatHoursMarkdown(row.plannedHours),
+            row.plannedProgressStart === null || row.plannedProgressEnd === null || row.plannedProgressDelta === null
+              ? "—"
+              : `${row.plannedProgressStart.toFixed(2)}% -> ${row.plannedProgressEnd.toFixed(2)}% (Δ ${row.plannedProgressDelta.toFixed(2)}%)`,
+          ])
+        )
+      : "Нет групп с задачами на выбранный период.";
 
   const unassignedSection = unassignedRow
     ? [
         "",
         "## Без исполнителя",
         buildTable(
-          ["Дата", "Задача", "Группа", "План, ч", "План, $"],
+          ["Дата", "Задача", "Группа", "План, ч"],
           unassignedRow.taskRows.map((taskRow) => [
             escapeMd(taskRow.dateLabel),
             escapeMd(taskRow.taskLabel),
             escapeMd(taskRow.groupLabel),
             formatHoursMarkdown(taskRow.plannedHours),
-            formatMoneyMarkdown(taskRow.plannedCost),
           ])
         ),
       ].join("\n")

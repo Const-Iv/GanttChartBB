@@ -135,6 +135,694 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новые baseline-исключения не добавлялись.
 
+## 2026-03-15 14:15 MSK — Bugfix/QA process: dependency semantics after segment shift + isolated smoke ports
+
+- Plan: `N/A` (bugfix in Default mode)
+- Commit: `pending`
+- Scope:
+  - `src/lib/schedule/calculateSchedule.ts`
+  - `src/lib/schedule/recalculateProject.test.ts`
+  - `src/lib/api.ts`
+  - `scripts/qa-e2e-isolated.mjs`
+  - `scripts/qa-e2e-isolated.test.ts`
+  - `scripts/qa-dev-server.mjs`
+  - `scripts/qa-dev-server.test.ts`
+  - `playwright.config.ts`
+  - `.memory-bank/code-rules.md`
+  - `.memory-bank/qa-playbook.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/triz-usage-log.md`
+- Impact: `core + qa/process`
+
+### Intake
+
+- Source: user command in chat after structured blocker explanation (`починить dependency-semantics`).
+- Environment: local worktree `codex/20260313-174240-5bf5-daily`, existing preview already occupied `localhost:3000/4000`.
+- Severity: `P1` (core scheduling semantics + false-red task QA).
+
+### Stage history
+
+1. Stage: Reproduction and root cause
+- Result: `PASS`
+- Notes:
+  - Regression test `src/lib/schedule/calculateSchedule.dependency.test.ts` reproduced `FS lag` / `FF behavior` failure.
+  - Root cause in scheduler: helper for explicit segments returned the original task for no-segment tasks and silently overwrote dependency-shifted `startDate`.
+  - Separate QA blocker reproduced: `qa:smoke:pr` failed with `EADDRINUSE` while an unrelated preview already listened on `3000/4000`.
+
+2. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - `calculateSchedule.ts`: no-segment branch now preserves moved `startDate` instead of returning the stale task object.
+  - `qa-e2e-isolated.mjs`: isolated local smoke allocates dedicated frontend/backend ports and injects backend origin into runtime env.
+  - `src/lib/api.ts`: development API URL can be overridden by `NEXT_PUBLIC_API_URL`, which isolated smoke uses for dynamic backend port.
+  - `scripts/qa-dev-server.mjs`: direct node-based QA runtime wrapper keeps the Playwright webServer process alive and shuts down cleanly.
+
+3. Stage: Targeted regression checks
+- Commands:
+  - `npm test -- --run scripts/qa-e2e-isolated.test.ts scripts/qa-dev-server.test.ts scripts/worktree-qa-agent.test.ts src/lib/schedule/calculateSchedule.dependency.test.ts src/lib/schedule/recalculateProject.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: Isolated smoke over occupied preview ports
+- Command: `npm run qa:smoke:pr`
+- Result: `PASS`
+- Notes:
+  - Existing preview on `localhost:3000` and `localhost:4000` remained occupied during the run.
+  - Smoke used dedicated ports (`127.0.0.1:49303/49304` in the verification run) and completed `4 passed`.
+
+5. Stage: Deterministic task QA + preview checkpoint
+- Command: `npm run task:qa:agent -- --preview-mode restart`
+- Result: `PASS`
+- Notes:
+  - `qa:agent`: `PASS`
+  - `qa:smoke:pr`: `PASS`
+  - Preview checkpoint prepared successfully after controlled restart:
+    - Frontend: `http://localhost:3000/gant`
+    - Backend: `http://localhost:4000/api/health`
+
+### Temporary test data cleanup
+
+- UI smoke created fresh QA projects only inside isolated SQLite copies in `tmp/qa-db-runs/*`.
+- Cleanup result: `PASS`
+- Notes:
+  - Playwright cleanup completed inside the isolated DB run; temporary DB copy was removed after the run.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся: устранены и core-regression, и QA port-conflict без ослабления gate.
+
+## 2026-03-15 13:49 MSK — Bugfix: schedulePreview сохраняет split-сегменты после `Добавить сегмент`
+
+### Situation / Task / Action / Result
+
+- Situation: `task:qa:agent` стабильно падал на `qa:smoke:pr` (`tests/e2e/pr-smoke.spec.ts`, сценарий `tasks add segment keeps shared base for gantt and timeline`) после добавления сегмента из вкладки `Задачи`.
+- Task: восстановить parity между `tasksData` и `schedulePreview.scheduledTasks`, чтобы `Гант` и `Таймлайн` не схлопывали explicit task segments в один бар.
+- Action:
+  - воспроизведен сценарий отдельным Playwright debug-runner на локальном preview;
+  - подтверждено, что `Tasks` держит `2` сегмента, а `Gantt/Timeline` получают `1` сегмент из `schedulePreview.scheduledTasks`;
+  - локализована причина: `calculateSchedule()` сдвигал `task.startDate`, но не сдвигал `task.segments`, после чего `syncTaskToCanonicalSchedule()` пересобирал окно задачи в один непрерывный сегмент;
+  - добавлен helper-сдвиг explicit segments внутрь `src/lib/schedule/calculateSchedule.ts`;
+  - добавлен unit-test в `src/lib/schedule/recalculateProject.test.ts`.
+- Result:
+  - `qa:smoke:pr` -> `PASS` (4/4), включая ранее падавший сценарий add-segment parity;
+  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts` -> `PASS`;
+  - `task:qa:agent` больше не падает на smoke-сценарии сегментов.
+
+### QA evidence
+
+1. Stage: focused reproduction
+- Command: custom Playwright debug runner against `npm run dev:all`
+- Result: `PASS`
+- Notes:
+  - до фикса: `Tasks` -> `2` segment rows, `Gantt/Timeline` -> `1` unique `data-task-segment-id`;
+  - после фикса parity восстановлен через `qa:smoke:pr`.
+
+2. Stage: targeted unit check
+- Command: `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+
+3. Stage: isolated PR smoke
+- Command: `npm run qa:smoke:pr`
+- Result: `PASS`
+- Notes:
+  - isolated DB runner использован штатно;
+  - cleanup временных QA-проектов выполнен test harness, блокирующих cleanup-fail нет.
+
+4. Stage: conveyor QA checkpoint
+- Command: `npm run task:qa:agent`
+- Result: `FAIL`
+- Notes:
+  - новый smoke regression устранен;
+  - текущий блокер сместился на существующий unit baseline debt: `src/lib/schedule/calculateSchedule.dependency.test.ts` (`FS lag` / `FF behavior`);
+  - по `git show origin/main:src/lib/schedule/calculateSchedule.ts` и `git show origin/main:src/lib/schedule/calculateSchedule.dependency.test.ts` код и ожидания совпадают с текущей веткой, то есть этот fail не внесен данным фиксом.
+
+### Rollback notes
+
+- Safe rollback: откатить diff в `src/lib/schedule/calculateSchedule.ts` и `src/lib/schedule/recalculateProject.test.ts`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-exception не добавлялся: зафиксирован существующий долг `calculateSchedule.dependency.test.ts`, не вызванный текущим багфиксом.
+
+## 2026-03-15 13:33 MSK — Bugfix: default тип `Автоотчета периода` переключен на `Daily`
+
+- Source: user correction in chat
+- Severity: `P3` (user-visible default-state mismatch)
+- Environment: local Codex worktree `codex/20260313-174240-5bf5-daily`, preview `frontend http://localhost:3000`, `backend http://localhost:4000`
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+- Impact: `ui`
+
+### Bugfix notes
+
+- Reproduction before fix:
+  1. Open `Аналитика`.
+  2. Find block `Автоотчет периода`.
+  3. Actual: default selected period type was `Cycle`.
+- Expected:
+  - default selected period type must be `Daily`.
+- Root cause:
+  - initial local state `periodReportKind` in `src/app/page.tsx` was still seeded as `"cycle"`.
+- Fix strategy:
+  - keep the change minimal and update only the initial `useState<PeriodReportKind>()` value.
+
+### Stage history
+
+1. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - `periodReportKind` default switched from `cycle` to `day`.
+
+2. Stage: Automated checks (targeted)
+- Commands:
+  - `npm run typecheck`
+  - local source check for `useState<PeriodReportKind>("day")`
+- Result: `PASS`
+
+3. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - Existing lint warning baseline unchanged.
+
+4. Stage: Local preview verification (Default-mode completion rule)
+- Commands:
+  - `npm run dev:all`
+  - `curl http://127.0.0.1:4000/api/health`
+  - `curl -I http://127.0.0.1:3000/gant/`
+  - headless Playwright DOM check on `/gant/p/project-1771832570089-doqac/`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+  - Backend health: `{"ok":true}`
+  - Frontend HTTP: `200 OK`
+- Smoke notes:
+  - first `select` in `Автоотчете периода` reports `value="day"` on initial open.
+
+### Rollback notes
+
+- Safe rollback: revert the single-line diff in `src/app/page.tsx`.
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-13 18:40 MSK — Bugfix: legacy `Автоотчет периода` приведен к shareable-формату
+
+- Source: user report in chat + пример legacy markdown `# План периода: День 13.03.26 ...`
+- Severity: `P1` (user-visible regression in Analytics/report sharing flow)
+- Environment: local Codex worktree `codex/20260313-174240-5bf5-daily`, preview `frontend http://localhost:3000`, `backend http://localhost:4000`
+- Commit: `pending`
+- Scope:
+  - `src/lib/reports/periodReports.ts`
+  - `src/app/page.tsx`
+  - `src/lib/reports/periodReports.test.ts`
+- Impact: `ui + core`
+
+### Bugfix notes
+
+- Reproduction before fix:
+  1. Open `Аналитика -> Автоотчет периода`.
+  2. Generate `План периода`.
+  3. Open markdown text.
+  4. Actual: legacy markdown still used header `# План периода: День ...`, printed financial metrics, and flattened employees into one table.
+- Expected:
+  - plan markdown header must be `Daily План ...` / `Weekly План ...`;
+  - weekly must start from the chosen date and span the next 6 calendar days;
+  - shareable plan must not contain financial metrics;
+  - employee section must be split into one block per employee with `ФИО + Telegram`.
+- Root cause:
+  - previous work reformatted only the new `Планы команды` flow, while legacy `Автоотчет периода` still rendered its own old template in `src/lib/reports/periodReports.ts`;
+  - legacy week range still depended on saved reporting periods instead of the selected date in the analytics panel.
+- Fix strategy:
+  - keep `plan-fact` analytical output unchanged;
+  - reformat only legacy `mode === "plan"` path and keep the lowest-risk shared data model additions (`telegramTag` already available on `Resource`).
+
+### Stage history
+
+1. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - `resolveReportRange()` now supports custom weekly ranges from the selected start date.
+  - Legacy plan markdown title switched to `Daily/Weekly/Cycle/Quarter План ...`.
+  - Legacy plan markdown removed budget/cost lines and now renders employee blocks with `Telegram`.
+  - Analytics preview for `План периода` was aligned with the same employee-facing format.
+
+2. Stage: Automated checks (targeted)
+- Commands:
+  - `npm test -- --run src/lib/reports/periodReports.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - Added regression for shareable markdown format and custom week-start.
+
+3. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - Existing lint warning baseline unchanged.
+  - typecheck/tests/build: `PASS`.
+
+4. Stage: Local preview verification (Default-mode completion rule)
+- Commands:
+  - `npm run dev:all`
+  - `curl http://127.0.0.1:4000/api/health`
+  - `curl -I http://127.0.0.1:3000/gant/`
+  - headless Playwright smoke on `/gant/p/project-1771832570089-doqac/`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+  - Backend health: `{"ok":true}`
+  - Frontend HTTP: `200 OK`
+- Smoke notes:
+  - legacy auto-report modal returns header `# Daily План 02.04.25`;
+  - financial lines (`Плановый бюджет`, `План, $`, `Себестоимость 1%`) are absent;
+  - current local DB snapshot for that exact date had no planned rows, so smoke verified format/layout rather than rich task content.
+
+### Rollback notes
+
+- Safe rollback: revert only the diff in `src/lib/reports/periodReports.ts`, `src/app/page.tsx`, and `src/lib/reports/periodReports.test.ts`.
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-13 18:21 MSK — Feature follow-up: shareable формат `Планы команды` + weekly от произвольной даты
+
+- Plan: user-approved in chat (Default mode, без отдельного plan-файла)
+- Commit: `pending`
+- Source: user clarification on markdown format and employee-sharing use-case
+- Environment: branch `codex/20260313-174240-5bf5-daily`, local preview `http://localhost:3000`, backend `http://localhost:4000`
+- Scope:
+  - `src/app/_components/TeamPlansPanel.tsx`
+  - `src/lib/periodPlans.ts`
+  - `src/lib/periodPlans.test.ts`
+  - `src/lib/types.ts`
+  - `src/app/page.tsx`
+  - `backend/src/periodPlans.js`
+  - `backend/src/db.js`
+  - `backend/tests/contracts/period-plans.test.mjs`
+  - `.memory-bank/code-rules.md`
+  - `Docs/triz-usage-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui + api + core`
+
+### STAR + triage
+
+- Situation: пользователь уточнил, что `Планы команды` должны быть shareable для сотрудников: с заголовком вида `Daily План ...` / `Weekly План ...`, без финансов, с отдельным блоком на каждого сотрудника и Telegram-тегом из каталога.
+- Task: привести team-plan UI/markdown и persistence к employee-facing формату без отдельного employee-directory слоя и без поломки существующего draft/publish flow.
+- Action: выполнен repo-RAG по `plans/2026-03-12-1436-plan-fact-periods.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`; проверены `TeamPlansPanel`, `backend/src/periodPlans.js`, `backend/src/db.js`, `src/lib/types.ts`.
+- Result: weekly generation переведена на explicit start-date range, markdown/preview очищены от денег, `telegramTag` добавлен в ресурсный каталог и попадает в employee blocks плана.
+- Profile data:
+  - зоны: `ui`, `api`, `core`
+  - hotspot files: `src/app/page.tsx`, `src/app/_components/TeamPlansPanel.tsx`, `backend/src/periodPlans.js`, `backend/src/db.js`
+  - existing tests reused/extended: `src/lib/periodPlans.test.ts`, `backend/tests/contracts/period-plans.test.mjs`
+  - dirty-tree signal: legacy build-артефакты `backend/node_modules/better-sqlite3/build/*` по-прежнему присутствуют после локального `npm ci`, отдельно не трогались
+
+### Stage history
+
+1. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - добавлен frontend helper `resolveTeamPlanRange()` для лейблов `Daily План ...` / `Weekly План ...` и weekly range от выбранной даты;
+  - `TeamPlansPanel` переведен на date-picker для `Daily` и `Weekly`, а `Cycle` оставлен на period select;
+  - из preview и markdown удалены все денежные поля;
+  - раздел `Кто что делает` разбит на карточки/блоки по сотрудникам;
+  - в ресурс добавлен `telegramTag`, поле выведено в каталоге и сохранении SQLite;
+  - backend markdown generator обновлен под новый header и employee-block формат.
+
+2. Stage: Automated checks (targeted)
+- Commands:
+  - `npm test -- --run src/lib/periodPlans.test.ts`
+  - `node --test backend/tests/contracts/period-plans.test.mjs`
+  - `npm test -- --run src/lib/reports/periodReports.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - frontend range-helper regression: `PASS`;
+  - backend contract проверяет `Weekly План 04.03.26-10.03.26`, отсутствие финансовых строк и наличие `Telegram: @ivanov`;
+  - shared reports regression: `PASS`;
+  - typecheck: `PASS`.
+
+3. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - lint warnings baseline only (новых ошибок нет);
+  - `typecheck`, `tests`, `build`: `PASS`.
+
+4. Stage: Local preview verification (Default-mode completion rule)
+- Command: reuse active local preview + health checks
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+  - Health: `/api/health -> {"ok":true}`, `/gant/ -> HTTP 200`
+
+### Manual expectation matrix
+
+- Header format (`Daily План dd.mm.yy` / `Weekly План dd.mm.yy-dd.mm.yy`): `IMPLEMENTED`
+- Weekly range from arbitrary chosen date (`start + 6 calendar days`): `IMPLEMENTED`
+- Financial info hidden in shareable markdown and preview: `IMPLEMENTED`
+- Employee block header = `Имя Фамилия + Telegram`: `IMPLEMENTED`
+
+### Rollback notes
+
+- Safe rollback: откатить diff в `TeamPlansPanel`, `src/lib/periodPlans.ts`, `backend/src/periodPlans.js`, `backend/src/db.js`, `src/lib/types.ts`, `src/app/page.tsx`.
+
+### Temporary test data cleanup
+
+- Контрактный тест использовал изолированную SQLite `tmp/qa-period-plans-*.sqlite` и удалил её в `after` hook. Cleanup: `PASS`.
+
+### Codex applicability check
+
+- Новое устойчивое правило закреплено в `.memory-bank/code-rules.md` и `CODEX_MEMORY.md`: `PASS`
+- Обязательных правил, оставшихся только в `.cursorrules`, не обнаружено: `PASS`
+- Дополнительные изменения `AGENTS.md` для этого follow-up не требовались: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-13 18:09 MSK — Bugfix follow-up: future day plan в `Автоотчете периода` считался по факту вместо плана
+
+- Plan: user-approved in chat (Default mode, без отдельного plan-файла)
+- Commit: `pending`
+- Source: user report + generated markdown `/Volumes/Mac Gvozdi/Yandex.Disk.localized/1. Загрузки/План_периода_День_27.03.26_2026.03.13_17.58.md`
+- Environment: branch `codex/20260313-174240-5bf5-daily`, local preview `http://localhost:3000`, backend `http://localhost:4000`
+- Severity: `P2`
+- Scope:
+  - `src/lib/reports/periodReports.ts`
+  - `src/lib/reports/periodReports.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `Docs/triz-usage-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `core`
+
+### STAR + triage
+
+- Situation: пользователь показал day-report за `27.03.2026`, где `Плановые часы: 0.0 ч`, хотя на Ганте того же проекта `project-1771832570089-doqac` видны будущие плановые бары и `segments.loadHours`.
+- Task: сделать так, чтобы `Автоотчет периода` считал будущий план по каноническому расписанию задач, не мутируя данные проекта и не подменяя факт планом в `plan-fact`.
+- Action: выполнен repo-RAG по `plans/2026-03-12-1436-plan-fact-periods.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*`, `CODEX_MEMORY.md`; сверены snapshot/API данные проекта с текущим движком `periodReports`.
+- Result: подтверждено, что плановая ветка брала `assignment.actualDaily/actualHours`; исправлено разделением planned-vs-actual collectors с опорой на `plannedDailyHours/segments/work`.
+- Profile data:
+  - зоны: `core reports`
+  - hotspot: `src/lib/reports/periodReports.ts`
+  - существующие регрессионные тесты доступны: `src/lib/reports/periodReports.test.ts`, `src/lib/reports/weeklyReports.test.ts`
+  - dirty-tree signal: legacy build-артефакты `backend/node_modules/better-sqlite3/build/*` присутствуют после локального `npm ci`, не изменялись в рамках фикса
+
+### Reproduction
+
+1. Открыть проект `project-1771832570089-doqac`.
+2. В `Аналитика -> Автоотчет периода` сформировать `План периода` для `Daily` на дату `27.03.2026`.
+3. Сравнить markdown с фактическим Гантом: до фикса в файле был `0.0 ч`, хотя на шкале уже были задачи `Монтаж4`, `Проверка видео4`, `Актуализация слайдов5` и другие плановые бары.
+
+### Root Cause
+
+- `buildPeriodPlanReport()` и baseline-ветка `buildPeriodPlanFactReport()` использовали assignment actuals как источник плановых часов.
+- Для будущих дат у assignment не было факта, поэтому отчет обнулялся, даже когда у задач уже были `plannedDailyHours` и/или `segments.loadHours`.
+
+### Fix Strategy
+
+- Выбран минимальный по риску фикс внутри report engine: разнести planned и actual расчеты, не трогая API, persistence и UI-контракты.
+- Non-goals:
+  - не переписывать analytics UI;
+  - не менять схему БД;
+  - не мутировать пользовательский проект ради проверки.
+
+### Stage history
+
+1. Stage: Test-first regression
+- Result: `FAIL` (до фикса)
+- Notes:
+  - добавлен regression test `uses planned task schedule for future plan even when actual assignment hours are zero` в `src/lib/reports/periodReports.test.ts`;
+  - до фикса ожидание `plannedHours=4` падало с фактическим `0`.
+
+2. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - добавлен `getPlannedTaskDailyHours()` с fallback-порядком `plannedDailyHours -> segments.loadHours -> task.work`;
+  - добавлен `collectPlannedAssignmentPoints()` для плановой ветки;
+  - фактическая ветка вынесена в `collectActualAssignmentPoints()` и сохранена на `assignment.actualDaily/actualHours`.
+
+3. Stage: Real project verification (read-only)
+- Result: `PASS`
+- Commands:
+  - временный debug-run против `http://127.0.0.1:4000/api/state?projectId=project-1771832570089-doqac`
+- Notes:
+  - для `День 27.03.26` после фикса отчет вернул `plannedHours=7.33`, `plannedLaborCost=42.21`, `actualHours=0`;
+  - в строках отчета появились задачи, реально видимые на Ганте (`Проверка видео4`, `Монтаж4`, `Монтаж5`, `Актуализация слайдов5` и соседние плановые элементы).
+
+4. Stage: Deterministic gate attempt 1
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Notes:
+  - `typecheck` поймал strict-ошибку `segment.loadHours is possibly undefined` в новой ветке распределения сегментов.
+
+5. Stage: Implementation follow-up
+- Result: `PASS`
+- Changes:
+  - `segment.loadHours` нормализован в локальную константу `loadHours` после guard-проверки, без изменения расчётного поведения.
+
+6. Stage: Automated checks (targeted re-run)
+- Commands:
+  - `npm test -- --run src/lib/reports/periodReports.test.ts`
+  - `npm test -- --run src/lib/reports/weeklyReports.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+
+7. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - lint warnings baseline only (новых ошибок нет);
+  - `typecheck`, `tests`, `build`: `PASS`.
+
+8. Stage: Local preview verification (Default-mode completion rule)
+- Command: reuse active `npm run dev:all`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+  - Health: `/api/health -> {"ok":true}`, `/gant/ -> HTTP 200`
+
+### QA matrix
+
+- Bug scenario (`Daily` plan на будущую дату с видимыми барами и нулевым фактом): `PASS`
+- Happy path (`Daily` plan-fact по той же дате сохраняет `actualHours=0`): `PASS`
+- Nearby regression (`weeklyReports` smoke через unit-tests): `PASS`
+
+### Rollout notes
+
+- Safe rollout: core-only расчетная правка, без изменения API/schema contract.
+- Rollback: откатить diff в `src/lib/reports/periodReports.ts` и `src/lib/reports/periodReports.test.ts`.
+
+### Temporary test data cleanup
+
+- Временный read-only файл `src/lib/reports/periodReports.debug.test.ts` был создан только для локальной проверки и удален в той же сессии.
+- Пользовательские данные проекта и SQLite не изменялись. Cleanup: `PASS`.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Codex applicability check
+
+- Новое правило повторяемости зафиксировано в `.memory-bank/code-rules.md` и `CODEX_MEMORY.md`: `PASS`
+- Обязательных правил, оставшихся только в `.cursorrules`, не обнаружено: `PASS`
+- Дополнительные изменения `AGENTS.md` не требовались для этого локального bugfix: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+## 2026-03-13 17:53 MSK — Bugfix: `Автоотчет периода` сверху аналитики + восстановление day-mode
+
+- Plan: user-approved in chat (Default mode, bugfix без отдельного plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/reports/periodReports.ts`
+  - `src/lib/reports/periodReports.test.ts`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/triz-usage-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui + core`
+
+### Intake / severity
+
+- Source: пользовательский репорт в чате.
+- Environment: локальный Codex worktree `/Users/constantine.ivshin/.codex/worktrees/20260313-174240-5bf5/gantt-bb`, branch `codex/20260313-174240-5bf5-daily`, base commit `7324560a`.
+- Severity: `P2` (user-visible regression в модуле `Аналитика`; CTA блока отчета в day-mode не выполнялись).
+
+### Reproduction
+
+- Expected:
+  - блок `Автоотчет периода` находится вверху вкладки `Аналитика`;
+  - при выборе `Daily` кнопки `Сформировать план периода` и `Сформировать план-факт` активны;
+  - после генерации `Открыть текст отчета` открывает markdown-модалку.
+- Actual before fix:
+  - блок находился ниже других аналитических модулей;
+  - в режиме `Daily` диапазон не определялся, поэтому CTA оставались disabled и визуально казалось, что «ничего не происходит»;
+  - `Открыть текст отчета` оставался disabled, потому что markdown не генерировался.
+
+### Root cause
+
+- Гипотеза: day-range ломался на клиенте до вызова генератора.
+- Подтверждение:
+  - в `src/app/page.tsx` day-input проверялся regex-литералом `^\\d{4}-\\d{2}-\\d{2}$`, который матчился по буквальному `\\d`, а не по цифрам;
+  - headless browser-repro до фикса показал `planDisabled=true` и `factDisabled=true` после переключения `Тип периода -> Daily`.
+
+### Fix strategy
+
+- Lowest-risk fix:
+  - вынести разбор `YYYY-MM-DD` в shared helper `parsePeriodReportDayValue` внутри `src/lib/reports/periodReports.ts`;
+  - перевести `page.tsx` на этот helper;
+  - вынести JSX блока `Автоотчет периода` в `renderPeriodAutoReportPanel()` и отрендерить панель первой во вкладке `Аналитика`.
+- Non-goals:
+  - не менять backend/API/persistence;
+  - не переводить legacy-блок на новый `period_plan_versions` слой;
+  - не трогать остальные analytics-модули и расчеты plan/fact beyond day-range parsing.
+
+### Stage history
+
+1. Stage: Baseline targeted check
+- Commands:
+  - `npm test -- --run src/lib/reports/periodReports.test.ts`
+  - headless Playwright repro via `node --input-type=module`
+- Result: `PASS + REPRO`
+- Notes:
+  - существующие report-engine tests: `PASS`;
+  - browser repro подтвердил, что для `Daily` кнопки отчёта disabled (`planDisabled=true`, `factDisabled=true`), тогда как для `Cycle` модалка открывалась.
+
+2. Stage: Test-first regression
+- Command: `npm test -- --run src/lib/reports/periodReports.test.ts`
+- Result: `FAIL`
+- Notes:
+  - добавлен тест на `parsePeriodReportDayValue("2025-04-02")`;
+  - до реализации helper прогон падал с `TypeError: parsePeriodReportDayValue is not a function`.
+
+3. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - добавлен helper `parsePeriodReportDayValue` в `src/lib/reports/periodReports.ts`;
+  - `selectedPeriodReportRange` в `src/app/page.tsx` переведен на shared parser вместо ошибочного inline-regex;
+  - блок `Автоотчет периода` вынесен в `renderPeriodAutoReportPanel()` и поднят в самый верх вкладки `Аналитика`.
+
+4. Stage: Automated checks
+- Commands:
+  - `npm test -- --run src/lib/reports/periodReports.test.ts`
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - unit regression: `5/5 PASS`;
+  - `qa:agent`: `PASS` (lint warnings only baseline, `typecheck/tests/build` PASS).
+
+5. Stage: Manual browser verification
+- Command:
+  - headless Playwright check via `node --input-type=module` against local `dev:all`
+- Result: `PASS`
+- Notes:
+  - первый analytics panel title = `Автоотчет периода`;
+  - в режиме `Daily` диапазон отображается как `День 13.03.26 (13.03.26 — 13.03.26)`;
+  - `planDisabled=false`, `factDisabled=false`;
+  - генерация `План периода День ...` и `План-факт День ...` открывает markdown modal;
+  - после генерации `Открыть текст отчета` становится активной.
+
+6. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000`
+  - Backend: `http://localhost:4000`
+
+### QA matrix
+
+- Bug scenario (`Daily` auto report): `PASS`
+- Happy path (`Cycle`/`Daily` opens markdown modal): `PASS`
+- Edge case 1 (`Открыть текст отчета` до генерации disabled, после генерации enabled): `PASS`
+- Edge case 2 (layout order in Analytics): `PASS`
+- Nearby regression risk (`periodReports` engine/unit tests + full build): `PASS`
+
+### TRIZ / history scan
+
+- Trigger reason: `cross_module_conflict + historical_recurrence`
+- History checked:
+  - `plans/2026-03-12-1436-plan-fact-periods.md`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/change-ledger.md`
+  - `CODEX_MEMORY.md`
+- Result:
+  - найден свежий related context по legacy-блоку `Автоотчет периода` и соседней analytics/reporting логике;
+  - выбран fix-path с минимальной сегментацией: shared parser + локальный render helper, без расширения persistence/API.
+
+### Rollback notes
+
+- Safe rollback: откатить изменения в `src/app/page.tsx`, `src/lib/reports/periodReports.ts`, `src/lib/reports/periodReports.test.ts` и сопутствующих документах.
+
+### Temporary test data cleanup
+
+- Для browser-check были созданы временные QA-проекты.
+- Cleanup result: `PASS` (оба проекта удалены через API после проверки; пользовательская БД не использовалась как fallback).
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-03-13 17:01 MSK — Feature: weekly-отчет в Analytics с legacy-import и project persistence
 
 - Plan: user-approved in chat (Default mode, без отдельного plan-файла)

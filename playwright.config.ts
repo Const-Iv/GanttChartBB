@@ -39,7 +39,7 @@ export default defineConfig({
   webServer: skipWebServer
     ? undefined
     : {
-        command: "npm run dev:all",
+        command: "node scripts/qa-dev-server.mjs",
         env: webServerEnv,
         url: webServerUrl,
         timeout: 180_000,

@@ -403,6 +403,7 @@ const applyLegacySchemaMigration = () => {
       first_name TEXT NOT NULL,
       last_name TEXT NOT NULL,
       nickname TEXT,
+      telegram_tag TEXT,
       role_id TEXT,
       color TEXT NOT NULL,
       max_units REAL NOT NULL,
@@ -558,6 +559,10 @@ const applyLegacySchemaMigration = () => {
   const hasNickname = resourceColumns.some((column) => column.name === "nickname");
   if (!hasNickname) {
     db.prepare("ALTER TABLE resources ADD COLUMN nickname TEXT").run();
+  }
+  const hasTelegramTag = resourceColumns.some((column) => column.name === "telegram_tag");
+  if (!hasTelegramTag) {
+    db.prepare("ALTER TABLE resources ADD COLUMN telegram_tag TEXT").run();
   }
 
   const assignmentColumns = db.prepare("PRAGMA table_info(assignments)").all();
@@ -1399,13 +1404,14 @@ const saveProjectState = (state, projectId) => {
         first_name,
         last_name,
         nickname,
+        telegram_tag,
         role_id,
         color,
         max_units,
         hourly_rate,
         is_active
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     resources.forEach((resource) => {
       insertResource.run(
@@ -1414,6 +1420,7 @@ const saveProjectState = (state, projectId) => {
         resource.firstName,
         resource.lastName,
         resource.nickname ?? null,
+        resource.telegramTag ?? null,
         resource.roleId ?? null,
         resource.color,
         resource.maxUnits,
@@ -1858,17 +1865,19 @@ const applyProjectChanges = (payload, projectId) => {
         first_name,
         last_name,
         nickname,
+        telegram_tag,
         role_id,
         color,
         max_units,
         hourly_rate,
         is_active
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(project_id, id) DO UPDATE SET
         first_name = excluded.first_name,
         last_name = excluded.last_name,
         nickname = excluded.nickname,
+        telegram_tag = excluded.telegram_tag,
         role_id = excluded.role_id,
         color = excluded.color,
         max_units = excluded.max_units,
@@ -1885,6 +1894,7 @@ const applyProjectChanges = (payload, projectId) => {
         resource.firstName,
         resource.lastName,
         resource.nickname ?? null,
+        resource.telegramTag ?? null,
         resource.roleId ?? null,
         resource.color,
         resource.maxUnits,
@@ -2338,6 +2348,7 @@ const loadProjectState = (projectId) => {
       firstName: row.first_name,
       lastName: row.last_name,
       nickname: row.nickname ?? undefined,
+      telegramTag: row.telegram_tag ?? undefined,
       roleId: row.role_id ?? null,
       color: row.color,
       maxUnits: row.max_units,
