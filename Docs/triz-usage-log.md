@@ -901,3 +901,21 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-15 16:57:15 — TRIZ_TRIGGER
+- Task ID: 20260315-161625-bc3e
+- Branch: codex/20260315-161625-bc3e-kalendar-vizual
+- Title: календарь визуал
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["календарь","визуал","coderules","codexmemory","qaimplementationlog","components","teamplanspanel","weeklyreportpanel","calendarpopover","inlinedatepicker","calendardatepickertest","calendardatepicker"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+
+## 2026-03-15 16:58:31 — TRIZ_TRIGGER
+- Task ID: 20260315-161625-bc3e
+- Branch: codex/20260315-161625-bc3e-kalendar-vizual
+- Title: календарь визуал
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["календарь","визуал","coderules","codexmemory","qaimplementationlog","trizusagelog","components","teamplanspanel","weeklyreportpanel","calendarpopover","inlinedatepicker","calendardatepickertest","calendardatepicker"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+

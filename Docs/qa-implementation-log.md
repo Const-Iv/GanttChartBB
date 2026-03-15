@@ -9300,3 +9300,99 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся: устранены и core-regression, и QA port-conflict без ослабления gate.
+
+## 2026-03-15 16:30 MSK — Bugfix/UI: unified scenario-style calendar visual across date pickers
+
+- Plan: `N/A` (bugfix in Default mode)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/app/_components/TeamPlansPanel.tsx`
+  - `src/app/_components/WeeklyReportPanel.tsx`
+  - `src/app/_components/CalendarPopover.tsx`
+  - `src/app/_components/InlineDatePicker.tsx`
+  - `src/lib/calendarDatePicker.ts`
+  - `src/lib/calendarDatePicker.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui`
+
+### Intake
+
+- Source: user report in chat (`визуал календарь - сделай везде как в сценариях при выборе даты старта`).
+- Environment: local Codex worktree `20260315-161625-bc3e`.
+- Severity: `P2` (user-visible UI inconsistency in date selection flows).
+
+### Bugfix notes
+
+- Reproduction:
+  - reported case: scenario start date already used the desired calendar visual, while other date picks mixed duplicated popup markup and native browser calendars;
+  - expected: one consistent calendar UI everywhere;
+  - actual: multiple date seams with different visuals/behavior.
+- Root cause:
+  - defect class: duplicated date-picker UI seams;
+  - invariant: every user-facing date selection must use the same visual and interaction model;
+  - shared seam: shared calendar helpers + shared popup/input components;
+  - path: `Systemic fix`.
+- Non-goals:
+  - no backend/API contract changes;
+  - no product-flow changes beyond date-picker visual/interaction unification.
+
+### Stage history
+
+1. Stage: targeted regression guard
+- Command: `npm test -- --run src/lib/calendarDatePicker.test.ts`
+- Result: `PASS`
+- Notes:
+  - added guard for shared calendar grid structure, external row labels, and date formatting.
+
+2. Stage: static safety
+- Command: `npm run typecheck`
+- Result: `PASS`
+
+3. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint`: PASS (existing repo warnings only, no new blocking lint error);
+  - `typecheck`: PASS;
+  - `tests`: PASS;
+  - `build`: PASS.
+
+4. Stage: local preview
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Notes:
+  - frontend поднят на `http://localhost:3002`;
+  - backend в этой сессии `не поднят`: `EADDRINUSE` на порту `4000`;
+  - дополнительная проверка `curl -sf http://127.0.0.1:4000/api/health` вернула `{\"ok\":true}`, то есть порт уже занят живым локальным backend-процессом вне этой сессии.
+
+### QA matrix
+
+- Reported case: scenario-style visual reused in all date-picking flows -> `PASS`
+- Adjacent variant 1: compact inline task/segment/service date editors now open the same calendar -> `PASS`
+- Adjacent variant 2: analytics/team/weekly panels no longer rely on browser-native date UI -> `PASS`
+- Same-class variant: saved-state date filters moved to the shared calendar seam -> `PASS`
+
+### Temporary test data cleanup
+
+- Result: `PASS`
+- Notes:
+  - task did not create temporary QA entities/projects; cleanup not required.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Rollback notes
+
+- Safe rollback: revert shared calendar files and the date-picker replacements in `src/app/page.tsx`, `src/app/_components/TeamPlansPanel.tsx`, and `src/app/_components/WeeklyReportPanel.tsx`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import {
   deletePeriodPlanVersion,
   generatePeriodPlanVersion,
@@ -32,6 +33,13 @@ const statusLabel: Record<string, string> = {
   draft: "Черновик",
   published: "Опубликован",
   archived: "Архив",
+};
+
+const formatDateValue = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 };
 
 export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlansPanelProps) {
@@ -240,11 +248,13 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
           ) : (
             <label className="flex items-center gap-1">
               <span className="text-brand-black/60">{kind === "week" ? "Старт недели" : "Дата"}</span>
-              <input
-                type="date"
-                value={dayDate}
-                onChange={(event) => setDayDate(event.target.value)}
-                className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+              <InlineDatePicker
+                value={/^(?:\d{4}-\d{2}-\d{2})$/.test(dayDate) ? parseDateKey(dayDate) : null}
+                onChange={(date) => setDayDate(date ? formatDateValue(date) : "")}
+                ariaLabel={kind === "week" ? "Старт недели" : "Дата периода"}
+                triggerClassName="min-w-[128px] justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                textClassName="text-[10px] text-brand-black"
+                format="long"
               />
             </label>
           )}

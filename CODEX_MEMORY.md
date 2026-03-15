@@ -109,6 +109,11 @@ Entries:
   - Root cause pattern: Для табличного/CSV flow легко сделать точечный patch на один набор колонок или один порядок `row[n]`, оставив дублированную schema-логику в feature-layer и не сформулировав общий инвариант.
   - Prevention rule: Для любых bugs в parser/import/table mapping сначала выделять общий resolver/validator seam с canonical roles, confidence и ambiguity diagnostics; feature code должен потреблять semantic column map и не читать raw indices напрямую. Если общий seam в текущем scope невозможен, фикс обязан быть оформлен как `Exception` с причиной, риском, rollback и планом снятия долга.
   - Verification check: В diff есть shared resolver + минимум два consumer-а, QA matrix покрывает source case + 2 adjacent cases + 1 same-class different input shape, а финальные артефакты содержат либо `Systemic fix`, либо явный `Exception`.
+- 2026-03-15
+  - Context: Пользователь указал, что календарь выбора дат визуально совпадает только в сценариях, а в остальных экранах UI разъехался между дублированными popup-блоками и нативными `type="date"`.
+  - Root cause pattern: Когда один и тот же date-picking flow реализован и как custom portal, и как browser-native input, визуал и поведение неизбежно расходятся, а точечный restyle не закрывает соседние сценарии.
+  - Prevention rule: Для user-facing выбора дат держать единый shared seam (`CalendarPopover` / `InlineDatePicker`) и подключать все новые/исправляемые сценарии через него; не копировать календарную разметку инлайн и не возвращать `type="date"` в `src` без явного product-исключения.
+  - Verification check: В `src` нет `type="date"`, popup-календари рендерятся через shared component, а минимальный unit test покрывает общую сетку/формат даты.
 - 2026-03-13
   - Context: Пользователь повторно уточнил, что нужный формат относится не к новому блоку `Планы команды`, а к legacy `Аналитика -> Автоотчет периода`, где markdown по-прежнему выходил со старой шапкой и бюджетами.
   - Root cause pattern: В репозитории одновременно живут похожие reporting flows (`team plans`, `period auto-report`), и по названию "план" легко исправить соседний контур, не затронув реальный источник пользовательского файла.
@@ -1138,3 +1143,8 @@ Entries:
   - Decision: Fixed the no-segments branch in `calculateSchedule.ts`, allowed dev API calls to honor `NEXT_PUBLIC_API_URL`, and moved local smoke to dedicated frontend/backend ports with a stable QA webServer wrapper.
   - Impact: Core dependency scheduling is back to its original behavior, while `qa:smoke:pr` and `task:qa:agent` no longer fail just because another preview already occupies `3000/4000`.
   - Follow-up: Если захотите дожать это до конца конвейера, следующим шагом можно повторно вызвать `Заверши задачу`: checkpoint уже готов.
+- 2026-03-15
+  - Task: Unify all user-facing date pickers to the scenario-style calendar.
+  - Decision: Added shared `calendarDatePicker` helpers plus `CalendarPopover` / `InlineDatePicker`, then rewired every user-facing date selection in `src/app/page.tsx`, `TeamPlansPanel`, and `WeeklyReportPanel` to the same seam.
+  - Impact: Календарь теперь выглядит и ведет себя единообразно во всех пользовательских сценариях выбора дат, без смеси browser-native picker и нескольких копий portal-разметки.
+  - Follow-up: Следующий безопасный шаг — постепенно вынести оставшиеся date-related row editors из `page.tsx` в более мелкие экранные компоненты, но без смены shared seam.

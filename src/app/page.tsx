@@ -4,7 +4,6 @@ import {
   Plus,
   Minus,
   Calendar,
-  ChevronLeft,
   ChevronRight,
   Trash2,
   ChevronDown,
@@ -149,6 +148,8 @@ import ProjectsList from "@/app/_components/ProjectsList";
 import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
 import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
 import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
+import CalendarPopover from "@/app/_components/CalendarPopover";
+import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import {
   buildScenarioComparisonRows,
   selectTopScenarioRows,
@@ -205,10 +206,8 @@ import {
   shiftTaskWorkingDaysWithBreaks,
   shiftWorkingDays,
 } from "@/lib/schedule/dates";
-import {
-  MAX_LEVELING_ALLOCATION_DAYS,
-  MAX_LEVELING_ITERATIONS,
-} from "@/lib/schedule/levelingGuard";
+import { MAX_LEVELING_ALLOCATION_DAYS, MAX_LEVELING_ITERATIONS } from "@/lib/schedule/levelingGuard";
+import { buildCalendarRows } from "@/lib/calendarDatePicker";
 import {
   recalculateProject,
   type RecalculateProjectResult,
@@ -482,8 +481,6 @@ const GANTT_LAYER_LEFT_STICKY_ACTIVE = 35;
 const GANTT_LAYER_INSERT_OVERLAY = 36;
 const GANTT_LAYER_HEADER = 50;
 const GANTT_LAYER_HEADER_LEFT = 55;
-const CALENDAR_WEEK_DAYS = ["Ср", "Чт", "Пт", "Сб", "Вс", "Пн", "Вт"];
-const CALENDAR_WEEK_START = 3;
 const MAX_RESOURCE_CALC_COMPLEXITY_SCORE = 8000;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
@@ -2959,11 +2956,14 @@ function ProjectApp() {
               <span className="text-brand-black/60">
                 {periodReportKind === "week" ? "Старт недели" : "Дата"}
               </span>
-              <input
-                type="date"
-                value={periodReportDay}
-                onChange={(event) => setPeriodReportDay(event.target.value)}
-                className="rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+              <InlineDatePicker
+                value={periodReportDay ? parseDateKey(periodReportDay) : null}
+                onChange={(date) => setPeriodReportDay(date ? formatDateInput(date) : "")}
+                ariaLabel={periodReportKind === "week" ? "Старт недели отчета" : "Дата отчета"}
+                triggerClassName="min-w-[132px] justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                textClassName="text-[10px] text-brand-black"
+                format="long"
+                getRowLabel={getWeekCycleLabelByDate}
               />
             </label>
           ) : (
@@ -11142,37 +11142,8 @@ function ProjectApp() {
   // Календарь - состояние для текущего отображаемого месяца
   const [calendarDate, setCalendarDate] = useState(new Date());
 
-  // Функция для получения дней месяца
-  const getDaysInMonth = (date: Date) => {
-    const year = date.getFullYear();
-    const month = date.getMonth();
-    const firstDay = new Date(year, month, 1);
-    const lastDay = new Date(year, month + 1, 0);
-    const daysInMonth = lastDay.getDate();
-    const startingDayOfWeek = (firstDay.getDay() - CALENDAR_WEEK_START + 7) % 7;
-
-    const days: (number | null)[] = [];
-    
-    // Добавляем пустые ячейки для выравнивания
-    for (let i = 0; i < startingDayOfWeek; i++) {
-      days.push(null);
-    }
-    
-    // Добавляем дни месяца
-    for (let i = 1; i <= daysInMonth; i++) {
-      days.push(i);
-    }
-    
-    return days;
-  };
-
   // Функция для выбора даты
-  const selectDate = (day: number) => {
-    const newDate = new Date(
-      calendarDate.getFullYear(),
-      calendarDate.getMonth(),
-      day
-    );
+  const selectDate = (newDate: Date) => {
     setProjectStartDate(newDate);
     setShowDatePicker(false);
   };
@@ -11182,8 +11153,7 @@ function ProjectApp() {
     setScenarioShowDatePicker(true);
   };
 
-  const selectScenarioStartDate = (day: number) => {
-    const newDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth(), day);
+  const selectScenarioStartDate = (newDate: Date) => {
     setScenarioStartDateDraft(newDate);
     setCalendarDate(newDate);
     setScenarioShowDatePicker(false);
@@ -11195,13 +11165,8 @@ function ProjectApp() {
     setTeamDatePickerOpen(target);
   };
 
-  const selectTeamIntervalDate = (day: number) => {
+  const selectTeamIntervalDate = (newDate: Date) => {
     if (!teamDatePickerOpen) return;
-    const newDate = new Date(
-      calendarDate.getFullYear(),
-      calendarDate.getMonth(),
-      day
-    );
     if (teamDatePickerOpen === "start") {
       setTeamIntervalStart(newDate);
     } else {
@@ -11218,13 +11183,8 @@ function ProjectApp() {
     setAnalyticsDatePickerOpen(target);
   };
 
-  const selectAnalyticsIntervalDate = (day: number) => {
+  const selectAnalyticsIntervalDate = (newDate: Date) => {
     if (!analyticsDatePickerOpen) return;
-    const newDate = new Date(
-      calendarDate.getFullYear(),
-      calendarDate.getMonth(),
-      day
-    );
     if (analyticsDatePickerOpen === "start") {
       setAnalyticsIntervalStart(newDate);
     } else {
@@ -11490,12 +11450,7 @@ function ProjectApp() {
     scrollToDayIndex(getDayIndexFromDate(task.startDate));
   };
 
-  const selectTaskDate = (taskId: string, day: number) => {
-    const newDate = new Date(
-      calendarDate.getFullYear(),
-      calendarDate.getMonth(),
-      day
-    );
+  const selectTaskDate = (taskId: string, newDate: Date) => {
     const task = tasks.find(item => item.id === taskId);
     const manualWorkingDates = ensureManualWorkingDatesForDate(
       task?.manualWorkingDates,
@@ -12100,26 +12055,7 @@ function ProjectApp() {
   };
 
   const calendarRows = useMemo(() => {
-    const year = calendarDate.getFullYear();
-    const month = calendarDate.getMonth();
-    const firstDay = new Date(year, month, 1);
-    const offset = (firstDay.getDay() - CALENDAR_WEEK_START + 7) % 7;
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const totalCells = offset + daysInMonth;
-    const rowCount = Math.ceil(totalCells / 7);
-    return Array.from({ length: rowCount }, (_, rowIndex) => {
-      const rowStartDayNumber = rowIndex * 7 - offset + 1;
-      const rowStartDate = new Date(year, month, rowStartDayNumber);
-      const cells = Array.from({ length: 7 }, (_, cellIndex) => {
-        const dayNumber = rowStartDayNumber + cellIndex;
-        if (dayNumber < 1 || dayNumber > daysInMonth) return null;
-        return dayNumber;
-      });
-      return {
-        label: getWeekCycleLabelByDate(rowStartDate),
-        cells,
-      };
-    });
+    return buildCalendarRows(calendarDate, getWeekCycleLabelByDate);
   }, [calendarDate, reportingWeekPeriods, cycleOrderById]);
 
   const resourceActualEntries = useMemo(() => {
@@ -13921,16 +13857,22 @@ function ProjectApp() {
                 {isEpic && epicResources.length > 0 && renderResourceBadges(epicResources)}
                 {!task.isParent && (
                   <>
-                    <input
-                      type="date"
-                      value={formatDateInput(task.startDate)}
-                      onChange={(event) => updateTaskStartDateInline(task, event.target.value)}
-                      onMouseDown={stopMouseDown}
-                      onClick={(event) => event.stopPropagation()}
-                      data-testid="gantt-task-start-date-input"
-                      data-task-id={task.id}
-                      aria-label={`Дата старта задачи «${task.name}»`}
-                      className="h-5 w-[104px] flex-shrink-0 rounded-md border border-brand-gray px-1 text-[9px] text-brand-black/80 focus:outline-none focus:border-brand-yellow"
+                    <InlineDatePicker
+                      value={task.startDate}
+                      onChange={(date) => {
+                        if (!date) return;
+                        updateTaskStartDateInline(task, formatDateInput(date));
+                      }}
+                      ariaLabel={`Дата старта задачи «${task.name}»`}
+                      className="flex-shrink-0"
+                      triggerClassName="h-5 w-[104px] justify-between rounded-md border border-brand-gray px-1 text-[9px] text-brand-black/80"
+                      textClassName="truncate text-[9px] text-brand-black/80"
+                      format="short"
+                      getRowLabel={getWeekCycleLabelByDate}
+                      triggerProps={{
+                        "data-testid": "gantt-task-start-date-input",
+                        "data-task-id": task.id,
+                      }}
                     />
                     <button
                       type="button"
@@ -14308,118 +14250,43 @@ function ProjectApp() {
                     )}
                   </div>
                   {taskDatePickerOpenId === task.id && taskDateMenuPosition && createPortal(
-                    <div
+                    <CalendarPopover
                       ref={taskDatePickerRef}
                       onMouseDown={stopMouseDown}
-                      className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
+                      calendarDate={calendarDate}
+                      rows={calendarRows}
+                      selectedDate={manualStartDate}
+                      onPrevMonth={prevMonth}
+                      onNextMonth={nextMonth}
+                      onSelectDate={(date) => selectTaskDate(task.id, date)}
+                      actions={[
+                        {
+                          id: `task-today-${task.id}`,
+                          label: "Сегодня",
+                          onClick: () => {
+                            const today = new Date();
+                            const manualWorkingDates = ensureManualWorkingDatesForDate(
+                              task.manualWorkingDates,
+                              today
+                            );
+                            applyTaskTimingChange(
+                              task.id,
+                              {
+                                startDate: today,
+                                constraintType: "MSO",
+                                constraintDate: today,
+                                manualWorkingDates,
+                              },
+                              "manual-start"
+                            );
+                            setCalendarDate(today);
+                            setTaskDatePickerOpenId(null);
+                          },
+                        },
+                      ]}
                       style={{ top: taskDateMenuPosition.top, left: taskDateMenuPosition.left }}
-                    >
-                      <div className="flex items-center justify-between mb-3">
-                        <button
-                          onClick={prevMonth}
-                          onMouseDown={stopMouseDown}
-                          className="p-1 hover:bg-brand-gray rounded transition-colors"
-                        >
-                          <ChevronLeft className="w-4 h-4 text-brand-black" />
-                        </button>
-                        <span className="text-xs font-semibold text-brand-black">
-                          {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
-                        </span>
-                        <button
-                          onClick={nextMonth}
-                          onMouseDown={stopMouseDown}
-                          className="p-1 hover:bg-brand-gray rounded transition-colors"
-                        >
-                          <ChevronRight className="w-4 h-4 text-brand-black" />
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1 mb-2">
-                        <div className="text-[9px] font-medium text-brand-black/50 text-center py-1">
-                          Н/ЦЦ
-                        </div>
-                        {CALENDAR_WEEK_DAYS.map((day) => (
-                          <div
-                            key={day}
-                            className="text-[10px] font-medium text-brand-black/60 text-center py-1"
-                          >
-                            {day}
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
-                        {calendarRows.map((row, rowIndex) => (
-                          <React.Fragment key={`row-${rowIndex}`}>
-                            <div className="text-[9px] text-brand-black/50 text-center py-1">
-                              {row.label || "—"}
-                            </div>
-                            {row.cells.map((day, index) => {
-                              if (day === null) {
-                                return <div key={`empty-${rowIndex}-${index}`} />;
-                              }
-
-                              const isSelected =
-                                Boolean(manualStartDate) &&
-                                day === manualStartDate!.getDate() &&
-                                calendarDate.getMonth() === manualStartDate!.getMonth() &&
-                                calendarDate.getFullYear() === manualStartDate!.getFullYear();
-
-                              const today = new Date();
-                              const isToday =
-                                day === today.getDate() &&
-                                calendarDate.getMonth() === today.getMonth() &&
-                                calendarDate.getFullYear() === today.getFullYear();
-
-                              return (
-                                <button
-                                  key={`day-${rowIndex}-${index}`}
-                                  onClick={() => selectTaskDate(task.id, day)}
-                                  onMouseDown={stopMouseDown}
-                                  className={`
-                                    py-1 text-[10px] rounded transition-colors
-                                    ${isSelected
-                                      ? 'bg-brand-yellow text-brand-black font-semibold'
-                                      : isToday
-                                      ? 'bg-brand-yellow/20 text-brand-black font-medium'
-                                      : 'hover:bg-brand-gray text-brand-black'
-                                    }
-                                  `}
-                                >
-                                  {day}
-                                </button>
-                              );
-                            })}
-                          </React.Fragment>
-                        ))}
-                      </div>
-
-                      <button
-                        onClick={() => {
-                          const today = new Date();
-                          const manualWorkingDates = ensureManualWorkingDatesForDate(
-                            task.manualWorkingDates,
-                            today
-                          );
-                          applyTaskTimingChange(
-                            task.id,
-                            {
-                              startDate: today,
-                              constraintType: "MSO",
-                              constraintDate: today,
-                              manualWorkingDates,
-                            },
-                            "manual-start"
-                          );
-                          setCalendarDate(today);
-                          setTaskDatePickerOpenId(null);
-                        }}
-                        onMouseDown={stopMouseDown}
-                        className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
-                      >
-                        Сегодня
-                      </button>
-                    </div>,
+                      dayKeyPrefix={`task-start-${task.id}`}
+                    />,
                     document.body
                   )}
                   <div className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white">
@@ -14703,19 +14570,16 @@ function ProjectApp() {
                         {constraintRequiresDate(task.constraintType || "ASAP") && (
                           <div className="px-2 pb-2 border-t border-brand-gray pt-2">
                             <label className="text-[10px] text-brand-black/60 mb-1 block">Дата ограничения:</label>
-                            <input
-                              type="date"
-                              value={
-                                task.constraintDate
-                                  ? new Date(task.constraintDate).toISOString().split("T")[0]
-                                  : new Date().toISOString().split("T")[0]
-                              }
-                              onChange={(e) => {
-                                const date = e.target.value ? new Date(e.target.value) : null;
+                            <InlineDatePicker
+                              value={task.constraintDate ? new Date(task.constraintDate) : new Date()}
+                              onChange={(date) => {
                                 updateConstraint(task.id, task.constraintType || "SNET", date);
                               }}
-                              onMouseDown={stopMouseDown}
-                              className="w-full text-[10px] px-2 py-1 border border-brand-gray rounded focus:outline-none focus:border-brand-yellow"
+                              ariaLabel={`Дата ограничения для задачи «${task.name}»`}
+                              triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                              textClassName="text-[10px] text-brand-black"
+                              format="long"
+                              getRowLabel={getWeekCycleLabelByDate}
                             />
                           </div>
                         )}
@@ -14758,105 +14622,30 @@ function ProjectApp() {
                     </button>
                   )}
                   {taskDatePickerOpenId === task.id && taskDateMenuPosition && createPortal(
-                    <div
+                    <CalendarPopover
                       ref={taskDatePickerRef}
                       onMouseDown={stopMouseDown}
-                      className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
+                      calendarDate={calendarDate}
+                      rows={calendarRows}
+                      selectedDate={manualStartDate}
+                      onPrevMonth={prevMonth}
+                      onNextMonth={nextMonth}
+                      onSelectDate={(date) => selectTaskDate(task.id, date)}
+                      actions={[
+                        {
+                          id: `task-parent-today-${task.id}`,
+                          label: "Сегодня",
+                          onClick: () => {
+                            const today = new Date();
+                            updateConstraint(task.id, "MSO", today);
+                            setCalendarDate(today);
+                            setTaskDatePickerOpenId(null);
+                          },
+                        },
+                      ]}
                       style={{ top: taskDateMenuPosition.top, left: taskDateMenuPosition.left }}
-                    >
-                      <div className="flex items-center justify-between mb-3">
-                        <button
-                          onClick={prevMonth}
-                          onMouseDown={stopMouseDown}
-                          className="p-1 hover:bg-brand-gray rounded transition-colors"
-                        >
-                          <ChevronLeft className="w-4 h-4 text-brand-black" />
-                        </button>
-                        <span className="text-xs font-semibold text-brand-black">
-                          {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
-                        </span>
-                        <button
-                          onClick={nextMonth}
-                          onMouseDown={stopMouseDown}
-                          className="p-1 hover:bg-brand-gray rounded transition-colors"
-                        >
-                          <ChevronRight className="w-4 h-4 text-brand-black" />
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1 mb-2">
-                        <div className="text-[9px] font-medium text-brand-black/50 text-center py-1">
-                          Н/ЦЦ
-                        </div>
-                        {CALENDAR_WEEK_DAYS.map((day) => (
-                          <div
-                            key={day}
-                            className="text-[10px] font-medium text-brand-black/60 text-center py-1"
-                          >
-                            {day}
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
-                        {calendarRows.map((row, rowIndex) => (
-                          <React.Fragment key={`row-parent-${rowIndex}`}>
-                            <div className="text-[9px] text-brand-black/50 text-center py-1">
-                              {row.label || "—"}
-                            </div>
-                            {row.cells.map((day, index) => {
-                              if (day === null) {
-                                return <div key={`empty-parent-${rowIndex}-${index}`} />;
-                              }
-
-                              const isSelected =
-                                Boolean(manualStartDate) &&
-                                day === manualStartDate!.getDate() &&
-                                calendarDate.getMonth() === manualStartDate!.getMonth() &&
-                                calendarDate.getFullYear() === manualStartDate!.getFullYear();
-
-                              const today = new Date();
-                              const isToday =
-                                day === today.getDate() &&
-                                calendarDate.getMonth() === today.getMonth() &&
-                                calendarDate.getFullYear() === today.getFullYear();
-
-                              return (
-                                <button
-                                  key={`day-parent-${rowIndex}-${index}`}
-                                  onClick={() => selectTaskDate(task.id, day)}
-                                  onMouseDown={stopMouseDown}
-                                  className={`
-                                    py-1 text-[10px] rounded transition-colors
-                                    ${isSelected
-                                      ? 'bg-brand-yellow text-brand-black font-semibold'
-                                      : isToday
-                                      ? 'bg-brand-yellow/20 text-brand-black font-medium'
-                                      : 'hover:bg-brand-gray text-brand-black'
-                                    }
-                                  `}
-                                >
-                                  {day}
-                                </button>
-                              );
-                            })}
-                          </React.Fragment>
-                        ))}
-                      </div>
-
-                      <button
-                        onClick={() => {
-                          const today = new Date();
-                          updateConstraint(task.id, "MSO", today);
-                          setCalendarDate(today);
-                          setTaskDatePickerOpenId(null);
-                        }}
-                        onMouseDown={stopMouseDown}
-                        className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
-                      >
-                        Сегодня
-                      </button>
-                    </div>,
+                      dayKeyPrefix={`task-parent-start-${task.id}`}
+                    />,
                     document.body
                   )}
                 </div>
@@ -15769,22 +15558,27 @@ function ProjectApp() {
             <div className="space-y-2">
               <label className="block">
                 <span className="text-[10px] text-brand-black/60">Старт</span>
-                <input
-                  type="date"
-                  value={segmentEditor.draftStartDate}
-                  onChange={(event) =>
-                    setSegmentEditor(prev =>
-                      prev
-                        ? {
-                            ...prev,
-                            draftStartDate: event.target.value,
-                            error: null,
-                          }
-                        : prev
-                    )
-                  }
-                  className="mt-1 w-full text-xs border border-brand-gray rounded px-2 py-1"
-                />
+                <div className="mt-1">
+                  <InlineDatePicker
+                    value={segmentEditor.draftStartDate ? parseDateInput(segmentEditor.draftStartDate) : null}
+                    onChange={(date) =>
+                      setSegmentEditor(prev =>
+                        prev
+                          ? {
+                              ...prev,
+                              draftStartDate: date ? formatDateInput(date) : "",
+                              error: null,
+                            }
+                          : prev
+                      )
+                    }
+                    ariaLabel="Старт сегмента"
+                    triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
+                    textClassName="text-xs text-brand-black"
+                    format="long"
+                    getRowLabel={getWeekCycleLabelByDate}
+                  />
+                </div>
               </label>
               <label className="block">
                 <span className="text-[10px] text-brand-black/60">Часы загрузки (сегмент)</span>
@@ -17599,7 +17393,6 @@ function ProjectApp() {
                   const selectedStart = budgetImportPreview.selectedStartDate ?? start;
                   const startLabel = start ? formatLongDate(start) : "—";
                   const endLabel = end ? formatLongDate(end) : "—";
-                  const selectedValue = selectedStart ? formatDateKey(selectedStart) : "";
                   return (
                     <>
                       <div className="grid grid-cols-2 gap-4">
@@ -17612,14 +17405,14 @@ function ProjectApp() {
                         </div>
                         <div className="border border-brand-gray rounded-md p-3">
                           <div className="text-xs font-semibold text-brand-black mb-1">Дата старта проекта</div>
-                          <input
-                            type="date"
-                            value={selectedValue}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              updateBudgetImportStartDate(value ? parseDateKey(value) : null);
-                            }}
-                            className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
+                          <InlineDatePicker
+                            value={selectedStart}
+                            onChange={(date) => updateBudgetImportStartDate(date)}
+                            ariaLabel="Дата старта проекта для Budget CSV"
+                            triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
+                            textClassName="text-xs text-brand-black"
+                            format="long"
+                            getRowLabel={getWeekCycleLabelByDate}
                           />
                           <div className="text-[10px] text-brand-black/60 mt-1">
                             Будет установлена перед импортом
@@ -18088,18 +17881,21 @@ function ProjectApp() {
                               </select>
                             </td>
                             <td className="px-2 py-1.5">
-                              <input
-                                type="date"
-                                value={formatDateKey(task.startDate)}
-                                onChange={(e) => {
-                                  if (!e.target.value) return;
-                                  updateTaskTiming(task.id, { startDate: parseDateKey(e.target.value) });
+                              <InlineDatePicker
+                                value={task.startDate}
+                                onChange={(date) => {
+                                  if (!date) return;
+                                  updateTaskTiming(task.id, { startDate: date });
                                 }}
                                 disabled={hasMultipleSegments}
                                 title={hasMultipleSegments ? "Редактируйте старт сегментов" : ""}
-                                className={`text-xs border border-brand-gray rounded px-2 py-1 ${
-                                  hasMultipleSegments ? "opacity-60 cursor-not-allowed" : ""
+                                ariaLabel={`Дата старта задачи импорта «${task.name}»`}
+                                triggerClassName={`w-full justify-between rounded border border-brand-gray px-2 py-1 text-xs ${
+                                  hasMultipleSegments ? "cursor-not-allowed opacity-60" : "text-brand-black"
                                 }`}
+                                textClassName="text-xs text-brand-black"
+                                format="long"
+                                getRowLabel={getWeekCycleLabelByDate}
                               />
                             </td>
                             <td className="px-2 py-1.5 text-right">
@@ -18266,19 +18062,17 @@ function ProjectApp() {
                                         <div className="text-[10px] text-brand-black/60">
                                           {getSegmentStatusLabel(status)}
                                         </div>
-                                        <input
-                                          type="date"
-                                          aria-label={`Старт сегмента ${index + 1}`}
-                                          value={formatDateKey(segment.startDate)}
-                                          onChange={(e) => {
-                                            if (!e.target.value) return;
-                                            updateTaskSegmentStartDate(
-                                              task.id,
-                                              index,
-                                              parseDateKey(e.target.value)
-                                            );
+                                        <InlineDatePicker
+                                          value={segment.startDate}
+                                          onChange={(date) => {
+                                            if (!date) return;
+                                            updateTaskSegmentStartDate(task.id, index, date);
                                           }}
-                                          className="text-[10px] border border-brand-gray rounded px-2 py-0.5 bg-white"
+                                          ariaLabel={`Старт сегмента ${index + 1}`}
+                                          triggerClassName="justify-between rounded border border-brand-gray bg-white px-2 py-0.5 text-[10px] text-brand-black"
+                                          textClassName="text-[10px] text-brand-black"
+                                          format="long"
+                                          getRowLabel={getWeekCycleLabelByDate}
                                         />
                                         <div className="text-[10px] text-right text-brand-black/60 min-w-[60px]">
                                           {segment.duration} дн.
@@ -18789,123 +18583,47 @@ function ProjectApp() {
             </div>
 
             {teamDatePickerOpen && teamDateMenuPosition && createPortal(
-              <div
+              <CalendarPopover
                 ref={teamDatePickerRef}
                 onMouseDown={stopMouseDown}
-                className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
-                style={{ top: teamDateMenuPosition.top, left: teamDateMenuPosition.left }}
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <button
-                    onClick={prevMonth}
-                    onMouseDown={stopMouseDown}
-                    className="p-1 hover:bg-brand-gray rounded transition-colors"
-                  >
-                    <ChevronLeft className="w-4 h-4 text-brand-black" />
-                  </button>
-                  <span className="text-xs font-semibold text-brand-black">
-                    {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
-                  </span>
-                  <button
-                    onClick={nextMonth}
-                    onMouseDown={stopMouseDown}
-                    className="p-1 hover:bg-brand-gray rounded transition-colors"
-                  >
-                    <ChevronRight className="w-4 h-4 text-brand-black" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1 mb-2">
-                  <div className="text-[9px] font-medium text-brand-black/50 text-center py-1">
-                    Н/ЦЦ
-                  </div>
-                  {CALENDAR_WEEK_DAYS.map((day) => (
-                    <div
-                      key={day}
-                      className="text-[10px] font-medium text-brand-black/60 text-center py-1"
-                    >
-                      {day}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
-                  {calendarRows.map((row, rowIndex) => (
-                    <React.Fragment key={`row-team-${rowIndex}`}>
-                      <div className="text-[9px] text-brand-black/50 text-center py-1">
-                        {row.label || "—"}
-                      </div>
-                      {row.cells.map((day, index) => {
-                        if (day === null) {
-                          return <div key={`empty-team-${rowIndex}-${index}`} />;
-                        }
-                        const selectedDate =
-                          teamDatePickerOpen === "start" ? teamIntervalStart : teamIntervalEnd;
-                        const isSelected =
-                          Boolean(selectedDate) &&
-                          day === selectedDate!.getDate() &&
-                          calendarDate.getMonth() === selectedDate!.getMonth() &&
-                          calendarDate.getFullYear() === selectedDate!.getFullYear();
-                        const today = new Date();
-                        const isToday =
-                          day === today.getDate() &&
-                          calendarDate.getMonth() === today.getMonth() &&
-                          calendarDate.getFullYear() === today.getFullYear();
-                        return (
-                          <button
-                            key={`day-team-${rowIndex}-${index}`}
-                            onClick={() => selectTeamIntervalDate(day)}
-                            onMouseDown={stopMouseDown}
-                            className={`
-                              py-1 text-[10px] rounded transition-colors
-                              ${isSelected
-                                ? 'bg-brand-yellow text-brand-black font-semibold'
-                                : isToday
-                                ? 'bg-brand-yellow/20 text-brand-black font-medium'
-                                : 'hover:bg-brand-gray text-brand-black'
-                              }
-                            `}
-                          >
-                            {day}
-                          </button>
-                        );
-                      })}
-                    </React.Fragment>
-                  ))}
-                </div>
-
-                {teamDatePickerOpen === "start" && (
-                  <button
-                    onClick={() => {
-                      const start = new Date(projectStartDate);
-                      setTeamIntervalStart(start);
-                      setCalendarDate(start);
+                calendarDate={calendarDate}
+                rows={calendarRows}
+                selectedDate={teamDatePickerOpen === "start" ? teamIntervalStart : teamIntervalEnd}
+                onPrevMonth={prevMonth}
+                onNextMonth={nextMonth}
+                onSelectDate={selectTeamIntervalDate}
+                actions={[
+                  ...(teamDatePickerOpen === "start"
+                    ? [{
+                        id: "team-project-start",
+                        label: "С начала проекта",
+                        variant: "secondary" as const,
+                        onClick: () => {
+                          const start = new Date(projectStartDate);
+                          setTeamIntervalStart(start);
+                          setCalendarDate(start);
+                          setTeamDatePickerOpen(null);
+                        },
+                      }]
+                    : []),
+                  {
+                    id: "team-today",
+                    label: "Сегодня",
+                    onClick: () => {
+                      const today = new Date();
+                      if (teamDatePickerOpen === "start") {
+                        setTeamIntervalStart(today);
+                      } else {
+                        setTeamIntervalEnd(today);
+                      }
+                      setCalendarDate(today);
                       setTeamDatePickerOpen(null);
-                    }}
-                    onMouseDown={stopMouseDown}
-                    className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
-                  >
-                    С начала проекта
-                  </button>
-                )}
-
-                <button
-                  onClick={() => {
-                    const today = new Date();
-                    if (teamDatePickerOpen === "start") {
-                      setTeamIntervalStart(today);
-                    } else {
-                      setTeamIntervalEnd(today);
-                    }
-                    setCalendarDate(today);
-                    setTeamDatePickerOpen(null);
-                  }}
-                  onMouseDown={stopMouseDown}
-                  className="w-full mt-2 py-1 text-[10px] font-medium border border-brand-gray text-brand-black rounded hover:bg-brand-gray/20 transition-colors"
-                >
-                  Сегодня
-                </button>
-              </div>,
+                    },
+                  },
+                ]}
+                style={{ top: teamDateMenuPosition.top, left: teamDateMenuPosition.left }}
+                dayKeyPrefix={`team-${teamDatePickerOpen}`}
+              />,
               document.body
             )}
 
@@ -19250,25 +18968,33 @@ function ProjectApp() {
                                 </div>
                                 {calendar.exceptions.map(exception => (
                                   <div key={exception.id} className="flex flex-wrap items-center gap-2 mt-2">
-                                    <input
-                                      type="date"
-                                      value={formatDateInput(exception.startDate)}
-                                      onChange={(e) =>
+                                    <InlineDatePicker
+                                      value={exception.startDate}
+                                      onChange={(date) => {
+                                        if (!date) return;
                                         updateCalendarException(resource.id, exception.id, {
-                                          startDate: parseDateInput(e.target.value),
-                                        })
-                                      }
-                                      className="text-xs border border-brand-gray rounded px-1 py-1"
+                                          startDate: date,
+                                        });
+                                      }}
+                                      ariaLabel="Дата начала исключения календаря"
+                                      triggerClassName="justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
+                                      textClassName="text-xs text-brand-black"
+                                      format="long"
+                                      getRowLabel={getWeekCycleLabelByDate}
                                     />
-                                    <input
-                                      type="date"
-                                      value={formatDateInput(exception.endDate)}
-                                      onChange={(e) =>
+                                    <InlineDatePicker
+                                      value={exception.endDate}
+                                      onChange={(date) => {
+                                        if (!date) return;
                                         updateCalendarException(resource.id, exception.id, {
-                                          endDate: parseDateInput(e.target.value),
-                                        })
-                                      }
-                                      className="text-xs border border-brand-gray rounded px-1 py-1"
+                                          endDate: date,
+                                        });
+                                      }}
+                                      ariaLabel="Дата окончания исключения календаря"
+                                      triggerClassName="justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
+                                      textClassName="text-xs text-brand-black"
+                                      format="long"
+                                      getRowLabel={getWeekCycleLabelByDate}
                                     />
                                     <select
                                       value={exception.type}
@@ -19359,15 +19085,19 @@ function ProjectApp() {
                                               return (
                                                 <tr key={entry.id}>
                                                   <td className="px-2 py-1">
-                                                    <input
-                                                      type="date"
-                                                      value={formatDateInput(entry.effectiveDate)}
-                                                      onChange={(e) =>
+                                                    <InlineDatePicker
+                                                      value={entry.effectiveDate}
+                                                      onChange={(date) => {
+                                                        if (!date) return;
                                                         requestCrewEntryUpdate("load", resource.id, entry.id, {
-                                                          effectiveDate: parseDateInput(e.target.value),
-                                                        })
-                                                      }
-                                                      className="text-[10px] border border-brand-gray rounded px-1 py-0.5"
+                                                          effectiveDate: date,
+                                                        });
+                                                      }}
+                                                      ariaLabel="Дата изменения загрузки"
+                                                      triggerClassName="justify-between rounded border border-brand-gray px-1 py-0.5 text-[10px] text-brand-black"
+                                                      textClassName="text-[10px] text-brand-black"
+                                                      format="long"
+                                                      getRowLabel={getWeekCycleLabelByDate}
                                                     />
                                                   </td>
                                                   <td className="px-2 py-1">
@@ -19455,15 +19185,19 @@ function ProjectApp() {
                                               return (
                                                 <tr key={entry.id}>
                                                   <td className="px-2 py-1">
-                                                    <input
-                                                      type="date"
-                                                      value={formatDateInput(entry.effectiveDate)}
-                                                      onChange={(e) =>
+                                                    <InlineDatePicker
+                                                      value={entry.effectiveDate}
+                                                      onChange={(date) => {
+                                                        if (!date) return;
                                                         requestCrewEntryUpdate("rate", resource.id, entry.id, {
-                                                          effectiveDate: parseDateInput(e.target.value),
-                                                        })
-                                                      }
-                                                      className="text-[10px] border border-brand-gray rounded px-1 py-0.5"
+                                                          effectiveDate: date,
+                                                        });
+                                                      }}
+                                                      ariaLabel="Дата изменения ставки"
+                                                      triggerClassName="justify-between rounded border border-brand-gray px-1 py-0.5 text-[10px] text-brand-black"
+                                                      textClassName="text-[10px] text-brand-black"
+                                                      format="long"
+                                                      getRowLabel={getWeekCycleLabelByDate}
                                                     />
                                                   </td>
                                                   <td className="px-2 py-1">
@@ -19550,15 +19284,19 @@ function ProjectApp() {
                                             return (
                                               <tr key={entry.id}>
                                                 <td className="px-2 py-1">
-                                                  <input
-                                                    type="date"
-                                                    value={formatDateInput(entry.date)}
-                                                    onChange={(e) =>
+                                                  <InlineDatePicker
+                                                    value={entry.date}
+                                                    onChange={(date) => {
+                                                      if (!date) return;
                                                       requestCrewEntryUpdate("payment", resource.id, entry.id, {
-                                                        date: parseDateInput(e.target.value),
-                                                      })
-                                                    }
-                                                    className="text-[10px] border border-brand-gray rounded px-1 py-0.5"
+                                                        date,
+                                                      });
+                                                    }}
+                                                    ariaLabel="Дата выплаты"
+                                                    triggerClassName="justify-between rounded border border-brand-gray px-1 py-0.5 text-[10px] text-brand-black"
+                                                    textClassName="text-[10px] text-brand-black"
+                                                    format="long"
+                                                    getRowLabel={getWeekCycleLabelByDate}
                                                   />
                                                 </td>
                                                 <td className="px-2 py-1">
@@ -19744,14 +19482,17 @@ function ProjectApp() {
                             />
                           </td>
                           <td className="px-3 py-2">
-                            <input
-                              type="date"
-                              value={formatDateKey(expense.date)}
-                              onChange={(e) => {
-                                if (!e.target.value) return;
-                                updateServiceExpense(expense.id, { date: parseDateKey(e.target.value) });
+                            <InlineDatePicker
+                              value={expense.date}
+                              onChange={(date) => {
+                                if (!date) return;
+                                updateServiceExpense(expense.id, { date });
                               }}
-                              className="text-xs border border-brand-gray rounded px-2 py-1"
+                              ariaLabel="Дата сервисного расхода"
+                              triggerClassName="justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
+                              textClassName="text-xs text-brand-black"
+                              format="long"
+                              getRowLabel={getWeekCycleLabelByDate}
                             />
                           </td>
                           <td className="px-3 py-2 text-right">
@@ -19822,14 +19563,17 @@ function ProjectApp() {
                             />
                           </td>
                           <td className="px-3 py-2">
-                            <input
-                              type="date"
-                              value={formatDateKey(expense.date)}
-                              onChange={(e) => {
-                                if (!e.target.value) return;
-                                updateServiceExpense(expense.id, { date: parseDateKey(e.target.value) });
+                            <InlineDatePicker
+                              value={expense.date}
+                              onChange={(date) => {
+                                if (!date) return;
+                                updateServiceExpense(expense.id, { date });
                               }}
-                              className="text-xs border border-brand-gray rounded px-2 py-1"
+                              ariaLabel="Дата расхода сервиса"
+                              triggerClassName="justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
+                              textClassName="text-xs text-brand-black"
+                              format="long"
+                              getRowLabel={getWeekCycleLabelByDate}
                             />
                           </td>
                           <td className="px-3 py-2 text-right">
@@ -20955,91 +20699,36 @@ function ProjectApp() {
             </div>
 
             {analyticsDatePickerOpen && analyticsDateMenuPosition && createPortal(
-              <div
+              <CalendarPopover
                 ref={analyticsDatePickerRef}
                 onMouseDown={stopMouseDown}
-                className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
+                calendarDate={calendarDate}
+                rows={calendarRows}
+                selectedDate={analyticsDatePickerOpen === "start" ? analyticsIntervalStart : analyticsIntervalEnd}
+                onPrevMonth={prevMonth}
+                onNextMonth={nextMonth}
+                onSelectDate={selectAnalyticsIntervalDate}
+                actions={[
+                  {
+                    id: `analytics-today-${analyticsDatePickerOpen}`,
+                    label: "Сегодня",
+                    onClick: () => {
+                      const today = new Date();
+                      if (analyticsDatePickerOpen === "start") {
+                        setAnalyticsIntervalStart(today);
+                      } else {
+                        setAnalyticsIntervalEnd(today);
+                      }
+                      setAnalyticsIntervalIsDefault(false);
+                      setCalendarDate(today);
+                      setAnalyticsDatePickerOpen(null);
+                      setAnalyticsDatePickerAnchor(null);
+                    },
+                  },
+                ]}
                 style={{ top: analyticsDateMenuPosition.top, left: analyticsDateMenuPosition.left }}
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <button
-                    onClick={prevMonth}
-                    onMouseDown={stopMouseDown}
-                    className="p-1 hover:bg-brand-gray rounded transition-colors"
-                  >
-                    <ChevronLeft className="w-4 h-4 text-brand-black" />
-                  </button>
-                  <span className="text-xs font-semibold text-brand-black">
-                    {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
-                  </span>
-                  <button
-                    onClick={nextMonth}
-                    onMouseDown={stopMouseDown}
-                    className="p-1 hover:bg-brand-gray rounded transition-colors"
-                  >
-                    <ChevronRight className="w-4 h-4 text-brand-black" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1 mb-2">
-                  <div className="text-[9px] font-medium text-brand-black/50 text-center py-1">
-                    Н/ЦЦ
-                  </div>
-                  {CALENDAR_WEEK_DAYS.map((day) => (
-                    <div
-                      key={day}
-                      className="text-[10px] font-medium text-brand-black/60 text-center py-1"
-                    >
-                      {day}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
-                  {calendarRows.map((row, rowIndex) => (
-                    <React.Fragment key={`row-analytics-${rowIndex}`}>
-                      <div className="text-[9px] text-brand-black/50 text-center py-1">
-                        {row.label || "—"}
-                      </div>
-                      {row.cells.map((day, index) => {
-                        if (day === null) {
-                          return <div key={`empty-analytics-${rowIndex}-${index}`} />;
-                        }
-                        const selectedDate =
-                          analyticsDatePickerOpen === "start" ? analyticsIntervalStart : analyticsIntervalEnd;
-                        const isSelected =
-                          Boolean(selectedDate) &&
-                          day === selectedDate!.getDate() &&
-                          calendarDate.getMonth() === selectedDate!.getMonth() &&
-                          calendarDate.getFullYear() === selectedDate!.getFullYear();
-                        const today = new Date();
-                        const isToday =
-                          day === today.getDate() &&
-                          calendarDate.getMonth() === today.getMonth() &&
-                          calendarDate.getFullYear() === today.getFullYear();
-                        return (
-                          <button
-                            key={`day-analytics-${rowIndex}-${index}`}
-                            onClick={() => selectAnalyticsIntervalDate(day)}
-                            onMouseDown={stopMouseDown}
-                            className={`
-                              py-1 text-[10px] rounded transition-colors
-                              ${isSelected
-                                ? 'bg-brand-yellow text-brand-black font-semibold'
-                                : isToday
-                                ? 'bg-brand-yellow/20 text-brand-black font-medium'
-                                : 'hover:bg-brand-gray text-brand-black'
-                              }
-                            `}
-                          >
-                            {day}
-                          </button>
-                        );
-                      })}
-                    </React.Fragment>
-                  ))}
-                </div>
-              </div>,
+                dayKeyPrefix={`analytics-${analyticsDatePickerOpen}`}
+              />,
               document.body
             )}
 
@@ -21529,11 +21218,15 @@ function ProjectApp() {
               </div>
               <div className="mb-2 flex items-center gap-2 text-[10px] text-brand-black/60">
                 <span>Фильтр по дате</span>
-                <input
-                  type="date"
-                  value={savedStateDateFilter}
-                  onChange={(e) => setSavedStateDateFilter(e.target.value)}
-                  className="rounded border border-brand-gray px-2 py-1 text-xs"
+                <InlineDatePicker
+                  value={savedStateDateFilter ? parseDateKey(savedStateDateFilter) : null}
+                  onChange={(date) => setSavedStateDateFilter(date ? formatDateInput(date) : "")}
+                  ariaLabel="Фильтр сохранений по дате"
+                  triggerClassName="min-w-[132px] justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
+                  textClassName="text-xs text-brand-black"
+                  format="long"
+                  getRowLabel={getWeekCycleLabelByDate}
+                  clearable
                 />
                 {savedStateDateFilter && (
                   <button
@@ -21610,11 +21303,15 @@ function ProjectApp() {
             </div>
             <div className="mb-3 flex items-center gap-2 text-[10px] text-brand-black/60">
               <span>Фильтр по дате</span>
-              <input
-                type="date"
-                value={savedStateDateFilter}
-                onChange={(e) => setSavedStateDateFilter(e.target.value)}
-                className="rounded border border-brand-gray px-2 py-1 text-xs"
+              <InlineDatePicker
+                value={savedStateDateFilter ? parseDateKey(savedStateDateFilter) : null}
+                onChange={(date) => setSavedStateDateFilter(date ? formatDateInput(date) : "")}
+                ariaLabel="Фильтр загрузки по дате"
+                triggerClassName="min-w-[132px] justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
+                textClassName="text-xs text-brand-black"
+                format="long"
+                getRowLabel={getWeekCycleLabelByDate}
+                clearable
               />
               {savedStateDateFilter && (
                 <button
@@ -21888,107 +21585,30 @@ function ProjectApp() {
 
               {/* Custom Calendar Dropdown */}
               {showDatePicker && projectDateMenuPosition && createPortal(
-                <div
+                <CalendarPopover
                   ref={datePickerRef}
                   onMouseDown={stopMouseDown}
-                  className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
+                  calendarDate={calendarDate}
+                  rows={calendarRows}
+                  selectedDate={projectStartDate}
+                  onPrevMonth={prevMonth}
+                  onNextMonth={nextMonth}
+                  onSelectDate={selectDate}
+                  actions={[
+                    {
+                      id: "project-today",
+                      label: "Сегодня",
+                      onClick: () => {
+                        const today = new Date();
+                        setProjectStartDate(today);
+                        setCalendarDate(today);
+                        setShowDatePicker(false);
+                      },
+                    },
+                  ]}
                   style={{ top: projectDateMenuPosition.top, left: projectDateMenuPosition.left }}
-                >
-                  {/* Calendar Header */}
-                  <div className="flex items-center justify-between mb-3">
-                    <button
-                      onClick={prevMonth}
-                      onMouseDown={stopMouseDown}
-                      className="p-1 hover:bg-brand-gray rounded transition-colors"
-                    >
-                      <ChevronLeft className="w-4 h-4 text-brand-black" />
-                    </button>
-                    <span className="text-xs font-semibold text-brand-black">
-                      {calendarDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
-                    </span>
-                    <button
-                      onClick={nextMonth}
-                      onMouseDown={stopMouseDown}
-                      className="p-1 hover:bg-brand-gray rounded transition-colors"
-                    >
-                      <ChevronRight className="w-4 h-4 text-brand-black" />
-                    </button>
-                  </div>
-
-                  {/* Days of Week */}
-                  <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1 mb-2">
-                    <div className="text-[9px] font-medium text-brand-black/50 text-center py-1">
-                      Н/ЦЦ
-                    </div>
-                    {CALENDAR_WEEK_DAYS.map((day) => (
-                      <div
-                        key={day}
-                        className="text-[10px] font-medium text-brand-black/60 text-center py-1"
-                      >
-                        {day}
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Calendar Days */}
-                  <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
-                    {calendarRows.map((row, rowIndex) => (
-                      <React.Fragment key={`row-project-${rowIndex}`}>
-                        <div className="text-[9px] text-brand-black/50 text-center py-1">
-                          {row.label || "—"}
-                        </div>
-                        {row.cells.map((day, index) => {
-                          if (day === null) {
-                            return <div key={`empty-project-${rowIndex}-${index}`} />;
-                          }
-
-                          const isSelected =
-                            day === projectStartDate.getDate() &&
-                            calendarDate.getMonth() === projectStartDate.getMonth() &&
-                            calendarDate.getFullYear() === projectStartDate.getFullYear();
-
-                          const isToday =
-                            day === new Date().getDate() &&
-                            calendarDate.getMonth() === new Date().getMonth() &&
-                            calendarDate.getFullYear() === new Date().getFullYear();
-
-                          return (
-                            <button
-                              key={`day-project-${rowIndex}-${index}`}
-                              onClick={() => selectDate(day)}
-                              onMouseDown={stopMouseDown}
-                              className={`
-                                py-1 text-[10px] rounded transition-colors
-                                ${isSelected
-                                  ? 'bg-brand-yellow text-brand-black font-semibold'
-                                  : isToday
-                                  ? 'bg-brand-yellow/20 text-brand-black font-medium'
-                                  : 'hover:bg-brand-gray text-brand-black'
-                                }
-                              `}
-                            >
-                              {day}
-                            </button>
-                          );
-                        })}
-                      </React.Fragment>
-                    ))}
-                  </div>
-
-                  {/* Today Button */}
-                  <button
-                    onClick={() => {
-                      const today = new Date();
-                      setProjectStartDate(today);
-                      setCalendarDate(today);
-                      setShowDatePicker(false);
-                    }}
-                    onMouseDown={stopMouseDown}
-                    className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
-                  >
-                    Сегодня
-                  </button>
-                </div>,
+                  dayKeyPrefix="project-start"
+                />,
                 document.body
               )}
             </div>
@@ -22123,101 +21743,30 @@ function ProjectApp() {
                       </button>
 
                       {scenarioShowDatePicker && scenarioDateMenuPosition && createPortal(
-                        <div
+                        <CalendarPopover
                           ref={scenarioDatePickerRef}
                           onMouseDown={stopMouseDown}
-                          className="absolute z-[1000] w-64 bg-white border border-brand-gray rounded-md shadow-md p-3 text-[10px]"
+                          calendarDate={calendarDate}
+                          rows={calendarRows}
+                          selectedDate={scenarioStartDateDraft}
+                          onPrevMonth={prevMonth}
+                          onNextMonth={nextMonth}
+                          onSelectDate={selectScenarioStartDate}
+                          actions={[
+                            {
+                              id: "scenario-today",
+                              label: "Сегодня",
+                              onClick: () => {
+                                const today = new Date();
+                                setScenarioStartDateDraft(today);
+                                setCalendarDate(today);
+                                setScenarioShowDatePicker(false);
+                              },
+                            },
+                          ]}
                           style={{ top: scenarioDateMenuPosition.top, left: scenarioDateMenuPosition.left }}
-                        >
-                          <div className="flex items-center justify-between mb-3">
-                            <button
-                              onClick={prevMonth}
-                              onMouseDown={stopMouseDown}
-                              className="p-1 hover:bg-brand-gray rounded transition-colors"
-                            >
-                              <ChevronLeft className="w-4 h-4 text-brand-black" />
-                            </button>
-                            <span className="text-xs font-semibold text-brand-black">
-                              {calendarDate.toLocaleString("ru-RU", { month: "long", year: "numeric" })}
-                            </span>
-                            <button
-                              onClick={nextMonth}
-                              onMouseDown={stopMouseDown}
-                              className="p-1 hover:bg-brand-gray rounded transition-colors"
-                            >
-                              <ChevronRight className="w-4 h-4 text-brand-black" />
-                            </button>
-                          </div>
-
-                          <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1 mb-2">
-                            <div className="text-[9px] font-medium text-brand-black/50 text-center py-1">Н/ЦЦ</div>
-                            {CALENDAR_WEEK_DAYS.map(day => (
-                              <div
-                                key={`scenario-weekday-${day}`}
-                                className="text-[10px] font-medium text-brand-black/60 text-center py-1"
-                              >
-                                {day}
-                              </div>
-                            ))}
-                          </div>
-
-                          <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
-                            {calendarRows.map((row, rowIndex) => (
-                              <React.Fragment key={`row-scenario-${rowIndex}`}>
-                                <div className="text-[9px] text-brand-black/50 text-center py-1">
-                                  {row.label || "—"}
-                                </div>
-                                {row.cells.map((day, index) => {
-                                  if (day === null) {
-                                    return <div key={`empty-scenario-${rowIndex}-${index}`} />;
-                                  }
-
-                                  const isSelected =
-                                    day === scenarioStartDateDraft.getDate() &&
-                                    calendarDate.getMonth() === scenarioStartDateDraft.getMonth() &&
-                                    calendarDate.getFullYear() === scenarioStartDateDraft.getFullYear();
-
-                                  const isToday =
-                                    day === new Date().getDate() &&
-                                    calendarDate.getMonth() === new Date().getMonth() &&
-                                    calendarDate.getFullYear() === new Date().getFullYear();
-
-                                  return (
-                                    <button
-                                      key={`day-scenario-${rowIndex}-${index}`}
-                                      onClick={() => selectScenarioStartDate(day)}
-                                      onMouseDown={stopMouseDown}
-                                      className={`
-                                        py-1 text-[10px] rounded transition-colors
-                                        ${isSelected
-                                          ? "bg-brand-yellow text-brand-black font-semibold"
-                                          : isToday
-                                          ? "bg-brand-yellow/20 text-brand-black font-medium"
-                                          : "hover:bg-brand-gray text-brand-black"
-                                        }
-                                      `}
-                                    >
-                                      {day}
-                                    </button>
-                                  );
-                                })}
-                              </React.Fragment>
-                            ))}
-                          </div>
-
-                          <button
-                            onClick={() => {
-                              const today = new Date();
-                              setScenarioStartDateDraft(today);
-                              setCalendarDate(today);
-                              setScenarioShowDatePicker(false);
-                            }}
-                            onMouseDown={stopMouseDown}
-                            className="w-full mt-3 py-1 text-[10px] font-medium bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors"
-                          >
-                            Сегодня
-                          </button>
-                        </div>,
+                          dayKeyPrefix="scenario-start"
+                        />,
                         document.body
                       )}
                     </div>

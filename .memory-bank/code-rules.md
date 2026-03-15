@@ -45,6 +45,7 @@
 - Every table must have explicit, readable column labels.
 - Inline manual-input grids and compact table-like editors must show explicit visible labels for each input column; placeholder-only labeling is not sufficient.
 - For icon-only headers, provide explicit text label or accessible `aria-label`.
+- For user-facing date selection in `src`, reuse the shared calendar seam (`CalendarPopover` / `InlineDatePicker`) instead of duplicating popup markup or reintroducing native `type="date"` controls with divergent browser UI.
 - Keep date/time handling deterministic across serialize/deserialize boundaries.
 - For list views backed by data that can change outside the current component/session (cleanup scripts, other tabs, external QA tools), revalidate on focus/visibility return or equivalent lifecycle seam; one-shot fetch on mount is not sufficient.
 
