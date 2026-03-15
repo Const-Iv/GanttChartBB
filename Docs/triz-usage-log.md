@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-03-15 16:16:00 — TRIZ_TRIGGER
+- Task ID: n/a (default chat bugfix)
+- Branch: `codex/20260315-160947-5004`
+- Title: restore segment-aware move shadow on gantt/timeline
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan по `plans/*`, `Docs/qa-implementation-log.md` и `Docs/change-ledger.md` подтвердил повторяемый класс дефекта в gantt drag/segment parity: окно задачи двигается, а сегментная геометрия выпадает из shared seam.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"plans/smooth-segment-drag_5b05f682.plan.md","token":"ganttPreview / segments"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"precise segment drag"},{"source":"Docs/qa-implementation-log.md","token":"schedulePreview сохраняет split-сегменты"},{"source":"Docs/change-ledger.md","token":"d2883e1c precise segment drag"}]}}
+
+## 2026-03-15 16:16:01 — TRIZ_APPLIED
+- Task ID: n/a (default chat bugfix)
+- Branch: `codex/20260315-160947-5004`
+- Title: restore segment-aware move shadow on gantt/timeline
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-подходы для устранения противоречия между простым window-only preview и точной сегментной формой задачи без нового heavy UI-слоя.
+- Details: {"contradiction":"нужно сохранить простой и быстрый drag-preview, но при этом показывать точную будущую форму split/gapped задачи и не терять её при drop","principles":["3: локальное качество (preview для gapped tasks строится по segment geometry, а не по общей рамке)","24: посредник (общий seam `src/lib/gantt/dragPreview.ts` между pointer math, schedule и JSX)","10: предварительное действие (preview заранее несет moved segments, чтобы drop использовал тот же shape)"],"resolved":"пунктирный shadow теперь рисуется сегментами с gap-ами, а explicit segments повторно применяются после успешного move-gate"}
+
 ## 2026-03-15 15:06:00 — TRIZ_TRIGGER
 - Task ID: n/a (default chat bugfix)
 - Branch: `codex/20260315-131902-cbf1-systemic-qa-cleanup-followup`
@@ -901,3 +919,12 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-15 16:18:43 — TRIZ_TRIGGER
+- Task ID: 20260315-160947-5004
+- Branch: codex/20260315-160947-5004-ten-zadachi
+- Title: тень задачи
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","dragpreviewtest","dragpreview"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
