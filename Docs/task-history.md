@@ -3760,6 +3760,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-15 14:25:12
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 1751dbc6c7f1ec814454f6d8927eab72ecffa87f
+- autocommit_applied: true
+- autocommit_sha: 1751dbc6c7f1ec814454f6d8927eab72ecffa87f
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-15 14:26:06
+- decision: yes
+- worktree_removed: true
+- worktree_force: true
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-15 14:26:06
+- qa_attempts: 6
+- qa_final_status: pass
+- commit_sha: 167bcb577bd6dd5e306a827956167f55adda6821
+- cleanup_status: done
+
 <!-- /TASK:20260313-174240-5bf5 -->
 
 ## Task 20260315-131746-5962 — импотр ТД
@@ -3807,5 +3829,92 @@
 - db_bootstrap_status: copied
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-15 15:05:51
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-15 15:05:52
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/node_modules/better-sqlite3/build/Makefile, backend/node_modules/better-sqlite3/build/Release/.deps/ba23eeee118cd63e16015df367567cb043fed872.intermediate.d, backend/node_modules/better-sqlite3/build/config.gypi, package.json, plans/_bugfix_template.md, plans/_template.md, scripts/qa-e2e-isolated.mjs, src/app/_components/ProjectsList.tsx, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, plans/2026-03-15-1331-systemic-bugfix-import-core.md, scripts/qa-cleanup-projects.mjs, scripts/qa-cleanup-projects.test.ts, scripts/qa-project-policy.mjs, scripts/qa-project-policy.test.ts, src/lib/import/budgetImportPlanner.test.ts, src/lib/import/budgetImportPlanner.ts, src/lib/import/columnResolver.test.ts, src/lib/import/columnResolver.ts, src/lib/projectListAutoRefresh.test.ts, src/lib/projectListAutoRefresh.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["системность","устранения","багов","coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","package","bugfixtemplate","template","qae2eisolated","components","projectslist","import","timedoctorimportplannertest","timedoctorimportplanner","helpers","prsmokespec","202603151331systemicbugfiximportcore","qacleanupprojects"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-15 15:06:48
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-15 15:10:27
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/node_modules/better-sqlite3/build/Makefile, backend/node_modules/better-sqlite3/build/Release/.deps/ba23eeee118cd63e16015df367567cb043fed872.intermediate.d, backend/node_modules/better-sqlite3/build/config.gypi, package.json, plans/_bugfix_template.md, plans/_template.md, scripts/qa-e2e-isolated.mjs, src/app/_components/ProjectsList.tsx, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, plans/2026-03-15-1331-systemic-bugfix-import-core.md, scripts/qa-cleanup-projects.mjs, scripts/qa-cleanup-projects.test.ts, scripts/qa-project-policy.mjs, scripts/qa-project-policy.test.ts, src/lib/import/budgetImportPlanner.test.ts, src/lib/import/budgetImportPlanner.ts, src/lib/import/columnResolver.test.ts, src/lib/import/columnResolver.ts, src/lib/projectListAutoRefresh.test.ts, src/lib/projectListAutoRefresh.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["системность","устранения","багов","coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","package","bugfixtemplate","template","qae2eisolated","components","projectslist","import","timedoctorimportplannertest","timedoctorimportplanner","helpers","prsmokespec","202603151331systemicbugfiximportcore","qacleanupprojects"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"}]}}
+
+### QA_ATTEMPT #3 — 2026-03-15 15:47:16
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-15 15:47:49
+- status: PASS
+- head_sha: 535963c2053cae99f38fd8eb3d13fc6ccab8c742
+- qa_last_pass_at: 2026-03-15 15:47:49
+
+### PREVIEW_READY — 2026-03-15 15:47:50
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: -
+- backend_issue: backend_url_not_detected
+- log_path: -
+- prepared_sha: 535963c2053cae99f38fd8eb3d13fc6ccab8c742
+
+### USER_DECISION — 2026-03-15 15:47:58
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 535963c2053cae99f38fd8eb3d13fc6ccab8c742
+
+### QA_REUSE — 2026-03-15 15:47:58
+- status: PASS
+- head_sha: 535963c2053cae99f38fd8eb3d13fc6ccab8c742
+- qa_last_pass_at: 2026-03-15 15:47:49
+
+### COMMIT_PUSH — 2026-03-15 15:48:00
+- qa_status: PASS
+- commit_sha: 8d8f372d1bb08accb35a83fdca8220f21bc4739d
+- commit_message: MVP 2.89 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/node_modules/better-sqlite3/build/Makefile, backend/node_modules/better-sqlite3/build/Release/.deps/ba23eeee118cd63e16015df367567cb043fed872.intermediate.d, backend/node_modules/better-sqlite3/build/config.gypi, package.json, plans/2026-03-15-1331-systemic-bugfix-import-core.md, plans/_bugfix_template.md, plans/_template.md, scripts/qa-cleanup-projects.mjs, scripts/qa-cleanup-projects.test.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-project-policy.mjs, scripts/qa-project-policy.test.ts, src/app/_components/ProjectsList.tsx, src/app/page.tsx, src/lib/import/budgetImportPlanner.test.ts, src/lib/import/budgetImportPlanner.ts, src/lib/import/columnResolver.test.ts, src/lib/import/columnResolver.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/projectListAutoRefresh.test.ts, src/lib/projectListAutoRefresh.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/project-crud-status.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-15 15:48:03
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md, scripts/qa-e2e-isolated.mjs.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-15 15:54:55
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
+- merge_commit_sha: e6c12e8d8b7fff2d7ed2617b0a47d4148cb45459
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260315-131902-cbf1 -->
