@@ -901,3 +901,20 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-15 16:15:19 — TRIZ_TRIGGER
+- Task ID: 20260315-160904-d03f
+- Branch: codex/20260315-160904-d03f-melkanie-proekta
+- Title: мелькание проекта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["мелькание","проекта","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","projectworkspaceloadkeytest","projectworkspaceloadkey"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"}]}}
+
+## 2026-03-15 16:17:42 — TRIZ_APPLIED
+- Task ID: 20260315-160904-d03f
+- Branch: codex/20260315-160904-d03f-melkanie-proekta
+- Title: мелькание проекта
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-подходы для отделения route identity от mutable workspace state в bootstrap-загрузке проекта.
+- Details: {"contradiction":"нужно мгновенно перезагружать workspace при реальной смене проекта/route, но нельзя допускать повторный bootstrap при обычных изменениях state внутри уже открытого проекта","principles":["24: посредник (стабильный `buildProjectWorkspaceLoadKey` между route params и load-effect)","1: сегментация (разделение route identity и mutable workspace applier)","15: динамичность (state applier вынесен в ref и обновляется без перезапуска initial load-effect)"],"resolved":"ProjectApp больше не сбрасывает `isStateReady` и не зацикливает `/api/state` на живых изменениях внутри проекта; bootstrap выполняется только на смену route-target","fallback":"Полный вынос bootstrap/persistence logic из `src/app/page.tsx` в отдельный hook оставлен как follow-up, но текущий reload loop устранен без изменения контрактов"}

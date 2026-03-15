@@ -187,6 +187,7 @@ import {
   normalizePersistedProjectViewState,
   type PersistedProjectViewState,
 } from "@/lib/projectViewState";
+import { buildProjectWorkspaceLoadKey } from "@/lib/projectWorkspaceLoadKey";
 import {
   addCalendarDays,
   alignToTaskWorkingDayBackward,
@@ -589,6 +590,15 @@ function ProjectApp() {
     const value = searchParams.get("name");
     return value ? value.trim() : "";
   }, [searchParams]);
+  const workspaceLoadKey = useMemo(
+    () =>
+      buildProjectWorkspaceLoadKey({
+        projectId,
+        isNewProject,
+        newProjectName: newProjectNameParam,
+      }),
+    [isNewProject, newProjectNameParam, projectId]
+  );
   const requestedProjectTab = useMemo(() => {
     const rawTab = searchParams.get("tab");
     if (!rawTab) return null;
@@ -2117,6 +2127,7 @@ function ProjectApp() {
     [cloneEpicTemplates, initialSnapshot]
   );
 
+  const applyWorkspaceStateRef = useRef(applyWorkspaceState);
   const buildEmptySnapshotRef = useRef(buildEmptySnapshot);
   const resetWorkspacePersistenceSession = useCallback(() => {
     autosaveSessionRef.current += 1;
@@ -2140,13 +2151,13 @@ function ProjectApp() {
       const loaded = await loadProjectState(projectId);
       if (loaded?.state) {
         hasLoadedRemoteStateRef.current = true;
-        applyWorkspaceState(loaded.state, loaded.viewState);
+        applyWorkspaceStateRef.current(loaded.state, loaded.viewState);
         setIsStateReady(true);
         return loaded;
       }
       if (options?.allowNewProjectFallback && isNewProject) {
         const emptySnapshot = buildEmptySnapshotRef.current(newProjectNameParam);
-        applyWorkspaceState(emptySnapshot, null);
+        applyWorkspaceStateRef.current(emptySnapshot, null);
         setIsStateReady(true);
         return {
           state: emptySnapshot,
@@ -2156,14 +2167,15 @@ function ProjectApp() {
       setIsStateReady(true);
       return null;
     },
-    [applyWorkspaceState, isNewProject, newProjectNameParam, projectId, resetWorkspacePersistenceSession]
+    [isNewProject, newProjectNameParam, projectId, resetWorkspacePersistenceSession]
   );
 
   useEffect(() => {
+    applyWorkspaceStateRef.current = applyWorkspaceState;
     buildEmptySnapshotRef.current = buildEmptySnapshot;
     createSnapshotRef.current = createSnapshot;
     createPersistedViewStateRef.current = () => currentPersistedViewState;
-  }, [buildEmptySnapshot, createSnapshot, currentPersistedViewState]);
+  }, [applyWorkspaceState, buildEmptySnapshot, createSnapshot, currentPersistedViewState]);
 
   useEffect(() => {
     let isMounted = true;
@@ -2173,12 +2185,12 @@ function ProjectApp() {
       if (!isMounted) return;
       if (loaded?.state) {
         hasLoadedRemoteStateRef.current = true;
-        applyWorkspaceState(loaded.state, loaded.viewState);
+        applyWorkspaceStateRef.current(loaded.state, loaded.viewState);
         setIsStateReady(true);
         return;
       }
       if (isNewProject) {
-        applyWorkspaceState(buildEmptySnapshotRef.current(newProjectNameParam), null);
+        applyWorkspaceStateRef.current(buildEmptySnapshotRef.current(newProjectNameParam), null);
       }
       setIsStateReady(true);
     };
@@ -2188,12 +2200,12 @@ function ProjectApp() {
       flushPendingChangesOnTeardown();
     };
   }, [
-    applyWorkspaceState,
     flushPendingChangesOnTeardown,
     isNewProject,
     newProjectNameParam,
     projectId,
     resetWorkspacePersistenceSession,
+    workspaceLoadKey,
   ]);
 
   useEffect(() => {
