@@ -632,16 +632,6 @@
 - Summary: Применены TRIZ-принципы для устранения системных рисков без широкого rewrite: изоляция QA side effects, явная диагностика corruption и локальная сегментация hotspot-seams.
 - Details: {"contradiction":"нужно резко снизить риск будущих регрессий и environment leaks, но не заходить в дорогой и опасный полный rewrite монолитов","principles":["1: сегментация (вынос scenario/resource/plan-fact helpers из page-hotspot)","10: предварительное действие (runtime-temp + clean-tree self-check для coverage)","24: посредник (context-aware JSON parser между raw SQLite payloads и runtime-моделью)"],"resolved":"убраны tracked QA side effects, critical corruption больше не маскируется fallback-ами, а самые рискованные seams page.tsx переведены на typed pure helpers"}
 
-## Формат записи
-
-- Timestamp
-- Task ID
-- Branch
-- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
-- Status (`required` / `applied`)
-- Reasons
-- Summary
-- Details
 ## 2026-03-13 14:53:13 — TRIZ_TRIGGER
 - Task ID: 20260313-140712-9ca5
 - Branch: codex/20260313-140712-9ca5-bagi-koda
@@ -668,6 +658,7 @@
 - Reasons: cross_module_conflict
 - Summary: Применены TRIZ-принципы для встраивания weekly без тяжелого rewrite `page.tsx` и без размножения backend endpoints.
 - Details: {"contradiction":"нужно добавить weekly-архив, legacy-import и project-level persistence сразу в нескольких слоях, но не раздувать систему новыми таблицами/роутами и не ломать существующие snapshot-контракты","principles":["1: сегментация (weekly engine и UI вынесены в отдельные `weeklyReports.ts` и `WeeklyReportPanel.tsx`)","24: посредник (explicit `weeklyReportLineConfig` связывает фиксированные строки legacy-отчета с живыми rollup по group/milestone)","10: предварительное действие (legacy parser + validation block generation до user-edit при битом mapping)"],"resolved":"weekly собран поверх существующего snapshot/persistence контура, legacy markdown импортируется в history, а генерация блокируется явной конфигурационной ошибкой вместо тихой деградации"}
+
 ## 2026-03-13 17:11:58 — TRIZ_TRIGGER
 - Task ID: 20260313-155904-d92e
 - Branch: codex/20260313-155904-d92e-weekly-otchet
@@ -686,6 +677,42 @@
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["weekly","отчет","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest","periodplanstest","modulehistorytest","initialstate","reconciliationtest","reports","periodreportstest","types","components","weeklyreportpanel","weeklyreportstest","weeklyreports"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"}]}}
 
+## 2026-03-13 17:53:19 — TRIZ_TRIGGER
+- Task ID: 20260313-174240-5bf5
+- Branch: codex/20260313-174240-5bf5-daily
+- Title: автоотчет периода
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Day-mode regression затронул одновременно `ui` и `core reports`, при этом рядом уже был свежий related history по legacy `Автоотчету периода`.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-12-1436-plan-fact-periods.md","Docs/qa-implementation-log.md","CODEX_MEMORY.md"]}}
+
+## 2026-03-13 17:53:20 — TRIZ_APPLIED
+- Task ID: 20260313-174240-5bf5
+- Branch: codex/20260313-174240-5bf5-daily
+- Title: автоотчет периода
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-принципы для восстановления day-flow и перестановки блока без расширения persistence/API и без второго rewrite аналитики.
+- Details: {"contradiction":"нужно вернуть рабочий daily flow и сделать автоотчет заметным наверху аналитики, но не раздувать и без того тяжелый analytics/page слой новыми сущностями и параллельной логикой","principles":["1: сегментация (выделен локальный render helper для панели auto report)","24: посредник (shared parser `parsePeriodReportDayValue` между day-input и range resolver)","10: предварительное действие (регрессия закреплена отдельным unit-test до финального прогона UI/QA)"],"resolved":"дневной диапазон снова детерминированно парсится, CTA в day-mode активируются, markdown modal открывается, а панель автоотчета отображается первой во вкладке `Аналитика`"}
+
+## 2026-03-13 18:09:45 — TRIZ_TRIGGER
+- Task ID: 20260313-174240-5bf5
+- Branch: codex/20260313-174240-5bf5-daily
+- Title: автоотчет периода
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Повторно всплыл дефект в том же legacy auto-report контуре: day-plan для будущей даты обнулялся, хотя Гант уже показывал плановые сегменты и загрузку.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-12-1436-plan-fact-periods.md","Docs/qa-implementation-log.md","Docs/change-ledger.md","CODEX_MEMORY.md"]},"evidence":{"reportFile":"План_периода_День_27.03.26_2026.03.13_17.58.md","projectId":"project-1771832570089-doqac","plannedBarsVisibleOnGantt":true,"reportPlannedHoursBeforeFix":0}}
+
+## 2026-03-13 18:09:46 — TRIZ_APPLIED
+- Task ID: 20260313-174240-5bf5
+- Branch: codex/20260313-174240-5bf5-daily
+- Title: автоотчет периода
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-принципы, чтобы выровнять report engine с каноническим планом задач без трогания snapshot/API/persistence.
+- Details: {"contradiction":"нужно, чтобы будущий day-план совпадал с тем, что уже видно на Ганте, но нельзя переписывать persistence/API и нельзя подменять факт планом в plan-fact контуре","principles":["24: посредник (разделены planned vs actual collectors внутри report engine)","1: сегментация (плановый daily profile вынесен в `getPlannedTaskDailyHours`)","10: предварительное действие (регрессия закреплена unit-test и read-only проверкой на живом snapshot до финального QA)"],"resolved":"план теперь строится из `plannedDailyHours/segments/work`, а фактическая часть plan-fact по-прежнему использует assignment actuals; future day report перестал обнуляться"}
+
 ## 2026-03-13 18:14:00 — TRIZ_TRIGGER
 - Task ID: 20260313-172514-e32d
 - Branch: codex/20260313-172514-e32d-sohranenie-dannyh-proekta
@@ -703,6 +730,7 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Применены TRIZ-принципы, чтобы сделать exact workspace restore без тяжелого переписывания монолитного `page.tsx` и без размножения ad-hoc persistence слоев.
 - Details: {"contradiction":"нужно сохранять и восстанавливать полный workspace state во всех слоях, но нельзя разнести persistence по десяткам локальных состояний и ломать legacy save/load payload","principles":["1: сегментация (вынесен отдельный `projectViewState` helper вместо инлайнового persistence в `page.tsx`)","24: посредник (единый `workspace v2` документ и backend restore endpoint между DB и UI)","10: предварительное действие (full `saveProjectState` перед named save и fail-fast contract tests на `view_state`/workspace restore)"],"resolved":"reload/save/load теперь работают через один канонический workspace-документ, legacy payload остается совместимым и не очищает artifacts, а `viewState` сохраняется в БД отдельно от domain diff-очереди"}
+
 ## 2026-03-13 18:16:01 — TRIZ_TRIGGER
 - Task ID: 20260313-172514-e32d
 - Branch: codex/20260313-172514-e32d-sohranenie-dannyh-proekta
@@ -712,3 +740,85 @@
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["сохранение","данных","проекта","codexmemory","qaimplementationlog","trizusagelog","routes","snapshots","state","contracts","dbjsonsafetytest","dbmigrationstest","apihttpmethodfallbacktest","202603131745workspacepersistence","projectviewstatetest","projectviewstate"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"данных"}]}}
 
+## 2026-03-13 18:21:28 — TRIZ_TRIGGER
+- Task ID: 20260313-174240-5bf5
+- Branch: codex/20260313-174240-5bf5-daily
+- Title: планы команды
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Формат shareable team plan затронул одновременно `ui`, `api/persistence` и `core markdown/range engine`, при этом рядом уже был свежий контекст по legacy/team planning flows.
+- Details: {"crossModuleConflict":{"zones":["ui","api","core"],"zoneCount":3},"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-12-1436-plan-fact-periods.md","Docs/qa-implementation-log.md","Docs/change-ledger.md","CODEX_MEMORY.md"]}}
+
+## 2026-03-13 18:21:29 — TRIZ_APPLIED
+- Task ID: 20260313-174240-5bf5
+- Branch: codex/20260313-174240-5bf5-daily
+- Title: планы команды
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-принципы, чтобы перевести team plan в employee-facing формат без отдельного employee-directory и без второй параллельной модели периодов.
+- Details: {"contradiction":"нужно дать сотрудникам shareable daily/weekly план с telegram identity и без финансов, но нельзя заводить новый справочник людей и нельзя дублировать period-range engine еще одним особым потоком","principles":["1: сегментация (frontend/backend range helpers и employee-block rendering выделены отдельно от legacy auto-report)","24: посредник (`telegramTag` добавлен в существующую resource model и переиспользован сразу в каталоге, payload и markdown)","10: предварительное действие (новый формат закреплен frontend helper test + backend contract test до финального QA)"],"resolved":"weekly теперь строится от выбранной даты на 7 календарных дней, markdown и preview не показывают деньги, а каждый сотрудник получает отдельный блок с ФИО и Telegram"}
+
+## 2026-03-13 18:40:38 — TRIZ_TRIGGER
+- Task ID: 20260313-174240-5bf5
+- Branch: codex/20260313-174240-5bf5-daily
+- Title: legacy автоотчет периода shareable-format
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Пользователь подтвердил, что исправление попало не в тот контур: новый формат был в `Планы команды`, а legacy `Автоотчет периода` продолжал выдавать старый markdown.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-12-1436-plan-fact-periods.md","Docs/qa-implementation-log.md","CODEX_MEMORY.md"]},"evidence":{"legacyMarkdownHeader":"# План периода: День 13.03.26","legacyFinancialLines":true,"teamPlanAlreadyFormatted":true}}
+
+## 2026-03-13 18:40:39 — TRIZ_APPLIED
+- Task ID: 20260313-174240-5bf5
+- Branch: codex/20260313-174240-5bf5-daily
+- Title: legacy автоотчет периода shareable-format
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-принципы, чтобы перевести legacy `План периода` в employee-facing формат без удаления аналитического `plan-fact` контура и без нового persistence/API слоя.
+- Details: {"contradiction":"нужно привести legacy `План периода` к shareable employee-format и дать custom weekly start, но нельзя ломать аналитический `plan-fact` режим и нельзя заводить еще один движок отчетов","principles":["1: сегментация (отдельно переформатирован только `mode === plan`, `plan-fact` оставлен аналитическим)","24: посредник (legacy plan переиспользует уже добавленный `telegramTag` из resource model вместо нового справочника)","10: предварительное действие (регрессия закреплена unit-test и headless preview smoke до финального отчета)"],"resolved":"legacy markdown и preview теперь используют заголовки `Daily/Weekly План`, weekly якорится от выбранной даты, финансовые строки убраны, сотрудники сгруппированы по персональным блокам с Telegram"}
+
+## 2026-03-15 13:34:43 — TRIZ_TRIGGER
+- Task ID: 20260313-174240-5bf5
+- Branch: codex/20260313-174240-5bf5-daily
+- Title: daily
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["daily","coderules","codexmemory","qaimplementationlog","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","periodplans","contracts","periodplanstest","components","teamplanspanel","reports","periodreportstest","periodreports","types"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"build"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
+## 2026-03-15 13:35:41 — TRIZ_TRIGGER
+- Task ID: 20260313-174240-5bf5
+- Branch: codex/20260313-174240-5bf5-daily
+- Title: daily
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["daily","coderules","codexmemory","qaimplementationlog","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","periodplans","contracts","periodplanstest","components","teamplanspanel","reports","periodreportstest","periodreports","types"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"build"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
+## 2026-03-15 13:49:58 — TRIZ_APPLIED
+- Task ID: 20260313-174240-5bf5
+- Branch: codex/20260313-174240-5bf5-daily
+- Title: add-segment schedulePreview parity
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применен TRIZ-подход, чтобы устранить повторяющееся расхождение между raw `tasksData` и derived `schedulePreview.scheduledTasks` без переписывания всего scheduler pipeline.
+- Details: {"contradiction":"нужно сохранить split-сегменты после scheduler shift, но нельзя ломать существующий CPM/resource-leveling pipeline и нельзя переносить Гант на raw `tasksData` вместо расчетного preview","principles":["24: посредник (добавлен узкий helper-сдвиг explicit segments внутри scheduler, а не переписан весь recalc graph)","10: предварительное действие (debug-runner и focused unit test зафиксировали расхождение до финального smoke)","1: сегментация (исправлен только path с explicit `task.segments`, без вмешательства в задачи без сегментов)"],"resolved":"после add-segment flow `Гант` и `Таймлайн` больше не схлопывают split-сегменты в один бар при переходе через `recalculateProject()`"}
+
+## 2026-03-15 14:15:00 — TRIZ_APPLIED
+- Task ID: 20260313-174240-5bf5
+- Branch: codex/20260313-174240-5bf5-daily
+- Title: dependency semantics + isolated smoke runtime
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-принципы, чтобы одновременно вернуть корректную dependency-semantics и убрать ложный smoke-fail от занятых preview-портов без ослабления isolated QA.
+- Details: {"contradiction":"нужно сохранить прежнюю семантику FS/FF зависимостей после фикса сегментов и параллельно дать `qa:smoke:pr` работать рядом с уже поднятым preview, но нельзя откатывать segment-parity fix и нельзя переиспользовать чужой runtime из-за isolated DB","principles":["1: сегментация (scheduler fix ограничен no-segments веткой, QA fix вынесен в отдельный isolated runtime path)","24: посредник (`NEXT_PUBLIC_API_URL` использован как промежуточный канал между isolated backend port и dev frontend)","10: предварительное действие (smoke сначала переводится на dedicated ports, только потом повторно запускается полный `task:qa:agent`)"],"resolved":"dependency tests снова PASS, `qa:smoke:pr` проходит поверх занятого `3000/4000`, а `task:qa:agent -- --preview-mode restart` снова сохраняет preview checkpoint"}
+
+## Формат записи
+
+- Timestamp
+- Task ID
+- Branch
+- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
+- Status (`required` / `applied`)
+- Reasons
+- Summary
+- Details

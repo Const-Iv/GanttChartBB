@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  allocateLocalPort,
   buildRunnerEnv,
   normalizeBaseUrl,
   parseArgs,
+  resolveIsolatedLocalRuntime,
   resolveRunOptions,
   resolveSpecFiles,
   shouldUseIsolatedDb,
@@ -85,15 +87,21 @@ describe("qa-e2e-isolated helpers", () => {
   it("builds local mode env with isolated DB path", () => {
     const env = buildRunnerEnv({
       mode: "smoke",
-      baseUrl: "http://127.0.0.1:3000",
+      baseUrl: "http://127.0.0.1:3101",
       dbPath: "/tmp/qa-db.sqlite",
+      backendOrigin: "http://127.0.0.1:4101",
+      frontendPort: 3101,
+      backendPort: 4101,
       parentEnv: {},
     });
 
     expect(env.QA_E2E_MODE).toBe("smoke");
     expect(env.QA_SKIP_WEBSERVER).toBe("0");
     expect(env.QA_E2E_DB_PATH).toBe("/tmp/qa-db.sqlite");
-    expect(env.QA_BACKEND_ORIGIN).toBe("http://127.0.0.1:4000");
+    expect(env.QA_BACKEND_ORIGIN).toBe("http://127.0.0.1:4101");
+    expect(env.QA_FRONTEND_PORT).toBe("3101");
+    expect(env.QA_BACKEND_PORT).toBe("4101");
+    expect(env.NEXT_PUBLIC_API_URL).toBe("http://127.0.0.1:4101");
   });
 
   it("builds prod mode env without isolated DB path", () => {
@@ -108,5 +116,17 @@ describe("qa-e2e-isolated helpers", () => {
     expect(env.QA_SKIP_WEBSERVER).toBe("1");
     expect(env.QA_BACKEND_ORIGIN).toBe("https://vibe.bbooster.io");
     expect(Object.hasOwn(env, "QA_E2E_DB_PATH")).toBe(false);
+  });
+
+  it("allocates local ports for isolated runtime", async () => {
+    const singlePort = await allocateLocalPort();
+    const runtime = await resolveIsolatedLocalRuntime();
+
+    expect(singlePort).toBeGreaterThan(0);
+    expect(runtime.frontendPort).toBeGreaterThan(0);
+    expect(runtime.backendPort).toBeGreaterThan(0);
+    expect(runtime.frontendPort).not.toBe(runtime.backendPort);
+    expect(runtime.baseUrl).toBe(`http://127.0.0.1:${runtime.frontendPort}`);
+    expect(runtime.backendOrigin).toBe(`http://127.0.0.1:${runtime.backendPort}`);
   });
 });

@@ -79,6 +79,21 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-15
+  - Context: Smoke по add-segment flow показал расхождение между raw `tasksData` и derived `schedulePreview.scheduledTasks`: вкладка `Задачи` держала два сегмента, а `Гант/Таймлайн` схлопывали их в один бар после `recalculateProject()`.
+  - Root cause pattern: В scheduler pipeline легко сдвинуть `task.startDate` и забыть синхронно сдвинуть explicit `task.segments`, после чего canonical sync перестраивает окно задачи как один непрерывный сегмент.
+  - Prevention rule: При изменениях в scheduling/recalc path для задач с explicit segments проверять не только raw state, но и derived `schedulePreview.scheduledTasks`; если scheduler двигает старт задачи, он должен двигать и `task.segments` до canonical sync.
+  - Verification check: Перед завершением bugfix прогонять либо focused unit-test на `recalculateProject`, либо browser smoke, который подтверждает одинаковое число сегментов в `Tasks` и в `Gantt/Timeline`.
+- 2026-03-15
+  - Context: После выравнивания legacy `Автоотчета периода` пользователь отдельно уточнил, что базовый режим панели должен открываться сразу в `Daily`, а не в `Cycle`.
+  - Root cause pattern: В больших UI-модулях легко исправить основной flow и пропустить дефолтный `useState`, из-за чего формально работающий экран всё равно стартует не в ожидаемом режиме.
+  - Prevention rule: Для multi-mode панелей после behavior/UI правок отдельно проверять initial state (`useState` defaults) и подтверждать его живым DOM-считыванием в preview, а не только чтением кода.
+  - Verification check: В preview первый `select` панели `Автоотчет периода` имеет `value="day"` без ручного переключения.
+- 2026-03-13
+  - Context: Пользователь повторно уточнил, что нужный формат относится не к новому блоку `Планы команды`, а к legacy `Аналитика -> Автоотчет периода`, где markdown по-прежнему выходил со старой шапкой и бюджетами.
+  - Root cause pattern: В репозитории одновременно живут похожие reporting flows (`team plans`, `period auto-report`), и по названию "план" легко исправить соседний контур, не затронув реальный источник пользовательского файла.
+  - Prevention rule: Если пользователь присылает фактический markdown/скрин из `Аналитики`, сначала трассировать точный generator path до функции рендера (`periodReports` vs `periodPlans`) и только потом менять формат.
+  - Verification check: Перед финальным ответом либо unit-test, либо preview smoke должен подтвердить первые строки реального markdown (`# Daily/Weekly ...`) именно для нужного UI-контура.
 - 2026-03-13
   - Context: Новый backend round-trip test на workspace persistence сначала показал, что `saveNamedState` теряет `viewState`, хотя live project already stored it in `projects.view_state`.
   - Root cause pattern: При export helper с override-объектом опасно передавать optional ключи со значением `undefined`, если downstream logic различает `hasOwnProperty(key)` и `key absent` и трактует наличие ключа как явный override.
@@ -134,6 +149,11 @@ Entries:
   - Root cause pattern: Static export может отдать `/gant/`, но не воспроизводит динамический project-route/runtime, который нужен smoke-тестам CRUD/Tasks/Gantt flows.
   - Prevention rule: Для ручного fallback `qa:smoke:pr` не подменять Next runtime статической раздачей `out`; если штатный isolated webServer заблокирован по портам, запускать smoke только на живом Next runtime или явно фиксировать QA как blocked-by-environment.
   - Verification check: Перед ручным smoke проверить, что после `Создать проект` маршрут `/gant/p/<projectId>` реально открывается и видна кнопка `Гант`; иначе не считать запуск валидным smoke.
+- 2026-03-15
+  - Context: После фикса segment parity dependency-тесты упали на `FS lag`/`FF behavior`, а `qa:smoke:pr` продолжал краснеть только потому, что старый preview уже занимал `3000/4000`.
+  - Root cause pattern: Helper вокруг optional `task.segments` может незаметно вернуть stale task и откатить dependency-shifted `startDate`; параллельно локальный isolated smoke не должен предполагать, что общие dev-порты свободны.
+  - Prevention rule: В scheduling helper-ветках без сегментов всегда сохранять уже пересчитанный `startDate`; для локального Playwright QA выделять отдельные frontend/backend порты на каждый прогон и передавать backend origin через `NEXT_PUBLIC_API_URL`.
+  - Verification check: `src/lib/schedule/calculateSchedule.dependency.test.ts` PASS, `npm run qa:smoke:pr` PASS при занятом `localhost:3000/4000`, `npm run task:qa:agent -- --preview-mode restart` PASS.
 - 2026-03-04
   - Context: Пользователь повторно указал на регрессию качества ответа при блокировке deploy по pending migration: был выдан только общий совет `запусти db:prod:migrate` без запрошенной конкретики.
   - Root cause pattern: Правило детального migration triage оставалось частично в оперативной памяти/QA-разделе и не было закреплено единым обязательным форматом во всех каноничных governance-источниках.
@@ -509,6 +529,21 @@ Entries:
   - Root cause pattern: CORS-проверка сравнивала `Origin` с неканоничным `FRONTEND_ORIGIN` из env (IP-only или URL с path), из-за чего browser-requests с домена блокировались (`Origin not allowed by CORS`).
   - Prevention rule: Для production CORS нормализовать и дедуплицировать origin entries (`scheme://host[:port]`, без path/trailing slash, host-only -> `http+https`) и в env явно перечислять фактические domain origins, через которые реально открывается UI.
   - Verification check: `backend/tests/contracts/cors-origin-normalization.test.mjs` PASS, `npm run qa:agent` PASS, headless-prod flow `create -> edit -> archive -> delete` через домен проходит успешно.
+- 2026-03-13
+  - Context: Пользователь сообщил, что в `Аналитика -> Автоотчет периода` кнопки генерации и открытия текста визуально «ничего не делают», особенно в day-mode.
+  - Root cause pattern: Inline day-date parsing внутри `page.tsx` легко ломается из-за over-escaped regex, после чего `selectedPeriodReportRange` становится `null` и CTA тихо остаются disabled без явного backend-fail.
+  - Prevention rule: Для report/date input, который управляет availability CTA, использовать shared parser helper в core-модуле и закрывать его unit-тестом; не держать такие regex inline в UI-state derivation.
+  - Verification check: `src/lib/reports/periodReports.test.ts` покрывает `parsePeriodReportDayValue("2025-04-02")`, а browser-check подтверждает `planDisabled=false`, `factDisabled=false` и открытие markdown modal в `Daily`.
+- 2026-03-13
+  - Context: Пользователь показал сформированный day-plan с `Плановые часы: 0.0 ч` для будущей даты `27.03.2026`, хотя на Ганте того же проекта уже были видны плановые бары и сегменты.
+  - Root cause pattern: Плановая ветка auto-report использовала assignment `actualDaily/actualHours` как прокси для плана, поэтому будущие даты без факта обнулялись даже при наличии `plannedDailyHours` и `segments.loadHours`.
+  - Prevention rule: Для period plan/report path считать план только из канонического task schedule в порядке `plannedDailyHours -> segments.loadHours -> task.work по working dates`; assignment actuals использовать только для fact-side расчета.
+  - Verification check: `src/lib/reports/periodReports.test.ts` содержит регрессию на future day with zero actuals, а read-only проверка проекта `project-1771832570089-doqac` для `27.03.2026` возвращает ненулевой `plannedHours`.
+- 2026-03-13
+  - Context: Пользователь уточнил, что `Планы команды` расшариваются сотрудникам, поэтому заголовок и weekly-range должны строиться от выбранной даты, а финансовые данные в markdown и preview недопустимы.
+  - Root cause pattern: Общий PM-oriented format team plans тянул в employee-facing документ лишние cost-метрики и опирался на reporting-period labels вместо явного user-selected start date.
+  - Prevention rule: Для shareable team plans строить range/header от explicit selected date (`day = 1 day`, `week = start + 6 calendar days`), скрывать любые финансовые поля в markdown/preview и выводить employee sections как `full name + telegramTag` из `Resource`.
+  - Verification check: `src/lib/periodPlans.test.ts` покрывает daily/weekly labels, а `backend/tests/contracts/period-plans.test.mjs` подтверждает weekly-from-date, `Telegram: @...` и отсутствие budget lines в markdown.
 
 ## Project Notes
 
@@ -520,6 +555,21 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-15
+  - Task: Preserve explicit task segments in `schedulePreview` after add-segment flow.
+  - Decision: Shifted `task.segments` together with scheduler-driven `startDate` changes inside `src/lib/schedule/calculateSchedule.ts` and added regression coverage in `src/lib/schedule/recalculateProject.test.ts`.
+  - Impact: После `Добавить сегмент` raw `tasksData` и derived `schedulePreview.scheduledTasks` снова совпадают по split-структуре, поэтому `Гант/Таймлайн` не схлопывают сегменты в один бар.
+  - Follow-up: Conveyor finish все еще блокируется существующим baseline debt в `src/lib/schedule/calculateSchedule.dependency.test.ts`; publish можно продолжить только после отдельного решения этого долга или обновления baseline-policy.
+- 2026-03-15
+  - Task: Set `Daily` as the default mode for legacy `Автоотчет периода`.
+  - Decision: Changed the initial `periodReportKind` state in `src/app/page.tsx` from `cycle` to `day` and verified the default via headless preview DOM check.
+  - Impact: `Аналитика -> Автоотчет периода` now opens in the user’s primary `Daily` mode without manual switching.
+  - Follow-up: If the panel gets extracted from `page.tsx`, keep the default mode explicit in the extracted component props/tests to avoid silent regressions.
+- 2026-03-13
+  - Task: Reformat legacy `Автоотчет периода -> План периода` for employee sharing.
+  - Decision: Updated `src/lib/reports/periodReports.ts` so legacy `plan` markdown now uses `Daily/Weekly/Cycle/Quarter План ...`, weekly is anchored by the selected date, financial metrics are removed, and employee rows are grouped into personal blocks with `telegramTag`; aligned the analytics preview in `src/app/page.tsx` and added regression coverage in `src/lib/reports/periodReports.test.ts`.
+  - Impact: Legacy analytics report now matches the employee-facing shareable format instead of the old financial template, while analytical `plan-fact` output remains unchanged.
+  - Follow-up: If product keeps both `Планы команды` and legacy `Автоотчет периода`, the next cleanup step is a shared formatter/range helper to remove duplicated presentation rules.
 - 2026-03-13
   - Task: Implement full DB-backed workspace persistence and exact Save/Load restore.
   - Decision: Added `PersistedProjectViewState` + `projects.view_state`, expanded `/api/state` and `/api/saves` to work with workspace `v2`, introduced transactional `restore-workspace`, and wired `src/app/page.tsx` autosave/reload flow to persist filters/toggles/tabs/checkmarks alongside core project data.
@@ -1028,3 +1078,23 @@ Entries:
   - Decision: Rebuilt `comparisonAnalysis` around role demand/capacity/utilization/shortage insights, replaced single-result optimizer with Pareto candidate frontier, and updated scenario popup/apply flow to use the selected candidate.
   - Impact: Пользователь видит bottleneck-роли прямо в сравнении сценариев и получает несколько trade-off вариантов (`дешевле / быстрее / баланс`) вместо одного эвристического ответа.
   - Follow-up: Добавить headed browser smoke на popup `Оптимизировать` с выбором кандидата и проверкой фактического пересчёта сравнения после `Применить`.
+- 2026-03-13
+  - Task: Fix `Автоотчет периода` day-mode and move the panel to the top of Analytics.
+  - Decision: Added shared `parsePeriodReportDayValue` in `src/lib/reports/periodReports.ts`, switched `src/app/page.tsx` to use it for day-range resolution, and extracted the panel into `renderPeriodAutoReportPanel()` so it renders first in Analytics.
+  - Impact: В `Daily` режиме отчёт снова генерируется, markdown modal открывается штатно, а пользователь видит блок `Автоотчет периода` сразу вверху аналитики.
+  - Follow-up: Если legacy `Автоотчет периода` останется в продукте, следующий логичный шаг — перевести его на thin-wrapper над новым слоем командных планов, чтобы убрать дублирование UX/логики.
+- 2026-03-13
+  - Task: Align future day auto-report plan with planned task schedule instead of assignment fact fallback.
+  - Decision: Split planned and actual collectors in `src/lib/reports/periodReports.ts`, derived planned daily hours from `plannedDailyHours/segments/work`, and kept `plan-fact` actuals on assignment fact data.
+  - Impact: `Daily` auto-report for будущих дат теперь совпадает с видимыми барами Ганта и больше не показывает ложные `0.0 ч`, когда факт еще не начался.
+  - Follow-up: Если legacy `Автоотчет периода` остается, стоит вынести общий task-schedule rollup helper для reuse между `daily/weekly/team plan` потоками и не дублировать fallback-порядок источников.
+- 2026-03-13
+  - Task: Reformat team plans for employee sharing and add Telegram identity to resources.
+  - Decision: Added `resolveTeamPlanRange` for explicit `Daily/Weekly` labels from selected date, switched `TeamPlansPanel` preview to employee blocks without money, and extended `Resource`/SQLite with `telegramTag` reused by backend markdown generation.
+  - Impact: Сотрудники получают shareable daily/weekly markdown с понятной шапкой и личным блоком `ФИО + Telegram`, а weekly больше не зависит от заранее заведенных reporting periods.
+  - Follow-up: Если потребуется публикация team plans наружу, следующим шагом стоит вынести markdown-layout в отдельный shared formatter, чтобы не держать presentation-правила частично в UI и частично в backend.
+- 2026-03-15
+  - Task: Restore dependency semantics after segment-shift fix and isolate smoke runtime from preview ports.
+  - Decision: Fixed the no-segments branch in `calculateSchedule.ts`, allowed dev API calls to honor `NEXT_PUBLIC_API_URL`, and moved local smoke to dedicated frontend/backend ports with a stable QA webServer wrapper.
+  - Impact: Core dependency scheduling is back to its original behavior, while `qa:smoke:pr` and `task:qa:agent` no longer fail just because another preview already occupies `3000/4000`.
+  - Follow-up: Если захотите дожать это до конца конвейера, следующим шагом можно повторно вызвать `Заверши задачу`: checkpoint уже готов.

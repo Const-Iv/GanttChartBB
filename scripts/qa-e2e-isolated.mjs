@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -108,6 +109,53 @@ const resolveSpecFiles = (mode) => {
 
 const shouldUseIsolatedDb = (mode) => mode === "smoke" || mode === "nightly";
 
+/** @returns {Promise<number>} */
+const allocateLocalPort = () => {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        server.close(() => reject(new Error("Failed to resolve an available local QA port.")));
+        return;
+      }
+      const { port } = address;
+      server.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve(port);
+      });
+    });
+  });
+};
+
+/**
+ * @returns {Promise<{
+ *   frontendPort: number;
+ *   backendPort: number;
+ *   baseUrl: string;
+ *   backendOrigin: string;
+ * }>}
+ */
+const resolveIsolatedLocalRuntime = async () => {
+  const frontendPort = await allocateLocalPort();
+  let backendPort = await allocateLocalPort();
+  while (backendPort === frontendPort) {
+    backendPort = await allocateLocalPort();
+  }
+
+  return {
+    frontendPort,
+    backendPort,
+    baseUrl: `http://127.0.0.1:${frontendPort}`,
+    backendOrigin: `http://127.0.0.1:${backendPort}`,
+  };
+};
+
 const resolveRunOptions = ({ parsed }) => {
   const mode = String(parsed.mode || "").trim().toLowerCase();
   if (!ALLOWED_MODES.has(mode)) {
@@ -184,7 +232,27 @@ const cleanupIsolatedDb = (dbPath) => {
   return errors;
 };
 
-const buildRunnerEnv = ({ mode, baseUrl, dbPath, parentEnv }) => {
+/**
+ * @param {{
+ *   mode: string;
+ *   baseUrl: string;
+ *   dbPath: string | null;
+ *   parentEnv: Record<string, string | undefined>;
+ *   backendOrigin?: string;
+ *   frontendPort?: number | null;
+ *   backendPort?: number | null;
+ * }} params
+ * @returns {Record<string, string | undefined>}
+ */
+const buildRunnerEnv = ({
+  mode,
+  baseUrl,
+  dbPath,
+  parentEnv,
+  backendOrigin = LOCAL_DEFAULT_BACKEND_ORIGIN,
+  frontendPort = null,
+  backendPort = null,
+}) => {
   const env = {
     ...parentEnv,
     QA_E2E_MODE: mode,
@@ -199,12 +267,19 @@ const buildRunnerEnv = ({ mode, baseUrl, dbPath, parentEnv }) => {
     return env;
   }
 
-  env.QA_BACKEND_ORIGIN = LOCAL_DEFAULT_BACKEND_ORIGIN;
+  env.QA_BACKEND_ORIGIN = backendOrigin;
   env.QA_E2E_DB_PATH = dbPath;
+  env.NEXT_PUBLIC_API_URL = backendOrigin;
+  if (Number.isInteger(frontendPort) && frontendPort > 0) {
+    env.QA_FRONTEND_PORT = String(frontendPort);
+  }
+  if (Number.isInteger(backendPort) && backendPort > 0) {
+    env.QA_BACKEND_PORT = String(backendPort);
+  }
   return env;
 };
 
-const runPlaywright = ({ repoRoot, options, dbPath }) => {
+const runPlaywright = ({ repoRoot, options, dbPath, runtime }) => {
   const command = process.platform === "win32" ? "playwright.cmd" : "playwright";
   const args = [
     "test",
@@ -221,8 +296,11 @@ const runPlaywright = ({ repoRoot, options, dbPath }) => {
     stdio: "inherit",
     env: buildRunnerEnv({
       mode: options.mode,
-      baseUrl: options.baseUrl,
+      baseUrl: runtime?.baseUrl ?? options.baseUrl,
       dbPath,
+      backendOrigin: runtime?.backendOrigin ?? LOCAL_DEFAULT_BACKEND_ORIGIN,
+      frontendPort: runtime?.frontendPort ?? null,
+      backendPort: runtime?.backendPort ?? null,
       parentEnv: process.env,
     }),
   });
@@ -233,7 +311,7 @@ const runPlaywright = ({ repoRoot, options, dbPath }) => {
   return typeof result.status === "number" ? result.status : 1;
 };
 
-const run = () => {
+const run = async () => {
   const parsed = parseArgs(process.argv.slice(2));
   if (parsed.help) {
     printUsage();
@@ -243,10 +321,14 @@ const run = () => {
   const options = resolveRunOptions({ parsed });
   const repoRoot = resolveRepoRoot();
   let isolatedDbPath = null;
+  let runtime = null;
   let exitCode = 0;
 
   try {
     if (options.useIsolatedDb) {
+      runtime = await resolveIsolatedLocalRuntime();
+      console.log(`[qa-e2e-isolated] Frontend URL: ${runtime.baseUrl}`);
+      console.log(`[qa-e2e-isolated] Backend origin: ${runtime.backendOrigin}`);
       const copyResult = prepareIsolatedDb({
         repoRoot,
         mode: options.mode,
@@ -262,6 +344,7 @@ const run = () => {
       repoRoot,
       options,
       dbPath: isolatedDbPath,
+      runtime,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -282,14 +365,20 @@ const run = () => {
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  run();
+  run().catch((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[qa-e2e-isolated] ${message}`);
+    process.exit(1);
+  });
 }
 
 export {
+  allocateLocalPort,
   buildRunnerEnv,
   cleanupIsolatedDb,
   normalizeBaseUrl,
   parseArgs,
+  resolveIsolatedLocalRuntime,
   resolveRunOptions,
   resolveSpecFiles,
   shouldUseIsolatedDb,

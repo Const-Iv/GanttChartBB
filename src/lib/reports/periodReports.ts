@@ -1,4 +1,5 @@
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { addCalendarDays, getTaskWorkingDates } from "@/lib/schedule/dates";
 import type { Group, ProjectSnapshot, ReportingPeriod, Task, TaskAssignment } from "@/lib/types";
 
 export type PeriodReportKind = "day" | "week" | "cycle" | "quarter";
@@ -37,6 +38,7 @@ export type PeriodPlanGroupRow = {
 export type PeriodPlanResourceTaskRow = {
   resourceId: string;
   resourceLabel: string;
+  telegramTag?: string;
   taskId: string;
   taskLabel: string;
   groupId: string;
@@ -149,6 +151,12 @@ const parseDateKey = (value: string) => {
   return new Date(year, (month || 1) - 1, day || 1);
 };
 
+export const parsePeriodReportDayValue = (value: string): Date | null => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const parsed = parseDateKey(value);
+  return isDateValid(parsed) ? parsed : null;
+};
+
 const formatShortDate = (date: Date) => {
   const day = String(date.getDate()).padStart(2, "0");
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -232,6 +240,11 @@ const getResourceDisplayName = (snapshot: ProjectSnapshot, resourceId: string) =
   return "Без имени";
 };
 
+const getResourceTelegramTag = (snapshot: ProjectSnapshot, resourceId: string) => {
+  const resource = snapshot.resources.find(item => item.id === resourceId);
+  return resource?.telegramTag?.trim() || "";
+};
+
 const getHourlyRateForDate = (snapshot: ProjectSnapshot, resourceId: string, date: Date) => {
   const entries = (snapshot.resourceRates || []).filter(entry => entry.resourceId === resourceId);
   const matched = findEffectiveEntry(entries, date, entry => entry.effectiveDate);
@@ -240,7 +253,66 @@ const getHourlyRateForDate = (snapshot: ProjectSnapshot, resourceId: string, dat
   return resource?.hourlyRate ?? 0;
 };
 
-const getAssignmentDailyHours = (assignment: TaskAssignment, task: Task | null): Record<string, number> => {
+const getPlannedTaskDailyHours = (task: Task): Record<string, number> => {
+  const explicit = task.plannedDailyHours && typeof task.plannedDailyHours === "object" ? task.plannedDailyHours : null;
+  if (explicit) {
+    const normalized: Record<string, number> = {};
+    Object.entries(explicit).forEach(([dateKey, hours]) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+      if (typeof hours !== "number" || !Number.isFinite(hours) || hours <= 0) return;
+      normalized[dateKey] = roundHours(hours);
+    });
+    if (Object.keys(normalized).length > 0) return normalized;
+  }
+
+  if (Array.isArray(task.segments) && task.segments.length > 0) {
+    const daily: Record<string, number> = {};
+    task.segments.forEach(segment => {
+      const loadHours = segment.loadHours;
+      if (typeof loadHours !== "number" || !Number.isFinite(loadHours) || loadHours <= 0) {
+        return;
+      }
+
+      const segmentDates = getTaskWorkingDates({
+        ...task,
+        startDate: new Date(segment.startDate),
+        duration: Math.max(1, Math.floor(segment.duration || 1)),
+      });
+      if (segmentDates.length === 0) return;
+
+      const hoursPerDay = loadHours / segmentDates.length;
+      segmentDates.forEach((date, index) => {
+        const dateKey = formatDateKey(date);
+        const value =
+          index === segmentDates.length - 1
+            ? loadHours - hoursPerDay * (segmentDates.length - 1)
+            : hoursPerDay;
+        daily[dateKey] = roundHours((daily[dateKey] || 0) + Math.max(0, value));
+      });
+    });
+    if (Object.keys(daily).length > 0) return daily;
+  }
+
+  const totalHours = typeof task.work === "number" && Number.isFinite(task.work) && task.work > 0 ? task.work : 0;
+  if (totalHours <= 0) return {};
+
+  const workingDates = getTaskWorkingDates(task);
+  if (workingDates.length === 0) return {};
+
+  const hoursPerDay = totalHours / workingDates.length;
+  const normalized: Record<string, number> = {};
+  workingDates.forEach((date, index) => {
+    const dateKey = formatDateKey(date);
+    const value =
+      index === workingDates.length - 1
+        ? totalHours - hoursPerDay * (workingDates.length - 1)
+        : hoursPerDay;
+    normalized[dateKey] = roundHours(Math.max(0, value));
+  });
+  return normalized;
+};
+
+const getActualAssignmentDailyHours = (assignment: TaskAssignment, task: Task | null): Record<string, number> => {
   const daily = assignment.actualDaily && Object.keys(assignment.actualDaily).length > 0 ? assignment.actualDaily : null;
   if (daily) {
     const normalized: Record<string, number> = {};
@@ -258,7 +330,63 @@ const getAssignmentDailyHours = (assignment: TaskAssignment, task: Task | null):
   return { [formatDateKey(fallbackDate)]: totalHours };
 };
 
-const collectAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPoint[] => {
+const collectPlannedAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPoint[] => {
+  const points: AssignmentPoint[] = [];
+  const assignmentsByTaskId = new Map<string, TaskAssignment[]>();
+
+  snapshot.assignments.forEach(assignment => {
+    if (!assignmentsByTaskId.has(assignment.taskId)) {
+      assignmentsByTaskId.set(assignment.taskId, []);
+    }
+    assignmentsByTaskId.get(assignment.taskId)?.push(assignment);
+  });
+
+  snapshot.tasksData.forEach(task => {
+    if (task.isParent) return;
+
+    const daily = getPlannedTaskDailyHours(task);
+    const dateKeys = Object.keys(daily);
+    if (dateKeys.length === 0) return;
+
+    const taskAssignments = (assignmentsByTaskId.get(task.id) || []).filter(assignment => Boolean(assignment.resourceId));
+    if (taskAssignments.length === 0) return;
+
+    const totalUnits = taskAssignments.reduce((sum, assignment) => {
+      const units = Number.isFinite(assignment.units) ? Math.max(0, assignment.units) : 0;
+      return sum + units;
+    }, 0);
+    const fallbackShare = 1 / taskAssignments.length;
+
+    taskAssignments.forEach(assignment => {
+      const units = Number.isFinite(assignment.units) ? Math.max(0, assignment.units) : 0;
+      const share = totalUnits > 0 ? units / totalUnits : fallbackShare;
+      if (!Number.isFinite(share) || share <= 0) return;
+
+      dateKeys.forEach(dateKey => {
+        const plannedTaskHours = daily[dateKey];
+        const hours = roundHours(plannedTaskHours * share);
+        if (!Number.isFinite(hours) || hours <= 0) return;
+
+        const date = parseDateKey(dateKey);
+        if (!isDateValid(date)) return;
+
+        const rate = getHourlyRateForDate(snapshot, assignment.resourceId, date);
+        points.push({
+          task,
+          assignment,
+          dateKey,
+          date,
+          hours,
+          cost: hours * rate,
+        });
+      });
+    });
+  });
+
+  return points;
+};
+
+const collectActualAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPoint[] => {
   const tasksById = new Map(snapshot.tasksData.map(task => [task.id, task]));
   const points: AssignmentPoint[] = [];
 
@@ -266,7 +394,7 @@ const collectAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPoint[] =
     const task = tasksById.get(assignment.taskId) || null;
     if (!task || task.isParent) return;
 
-    const daily = getAssignmentDailyHours(assignment, task);
+    const daily = getActualAssignmentDailyHours(assignment, task);
     Object.entries(daily).forEach(([dateKey, hours]) => {
       const date = parseDateKey(dateKey);
       if (!isDateValid(date)) return;
@@ -349,9 +477,28 @@ const formatCostPer1Markdown = (value: number | null) => (value === null ? "—"
 
 const escapeMd = (value: string) => value.replace(/\|/g, "\\|").replace(/\n/g, " ").trim();
 
+const formatTelegramTag = (value?: string | null) => {
+  const normalized = (value || "").trim();
+  if (!normalized) return "—";
+  return normalized.startsWith("@") ? normalized : `@${normalized}`;
+};
+
+const buildPlanReportTitle = (range: PeriodReportRange) => {
+  if (range.kind === "day") return `Daily План ${formatShortDate(range.startDate)}`;
+  if (range.kind === "week") {
+    return `Weekly План ${formatShortDate(range.startDate)}-${formatShortDate(range.endDate)}`;
+  }
+  if (range.kind === "cycle") return `Cycle План ${range.label}`;
+  return `Quarter План ${range.label}`;
+};
+
+export const buildPeriodReportTitle = (mode: "plan" | "plan-fact", range: PeriodReportRange) => {
+  return mode === "plan" ? buildPlanReportTitle(range) : `План-факт ${range.label}`;
+};
+
 const buildHeader = (range: PeriodReportRange, mode: "plan" | "plan-fact") => {
-  const modeLabel = mode === "plan" ? "План периода" : "План-факт периода";
-  return `# ${modeLabel}: ${escapeMd(range.label)}\n\nПериод: ${formatFullDate(range.startDate)} — ${formatFullDate(
+  if (mode === "plan") return `# ${escapeMd(buildPlanReportTitle(range))}`;
+  return `# План-факт периода: ${escapeMd(range.label)}\n\nПериод: ${formatFullDate(range.startDate)} — ${formatFullDate(
     range.endDate
   )}`;
 };
@@ -407,6 +554,18 @@ export const resolveReportRange = (params: {
     };
   }
 
+  if (kind === "week" && dayDate && isDateValid(dayDate)) {
+    const startDate = normalizeToLocalMidnight(dayDate);
+    const endDate = normalizeToLocalMidnight(addCalendarDays(startDate, 6));
+    return {
+      id: `week-${formatDateKey(startDate)}`,
+      kind,
+      label: `Неделя ${formatShortDate(startDate)}-${formatShortDate(endDate)}`,
+      startDate,
+      endDate,
+    };
+  }
+
   const periods = reportingPeriods
     .filter(period => period.kind === kind)
     .slice()
@@ -432,7 +591,7 @@ export const buildPeriodPlanReport = (params: {
   range: PeriodReportRange;
 }): PeriodPlanReport => {
   const range = normalizeRange(params.range);
-  const baselinePoints = collectAssignmentPoints(params.baseline);
+  const baselinePoints = collectPlannedAssignmentPoints(params.baseline);
 
   const baselineHoursSeries: NumericSeries = new Map();
   const baselineCostSeries: NumericSeries = new Map();
@@ -457,6 +616,7 @@ export const buildPeriodPlanReport = (params: {
     const row = resourceTaskRows.get(rowKey) || {
       resourceId: point.assignment.resourceId,
       resourceLabel: getResourceDisplayName(params.baseline, point.assignment.resourceId),
+      telegramTag: getResourceTelegramTag(params.baseline, point.assignment.resourceId),
       taskId: point.task.id,
       taskLabel: point.task.name,
       groupId,
@@ -563,8 +723,8 @@ export const buildPeriodPlanFactReport = (params: {
   range: PeriodReportRange;
 }): PeriodPlanFactReport => {
   const range = normalizeRange(params.range);
-  const baselinePoints = collectAssignmentPoints(params.baseline);
-  const currentPoints = collectAssignmentPoints(params.current);
+  const baselinePoints = collectPlannedAssignmentPoints(params.baseline);
+  const currentPoints = collectActualAssignmentPoints(params.current);
 
   const baselineHoursSeries: NumericSeries = new Map();
   const baselineCostSeries: NumericSeries = new Map();
@@ -742,50 +902,60 @@ export const buildPeriodReportMarkdown = (payload: PeriodReportMarkdownPayload) 
     const report = payload.planReport;
     if (!report) return `${baseHeader}\n\n${generated}\n\nНет данных для отчёта.`;
 
+    const visibleGroupRows = report.groupRows.filter(row => !row.isServiceRow);
     const summaryLines = [
+      `- Период: ${formatFullDate(report.range.startDate)} — ${formatFullDate(report.range.endDate)}`,
       `- Плановые часы: ${formatHoursMarkdown(report.summary.plannedHours)}`,
-      `- Плановый бюджет (люди): ${formatMoneyMarkdown(report.summary.plannedLaborCost)}`,
-      `- Плановый бюджет (сервисы): ${formatMoneyMarkdown(report.summary.plannedServiceCost)}`,
-      `- Плановый бюджет (total): ${formatMoneyMarkdown(report.summary.plannedCost)}`,
       `- Прогресс (старт -> финиш): ${buildProgressText({
         start: report.summary.plannedProgressStart,
         end: report.summary.plannedProgressEnd,
         delta: report.summary.plannedProgressDelta,
       })}`,
-      `- Себестоимость 1%: ${formatCostPer1Markdown(report.summary.plannedCostPer1Percent)}`,
     ];
 
-    const groupTable = buildTable(
-      [
-        "Группа",
-        "План, ч",
-        "План, $",
-        "Прогресс (старт -> финиш)",
-        "Себестоимость 1%",
-      ],
-      report.groupRows.map(row => [
-        escapeMd(row.groupLabel),
-        formatHoursMarkdown(row.plannedHours),
-        formatMoneyMarkdown(row.plannedCost),
-        buildProgressText({
-          start: row.plannedProgressStart,
-          end: row.plannedProgressEnd,
-          delta: row.plannedProgressDelta,
-        }),
-        formatCostPer1Markdown(row.plannedCostPer1Percent),
-      ])
-    );
+    const groupTable =
+      visibleGroupRows.length > 0
+        ? buildTable(
+            ["Группа", "План, ч", "Прогресс (старт -> финиш)"],
+            visibleGroupRows.map(row => [
+              escapeMd(row.groupLabel),
+              formatHoursMarkdown(row.plannedHours),
+              buildProgressText({
+                start: row.plannedProgressStart,
+                end: row.plannedProgressEnd,
+                delta: row.plannedProgressDelta,
+              }),
+            ])
+          )
+        : "Нет групп с задачами на выбранный период.";
 
-    const resourceTable = buildTable(
-      ["Сотрудник", "Задача", "Группа", "План, ч", "План, $"],
-      report.resourceTaskRows.map(row => [
-        escapeMd(row.resourceLabel),
-        escapeMd(row.taskLabel),
-        escapeMd(row.groupLabel),
-        formatHoursMarkdown(row.plannedHours),
-        formatMoneyMarkdown(row.plannedCost),
-      ])
-    );
+    const resourceSections = Array.from(
+      report.resourceTaskRows.reduce<
+        Map<string, { resourceLabel: string; telegramTag?: string; rows: PeriodPlanResourceTaskRow[] }>
+      >((map, row) => {
+        const existing = map.get(row.resourceId) || {
+          resourceLabel: row.resourceLabel,
+          telegramTag: row.telegramTag,
+          rows: [],
+        };
+        existing.rows.push(row);
+        map.set(row.resourceId, existing);
+        return map;
+      }, new Map())
+    )
+      .sort((left, right) => left[1].resourceLabel.localeCompare(right[1].resourceLabel, "ru", { sensitivity: "base" }))
+      .map(([, resource]) => {
+        const table = buildTable(
+          ["Задача", "Группа", "План, ч"],
+          resource.rows.map(row => [
+            escapeMd(row.taskLabel),
+            escapeMd(row.groupLabel),
+            formatHoursMarkdown(row.plannedHours),
+          ])
+        );
+        return `### ${escapeMd(resource.resourceLabel)}\nTelegram: ${escapeMd(formatTelegramTag(resource.telegramTag))}\n\n${table}`;
+      })
+      .join("\n\n");
 
     return [
       baseHeader,
@@ -794,11 +964,11 @@ export const buildPeriodReportMarkdown = (payload: PeriodReportMarkdownPayload) 
       "## Итоги",
       ...summaryLines,
       "",
+      "## По сотрудникам",
+      resourceSections || "Нет назначенных задач на выбранный период.",
+      "",
       "## По группам",
       groupTable,
-      "",
-      "## Кто что делает (сотрудник -> задачи)",
-      resourceTable,
     ].join("\n");
   }
 

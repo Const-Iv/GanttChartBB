@@ -58,6 +58,7 @@ If UI behavior changed:
 5. Run `npm run qa:smoke:pr` for PR-level browser smoke (isolated SQLite copy in `tmp/qa-db-runs/*`).
 6. Run `npm run qa:e2e:nightly` in nightly pipeline for expanded browser coverage (isolated SQLite copy in `tmp/qa-db-runs/*`).
 7. For production browser checks use manual-only command `npm run qa:smoke:prod -- --base-url <url>` (temporary QA project + mandatory cleanup).
+- For isolated local Playwright QA, allocate dedicated frontend/backend ports per run and pass backend origin through `NEXT_PUBLIC_API_URL`; do not depend on shared `3000/4000`, because an existing preview session must not invalidate smoke evidence.
 
 If backend/API behavior changed:
 

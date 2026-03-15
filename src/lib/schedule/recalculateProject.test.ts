@@ -142,4 +142,62 @@ describe("recalculateProject", () => {
       shortResult.projectRollup.deadlineDate!.getTime()
     );
   });
+
+  it("preserves explicit task segments after schedule start alignment", () => {
+    const segmentedTask = makeTask({
+      id: "task-segments",
+      name: "Task Segments",
+      startDate: new Date("2026-03-15T00:00:00.000Z"),
+      duration: 2,
+      breakDates: ["2026-03-16"],
+      manualWorkingDates: ["2026-03-15"],
+      work: 7.5,
+      workUnits: 1.5,
+      segments: [
+        {
+          id: "seg-1",
+          startDate: new Date("2026-03-15T00:00:00.000Z"),
+          duration: 1,
+          status: "todo",
+        },
+        {
+          id: "seg-2",
+          startDate: new Date("2026-03-17T00:00:00.000Z"),
+          duration: 1,
+          status: "todo",
+          loadHours: 7.5,
+          unitCount: 1.5,
+        },
+      ],
+    });
+
+    const result = recalculateProject({
+      tasksData: [segmentedTask],
+      projectStartDate: new Date("2026-03-15T00:00:00.000Z"),
+      activeResources: [],
+      groups: [],
+      assignmentsByResourceIdMap: new Map(),
+      assignmentsByTaskIdMap: new Map(),
+      resourceByIdMap: new Map(),
+      shouldUseLightweightResourceCalcs: true,
+      maxLevelingIterations: 1,
+      maxAllocationDays: 1,
+      getTaskWorkHours: task => task.work ?? 0,
+      getTaskDailyCapacityHours: () => 8,
+      getResourceCalendar: () => ({
+        resourceId: "resource-1",
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      }),
+      isResourceAvailableOnDate: () => true,
+    });
+
+    const scheduledTask = result.scheduledTasks[0];
+    expect(scheduledTask?.segments).toHaveLength(2);
+    expect(scheduledTask?.segments?.map(segment => segment.startDate.toISOString())).toEqual([
+      "2026-03-17T00:00:00.000Z",
+      "2026-03-19T00:00:00.000Z",
+    ]);
+  });
 });

@@ -8,10 +8,14 @@
 - For bugfixes, keep the change minimal and avoid unrelated refactors.
 - Prefer existing abstractions over creating duplicate logic.
 - For task scheduling changes, treat `startDate + duration + breakDates + manualWorkingDates` as canonical source; run task timing mutations through `syncTaskToCanonicalSchedule` and use unified planned allocation helper instead of duplicated formulas.
+- When explicit task segments exist, any scheduler-level `startDate` shift must move `task.segments` together with the task window before canonical sync; otherwise `schedulePreview.scheduledTasks` can collapse split segments even if raw `tasksData` still shows them separately.
+- When a scheduling helper branches on optional `task.segments`, the no-segments path must still preserve dependency-adjusted `startDate`; never return the original task object if the scheduler has already moved the task window.
 - For scenario math, compute normative hours per scenario task as `unitCount × minutesPerUnit / 60` via shared helper and reuse it across metrics/schedule/transfer/UI placeholders.
 - For scenario -> project conversion, do not hardcode assignment `units=100` when `calculatedSlot.hoursPerDay` exists; derive units from slot daily hours and resource daily capacity to avoid start-day overload spikes.
 - For scenario -> project conversion, preserve scenario `slot.hoursPerDay` as explicit task segments (`segments.loadHours`) so project planned allocation follows day-by-day slot profile instead of front-loading hours on the start date.
 - For project load calculations, use segment `loadHours` only when explicitly set on segments; otherwise keep source hours from `task.work`/normative fields to avoid rounding-loss fallbacks.
+- For period plan reports, derive the planned path from canonical task schedule sources in strict order `plannedDailyHours -> segments.loadHours -> task.work over working dates`; never use assignment `actualDaily/actualHours` as a proxy for future plan.
+- Shareable team plans must hide financial metrics in markdown/preview, group work into one block per employee, and show employee identity as `full name + telegramTag` from the resource catalog; weekly team plans are anchored by the explicitly selected start date and span the next 7 calendar days.
 - Never modify the body of an already applied DB migration id; ship schema fixes as a new migration id so existing databases receive the change.
 - For JavaScript utility exports consumed by TypeScript, add explicit JSDoc types (especially for default empty arrays/objects) to prevent `never[]`/over-narrowed inference in `typecheck`.
 - For Codex sessions, mandatory governance rules must exist in `AGENTS.md` and/or `.memory-bank/*`; do not rely on `.cursorrules` as a sole source.
@@ -115,6 +119,7 @@
   - dependencies/calculation rules,
   - validation constraints,
   - behavior for empty and partial data.
+- Shareable period plans, including legacy `Аналитика -> Автоотчет периода -> План периода`, must not show any financial metrics; plan output is employee-facing and must use `Daily/Weekly/Cycle/Quarter План ...` titles plus one block per employee with `ФИО + telegramTag`.
 
 ## Code Hygiene
 

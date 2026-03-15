@@ -63,6 +63,7 @@ export interface Resource {
   firstName: string;
   lastName: string;
   nickname?: string;
+  telegramTag?: string;
   roleId: string | null;
   color: string;
   maxUnits: number;
@@ -271,6 +272,7 @@ export interface PeriodPlanTaskRow {
 export interface PeriodPlanEmployeeRow {
   resourceId: string | null;
   resourceLabel: string;
+  telegramTag?: string;
   isUnassigned: boolean;
   plannedHours: number;
   plannedCost: number;
