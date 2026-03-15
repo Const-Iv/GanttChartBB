@@ -4223,6 +4223,89 @@
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
+### QA_ATTEMPT #1 — 2026-03-15 16:56:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-15 16:57:15
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, src/app/_components/TeamPlansPanel.tsx, src/app/_components/WeeklyReportPanel.tsx, src/app/page.tsx, src/app/_components/CalendarPopover.tsx, src/app/_components/InlineDatePicker.tsx, src/lib/calendarDatePicker.test.ts, src/lib/calendarDatePicker.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["календарь","визуал","coderules","codexmemory","qaimplementationlog","components","teamplanspanel","weeklyreportpanel","calendarpopover","inlinedatepicker","calendardatepickertest","calendardatepicker"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+
+### QA_CHECKPOINT — 2026-03-15 16:57:15
+- status: PASS
+- head_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- qa_last_pass_at: 2026-03-15 16:57:15
+
+### QA_ATTEMPT #1 — 2026-03-15 16:57:54
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-15 16:58:31
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/_components/TeamPlansPanel.tsx, src/app/_components/WeeklyReportPanel.tsx, src/app/page.tsx, src/app/_components/CalendarPopover.tsx, src/app/_components/InlineDatePicker.tsx, src/lib/calendarDatePicker.test.ts, src/lib/calendarDatePicker.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["календарь","визуал","coderules","codexmemory","qaimplementationlog","trizusagelog","components","teamplanspanel","weeklyreportpanel","calendarpopover","inlinedatepicker","calendardatepickertest","calendardatepicker"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+
+### QA_CHECKPOINT — 2026-03-15 16:58:31
+- status: PASS
+- head_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- qa_last_pass_at: 2026-03-15 16:58:31
+
+### PREVIEW_READY — 2026-03-15 16:58:33
+- source: qa_cycle
+- status: RUNNING
+- pid: 64707
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260315-161625-bc3e-kalendar-vizual-dev-all.log
+- prepared_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+
+### USER_DECISION — 2026-03-15 16:58:39
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+
+### QA_REUSE — 2026-03-15 16:58:39
+- status: PASS
+- head_sha: a96377519dce2b234be927b3b9a10ddd697437cd
+- qa_last_pass_at: 2026-03-15 16:58:31
+
+### COMMIT_PUSH — 2026-03-15 16:58:40
+- qa_status: PASS
+- commit_sha: 966bf1b467ef1a3fe6da39bf7ef3bf0aa919adb6
+- commit_message: MVP 2.91 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/_components/CalendarPopover.tsx, src/app/_components/InlineDatePicker.tsx, src/app/_components/TeamPlansPanel.tsx, src/app/_components/WeeklyReportPanel.tsx, src/app/page.tsx, src/lib/calendarDatePicker.test.ts, src/lib/calendarDatePicker.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-15 16:58:43
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260315-161625-bc3e-kalendar-vizual
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260315-161625-bc3e-kalendar-vizual -> main требует ручного разрешения конфликтов: src/app/page.tsx.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-15 17:03:33
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260315-161625-bc3e-kalendar-vizual
+- merge_commit_sha: e4d8cd9f7bc68ea992dbb730d0127b918b4e8fac
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260315-161625-bc3e -->
 
 ## Task 20260315-161942-2ebc — дата старта
@@ -4324,5 +4407,27 @@
 - merge_commit_sha: 01da56c9be110b061d8cbc194589f19b63ea8cba
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-03-15 16:54:28
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: dd3c3796fbb8085a0ba35ab36650d889d86d6fde
+- autocommit_applied: true
+- autocommit_sha: dd3c3796fbb8085a0ba35ab36650d889d86d6fde
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-15 16:54:45
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-15 16:54:45
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 99c06582256c07c7183a1db22a1ce5f76e8028df
+- cleanup_status: done
 
 <!-- /TASK:20260315-161942-2ebc -->
