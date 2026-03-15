@@ -276,6 +276,7 @@ import {
   deriveTimeDoctorCompletedConflicts,
   deriveTimeDoctorDecisionHeuristic,
   recomputeTimeDoctorDecisionForResource,
+  searchTimeDoctorTargetCandidates,
   type TimeDoctorCollisionPolicy,
   type TimeDoctorCompletedConflict,
   type TimeDoctorCompletedResolution,
@@ -15400,20 +15401,16 @@ function ProjectApp() {
           )}`
         : formatDateKeyForDisplay(decision.dateKeys[0]);
     const searchValue = timeDoctorDecisionSearch[decision.id] || "";
-    const searchKey = normalizeLookupKey(searchValue);
-    const selectedCandidate = decision.selectedTargetTaskId
-      ? decision.targetCandidates.find(candidate => candidate.id === decision.selectedTargetTaskId) || null
-      : null;
-    const filteredCandidates = decision.targetCandidates.filter(candidate => {
-      if (!searchKey) return true;
-      return normalizeLookupKey(candidate.taskName).includes(searchKey);
-    });
-    const visibleCandidates =
-      selectedCandidate && !filteredCandidates.some(candidate => candidate.id === selectedCandidate.id)
-        ? [selectedCandidate, ...filteredCandidates]
-        : filteredCandidates;
+    const visibleCandidates = timeDoctorPreview
+      ? searchTimeDoctorTargetCandidates({
+          decision,
+          query: searchValue,
+          preview: timeDoctorPreview,
+        })
+      : decision.targetCandidates;
     const skipReason =
       !decision.include && (heuristic?.skipReason || decision.autoSkipReason || "Исключено вручную.");
+    const hasNoSearchResults = searchValue.trim().length > 0 && visibleCandidates.length === 0;
 
     return (
       <div key={decision.id} className="border border-brand-gray/60 rounded p-2 space-y-2">
@@ -15437,6 +15434,11 @@ function ProjectApp() {
         <div className="text-[10px] text-brand-black/60">
           {decision.dateKeys.length} дн • {formatHoursValue(decision.totalHours)} ч • {dateLabel}
         </div>
+        {decision.isForeignProject && (
+          <div className="text-[10px] text-brand-black/60">
+            Исходный TD-проект: <span className="font-medium text-brand-black">{decision.sourceProjectName}</span>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <div>
             <div className="text-[10px] text-brand-black/60 mb-1">Поиск задачи</div>
@@ -15449,6 +15451,9 @@ function ProjectApp() {
               placeholder="Введите часть названия"
               className="w-full text-xs border border-brand-gray rounded px-2 py-1"
             />
+            {hasNoSearchResults && (
+              <div className="mt-1 text-[10px] text-brand-black/50">Ничего не найдено</div>
+            )}
           </div>
           <div>
             <div className="text-[10px] text-brand-black/60 mb-1">Склеить с задачей</div>
@@ -15466,6 +15471,7 @@ function ProjectApp() {
                 <option key={candidate.id} value={candidate.id}>
                   {candidate.label}
                   {candidate.kind === "exact" ? " (точно)" : candidate.kind === "similar" ? " (похоже)" : ""}
+                  {candidate.scope === "project" ? " (в проекте)" : ""}
                 </option>
               ))}
             </select>
