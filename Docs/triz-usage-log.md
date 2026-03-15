@@ -963,3 +963,21 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Разделены пользовательский старт проекта, расчетный rollup-старт и default-like sync зависимых диапазонов.
 - Details: {"contradiction":"нужно позволить вручную менять старт существующего проекта и пересчитывать schedule от новой даты, но нельзя затирать выбранный `project.startDate` расчетным earliest start и нельзя переписывать заведомо кастомные kickoff/team/analytics диапазоны","principles":["1: сегментация (persisted `projectStartDate` отделен от расчетного `projectRollup.startDate`)","24: посредник (условия сдвига default-like зависимостей вынесены в helper `projectStartDateSync`)","10: предварительное действие (любая фактическая смена даты проходит через confirm-popup до запуска пересчета)"],"resolved":"ручной старт проекта снова меняется из шапки и переживает пересчет, а зависимые поля сдвигаются только пока остаются в default-like состоянии","fallback":"нужен отдельный browser smoke на сценарий cancel/confirm и проверку, что кастомные интервалы не затираются"}
+
+## 2026-03-15 16:57:15 — TRIZ_TRIGGER
+- Task ID: 20260315-161625-bc3e
+- Branch: codex/20260315-161625-bc3e-kalendar-vizual
+- Title: календарь визуал
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["календарь","визуал","coderules","codexmemory","qaimplementationlog","components","teamplanspanel","weeklyreportpanel","calendarpopover","inlinedatepicker","calendardatepickertest","calendardatepicker"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+
+## 2026-03-15 16:58:31 — TRIZ_TRIGGER
+- Task ID: 20260315-161625-bc3e
+- Branch: codex/20260315-161625-bc3e-kalendar-vizual
+- Title: календарь визуал
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["календарь","визуал","coderules","codexmemory","qaimplementationlog","trizusagelog","components","teamplanspanel","weeklyreportpanel","calendarpopover","inlinedatepicker","calendardatepickertest","calendardatepicker"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}

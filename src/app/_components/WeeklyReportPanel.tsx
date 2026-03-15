@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 
+import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import {
   buildGeneratedWeeklyReportEntry,
   buildSuggestedWeeklyLineConfig,
@@ -32,9 +33,6 @@ type WeeklyReportPanelProps = {
   onWeeklyReportHistoryChange: (history: WeeklyReportHistoryEntry[]) => void;
   onWeeklyReportLineConfigChange: (config: WeeklyReportLineConfig[]) => void;
 };
-
-const formatDateInput = (date: Date | null) =>
-  date ? new Date(date.getFullYear(), date.getMonth(), date.getDate()).toISOString().slice(0, 10) : "";
 
 const mergeHistoryEntries = (
   current: WeeklyReportHistoryEntry[],
@@ -408,24 +406,24 @@ export default function WeeklyReportPanel({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[10px]">
               <label className="space-y-1">
                 <span className="text-brand-black/60">Старт</span>
-                <input
-                  type="date"
-                  value={formatDateInput(resolvedProfile.kickoffDate)}
-                  onChange={(event) =>
-                    handleProfileField("kickoffDate", event.target.value ? new Date(event.target.value) : null)
-                  }
-                  className="w-full rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                <InlineDatePicker
+                  value={resolvedProfile.kickoffDate}
+                  onChange={(date) => handleProfileField("kickoffDate", date)}
+                  ariaLabel="Старт weekly profile"
+                  triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                  textClassName="text-[10px] text-brand-black"
+                  format="long"
                 />
               </label>
               <label className="space-y-1">
                 <span className="text-brand-black/60">Дедлайн</span>
-                <input
-                  type="date"
-                  value={formatDateInput(resolvedProfile.deadlineDate)}
-                  onChange={(event) =>
-                    handleProfileField("deadlineDate", event.target.value ? new Date(event.target.value) : null)
-                  }
-                  className="w-full rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                <InlineDatePicker
+                  value={resolvedProfile.deadlineDate}
+                  onChange={(date) => handleProfileField("deadlineDate", date)}
+                  ariaLabel="Дедлайн weekly profile"
+                  triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                  textClassName="text-[10px] text-brand-black"
+                  format="long"
                 />
               </label>
               <label className="space-y-1 md:col-span-2">
