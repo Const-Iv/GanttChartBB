@@ -9534,3 +9534,72 @@
 
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся: устранены и core-regression, и QA port-conflict без ослабления gate.
+
+## 2026-03-15 16:34 MSK — Возврат ручного выбора даты старта проекта
+
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/projectStartDateSync.ts`
+  - `src/lib/projectStartDateSync.test.ts`
+  - `plans/2026-03-15-1630-project-start-manual-edit.md`
+- Impact: `ui + core`
+
+### Intake
+
+- Source: user request in chat (`вернуть возможность вручную выбирать дату старта проекта в существующем проекте`).
+- Environment: local worktree `20260315-161942-2ebc`, preview ports `3000/4000` already occupied by another local runtime.
+- Severity: `P1` (user-visible regression in project header/edit flow).
+
+### Stage history
+
+1. Stage: Baseline and dependency preflight
+- Result: `PASS`
+- Notes:
+  - Initial targeted baseline failed because local `node_modules` were absent (`Cannot find module .../vitest/vitest.mjs`).
+  - Recovery executed via `npm ci`; repeated targeted baseline passed.
+
+2. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: restored active project-start trigger in header, added confirm-popup before applying date change, switched header display to user-selected `projectStartDate`, and stopped page-level recalculation from overwriting it via `projectRollup.startDate`.
+  - `src/lib/projectStartDateSync.ts`: added pure helper for default-like dependent state sync (`weeklyProfile.kickoffDate`, `teamIntervalStart`, analytics default range).
+  - `src/lib/projectStartDateSync.test.ts`: added regression coverage for `default -> shift`, `custom -> preserve`, and analytics fallback behavior.
+
+3. Stage: Targeted regression checks
+- Command: `npm test -- --run src/lib/schedule/recalculateProject.test.ts src/lib/projectViewState.test.ts src/lib/projectStartDateSync.test.ts`
+- Result: `PASS`
+
+4. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint (initial)`: `PASS` with existing repository warning-only baseline.
+  - `typecheck`: `PASS`
+  - `tests`: `PASS`
+  - `build`: `PASS`
+
+5. Stage: Local preview / runtime verification
+- Command: `npm run dev:all`
+- Result: `PARTIAL PASS`
+- Notes:
+  - Frontend runtime from this session started on `http://localhost:3003/gant/`.
+  - Backend subprocess in this session failed with `EADDRINUSE: address already in use :::4000`.
+  - Existing backend listener on `http://localhost:4000/api/health` and `http://localhost:4000/gant/api/health` answered `{"ok":true}`, so frontend preview has a live API target despite the port conflict.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.

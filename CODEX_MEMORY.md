@@ -80,6 +80,11 @@ Template:
 
 Entries:
 - 2026-03-15
+  - Context: Первый `task:qa:agent -- --preview-mode restart` для этой задачи упал на `qa:smoke:pr`, потому что в worktree уже работал ручной `dev:all`, и новый `next dev` не смог взять `.next/dev/lock`.
+  - Root cause pattern: Preview-backed QA в одном и том же worktree конфликтует сам с собой, если старый owner `next dev`/`dev:all` не остановлен до нового restart-цикла.
+  - Prevention rule: Перед повторным `task:qa:agent --preview-mode restart` в том же worktree сначала останавливать существующий `dev:all/next dev` процесс или явно выбирать `--preview-mode reuse`; не допускать параллельных владельцев `.next/dev/lock`.
+  - Verification check: После остановки старого preview `task:qa:agent -- --preview-mode restart` доходит до `qa:smoke:pr`, пишет `PREVIEW_READY` и сохраняет QA-checkpoint без lock-ошибки.
+- 2026-03-15
   - Context: Пользователь заметил, что пунктирный shadow при переносе задачи на `Ганте/Таймлайне` больше не показывает полный сдвиг задачи и разрывы между сегментами.
   - Root cause pattern: Drag-preview path может обновить только окно задачи (`startDate/duration/breakDates`) и забыть про segment geometry, из-за чего WYSIWYG-preview и фактический move расходятся именно на split/gapped задачах.
   - Prevention rule: Для whole-task drag строить и хранить preview через общий segment-aware seam; если задача уже имеет explicit segments, после успешного move-gate применять те же moved segments к задаче, а не оставлять только window-only update.
@@ -595,6 +600,11 @@ Entries:
   - Decision: Added `buildProjectWorkspaceLoadKey` and switched `src/app/page.tsx` bootstrap/reload flow to route-key + ref-based `applyWorkspaceState` instead of mutable callback dependencies.
   - Impact: Открытие проекта больше не возвращает UI к loading-logo на обычных state updates, а локальная repro-проверка сократила `/api/state` трафик с repeated bursts до initial one-shot load.
   - Follow-up: При следующей декомпозиции `src/app/page.tsx` вынести bootstrap/persistence orchestration в отдельный hook, чтобы route identity и workspace mutation concerns оставались разделены.
+- 2026-03-15
+  - Task: Restore manual project start date editing in the header for existing projects.
+  - Decision: Re-enabled the project start calendar trigger with a confirmation popup, introduced `projectStartDateSync` to move only default-like dependent fields, and stopped page-level recalculation from overwriting `projectStartDate` with `projectRollup.startDate`.
+  - Impact: Пользователь снова может вручную менять старт проекта без потери этого значения после пересчета; analytics/team/weekly defaults двигаются только пока остаются в default-like состоянии.
+  - Follow-up: Добавить интерактивный browser smoke на кейс `смена старта -> cancel/confirm -> сохранение в шапке -> кастомный интервал не затирается`, чтобы закрыть UI-подтверждение не только unit-покрытием.
 - 2026-03-15
   - Task: Preserve explicit task segments in `schedulePreview` after add-segment flow.
   - Decision: Shifted `task.segments` together with scheduler-driven `startDate` changes inside `src/lib/schedule/calculateSchedule.ts` and added regression coverage in `src/lib/schedule/recalculateProject.test.ts`.

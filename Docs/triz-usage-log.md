@@ -945,3 +945,21 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","dragpreviewtest","dragpreview"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+## 2026-03-15 16:49:07 — TRIZ_TRIGGER
+- Task ID: 20260315-161942-2ebc
+- Branch: codex/20260315-161942-2ebc-data-starta
+- Title: дата старта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["старта","codexmemory","qaimplementationlog","202603151630projectstartmanualedit","projectstartdatesynctest","projectstartdatesync"],"matches":[{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"старта"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"старта"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"старта"},{"source":"plans/2026-03-15-1630-project-start-manual-edit.md","token":"старта"},{"source":"plans/smooth-segment-drag_5b05f682.plan.md","token":"старта"}]}}
+
+## 2026-03-15 16:52:12 — TRIZ_APPLIED
+- Task ID: 20260315-161942-2ebc
+- Branch: codex/20260315-161942-2ebc-data-starta
+- Title: дата старта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделены пользовательский старт проекта, расчетный rollup-старт и default-like sync зависимых диапазонов.
+- Details: {"contradiction":"нужно позволить вручную менять старт существующего проекта и пересчитывать schedule от новой даты, но нельзя затирать выбранный `project.startDate` расчетным earliest start и нельзя переписывать заведомо кастомные kickoff/team/analytics диапазоны","principles":["1: сегментация (persisted `projectStartDate` отделен от расчетного `projectRollup.startDate`)","24: посредник (условия сдвига default-like зависимостей вынесены в helper `projectStartDateSync`)","10: предварительное действие (любая фактическая смена даты проходит через confirm-popup до запуска пересчета)"],"resolved":"ручной старт проекта снова меняется из шапки и переживает пересчет, а зависимые поля сдвигаются только пока остаются в default-like состоянии","fallback":"нужен отдельный browser smoke на сценарий cancel/confirm и проверку, что кастомные интервалы не затираются"}
