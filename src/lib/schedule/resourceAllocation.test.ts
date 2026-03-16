@@ -324,6 +324,146 @@ describe("resourceAllocation", () => {
     expect(result.spilloverByTaskId.get("task-1")).toBe(1);
   });
 
+  it("keeps manual weekend plannedDailyHours in load map instead of spilling them away", () => {
+    const resources: Resource[] = [
+      {
+        id: "res-1",
+        firstName: "Константин",
+        lastName: "И.",
+        nickname: "",
+        roleId: null,
+        color: "#000000",
+        maxUnits: 5,
+        hourlyRate: 100,
+        isActive: true,
+      },
+    ];
+    const groups: Group[] = [{ id: "group-1", name: "G", color: "#000", isCollapsed: false, order: 0 }];
+    const task = createTask({
+      id: "task-manual-weekend-profile",
+      startDate: new Date("2026-03-20T00:00:00"),
+      duration: 2,
+      work: 2,
+      manualWorkingDates: ["2026-03-21"],
+      plannedDailyHours: {
+        "2026-03-09": 1,
+        "2026-03-10": 1,
+      },
+    });
+    const assignments: TaskAssignment[] = [
+      { taskId: task.id, resourceId: "res-1", units: 100, actualHours: 0 },
+    ];
+
+    const result = calculatePlannedResourceAllocation({
+      activeResources: resources,
+      tasks: [task],
+      groups,
+      assignmentsByResourceIdMap: makeAssignmentsByResource(assignments),
+      assignmentsByTaskIdMap: makeAssignmentsByTask(assignments),
+      resourceByIdMap: new Map(resources.map((resource) => [resource.id, resource])),
+      getTaskWorkHours: (item) => item.work ?? 0,
+      getResourceCalendar: () => ({ workingHoursPerDay: 1 }),
+      isResourceAvailableOnDate: (_resourceId, date) => ![0, 6].includes(date.getDay()),
+      maxAllocationDays: 30,
+      skipParentTasks: true,
+    });
+
+    const load = result.resourceLoadMap.get("res-1") || {};
+    expect(load["2026-03-20"]).toBeCloseTo(1, 6);
+    expect(load["2026-03-21"]).toBeCloseTo(1, 6);
+    expect(result.spilloverByTaskId.size).toBe(0);
+  });
+
+  it("keeps manual weekend work-based hours in load map", () => {
+    const resources: Resource[] = [
+      {
+        id: "res-1",
+        firstName: "Константин",
+        lastName: "И.",
+        nickname: "",
+        roleId: null,
+        color: "#000000",
+        maxUnits: 5,
+        hourlyRate: 100,
+        isActive: true,
+      },
+    ];
+    const groups: Group[] = [{ id: "group-1", name: "G", color: "#000", isCollapsed: false, order: 0 }];
+    const task = createTask({
+      id: "task-manual-weekend-work",
+      startDate: new Date("2026-03-20T00:00:00"),
+      duration: 2,
+      work: 2,
+      manualWorkingDates: ["2026-03-21"],
+    });
+    const assignments: TaskAssignment[] = [
+      { taskId: task.id, resourceId: "res-1", units: 100, actualHours: 0 },
+    ];
+
+    const result = calculatePlannedResourceAllocation({
+      activeResources: resources,
+      tasks: [task],
+      groups,
+      assignmentsByResourceIdMap: makeAssignmentsByResource(assignments),
+      assignmentsByTaskIdMap: makeAssignmentsByTask(assignments),
+      resourceByIdMap: new Map(resources.map((resource) => [resource.id, resource])),
+      getTaskWorkHours: (item) => item.work ?? 0,
+      getResourceCalendar: () => ({ workingHoursPerDay: 1 }),
+      isResourceAvailableOnDate: (_resourceId, date) => ![0, 6].includes(date.getDay()),
+      maxAllocationDays: 30,
+      skipParentTasks: true,
+    });
+
+    const load = result.resourceLoadMap.get("res-1") || {};
+    expect(load["2026-03-20"]).toBeCloseTo(1, 6);
+    expect(load["2026-03-21"]).toBeCloseTo(1, 6);
+    expect(result.spilloverByTaskId.size).toBe(0);
+  });
+
+  it("still spills hours when resource is unavailable on a non-manual task day", () => {
+    const resources: Resource[] = [
+      {
+        id: "res-1",
+        firstName: "Константин",
+        lastName: "И.",
+        nickname: "",
+        roleId: null,
+        color: "#000000",
+        maxUnits: 5,
+        hourlyRate: 100,
+        isActive: true,
+      },
+    ];
+    const groups: Group[] = [{ id: "group-1", name: "G", color: "#000", isCollapsed: false, order: 0 }];
+    const task = createTask({
+      id: "task-unavailable-working-day",
+      startDate: new Date("2026-03-20T00:00:00"),
+      duration: 1,
+      work: 1,
+    });
+    const assignments: TaskAssignment[] = [
+      { taskId: task.id, resourceId: "res-1", units: 100, actualHours: 0 },
+    ];
+
+    const result = calculatePlannedResourceAllocation({
+      activeResources: resources,
+      tasks: [task],
+      groups,
+      assignmentsByResourceIdMap: makeAssignmentsByResource(assignments),
+      assignmentsByTaskIdMap: makeAssignmentsByTask(assignments),
+      resourceByIdMap: new Map(resources.map((resource) => [resource.id, resource])),
+      getTaskWorkHours: (item) => item.work ?? 0,
+      getResourceCalendar: () => ({ workingHoursPerDay: 1 }),
+      isResourceAvailableOnDate: () => false,
+      maxAllocationDays: 30,
+      skipParentTasks: true,
+    });
+
+    const load = result.resourceLoadMap.get("res-1") || {};
+    expect(load["2026-03-20"]).toBeUndefined();
+    expect(result.spilloverByTaskId.get(task.id)).toBeCloseTo(1, 6);
+  });
+
   it("prioritizes plannedDailyHours over segments/work and remaps profile to current task window", () => {
     const resources: Resource[] = [
       {

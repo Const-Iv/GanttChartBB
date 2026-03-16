@@ -1089,6 +1089,24 @@
 - Summary: Search feedback вынесен за пределы closed native select через visible count, empty-state и quick-pick chips.
 - Details: {"contradiction":"нужно сохранить простой native select для merge target, но пользователь должен сразу видеть эффект ввода в search без открытия dropdown","principles":["23: обратная связь (показываем `Найдено: N` или `Ничего не найдено`)","24: посредник (quick-pick buttons между search input и native select)","3: локальное качество (дополнительная feedback-loop появляется только в локальном контуре карточки решения импорта)"],"resolved":"ввод в `Поиск задачи` теперь дает наблюдаемый отклик даже при закрытом select, а пользователь может выбрать совпадение прямо из quick-pick списка","fallback":"автоматизированный browser smoke в репозитории пока не добавлен; guard пока держится на headless verification в QA-логе и полном `qa:agent`"}
 
+## 2026-03-16 12:13:01 — TRIZ_TRIGGER
+- Task ID: 20260316-120654-d9b2
+- Branch: codex/20260316-120654-d9b2-vyhi-vremya
+- Title: загрузка на выходном
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan показал повтор того же класса дефекта: канонический manual weekend day уже сохранялся в задаче, но shared load accounting снова занулял его в нижнем блоке загрузки.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md:1943","Docs/qa-implementation-log.md:7623",".memory-bank/code-rules.md","CODEX_MEMORY.md"],"signal":"previous fixes aligned weekend task geometry and fixed-profile scheduling, but `calculatePlannedResourceAllocation` still treated manual weekend dates as unavailable and reopened Gantt-vs-load drift"}}
+
+## 2026-03-16 12:13:01 — TRIZ_APPLIED
+- Task ID: 20260316-120654-d9b2
+- Branch: codex/20260316-120654-d9b2-vyhi-vremya
+- Title: загрузка на выходном
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Противоречие локализовано в shared planned-allocation seam: особое правило добавлено только для канонических `manualWorkingDates`, без расширения поведения на все случаи календарной недоступности.
+- Details: {"contradiction":"нужно сохранить ресурсный календарь как источник spillover для обычных недоступных дней, но нельзя обнулять вручную разрешенный weekend day, который уже входит в каноническое окно задачи","principles":["3: локальное качество (особое правило только для `manualWorkingDates`)","24: посредник (фикс в общем helper `calculatePlannedResourceAllocation`, а не в UI heatmap rows)","1: сегментация (разделено поведение manual override и обычной недоступности ресурса)"],"resolved":"manual weekend dates теперь попадают в `resourceLoadMap/taskResourceLoadMap`, поэтому нижний блок загрузки совпадает с Гантом; non-manual unavailable dates сохраняют прежний spillover path","fallback":"если продукт захочет показывать в heatmap и план на non-manual calendar exceptions, нужно разделить `intent load` и `leveling spillover` в разные outputs вместо дальнейшего усложнения текущего helper-а"}
+
 ## Формат записи
 
 - Timestamp
@@ -1108,3 +1126,11 @@
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["склейка","импорта","coderules","codexmemory","qaimplementationlog","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"склейка"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"склейка"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"склейка"},{"source":"plans/smooth-segment-drag_5b05f682.plan.md","token":"склейка"}]}}
 
+## 2026-03-16 14:29:31 — TRIZ_TRIGGER
+- Task ID: 20260316-120654-d9b2
+- Branch: codex/20260316-120654-d9b2-vyhi-vremya
+- Title: выхи время
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["время","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","resourceallocationtest","resourceallocation"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"время"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"время"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
