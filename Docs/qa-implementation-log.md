@@ -6829,6 +6829,116 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-16 15:27 MSK — Gantt deadline recalculation button stale-state race
+
+### STAR
+
+- Situation:
+  - Пользователь сообщил, что справа от дедлайна кнопка `Пересчитать` действительно меняет дедлайн, но после краткого состояния `Расчет актуален` быстро возвращается обратно в `Пересчитать`.
+- Task:
+  - Найти root cause флага `projectRollup.isStale`, исправить именно класс гонки, а не только UI-симптом, и добавить reusable guard.
+- Action:
+  - Проверен seam `applyProjectRecalculation -> useEffect(mark stale)` в `src/app/page.tsx`.
+  - Выявлена гонка: timer-based reset `setTimeout(0)` снимал suppression раньше, чем React успевал выполнить passive effect после внутреннего `setTasksData`, поэтому тот же пересчет сам же повторно ставил `isStale=true`.
+  - Вынесен helper `src/lib/schedule/projectRollupStaleness.ts`, suppression переведен на deterministic counter (`enqueue/consume`), timer удален, добавлен regression-test `src/lib/schedule/projectRollupStaleness.test.ts`.
+- Result:
+  - Самоинициированный пересчет больше не возвращает кнопку в `Пересчитать`; `Расчет актуален` сохраняется до следующего пользовательского изменения schedule inputs.
+
+- profile data:
+  - severity: `P1` user-visible regression in Gantt header state;
+  - hotspot file: `src/app/page.tsx` — `23879` строк, `336` React hooks/callback refs;
+  - shared seam extracted: `src/lib/schedule/projectRollupStaleness.ts`;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` существующих warnings, `0` errors;
+  - perf/coverage/contracts/security: отдельно не запускались, так как fix локализован в UI/core seam и закрыт deterministic gate.
+- repo-RAG:
+  - Найдены релевантные записи в `Docs/qa-implementation-log.md` про исходное внедрение ручного rollup recalculation (`2026-03-02`) и busy-обертку кнопки (`2026-03-04`), а также в `plans/2026-03-15-1630-project-start-manual-edit.md` и `CODEX_MEMORY.md` про производный характер `projectRollup`.
+  - historical_recurrence: `yes` по зоне `projectRollup`, но текущий фикс локализован в одном UI/core seam; дополнительный TRIZ pass не применялся, потому что не было cross-module конфликта и QA-repeat.
+
+### Stage history
+
+1. Stage: dependency preflight + targeted baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- --run src/lib/schedule/projectRollupStaleness.test.ts`
+  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+- Notes:
+  - baseline initially blocked by missing local `node_modules/vitest`;
+  - after dependency recovery new regression test passed (`3/3`), neighboring rollup schedule tests also passed (`5/5`).
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: replaced boolean timer-based stale suppression with deterministic consume-on-effect counter;
+  - `src/lib/schedule/projectRollupStaleness.ts`: added shared suppression helper;
+  - `src/lib/schedule/projectRollupStaleness.test.ts`: added regression coverage for queued/consumed stale suppression;
+  - `.memory-bank/code-rules.md`: recorded reusable React rule for freshness/dirty indicators.
+
+3. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - build kept pre-existing Next export/rewrite warning only;
+  - no new baseline debt added.
+
+4. Stage: isolated browser smoke
+- Command: `npm run qa:smoke:pr`
+- Result: `PASS`
+- Notes:
+  - isolated runtime started on frontend `http://127.0.0.1:54569` and backend `http://127.0.0.1:54570`;
+  - isolated DB: `tmp/qa-db-runs/smoke-1773664189806-76818.sqlite`;
+  - Playwright summary: `1 passed`, `5 skipped` (seed-state skips, not task regressions);
+  - working SQLite was not touched.
+
+### Bugfix notes
+
+- Source: user report.
+- Environment: local Codex worktree `/Users/constantine.ivshin/.codex/worktrees/20260316-152157-d579/gantt-bb`, commit baseline `working tree clean` before fix.
+- Defect class:
+  - React stale/fresh indicator race where self-authored state synchronization re-triggers the same dirty flag.
+- Broken invariant:
+  - Manual recalculation must leave `projectRollup.isStale=false` until a subsequent user change mutates schedule inputs again.
+- Shared seam:
+  - `projectRollup` staleness transition between `applyProjectRecalculation` and the effect that marks rollup stale.
+- Fix path:
+  - `Systemic fix` on the shared seam via deterministic suppression consume, not local button-only patch.
+- Non-goals:
+  - no refactor of rollup math, autosave pipeline, or Gantt header layout;
+  - no change to `recalculateProject` business calculation.
+
+### QA matrix
+
+- Reported case: `PASS` — self-authored click on deadline-side `Пересчитать` no longer reverts to stale because the next stale-mark attempt is deterministically suppressed.
+- Adjacent variant 1: `PASS` — queued suppressions are consumed one by one, so repeated internal fresh-sync writes do not leak into permanent suppression.
+- Adjacent variant 2: `PASS` — once suppression queue is empty, stale marking becomes active again and normal user edits still can move button back to `Пересчитать`.
+- Same-class different shape: `PASS` — neighboring `recalculateProject` schedule tests stay green, so rollup deadline math itself was not altered.
+
+### Rollout and rollback
+
+- Safe rollout: frontend-only state-management fix, no API/DB schema or contract changes.
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/schedule/projectRollupStaleness.ts`, `src/lib/schedule/projectRollupStaleness.test.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-16 14:28 MSK — Bugfix: restore blocked by missing `resources.telegram_tag`
 
 ### Intake

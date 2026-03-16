@@ -81,6 +81,11 @@ Template:
 
 Entries:
 - 2026-03-16
+  - Context: Пользователь сообщил, что после ручного пересчета дедлайна кнопка на мгновение становилась `Расчет актуален`, а затем сама возвращалась в `Пересчитать`.
+  - Root cause pattern: Timer-based suppression (`setTimeout(0)`) для self-authored React state sync race-condition prone; passive effect, который ставит dirty/stale flag, может выполниться позже таймера и повторно открыть только что закрытое состояние.
+  - Prevention rule: Для derived freshness/dirty indicators не снимать suppression таймером; queue/consume suppression прямо в том эффекте, который маркирует состояние stale, чтобы внутренний sync-write не считался внешним пользовательским изменением.
+  - Verification check: Есть shared helper на suppression queue/consume и regression-test, который подтверждает: queued suppressions расходуются по одной, после чего stale-marking снова разрешается.
+- 2026-03-16
   - Context: Пользователь показал, что после переноса задачи на выходной бар Ганта корректно занимает weekend day, но нижний блок загрузки оставляет на этом дне `0.0ч`.
   - Root cause pattern: Shared planned allocation helper считал календарную недоступность ресурса более сильным источником, чем канонический `task.manualWorkingDates`, поэтому ручной weekend move жил в окне задачи, но выпадал из `resourceLoadMap`.
   - Prevention rule: В planned allocation трактовать `manualWorkingDates` как authoritative scheduled dates для load-map accounting; на таких датах нельзя обнулять planned hours из-за non-working calendar, иначе ломается parity между Гантом и heatmap.
@@ -1269,3 +1274,8 @@ Entries:
   - Decision: Added migration `20260316_resources_telegram_tag_repair` in `backend/src/db.js` and extended `backend/tests/contracts/db-migrations.test.mjs` to reproduce `legacy resources table without telegram_tag`.
   - Impact: Existing local databases now gain the missing column on backend restart, so workspace restore no longer dies on resource inserts.
   - Follow-up: If another resource/catalog column is added through compatibility code, mirror it immediately with the same repair-migration pattern instead of relying on the old bootstrap body.
+- 2026-03-16
+  - Task: Fix stale-state race for the Gantt deadline recalculation button.
+  - Decision: Replaced timer-based rollup stale suppression in `src/app/page.tsx` with deterministic queue/consume helpers in `src/lib/schedule/projectRollupStaleness.ts` and added regression coverage.
+  - Impact: Manual project recalculation now keeps the button in `Расчет актуален` until the next real schedule edit instead of flipping back due to a React effect race.
+  - Follow-up: If similar fresh/dirty indicators appear in other panels, reuse the same consume-on-effect seam instead of introducing new timer-based suppressors.

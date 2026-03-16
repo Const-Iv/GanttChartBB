@@ -1143,7 +1143,7 @@
 - Status: required
 - Reasons: historical_recurrence
 - Summary: Error text exposed a second same-class issue: legacy DB drift for a column added after the bootstrap migration had already shipped.
-- Details: {"historicalRecurrence":{"matched":true,"sources":["CODEX_MEMORY.md:572","backend/tests/contracts/db-migrations.test.mjs","Docs/qa-implementation-log.md"],"signal":"the exact repair pattern already existed for `tasks.planned_daily_hours`: applied migration marker + missing physical column on old SQLite"}} 
+- Details: {"historicalRecurrence":{"matched":true,"sources":["CODEX_MEMORY.md:572","backend/tests/contracts/db-migrations.test.mjs","Docs/qa-implementation-log.md"],"signal":"the exact repair pattern already existed for `tasks.planned_daily_hours`: applied migration marker + missing physical column on old SQLite"}}
 
 ## 2026-03-16 14:28:00 — TRIZ_APPLIED
 - Task ID: 20260316-122156-c99f
@@ -1172,16 +1172,6 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["единицы","сегмент"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"сегмент"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"сегмент"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"сегмент"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"единицы"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"сегмент"}]}}
 
-## Формат записи
-
-- Timestamp
-- Task ID
-- Branch
-- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
-- Status (`required` / `applied`)
-- Reasons
-- Summary
-- Details
 ## 2026-03-16 15:01:37 — TRIZ_TRIGGER
 - Task ID: 20260316-122156-c99f
 - Branch: codex/20260316-122156-c99f-zagruzka-proekta
@@ -1199,6 +1189,7 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: feedback/intermediary/segmentation: restore возвращает structured {ok,error}, confirm modal показывает busy/error state, legacy SQLite получает resources.telegram_tag через отдельную repair migration вместо изменения applied bootstrap
 - Details: {"applied_at":"2026-03-16 15:04:20"}
+
 ## 2026-03-16 15:33:19 — TRIZ_TRIGGER
 - Task ID: 20260316-152846-15cf
 - Branch: codex/20260316-152846-15cf-ui-components
@@ -1208,3 +1199,31 @@
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["components","coderules","codexmemory"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"},{"source":"Docs/qa-implementation-log.md","token":"components"}]}}
 
+## 2026-03-16 15:36:13 — TRIZ_TRIGGER
+- Task ID: 20260316-152157-d579
+- Branch: codex/20260316-152157-d579-pereschet-gant
+- Title: пересчет гант
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["пересчет","coderules","codexmemory","qaimplementationlog","schedule","projectrollupstalenesstest","projectrollupstaleness"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
+## 2026-03-16 15:37:03 — TRIZ_TRIGGER
+- Task ID: 20260316-152157-d579
+- Branch: codex/20260316-152157-d579-pereschet-gant
+- Title: пересчет гант
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["пересчет","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","projectrollupstalenesstest","projectrollupstaleness"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
+## Формат записи
+
+- Timestamp
+- Task ID
+- Branch
+- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
+- Status (`required` / `applied`)
+- Reasons
+- Summary
+- Details

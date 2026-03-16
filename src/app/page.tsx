@@ -215,6 +215,10 @@ import {
   type RecalculateProjectResult,
 } from "@/lib/schedule/recalculateProject";
 import {
+  consumeProjectRollupStaleSuppression,
+  enqueueProjectRollupStaleSuppression,
+} from "@/lib/schedule/projectRollupStaleness";
+import {
   findEffectiveEntry,
   getCalendarDaySpanInclusive,
   normalizeToLocalMidnight,
@@ -743,7 +747,7 @@ function ProjectApp() {
     weeklyReportHistory: new Map<string, string>(),
     weeklyReportLineConfig: new Map<string, string>(),
   });
-  const staleSuppressionRef = useRef(false);
+  const staleSuppressionRef = useRef(0);
   const autoRecalcRevisionRef = useRef<number | null>(null);
 
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
@@ -6526,16 +6530,13 @@ function ProjectApp() {
   const tasks = schedulePreview.scheduledTasks;
 
   const applyProjectRecalculation = useCallback((result: RecalculateProjectResult) => {
-    staleSuppressionRef.current = true;
+    staleSuppressionRef.current = enqueueProjectRollupStaleSuppression(staleSuppressionRef.current);
     setProjectRollup({
       ...result.projectRollup,
       calculatedAt: new Date(),
       isStale: false,
     });
     setTasksData(result.scheduledTasks.map(cloneTask));
-    setTimeout(() => {
-      staleSuppressionRef.current = false;
-    }, 0);
   }, [cloneTask]);
 
   const recalculateProjectNow = useCallback(() => {
@@ -6558,7 +6559,9 @@ function ProjectApp() {
 
   useEffect(() => {
     if (!isStateReady) return;
-    if (staleSuppressionRef.current) return;
+    const staleSuppression = consumeProjectRollupStaleSuppression(staleSuppressionRef.current);
+    staleSuppressionRef.current = staleSuppression.pendingCount;
+    if (staleSuppression.shouldSuppress) return;
     setProjectRollup(previous => (previous.isStale ? previous : { ...previous, isStale: true }));
   }, [assignments, isStateReady, projectStartDate, resourceCalendars, resourceLoads, resources, tasksData]);
 
