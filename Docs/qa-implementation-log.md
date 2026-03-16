@@ -9535,6 +9535,105 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся: устранены и core-regression, и QA port-conflict без ослабления gate.
 
+## 2026-03-16 11:59 MSK — Стабилизация GitHub PR/nightly QA
+
+- Scope:
+  - `.github/workflows/qa-nightly.yml`
+  - `.github/workflows/qa-pr.yml`
+  - `scripts/qa-e2e-isolated.mjs`
+  - `scripts/qa-e2e-isolated.test.ts`
+  - `.memory-bank/qa-playbook.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/triz-usage-log.md`
+- Impact: `core + qa`
+
+### Intake
+
+- Source: user report in chat + GitHub Actions `QA Nightly`.
+- Environment: GitHub Actions run `QA Nightly #21` (`2026-03-16 08:07 GMT+3`) and local worktree `20260316-114448-00b6`.
+- Severity: `P1` (nightly/PR CI signal invalidated by infra/configuration failures).
+
+### STAR + profile data + repo-RAG
+
+- Situation: `qa-nightly` падал на первом e2e шаге из-за отсутствующей `backend/data/gantt-bb.sqlite`; после добавления GitHub-native security jobs workflow также стабильно краснел на `actions-security` и `codeql`.
+- Task: восстановить полезный CI-сигнал без коммита локальной SQLite и без постоянных ложных красных security checks.
+- Action: проверены GitHub logs (`qa-nightly`, `actions-security`, `codeql`), история в `Docs/qa-implementation-log.md`/`CODEX_MEMORY.md`, затем `qa-e2e-isolated` переведен на `copy-or-bootstrap` seam, а workflow ограничены до реально работающих проверок (`zizmor` только по `.github/workflows`, `codeql` временно убран до включения code scanning).
+- Result: isolated QA больше не зависит от игнорируемой локальной БД, а PR/nightly workflow не должны падать на vendored workflow-файлах из `backend/node_modules` и на отключенной GitHub feature.
+- Profile data:
+  - failing jobs in `QA Nightly #21`: `qa-nightly`, `actions-security`, `codeql`;
+  - local dependency preflight: root `node_modules` отсутствовали, восстановлены через `npm ci`;
+  - dirty-tree/environment leak signals: tracked `backend/node_modules/**` по-прежнему присутствуют в репозитории и остаются follow-up риском.
+- repo-RAG:
+  - `Docs/qa-implementation-log.md`: найдено историческое добавление `workflow-lint`/`codeql`/`actions-security` (`2026-03-12`);
+  - `CODEX_MEMORY.md`: найдено правило про isolated QA на временной SQLite и прежний `zizmor` hardening;
+  - `.memory-bank/qa-playbook.md`: nightly уже требует isolated DB, но без CI fallback при отсутствии source DB.
+
+### Bugfix classification
+
+- Defect class: CI/QA infrastructure coupling to local-only artifacts and unavailable GitHub repository features.
+- Broken invariant: nightly/PR QA must be reproducible in clean GitHub runners without committed local SQLite and without scanning vendored dependency workflows.
+- Shared seam: `scripts/qa-e2e-isolated.mjs` bootstrap path + GitHub workflow job scope.
+- Fix path: `Systemic fix`
+
+### Stage history
+
+1. Stage: GitHub failure triage
+- Result: `PASS`
+- Notes:
+  - `qa-nightly` failed on `Full nightly E2E` with `Source DB not found: .../backend/data/gantt-bb.sqlite`;
+  - `actions-security` failed because `zizmor` scanned tracked `backend/node_modules/.../.github/workflows/*`;
+  - `codeql` failed because code scanning is not enabled for the private repository.
+
+2. Stage: dependency preflight
+- Command: `npm ci`
+- Result: `PASS`
+- Notes:
+  - restored missing root `node_modules` required for local verification.
+
+3. Stage: targeted regression tests
+- Command: `npm test -- --run scripts/qa-e2e-isolated.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - added regression coverage for `source sqlite missing -> bootstrap fresh QA DB`.
+
+4. Stage: workflow static validation
+- Command: `ruby -e 'require "yaml"; [".github/workflows/qa-nightly.yml", ".github/workflows/qa-pr.yml"].each { |f| YAML.load_file(f); puts "YAML OK: #{f}" }'`
+- Result: `PASS`
+
+5. Stage: diff hygiene
+- Command: `git diff --check`
+- Result: `PASS`
+
+### QA matrix
+
+- Reported case: GitHub runner without `backend/data/gantt-bb.sqlite` now has a bootstrap path instead of immediate fail -> `PASS`
+- Adjacent variant 1: PR smoke shares the same isolated DB seam and receives the same fallback -> `PASS`
+- Adjacent variant 2: `actions-security` now scopes `zizmor` to `.github/workflows`, so vendored dependency workflows are excluded -> `PASS`
+- Same-class variant: private-repo CI no longer keeps a permanently red `codeql` job when code scanning is disabled -> `PASS`
+
+### Temporary test data cleanup
+
+- Result: `PASS`
+- Notes:
+  - targeted test created a temporary isolated SQLite under `tmp/qa-db-runs/*` and removed it via `cleanupIsolatedDb()`.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Rollback notes
+
+- Safe rollback: revert `scripts/qa-e2e-isolated.mjs`, `scripts/qa-e2e-isolated.test.ts`, `.github/workflows/qa-nightly.yml`, and `.github/workflows/qa-pr.yml` to restore the previous `copy-only` isolated DB flow and re-enable `codeql`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-15 17:40 MSK — Bugfix P1: weekend move no longer creates preview-only weekday segment
 
 - Scope:

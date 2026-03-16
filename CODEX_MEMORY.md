@@ -594,6 +594,11 @@ Entries:
   - Root cause pattern: Общий PM-oriented format team plans тянул в employee-facing документ лишние cost-метрики и опирался на reporting-period labels вместо явного user-selected start date.
   - Prevention rule: Для shareable team plans строить range/header от explicit selected date (`day = 1 day`, `week = start + 6 calendar days`), скрывать любые финансовые поля в markdown/preview и выводить employee sections как `full name + telegramTag` из `Resource`.
   - Verification check: `src/lib/periodPlans.test.ts` покрывает daily/weekly labels, а `backend/tests/contracts/period-plans.test.mjs` подтверждает weekly-from-date, `Telegram: @...` и отсутствие budget lines в markdown.
+- 2026-03-16
+  - Context: GitHub `QA Nightly` и `QA PR Gate` падали на isolated Playwright, потому что shared runner ожидал локальную `backend/data/gantt-bb.sqlite`, которой нет в чистом CI checkout.
+  - Root cause pattern: QA runner, завязанный на локально игнорируемый seed-артефакт, превращает clean CI environment в ложный FAIL и маскирует реальный продуктовый сигнал.
+  - Prevention rule: Для CI/browser QA shared isolated-DB runner должен уметь bootstrap fresh schema через штатный DB seam (`backend/src/db-cli.js migrate`) и не полагаться на committed/local-only SQLite snapshot.
+  - Verification check: `scripts/qa-e2e-isolated.test.ts` покрывает path `missing source sqlite -> bootstrap`, а workflow YAML проходит локальный parse-check без syntax drift.
 
 ## Project Notes
 
@@ -1198,3 +1203,8 @@ Entries:
   - Decision: Reworked `timeDoctorImportPlanner` so valid foreign-project rows enter the decision flow with `sourceProjectName`, normalized project matching, and project-wide target search that preserves manually chosen tasks outside the current filter.
   - Impact: Пользователь снова может вручную включать нужные строки из других TD-проектов и реально находить задачу для склейки по части имени, без ослабления hard-block для битых CSV-строк.
   - Follow-up: Добавить отдельный browser smoke на Time Doctor modal, когда текущий PR smoke baseline позволит проверять не только fallback-column override, но и manual merge search.
+- 2026-03-16
+  - Task: Stabilize GitHub PR/nightly QA around isolated DB bootstrap and workflow security scope.
+  - Decision: Updated `scripts/qa-e2e-isolated.mjs` to `copy-or-bootstrap` a fresh QA SQLite via backend `db-cli`, added regression coverage in `scripts/qa-e2e-isolated.test.ts`, narrowed `zizmor` to `.github/workflows`, and removed `codeql` from active PR/nightly workflows until repository code scanning is enabled.
+  - Impact: GitHub Actions no longer depends on ignored local SQLite for browser QA and should stop producing permanent false-red security failures from vendored workflows or disabled repo features.
+  - Follow-up: Remove tracked `backend/node_modules` from git and reintroduce `codeql` only after GitHub code scanning is explicitly enabled for the repository.

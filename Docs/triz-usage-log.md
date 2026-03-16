@@ -1016,3 +1016,20 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["перенос","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","recalculateprojecttest","recalculateproject","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"}]}}
 
+## 2026-03-16 12:02:00 — TRIZ_APPLIED
+- Task ID: 20260316-114448-00b6
+- Branch: codex/20260316-114448-00b6-qa-nightly
+- Title: qa nightly
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: CI browser QA and workflow security checks were segmented away from local-only artifacts and unavailable GitHub features.
+- Details: {"contradiction":"nightly/PR CI must use isolated SQLite and security checks, but GitHub runners do not have the ignored local `backend/data/gantt-bb.sqlite`, and private-repo code scanning is disabled, so the workflow was red even when product code was healthy","principles":["1: segmentation (split `copy local db` from `bootstrap fresh db` paths in the shared isolated-runner seam)","24: intermediary (reuse backend `db-cli migrate` as the schema-bootstrap intermediary instead of committing a seed DB)","35: parameter change (scope `zizmor` input down to `.github/workflows` and temporarily remove `codeql` from active CI until the repository feature is enabled)"],"resolved":"isolated Playwright QA now bootstraps a fresh schema when the source SQLite is absent, workflow security checks scan only repository workflows, and CI no longer includes a permanently failing `codeql` job without code scanning support","fallback":"tracked `backend/node_modules` still exist in the repository and should be removed in a follow-up so security/CI checks no longer depend on path scoping"}
+## 2026-03-16 12:05:53 — TRIZ_TRIGGER
+- Task ID: 20260316-114448-00b6
+- Branch: codex/20260316-114448-00b6-qa-nightly
+- Title: QA Nightly
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["nightly","workflows","qanightly","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","qae2eisolated","qae2eisolatedtest"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"nightly"}]}}
+

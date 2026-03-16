@@ -1,9 +1,13 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   allocateLocalPort,
   buildRunnerEnv,
+  cleanupIsolatedDb,
   normalizeBaseUrl,
   parseArgs,
+  prepareIsolatedDb,
   resolveIsolatedLocalRuntime,
   resolveRunOptions,
   resolveSpecFiles,
@@ -128,5 +132,22 @@ describe("qa-e2e-isolated helpers", () => {
     expect(runtime.frontendPort).not.toBe(runtime.backendPort);
     expect(runtime.baseUrl).toBe(`http://127.0.0.1:${runtime.frontendPort}`);
     expect(runtime.backendOrigin).toBe(`http://127.0.0.1:${runtime.backendPort}`);
+  });
+
+  it("bootstraps a fresh isolated db when the source sqlite is absent", () => {
+    const result = prepareIsolatedDb({
+      repoRoot: process.cwd(),
+      mode: "nightly",
+      sourceDbRelativePath: path.join("tmp", "missing-source-db.sqlite"),
+    });
+
+    try {
+      expect(result.sourceKind).toBe("bootstrap");
+      expect(result.sourceDbPath).toBeNull();
+      expect(result.copiedSidecars).toEqual([]);
+      expect(fs.existsSync(result.targetDbPath)).toBe(true);
+    } finally {
+      expect(cleanupIsolatedDb(result.targetDbPath)).toEqual([]);
+    }
   });
 });

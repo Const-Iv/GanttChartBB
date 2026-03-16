@@ -14,6 +14,7 @@ const QA_DB_DIR_RELATIVE = path.join("tmp", "qa-db-runs");
 const SOURCE_DB_RELATIVE = path.join("backend", "data", "gantt-bb.sqlite");
 const SQLITE_SIDECAR_SUFFIXES = ["-wal", "-shm"];
 const ALLOWED_MODES = new Set(["smoke", "nightly", "prod"]);
+const DEFAULT_DB_BOOTSTRAP_STRATEGY = "copy-or-bootstrap";
 
 const parseArgs = (argv) => {
   const parsed = {
@@ -193,26 +194,80 @@ const copySidecars = ({ sourceBasePath, targetBasePath }) => {
   return copied;
 };
 
-const prepareIsolatedDb = ({ repoRoot, mode }) => {
-  const sourceDbPath = path.join(repoRoot, SOURCE_DB_RELATIVE);
-  if (!fs.existsSync(sourceDbPath)) {
-    throw new Error(`Source DB not found: ${sourceDbPath}`);
-  }
-
+const createIsolatedDbTargetPath = ({ repoRoot, mode }) => {
   const dbRoot = path.join(repoRoot, QA_DB_DIR_RELATIVE);
   fs.mkdirSync(dbRoot, { recursive: true });
   const runId = `${mode}-${Date.now()}-${process.pid}`;
-  const targetDbPath = path.join(dbRoot, `${runId}.sqlite`);
-  fs.copyFileSync(sourceDbPath, targetDbPath);
-  const copiedSidecars = copySidecars({
-    sourceBasePath: sourceDbPath,
-    targetBasePath: targetDbPath,
+  return path.join(dbRoot, `${runId}.sqlite`);
+};
+
+const bootstrapFreshDb = ({ repoRoot, targetDbPath }) => {
+  const backendDbCliPath = path.join(repoRoot, "backend", "src", "db-cli.js");
+  const result = spawnSync(
+    process.execPath,
+    [backendDbCliPath, "migrate", "--db-path", targetDbPath, "--json"],
+    {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        DB_PATH: targetDbPath,
+      },
+    },
+  );
+
+  if (result.error) {
+    throw new Error(`failed to bootstrap fresh QA DB: ${result.error.message}`);
+  }
+
+  if (result.status !== 0) {
+    const stderr = [result.stderr, result.stdout]
+      .map((value) => String(value || "").trim())
+      .filter(Boolean)
+      .join("\n");
+    throw new Error(`failed to bootstrap fresh QA DB: ${stderr || `exit code ${result.status}`}`);
+  }
+};
+
+const prepareIsolatedDb = ({
+  repoRoot,
+  mode,
+  sourceDbRelativePath = SOURCE_DB_RELATIVE,
+  bootstrapStrategy = DEFAULT_DB_BOOTSTRAP_STRATEGY,
+}) => {
+  const sourceDbPath = path.join(repoRoot, sourceDbRelativePath);
+  const targetDbPath = createIsolatedDbTargetPath({ repoRoot, mode });
+
+  if (bootstrapStrategy === "copy-or-bootstrap" && fs.existsSync(sourceDbPath)) {
+    fs.copyFileSync(sourceDbPath, targetDbPath);
+    const copiedSidecars = copySidecars({
+      sourceBasePath: sourceDbPath,
+      targetBasePath: targetDbPath,
+    });
+
+    return {
+      sourceDbPath,
+      sourceKind: "copy",
+      targetDbPath,
+      copiedSidecars,
+    };
+  }
+
+  if (bootstrapStrategy !== "copy-or-bootstrap") {
+    throw new Error(`Unsupported bootstrap strategy: ${bootstrapStrategy}`);
+  }
+
+  bootstrapFreshDb({
+    repoRoot,
+    targetDbPath,
   });
 
   return {
-    sourceDbPath,
+    sourceDbPath: fs.existsSync(sourceDbPath) ? sourceDbPath : null,
+    sourceKind: "bootstrap",
     targetDbPath,
-    copiedSidecars,
+    copiedSidecars: [],
   };
 };
 
@@ -364,6 +419,9 @@ const run = async () => {
         mode: options.mode,
       });
       isolatedDbPath = copyResult.targetDbPath;
+      if (copyResult.sourceKind === "bootstrap") {
+        console.log("[qa-e2e-isolated] Source DB missing, bootstrapped fresh QA schema.");
+      }
       console.log(`[qa-e2e-isolated] Isolated DB: ${copyResult.targetDbPath}`);
       console.log(`[qa-e2e-isolated] Sidecars copied: ${copyResult.copiedSidecars.join(", ") || "none"}`);
     } else {
@@ -418,10 +476,13 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 
 export {
   allocateLocalPort,
+  bootstrapFreshDb,
   buildRunnerEnv,
   cleanupIsolatedDb,
+  createIsolatedDbTargetPath,
   normalizeBaseUrl,
   parseArgs,
+  prepareIsolatedDb,
   resolveIsolatedLocalRuntime,
   resolveRunOptions,
   resolveSpecFiles,
