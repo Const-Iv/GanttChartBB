@@ -1199,3 +1199,21 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: feedback/intermediary/segmentation: restore возвращает structured {ok,error}, confirm modal показывает busy/error state, legacy SQLite получает resources.telegram_tag через отдельную repair migration вместо изменения applied bootstrap
 - Details: {"applied_at":"2026-03-16 15:04:20"}
+## 2026-03-16 15:36:13 — TRIZ_TRIGGER
+- Task ID: 20260316-152157-d579
+- Branch: codex/20260316-152157-d579-pereschet-gant
+- Title: пересчет гант
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["пересчет","coderules","codexmemory","qaimplementationlog","schedule","projectrollupstalenesstest","projectrollupstaleness"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
+## 2026-03-16 15:37:03 — TRIZ_TRIGGER
+- Task ID: 20260316-152157-d579
+- Branch: codex/20260316-152157-d579-pereschet-gant
+- Title: пересчет гант
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["пересчет","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","projectrollupstalenesstest","projectrollupstaleness"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
