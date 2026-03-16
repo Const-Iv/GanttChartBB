@@ -4823,6 +4823,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-16 12:09:30
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 95be4a88d77d9286566b83e01e4dae403d9ecc0a
+- autocommit_applied: true
+- autocommit_sha: 95be4a88d77d9286566b83e01e4dae403d9ecc0a
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260316-114448-00b6 -->
 
 ## Task 20260316-120654-d9b2 — выхи время
@@ -4871,4 +4880,133 @@
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
+### QA_ATTEMPT #1 — 2026-03-16 12:33:56
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-16 12:34:02
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["склейка","импорта","coderules","codexmemory","qaimplementationlog","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"склейка"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"склейка"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"склейка"},{"source":"plans/smooth-segment-drag_5b05f682.plan.md","token":"склейка"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-16 12:34:44
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-16 12:35:08
+- status: PASS
+- head_sha: 5d85edaf086e8c7a245679daade282d3cd39c7ee
+- qa_last_pass_at: 2026-03-16 12:35:08
+
+### PREVIEW_READY — 2026-03-16 12:35:09
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: 5d85edaf086e8c7a245679daade282d3cd39c7ee
+
+### USER_DECISION — 2026-03-16 12:35:14
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 5d85edaf086e8c7a245679daade282d3cd39c7ee
+
+### QA_REUSE — 2026-03-16 12:35:14
+- status: PASS
+- head_sha: 5d85edaf086e8c7a245679daade282d3cd39c7ee
+- qa_last_pass_at: 2026-03-16 12:35:08
+
+### COMMIT_PUSH — 2026-03-16 12:35:15
+- qa_status: PASS
+- commit_sha: f5d47c38caa15eb8c10c01bd5a50b9676772be03
+- commit_message: MVP 2.95 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-16 12:35:18
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260316-120902-9b77-skleyka-importa
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260316-120902-9b77-skleyka-importa -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-16 12:38:14
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260316-120902-9b77-skleyka-importa
+- merge_commit_sha: fa43dd6d37b3930694a4fd0cb116c5f6ec2d2276
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-03-16 12:38:32
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
 <!-- /TASK:20260316-120902-9b77 -->
+
+## Task 20260316-121234-c257 — Единицы задачи (сегмент)
+<!-- TASK:20260316-121234-c257 -->
+- Task ID: `20260316-121234-c257`
+- Title: Единицы задачи (сегмент)
+- Branch: `codex/20260316-121234-c257-edinitsy-zadachi-segment`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260316-121234-c257/gantt-bb`
+- Created At: 2026-03-16 12:12:35
+- Base Ref: `origin/main`
+- Start SHA: `95be4a88d77d9286566b83e01e4dae403d9ecc0a`
+
+### START — 2026-03-16 12:12:35
+- task_id: 20260316-121234-c257
+- title: Единицы задачи (сегмент)
+- branch: codex/20260316-121234-c257-edinitsy-zadachi-segment
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260316-121234-c257/gantt-bb
+- base_ref: origin/main
+- start_sha: 95be4a88d77d9286566b83e01e4dae403d9ecc0a
+- seed_message_preview: Создай новый worktree "Единицы задачи (сегмент)"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260316-121234-c257 -->
+
+## Task 20260316-122156-c99f — загрузка проекта
+<!-- TASK:20260316-122156-c99f -->
+- Task ID: `20260316-122156-c99f`
+- Title: загрузка проекта
+- Branch: `codex/20260316-122156-c99f-zagruzka-proekta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260316-122156-c99f/gantt-bb`
+- Created At: 2026-03-16 12:21:56
+- Base Ref: `origin/main`
+- Start SHA: `95be4a88d77d9286566b83e01e4dae403d9ecc0a`
+
+### START — 2026-03-16 12:21:56
+- task_id: 20260316-122156-c99f
+- title: загрузка проекта
+- branch: codex/20260316-122156-c99f-zagruzka-proekta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260316-122156-c99f/gantt-bb
+- base_ref: origin/main
+- start_sha: 95be4a88d77d9286566b83e01e4dae403d9ecc0a
+- seed_message_preview: Создай новый worktree "загрузка проекта"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260316-122156-c99f -->
