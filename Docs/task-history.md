@@ -4724,6 +4724,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-16 11:47:00
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 5d85edaf086e8c7a245679daade282d3cd39c7ee
+- autocommit_applied: true
+- autocommit_sha: 5d85edaf086e8c7a245679daade282d3cd39c7ee
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-16 11:47:51
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-16 11:47:51
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 9c2bde6a2887c2d5df963f8cb0d54b4d087b038a
+- cleanup_status: done
+
 <!-- /TASK:20260315-173611-47b0 -->
 
 ## Task 20260316-114448-00b6 — QA Nightly
@@ -4748,4 +4770,105 @@
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
+### PREVIEW_READY — 2026-03-16 12:05:17
+- source: finish_gate
+- status: RUNNING
+- pid: 82929
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260316-114448-00b6-qa-nightly-dev-all.log
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-16 12:05:31
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-16 12:05:53
+- status: required
+- reasons: historical_recurrence
+- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .memory-bank/qa-playbook.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["nightly","workflows","qanightly","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","qae2eisolated","qae2eisolatedtest"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"nightly"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-16 12:05:53
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-03-16 12:05:54
+- qa_status: PASS
+- commit_sha: 928966927ca365639cd6f375370174c5391f1556
+- commit_message: MVP 2.95 feat: implement task scope changes | билд прошел
+- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .memory-bank/qa-playbook.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-16 12:05:56
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260316-114448-00b6-qa-nightly
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260316-114448-00b6-qa-nightly -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-16 12:09:08
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260316-114448-00b6-qa-nightly
+- merge_commit_sha: 6ff5ccd80c79f5036b5243340cb81591d108163c
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260316-114448-00b6 -->
+
+## Task 20260316-120654-d9b2 — выхи время
+<!-- TASK:20260316-120654-d9b2 -->
+- Task ID: `20260316-120654-d9b2`
+- Title: выхи время
+- Branch: `codex/20260316-120654-d9b2-vyhi-vremya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260316-120654-d9b2/gantt-bb`
+- Created At: 2026-03-16 12:06:54
+- Base Ref: `origin/main`
+- Start SHA: `5d85edaf086e8c7a245679daade282d3cd39c7ee`
+
+### START — 2026-03-16 12:06:54
+- task_id: 20260316-120654-d9b2
+- title: выхи время
+- branch: codex/20260316-120654-d9b2-vyhi-vremya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260316-120654-d9b2/gantt-bb
+- base_ref: origin/main
+- start_sha: 5d85edaf086e8c7a245679daade282d3cd39c7ee
+- seed_message_preview: Создай новый worktree "выхи время"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260316-120654-d9b2 -->
+
+## Task 20260316-120902-9b77 — склейка импорта
+<!-- TASK:20260316-120902-9b77 -->
+- Task ID: `20260316-120902-9b77`
+- Title: склейка импорта
+- Branch: `codex/20260316-120902-9b77-skleyka-importa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260316-120902-9b77/gantt-bb`
+- Created At: 2026-03-16 12:09:02
+- Base Ref: `origin/main`
+- Start SHA: `5d85edaf086e8c7a245679daade282d3cd39c7ee`
+
+### START — 2026-03-16 12:09:02
+- task_id: 20260316-120902-9b77
+- title: склейка импорта
+- branch: codex/20260316-120902-9b77-skleyka-importa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260316-120902-9b77/gantt-bb
+- base_ref: origin/main
+- start_sha: 5d85edaf086e8c7a245679daade282d3cd39c7ee
+- seed_message_preview: Создай новый worktree "склейка импорта"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260316-120902-9b77 -->
