@@ -5330,6 +5330,81 @@
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
+### QA_ATTEMPT #1 — 2026-03-16 15:35:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-16 15:36:13
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, src/app/page.tsx, src/lib/schedule/projectRollupStaleness.test.ts, src/lib/schedule/projectRollupStaleness.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["пересчет","coderules","codexmemory","qaimplementationlog","schedule","projectrollupstalenesstest","projectrollupstaleness"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
+### QA_CHECKPOINT — 2026-03-16 15:36:13
+- status: PASS
+- head_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- qa_last_pass_at: 2026-03-16 15:36:13
+
+### QA_ATTEMPT #1 — 2026-03-16 15:36:40
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-16 15:37:03
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/schedule/projectRollupStaleness.test.ts, src/lib/schedule/projectRollupStaleness.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["пересчет","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","projectrollupstalenesstest","projectrollupstaleness"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
+### QA_CHECKPOINT — 2026-03-16 15:37:03
+- status: PASS
+- head_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- qa_last_pass_at: 2026-03-16 15:37:03
+
+### PREVIEW_READY — 2026-03-16 15:37:05
+- source: qa_cycle
+- status: RUNNING
+- pid: 25057
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260316-152157-d579-pereschet-gant-dev-all.log
+- prepared_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+
+### USER_DECISION — 2026-03-16 15:37:12
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+
+### QA_REUSE — 2026-03-16 15:37:12
+- status: PASS
+- head_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- qa_last_pass_at: 2026-03-16 15:37:03
+
+### COMMIT_PUSH — 2026-03-16 15:37:14
+- qa_status: PASS
+- commit_sha: 60183d1c8776977a00d2a0a49c5fca6b910822a3
+- commit_message: MVP 2.99 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/schedule/projectRollupStaleness.test.ts, src/lib/schedule/projectRollupStaleness.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-16 15:37:17
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260316-152157-d579-pereschet-gant
+- merge_commit_sha: 4fac373a8f0785761fececa61cf98f43449160c4
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260316-152157-d579 -->
 
 ## Task 20260316-152358-3d65 — ручные настрйоик задачи 
@@ -5432,6 +5507,28 @@
 - merge_commit_sha: 32852aa826fb164d7362bc77888af39444c608c2
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-03-16 15:34:03
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 02e0f95bc5bb613bf72589eced4959d402939563
+- autocommit_applied: true
+- autocommit_sha: 02e0f95bc5bb613bf72589eced4959d402939563
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-16 15:34:55
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-16 15:34:55
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 7fddccfaddda35603b30eaf95b4b4f0dbd1bb22d
+- cleanup_status: done
 
 <!-- /TASK:20260316-152846-15cf -->
 
