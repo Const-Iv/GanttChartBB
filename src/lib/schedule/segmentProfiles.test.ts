@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  hasExplicitSegmentLoadProfile,
   hasTaskPlannedDailyProfile,
   normalizePlannedDailyHours,
 } from "@/lib/schedule/segmentProfiles";
@@ -35,5 +36,36 @@ describe("segmentProfiles", () => {
   it("returns false when profile is missing or empty", () => {
     expect(hasTaskPlannedDailyProfile({ plannedDailyHours: undefined })).toBe(false);
     expect(hasTaskPlannedDailyProfile({ plannedDailyHours: {} })).toBe(false);
+  });
+
+  it("returns true when task has explicit segment load profile", () => {
+    expect(
+      hasExplicitSegmentLoadProfile({
+        segments: [
+          {
+            id: "seg-1",
+            startDate: new Date("2026-03-21T00:00:00.000Z"),
+            duration: 1,
+            status: "todo",
+            loadHours: 2,
+          },
+        ],
+      })
+    ).toBe(true);
+  });
+
+  it("returns false when segments have no explicit load hours", () => {
+    expect(
+      hasExplicitSegmentLoadProfile({
+        segments: [
+          {
+            id: "seg-1",
+            startDate: new Date("2026-03-21T00:00:00.000Z"),
+            duration: 1,
+            status: "todo",
+          },
+        ],
+      })
+    ).toBe(false);
   });
 });

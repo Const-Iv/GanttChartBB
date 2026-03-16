@@ -989,3 +989,30 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","codexmemory","qaimplementationlog","import","timedoctorimportplannertest","timedoctorimportplanner","202603151620tdimportmanualoverridesearch"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"Docs/qa-implementation-log.md","token":"импорт"}]}}
+
+## 2026-03-15 17:38:00 — TRIZ_TRIGGER
+- Task ID: 20260315-173117-00b3
+- Branch: codex/20260315-173117-00b3-perenos-na-vyh
+- Title: перенос на выходной
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Manual history scan found recurrence in the prior auto-duration fix for explicit segment load profiles.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md:5668","CODEX_MEMORY.md",".memory-bank/code-rules.md"],"signal":"previous bugfix explicitly introduced `hasExplicitSegmentLoadProfile`, but current `recalculateProject` only guarded `plannedDailyHours` and reopened the same defect class"}}
+
+## 2026-03-15 17:39:00 — TRIZ_APPLIED
+- Task ID: 20260315-173117-00b3
+- Branch: codex/20260315-173117-00b3-perenos-na-vyh
+- Title: перенос на выходной
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Auto-duration and leveling were segmented into `fixed daily profile` vs flexible tasks through a shared helper.
+- Details: {"contradiction":"планировщик должен уметь растягивать обычные задачи по capacity/spillover, но не должен переписывать пользовательский day-by-day segment profile после переноса задачи на выходной","principles":["1: сегментация (выделен отдельный класс fixed-profile задач)","3: локальное качество (особое поведение только для задач с explicit `segments.loadHours`)","24: посредник (общий helper `hasFixedDailyProfile` между auto-duration и leveling)"],"resolved":"задачи с explicit `segments.loadHours` больше не получают preview-only будние сегменты после weekend move; и auto-duration, и spillover-leveling используют один и тот же guard","fallback":"задачи с explicit segments без `loadHours` пока остаются в старой семантике и могут потребовать отдельного решения, если продукт подтвердит, что их геометрия тоже должна считаться фиксированной"}
+## 2026-03-16 11:12:34 — TRIZ_TRIGGER
+- Task ID: 20260315-173117-00b3
+- Branch: codex/20260315-173117-00b3-perenos-na-vyh
+- Title: перенос на вых
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["перенос","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","recalculateprojecttest","recalculateproject","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"}]}}
+

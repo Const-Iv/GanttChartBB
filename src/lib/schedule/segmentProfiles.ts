@@ -1,3 +1,4 @@
+import { normalizeSegmentMetricValue } from "@/lib/gantt/segments";
 import type { Task } from "@/lib/types";
 
 const roundTo = (value: number, precision = 2) => {
@@ -27,4 +28,12 @@ export const hasTaskPlannedDailyProfile = (
   task: Pick<Task, "plannedDailyHours">
 ): boolean => {
   return Boolean(normalizePlannedDailyHours(task.plannedDailyHours));
+};
+
+export const hasExplicitSegmentLoadProfile = (
+  task: Pick<Task, "segments">
+): boolean => {
+  return Boolean(
+    task.segments?.some((segment) => normalizeSegmentMetricValue(segment.loadHours) !== undefined)
+  );
 };

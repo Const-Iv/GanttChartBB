@@ -9535,6 +9535,120 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся: устранены и core-regression, и QA port-conflict без ослабления gate.
 
+## 2026-03-15 17:40 MSK — Bugfix P1: weekend move no longer creates preview-only weekday segment
+
+- Scope:
+  - `src/lib/schedule/segmentProfiles.ts`
+  - `src/lib/schedule/recalculateProject.ts`
+  - `src/lib/schedule/segmentProfiles.test.ts`
+  - `src/lib/schedule/recalculateProject.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/triz-usage-log.md`
+- Impact: `ui + core`
+
+### Intake
+
+- Source: user report in chat with Gantt/Tasks screenshots (`при переносе на выходной добавляется дополнительный сегмент, которого нет в сегментах`).
+- Environment: local worktree `codex/20260315-173117-00b3-perenos-na-vyh`, preview `http://localhost:3000/gant/`, backend `http://localhost:4000`.
+- Severity: `P1` (user-visible regression in Gantt scheduling/parity).
+
+### STAR + profile data + repo-RAG
+
+- Situation: при переносе задачи на выходной raw task state показывал один сегмент, но derived `schedulePreview.scheduledTasks` растягивал задачу и дорисовывал будний хвост.
+- Task: найти defect class, закрыть shared seam, а не маскировать расхождение только в рендере сегментов.
+- Action:
+  - history scan: `Docs/qa-implementation-log.md` (entry `2026-02-25 17:59 MSK`), `CODEX_MEMORY.md`, `.memory-bank/code-rules.md`;
+  - code scan: `src/lib/schedule/recalculateProject.ts`, `src/lib/schedule/segmentProfiles.ts`, `src/lib/schedule/recalculateProject.test.ts`;
+  - profile data: hotspot `src/app/page.tsx` оставлен нетронутым, fix-path локализован в shared core seam `src/lib/schedule/*`; API/contracts/security/DB impact отсутствует; dirty-tree signal ограничен task files.
+- Result: подтвержден исторический повтор: из scheduler-path выпал guard для explicit `segments.loadHours`, поэтому auto-duration/spillover-leveling снова считали задачу гибкой и создавали preview-only extra segment.
+
+### Class-level analysis
+
+- Defect class: scheduler auto-duration/leveling ignores explicit fixed daily profile.
+- Invariant: если у задачи есть explicit `segments.loadHours`, derived schedule не должен добавлять новые дни/сегменты поверх этого профиля при ручном переносе окна задачи.
+- Shared seam: `src/lib/schedule/segmentProfiles.ts` + `src/lib/schedule/recalculateProject.ts`.
+- Fix path: `Systemic fix`.
+
+### Stage history
+
+1. Stage: Baseline + reproduction
+- Commands:
+  - `npm test -- src/lib/schedule/recalculateProject.test.ts src/lib/schedule/segmentProfiles.test.ts --run`
+  - `npm ci`
+  - `npm test -- src/lib/schedule/recalculateProject.test.ts src/lib/schedule/segmentProfiles.test.ts --run`
+- Result: `PASS`
+- Notes:
+  - Первый targeted run упал на dependency-preflight (`Cannot find module .../vitest/vitest.mjs`).
+  - После `npm ci` добавлен/запущен регрессионный кейс `keeps a weekend explicit segment without auto-adding weekday segments`; до фикса он воспроизводил симптом (`expected 7 to be 1`).
+
+2. Stage: Implementation
+- Result: `PASS`
+- Changes:
+  - восстановлен helper `hasExplicitSegmentLoadProfile`;
+  - `recalculateProject` переключен на shared predicate `hasFixedDailyProfile` для обоих контуров: auto-duration и spillover-leveling;
+  - tests усилены так, чтобы fixture реально передавал `segments/workUnits`, и добавлен weekend regression case.
+
+3. Stage: Targeted regression checks
+- Command: `npm test -- src/lib/schedule/recalculateProject.test.ts src/lib/schedule/segmentProfiles.test.ts --run`
+- Result: `PASS`
+- Notes:
+  - reported case: `MSO weekend + one explicit load segment` остается `1 day / 1 segment`;
+  - adjacent variant 1: helper видит explicit `segments.loadHours`;
+  - adjacent variant 2: helper не срабатывает на segments без `loadHours`;
+  - same-class variant: existing `preserves explicit task segments after schedule start alignment` остается зеленым.
+
+4. Stage: Deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint (initial)`: `PASS` с существующим warning-only baseline;
+  - `typecheck`: `PASS`;
+  - `tests`: `PASS`;
+  - `build`: `PASS`.
+
+5. Stage: Local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -s http://localhost:4000/api/health`
+  - `curl -s http://localhost:4000/gant/api/health`
+  - `curl -I -s http://localhost:3000/gant/`
+- Result: `PASS`
+- Notes:
+  - Frontend runtime from this session: `http://localhost:3000/gant/`.
+  - Backend runtime from this session: `http://localhost:4000`.
+  - `/api/health` and `/gant/api/health` returned `{"ok":true}`.
+  - Frontend route `/gant/` responded `HTTP/1.1 200 OK`.
+
+### Rollout and rollback
+
+- Rollout: shared core fix only; no API contract, DB schema, or persistence format changes.
+- Safe rollback: revert diff in `src/lib/schedule/recalculateProject.ts`, `src/lib/schedule/segmentProfiles.ts`, `src/lib/schedule/recalculateProject.test.ts`, `src/lib/schedule/segmentProfiles.test.ts`, and accompanying memory/docs entries.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Codex applicability check
+
+- Updated rules stored in Codex-primary sources: `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`.
+- Mandatory rule left only in `.cursorrules`: `нет`.
+- Result: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-15 16:27 MSK — Behavior-change: Time Doctor manual override for `other-project` + project-wide merge search
 
 - Plan: `plans/2026-03-15-1620-td-import-manual-override-search.md`

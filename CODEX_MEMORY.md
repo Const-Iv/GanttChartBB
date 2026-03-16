@@ -80,6 +80,11 @@ Template:
 
 Entries:
 - 2026-03-15
+  - Context: Пользователь показал, что после переноса задачи на выходной `Гант` дорисовывает дополнительный будний сегмент, хотя во вкладке `Задачи` у этой задачи остается один явный сегмент.
+  - Root cause pattern: После рефактора `recalculateProject` сохранилась проверка только на `plannedDailyHours`, а shared helper для explicit `segments.loadHours` потерялся; auto-duration и spillover-leveling снова начали растягивать задачи с фиксированным сегментным профилем.
+  - Prevention rule: В scheduling recalculation считать explicit `segments.loadHours` таким же fixed daily profile, как `plannedDailyHours`, и пропускать через это правило и auto-duration, и spillover-leveling.
+  - Verification check: `src/lib/schedule/recalculateProject.test.ts` держит кейс `MSO weekend + one explicit load segment`, где после `recalculateProject()` задача остается `1 day / 1 segment`, а `npm run qa:agent` проходит.
+- 2026-03-15
   - Context: Первый `task:qa:agent -- --preview-mode restart` для этой задачи упал на `qa:smoke:pr`, потому что в worktree уже работал ручной `dev:all`, и новый `next dev` не смог взять `.next/dev/lock`.
   - Root cause pattern: Preview-backed QA в одном и том же worktree конфликтует сам с собой, если старый owner `next dev`/`dev:all` не остановлен до нового restart-цикла.
   - Prevention rule: Перед повторным `task:qa:agent --preview-mode restart` в том же worktree сначала останавливать существующий `dev:all/next dev` процесс или явно выбирать `--preview-mode reuse`; не допускать параллельных владельцев `.next/dev/lock`.
@@ -600,6 +605,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-15
+  - Task: Fix weekend move parity for explicit segment load profiles.
+  - Decision: Restored `hasExplicitSegmentLoadProfile`, wired it into `recalculateProject` auto-duration and spillover-leveling, and added regression coverage for the MSO weekend case plus helper detection.
+  - Impact: `schedulePreview` больше не добавляет будние сегменты поверх ручного weekend-сегмента с `loadHours`; Гант и список сегментов снова используют одну и ту же геометрию.
+  - Follow-up: Если всплывет похожий кейс для explicit segments без `loadHours`, нужно отдельно решить, считать ли саму segment geometry фиксированным профилем или по-прежнему разрешать авто-растягивание по `task.work`.
 - 2026-03-15
   - Task: Restore segment-aware move shadow on Gantt and Timeline.
   - Decision: Expanded `src/lib/gantt/dragPreview.ts` to carry segments/build schedule from them, rendered preview as dashed segment blocks in `src/app/page.tsx`, and reapplied moved explicit segments after a successful whole-task move gate.
