@@ -1036,6 +1036,7 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["перенос","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","recalculateprojecttest","recalculateproject","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"}]}}
+
 ## 2026-03-16 12:02:00 — TRIZ_APPLIED
 - Task ID: 20260316-114448-00b6
 - Branch: codex/20260316-114448-00b6-qa-nightly
@@ -1044,6 +1045,7 @@
 - Reasons: historical_recurrence
 - Summary: CI browser QA and workflow security checks were segmented away from local-only artifacts and unavailable GitHub features.
 - Details: {"contradiction":"nightly/PR CI must use isolated SQLite and security checks, but GitHub runners do not have the ignored local `backend/data/gantt-bb.sqlite`, and private-repo code scanning is disabled, so the workflow was red even when product code was healthy","principles":["1: segmentation (split `copy local db` from `bootstrap fresh db` paths in the shared isolated-runner seam)","24: intermediary (reuse backend `db-cli migrate` as the schema-bootstrap intermediary instead of committing a seed DB)","35: parameter change (scope `zizmor` input down to `.github/workflows` and temporarily remove `codeql` from active CI until the repository feature is enabled)"],"resolved":"isolated Playwright QA now bootstraps a fresh schema when the source SQLite is absent, workflow security checks scan only repository workflows, and CI no longer includes a permanently failing `codeql` job without code scanning support","fallback":"tracked `backend/node_modules` still exist in the repository and should be removed in a follow-up so security/CI checks no longer depend on path scoping"}
+
 ## 2026-03-16 12:05:53 — TRIZ_TRIGGER
 - Task ID: 20260316-114448-00b6
 - Branch: codex/20260316-114448-00b6-qa-nightly
@@ -1052,51 +1054,6 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["nightly","workflows","qanightly","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","qae2eisolated","qae2eisolatedtest"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"nightly"}]}}
-
-## 2026-03-16 12:14:50 — TRIZ_TRIGGER
-- Task ID: 20260316-120902-9b77
-- Branch: codex/20260316-120902-9b77-skleyka-importa
-- Title: поиск задачи Time Doctor
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Ручной history scan подтвердил повторяемость дефекта в Time Doctor merge/search seam после прошлых фиксов suffix/project-wide search.
-- Details: {"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-02-1234-td-import-merge-override.md","plans/2026-03-15-1620-td-import-manual-override-search.md","Docs/qa-implementation-log.md:7291","Docs/qa-implementation-log.md:7737","Docs/triz-usage-log.md:1028","CODEX_MEMORY.md"],"signal":"manual search все еще literalized query input и терял semantic source-task context для коротких импортных префиксов вроде `ДРП`"}}
-
-## 2026-03-16 12:14:50 — TRIZ_APPLIED
-- Task ID: 20260316-120902-9b77
-- Branch: codex/20260316-120902-9b77-skleyka-importa
-- Title: поиск задачи Time Doctor
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Search seam теперь расширяет meaningful query-фрагменты canonical source-task key-ами до фильтрации кандидатов.
-- Details: {"contradiction":"поиск должен оставаться узким и не превращаться в неуправляемый fuzzy dropdown, но пользователь должен находить короткую target-задачу даже когда вводит только префикс импортного source-task","principles":["10: предварительное действие (canonical source-task keys готовятся заранее)","24: посредник (shared helper `buildTimeDoctorSearchKeys` между input query и candidate matcher)","3: локальное качество (semantic expansion включается только если query действительно совпадает с imported source task и имеет meaningful length)"],"resolved":"поиск `ДРП` для строки `ДРП - админ` теперь возвращает short target `Админ` и не подтягивает несвязанный `Коорд`; full planner suite и `qa:agent` остаются зелёными","fallback":"живой browser walkthrough модалки Time Doctor в этой сессии не выполнялся; остаточный риск ограничен UI-input/select слоем при зелёном planner seam"}
-
-## 2026-03-16 12:28:23 — TRIZ_TRIGGER
-- Task ID: 20260316-120902-9b77
-- Branch: codex/20260316-120902-9b77-skleyka-importa
-- Title: видимый feedback поиска Time Doctor
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Пользовательская коррекция показала, что functional search без наблюдаемого UI-feedback повторно выглядит как сломанный flow.
-- Details: {"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md:7494","Docs/triz-usage-log.md:1037","CODEX_MEMORY.md",".memory-bank/code-rules.md"],"signal":"после починки planner seam пользователь всё ещё видел 'ничего не происходит', потому что regress оказался в observable UI feedback, а не в match logic"}}
-
-## 2026-03-16 12:28:23 — TRIZ_APPLIED
-- Task ID: 20260316-120902-9b77
-- Branch: codex/20260316-120902-9b77-skleyka-importa
-- Title: видимый feedback поиска Time Doctor
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Search feedback вынесен за пределы closed native select через visible count, empty-state и quick-pick chips.
-- Details: {"contradiction":"нужно сохранить простой native select для merge target, но пользователь должен сразу видеть эффект ввода в search без открытия dropdown","principles":["23: обратная связь (показываем `Найдено: N` или `Ничего не найдено`)","24: посредник (quick-pick buttons между search input и native select)","3: локальное качество (дополнительная feedback-loop появляется только в локальном контуре карточки решения импорта)"],"resolved":"ввод в `Поиск задачи` теперь дает наблюдаемый отклик даже при закрытом select, а пользователь может выбрать совпадение прямо из quick-pick списка","fallback":"автоматизированный browser smoke в репозитории пока не добавлен; guard пока держится на headless verification в QA-логе и полном `qa:agent`"}
-
-## 2026-03-16 12:13:01 — TRIZ_TRIGGER
-- Task ID: 20260316-120654-d9b2
-- Branch: codex/20260316-120654-d9b2-vyhi-vremya
-- Title: загрузка на выходном
-- Status: required
-- Reasons: historical_recurrence
-- Summary: History scan показал повтор того же класса дефекта: канонический manual weekend day уже сохранялся в задаче, но shared load accounting снова занулял его в нижнем блоке загрузки.
-- Details: {"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md:1943","Docs/qa-implementation-log.md:7623",".memory-bank/code-rules.md","CODEX_MEMORY.md"],"signal":"previous fixes aligned weekend task geometry and fixed-profile scheduling, but `calculatePlannedResourceAllocation` still treated manual weekend dates as unavailable and reopened Gantt-vs-load drift"}}
 
 ## 2026-03-16 12:13:01 — TRIZ_APPLIED
 - Task ID: 20260316-120654-d9b2
@@ -1107,16 +1064,51 @@
 - Summary: Противоречие локализовано в shared planned-allocation seam: особое правило добавлено только для канонических `manualWorkingDates`, без расширения поведения на все случаи календарной недоступности.
 - Details: {"contradiction":"нужно сохранить ресурсный календарь как источник spillover для обычных недоступных дней, но нельзя обнулять вручную разрешенный weekend day, который уже входит в каноническое окно задачи","principles":["3: локальное качество (особое правило только для `manualWorkingDates`)","24: посредник (фикс в общем helper `calculatePlannedResourceAllocation`, а не в UI heatmap rows)","1: сегментация (разделено поведение manual override и обычной недоступности ресурса)"],"resolved":"manual weekend dates теперь попадают в `resourceLoadMap/taskResourceLoadMap`, поэтому нижний блок загрузки совпадает с Гантом; non-manual unavailable dates сохраняют прежний spillover path","fallback":"если продукт захочет показывать в heatmap и план на non-manual calendar exceptions, нужно разделить `intent load` и `leveling spillover` в разные outputs вместо дальнейшего усложнения текущего helper-а"}
 
-## Формат записи
+## 2026-03-16 12:13:01 — TRIZ_TRIGGER
+- Task ID: 20260316-120654-d9b2
+- Branch: codex/20260316-120654-d9b2-vyhi-vremya
+- Title: загрузка на выходном
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan показал повтор того же класса дефекта: канонический manual weekend day уже сохранялся в задаче, но shared load accounting снова занулял его в нижнем блоке загрузки.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md:1943","Docs/qa-implementation-log.md:7623",".memory-bank/code-rules.md","CODEX_MEMORY.md"],"signal":"previous fixes aligned weekend task geometry and fixed-profile scheduling, but `calculatePlannedResourceAllocation` still treated manual weekend dates as unavailable and reopened Gantt-vs-load drift"}}
 
-- Timestamp
-- Task ID
-- Branch
-- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
-- Status (`required` / `applied`)
-- Reasons
-- Summary
-- Details
+## 2026-03-16 12:14:50 — TRIZ_APPLIED
+- Task ID: 20260316-120902-9b77
+- Branch: codex/20260316-120902-9b77-skleyka-importa
+- Title: поиск задачи Time Doctor
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Search seam теперь расширяет meaningful query-фрагменты canonical source-task key-ами до фильтрации кандидатов.
+- Details: {"contradiction":"поиск должен оставаться узким и не превращаться в неуправляемый fuzzy dropdown, но пользователь должен находить короткую target-задачу даже когда вводит только префикс импортного source-task","principles":["10: предварительное действие (canonical source-task keys готовятся заранее)","24: посредник (shared helper `buildTimeDoctorSearchKeys` между input query и candidate matcher)","3: локальное качество (semantic expansion включается только если query действительно совпадает с imported source task и имеет meaningful length)"],"resolved":"поиск `ДРП` для строки `ДРП - админ` теперь возвращает short target `Админ` и не подтягивает несвязанный `Коорд`; full planner suite и `qa:agent` остаются зелёными","fallback":"живой browser walkthrough модалки Time Doctor в этой сессии не выполнялся; остаточный риск ограничен UI-input/select слоем при зелёном planner seam"}
+
+## 2026-03-16 12:14:50 — TRIZ_TRIGGER
+- Task ID: 20260316-120902-9b77
+- Branch: codex/20260316-120902-9b77-skleyka-importa
+- Title: поиск задачи Time Doctor
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Ручной history scan подтвердил повторяемость дефекта в Time Doctor merge/search seam после прошлых фиксов suffix/project-wide search.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-02-1234-td-import-merge-override.md","plans/2026-03-15-1620-td-import-manual-override-search.md","Docs/qa-implementation-log.md:7291","Docs/qa-implementation-log.md:7737","Docs/triz-usage-log.md:1028","CODEX_MEMORY.md"],"signal":"manual search все еще literalized query input и терял semantic source-task context для коротких импортных префиксов вроде `ДРП`"}}
+
+## 2026-03-16 12:28:23 — TRIZ_APPLIED
+- Task ID: 20260316-120902-9b77
+- Branch: codex/20260316-120902-9b77-skleyka-importa
+- Title: видимый feedback поиска Time Doctor
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Search feedback вынесен за пределы closed native select через visible count, empty-state и quick-pick chips.
+- Details: {"contradiction":"нужно сохранить простой native select для merge target, но пользователь должен сразу видеть эффект ввода в search без открытия dropdown","principles":["23: обратная связь (показываем `Найдено: N` или `Ничего не найдено`)","24: посредник (quick-pick buttons между search input и native select)","3: локальное качество (дополнительная feedback-loop появляется только в локальном контуре карточки решения импорта)"],"resolved":"ввод в `Поиск задачи` теперь дает наблюдаемый отклик даже при закрытом select, а пользователь может выбрать совпадение прямо из quick-pick списка","fallback":"автоматизированный browser smoke в репозитории пока не добавлен; guard пока держится на headless verification в QA-логе и полном `qa:agent`"}
+
+## 2026-03-16 12:28:23 — TRIZ_TRIGGER
+- Task ID: 20260316-120902-9b77
+- Branch: codex/20260316-120902-9b77-skleyka-importa
+- Title: видимый feedback поиска Time Doctor
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Пользовательская коррекция показала, что functional search без наблюдаемого UI-feedback повторно выглядит как сломанный flow.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md:7494","Docs/triz-usage-log.md:1037","CODEX_MEMORY.md",".memory-bank/code-rules.md"],"signal":"после починки planner seam пользователь всё ещё видел 'ничего не происходит', потому что regress оказался в observable UI feedback, а не в match logic"}}
+
 ## 2026-03-16 12:34:02 — TRIZ_TRIGGER
 - Task ID: 20260316-120902-9b77
 - Branch: codex/20260316-120902-9b77-skleyka-importa
@@ -1134,3 +1126,23 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["время","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","resourceallocationtest","resourceallocation"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"время"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"время"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
+## 2026-03-16 14:57:07 — TRIZ_TRIGGER
+- Task ID: 20260316-121234-c257
+- Branch: codex/20260316-121234-c257-edinitsy-zadachi-segment
+- Title: Единицы задачи (сегмент)
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["единицы","сегмент"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"сегмент"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"сегмент"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"сегмент"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"единицы"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"сегмент"}]}}
+
+## Формат записи
+
+- Timestamp
+- Task ID
+- Branch
+- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
+- Status (`required` / `applied`)
+- Reasons
+- Summary
+- Details
