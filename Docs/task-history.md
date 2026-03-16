@@ -4922,6 +4922,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-16 14:47:30
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 301ac7f9a0c1f46904c134e0c18bc8b9be937569
+- autocommit_applied: true
+- autocommit_sha: 301ac7f9a0c1f46904c134e0c18bc8b9be937569
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-16 14:49:09
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-16 14:49:09
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 08524b9af5ddcbb8dbf44eb7693b8ea99be7af4f
+- cleanup_status: done
+
 <!-- /TASK:20260316-120654-d9b2 -->
 
 ## Task 20260316-120902-9b77 — склейка импорта
@@ -5072,6 +5094,51 @@
 - db_bootstrap_status: copied
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-03-16 14:49:57
+- source: finish_gate
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3003/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-16 14:56:37
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-16 14:57:07
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["единицы","сегмент"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"сегмент"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"сегмент"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"сегмент"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"единицы"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"сегмент"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-16 14:57:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-03-16 14:57:08
+- qa_status: PASS
+- commit_sha: a57aed571e0b5c98031823442da7105a02ca1d7e
+- commit_message: MVP 2.97 docs: update task documentation and logs | билд прошел
+- changed_files: Docs/triz-usage-log.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-16 14:57:11
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260316-121234-c257-edinitsy-zadachi-segment
+- merge_commit_sha: 06dce2fe0bc407dd832cab70b968ca7951a0e022
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260316-121234-c257 -->
 
