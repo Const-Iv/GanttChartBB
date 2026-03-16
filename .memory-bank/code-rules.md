@@ -10,7 +10,7 @@
 - Prefer existing abstractions over creating duplicate logic.
 - A bug is considered closed only when the reusable guard is added on the same seam (test, helper validation, contract check, or equivalent). A local-only patch is an `Exception`, not the default path.
 - For parser/import/table mapping logic, do not hardcode a one-off column/index fix in feature UI when the real issue is schema resolution; move the classification/resolution logic into a shared testable core helper and keep feature code as a consumer.
-- For Time Doctor merge/search flows, compare canonical task-title keys instead of raw labels: normalize punctuation, strip a trailing assignee suffix when it duplicates the imported resource name, and let project-wide auto-pick run only as a fallback after resource-scoped unique matches.
+- For Time Doctor merge/search flows, compare canonical task-title keys instead of raw labels: normalize punctuation, strip a trailing assignee suffix when it duplicates the imported resource name, reuse those same canonical source-task keys when manual search input is a meaningful fragment of the imported title, and let project-wide auto-pick run only as a fallback after resource-scoped unique matches.
 - For task scheduling changes, treat `startDate + duration + breakDates + manualWorkingDates` as canonical source; run task timing mutations through `syncTaskToCanonicalSchedule` and use unified planned allocation helper instead of duplicated formulas.
 - For Gantt whole-task drag on split/gapped tasks, keep the preview model segment-aware and render the shadow from that shared segment geometry; do not collapse preview to a single `startDate/duration` rectangle, or preview and committed move will diverge.
 - When explicit task segments exist, any scheduler-level `startDate` shift must move `task.segments` together with the task window before canonical sync; otherwise `schedulePreview.scheduledTasks` can collapse split segments even if raw `tasksData` still shows them separately.
@@ -50,6 +50,7 @@
 - Inline manual-input grids and compact table-like editors must show explicit visible labels for each input column; placeholder-only labeling is not sufficient.
 - For icon-only headers, provide explicit text label or accessible `aria-label`.
 - For user-facing date selection in `src`, reuse the shared calendar seam (`CalendarPopover` / `InlineDatePicker`) instead of duplicating popup markup or reintroducing native `type="date"` controls with divergent browser UI.
+- For searchable selectors rendered as `input + native select`, do not rely on hidden `option` filtering as the only feedback: show visible result state outside the closed select (`count`, `empty state`, or quick-pick items), otherwise users cannot observe that search is working.
 - Keep date/time handling deterministic across serialize/deserialize boundaries.
 - For list views backed by data that can change outside the current component/session (cleanup scripts, other tabs, external QA tools), revalidate on focus/visibility return or equivalent lifecycle seam; one-shot fetch on mount is not sufficient.
 

@@ -241,18 +241,54 @@ const matchTimeDoctorTaskNames = ({
   return matchPersonNames(sourceTaskName, targetTaskName);
 };
 
+const buildTimeDoctorSearchKeys = ({
+  query,
+  sourceTaskName,
+  sourceResourceName,
+}: {
+  query: string;
+  sourceTaskName: string;
+  sourceResourceName?: string;
+}) => {
+  const keys = new Set(buildTaskMatchKeys(query, sourceResourceName));
+  const normalizedQuery = normalizeTaskMatchKey(query);
+  if (!normalizedQuery || normalizedQuery.length < 3) {
+    return Array.from(keys);
+  }
+
+  const sourceTaskKeys = buildTaskMatchKeys(sourceTaskName, sourceResourceName);
+  const queryMatchesSourceTask = sourceTaskKeys.some(
+    sourceTaskKey => sourceTaskKey.includes(normalizedQuery) || normalizedQuery.includes(sourceTaskKey)
+  );
+  if (!queryMatchesSourceTask) {
+    return Array.from(keys);
+  }
+
+  sourceTaskKeys.forEach(sourceTaskKey => {
+    keys.add(sourceTaskKey);
+  });
+
+  return Array.from(keys);
+};
+
 const matchesTimeDoctorTaskSearch = ({
   query,
+  sourceTaskName,
   sourceResourceName,
   taskName,
   groupName,
 }: {
   query: string;
+  sourceTaskName: string;
   sourceResourceName?: string;
   taskName: string;
   groupName: string;
 }) => {
-  const queryKeys = buildTaskMatchKeys(query, sourceResourceName);
+  const queryKeys = buildTimeDoctorSearchKeys({
+    query,
+    sourceTaskName,
+    sourceResourceName,
+  });
   const taskKeys = buildTaskMatchKeys(taskName);
   const normalizedGroup = normalizeTaskMatchKey(groupName);
 
@@ -667,6 +703,7 @@ export const searchTimeDoctorTargetCandidates = ({
   const matchesSearch = (taskName: string, groupName: string) =>
     matchesTimeDoctorTaskSearch({
       query,
+      sourceTaskName: decision.taskName,
       sourceResourceName: decision.resourceName,
       taskName,
       groupName,

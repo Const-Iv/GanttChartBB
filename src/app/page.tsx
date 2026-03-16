@@ -15408,6 +15408,7 @@ function ProjectApp() {
           preview: timeDoctorPreview,
         })
       : decision.targetCandidates;
+    const quickPickCandidates = visibleCandidates.slice(0, searchValue.trim().length > 0 ? 5 : 3);
     const skipReason =
       !decision.include && (heuristic?.skipReason || decision.autoSkipReason || "Исключено вручную.");
     const hasNoSearchResults = searchValue.trim().length > 0 && visibleCandidates.length === 0;
@@ -15451,8 +15452,38 @@ function ProjectApp() {
               placeholder="Введите часть названия"
               className="w-full text-xs border border-brand-gray rounded px-2 py-1"
             />
+            {searchValue.trim().length > 0 && !hasNoSearchResults && (
+              <div className="mt-1 text-[10px] text-brand-black/50">
+                Найдено: {visibleCandidates.length}
+              </div>
+            )}
             {hasNoSearchResults && (
               <div className="mt-1 text-[10px] text-brand-black/50">Ничего не найдено</div>
+            )}
+            {quickPickCandidates.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1">
+                {quickPickCandidates.map(candidate => {
+                  const isSelected = decision.selectedTargetTaskId === candidate.id;
+                  return (
+                    <button
+                      key={`${decision.id}-quick-pick-${candidate.id}`}
+                      type="button"
+                      onClick={() =>
+                        updateTimeDoctorDecision(decision.id, {
+                          selectedTargetTaskId: candidate.id,
+                        })
+                      }
+                      className={`rounded border px-2 py-1 text-[10px] transition-colors ${
+                        isSelected
+                          ? "border-brand-yellow bg-brand-yellow/20 text-brand-black"
+                          : "border-brand-gray/70 bg-white text-brand-black/70 hover:border-brand-yellow hover:text-brand-black"
+                      }`}
+                    >
+                      {candidate.taskName}
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
           <div>
