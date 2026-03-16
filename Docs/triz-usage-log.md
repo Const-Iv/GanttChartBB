@@ -1109,6 +1109,24 @@
 - Summary: Пользовательская коррекция показала, что functional search без наблюдаемого UI-feedback повторно выглядит как сломанный flow.
 - Details: {"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md:7494","Docs/triz-usage-log.md:1037","CODEX_MEMORY.md",".memory-bank/code-rules.md"],"signal":"после починки planner seam пользователь всё ещё видел 'ничего не происходит', потому что regress оказался в observable UI feedback, а не в match logic"}}
 
+## 2026-03-16 12:33:00 — TRIZ_TRIGGER
+- Task ID: 20260316-122156-c99f
+- Branch: codex/20260316-122156-c99f-zagruzka-proekta
+- Title: загрузка проекта
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan found a new user-visible regression in the same workspace persistence/load seam introduced on 2026-03-13.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-13-1745-workspace-persistence.md","Docs/qa-implementation-log.md:6230","CODEX_MEMORY.md:674"],"signal":"Save/Load moved to full workspace v2 recently, and the current regression reappeared in the same frontend restore path where transport/backend failures were hidden from the user"}}
+
+## 2026-03-16 12:34:00 — TRIZ_APPLIED
+- Task ID: 20260316-122156-c99f
+- Branch: codex/20260316-122156-c99f-zagruzka-proekta
+- Title: загрузка проекта
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Workspace restore flow was segmented into explicit transport result + UI feedback, so confirm no longer looks dead on backend/network failure.
+- Details: {"contradiction":"load confirm should stay simple and reusable, but it also must expose backend/transport failures instead of behaving like a dead button","principles":["23: feedback (explicit error block + busy indicator in pending-load modal)","24: intermediary (shared `{ ok, error }` restore result between backend response and UI)","1: segmentation (success/error transport state separated from modal presentation)"],"resolved":"`restoreProjectWorkspace` no longer collapses restore failures into silent booleans, and the same pending-load modal now shows spinner/disable/error feedback while keeping the destructive action context","fallback":"live browser mutation on working SQLite was not rerun because local Playwright mutations require isolated DB; residual risk is limited to visual modal wiring around the already covered shared seam"}
+
 ## 2026-03-16 12:34:02 — TRIZ_TRIGGER
 - Task ID: 20260316-120902-9b77
 - Branch: codex/20260316-120902-9b77-skleyka-importa
@@ -1117,6 +1135,24 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["склейка","импорта","coderules","codexmemory","qaimplementationlog","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"склейка"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"склейка"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"склейка"},{"source":"plans/smooth-segment-drag_5b05f682.plan.md","token":"склейка"}]}}
+
+## 2026-03-16 14:27:00 — TRIZ_TRIGGER
+- Task ID: 20260316-122156-c99f
+- Branch: codex/20260316-122156-c99f-zagruzka-proekta
+- Title: загрузка проекта
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Error text exposed a second same-class issue: legacy DB drift for a column added after the bootstrap migration had already shipped.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["CODEX_MEMORY.md:572","backend/tests/contracts/db-migrations.test.mjs","Docs/qa-implementation-log.md"],"signal":"the exact repair pattern already existed for `tasks.planned_daily_hours`: applied migration marker + missing physical column on old SQLite"}} 
+
+## 2026-03-16 14:28:00 — TRIZ_APPLIED
+- Task ID: 20260316-122156-c99f
+- Branch: codex/20260316-122156-c99f-zagruzka-proekta
+- Title: загрузка проекта
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Added a dedicated repair migration for `resources.telegram_tag` and extended the migration contract seam to guard the whole defect class.
+- Details: {"contradiction":"schema compatibility code should stay centralized in the legacy bootstrap, but released databases with an already applied marker still need newly added columns without destructive rebuilds","principles":["1: segmentation (separate repair migration instead of mutating the old applied migration)","24: intermediary (migration registry becomes the shared seam that repairs drift before runtime writes happen)","10: preliminary action (contract test reproduces `applied marker + missing column` before restore/load reaches runtime SQL insert)"],"resolved":"legacy SQLite now receives `resources.telegram_tag` via `20260316_resources_telegram_tag_repair`, so workspace restore no longer fails on resource inserts","fallback":"production/manual environments still need their normal restart/migration flow; this task validated local dev/runtime and contract coverage"}
 
 ## 2026-03-16 14:29:31 — TRIZ_TRIGGER
 - Task ID: 20260316-120654-d9b2
@@ -1146,3 +1182,20 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-16 15:01:37 — TRIZ_TRIGGER
+- Task ID: 20260316-122156-c99f
+- Branch: codex/20260316-122156-c99f-zagruzka-proekta
+- Title: загрузка проекта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["загрузка","проекта","coderules","codexmemory","qaimplementationlog","trizusagelog","contracts","dbmigrationstest","apihttpmethodfallbacktest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"загрузка"}]}}
+
+## 2026-03-16 15:04:20 — TRIZ_APPLIED
+- Task ID: 20260316-122156-c99f
+- Branch: codex/20260316-122156-c99f-zagruzka-proekta
+- Title: загрузка проекта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: feedback/intermediary/segmentation: restore возвращает structured {ok,error}, confirm modal показывает busy/error state, legacy SQLite получает resources.telegram_tag через отдельную repair migration вместо изменения applied bootstrap
+- Details: {"applied_at":"2026-03-16 15:04:20"}

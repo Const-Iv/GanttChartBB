@@ -6829,6 +6829,241 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-16 14:28 MSK — Bugfix: restore blocked by missing `resources.telegram_tag`
+
+### Intake
+
+- Source: user report after previous UI fix surfaced backend error text.
+- Environment: local worktree `/Users/constantine.ivshin/.codex/worktrees/20260316-122156-c99f/gantt-bb`, branch `codex/20260316-122156-c99f-zagruzka-proekta`, commit `95be4a88`.
+- Severity: `P1` (`ui/api/core` persistence regression, blocks project load).
+- Error: `table resources has no column named telegram_tag`.
+
+### Reproduction
+
+- Expected: load/restore accepts workspace payload with `resource.telegramTag` and rewrites project state normally.
+- Actual before fix: backend `saveProjectState -> INSERT INTO resources (... telegram_tag ...)` failed on legacy SQLite where migration marker existed but physical column was absent.
+
+### Root cause
+
+- Defect class: schema drift after editing a previously released compatibility/bootstrap migration.
+- Broken invariant: if runtime code writes a released schema field, `initDb()` must guarantee that field exists even for databases where older migration markers are already applied.
+- Shared seam: backend migration registry in `backend/src/db.js`.
+- Evidence:
+  - history scan found an earlier same-class repair for `tasks.planned_daily_hours`;
+  - `backend/src/db.js` currently adds `telegram_tag` inside `applyLegacySchemaMigration`, but that migration no longer runs for old DBs with `20260226_legacy_schema_bootstrap` already marked applied.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - user-visible load flow now exposed a concrete SQL error instead of silent button no-op;
+  - regression came from the same migration-drift family already seen in `planned_daily_hours`.
+- Task:
+  - make legacy DBs receive `resources.telegram_tag` safely without rewriting old applied migration ids.
+- Action:
+  - added new repair migration `20260316_resources_telegram_tag_repair`;
+  - extended migration contract test to build a legacy DB with `resources` table missing `telegram_tag` and verify repair application.
+- Result:
+  - `initDb()` now restores `resources.telegram_tag` on drifted local DBs;
+  - current local SQLite confirms `hasTelegramTag: true`;
+  - full `npm run qa:agent` still PASS.
+- profile data:
+  - hotspot file: `backend/src/db.js`;
+  - adjacent guard file: `backend/tests/contracts/db-migrations.test.mjs`;
+  - dirty tree before this batch: task-local changes only from the same load bugfix;
+  - contracts covered directly by targeted migration test and full deterministic gate.
+- repo-RAG:
+  - recurrence confirmed by prior history around `tasks.planned_daily_hours` repair and workspace persistence rollout notes in `Docs/qa-implementation-log.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`.
+
+### Fix path
+
+- `Systemic fix`: new migration id plus shared regression guard in backend migration contracts.
+- Non-goals:
+  - no changes to workspace payload contract;
+  - no destructive DB reset/recreate;
+  - no edits to already applied migration bodies beyond leaving the old compatibility logic intact.
+
+### Stage history
+
+1. Stage: baseline on migration seam
+- Command:
+  - `node --test backend/tests/contracts/db-migrations.test.mjs`
+- Result: `PASS`
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `backend/src/db.js`: added `20260316_resources_telegram_tag_repair`.
+  - `backend/tests/contracts/db-migrations.test.mjs`: legacy fixture now includes `resources` without `telegram_tag`; assertions verify column restore + migration marker.
+
+3. Stage: targeted regression
+- Command:
+  - `node --test backend/tests/contracts/db-migrations.test.mjs`
+- Result: `PASS`
+
+4. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+
+5. Stage: live local preview/runtime check
+- Commands:
+  - restart backend preview on `http://localhost:4002`
+  - `node` check via `better-sqlite3` in `backend/` on `data/gantt-bb.sqlite`
+- Result: `PASS`
+- Notes:
+  - local DB now reports `hasTelegramTag: true`.
+
+### QA matrix
+
+- Reported case: `PASS` — drifted DB now has `resources.telegram_tag`, so restore path no longer fails on resource insert.
+- Adjacent variant 1: `PASS` — legacy migration baseline with pending later migrations still repairs the column.
+- Adjacent variant 2: `PASS` — schema marker application is persisted in `schema_migrations`.
+- Same-class different shape: `PASS` — existing `planned_daily_hours` repair regressions remain green in the same migration test suite.
+
+### Rollout and rollback
+
+- Safe rollout: backend startup in development applies the new repair migration automatically; no payload/API changes required.
+- Safe rollback: revert `backend/src/db.js`, `backend/tests/contracts/db-migrations.test.mjs`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- No temporary QA projects/entities were created.
+- Cleanup result: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-16 12:32 MSK — Bugfix: load confirm no-op in workspace restore
+
+### Intake
+
+- Source: user report.
+- Environment: local worktree `/Users/constantine.ivshin/.codex/worktrees/20260316-122156-c99f/gantt-bb`, branch `codex/20260316-122156-c99f-zagruzka-proekta`, commit `95be4a88`.
+- Severity: `P1` (`ui` regression in critical project load flow).
+- Symptom: после `Load` и confirm-popup кнопка `Продолжить` выглядела «мертвой»: для пользователя не было ни визуального прогресса, ни причины отказа.
+
+### Reproduction
+
+- Expected: confirm либо восстанавливает workspace и закрывает popup, либо явно сообщает причину отказа.
+- Actual before fix: shared restore helper в `src/lib/api.ts` схлопывал любой non-2xx/transport fail в `false`, а confirm-modal в `src/app/page.tsx` не показывал `busy/error`; при backend rejection пользователь видел неподвижную кнопку.
+- Repro note: прямой local Playwright mutation на рабочей SQLite не запускался по policy; дефект подтвержден на shared seam (`restoreProjectWorkspace`) и в UI код-пути pending-load modal.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - после недавнего rollout DB-backed workspace persistence пользователь уперся в silent failure на `Load -> Продолжить`;
+  - это повторяемый класс ошибок вокруг workspace restore/persistence seam, а не единичный cosmetic glitch.
+- Task:
+  - убрать silent-fail path и гарантировать observable outcome для destructive load action.
+- Action:
+  - переведен shared helper `restoreProjectWorkspace` на структурированный результат `{ ok, error }`;
+  - pending-load modal получил busy/disabled state и явный error block;
+  - добавлены regression tests на success, backend `400`, transport throw.
+- Result:
+  - `Продолжить` больше не выглядит как no-op: success закрывает popup, failure оставляет контекст и показывает причину;
+  - final `npm run qa:agent` PASS.
+- profile data:
+  - hotspot file: `src/app/page.tsx` — `23905` строк, высокая концентрация workspace orchestration (`527` hook/callback/ref usages по rough grep);
+  - shared seam: `src/lib/api.ts` — `1646` строк;
+  - dirty tree before edits: `clean`;
+  - environment leak signals: initial live repro blocked missing dependencies, затем устранено через `npm ci`; preview on default `3000/4000` конфликтовал с уже занятыми портами, поэтому текущий runtime поднят на `3003/4002`;
+  - lint density at final gate: `143` existing warnings, `0` errors;
+  - perf / coverage / contracts / security: отдельно не гонялись, так как bugfix локализован в frontend restore seam и закрыт final deterministic gate.
+- repo-RAG:
+  - history scan found recurrence in `plans/2026-03-13-1745-workspace-persistence.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`;
+  - prior rollout already moved Save/Load to full workspace `v2`, so текущий дефект классифицирован как regression at the same seam, not a new feature gap.
+
+### Defect class / invariant / shared seam
+
+- Defect class: destructive restore action with silent transport/backend failure.
+- Broken invariant: `Load` confirmation must always produce visible outcome for the user: either workspace replacement or explicit error/busy feedback.
+- Shared seam: `src/lib/api.ts::restoreProjectWorkspace` + pending-load confirm path in `src/app/page.tsx`.
+- Fix path: `Systemic fix` (shared restore seam + all current UI consumers), not local one-off patch.
+
+### Stage history
+
+1. Stage: dependency recovery + baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- --run src/lib/api.httpMethodFallback.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - `dev:all` initially failed because root `node_modules/concurrently` was absent;
+  - dependency recovery succeeded and baseline API test passed before code edits.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/api.ts`: restore helper now returns `{ ok: true } | { ok: false; error }` and preserves backend error text.
+  - `src/app/page.tsx`: pending load modal now shows spinner/disabled state and visible error message; direct load paths surface restore failures into dialog error UI.
+
+3. Stage: targeted regression
+- Commands:
+  - `npm test -- --run src/lib/api.httpMethodFallback.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - restore regression suite expanded from `5` to `8` tests and now covers `backend 400`, `network throw`, `success`.
+
+4. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - final gate summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: preview availability
+- Commands:
+  - `PORT=4002 npm --prefix backend run dev`
+  - `PORT=3003 NEXT_PUBLIC_API_URL=http://localhost:4002 npm run dev`
+  - `curl -s http://localhost:4002/api/health`
+  - `curl -s -I http://localhost:3003/gant/`
+- Result: `PASS`
+- Notes:
+  - default `dev:all` could not be reused because local ports `3000/4000` were already occupied by another preview session;
+  - current task runtime is available on frontend `http://localhost:3003/gant` and backend health `http://localhost:4002/api/health`.
+
+### QA matrix
+
+- Reported case: `PASS` — non-2xx restore no longer degrades into invisible boolean `false`; user-facing path now has explicit modal error surface.
+- Adjacent variant 1: `PASS` — successful restore returns `{ ok: true }` and preserves the existing close/reload flow.
+- Adjacent variant 2: `PASS` — direct load paths (without pending confirm) now route restore error text into load dialog feedback instead of silent return.
+- Same-class different shape: `PASS` — transport failure (`fetch` reject) returns stable fallback text and is covered by regression test.
+
+### Rollout and rollback
+
+- Safe rollout: frontend-only change in shared restore seam and modal feedback; no API contract or DB schema changes.
+- Safe rollback: revert `src/lib/api.ts`, `src/app/page.tsx`, `src/lib/api.httpMethodFallback.test.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA in this task did not create temporary QA projects/entities in SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Codex applicability check
+
+- Result: `PASS`
+- Checks:
+  - new prevention rule added to `.memory-bank/code-rules.md`;
+  - no mandatory rule was left only in `.cursorrules`;
+  - task evidence recorded in `Docs/qa-implementation-log.md` and `CODEX_MEMORY.md`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-15 14:21 MSK — Refactor: системный bugfix standard и shared import-core для Budget / Time Doctor
 
 - Plan: `plans/2026-03-15-1331-systemic-bugfix-import-core.md`

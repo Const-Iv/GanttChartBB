@@ -15,6 +15,7 @@ const TASKS_IS_MILESTONE_MIGRATION_ID = "20260304_tasks_is_milestone";
 const PERIOD_PLAN_VERSIONS_MIGRATION_ID = "20260312_period_plan_versions";
 const PROJECTS_WEEKLY_FIELDS_MIGRATION_ID = "20260313_projects_weekly_fields";
 const PROJECTS_VIEW_STATE_MIGRATION_ID = "20260313_projects_view_state";
+const RESOURCES_TELEGRAM_TAG_REPAIR_MIGRATION_ID = "20260316_resources_telegram_tag_repair";
 const tmpDir = path.resolve(process.cwd(), "tmp");
 const dbPath = path.join(tmpDir, `qa-db-migration-${Date.now()}.sqlite`);
 
@@ -37,6 +38,20 @@ const createLegacyAppliedDb = () => {
       name TEXT NOT NULL,
       manual_working_dates TEXT NOT NULL DEFAULT '[]',
       segments TEXT NOT NULL DEFAULT '[]',
+      PRIMARY KEY (project_id, id)
+    );
+
+    CREATE TABLE IF NOT EXISTS resources (
+      project_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
+      nickname TEXT,
+      role_id TEXT,
+      color TEXT NOT NULL DEFAULT '#000000',
+      max_units REAL NOT NULL DEFAULT 40,
+      hourly_rate REAL NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
       PRIMARY KEY (project_id, id)
     );
   `);
@@ -131,6 +146,10 @@ describe("DB migrations", () => {
         .get(TASKS_IS_MILESTONE_MIGRATION_ID);
       assert.ok(milestoneMigrationRow, "tasks_is_milestone migration should be marked as applied");
 
+      const resourceColumns = db.prepare("PRAGMA table_info(resources)").all();
+      const hasTelegramTag = resourceColumns.some((column) => column.name === "telegram_tag");
+      assert.equal(hasTelegramTag, true, "resources.telegram_tag column should exist after initDb");
+
       const periodPlanVersionsMigrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PERIOD_PLAN_VERSIONS_MIGRATION_ID);
@@ -145,6 +164,14 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PROJECTS_VIEW_STATE_MIGRATION_ID);
       assert.ok(projectsViewStateMigrationRow, "projects_view_state migration should be marked as applied");
+
+      const resourcesTelegramTagRepairMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(RESOURCES_TELEGRAM_TAG_REPAIR_MIGRATION_ID);
+      assert.ok(
+        resourcesTelegramTagRepairMigrationRow,
+        "resources_telegram_tag_repair migration should be marked as applied"
+      );
     } finally {
       db.close();
     }
@@ -194,6 +221,10 @@ describe("DB migrations", () => {
         .get(TASKS_IS_MILESTONE_MIGRATION_ID);
       assert.ok(milestoneMigrationRow, "tasks_is_milestone migration should be marked as applied");
 
+      const resourceColumns = db.prepare("PRAGMA table_info(resources)").all();
+      const hasTelegramTag = resourceColumns.some((column) => column.name === "telegram_tag");
+      assert.equal(hasTelegramTag, true, "resources.telegram_tag column should be restored by migration");
+
       const periodPlanVersionsMigrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PERIOD_PLAN_VERSIONS_MIGRATION_ID);
@@ -208,6 +239,14 @@ describe("DB migrations", () => {
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PROJECTS_VIEW_STATE_MIGRATION_ID);
       assert.ok(projectsViewStateMigrationRow, "projects_view_state migration should be marked as applied");
+
+      const resourcesTelegramTagRepairMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(RESOURCES_TELEGRAM_TAG_REPAIR_MIGRATION_ID);
+      assert.ok(
+        resourcesTelegramTagRepairMigrationRow,
+        "resources_telegram_tag_repair migration should be marked as applied"
+      );
     } finally {
       db.close();
     }

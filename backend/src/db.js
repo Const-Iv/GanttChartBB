@@ -859,6 +859,17 @@ const applyProjectsViewStateMigration = () => {
   ).run();
 };
 
+const applyResourcesTelegramTagRepairMigration = () => {
+  const resourceColumns = db.prepare("PRAGMA table_info(resources)").all();
+  if (resourceColumns.length === 0) {
+    return;
+  }
+  const hasTelegramTag = resourceColumns.some((column) => column.name === "telegram_tag");
+  if (!hasTelegramTag) {
+    db.prepare("ALTER TABLE resources ADD COLUMN telegram_tag TEXT").run();
+  }
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
@@ -894,6 +905,11 @@ const MIGRATIONS = [
     id: "20260313_projects_view_state",
     description: "Add persisted workspace view_state field to projects",
     apply: applyProjectsViewStateMigration,
+  },
+  {
+    id: "20260316_resources_telegram_tag_repair",
+    description: "Repair resources.telegram_tag for already-applied legacy schemas",
+    apply: applyResourcesTelegramTagRepairMigration,
   },
 ];
 

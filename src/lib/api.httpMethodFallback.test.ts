@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createProject,
   deleteProject,
+  restoreProjectWorkspace,
   saveProjectChanges,
   saveProjectState,
   setProjectArchived,
@@ -146,5 +147,40 @@ describe("api method fallback", () => {
     const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(requestBody.id).toBe("project-4");
     expect(requestBody.name).toBe("Created");
+  });
+
+  it("returns backend restore error details instead of silent false", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: "Invalid workspace payload." }, 400));
+
+    const result = await restoreProjectWorkspace({ broken: true }, "project-6");
+
+    expect(result).toEqual({
+      ok: false,
+      error: "Invalid workspace payload.",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/state/restore-workspace?projectId=project-6");
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("POST");
+  });
+
+  it("returns success result for workspace restore", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    const result = await restoreProjectWorkspace({ version: 2, state: {} }, "project-7");
+
+    expect(result).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns a fallback message when workspace restore request throws", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
+
+    const result = await restoreProjectWorkspace({ version: 2, state: {} }, "project-8");
+
+    expect(result).toEqual({
+      ok: false,
+      error: "Не удалось восстановить workspace проекта. Проверьте доступность backend и повторите попытку.",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

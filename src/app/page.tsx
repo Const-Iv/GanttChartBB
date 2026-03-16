@@ -928,6 +928,7 @@ function ProjectApp() {
     payload: unknown;
     label: string;
   } | null>(null);
+  const [pendingLoadError, setPendingLoadError] = useState<string | null>(null);
   const [timeDoctorPreview, setTimeDoctorPreview] = useState<TimeDoctorImportPreview | null>(null);
   const [timeDoctorImportStep, setTimeDoctorImportStep] = useState<TimeDoctorImportStep>("tasks");
   const [timeDoctorDecisionSearch, setTimeDoctorDecisionSearch] = useState<Record<string, string>>({});
@@ -4994,6 +4995,7 @@ function ProjectApp() {
       await refreshSavedStates();
       setSavedStateDateFilter("");
       setLoadFileError(null);
+      setPendingLoadError(null);
       setLoadDialogOpen(true);
     });
   };
@@ -5805,14 +5807,17 @@ function ProjectApp() {
 
   const restoreWorkspacePayloadAndReload = useCallback(
     async (payload: unknown) => {
-      const restored = await restoreProjectWorkspace(payload, projectId);
-      if (!restored) {
-        return false;
+      const restoreResult = await restoreProjectWorkspace(payload, projectId);
+      if (!restoreResult.ok) {
+        return restoreResult;
       }
 
       const reloaded = await reloadWorkspaceFromServer();
       if (!reloaded?.state) {
-        return false;
+        return {
+          ok: false as const,
+          error: "Workspace восстановлен, но не удалось обновить данные на экране. Обновите страницу.",
+        };
       }
 
       const normalizedViewState = normalizePersistedProjectViewState(
@@ -5841,8 +5846,9 @@ function ProjectApp() {
       }
 
       setPendingLoadAction(null);
+      setPendingLoadError(null);
       setLoadFileError(null);
-      return true;
+      return { ok: true as const };
     },
     [
       loadScenariosForComparison,
@@ -5879,13 +5885,16 @@ function ProjectApp() {
         payload: loaded,
         label: "Загрузка сохранения заменит текущие данные проекта.",
       });
+      setPendingLoadError(null);
       setLoadDialogOpen(false);
       return;
     }
     const restored = await restoreWorkspacePayloadAndReload(loaded);
-    if (restored) {
+    if (restored.ok) {
       setLoadDialogOpen(false);
+      return;
     }
+    setLoadFileError(restored.error);
   };
 
   const handleLoadFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -5899,12 +5908,15 @@ function ProjectApp() {
           payload: parsed,
           label: "Загрузка файла заменит текущие данные проекта.",
         });
+        setPendingLoadError(null);
         setLoadDialogOpen(false);
         return;
       }
       const restored = await restoreWorkspacePayloadAndReload(parsed);
-      if (restored) {
+      if (restored.ok) {
         setLoadDialogOpen(false);
+      } else {
+        setLoadFileError(restored.error);
       }
     } catch (error) {
        
@@ -5918,12 +5930,17 @@ function ProjectApp() {
   const confirmPendingLoad = () => {
     if (!pendingLoadAction) return;
     void runWithBusy("dialog-confirm-pending-load", async () => {
-      await restoreWorkspacePayloadAndReload(pendingLoadAction.payload);
+      setPendingLoadError(null);
+      const restored = await restoreWorkspacePayloadAndReload(pendingLoadAction.payload);
+      if (!restored.ok) {
+        setPendingLoadError(restored.error);
+      }
     });
   };
 
   const cancelPendingLoad = () => {
     setPendingLoadAction(null);
+    setPendingLoadError(null);
   };
 
   const handleDownloadSavedState = async (id: string, name: string) => {
@@ -21513,6 +21530,11 @@ function ProjectApp() {
             <div className="bg-red-50 border border-red-200 rounded p-3 mb-4 text-xs text-red-600">
               Замена сотрет все данные текущего проекта. Рекомендуем сохранить данные на компьютер.
             </div>
+            {pendingLoadError && (
+              <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-xs text-red-600">
+                {pendingLoadError}
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <button
                 onClick={() => {
@@ -21530,14 +21552,18 @@ function ProjectApp() {
               <div className="flex gap-2">
                 <button
                   onClick={cancelPendingLoad}
+                  disabled={isActionBusy("dialog-confirm-pending-load")}
                   className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
                 >
                   Отмена
                 </button>
                 <button
                   onClick={confirmPendingLoad}
-                  className="px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold"
+                  disabled={isActionBusy("dialog-confirm-pending-load")}
+                  aria-busy={isActionBusy("dialog-confirm-pending-load")}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("dialog-confirm-pending-load"))}`}
                 >
+                  {renderBusySpinner(isActionBusy("dialog-confirm-pending-load"), "h-3 w-3")}
                   Продолжить
                 </button>
               </div>
