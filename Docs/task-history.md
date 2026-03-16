@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-03-15 17:28:36
+- Created At: 2026-03-16 15:14:57
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1632,6 +1632,13 @@
 ### DB_PROD_MIGRATE — 2026-03-15 17:28:36
 - label: 2026-03-15-workspace-view-state
 - backup_path: /data/backups/2026-03-15-workspace-view-state-2026-03-15T14-28-23-325Z.sqlite
+- status: done
+- pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-03-16 15:14:57
+- label: mvp-2.98-a227517c
+- backup_path: /data/backups/mvp-2.98-a227517c-2026-03-16T12-14-48-826Z.sqlite
 - status: done
 - pending_before: 1
 - pending_after: 0
@@ -5277,4 +5284,177 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-16 15:09:03
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- autocommit_applied: true
+- autocommit_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-16 15:10:56
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-16 15:10:56
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: da214714d1e36a3faf45bda65925ac8b5c19a72e
+- cleanup_status: done
+
 <!-- /TASK:20260316-122156-c99f -->
+
+## Task 20260316-152157-d579 — пересчет гант
+<!-- TASK:20260316-152157-d579 -->
+- Task ID: `20260316-152157-d579`
+- Title: пересчет гант
+- Branch: `codex/20260316-152157-d579-pereschet-gant`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260316-152157-d579/gantt-bb`
+- Created At: 2026-03-16 15:21:58
+- Base Ref: `origin/main`
+- Start SHA: `a227517ca34548484d68084f3eea10cbf586f5fb`
+
+### START — 2026-03-16 15:21:58
+- task_id: 20260316-152157-d579
+- title: пересчет гант
+- branch: codex/20260316-152157-d579-pereschet-gant
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260316-152157-d579/gantt-bb
+- base_ref: origin/main
+- start_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- seed_message_preview: Создай новый worktree "пересчет гант"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260316-152157-d579 -->
+
+## Task 20260316-152358-3d65 — ручные настрйоик задачи 
+<!-- TASK:20260316-152358-3d65 -->
+- Task ID: `20260316-152358-3d65`
+- Title: ручные настрйоик задачи 
+- Branch: `codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260316-152358-3d65/gantt-bb`
+- Created At: 2026-03-16 15:23:58
+- Base Ref: `origin/main`
+- Start SHA: `a227517ca34548484d68084f3eea10cbf586f5fb`
+
+### START — 2026-03-16 15:23:58
+- task_id: 20260316-152358-3d65
+- title: ручные настрйоик задачи 
+- branch: codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260316-152358-3d65/gantt-bb
+- base_ref: origin/main
+- start_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- seed_message_preview: Создай новый worktree "ручные настрйоик задачи "
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260316-152358-3d65 -->
+
+## Task 20260316-152846-15cf — UI components
+<!-- TASK:20260316-152846-15cf -->
+- Task ID: `20260316-152846-15cf`
+- Title: UI components
+- Branch: `codex/20260316-152846-15cf-ui-components`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260316-152846-15cf/gantt-bb`
+- Created At: 2026-03-16 15:28:46
+- Base Ref: `origin/main`
+- Start SHA: `a227517ca34548484d68084f3eea10cbf586f5fb`
+
+### START — 2026-03-16 15:28:46
+- task_id: 20260316-152846-15cf
+- title: UI components
+- branch: codex/20260316-152846-15cf-ui-components
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260316-152846-15cf/gantt-bb
+- base_ref: origin/main
+- start_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- seed_message_preview: Создай новый worktree "UI components"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-16 15:33:19
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-03-16 15:33:19
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["components","coderules","codexmemory"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"},{"source":"Docs/qa-implementation-log.md","token":"components"}]}}
+
+### QA_CHECKPOINT — 2026-03-16 15:33:19
+- status: PASS
+- head_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- qa_last_pass_at: 2026-03-16 15:33:19
+
+### PREVIEW_READY — 2026-03-16 15:33:20
+- source: qa_cycle
+- status: RUNNING
+- pid: 96401
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260316-152846-15cf-ui-components-dev-all.log
+- prepared_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+
+### USER_DECISION — 2026-03-16 15:33:27
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+
+### QA_REUSE — 2026-03-16 15:33:27
+- status: PASS
+- head_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- qa_last_pass_at: 2026-03-16 15:33:19
+
+### COMMIT_PUSH — 2026-03-16 15:33:29
+- qa_status: PASS
+- commit_sha: 7fddccfaddda35603b30eaf95b4b4f0dbd1bb22d
+- commit_message: MVP 2.99 docs: update task documentation and logs | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/triz-usage-log.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-16 15:33:42
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260316-152846-15cf-ui-components
+- merge_commit_sha: 32852aa826fb164d7362bc77888af39444c608c2
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260316-152846-15cf -->
+
+## Task 20260316-153119-9532 — Детерминированный Feedback Loop
+<!-- TASK:20260316-153119-9532 -->
+- Task ID: `20260316-153119-9532`
+- Title: Детерминированный Feedback Loop
+- Branch: `codex/20260316-153119-9532-determinirovannyy-feedback-loop`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260316-153119-9532/gantt-bb`
+- Created At: 2026-03-16 15:31:19
+- Base Ref: `origin/main`
+- Start SHA: `a227517ca34548484d68084f3eea10cbf586f5fb`
+
+### START — 2026-03-16 15:31:19
+- task_id: 20260316-153119-9532
+- title: Детерминированный Feedback Loop
+- branch: codex/20260316-153119-9532-determinirovannyy-feedback-loop
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260316-153119-9532/gantt-bb
+- base_ref: origin/main
+- start_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- seed_message_preview: Создай новый worktree "Детерминированный Feedback Loop"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260316-153119-9532 -->
