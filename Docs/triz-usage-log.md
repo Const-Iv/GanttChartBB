@@ -2,42 +2,6 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
-## 2026-03-15 16:16:00 — TRIZ_TRIGGER
-- Task ID: n/a (default chat bugfix)
-- Branch: `codex/20260315-160947-5004`
-- Title: restore segment-aware move shadow on gantt/timeline
-- Status: required
-- Reasons: historical_recurrence
-- Summary: History scan по `plans/*`, `Docs/qa-implementation-log.md` и `Docs/change-ledger.md` подтвердил повторяемый класс дефекта в gantt drag/segment parity: окно задачи двигается, а сегментная геометрия выпадает из shared seam.
-- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"plans/smooth-segment-drag_5b05f682.plan.md","token":"ganttPreview / segments"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"precise segment drag"},{"source":"Docs/qa-implementation-log.md","token":"schedulePreview сохраняет split-сегменты"},{"source":"Docs/change-ledger.md","token":"d2883e1c precise segment drag"}]}}
-
-## 2026-03-15 16:16:01 — TRIZ_APPLIED
-- Task ID: n/a (default chat bugfix)
-- Branch: `codex/20260315-160947-5004`
-- Title: restore segment-aware move shadow on gantt/timeline
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Применены TRIZ-подходы для устранения противоречия между простым window-only preview и точной сегментной формой задачи без нового heavy UI-слоя.
-- Details: {"contradiction":"нужно сохранить простой и быстрый drag-preview, но при этом показывать точную будущую форму split/gapped задачи и не терять её при drop","principles":["3: локальное качество (preview для gapped tasks строится по segment geometry, а не по общей рамке)","24: посредник (общий seam `src/lib/gantt/dragPreview.ts` между pointer math, schedule и JSX)","10: предварительное действие (preview заранее несет moved segments, чтобы drop использовал тот же shape)"],"resolved":"пунктирный shadow теперь рисуется сегментами с gap-ами, а explicit segments повторно применяются после успешного move-gate"}
-
-## 2026-03-15 15:06:00 — TRIZ_TRIGGER
-- Task ID: n/a (default chat bugfix)
-- Branch: `codex/20260315-131902-cbf1-systemic-qa-cleanup-followup`
-- Title: stale projects list after external QA cleanup
-- Status: required
-- Reasons: historical_recurrence
-- Summary: History scan по `CODEX_MEMORY.md` и `Docs/qa-implementation-log.md` подтвердил повторяющийся класс дефекта в QA cleanup flow: данные уже очищены, но UI still shows stale entities.
-- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"QA cleanup"},{"source":"CODEX_MEMORY.md","token":"QA project cleanup"}]}}
-
-## 2026-03-15 15:06:01 — TRIZ_APPLIED
-- Task ID: n/a (default chat bugfix)
-- Branch: `codex/20260315-131902-cbf1-systemic-qa-cleanup-followup`
-- Title: stale projects list after external QA cleanup
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Применены TRIZ-подходы для отделения backend cleanup от UI revalidation и закрытия дефекта на общем lifecycle seam.
-- Details: {"contradiction":"нужно сохранять быстрый внешний cleanup QA-данных, но при этом пользовательский список должен сам показывать актуальное состояние без ручного поиска скрытого stale state","principles":["24: посредник (общий helper `projectListAutoRefresh` между window/document lifecycle и list fetch)","10: предварительное действие (QA rule: после cleanup обязателен UI revalidation-check)","1: сегментация (разделены backend cleanup и frontend revalidation seam)"],"resolved":"ProjectsList автоматически перечитывает данные на focus/pageshow/visibilitychange, а QA считает cleanup незавершенным, пока список не подтвердил исчезновение удаленных QA-сущностей"}
-
 ## 2026-02-24 17:35:13 — TRIZ_TRIGGER
 - Task ID: 20260224-170433-6f85
 - Branch: codex/20260224-170433-6f85-triz
@@ -847,6 +811,7 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Применены TRIZ-принципы, чтобы одновременно вернуть корректную dependency-semantics и убрать ложный smoke-fail от занятых preview-портов без ослабления isolated QA.
 - Details: {"contradiction":"нужно сохранить прежнюю семантику FS/FF зависимостей после фикса сегментов и параллельно дать `qa:smoke:pr` работать рядом с уже поднятым preview, но нельзя откатывать segment-parity fix и нельзя переиспользовать чужой runtime из-за isolated DB","principles":["1: сегментация (scheduler fix ограничен no-segments веткой, QA fix вынесен в отдельный isolated runtime path)","24: посредник (`NEXT_PUBLIC_API_URL` использован как промежуточный канал между isolated backend port и dev frontend)","10: предварительное действие (smoke сначала переводится на dedicated ports, только потом повторно запускается полный `task:qa:agent`)"],"resolved":"dependency tests снова PASS, `qa:smoke:pr` проходит поверх занятого `3000/4000`, а `task:qa:agent -- --preview-mode restart` снова сохраняет preview checkpoint"}
+
 ## 2026-03-15 14:21:43 — TRIZ_TRIGGER
 - Task ID: 20260315-131902-cbf1
 - Branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
@@ -882,6 +847,7 @@
 - Reasons: historical_recurrence
 - Summary: Применены TRIZ-принципы для отделения policy-check от e2e flow и для sweep-cleanup осиротевших QA-проектов вместо надежды на один happy-path cleanup call.
 - Details: {"contradiction":"нужно сохранять быстрый локальный debug QA, но нельзя допускать загрязнение рабочей SQLite временными проектами даже при аварийном/ручном прогоне","principles":["1: сегментация (отдельный `qa-project-policy` и отдельный `qa-cleanup-projects` sweep)","10: предварительное действие (fail-fast guard до создания проекта на localhost)","24: посредник (cleanup utility между e2e flow и backend API)"],"resolved":"локальный Playwright-мутатор без `QA_E2E_DB_PATH` блокируется заранее, QA-проекты получили уникальный prefix `Codex QA`, prod runner делает pre/post sweep, а legacy мусор в локальной БД удаляется отдельной командой с проверяемым результатом","fallback":"остается риск ручных ad-hoc скриптов вне repo-helper, если они сознательно обходят policy-seam; для них оставлен явный recovery path `npm run qa:cleanup`"}
+
 ## 2026-03-15 15:05:52 — TRIZ_TRIGGER
 - Task ID: 20260315-131902-cbf1
 - Branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
@@ -890,6 +856,24 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["системность","устранения","багов","coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","package","bugfixtemplate","template","qae2eisolated","components","projectslist","import","timedoctorimportplannertest","timedoctorimportplanner","helpers","prsmokespec","202603151331systemicbugfiximportcore","qacleanupprojects"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"}]}}
+
+## 2026-03-15 15:06:00 — TRIZ_TRIGGER
+- Task ID: n/a (default chat bugfix)
+- Branch: `codex/20260315-131902-cbf1-systemic-qa-cleanup-followup`
+- Title: stale projects list after external QA cleanup
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan по `CODEX_MEMORY.md` и `Docs/qa-implementation-log.md` подтвердил повторяющийся класс дефекта в QA cleanup flow: данные уже очищены, но UI still shows stale entities.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"QA cleanup"},{"source":"CODEX_MEMORY.md","token":"QA project cleanup"}]}}
+
+## 2026-03-15 15:06:01 — TRIZ_APPLIED
+- Task ID: n/a (default chat bugfix)
+- Branch: `codex/20260315-131902-cbf1-systemic-qa-cleanup-followup`
+- Title: stale projects list after external QA cleanup
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-подходы для отделения backend cleanup от UI revalidation и закрытия дефекта на общем lifecycle seam.
+- Details: {"contradiction":"нужно сохранять быстрый внешний cleanup QA-данных, но при этом пользовательский список должен сам показывать актуальное состояние без ручного поиска скрытого stale state","principles":["24: посредник (общий helper `projectListAutoRefresh` между window/document lifecycle и list fetch)","10: предварительное действие (QA rule: после cleanup обязателен UI revalidation-check)","1: сегментация (разделены backend cleanup и frontend revalidation seam)"],"resolved":"ProjectsList автоматически перечитывает данные на focus/pageshow/visibilitychange, а QA считает cleanup незавершенным, пока список не подтвердил исчезновение удаленных QA-сущностей"}
 
 ## 2026-03-15 15:10:27 — TRIZ_TRIGGER
 - Task ID: 20260315-131902-cbf1
@@ -900,25 +884,6 @@
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["системность","устранения","багов","coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","package","bugfixtemplate","template","qae2eisolated","components","projectslist","import","timedoctorimportplannertest","timedoctorimportplanner","helpers","prsmokespec","202603151331systemicbugfiximportcore","qacleanupprojects"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"}]}}
 
-## 2026-03-15 16:36:12 — TRIZ_APPLIED
-- Task ID: 20260315-131902-cbf1
-- Branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
-- Title: системность устранения багов
-- Status: applied
-- Reasons: qa_repeat_stage, cross_module_conflict, historical_recurrence
-- Summary: Применен route/state seam для project tabs и seed-state skips вместо повторных локальных patch-ов на отдельные Playwright clicks.
-- Details: {"contradiction":"нужно сохранить smoke-покрытие project flows на isolated dev runtime, но header controls страницы проекта в этом рантайме постоянно пересоздают DOM-узлы и делают click-based QA недетерминированным","principles":["24: посредник (переключение tabs через URL query `?tab=...` вместо прямого клика по нестабильному DOM-узлу)","10: предварительное действие (явная проверка seed prerequisites до сценария и skip при их отсутствии)","1: сегментация (разделение product navigation seam и setup-seam, чтобы smoke не зависел от header controls при подготовке данных)"],"resolved":"project page получила routable tab state, e2e helpers перестали кликать remount-heavy tabs, а fresh QA projects больше не пытаются создавать группы/overflow через нестабильный header ради несвязанного smoke сценария","fallback":"для обязательного покрытия gantt/segment smoke на fresh-project по-прежнему нужен отдельный стабильный bootstrap seam через API/state seed, если продукт захочет убрать skips"}
-
-## Формат записи
-
-- Timestamp
-- Task ID
-- Branch
-- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
-- Status (`required` / `applied`)
-- Reasons
-- Summary
-- Details
 ## 2026-03-15 16:15:19 — TRIZ_TRIGGER
 - Task ID: 20260315-160904-d03f
 - Branch: codex/20260315-160904-d03f-melkanie-proekta
@@ -927,6 +892,24 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["мелькание","проекта","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","projectworkspaceloadkeytest","projectworkspaceloadkey"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"}]}}
+
+## 2026-03-15 16:16:00 — TRIZ_TRIGGER
+- Task ID: n/a (default chat bugfix)
+- Branch: `codex/20260315-160947-5004`
+- Title: restore segment-aware move shadow on gantt/timeline
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan по `plans/*`, `Docs/qa-implementation-log.md` и `Docs/change-ledger.md` подтвердил повторяемый класс дефекта в gantt drag/segment parity: окно задачи двигается, а сегментная геометрия выпадает из shared seam.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"plans/smooth-segment-drag_5b05f682.plan.md","token":"ganttPreview / segments"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"precise segment drag"},{"source":"Docs/qa-implementation-log.md","token":"schedulePreview сохраняет split-сегменты"},{"source":"Docs/change-ledger.md","token":"d2883e1c precise segment drag"}]}}
+
+## 2026-03-15 16:16:01 — TRIZ_APPLIED
+- Task ID: n/a (default chat bugfix)
+- Branch: `codex/20260315-160947-5004`
+- Title: restore segment-aware move shadow on gantt/timeline
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-подходы для устранения противоречия между простым window-only preview и точной сегментной формой задачи без нового heavy UI-слоя.
+- Details: {"contradiction":"нужно сохранить простой и быстрый drag-preview, но при этом показывать точную будущую форму split/gapped задачи и не терять её при drop","principles":["3: локальное качество (preview для gapped tasks строится по segment geometry, а не по общей рамке)","24: посредник (общий seam `src/lib/gantt/dragPreview.ts` между pointer math, schedule и JSX)","10: предварительное действие (preview заранее несет moved segments, чтобы drop использовал тот же shape)"],"resolved":"пунктирный shadow теперь рисуется сегментами с gap-ами, а explicit segments повторно применяются после успешного move-gate"}
 
 ## 2026-03-15 16:17:42 — TRIZ_APPLIED
 - Task ID: 20260315-160904-d03f
@@ -945,6 +928,15 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","dragpreviewtest","dragpreview"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+## 2026-03-15 16:36:12 — TRIZ_APPLIED
+- Task ID: 20260315-131902-cbf1
+- Branch: codex/20260315-131902-cbf1-sistemnost-ustraneniya-bagov
+- Title: системность устранения багов
+- Status: applied
+- Reasons: qa_repeat_stage, cross_module_conflict, historical_recurrence
+- Summary: Применен route/state seam для project tabs и seed-state skips вместо повторных локальных patch-ов на отдельные Playwright clicks.
+- Details: {"contradiction":"нужно сохранить smoke-покрытие project flows на isolated dev runtime, но header controls страницы проекта в этом рантайме постоянно пересоздают DOM-узлы и делают click-based QA недетерминированным","principles":["24: посредник (переключение tabs через URL query `?tab=...` вместо прямого клика по нестабильному DOM-узлу)","10: предварительное действие (явная проверка seed prerequisites до сценария и skip при их отсутствии)","1: сегментация (разделение product navigation seam и setup-seam, чтобы smoke не зависел от header controls при подготовке данных)"],"resolved":"project page получила routable tab state, e2e helpers перестали кликать remount-heavy tabs, а fresh QA projects больше не пытаются создавать группы/overflow через нестабильный header ради несвязанного smoke сценария","fallback":"для обязательного покрытия gantt/segment smoke на fresh-project по-прежнему нужен отдельный стабильный bootstrap seam через API/state seed, если продукт захочет убрать skips"}
 
 ## 2026-03-15 16:49:07 — TRIZ_TRIGGER
 - Task ID: 20260315-161942-2ebc
@@ -981,6 +973,7 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["календарь","визуал","coderules","codexmemory","qaimplementationlog","trizusagelog","components","teamplanspanel","weeklyreportpanel","calendarpopover","inlinedatepicker","calendardatepickertest","calendardatepicker"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+
 ## 2026-03-15 17:05:24 — TRIZ_TRIGGER
 - Task ID: 20260315-161124-0b23
 - Branch: codex/20260315-161124-0b23-import-td
@@ -1007,6 +1000,34 @@
 - Reasons: historical_recurrence
 - Summary: Auto-duration and leveling were segmented into `fixed daily profile` vs flexible tasks through a shared helper.
 - Details: {"contradiction":"планировщик должен уметь растягивать обычные задачи по capacity/spillover, но не должен переписывать пользовательский day-by-day segment profile после переноса задачи на выходной","principles":["1: сегментация (выделен отдельный класс fixed-profile задач)","3: локальное качество (особое поведение только для задач с explicit `segments.loadHours`)","24: посредник (общий helper `hasFixedDailyProfile` между auto-duration и leveling)"],"resolved":"задачи с explicit `segments.loadHours` больше не получают preview-only будние сегменты после weekend move; и auto-duration, и spillover-leveling используют один и тот же guard","fallback":"задачи с explicit segments без `loadHours` пока остаются в старой семантике и могут потребовать отдельного решения, если продукт подтвердит, что их геометрия тоже должна считаться фиксированной"}
+
+## 2026-03-15 17:43:46 — TRIZ_TRIGGER
+- Task ID: 20260315-173611-47b0
+- Branch: codex/20260315-173611-47b0-import-skleyka
+- Title: импорт склейка
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["импорт","склейка","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"склейка"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
+
+## 2026-03-15 17:44:13 — TRIZ_TRIGGER
+- Task ID: 20260315-173611-47b0
+- Branch: codex/20260315-173611-47b0-import-skleyka
+- Title: импорт склейка
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["импорт","склейка","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"склейка"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
+
+## 2026-03-15 17:45:12 — TRIZ_APPLIED
+- Task ID: 20260315-173611-47b0
+- Branch: codex/20260315-173611-47b0-import-skleyka
+- Title: импорт склейка
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Канонизирован task-title matching для Time Doctor: auto-pick и search используют один и тот же canonical seam, а project-wide fallback включается только после resource-scoped match.
+- Details: {"contradiction":"нужно автоматически склеивать эквивалентные TD-задачи даже когда импортный title содержит шумовой suffix с ФИО, но нельзя расширить fuzzy-match так, чтобы разные project tasks начали склеиваться между собой","principles":["10: предварительное действие (канонизация task-title до сравнения и поиска)","1: сегментация (resource-scoped auto-pick оставлен первым, project-wide используется только как fallback)","24: посредник (общие helper-ы canonical match/search вместо разрозненной raw substring логики)"],"resolved":"planner теперь считает `BB6 - просмотр готового контента — Константин Ившин` и `BB6 - просмотр готового контента` одним canonical target для auto-pick и manual search","fallback":"browser smoke на Time Doctor modal с suffix-case пока не добавлен; регресс закрыт planner tests + deterministic QA checkpoint"}
+
 ## 2026-03-16 11:12:34 — TRIZ_TRIGGER
 - Task ID: 20260315-173117-00b3
 - Branch: codex/20260315-173117-00b3-perenos-na-vyh
@@ -1016,3 +1037,13 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["перенос","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","recalculateprojecttest","recalculateproject","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"}]}}
 
+## Формат записи
+
+- Timestamp
+- Task ID
+- Branch
+- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
+- Status (`required` / `applied`)
+- Reasons
+- Summary
+- Details

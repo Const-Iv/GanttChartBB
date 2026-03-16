@@ -573,6 +573,59 @@ describe("timeDoctorImportPlanner", () => {
     expect(persistedSelectionResults.map(candidate => candidate.id)).toContain("t-bb6");
   });
 
+  it("автовыбирает project-wide target и находит его поиском, если TD-task заканчивается именем сотрудника", () => {
+    const otherGroup: Group = {
+      id: "g-2",
+      name: "Контент",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const resources = [
+      createResource({ id: "r-konstantin", firstName: "Константин", lastName: "Ившин" }),
+      createResource({ id: "r-reviewer", firstName: "Редактор", lastName: "Контента" }),
+    ];
+    const tasks = [
+      createTask({
+        id: "t-content-review",
+        name: "BB6 - просмотр готового контента",
+        groupId: otherGroup.id,
+        assignedResources: ["r-reviewer"],
+      }),
+    ];
+    const assignments = [createAssignment({ taskId: "t-content-review", resourceId: "r-reviewer" })];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([
+        [
+          PROJECT_NAME,
+          "BB6 - просмотр готового контента — Константин Ившин",
+          "Константин Ившин",
+          "2026-03-02",
+          "1:00",
+        ],
+      ]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, otherGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-content-review");
+
+    const searchResults = searchTimeDoctorTargetCandidates({
+      decision: preview.decisions[0],
+      query: "BB6 - просмотр готового контента — Константин Ившин",
+      preview,
+    });
+    expect(searchResults.map(candidate => candidate.id)).toContain("t-content-review");
+  });
+
   it("блокирует headerless time-doctor CSV до явного override и разблокирует после подтверждения", () => {
     const csvText = `${PROJECT_NAME},Проверка ТЗ,Наталья Лаврик,2026-03-02,1:00`;
 

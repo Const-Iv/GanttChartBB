@@ -188,21 +188,101 @@ const formatDateKey = (value: Date) => {
   return `${year}-${month}-${day}`;
 };
 
+const normalizeTaskMatchKey = (value: string) =>
+  normalizeLookupKey(value)
+    .replace(/[^a-zа-я0-9]+/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const stripTaskMatchSuffix = (taskKey: string, suffixKey: string) => {
+  if (!taskKey || !suffixKey || taskKey === suffixKey || !taskKey.endsWith(suffixKey)) {
+    return null;
+  }
+  const suffixStart = taskKey.length - suffixKey.length;
+  if (suffixStart <= 0 || taskKey[suffixStart - 1] !== " ") {
+    return null;
+  }
+  const stripped = taskKey.slice(0, suffixStart - 1).trim();
+  return stripped.length > 0 ? stripped : null;
+};
+
+const buildTaskMatchKeys = (taskName: string, trailingSuffixName?: string) => {
+  const taskKey = normalizeTaskMatchKey(taskName);
+  if (!taskKey) return [];
+
+  const keys = new Set<string>([taskKey]);
+  const suffixKey = normalizeTaskMatchKey(trailingSuffixName || "");
+  if (suffixKey) {
+    const stripped = stripTaskMatchSuffix(taskKey, suffixKey);
+    if (stripped) keys.add(stripped);
+  }
+  return Array.from(keys);
+};
+
+const matchTimeDoctorTaskNames = ({
+  sourceTaskName,
+  sourceResourceName,
+  targetTaskName,
+}: {
+  sourceTaskName: string;
+  sourceResourceName?: string;
+  targetTaskName: string;
+}) => {
+  const sourceKeys = buildTaskMatchKeys(sourceTaskName, sourceResourceName);
+  const targetKeys = buildTaskMatchKeys(targetTaskName);
+  const hasExactKeyMatch = sourceKeys.some(sourceKey => targetKeys.includes(sourceKey));
+  if (hasExactKeyMatch) {
+    return {
+      score: 1,
+      isExact: true,
+    };
+  }
+
+  return matchPersonNames(sourceTaskName, targetTaskName);
+};
+
+const matchesTimeDoctorTaskSearch = ({
+  query,
+  sourceResourceName,
+  taskName,
+  groupName,
+}: {
+  query: string;
+  sourceResourceName?: string;
+  taskName: string;
+  groupName: string;
+}) => {
+  const queryKeys = buildTaskMatchKeys(query, sourceResourceName);
+  const taskKeys = buildTaskMatchKeys(taskName);
+  const normalizedGroup = normalizeTaskMatchKey(groupName);
+
+  return queryKeys.some(
+    queryKey =>
+      taskKeys.some(taskKey => taskKey.includes(queryKey) || queryKey.includes(taskKey)) ||
+      (normalizedGroup.length > 0 && normalizedGroup.includes(queryKey))
+  );
+};
+
 const buildTaskCandidate = ({
   sourceTaskName,
+  sourceResourceName,
   task,
   groupName,
   scope,
 }: {
   sourceTaskName: string;
+  sourceResourceName?: string;
   task: Task;
   groupName: string;
   scope: "resource" | "project";
 }): TimeDoctorTaskMatchCandidate => {
-  const normalizedSourceTask = normalizeLookupKey(sourceTaskName);
-  const normalizedTask = normalizeLookupKey(task.name);
+  const normalizedSourceTaskKeys = buildTaskMatchKeys(sourceTaskName, sourceResourceName);
+  const normalizedTaskKeys = buildTaskMatchKeys(task.name);
 
-  if (normalizedSourceTask && normalizedSourceTask === normalizedTask) {
+  if (
+    normalizedSourceTaskKeys.length > 0 &&
+    normalizedSourceTaskKeys.some(normalizedSourceTask => normalizedTaskKeys.includes(normalizedSourceTask))
+  ) {
     return {
       id: task.id,
       taskName: task.name,
@@ -214,7 +294,11 @@ const buildTaskCandidate = ({
     };
   }
 
-  const match = matchPersonNames(sourceTaskName, task.name);
+  const match = matchTimeDoctorTaskNames({
+    sourceTaskName,
+    sourceResourceName,
+    targetTaskName: task.name,
+  });
   if (match.score >= SIMILAR_MATCH_SCORE) {
     return {
       id: task.id,
@@ -484,11 +568,13 @@ const buildResourceTaskMap = (tasks: Task[], assignments: TaskAssignment[]) => {
 const buildTaskMatchCandidatesForResource = ({
   taskName,
   resourceId,
+  sourceResourceName,
   tasks,
   assignments,
   groups,
 }: {
   taskName: string;
+  sourceResourceName?: string;
   resourceId: string;
   tasks: Task[];
   assignments: TaskAssignment[];
@@ -509,6 +595,7 @@ const buildTaskMatchCandidatesForResource = ({
     .map(task =>
       buildTaskCandidate({
         sourceTaskName: taskName,
+        sourceResourceName,
         task,
         groupName: groupsById.get(task.groupId)?.name || "—",
         scope: "resource",
@@ -517,6 +604,36 @@ const buildTaskMatchCandidatesForResource = ({
     .sort(sortTaskCandidates);
 
   return candidates;
+};
+
+const buildTaskMatchCandidatesProjectWide = ({
+  taskName,
+  sourceResourceName,
+  tasks,
+  groups,
+  excludeTaskIds,
+}: {
+  taskName: string;
+  sourceResourceName?: string;
+  tasks: Task[];
+  groups: Group[];
+  excludeTaskIds: Set<string>;
+}) => {
+  const groupsById = new Map(groups.map(group => [group.id, group]));
+
+  return tasks
+    .filter(task => !task.isParent)
+    .filter(task => !excludeTaskIds.has(task.id))
+    .map(task =>
+      buildTaskCandidate({
+        sourceTaskName: taskName,
+        sourceResourceName,
+        task,
+        groupName: groupsById.get(task.groupId)?.name || "—",
+        scope: "project",
+      })
+    )
+    .sort(sortTaskCandidates);
 };
 
 export const searchTimeDoctorTargetCandidates = ({
@@ -536,6 +653,7 @@ export const searchTimeDoctorTargetCandidates = ({
     decision.selectedTargetTaskId && tasksById.has(decision.selectedTargetTaskId)
       ? buildTaskCandidate({
           sourceTaskName: decision.taskName,
+          sourceResourceName: decision.resourceName,
           task: tasksById.get(decision.selectedTargetTaskId)!,
           groupName: groupsById.get(tasksById.get(decision.selectedTargetTaskId)!.groupId)?.name || "—",
           scope: sameResourceCandidateIds.has(decision.selectedTargetTaskId) ? "resource" : "project",
@@ -547,7 +665,12 @@ export const searchTimeDoctorTargetCandidates = ({
   }
 
   const matchesSearch = (taskName: string, groupName: string) =>
-    normalizeLookupKey(taskName).includes(searchKey) || normalizeLookupKey(groupName).includes(searchKey);
+    matchesTimeDoctorTaskSearch({
+      query,
+      sourceResourceName: decision.resourceName,
+      taskName,
+      groupName,
+    });
 
   const resourceMatches = decision.targetCandidates.filter(candidate => matchesSearch(candidate.taskName, candidate.groupName));
   const projectMatches = preview.tasksSnapshot
@@ -557,6 +680,7 @@ export const searchTimeDoctorTargetCandidates = ({
     .map(task =>
       buildTaskCandidate({
         sourceTaskName: decision.taskName,
+        sourceResourceName: decision.resourceName,
         task,
         groupName: groupsById.get(task.groupId)?.name || "—",
         scope: "project",
@@ -705,14 +829,24 @@ export const recomputeTimeDoctorDecisionForResource = ({
 }): TimeDoctorImportDecisionItem => {
   const targetCandidates = buildTaskMatchCandidatesForResource({
     taskName: decision.taskName,
+    sourceResourceName: decision.resourceName,
     resourceId: effectiveResourceId,
     tasks: preview.tasksSnapshot,
     assignments: preview.assignmentsSnapshot,
     groups: preview.groupsSnapshot,
   });
+  const projectWideCandidates = buildTaskMatchCandidatesProjectWide({
+    taskName: decision.taskName,
+    sourceResourceName: decision.resourceName,
+    tasks: preview.tasksSnapshot,
+    groups: preview.groupsSnapshot,
+    excludeTaskIds: new Set(targetCandidates.map(candidate => candidate.id)),
+  });
   const selectedTargetExists =
     decision.selectedTargetTaskId && preview.tasksSnapshot.some(task => task.id === decision.selectedTargetTaskId);
-  const nextSelectedTargetTaskId = selectedTargetExists ? decision.selectedTargetTaskId : pickAutoTargetTaskId(targetCandidates);
+  const nextSelectedTargetTaskId = selectedTargetExists
+    ? decision.selectedTargetTaskId
+    : pickAutoTargetTaskId(targetCandidates) ?? pickAutoTargetTaskId(projectWideCandidates);
 
   const tasksById = new Map(preview.tasksSnapshot.map(task => [task.id, task]));
   const groupsById = new Map(preview.groupsSnapshot.map(group => [group.id, group]));
@@ -1168,12 +1302,20 @@ export const buildTimeDoctorImportPreview = ({
   groupedRows.forEach(grouped => {
     const candidates = buildTaskMatchCandidatesForResource({
       taskName: grouped.taskName,
+      sourceResourceName: grouped.resourceName,
       resourceId: grouped.resourceId,
       tasks: tasksSnapshot,
       assignments: assignmentsSnapshot,
       groups: groupsSnapshot,
     });
-    const selectedTargetTaskId = pickAutoTargetTaskId(candidates);
+    const projectWideCandidates = buildTaskMatchCandidatesProjectWide({
+      taskName: grouped.taskName,
+      sourceResourceName: grouped.resourceName,
+      tasks: tasksSnapshot,
+      groups: groupsSnapshot,
+      excludeTaskIds: new Set(candidates.map(candidate => candidate.id)),
+    });
+    const selectedTargetTaskId = pickAutoTargetTaskId(candidates) ?? pickAutoTargetTaskId(projectWideCandidates);
 
     const dateKeys = Array.from(grouped.daily.keys()).sort();
     const incomingDaily: Record<string, number> = {};
