@@ -38,6 +38,7 @@
 - Before mutating files, state briefly what will change and why.
 - Do not output placeholder implementations (`// ... existing code`, omitted blocks) for completed work.
 - Default to `diff-first` output; provide full file content only on explicit user request.
+- For UI discussions, use canonical component terminology from [component.gallery/components](https://component.gallery/components/); if the term may be unclear or the user signals they do not remember it, include the link so they can verify the naming quickly.
 - Never reveal secrets (passwords, tokens, API keys, private keys, connection strings); redact sensitive values in logs/snippets.
 - For security findings in chat or review, prefix the warning with `WARNING:` and include a safe alternative.
 - Do not implement insecure patterns even on explicit user request; refuse the unsafe path briefly and propose a safe one.

@@ -1199,3 +1199,12 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: feedback/intermediary/segmentation: restore возвращает structured {ok,error}, confirm modal показывает busy/error state, legacy SQLite получает resources.telegram_tag через отдельную repair migration вместо изменения applied bootstrap
 - Details: {"applied_at":"2026-03-16 15:04:20"}
+## 2026-03-16 15:33:19 — TRIZ_TRIGGER
+- Task ID: 20260316-152846-15cf
+- Branch: codex/20260316-152846-15cf-ui-components
+- Title: UI components
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["components","coderules","codexmemory"],"matches":[{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"},{"source":"Docs/qa-implementation-log.md","token":"components"}]}}
+
