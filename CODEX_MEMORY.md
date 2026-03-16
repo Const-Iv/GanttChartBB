@@ -32,6 +32,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Before mutating files, provide a short explanation of what will change and why.
 - Do not present placeholder snippets (`// ... existing code`, omitted blocks) as completed implementation.
 - Use `diff-first` output by default and provide full file content only on explicit user request.
+- For UI discussions, use canonical component terminology from [component.gallery/components](https://component.gallery/components/); if the term may be unclear or the user cannot recall it, include the reference link in the reply.
 - Never expose secrets (passwords, tokens, API keys, private keys, connection strings) in chat/log excerpts; mask or redact sensitive values.
 - Never delete user data or existing functionality without explicit user instruction and rollback-ready notes.
 - Keep dialog language in Russian unless asked otherwise; keep code/comments/identifiers in English.
