@@ -4603,6 +4603,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-16 11:13:05
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: d32a262b3d15740756894e9531b5c50b0191fb05
+- autocommit_applied: true
+- autocommit_sha: d32a262b3d15740756894e9531b5c50b0191fb05
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-16 11:44:36
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-16 11:44:36
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 9cbcd3ed31599290ae2ba87c361de665e6b1ea3a
+- cleanup_status: done
+
 <!-- /TASK:20260315-173117-00b3 -->
 
 ## Task 20260315-173611-47b0 — импорт склейка
@@ -4677,4 +4699,53 @@
 - log_path: -
 - prepared_sha: dc9a88b0dde3f54b5831dbbac5a00caf6f93ead3
 
+### USER_DECISION — 2026-03-16 11:46:30
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: dc9a88b0dde3f54b5831dbbac5a00caf6f93ead3
+
+### QA_REUSE — 2026-03-16 11:46:30
+- status: PASS
+- head_sha: dc9a88b0dde3f54b5831dbbac5a00caf6f93ead3
+- qa_last_pass_at: 2026-03-15 17:44:13
+
+### COMMIT_PUSH — 2026-03-16 11:46:36
+- qa_status: PASS
+- commit_sha: 9c2bde6a2887c2d5df963f8cb0d54b4d087b038a
+- commit_message: MVP 2.93 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-16 11:46:38
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260315-173611-47b0-import-skleyka
+- merge_commit_sha: 46dc59de8d7e186553525f008bc3ceef7ca7cf85
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260315-173611-47b0 -->
+
+## Task 20260316-114448-00b6 — QA Nightly
+<!-- TASK:20260316-114448-00b6 -->
+- Task ID: `20260316-114448-00b6`
+- Title: QA Nightly
+- Branch: `codex/20260316-114448-00b6-qa-nightly`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260316-114448-00b6/gantt-bb`
+- Created At: 2026-03-16 11:44:48
+- Base Ref: `origin/main`
+- Start SHA: `d32a262b3d15740756894e9531b5c50b0191fb05`
+
+### START — 2026-03-16 11:44:48
+- task_id: 20260316-114448-00b6
+- title: QA Nightly
+- branch: codex/20260316-114448-00b6-qa-nightly
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260316-114448-00b6/gantt-bb
+- base_ref: origin/main
+- start_sha: d32a262b3d15740756894e9531b5c50b0191fb05
+- seed_message_preview: QA Nightly
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260316-114448-00b6 -->
