@@ -1199,3 +1199,30 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: feedback/intermediary/segmentation: restore возвращает structured {ok,error}, confirm modal показывает busy/error state, legacy SQLite получает resources.telegram_tag через отдельную repair migration вместо изменения applied bootstrap
 - Details: {"applied_at":"2026-03-16 15:04:20"}
+
+## 2026-03-16 15:34:00 — TRIZ_TRIGGER
+- Task ID: 20260316-152358-3d65
+- Branch: codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi
+- Title: ручной ввод часов в задаче
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Editing `task.work` in the left Gantt column collided with canonical `segments.loadHours`, so every recalculation restored stale segment totals and the visible input looked like a no-op.
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["plans/2026-02-20-1550-precise-segments-inline.md","plans/2026-02-23-1044-segment-load-popup.md","Docs/qa-implementation-log.md","CODEX_MEMORY.md"],"signal":"previous fixes made explicit segment metrics canonical for schedule/allocation, but manual task-total edit path still left stale segment totals intact"}} 
+
+## 2026-03-16 15:35:00 — TRIZ_APPLIED
+- Task ID: 20260316-152358-3d65
+- Branch: codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi
+- Title: ручной ввод часов в задаче
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: intermediary + dynamization + preliminary action: task-level work/workUnits edits now rebalance explicit segment metrics on the shared seam, so scheduler keeps the edited total instead of restoring stale segment sums.
+- Details: {"contradiction":"explicit segment load profile must stay canonical for scheduling/allocation, but the user must still be able to edit task total hours or units from the left Gantt column without the value snapping back","principles":["24: intermediary (shared `rebalanceSegmentMetricTotal` seam between task-level edits and segment profile)","15: dynamization (explicit segment metrics rescale from the edited total instead of staying rigid stale values)","10: preliminary action (focused regressions plus isolated browser smoke on temporary SQLite before final preview)"],"resolved":"manual task-total edits now synchronize `segments.loadHours/unitCount` with the new total, so `recalculateProject` no longer overwrites the input and persistence survives reload","fallback":"repository smoke suite was not expanded in this task; the defect class is guarded by focused unit tests, isolated UI smoke, typecheck, and `qa:agent`"}
+## 2026-03-16 15:43:04 — TRIZ_TRIGGER
+- Task ID: 20260316-152358-3d65
+- Branch: codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi
+- Title: ручные настрйоик задачи 
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ручные","настрйоик","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","segmentstest","segments"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"ручные"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"ручные"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"ручные"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"ручные"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"ручные"}]}}
+

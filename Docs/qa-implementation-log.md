@@ -6829,6 +6829,133 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-16 15:34 MSK — Bugfix: ручной ввод часов в левом столбце Ганта
+
+### Intake
+
+- Source: пользовательский отчёт в чате.
+- Environment: local worktree `codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi`, base commit `a227517c`.
+- Severity: `P1` (user-visible regression: ручной ввод часов в основном task row выглядит как no-op).
+
+### Reproduction
+
+- Steps:
+  - открыть проект с задачей, у которой уже есть explicit `segments.loadHours`;
+  - в левом столбце Ганта изменить общее число часов у этой задачи;
+  - дождаться локального пересчёта/перерендера.
+- Expected:
+  - новое число остаётся в input и в derived state задачи;
+  - после сохранения/перезагрузки видно то же новое значение.
+- Actual:
+  - `task.work` менялся только на момент ввода, затем derived recalculation возвращал старую сумму сегментов, и поле визуально откатывалось назад.
+
+### Root cause
+
+- Shared seam между task-level input и explicit segment profile был разорван:
+  - left-column edit path обновлял только `task.work` / `task.workUnits`;
+  - `recalculateProject -> getTaskWorkHours()` по-прежнему трактовал explicit `segments.loadHours` как канонический источник;
+  - stale segment total перезаписывал только что введённое значение и превращал UI-редактирование в no-op.
+
+### Class-level analysis
+
+- Defect class: рассинхрон task-level total и explicit segment metric profile.
+- Broken invariant: если пользователь меняет task-level total у сегментированной задачи, сумма explicit segment metrics должна синхронно принять это же значение; иначе derived scheduler-state вернёт старый профиль и откатит UI.
+- Shared seam: `src/lib/gantt/segments.ts` (segment metric rebalance) + task-level edit path в `src/app/page.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь не может вручную уменьшить часы прямо в основной строке задачи, хотя инпут доступен и принимает ввод.
+- Task:
+  - вернуть рабочее редактирование часов/единиц в левом столбце без ослабления канонического приоритета explicit segment profile для schedule/allocation.
+- Action:
+  - добавлен shared helper `rebalanceSegmentMetricTotal`;
+  - task-level `work/workUnits` edits переключены на этот helper, чтобы explicit segment metrics пересчитывались из нового total до derived recalculation;
+  - добавлены focused regressions на proportional rebalance, zero-profile fallback и clear-on-zero;
+  - выполнен isolated browser smoke на временной SQLite с фактическим сценарием `8 -> 4`.
+- Result:
+  - left-column input больше не отскакивает назад; сохранённое состояние выравнивает `task.work` и `segments[*].loadHours`, а reload показывает то же значение.
+- profile data:
+  - hotspots: `src/app/page.tsx` (`ui`, ~24k строк) и `src/lib/gantt/segments.ts` (`core`, shared segment seam);
+  - dirty tree before edits: `clean`;
+  - dependency preflight: `node_modules` отсутствовал, восстановлен через `npm ci` + `npm --prefix backend ci`;
+  - lint density at gate: `143` warning baseline, `0` errors;
+  - perf/coverage/contracts/security: отдельно не запускались, так как defect локализован в `ui/core` seam и закрыт deterministic gate + isolated UI smoke.
+- repo-RAG:
+  - historical recurrence подтверждён по `plans/2026-02-20-1550-precise-segments-inline.md`, `plans/2026-02-23-1044-segment-load-popup.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- src/lib/gantt/segments.test.ts src/lib/schedule/recalculateProject.test.ts --run`
+- Result: `PASS`
+- Notes:
+  - baseline initially blocked because `node_modules/vitest` was missing;
+  - after dependency recovery targeted baseline passed (`17/17`).
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/gantt/segments.ts`: added `rebalanceSegmentMetricTotal` for explicit segment metric resync from edited task totals;
+  - `src/app/page.tsx`: task-level `work/workUnits` updates now use the shared rebalance seam, including auto-duration path for segmented tasks.
+
+3. Stage: focused regression rerun
+- Commands:
+  - `npm test -- src/lib/gantt/segments.test.ts src/lib/schedule/recalculateProject.test.ts --run`
+  - `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` passed with existing repository warning-only baseline;
+  - `typecheck`, full `vitest`, and `build` passed.
+
+5. Stage: isolated browser smoke for reported scenario
+- Commands:
+  - isolated runtime via `scripts/qa-dev-server.mjs` on `http://127.0.0.1:3100` + backend `http://127.0.0.1:4100` with temp DB `tmp/qa-db-runs/manual-hours-smoke.sqlite`
+  - inline Playwright smoke (`node --input-type=module`) creating a temporary QA project in the temp DB, seeding one segmented task, editing left-column hours `8 -> 4`, polling saved backend state, and reloading the page
+- Result: `PASS`
+- Notes:
+  - factual smoke evidence: `beforeValue=8`, `uiValue=4`, `savedWork=4`, `savedSegmentLoad=4`, `afterReloadValue=4`;
+  - working `backend/data/gantt-bb.sqlite` was not mutated.
+
+### QA matrix
+
+- Reported case: `PASS` — left-column hours edit on a task with explicit `segments.loadHours` stays changed and survives reload.
+- Adjacent variant 1: `PASS` — multi-segment explicit profile rescales proportionally (`8 + 4 -> 6.7 + 3.3`) in `src/lib/gantt/segments.test.ts`.
+- Adjacent variant 2: `PASS` — zeroed explicit profile falls back to duration-based split (`0 + 0 -> 2 + 6`) in `src/lib/gantt/segments.test.ts`.
+- Same-class different shape: `PASS` — `unitCount` total `0` clears explicit segment metric and avoids stale-segment overwrite on the same seam.
+
+### Rollout and rollback
+
+- Safe rollout: frontend/core only; API and DB contracts unchanged.
+- Safe rollback: revert `src/lib/gantt/segments.ts`, `src/lib/gantt/segments.test.ts`, `src/app/page.tsx`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`.
+
+### Temporary test data cleanup
+
+- Browser QA использовал только временную SQLite `tmp/qa-db-runs/manual-hours-smoke.sqlite`; временный QA-проект существовал только внутри неё.
+- Cleanup result: `PASS` — isolated runtime остановлен, temp SQLite и sidecars удалены, рабочая локальная БД не изменялась.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-16 14:28 MSK — Bugfix: restore blocked by missing `resources.telegram_tag`
 
 ### Intake
