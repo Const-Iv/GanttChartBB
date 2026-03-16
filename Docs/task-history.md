@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-03-13 17:23:00
+- Created At: 2026-03-15 17:28:36
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1627,6 +1627,13 @@
 - backup_path: /data/backups/2026-03-13-mvp-2.86-2026-03-13T14-22-51-366Z.sqlite
 - status: done
 - pending_before: 2
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-03-15 17:28:36
+- label: 2026-03-15-workspace-view-state
+- backup_path: /data/backups/2026-03-15-workspace-view-state-2026-03-15T14-28-23-325Z.sqlite
+- status: done
+- pending_before: 1
 - pending_after: 0
 
 <!-- /TASK:prod-db-maintenance -->
@@ -4252,6 +4259,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-15 17:11:00
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: dc9a88b0dde3f54b5831dbbac5a00caf6f93ead3
+- autocommit_applied: true
+- autocommit_sha: dc9a88b0dde3f54b5831dbbac5a00caf6f93ead3
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-15 17:16:55
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-15 17:16:55
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 8f9f04a83cd79fd397bf86ade91e03e90d5c82ac
+- cleanup_status: done
+
 <!-- /TASK:20260315-161124-0b23 -->
 
 ## Task 20260315-161625-bc3e — календарь визуал
@@ -4506,3 +4535,146 @@
 - cleanup_status: done
 
 <!-- /TASK:20260315-161942-2ebc -->
+
+## Task 20260315-173117-00b3 — перенос на вых
+<!-- TASK:20260315-173117-00b3 -->
+- Task ID: `20260315-173117-00b3`
+- Title: перенос на вых
+- Branch: `codex/20260315-173117-00b3-perenos-na-vyh`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260315-173117-00b3/gantt-bb`
+- Created At: 2026-03-15 17:31:17
+- Base Ref: `origin/main`
+- Start SHA: `dc9a88b0dde3f54b5831dbbac5a00caf6f93ead3`
+
+### START — 2026-03-15 17:31:17
+- task_id: 20260315-173117-00b3
+- title: перенос на вых
+- branch: codex/20260315-173117-00b3-perenos-na-vyh
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260315-173117-00b3/gantt-bb
+- base_ref: origin/main
+- start_sha: dc9a88b0dde3f54b5831dbbac5a00caf6f93ead3
+- seed_message_preview: Создай новый worktree "перенос на вых"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-03-16 11:12:06
+- source: finish_gate
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-16 11:12:12
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-16 11:12:34
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/lib/schedule/recalculateProject.test.ts, src/lib/schedule/recalculateProject.ts, src/lib/schedule/segmentProfiles.test.ts, src/lib/schedule/segmentProfiles.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["перенос","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","recalculateprojecttest","recalculateproject","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-16 11:12:34
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-03-16 11:12:37
+- qa_status: PASS
+- commit_sha: 9cbcd3ed31599290ae2ba87c361de665e6b1ea3a
+- commit_message: MVP 2.93 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/lib/schedule/recalculateProject.test.ts, src/lib/schedule/recalculateProject.ts, src/lib/schedule/segmentProfiles.test.ts, src/lib/schedule/segmentProfiles.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-16 11:12:41
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260315-173117-00b3-perenos-na-vyh
+- merge_commit_sha: 48e3331707b73120c74604239976bf06705e77bd
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260315-173117-00b3 -->
+
+## Task 20260315-173611-47b0 — импорт склейка
+<!-- TASK:20260315-173611-47b0 -->
+- Task ID: `20260315-173611-47b0`
+- Title: импорт склейка
+- Branch: `codex/20260315-173611-47b0-import-skleyka`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260315-173611-47b0/gantt-bb`
+- Created At: 2026-03-15 17:36:11
+- Base Ref: `origin/main`
+- Start SHA: `dc9a88b0dde3f54b5831dbbac5a00caf6f93ead3`
+
+### START — 2026-03-15 17:36:11
+- task_id: 20260315-173611-47b0
+- title: импорт склейка
+- branch: codex/20260315-173611-47b0-import-skleyka
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260315-173611-47b0/gantt-bb
+- base_ref: origin/main
+- start_sha: dc9a88b0dde3f54b5831dbbac5a00caf6f93ead3
+- seed_message_preview: Создай новый worktree "импорт склейка"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-15 17:43:46
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-03-15 17:43:46
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["импорт","склейка","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"склейка"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
+
+### QA_CHECKPOINT — 2026-03-15 17:43:46
+- status: PASS
+- head_sha: dc9a88b0dde3f54b5831dbbac5a00caf6f93ead3
+- qa_last_pass_at: 2026-03-15 17:43:46
+
+### QA_ATTEMPT #1 — 2026-03-15 17:44:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-03-15 17:44:13
+- status: required
+- reasons: historical_recurrence
+- changed_files: Docs/triz-usage-log.md, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["импорт","склейка","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"склейка"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
+
+### QA_CHECKPOINT — 2026-03-15 17:44:13
+- status: PASS
+- head_sha: dc9a88b0dde3f54b5831dbbac5a00caf6f93ead3
+- qa_last_pass_at: 2026-03-15 17:44:13
+
+### PREVIEW_READY — 2026-03-15 17:44:13
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: dc9a88b0dde3f54b5831dbbac5a00caf6f93ead3
+
+<!-- /TASK:20260315-173611-47b0 -->
