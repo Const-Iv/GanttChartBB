@@ -26,13 +26,25 @@ const makeTask = (overrides: Partial<Task> & Pick<Task, "id" | "name" | "startDa
   manualWorkingDates: overrides.manualWorkingDates ?? [],
   assignedResources: overrides.assignedResources ?? [],
   work: overrides.work,
+  workUnits: overrides.workUnits,
   earlyStart: overrides.earlyStart,
   earlyFinish: overrides.earlyFinish,
   lateStart: overrides.lateStart,
   lateFinish: overrides.lateFinish,
   float: overrides.float,
   isCritical: overrides.isCritical,
+  segments: overrides.segments?.map((segment) => ({
+    ...segment,
+    startDate: new Date(segment.startDate),
+  })),
 });
+
+const toDateKey = (value: Date) => {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
 
 describe("buildProjectRollupFromTasks", () => {
   it("counts only leaf tasks and ignores parent dates in rollup", () => {
@@ -199,5 +211,62 @@ describe("recalculateProject", () => {
       "2026-03-17T00:00:00.000Z",
       "2026-03-19T00:00:00.000Z",
     ]);
+  });
+
+  it("keeps a weekend explicit segment without auto-adding weekday segments", () => {
+    const weekendTask = makeTask({
+      id: "task-weekend-explicit-segment",
+      name: "Weekend explicit segment",
+      startDate: new Date("2026-03-21T00:00:00.000Z"),
+      duration: 1,
+      constraintType: "MSO",
+      constraintDate: new Date("2026-03-21T00:00:00.000Z"),
+      manualWorkingDates: ["2026-03-21"],
+      work: 2,
+      segments: [
+        {
+          id: "seg-weekend",
+          startDate: new Date("2026-03-21T00:00:00.000Z"),
+          duration: 1,
+          status: "todo",
+          loadHours: 2,
+        },
+      ],
+    });
+
+    const result = recalculateProject({
+      tasksData: [weekendTask],
+      projectStartDate: new Date("2026-03-16T00:00:00.000Z"),
+      activeResources: [],
+      groups: [],
+      assignmentsByResourceIdMap: new Map(),
+      assignmentsByTaskIdMap: new Map(),
+      resourceByIdMap: new Map(),
+      shouldUseLightweightResourceCalcs: true,
+      maxLevelingIterations: 1,
+      maxAllocationDays: 14,
+      getTaskWorkHours: task => task.work ?? 0,
+      getTaskDailyCapacityHours: () => 0.3,
+      getResourceCalendar: () => ({
+        resourceId: "resource-1",
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      }),
+      isResourceAvailableOnDate: () => true,
+    });
+
+    const scheduledTask = result.scheduledTasks[0];
+
+    expect(scheduledTask.duration).toBe(1);
+    expect(toDateKey(scheduledTask.startDate)).toBe("2026-03-21");
+    expect(scheduledTask.manualWorkingDates).toEqual(["2026-03-21"]);
+    expect(scheduledTask.segments).toHaveLength(1);
+    expect(scheduledTask.segments?.[0]).toMatchObject({
+      id: "seg-weekend",
+      duration: 1,
+      loadHours: 2,
+    });
+    expect(toDateKey(scheduledTask.segments?.[0].startDate ?? new Date())).toBe("2026-03-21");
   });
 });

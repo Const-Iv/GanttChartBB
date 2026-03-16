@@ -15,7 +15,10 @@ import {
   evaluateLevelingProgress,
 } from "@/lib/schedule/levelingGuard";
 import { calculatePlannedResourceAllocation } from "@/lib/schedule/resourceAllocation";
-import { hasTaskPlannedDailyProfile } from "@/lib/schedule/segmentProfiles";
+import {
+  hasExplicitSegmentLoadProfile,
+  hasTaskPlannedDailyProfile,
+} from "@/lib/schedule/segmentProfiles";
 import { syncTaskToCanonicalSchedule } from "@/lib/schedule/taskCanonical";
 
 export type RecalculateProjectParams = {
@@ -108,12 +111,15 @@ export const recalculateProject = ({
   getResourceCalendar,
   isResourceAvailableOnDate,
 }: RecalculateProjectParams): RecalculateProjectResult => {
+  const hasFixedDailyProfile = (task: Task) =>
+    hasTaskPlannedDailyProfile(task) || hasExplicitSegmentLoadProfile(task);
+
   const applyAutoDurations = (taskList: Task[]) =>
     taskList.map(task => {
       if (task.isParent) return task;
       const workHours = getTaskWorkHours(task);
       if (workHours <= 0) return toCanonicalTask(task);
-      if (hasTaskPlannedDailyProfile(task)) {
+      if (hasFixedDailyProfile(task)) {
         return toCanonicalTask({ ...task, work: workHours });
       }
       const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
@@ -172,7 +178,7 @@ export const recalculateProject = ({
       current = current
         .map(task => {
           if (task.isParent) return task;
-          if (hasTaskPlannedDailyProfile(task)) return task;
+          if (hasFixedDailyProfile(task)) return task;
           const spillHours = spillover.get(task.id) || 0;
           if (spillHours <= 0.001) return task;
           const dailyCapacity = getTaskDailyCapacityHours(task.id, task.startDate);
