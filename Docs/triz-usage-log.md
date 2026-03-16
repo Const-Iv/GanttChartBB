@@ -989,3 +989,29 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","codexmemory","qaimplementationlog","import","timedoctorimportplannertest","timedoctorimportplanner","202603151620tdimportmanualoverridesearch"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"},{"source":"Docs/qa-implementation-log.md","token":"импорт"}]}}
+## 2026-03-15 17:43:46 — TRIZ_TRIGGER
+- Task ID: 20260315-173611-47b0
+- Branch: codex/20260315-173611-47b0-import-skleyka
+- Title: импорт склейка
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["импорт","склейка","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"склейка"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
+
+## 2026-03-15 17:44:13 — TRIZ_TRIGGER
+- Task ID: 20260315-173611-47b0
+- Branch: codex/20260315-173611-47b0-import-skleyka
+- Title: импорт склейка
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["импорт","склейка","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"склейка"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
+
+## 2026-03-15 17:45:12 — TRIZ_APPLIED
+- Task ID: 20260315-173611-47b0
+- Branch: codex/20260315-173611-47b0-import-skleyka
+- Title: импорт склейка
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Канонизирован task-title matching для Time Doctor: auto-pick и search используют один и тот же canonical seam, а project-wide fallback включается только после resource-scoped match.
+- Details: {"contradiction":"нужно автоматически склеивать эквивалентные TD-задачи даже когда импортный title содержит шумовой suffix с ФИО, но нельзя расширить fuzzy-match так, чтобы разные project tasks начали склеиваться между собой","principles":["10: предварительное действие (канонизация task-title до сравнения и поиска)","1: сегментация (resource-scoped auto-pick оставлен первым, project-wide используется только как fallback)","24: посредник (общие helper-ы canonical match/search вместо разрозненной raw substring логики)"],"resolved":"planner теперь считает `BB6 - просмотр готового контента — Константин Ившин` и `BB6 - просмотр готового контента` одним canonical target для auto-pick и manual search","fallback":"browser smoke на Time Doctor modal с suffix-case пока не добавлен; регресс закрыт planner tests + deterministic QA checkpoint"}

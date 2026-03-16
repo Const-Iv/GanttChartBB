@@ -589,6 +589,11 @@ Entries:
   - Root cause pattern: Общий PM-oriented format team plans тянул в employee-facing документ лишние cost-метрики и опирался на reporting-period labels вместо явного user-selected start date.
   - Prevention rule: Для shareable team plans строить range/header от explicit selected date (`day = 1 day`, `week = start + 6 calendar days`), скрывать любые финансовые поля в markdown/preview и выводить employee sections как `full name + telegramTag` из `Resource`.
   - Verification check: `src/lib/periodPlans.test.ts` покрывает daily/weekly labels, а `backend/tests/contracts/period-plans.test.mjs` подтверждает weekly-from-date, `Telegram: @...` и отсутствие budget lines в markdown.
+- 2026-03-15
+  - Context: Пользователь сообщил, что Time Doctor import не автосклеивает задачу `task title + ФИО` и не находит target поиском по полному импортному названию.
+  - Root cause pattern: Merge/search seam опирался на raw task labels и resource-scoped suggestions, из-за чего canonical equivalence между `task` и `task + imported resource suffix` терялась именно в auto-pick и full-query search.
+  - Prevention rule: Для Time Doctor merge/search сначала строить canonical task-title keys (нормализовать punctuation и убирать хвост с ФИО, если он дублирует imported resource name), затем применять project-wide auto-pick только как fallback после resource-scoped unique match.
+  - Verification check: `src/lib/import/timeDoctorImportPlanner.test.ts` покрывает кейс `BB6 ... — Константин Ившин -> BB6 ...`, а `npm run task:qa:agent -- --preview-mode reuse` сохраняет PASS checkpoint.
 
 ## Project Notes
 
@@ -1188,3 +1193,8 @@ Entries:
   - Decision: Reworked `timeDoctorImportPlanner` so valid foreign-project rows enter the decision flow with `sourceProjectName`, normalized project matching, and project-wide target search that preserves manually chosen tasks outside the current filter.
   - Impact: Пользователь снова может вручную включать нужные строки из других TD-проектов и реально находить задачу для склейки по части имени, без ослабления hard-block для битых CSV-строк.
   - Follow-up: Добавить отдельный browser smoke на Time Doctor modal, когда текущий PR smoke baseline позволит проверять не только fallback-column override, но и manual merge search.
+- 2026-03-15
+  - Task: Fix Time Doctor merge for canonical task titles with trailing assignee suffix.
+  - Decision: Added canonical task-title helpers to `timeDoctorImportPlanner`, taught auto-pick/search to ignore trailing imported assignee suffixes, and allowed project-wide auto-select only as a fallback after resource-scoped matches.
+  - Impact: Импорт Time Doctor снова автосклеивает существующую задачу, даже если CSV приносит `название + ФИО`, и manual search по полному импортному title находит тот же target.
+  - Follow-up: Добавить browser smoke на модалку Time Doctor для suffix-case, когда PR smoke baseline сможет стабильно проверять modal search.

@@ -9535,6 +9535,139 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся: устранены и core-regression, и QA port-conflict без ослабления gate.
 
+## 2026-03-15 17:45 MSK — Bugfix: Time Doctor склейка по canonical task-title
+
+- Scope:
+  - `src/lib/import/timeDoctorImportPlanner.ts`
+  - `src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/triz-usage-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `core`
+
+### Intake
+
+- Source: пользовательский отчёт в чате + скриншот модалки импорта Time Doctor.
+- Environment: local worktree `codex/20260315-173611-47b0-import-skleyka`, active preview reused on `3000/4000`.
+- Severity: `P1` (user-visible regression import flow: поиск/автосклейка не находят эквивалентную задачу).
+
+### Reproduction
+
+- Steps:
+  - открыть импорт Time Doctor со строкой вида `BB6 - просмотр готового контента — Константин Ившин`;
+  - иметь в проекте задачу `BB6 - просмотр готового контента` на другом ресурсе;
+  - попытаться склеить автоматически или найти target полным импортным названием.
+- Expected:
+  - existing task auto-selects as merge target;
+  - search by full TD-title still finds the shorter project task.
+- Actual:
+  - `selectedTargetTaskId` оставался `null`, а search зависел от raw substring и не считал canonical equivalence между `task` и `task + suffix с ФИО`.
+
+### Root cause
+
+- `timeDoctorImportPlanner` сравнивал raw task labels и строил auto-pick только из resource-scoped candidates.
+- canonical-equivalence `task title == task title + imported resource suffix` не существовала как общий seam ни для auto-pick, ни для manual search.
+
+### Class-level analysis
+
+- Defect class: неконсистентный canonical matching в import merge/search seam.
+- Broken invariant: эквивалентные task-title должны вычисляться одинаково в auto-pick и search, независимо от шумового хвоста с ФИО и resource/project scope.
+- Shared seam: `src/lib/import/timeDoctorImportPlanner.ts` (`buildTaskCandidate`, candidate builders, search helper).
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь видит candidate в проекте, но импорт не умеет трактовать `название` и `название + ФИО` как одну и ту же задачу.
+- Task:
+  - вернуть рабочие canonical search + auto-merge без расширения обычного dropdown до всех project tasks.
+- Action:
+  - добавлены canonical task-title keys с нормализацией пунктуации и stripping хвоста `... <resourceName>`;
+  - project-wide auto-pick подключён только как fallback после resource-scoped unique match;
+  - search переведён на тот же canonical seam;
+  - добавлен test-first regression под реальный suffix-case.
+- Result:
+  - TD task `BB6 - просмотр готового контента — Константин Ившин` теперь автосклеивается с `BB6 - просмотр готового контента`, а поиск по полному импортному названию находит тот же target.
+- profile data:
+  - hotspot file: `src/lib/import/timeDoctorImportPlanner.ts` — `1234` строк;
+  - соседний UI hotspot не трогался: `src/app/page.tsx` — `23879` строк, `336` React hooks/callback refs;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` существующих warning, `0` errors;
+  - perf/coverage/contracts/security: не запускались отдельно, так как fix локализован в import-core seam и закрыт deterministic gate.
+- repo-RAG:
+  - history scan подтвердил recurrence по `plans/2026-03-02-1234-td-import-merge-override.md`, `plans/2026-03-15-1331-systemic-bugfix-import-core.md`, `plans/2026-03-15-1620-td-import-manual-override-search.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm test -- --run src/lib/import/timeDoctorImportPlanner.test.ts`
+- Result: `PASS`
+- Notes:
+  - baseline initially blocked by absent `node_modules/vitest`;
+  - after `npm ci` planner baseline passed (`15/15` tests).
+
+2. Stage: test-first regression
+- Command: file edit in `src/lib/import/timeDoctorImportPlanner.test.ts` + rerun `npm test -- --run src/lib/import/timeDoctorImportPlanner.test.ts`
+- Result: `PASS`
+- Notes:
+  - new suffix-case test first failed on `selectedTargetTaskId === null`;
+  - after fix suite expanded to `16/16 PASS`.
+
+3. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/import/timeDoctorImportPlanner.ts`: added canonical title helpers, suffix stripping by imported resource name, shared canonical search matcher, and project-wide auto-pick fallback that does not pollute the default resource-scoped dropdown.
+
+4. Stage: targeted regression checks
+- Commands:
+  - `npm test -- --run src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+
+5. Stage: deterministic QA gate + preview checkpoint
+- Commands:
+  - `npm run task:qa:agent`
+  - `npm run task:qa:agent -- --preview-mode reuse`
+- Result: `PASS`
+- Notes:
+  - first run stopped on mandatory preview-mode gate because another local preview was already active;
+  - explicit `--preview-mode reuse` completed successfully;
+  - `task:qa:agent` summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - preview checkpoint prepared: frontend `http://localhost:3000/gant`, backend health `http://localhost:4000/api/health`.
+
+### QA matrix
+
+- Reported case: `PASS` — full TD-title with trailing employee name auto-selects project-wide target.
+- Adjacent variant 1: `PASS` — search by full imported title still finds shorter project task.
+- Adjacent variant 2: `PASS` — existing project-wide search/preserved selection regression tests remain green.
+- Same-class different shape: `PASS` — legacy `other-project` override/search and headerless CSV planner tests stay green in full planner suite.
+
+### Rollout and rollback
+
+- Safe rollout: pure frontend/core planner change, no API/DB contract impact.
+- Safe rollback: revert `src/lib/import/timeDoctorImportPlanner.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-15 16:27 MSK — Behavior-change: Time Doctor manual override for `other-project` + project-wide merge search
 
 - Plan: `plans/2026-03-15-1620-td-import-manual-override-search.md`
