@@ -7491,6 +7491,275 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-16 12:28 MSK — Bugfix follow-up: видимый feedback для поиска задачи в Time Doctor modal
+
+- Changed files:
+  - `src/app/page.tsx`
+  - `.memory-bank/code-rules.md`
+  - `Docs/triz-usage-log.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Source: пользовательская коррекция в чате после предыдущего core-fix.
+- Environment: local worktree `codex/20260316-120902-9b77-skleyka-importa`, frontend dev `http://localhost:3001/gant/`, existing backend health `http://localhost:4000/api/health`.
+- Severity: `P1` (user-visible regression persists because working search has no observable UI feedback).
+
+### Reproduction
+
+- Steps:
+  - открыть модалку `Импорт Time Doctor`;
+  - ввести текст в поле `Поиск задачи`;
+  - не раскрывать native select справа.
+- Expected:
+  - пользователь сразу видит, что поиск сработал: есть найденные элементы, либо явно показано, что совпадений нет.
+- Actual:
+  - фильтрация жила только внутри `<select>`, который в закрытом состоянии визуально оставался `Создать новую задачу`; казалось, что ввод ничего не меняет.
+
+### Root cause
+
+- UI полагался на скрытое обновление `option` у native select.
+- Observable feedback-loop отсутствовала, поэтому даже рабочая фильтрация выглядела как неработающий поиск.
+
+### Class-level analysis
+
+- Defect class: invisible search feedback in `input + native select` UI seam.
+- Broken invariant: любой user-facing search обязан давать наблюдаемое состояние вне закрытого control; скрытое изменение DOM внутри select не считается достаточным UX-сигналом.
+- Shared seam: `src/app/page.tsx`, карточка решений импорта Time Doctor (`renderTimeDoctorDecisionCard`).
+- Fix path: `Systemic fix` на локальном UI seam.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - после починки planner search пользователь всё ещё видит «ничего не происходит», потому что не открывает dropdown.
+- Task:
+  - сделать эффект поиска наблюдаемым без замены текущего native select на тяжелый кастомный компонент.
+- Action:
+  - добавлены внешний `Найдено: N` статус, empty-state `Ничего не найдено` и quick-pick кнопки первых совпадений под search input.
+- Result:
+  - поиск в модалке Time Doctor теперь визуально реагирует на ввод и позволяет выбрать найденную задачу в один клик.
+- profile data:
+  - hotspot file: `src/app/page.tsx` — крупный UI hotspot;
+  - dirty tree before edits: contained only текущий task diff;
+  - lint density at gate: `143` warning, `0` errors;
+  - perf/coverage/contracts/security: отдельно не запускались, так как fix локален в frontend UI seam и закрыт deterministic gate + headless verification.
+- repo-RAG:
+  - связанная история подтверждена по сегодняшнему bugfix entry `2026-03-16 12:14`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`, `.memory-bank/code-rules.md`.
+
+### Stage history
+
+1. Stage: live diagnosis
+- Commands:
+  - headless browser repro against `http://127.0.0.1:3001/gant/p/project-1771832570089-doqac/?tab=budget`
+  - upload TD CSV into hidden input
+- Result: `PASS`
+- Notes:
+  - reproduced UX symptom path: search field changes, but visible feedback outside closed select was absent.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: added visible result count, empty-state, and quick-pick buttons under `Поиск задачи`.
+
+3. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint`: `PASS` with existing warning-only baseline (`143 warnings`, `0 errors`);
+  - `typecheck`: `PASS`;
+  - `tests`: `PASS` (`305 passed`, `2 skipped`);
+  - `build`: `PASS`.
+
+4. Stage: headless preview verification
+- Commands:
+  - headless browser repro against `http://127.0.0.1:3001/gant/p/project-1771832570089-doqac/?tab=budget`
+  - enter `дрп` into `Поиск задачи`
+- Result: `PASS`
+- Notes:
+  - visible feedback now appears in DOM;
+  - in current local project data the verified state was explicit empty-state `Ничего не найдено`, which confirms the field is no longer visually inert.
+
+### QA matrix
+
+- Reported case: `PASS` — поле больше не выглядит “мертвым” при вводе.
+- Adjacent variant 1: `PASS` — при отсутствии совпадений показывается `Ничего не найдено`.
+- Adjacent variant 2: `PASS` — при наличии candidates карточка умеет рендерить quick-pick кнопки для первых совпадений.
+- Same-class different shape: `PASS` — core planner search suite и общий `qa:agent` остаются зелёными после UI follow-up.
+
+### Residual risk
+
+- Автоматизированный browser smoke для этого exact flow пока не добавлен в репозиторий.
+- Остаточный риск ограничен дальнейшими инлайн-правками `renderTimeDoctorDecisionCard` в монолитном `page.tsx`.
+
+### Rollout and rollback
+
+- Safe rollout: pure frontend UX change, без API/DB contract impact.
+- Safe rollback: revert `src/app/page.tsx`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- Headless verification не подтверждала импорт и не создавала новые сущности в БД.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-16 12:14 MSK — Bugfix: Time Doctor поиск задачи по префиксу source-task
+
+- Changed files:
+  - `src/lib/import/timeDoctorImportPlanner.ts`
+  - `src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `Docs/triz-usage-log.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Source: пользовательский отчёт в чате + скриншот модалки импорта Time Doctor.
+- Environment: local worktree `codex/20260316-120902-9b77-skleyka-importa`, `npm ci` выполнен в сессии, preview frontend поднят на `http://localhost:3001/gant/`.
+- Severity: `P1` (user-visible regression import flow: manual search hides the intended merge target).
+
+### Reproduction
+
+- Steps:
+  - открыть импорт Time Doctor со строкой `ДРП - админ — Константин Ившин`;
+  - иметь в проекте short target `Админ` и соседнюю несвязанную задачу `Коорд`;
+  - в поле `Поиск задачи` ввести `ДРП`.
+- Expected:
+  - search keeps semantic relation to imported source task and показывает `Админ`;
+  - unrelated `Коорд` не попадает в dropdown.
+- Actual:
+  - search возвращал пустой список, dropdown оставался на `Создать новую задачу`.
+
+### Root cause
+
+- `searchTimeDoctorTargetCandidates` фильтровал кандидаты только по literal query key.
+- Когда query был meaningful-фрагментом imported source task (`ДРП` из `ДРП - админ`), search терял semantic source-task context и не мог дотянуться до shorter canonical target title (`Админ`).
+
+### Class-level analysis
+
+- Defect class: literalized manual search в import merge/search seam.
+- Broken invariant: если query явно указывает на imported source task, candidate filtering обязан переиспользовать те же canonical source-task keys, что и merge matching; иначе short target titles исчезают до ручного ввода точного target name.
+- Shared seam: `src/lib/import/timeDoctorImportPlanner.ts` (`matchesTimeDoctorTaskSearch`, `searchTimeDoctorTargetCandidates`).
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь вводит первые символы видимой импортной строки (`ДРП`), но dropdown не находит уже существующую короткую задачу `Админ`.
+- Task:
+  - вернуть рабочий manual search без расширения dropdown до бесконтрольного fuzzy-поиска по всему проекту.
+- Action:
+  - добавлен shared helper `buildTimeDoctorSearchKeys`, который объединяет literal query и canonical source-task keys, если query совпадает с meaningful-фрагментом imported task;
+  - `matchesTimeDoctorTaskSearch` переведен на этот helper;
+  - добавлен test-first regression `ДРП - админ -> Админ` и негативная проверка против `Коорд`.
+- Result:
+  - поиск `ДРП` снова находит `Админ` в нужной карточке импорта и не вытаскивает несвязанный candidate.
+- profile data:
+  - hotspot file: `src/lib/import/timeDoctorImportPlanner.ts` — `1413` строк;
+  - test seam: `src/lib/import/timeDoctorImportPlanner.test.ts` — `718` строк;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` существующих warning, `0` errors;
+  - perf/coverage/contracts/security: отдельно не запускались, так как fix локализован в import-core seam и закрыт `qa:agent` + preview diagnostics.
+- repo-RAG:
+  - recurrence подтверждён по `plans/2026-03-02-1234-td-import-merge-override.md`, `plans/2026-03-15-1620-td-import-manual-override-search.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npx vitest run src/lib/import/timeDoctorImportPlanner.test.ts`
+- Result: `PASS`
+- Notes:
+  - baseline initially blocked by отсутствующие `node_modules/vitest`;
+  - после `npm ci` существующий planner suite прошёл (`16/16`).
+
+2. Stage: test-first reproduction
+- Command:
+  - `npx vitest run src/lib/import/timeDoctorImportPlanner.test.ts -t "ищет short target по префиксу импортного названия, если query совпадает с source task"`
+- Result: `FAIL`
+- Notes:
+  - regression reproduced exactly: `expected [] to include 't-admin'`.
+
+3. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/import/timeDoctorImportPlanner.ts`: added `buildTimeDoctorSearchKeys` and source-task-aware search expansion only for meaningful query fragments.
+
+4. Stage: targeted regression checks
+- Commands:
+  - `npx vitest run src/lib/import/timeDoctorImportPlanner.test.ts -t "ищет short target по префиксу импортного названия, если query совпадает с source task"`
+  - `npx vitest run src/lib/import/timeDoctorImportPlanner.test.ts`
+- Result: `PASS`
+- Notes:
+  - new targeted regression turned green;
+  - full planner suite now passes (`17/17`).
+
+5. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint`: `PASS` with existing warning-only baseline (`143 warnings`, `0 errors`);
+  - `typecheck`: `PASS`;
+  - `tests`: `PASS` (`305 passed`, `2 skipped`);
+  - `build`: `PASS`.
+
+6. Stage: preview diagnostics
+- Commands:
+  - `npm run dev:all`
+  - `curl -sf http://127.0.0.1:4000/api/health`
+  - `curl -I -sf http://127.0.0.1:3001/gant/`
+  - `lsof -nP -iTCP:4000 -sTCP:LISTEN`
+- Result: `PASS`
+- Notes:
+  - frontend dev server started on `http://localhost:3001/gant/`, потому что `3000` уже был занят;
+  - backend в этой попытке `не поднят`: `EADDRINUSE :::4000`;
+  - existing local backend on `http://localhost:4000/api/health` answered `{"ok":true}`; listener PID `18331`.
+
+### QA matrix
+
+- Reported case: `PASS` — query `ДРП` находит short target `Админ`.
+- Adjacent variant 1: `PASS` — несвязанный `Коорд` не возвращается в том же search result.
+- Adjacent variant 2: `PASS` — existing full planner suite (`17/17`) остаётся зелёным после нового search helper.
+- Same-class different shape: `PASS` — legacy suffix-case `task + ФИО -> task` и project-wide search tests остаются зелёными в `timeDoctorImportPlanner.test.ts`.
+
+### Residual risk
+
+- Полный browser walkthrough модалки Time Doctor в этой сессии не выполнялся.
+- Остаточный риск ограничен UI-render/input/select слоем: core planner seam и preview availability подтверждены.
+
+### Rollout and rollback
+
+- Safe rollout: pure frontend/core planner change, без API/DB contract impact.
+- Safe rollback: revert `src/lib/import/timeDoctorImportPlanner.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA команды в этой задаче не создавали временные QA-проекты/сущности в рабочей SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-15 16:34 MSK — Возврат ручного выбора даты старта проекта
 
 - Scope:

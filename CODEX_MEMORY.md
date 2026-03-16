@@ -599,6 +599,16 @@ Entries:
   - Root cause pattern: Merge/search seam опирался на raw task labels и resource-scoped suggestions, из-за чего canonical equivalence между `task` и `task + imported resource suffix` терялась именно в auto-pick и full-query search.
   - Prevention rule: Для Time Doctor merge/search сначала строить canonical task-title keys (нормализовать punctuation и убирать хвост с ФИО, если он дублирует imported resource name), затем применять project-wide auto-pick только как fallback после resource-scoped unique match.
   - Verification check: `src/lib/import/timeDoctorImportPlanner.test.ts` покрывает кейс `BB6 ... — Константин Ившин -> BB6 ...`, а `npm run task:qa:agent -- --preview-mode reuse` сохраняет PASS checkpoint.
+- 2026-03-16
+  - Context: Пользователь сообщил, что в импорте Time Doctor поле `Поиск задачи` не находит short target, если вводить только префикс импортного названия (`ДРП` для строки `ДРП - админ`).
+  - Root cause pattern: Manual search seam фильтровал кандидаты только по literal query, поэтому query-фрагмент, который явно указывает на imported source task, терял semantic context и скрывал короткие canonical target titles.
+  - Prevention rule: Для Time Doctor manual search, если query является meaningful-фрагментом imported source task, сначала расширять search keys canonical source-task key-ами и только потом фильтровать candidates; иначе short target (`Админ`) не находится по source-prefix (`ДРП`).
+  - Verification check: `src/lib/import/timeDoctorImportPlanner.test.ts` покрывает кейс `ДРП - админ -> Админ` для query `ДРП`, а `npm run qa:agent` сохраняет PASS.
+- 2026-03-16
+  - Context: После core-fix пользователь уточнил, что в модалке импорта при вводе в `Поиск задачи` визуально «ничего не происходит`, потому что filtered candidates жили только внутри закрытого native select.
+  - Root cause pattern: UX полагался на скрытое изменение набора `option` в `<select>`, но не давал наблюдаемой feedback-loop вне закрытого control.
+  - Prevention rule: Для searchable `input + native select` всегда показывать внешнюю feedback-loop (`Найдено: N`, `Ничего не найдено`, quick-pick chips/buttons`); hidden option filtering не считается достаточной индикацией.
+  - Verification check: Headless browser repro на `http://127.0.0.1:3001/gant/p/project-1771832570089-doqac/?tab=budget` после ввода `дрп` показывает видимый empty-state `Ничего не найдено`, а `npm run qa:agent` остаётся PASS.
 
 ## Project Notes
 
@@ -610,6 +620,16 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-16
+  - Task: Make Time Doctor task search visibly responsive in the modal.
+  - Decision: Kept the planner search seam intact and added visible search feedback in `src/app/page.tsx`: result count, empty state, and quick-pick buttons under the input so users can observe and select matches without opening the native select first.
+  - Impact: В `Импорт Time Doctor` ввод в `Поиск задачи` больше не выглядит «мертвым»: пользователь сразу видит, что найдено, ничего не найдено, или может кликнуть по quick-pick задаче.
+  - Follow-up: Если этот pattern останется продуктовым стандартом, стоит вынести searchable-select feedback в shared UI seam вместо повторения инлайном в `page.tsx`.
+- 2026-03-16
+  - Task: Restore Time Doctor task search for source-task prefix queries.
+  - Decision: Added `buildTimeDoctorSearchKeys` to `timeDoctorImportPlanner`, so manual search augments literal query with canonical source-task keys when the input matches a meaningful fragment of the imported title; added regression coverage for `ДРП - админ -> Админ`.
+  - Impact: В модалке импорта Time Doctor short target-задачи снова находятся даже по префиксу импортного source-task, без расширения dropdown до неуправляемого fuzzy-search.
+  - Follow-up: Добавить browser smoke на модалку Time Doctor, чтобы проверить реальный input/select flow, а не только planner seam.
 - 2026-03-15
   - Task: Fix weekend move parity for explicit segment load profiles.
   - Decision: Restored `hasExplicitSegmentLoadProfile`, wired it into `recalculateProject` auto-duration and spillover-leveling, and added regression coverage for the MSO weekend case plus helper detection.

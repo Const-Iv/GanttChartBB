@@ -1037,6 +1037,42 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["перенос","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","recalculateprojecttest","recalculateproject","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"}]}}
 
+## 2026-03-16 12:14:50 — TRIZ_TRIGGER
+- Task ID: 20260316-120902-9b77
+- Branch: codex/20260316-120902-9b77-skleyka-importa
+- Title: поиск задачи Time Doctor
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Ручной history scan подтвердил повторяемость дефекта в Time Doctor merge/search seam после прошлых фиксов suffix/project-wide search.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-02-1234-td-import-merge-override.md","plans/2026-03-15-1620-td-import-manual-override-search.md","Docs/qa-implementation-log.md:7291","Docs/qa-implementation-log.md:7737","Docs/triz-usage-log.md:1028","CODEX_MEMORY.md"],"signal":"manual search все еще literalized query input и терял semantic source-task context для коротких импортных префиксов вроде `ДРП`"}}
+
+## 2026-03-16 12:14:50 — TRIZ_APPLIED
+- Task ID: 20260316-120902-9b77
+- Branch: codex/20260316-120902-9b77-skleyka-importa
+- Title: поиск задачи Time Doctor
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Search seam теперь расширяет meaningful query-фрагменты canonical source-task key-ами до фильтрации кандидатов.
+- Details: {"contradiction":"поиск должен оставаться узким и не превращаться в неуправляемый fuzzy dropdown, но пользователь должен находить короткую target-задачу даже когда вводит только префикс импортного source-task","principles":["10: предварительное действие (canonical source-task keys готовятся заранее)","24: посредник (shared helper `buildTimeDoctorSearchKeys` между input query и candidate matcher)","3: локальное качество (semantic expansion включается только если query действительно совпадает с imported source task и имеет meaningful length)"],"resolved":"поиск `ДРП` для строки `ДРП - админ` теперь возвращает short target `Админ` и не подтягивает несвязанный `Коорд`; full planner suite и `qa:agent` остаются зелёными","fallback":"живой browser walkthrough модалки Time Doctor в этой сессии не выполнялся; остаточный риск ограничен UI-input/select слоем при зелёном planner seam"}
+
+## 2026-03-16 12:28:23 — TRIZ_TRIGGER
+- Task ID: 20260316-120902-9b77
+- Branch: codex/20260316-120902-9b77-skleyka-importa
+- Title: видимый feedback поиска Time Doctor
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Пользовательская коррекция показала, что functional search без наблюдаемого UI-feedback повторно выглядит как сломанный flow.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md:7494","Docs/triz-usage-log.md:1037","CODEX_MEMORY.md",".memory-bank/code-rules.md"],"signal":"после починки planner seam пользователь всё ещё видел 'ничего не происходит', потому что regress оказался в observable UI feedback, а не в match logic"}}
+
+## 2026-03-16 12:28:23 — TRIZ_APPLIED
+- Task ID: 20260316-120902-9b77
+- Branch: codex/20260316-120902-9b77-skleyka-importa
+- Title: видимый feedback поиска Time Doctor
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Search feedback вынесен за пределы closed native select через visible count, empty-state и quick-pick chips.
+- Details: {"contradiction":"нужно сохранить простой native select для merge target, но пользователь должен сразу видеть эффект ввода в search без открытия dropdown","principles":["23: обратная связь (показываем `Найдено: N` или `Ничего не найдено`)","24: посредник (quick-pick buttons между search input и native select)","3: локальное качество (дополнительная feedback-loop появляется только в локальном контуре карточки решения импорта)"],"resolved":"ввод в `Поиск задачи` теперь дает наблюдаемый отклик даже при закрытом select, а пользователь может выбрать совпадение прямо из quick-pick списка","fallback":"автоматизированный browser smoke в репозитории пока не добавлен; guard пока держится на headless verification в QA-логе и полном `qa:agent`"}
+
 ## Формат записи
 
 - Timestamp
@@ -1047,3 +1083,12 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-16 12:34:02 — TRIZ_TRIGGER
+- Task ID: 20260316-120902-9b77
+- Branch: codex/20260316-120902-9b77-skleyka-importa
+- Title: склейка импорта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["склейка","импорта","coderules","codexmemory","qaimplementationlog","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"склейка"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"склейка"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"склейка"},{"source":"plans/smooth-segment-drag_5b05f682.plan.md","token":"склейка"}]}}
+

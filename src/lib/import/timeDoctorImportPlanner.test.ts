@@ -626,6 +626,56 @@ describe("timeDoctorImportPlanner", () => {
     expect(searchResults.map(candidate => candidate.id)).toContain("t-content-review");
   });
 
+  it("ищет short target по префиксу импортного названия, если query совпадает с source task", () => {
+    const otherGroup: Group = {
+      id: "g-2",
+      name: "Операционка",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const resources = [createResource({ id: "r-konstantin", firstName: "Константин", lastName: "Ившин" })];
+    const tasks = [
+      createTask({
+        id: "t-admin",
+        name: "Админ",
+        groupId: otherGroup.id,
+        assignedResources: ["r-konstantin"],
+      }),
+      createTask({
+        id: "t-coord",
+        name: "Коорд",
+        groupId: otherGroup.id,
+        assignedResources: ["r-konstantin"],
+      }),
+    ];
+    const assignments = [
+      createAssignment({ taskId: "t-admin", resourceId: "r-konstantin" }),
+      createAssignment({ taskId: "t-coord", resourceId: "r-konstantin" }),
+    ];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([["Деп. Развития Продуктов", "ДРП - админ", "Константин Ившин", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, otherGroup],
+      resources,
+      timeDoctorProjectName: "Разработка нового ББ",
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    const searchResults = searchTimeDoctorTargetCandidates({
+      decision: preview.decisions[0],
+      query: "ДРП",
+      preview,
+    });
+
+    expect(searchResults.map(candidate => candidate.id)).toContain("t-admin");
+    expect(searchResults.map(candidate => candidate.id)).not.toContain("t-coord");
+  });
+
   it("блокирует headerless time-doctor CSV до явного override и разблокирует после подтверждения", () => {
     const csvText = `${PROJECT_NAME},Проверка ТЗ,Наталья Лаврик,2026-03-02,1:00`;
 
