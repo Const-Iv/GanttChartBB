@@ -46,6 +46,10 @@ const API_URL =
     ? DEV_API_URL
     : normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL || BASE_PATH);
 
+export type RestoreProjectWorkspaceResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
 type TaskDto = Omit<Task, "startDate" | "constraintDate" | "actualStart" | "actualFinish" | "earlyStart" | "earlyFinish" | "lateStart" | "lateFinish" | "segments"> & {
   startDate: string | null;
   constraintDate?: string | null;
@@ -1033,7 +1037,33 @@ export const loadSavedState = async (id: string, projectId?: string): Promise<un
   }
 };
 
-export const restoreProjectWorkspace = async (payload: unknown, projectId?: string): Promise<boolean> => {
+const readApiErrorMessage = async (response: Response, fallbackMessage: string): Promise<string> => {
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return fallbackMessage;
+  }
+  try {
+    const payload = await response.json();
+    const errorMessage =
+      payload &&
+      typeof payload === "object" &&
+      "error" in payload &&
+      typeof payload.error === "string"
+        ? payload.error.trim()
+        : "";
+    return errorMessage || fallbackMessage;
+  } catch (error) {
+     
+    console.warn("Не удалось прочитать сообщение об ошибке restore-workspace.", error);
+    return fallbackMessage;
+  }
+};
+
+export const restoreProjectWorkspace = async (
+  payload: unknown,
+  projectId?: string
+): Promise<RestoreProjectWorkspaceResult> => {
+  const fallbackMessage = "Не удалось восстановить workspace проекта.";
   try {
     const response = await fetch(buildProjectUrl("/api/state/restore-workspace", projectId), {
       method: "POST",
@@ -1042,11 +1072,20 @@ export const restoreProjectWorkspace = async (payload: unknown, projectId?: stri
       },
       body: JSON.stringify({ payload }),
     });
-    return response.ok;
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: await readApiErrorMessage(response, fallbackMessage),
+      };
+    }
+    return { ok: true };
   } catch (error) {
      
     console.warn("Не удалось восстановить workspace проекта.", error);
-    return false;
+    return {
+      ok: false,
+      error: `${fallbackMessage} Проверьте доступность backend и повторите попытку.`,
+    };
   }
 };
 

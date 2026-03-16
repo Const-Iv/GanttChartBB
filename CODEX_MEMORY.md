@@ -604,6 +604,16 @@ Entries:
   - Root cause pattern: QA runner, завязанный на локально игнорируемый seed-артефакт, превращает clean CI environment в ложный FAIL и маскирует реальный продуктовый сигнал.
   - Prevention rule: Для CI/browser QA shared isolated-DB runner должен уметь bootstrap fresh schema через штатный DB seam (`backend/src/db-cli.js migrate`) и не полагаться на committed/local-only SQLite snapshot.
   - Verification check: `scripts/qa-e2e-isolated.test.ts` покрывает path `missing source sqlite -> bootstrap`, а workflow YAML проходит локальный parse-check без syntax drift.
+- 2026-03-16
+  - Context: Пользователь сообщил, что в `Load` popup кнопка `Продолжить` выглядит мертвой и не даёт понятного результата.
+  - Root cause pattern: Shared restore helper возвращал bare boolean, а confirm-modal не имел busy/error surface, поэтому любой backend/transport fail выглядел как no-op.
+  - Prevention rule: Для destructive restore/import/replace flows shared API seam должен возвращать структурированный результат (`{ ok, error }`), а confirm UI обязан показывать busy + видимую ошибку; non-2xx restore нельзя схлопывать в silent `false`.
+  - Verification check: `src/lib/api.httpMethodFallback.test.ts` покрывает success + backend `400` + transport throw для `restoreProjectWorkspace`, плюс `npm run qa:agent` PASS.
+- 2026-03-16
+  - Context: После включения явной ошибки в load-popup всплыла SQL-поломка `table resources has no column named telegram_tag` на локальной legacy SQLite.
+  - Root cause pattern: Новая колонка была добавлена в уже released compatibility/bootstrap migration, поэтому старые БД с applied marker не получили физическое поле и ломались только в runtime write-path.
+  - Prevention rule: Если released bootstrap/compat migration расширяется новой колонкой, обязательно выпускать отдельную repair migration и добавлять regression test на сценарий `applied marker + missing physical column` для конкретной таблицы.
+  - Verification check: `backend/tests/contracts/db-migrations.test.mjs` проверяет восстановление `resources.telegram_tag`, а локальная `backend/data/gantt-bb.sqlite` после restart backend содержит эту колонку.
 
 ## Project Notes
 
@@ -1218,3 +1228,13 @@ Entries:
   - Decision: Updated `scripts/qa-e2e-isolated.mjs` to `copy-or-bootstrap` a fresh QA SQLite via backend `db-cli`, added regression coverage in `scripts/qa-e2e-isolated.test.ts`, narrowed `zizmor` to `.github/workflows`, and removed `codeql` from active PR/nightly workflows until repository code scanning is enabled.
   - Impact: GitHub Actions no longer depends on ignored local SQLite for browser QA and should stop producing permanent false-red security failures from vendored workflows or disabled repo features.
   - Follow-up: Remove tracked `backend/node_modules` from git and reintroduce `codeql` only after GitHub code scanning is explicitly enabled for the repository.
+- 2026-03-16
+  - Task: Fix silent no-op in workspace load confirmation.
+  - Decision: Changed `restoreProjectWorkspace` to return structured success/error results, surfaced pending-load modal busy/error feedback in `src/app/page.tsx`, and added restore regression tests.
+  - Impact: `Load -> Продолжить` now either restores workspace or tells the user why it cannot proceed, instead of looking dead.
+  - Follow-up: When isolated browser smoke for workspace navigation is stable, add a headed scenario for `load saved state/file -> confirm -> success/error feedback`.
+- 2026-03-16
+  - Task: Repair legacy SQLite drift for `resources.telegram_tag`.
+  - Decision: Added migration `20260316_resources_telegram_tag_repair` in `backend/src/db.js` and extended `backend/tests/contracts/db-migrations.test.mjs` to reproduce `legacy resources table without telegram_tag`.
+  - Impact: Existing local databases now gain the missing column on backend restart, so workspace restore no longer dies on resource inserts.
+  - Follow-up: If another resource/catalog column is added through compatibility code, mirror it immediately with the same repair-migration pattern instead of relying on the old bootstrap body.
