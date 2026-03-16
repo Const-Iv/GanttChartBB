@@ -79,6 +79,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-16
+  - Context: Пользователь показал, что после переноса задачи на выходной бар Ганта корректно занимает weekend day, но нижний блок загрузки оставляет на этом дне `0.0ч`.
+  - Root cause pattern: Shared planned allocation helper считал календарную недоступность ресурса более сильным источником, чем канонический `task.manualWorkingDates`, поэтому ручной weekend move жил в окне задачи, но выпадал из `resourceLoadMap`.
+  - Prevention rule: В planned allocation трактовать `manualWorkingDates` как authoritative scheduled dates для load-map accounting; на таких датах нельзя обнулять planned hours из-за non-working calendar, иначе ломается parity между Гантом и heatmap.
+  - Verification check: `src/lib/schedule/resourceAllocation.test.ts` покрывает manual weekend cases и для `plannedDailyHours`, и для обычного `task.work`, а non-manual unavailable day остается в spillover; `npm run qa:agent` PASS.
 - 2026-03-15
   - Context: Пользователь показал, что после переноса задачи на выходной `Гант` дорисовывает дополнительный будний сегмент, хотя во вкладке `Задачи` у этой задачи остается один явный сегмент.
   - Root cause pattern: После рефактора `recalculateProject` сохранилась проверка только на `plannedDailyHours`, а shared helper для explicit `segments.loadHours` потерялся; auto-duration и spillover-leveling снова начали растягивать задачи с фиксированным сегментным профилем.
@@ -610,6 +615,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-16
+  - Task: Preserve manual weekend load in the Gantt heatmap.
+  - Decision: Updated `calculatePlannedResourceAllocation` to honor `manualWorkingDates` in load-map accounting and added regression coverage for both explicit `plannedDailyHours` and regular `task.work` weekend moves.
+  - Impact: Нижний блок загрузки больше не показывает `0.0ч` на вручную разрешенном выходном дне, а обычные недоступные дни без manual override сохраняют прежнюю spillover-семантику.
+  - Follow-up: Если продукт захочет показывать в heatmap и план на non-manual calendar exceptions, следующим шагом нужно разделить `intent load` и `leveling spillover` в отдельные outputs, а не усложнять текущий helper.
 - 2026-03-15
   - Task: Fix weekend move parity for explicit segment load profiles.
   - Decision: Restored `hasExplicitSegmentLoadProfile`, wired it into `recalculateProject` auto-duration and spillover-leveling, and added regression coverage for the MSO weekend case plus helper detection.

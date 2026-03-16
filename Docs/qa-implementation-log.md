@@ -7491,6 +7491,125 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-16 12:13 MSK — Bugfix P1: manual weekend load remains visible in the Gantt heatmap
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/lib/schedule/resourceAllocation.ts`
+  - `src/lib/schedule/resourceAllocation.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `Docs/triz-usage-log.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `core + ui`
+
+### Intake
+
+- Source: пользовательский отчет в чате про задачу `ДРП - AI оптимизация`.
+- Environment: локальный worktree `codex/20260316-120654-d9b2-vyhi-vremya`, frontend preview `http://localhost:3000/gant/`, backend `http://localhost:4000`.
+- Severity: `P1` (user-visible расхождение Ганта и блока загрузки).
+
+### STAR + profile data + repo-RAG
+
+- Situation: при переносе задачи `2ч` на weekend day бар Ганта корректно занимает выходной, но в нижнем блоке загрузки на этом дне остается `0.0ч`.
+- Task: закрыть defect class в shared planned-allocation seam, а не маскировать симптом только в UI heatmap row.
+- Action:
+  - history scan: `Docs/qa-implementation-log.md` (`2026-02-24`, `2026-03-15`), `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`;
+  - code scan: `src/lib/schedule/resourceAllocation.ts`, `src/lib/schedule/resourceAllocation.test.ts`, `src/app/page.tsx`;
+  - profile data: hotspot `src/app/page.tsx` (`23879` строк) оставлен нетронутым, fix-path локализован в shared seam `src/lib/schedule/*`; dirty tree before edits: `clean`; deterministic gate finished with warning-only lint baseline and green `typecheck/tests/build`.
+- Result: подтвержден исторический повтор: `manualWorkingDates` уже задавали каноническое окно задачи, но `calculatePlannedResourceAllocation` по-прежнему считал календарную недоступность ресурса более сильным источником и выбрасывал weekend hours из `resourceLoadMap`.
+
+### Class-level analysis
+
+- Defect class: planned load accounting ignores manual task working dates on non-working resource days.
+- Invariant: если дата явно присутствует в `task.manualWorkingDates` и входит в рабочее окно задачи, и Гант, и нижний блок загрузки должны показывать на этой дате одинаковые planned hours.
+- Shared seam: `src/lib/schedule/resourceAllocation.ts`.
+- Fix path: `Systemic fix`.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm test -- --run src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
+  - `npm ci`
+  - `npm test -- --run src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+- Notes:
+  - первый baseline run упал на missing dependency (`node_modules/vitest/vitest.mjs`);
+  - после `npm ci` существующий baseline прошел (`12/12`).
+
+2. Stage: test-first regression
+- Command: file edit in `src/lib/schedule/resourceAllocation.test.ts` + rerun `npm test -- --run src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+- Notes:
+  - added 3 regressions: manual weekend with `plannedDailyHours`, manual weekend with regular `task.work`, and non-manual unavailable day control;
+  - после seam fix suite expanded to `15/15 PASS`.
+
+3. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `calculatePlannedResourceAllocation` now treats `manualWorkingDates` as authoritative scheduled dates in both explicit-profile and work-based allocation branches;
+  - non-manual unavailable dates keep previous spillover behavior.
+
+4. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint (initial)`: `PASS` with existing warning-only baseline (`143 warnings`, `0 errors`);
+  - `typecheck`: `PASS`;
+  - `tests`: `PASS` (`307 passed`, `2 skipped`);
+  - `build`: `PASS`.
+
+5. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -sS http://localhost:4000/api/health`
+  - `curl -I -sS http://localhost:3000/gant/`
+- Result: `PASS`
+- Notes:
+  - frontend preview: `http://localhost:3000/gant/` (`200 OK`);
+  - backend health: `http://localhost:4000/api/health` -> `{"ok":true}`.
+
+### QA matrix
+
+- Reported case: `PASS` — manual weekend day keeps planned hours in load map instead of `0.0ч`.
+- Happy path: `PASS` — existing weekday distribution tests remain green.
+- Adjacent variant 1: `PASS` — explicit `plannedDailyHours` profile remapped to `Fri + Sat` keeps `1ч + 1ч`.
+- Adjacent variant 2: `PASS` — regular work-based task without explicit profile also keeps `1ч + 1ч` on manual weekend.
+- Same-class different shape: `PASS` — non-manual unavailable day still spills and does not silently change old behavior.
+- Nearby regression risks: `PASS` — full `qa:agent` green; no API/DB contract impact.
+
+### Rollout and rollback
+
+- Safe rollout: pure core allocation fix; deploy together with frontend bundle update, then manually verify the reported weekend-move case in `Гант`.
+- Safe rollback:
+  - `git checkout -- src/lib/schedule/resourceAllocation.ts src/lib/schedule/resourceAllocation.test.ts .memory-bank/code-rules.md Docs/triz-usage-log.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+### Codex applicability check
+
+- Verified: новый stable rule added to `.memory-bank/code-rules.md`.
+- Verified: no mandatory rule remains only in `.cursorrules`.
+- QA result recorded in this log entry.
+
 ## 2026-03-15 16:34 MSK — Возврат ручного выбора даты старта проекта
 
 - Scope:

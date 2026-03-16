@@ -1037,6 +1037,24 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["перенос","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","recalculateprojecttest","recalculateproject","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"}]}}
 
+## 2026-03-16 12:13:01 — TRIZ_TRIGGER
+- Task ID: 20260316-120654-d9b2
+- Branch: codex/20260316-120654-d9b2-vyhi-vremya
+- Title: загрузка на выходном
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan показал повтор того же класса дефекта: канонический manual weekend day уже сохранялся в задаче, но shared load accounting снова занулял его в нижнем блоке загрузки.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md:1943","Docs/qa-implementation-log.md:7623",".memory-bank/code-rules.md","CODEX_MEMORY.md"],"signal":"previous fixes aligned weekend task geometry and fixed-profile scheduling, but `calculatePlannedResourceAllocation` still treated manual weekend dates as unavailable and reopened Gantt-vs-load drift"}}
+
+## 2026-03-16 12:13:01 — TRIZ_APPLIED
+- Task ID: 20260316-120654-d9b2
+- Branch: codex/20260316-120654-d9b2-vyhi-vremya
+- Title: загрузка на выходном
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Противоречие локализовано в shared planned-allocation seam: особое правило добавлено только для канонических `manualWorkingDates`, без расширения поведения на все случаи календарной недоступности.
+- Details: {"contradiction":"нужно сохранить ресурсный календарь как источник spillover для обычных недоступных дней, но нельзя обнулять вручную разрешенный weekend day, который уже входит в каноническое окно задачи","principles":["3: локальное качество (особое правило только для `manualWorkingDates`)","24: посредник (фикс в общем helper `calculatePlannedResourceAllocation`, а не в UI heatmap rows)","1: сегментация (разделено поведение manual override и обычной недоступности ресурса)"],"resolved":"manual weekend dates теперь попадают в `resourceLoadMap/taskResourceLoadMap`, поэтому нижний блок загрузки совпадает с Гантом; non-manual unavailable dates сохраняют прежний spillover path","fallback":"если продукт захочет показывать в heatmap и план на non-manual calendar exceptions, нужно разделить `intent load` и `leveling spillover` в разные outputs вместо дальнейшего усложнения текущего helper-а"}
+
 ## Формат записи
 
 - Timestamp
@@ -1047,3 +1065,12 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-16 14:29:31 — TRIZ_TRIGGER
+- Task ID: 20260316-120654-d9b2
+- Branch: codex/20260316-120654-d9b2-vyhi-vremya
+- Title: выхи время
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["время","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","resourceallocationtest","resourceallocation"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"время"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"время"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+

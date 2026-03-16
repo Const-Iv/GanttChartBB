@@ -158,6 +158,7 @@ export const calculatePlannedResourceAllocation = (
 
       const taskAssignments = assignmentsByTaskIdMap.get(task.id) || [];
       if (taskAssignments.length === 0) return;
+      const taskManualWorkingDateSet = new Set(task.manualWorkingDates || []);
 
       const taskWorkHours = getTaskWorkHours(task);
       const taskDailyCapacities = taskAssignments.map((item) => {
@@ -204,6 +205,7 @@ export const calculatePlannedResourceAllocation = (
           if (!plannedTaskHours || plannedTaskHours <= 0) continue;
 
           const workDate = parseDateKey(dateKey);
+          const isManualTaskWorkingDate = taskManualWorkingDateSet.has(dateKey);
           const assignmentDailyCapacity = (assignment.units / 100) * getResourceCalendar(resource.id, workDate).workingHoursPerDay;
           const totalCapacityForDate = taskAssignments.reduce((sum, item) => {
             const taskResource = resourceByIdMap.get(item.resourceId);
@@ -219,7 +221,11 @@ export const calculatePlannedResourceAllocation = (
           const assignmentHoursForDate = plannedTaskHours * assignmentShare;
           if (assignmentHoursForDate <= 0) continue;
 
-          if (!isResourceAvailableOnDate(resource.id, workDate) || assignmentDailyCapacity <= 0 || totalCapacityForDate <= 0) {
+          if (
+            (!isManualTaskWorkingDate && !isResourceAvailableOnDate(resource.id, workDate)) ||
+            assignmentDailyCapacity <= 0 ||
+            totalCapacityForDate <= 0
+          ) {
             explicitProfileSpillover += assignmentHoursForDate;
             continue;
           }
@@ -244,9 +250,10 @@ export const calculatePlannedResourceAllocation = (
       for (let dayIndex = 0; dayIndex < cappedWorkingDays; dayIndex += 1) {
         const workDate = taskWorkingDates[dayIndex];
         if (remainingHours <= 0) break;
-        if (!isResourceAvailableOnDate(resource.id, workDate)) continue;
 
         const dateKey = formatDateKey(workDate);
+        const isManualTaskWorkingDate = taskManualWorkingDateSet.has(dateKey);
+        if (!isManualTaskWorkingDate && !isResourceAvailableOnDate(resource.id, workDate)) continue;
         const usedHours = resourceLoad[dateKey] || 0;
         const resourceDailyCapacity = getResourceCalendar(resource.id, workDate).workingHoursPerDay;
         if (resourceDailyCapacity <= 0) continue;
