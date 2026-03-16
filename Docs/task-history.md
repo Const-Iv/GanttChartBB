@@ -4832,6 +4832,19 @@
 - reason: -
 - resume_command: -
 
+### CLEANUP — 2026-03-16 14:27:39
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-16 14:27:39
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 928966927ca365639cd6f375370174c5391f1556
+- cleanup_status: done
+
 <!-- /TASK:20260316-114448-00b6 -->
 
 ## Task 20260316-120654-d9b2 — выхи время
@@ -4855,6 +4868,59 @@
 - db_bootstrap_status: copied
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-03-16 14:29:01
+- source: finish_gate
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-16 14:29:09
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-16 14:29:31
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/lib/schedule/resourceAllocation.test.ts, src/lib/schedule/resourceAllocation.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["время","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","resourceallocationtest","resourceallocation"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"время"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"время"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-16 14:29:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-03-16 14:29:32
+- qa_status: PASS
+- commit_sha: 08524b9af5ddcbb8dbf44eb7693b8ea99be7af4f
+- commit_message: MVP 2.95 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/lib/schedule/resourceAllocation.test.ts, src/lib/schedule/resourceAllocation.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-16 14:29:38
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260316-120654-d9b2-vyhi-vremya
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260316-120654-d9b2-vyhi-vremya -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-16 14:47:05
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260316-120654-d9b2-vyhi-vremya
+- merge_commit_sha: 6512a5cdd26a6e27eba86e10a431e9cb1ba7c32d
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260316-120654-d9b2 -->
 
@@ -4960,6 +5026,28 @@
 - autocommit_sha: -
 - reason: qa:agent не прошел на локальном main перед push в origin/main.
 - resume_command: npm run task:finish:core -- --publish-main retry
+
+### PUSH_MAIN — 2026-03-16 12:39:14
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 56da477c20512113c8dc32ab167b50c5fe0975f6
+- autocommit_applied: true
+- autocommit_sha: 56da477c20512113c8dc32ab167b50c5fe0975f6
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-16 14:28:57
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-16 14:28:57
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: f5d47c38caa15eb8c10c01bd5a50b9676772be03
+- cleanup_status: done
 
 <!-- /TASK:20260316-120902-9b77 -->
 
