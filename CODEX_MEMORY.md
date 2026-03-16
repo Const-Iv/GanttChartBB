@@ -599,6 +599,11 @@ Entries:
   - Root cause pattern: Merge/search seam опирался на raw task labels и resource-scoped suggestions, из-за чего canonical equivalence между `task` и `task + imported resource suffix` терялась именно в auto-pick и full-query search.
   - Prevention rule: Для Time Doctor merge/search сначала строить canonical task-title keys (нормализовать punctuation и убирать хвост с ФИО, если он дублирует imported resource name), затем применять project-wide auto-pick только как fallback после resource-scoped unique match.
   - Verification check: `src/lib/import/timeDoctorImportPlanner.test.ts` покрывает кейс `BB6 ... — Константин Ившин -> BB6 ...`, а `npm run task:qa:agent -- --preview-mode reuse` сохраняет PASS checkpoint.
+- 2026-03-16
+  - Context: GitHub `QA Nightly` и `QA PR Gate` падали на isolated Playwright, потому что shared runner ожидал локальную `backend/data/gantt-bb.sqlite`, которой нет в чистом CI checkout.
+  - Root cause pattern: QA runner, завязанный на локально игнорируемый seed-артефакт, превращает clean CI environment в ложный FAIL и маскирует реальный продуктовый сигнал.
+  - Prevention rule: Для CI/browser QA shared isolated-DB runner должен уметь bootstrap fresh schema через штатный DB seam (`backend/src/db-cli.js migrate`) и не полагаться на committed/local-only SQLite snapshot.
+  - Verification check: `scripts/qa-e2e-isolated.test.ts` покрывает path `missing source sqlite -> bootstrap`, а workflow YAML проходит локальный parse-check без syntax drift.
 
 ## Project Notes
 
@@ -1208,3 +1213,8 @@ Entries:
   - Decision: Added canonical task-title helpers to `timeDoctorImportPlanner`, taught auto-pick/search to ignore trailing imported assignee suffixes, and allowed project-wide auto-select only as a fallback after resource-scoped matches.
   - Impact: Импорт Time Doctor снова автосклеивает существующую задачу, даже если CSV приносит `название + ФИО`, и manual search по полному импортному title находит тот же target.
   - Follow-up: Добавить browser smoke на модалку Time Doctor для suffix-case, когда PR smoke baseline сможет стабильно проверять modal search.
+- 2026-03-16
+  - Task: Stabilize GitHub PR/nightly QA around isolated DB bootstrap and workflow security scope.
+  - Decision: Updated `scripts/qa-e2e-isolated.mjs` to `copy-or-bootstrap` a fresh QA SQLite via backend `db-cli`, added regression coverage in `scripts/qa-e2e-isolated.test.ts`, narrowed `zizmor` to `.github/workflows`, and removed `codeql` from active PR/nightly workflows until repository code scanning is enabled.
+  - Impact: GitHub Actions no longer depends on ignored local SQLite for browser QA and should stop producing permanent false-red security failures from vendored workflows or disabled repo features.
+  - Follow-up: Remove tracked `backend/node_modules` from git and reintroduce `codeql` only after GitHub code scanning is explicitly enabled for the repository.

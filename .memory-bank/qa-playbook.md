@@ -151,6 +151,8 @@ Mandatory order for nightly pipeline:
 4. `npm run qa:coverage:critical`
 5. `npm run qa:perf:critical`
 
+- In CI, isolated Playwright runners must not depend on committed `backend/data/*.sqlite`; if the source DB is absent, bootstrap a fresh schema in `tmp/qa-db-runs/*` before starting the QA web server.
+
 ## Conveyor Finish QA (Default Mode)
 
 - For chat command `Заверши задачу`, first compare current `HEAD` with QA checkpoint (`qaLastPassSha`) from task state.
