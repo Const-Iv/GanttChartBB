@@ -5514,6 +5514,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-20 12:01:00
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b54ffb62ae369ce60b94b63e84798608f41a996d
+- autocommit_applied: true
+- autocommit_sha: b54ffb62ae369ce60b94b63e84798608f41a996d
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-20 12:18:23
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-20 12:18:23
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 25b4e41d75a966cb1863316a98b5a4d36da76142
+- cleanup_status: done
+
 <!-- /TASK:20260316-152358-3d65 -->
 
 ## Task 20260316-152846-15cf — UI components
@@ -5662,5 +5684,68 @@
 - db_bootstrap_status: copied
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-20 12:24:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-03-20 12:24:02
+- status: required
+- reasons: historical_recurrence
+- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .gitignore, .memory-bank/qa-playbook.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, scripts/dependency-preflight.mjs, scripts/dependency-preflight.test.ts, scripts/qa-e2e-isolated.mjs, scripts/worktree-finish-core.mjs
+- details: {"historicalRecurrence":{"matched":true,"tokens":["ночные","workflows","qanightly","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","dependencypreflight","dependencypreflighttest","qae2eisolated","worktreefinishcore"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"workflows"}]}}
+
+### QA_CHECKPOINT — 2026-03-20 12:24:02
+- status: PASS
+- head_sha: 952252d83749859d797209d6554b4798aa802f35
+- qa_last_pass_at: 2026-03-20 12:24:02
+
+### PREVIEW_READY — 2026-03-20 12:24:03
+- source: qa_cycle
+- status: RUNNING
+- pid: 69442
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260320-114948-ca28-qa-nochnye-dev-all.log
+- prepared_sha: 952252d83749859d797209d6554b4798aa802f35
+
+### USER_DECISION — 2026-03-20 12:24:14
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 952252d83749859d797209d6554b4798aa802f35
+
+### QA_REUSE — 2026-03-20 12:24:14
+- status: PASS
+- head_sha: 952252d83749859d797209d6554b4798aa802f35
+- qa_last_pass_at: 2026-03-20 12:24:02
+
+### COMMIT_PUSH — 2026-03-20 12:24:16
+- qa_status: PASS
+- commit_sha: 24447387cec0061a1d43b1ab1856e7bdfcf2ebc3
+- commit_message: MVP 3.01 feat: implement task scope changes | билд прошел
+- changed_files: .github/workflows/qa-nightly.yml, .github/workflows/qa-pr.yml, .gitignore, .memory-bank/qa-playbook.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, scripts/dependency-preflight.mjs, scripts/dependency-preflight.test.ts, scripts/qa-e2e-isolated.mjs, scripts/worktree-finish-core.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-20 12:24:25
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260320-114948-ca28-qa-nochnye
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260320-114948-ca28-qa-nochnye -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-20 12:26:32
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260320-114948-ca28-qa-nochnye
+- merge_commit_sha: 3093d654ec00cc2227ebd1909f7a7062384a96d8
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260320-114948-ca28 -->
