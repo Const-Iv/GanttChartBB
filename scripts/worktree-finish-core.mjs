@@ -37,6 +37,7 @@ import {
   isDependencyPreflightSuccessful,
   PREVIEW_BACKEND_REQUIRED_FILES,
   PREVIEW_ROOT_REQUIRED_FILES,
+  validateBackendRuntimeDependencies,
 } from "./dependency-preflight.mjs";
 
 const EXIT_MISSING_STATE = 22;
@@ -681,6 +682,7 @@ const ensurePreviewDependencies = (repoRoot) => {
     installArgs: ["--prefix", "backend", "ci"],
     label: "preview/backend",
     stdio: "inherit",
+    validateDependencies: validateBackendRuntimeDependencies,
   });
   if (!isDependencyPreflightSuccessful(backendPreflight.status)) {
     const reason = describeDependencyPreflightFailure(backendPreflight);

@@ -1217,6 +1217,24 @@
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["пересчет","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","projectrollupstalenesstest","projectrollupstaleness"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
 
+## 2026-03-20 12:05:16 — TRIZ_TRIGGER
+- Task ID: 20260320-114948-ca28
+- Branch: codex/20260320-114948-ca28-qa-nochnye
+- Title: nightly qa invalid ELF
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan подтвердил, что текущий nightly crash является прямым продолжением уже зафиксированного follow-up про tracked `backend/node_modules`.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"tracked backend/node_modules"},{"source":"CODEX_MEMORY.md","token":"Remove tracked backend/node_modules from git"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"backend/node_modules"}]}}
+
+## 2026-03-20 12:05:16 — TRIZ_APPLIED
+- Task ID: 20260320-114948-ca28
+- Branch: codex/20260320-114948-ca28-qa-nochnye
+- Title: nightly qa invalid ELF
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-принципы для разделения root/backend dependency seam и добавления runtime-feedback для native addon вместо слепой проверки наличия файлов.
+- Details: {"contradiction":"нужно запускать reproducible QA на чистом runner и одновременно не зависеть от vendored native build-артефактов из другой ОС","principles":["1: сегментация (разделены root/backend dependency preflight и workflow install stage)","10: предварительное действие (backend ci до nightly/PR smoke и preview)","23: обратная связь (валидация require('better-sqlite3'), а не только file presence)"],"resolved":"qa-e2e и preview теперь переустанавливают backend deps при invalid native addon; GitHub PR/nightly workflows ставят backend deps по backend/package-lock.json; backend/node_modules добавлен в gitignore"}
+
 ## Формат записи
 
 - Timestamp
@@ -1227,3 +1245,12 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-20 12:24:02 — TRIZ_TRIGGER
+- Task ID: 20260320-114948-ca28
+- Branch: codex/20260320-114948-ca28-qa-nochnye
+- Title: qa ночные
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["ночные","workflows","qanightly","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","dependencypreflight","dependencypreflighttest","qae2eisolated","worktreefinishcore"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"workflows"}]}}
+

@@ -6829,6 +6829,133 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-20 12:05 MSK — Починка nightly QA на GitHub (`better-sqlite3 invalid ELF`)
+
+- Severity: `P1` (nightly/PR CI signal invalidated by environment-leaking native backend dependency artifacts).
+- Source: GitHub Actions `QA Nightly #25` / `qa-nightly` on `main` (`run 23329106647`, same failure also reproduced in runs `#24`, `#23`, `#22` on `head_sha 952252d83749859d797209d6554b4798aa802f35`).
+- Environment: GitHub Actions `ubuntu-latest` + local worktree `codex/20260320-114948-ca28-qa-nochnye`.
+
+### STAR
+
+- Situation: nightly job `Full nightly E2E` падал сразу на bootstrap isolated QA DB, потому что backend пытался загрузить `backend/node_modules/better-sqlite3/build/Release/better_sqlite3.node`, попавший в checkout как tracked артефакт от другой ОС.
+- Task: восстановить GitHub nightly/PR QA так, чтобы isolated browser flow и backend contract checks не зависели от vendored native build-артефактов и file-presence-only preflight.
+- Action: сняты live-данные из GitHub API/logs, выполнен history scan, затем общий seam `scripts/dependency-preflight.mjs` расширен runtime-валидацией `require("better-sqlite3")`, `scripts/qa-e2e-isolated.mjs` и preview preflight переведены на этот guard, а GitHub workflows получили явный `npm --prefix backend ci` с cache по `backend/package-lock.json`.
+- Result: локальный `npm run qa:nightly` проходит полностью; `qa:e2e:nightly` больше не падает на bootstrap `better-sqlite3`, а contracts/security/coverage/perf завершаются `PASS`.
+
+### Class-level analysis
+
+- Defect class: environment-leaking backend native dependencies, когда проверяется только наличие файлов в `backend/node_modules`, но не реальная загрузка нативного addon на текущем runner.
+- Broken invariant: nightly/PR QA must be reproducible on a clean runner and must validate/install backend native deps for the current platform instead of trusting tracked `backend/node_modules/**`.
+- Shared seam: `scripts/dependency-preflight.mjs` + consumers `scripts/qa-e2e-isolated.mjs` / `scripts/worktree-finish-core.mjs` + GitHub workflow dependency-install stage.
+- Final path: `Systemic fix`.
+- Exception: tracked `backend/node_modules/**` пока не удалены из git tree; в этой задаче добавлен guard + workflow install + `.gitignore`, а фактическое удаление из индекса отложено как destructive cleanup, требующий отдельного подтверждения.
+
+### profile data
+
+- hotspot files:
+  - `scripts/qa-e2e-isolated.mjs` — `490` строк;
+  - `scripts/dependency-preflight.mjs` — `166` строк;
+  - `.github/workflows/qa-pr.yml` — `120` строк;
+  - `.github/workflows/qa-nightly.yml` — `103` строки.
+- dirty tree before edits: `clean`.
+- environment leak signal: `backend/node_modules` tracked in git (`1000` файлов, `31M`), что противоречит clean-runner invariant.
+- lint density at gate: `143` warnings, `0` errors (`qa:agent`, warning-only baseline).
+- perf / coverage / contracts / security: `PASS` через `npm run qa:nightly`.
+
+### repo-RAG
+
+- History scan подтвердил recurrence по:
+  - `Docs/qa-implementation-log.md` (`2026-03-16 11:59 MSK — Стабилизация GitHub PR/nightly QA`);
+  - `CODEX_MEMORY.md` (`Follow-up: Remove tracked backend/node_modules from git...`);
+  - `plans/2026-03-15-1331-systemic-bugfix-import-core.md` (generated side effects in tracked `backend/node_modules`).
+
+### Stage history
+
+1. Stage: GitHub triage
+- Commands:
+  - `curl -s -u "$AUTH_USER:$AUTH_TOKEN" 'https://api.github.com/repos/ConstantBB/GanttChartBB/actions/workflows/qa-nightly.yml/runs?per_page=5' | jq ...`
+  - `curl -s -u "$AUTH_USER:$AUTH_TOKEN" 'https://api.github.com/repos/ConstantBB/GanttChartBB/actions/runs/23329106647/jobs' | jq ...`
+  - `curl -sL -u "$AUTH_USER:$AUTH_TOKEN" 'https://api.github.com/repos/ConstantBB/GanttChartBB/actions/jobs/67856793560/logs' | tail -n 220`
+- Result: `PASS`
+- Notes:
+  - latest four nightly runs were red on the same head SHA;
+  - first real failing step: `Full nightly E2E`;
+  - root cause from GitHub log: `Error: .../better_sqlite3.node: invalid ELF header`.
+
+2. Stage: baseline + dependency recovery
+- Commands:
+  - `npm test -- --run scripts/dependency-preflight.test.ts scripts/qa-e2e-isolated.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- --run scripts/dependency-preflight.test.ts scripts/qa-e2e-isolated.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - initial baseline failed on missing root dependency `node_modules/vitest/vitest.mjs`;
+  - after dependency recovery the focused seam baseline passed;
+  - generated tracked backend build artifacts from local `npm --prefix backend ci` were reverted out of the final diff.
+
+3. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/dependency-preflight.mjs`: added runtime validator for backend native deps and richer failure reporting;
+  - `scripts/dependency-preflight.test.ts`: added regression tests for invalid native addon / validation-only failure;
+  - `scripts/qa-e2e-isolated.mjs`: added root/backend dependency preflight before isolated DB bootstrap;
+  - `scripts/worktree-finish-core.mjs`: preview backend preflight now validates actual addon loadability;
+  - `.github/workflows/qa-nightly.yml` and `.github/workflows/qa-pr.yml`: explicit backend install + cache path for both lockfiles;
+  - `.gitignore`: added `/backend/node_modules/`;
+  - `.memory-bank/qa-playbook.md`: recorded the native-addon preflight rule.
+
+4. Stage: targeted regression checks
+- Commands:
+  - `npm test -- --run scripts/dependency-preflight.test.ts scripts/qa-e2e-isolated.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `ruby -e 'require "yaml"; [".github/workflows/qa-nightly.yml", ".github/workflows/qa-pr.yml"].each { |f| YAML.load_file(f); puts "YAML OK: #{f}" }'`
+  - `node -e "import('./scripts/dependency-preflight.mjs').then((m) => console.log(m.validateBackendRuntimeDependencies({ repoRoot: process.cwd() }) === null ? 'backend_runtime_ok' : 'backend_runtime_fail')).catch(() => process.exit(1))"`
+- Result: `PASS`
+
+5. Stage: nightly chain
+- Command: `npm run qa:nightly`
+- Result: `PASS`
+- Notes:
+  - `qa:e2e:nightly`: `3 passed, 1 skipped`;
+  - isolated DB created in `tmp/qa-db-runs/*` and removed after run;
+  - `qa:contracts`, `qa:security`, `qa:coverage:critical`, `qa:perf:critical` all `PASS`.
+
+6. Stage: deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - gate summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+### QA matrix
+
+- Reported case: `PASS` — nightly bootstrap no longer dies on `better-sqlite3 invalid ELF header`.
+- Adjacent variant 1: `PASS` — preview/backend preflight also validates actual native addon loadability and can reinstall backend deps when files exist but runtime is invalid.
+- Adjacent variant 2: `PASS` — GitHub workflow YAML remains valid after adding backend install + cache path.
+- Same-class different shape: `PASS` — validation-only regression test proves that file presence without loadable native addon now forces reinstall and surfaces a concrete failure if the addon remains broken.
+
+### Rollout and rollback
+
+- Safe rollout: scripts/workflow-only QA hardening; no user-facing API/DB contract changes.
+- Safe rollback: revert `scripts/dependency-preflight.mjs`, `scripts/dependency-preflight.test.ts`, `scripts/qa-e2e-isolated.mjs`, `scripts/worktree-finish-core.mjs`, `.github/workflows/qa-nightly.yml`, `.github/workflows/qa-pr.yml`, `.gitignore`, `.memory-bank/qa-playbook.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- `qa:e2e:nightly` работал только через isolated SQLite в `tmp/qa-db-runs/*`.
+- Cleanup result: `PASS` — временная БД и сайдкары удалены, рабочая `backend/data/gantt-bb.sqlite` не использовалась.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-16 15:27 MSK — Gantt deadline recalculation button stale-state race
 
 ### STAR

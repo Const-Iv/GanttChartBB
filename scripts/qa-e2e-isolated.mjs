@@ -5,6 +5,14 @@ import net from "node:net";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import {
+  describeDependencyPreflightFailure,
+  ensureDependenciesInstalled,
+  isDependencyPreflightSuccessful,
+  PREVIEW_BACKEND_REQUIRED_FILES,
+  QA_E2E_ROOT_REQUIRED_FILES,
+  validateBackendRuntimeDependencies,
+} from "./dependency-preflight.mjs";
 
 const PLAYWRIGHT_DEFAULT_PROJECT = "chromium";
 const PLAYWRIGHT_DEFAULT_REPORTER = "line";
@@ -287,6 +295,37 @@ const cleanupIsolatedDb = (dbPath) => {
   return errors;
 };
 
+const ensureQaE2EDependencies = ({ repoRoot, useIsolatedDb }) => {
+  const rootPreflight = ensureDependenciesInstalled({
+    repoRoot,
+    requiredFiles: QA_E2E_ROOT_REQUIRED_FILES,
+    installArgs: ["ci"],
+    label: "qa-e2e/root",
+    stdio: "inherit",
+  });
+  if (!isDependencyPreflightSuccessful(rootPreflight.status)) {
+    const reason = describeDependencyPreflightFailure(rootPreflight);
+    throw new Error(`Не удалось подготовить root-зависимости для QA E2E: ${reason}`);
+  }
+
+  if (!useIsolatedDb) {
+    return;
+  }
+
+  const backendPreflight = ensureDependenciesInstalled({
+    repoRoot,
+    requiredFiles: PREVIEW_BACKEND_REQUIRED_FILES,
+    installArgs: ["--prefix", "backend", "ci"],
+    label: "qa-e2e/backend",
+    stdio: "inherit",
+    validateDependencies: validateBackendRuntimeDependencies,
+  });
+  if (!isDependencyPreflightSuccessful(backendPreflight.status)) {
+    const reason = describeDependencyPreflightFailure(backendPreflight);
+    throw new Error(`Не удалось подготовить backend-зависимости для QA E2E: ${reason}`);
+  }
+};
+
 const runQaCleanupSweep = ({ repoRoot, baseUrl, includeLegacy = false, phase }) => {
   const scriptPath = path.join(repoRoot, "scripts", "qa-cleanup-projects.mjs");
   const args = [scriptPath, "--base-url", baseUrl];
@@ -402,6 +441,11 @@ const run = async () => {
   let exitCode = 0;
 
   try {
+    ensureQaE2EDependencies({
+      repoRoot,
+      useIsolatedDb: options.useIsolatedDb,
+    });
+
     if (options.mode === "prod") {
       runQaCleanupSweep({
         repoRoot,

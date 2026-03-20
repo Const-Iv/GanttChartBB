@@ -7,6 +7,7 @@ import {
   ensureDependenciesInstalled,
   isDependencyPreflightSuccessful,
   resolveMissingDependencyFiles,
+  validateBackendRuntimeDependencies,
 } from "./dependency-preflight.mjs";
 
 const tempDirs: string[] = [];
@@ -123,5 +124,59 @@ describe("dependency preflight", () => {
     expect(result.status).toBe("missing_after_install");
     expect(isDependencyPreflightSuccessful(result.status)).toBe(false);
     expect(describeDependencyPreflightFailure(result)).toContain(requiredFile);
+  });
+
+  it("reinstalls backend dependencies when native runtime validation fails", () => {
+    const rootPath = createTempRoot();
+    const requiredFile = "backend/node_modules/better-sqlite3/package.json";
+    createFile(rootPath, requiredFile);
+
+    const validateDependencies = vi
+      .fn()
+      .mockReturnValueOnce("backend runtime dependencies are invalid: invalid ELF header")
+      .mockReturnValueOnce(null);
+    const runInstall = vi.fn(() => ({ status: 0 }));
+
+    const result = ensureDependenciesInstalled({
+      repoRoot: rootPath,
+      requiredFiles: [requiredFile],
+      installArgs: ["--prefix", "backend", "ci"],
+      label: "qa-e2e/backend",
+      stdio: "pipe",
+      runInstall,
+      validateDependencies,
+      logger: () => {},
+    });
+
+    expect(result.status).toBe("installed");
+    expect(isDependencyPreflightSuccessful(result.status)).toBe(true);
+    expect(runInstall).toHaveBeenCalledOnce();
+    expect(validateDependencies).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports invalid backend runtime when install succeeds but native addon is still broken", () => {
+    const rootPath = createTempRoot();
+    const requiredFile = "backend/node_modules/better-sqlite3/package.json";
+    createFile(rootPath, requiredFile);
+
+    const result = ensureDependenciesInstalled({
+      repoRoot: rootPath,
+      requiredFiles: [requiredFile],
+      installArgs: ["--prefix", "backend", "ci"],
+      label: "qa-e2e/backend",
+      stdio: "pipe",
+      runInstall: () => ({ status: 0 }),
+      validateDependencies: () => "backend runtime dependencies are invalid: invalid ELF header",
+      logger: () => {},
+    });
+
+    expect(result.status).toBe("missing_after_install");
+    expect(isDependencyPreflightSuccessful(result.status)).toBe(false);
+    expect(describeDependencyPreflightFailure(result)).toContain("invalid ELF header");
+  });
+
+  it("validates backend runtime loadability against installed packages", () => {
+    const result = validateBackendRuntimeDependencies({ repoRoot: process.cwd() });
+    expect(result).toBeNull();
   });
 });

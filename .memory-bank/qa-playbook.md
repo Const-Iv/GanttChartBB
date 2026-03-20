@@ -152,6 +152,7 @@ Mandatory order for nightly pipeline:
 5. `npm run qa:perf:critical`
 
 - In CI, isolated Playwright runners must not depend on committed `backend/data/*.sqlite`; if the source DB is absent, bootstrap a fresh schema in `tmp/qa-db-runs/*` before starting the QA web server.
+- Backend dependency preflight for QA/preview must validate actual runtime loadability of native addons (`require("better-sqlite3")`), not only file presence; `backend/node_modules/` must stay git-ignored and CI must install backend deps from `backend/package-lock.json`.
 
 ## Conveyor Finish QA (Default Mode)
 
