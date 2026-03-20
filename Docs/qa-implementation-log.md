@@ -6829,6 +6829,62 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-16 15:40 KIROV — Deterministic feedback loop governance hardening
+
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: `AGENTS.md`, memory-bank QA/code rules, operational memory, QA evidence
+- Rollback command:
+  - `git checkout -- AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md CODEX_MEMORY.md Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Governance rule sync
+- Command: patch edit in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`
+- Result: `PASS`
+- Notes:
+  - Added explicit rule that model reasoning is not correctness evidence for code-changing tasks.
+  - Extended logical change batch reruns from refactor-only wording to all implementation/bugfix/refactor mutations.
+  - Fixed policy wording that preview/manual smoke are additive and cannot replace `qa:agent`.
+  - Preserved current lint policy: warnings remain visible, only errors block the gate.
+
+2. Stage: Rule consistency + Codex applicability check
+- Command: `rg -n "model reasoning|logical change batch|qa:agent|manual smoke|warnings remain visible|lint recovery order" AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md CODEX_MEMORY.md .cursorrules`
+- Result: `PASS`
+- Notes:
+  - Updated rules are present in Codex-primary sources.
+  - No new mandatory rule was left only in `.cursorrules`.
+
+3. Stage: Deterministic QA gate (pass path)
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint`, `typecheck`, `test`, and `build` completed successfully;
+  - gate stayed green after rule-only changes, confirming no runtime regression.
+
+4. Stage: Deterministic QA gate (controlled fail path)
+- Command:
+  - `apply_patch` add temporary fixture `__qa_temp_fail__.js` with lint parse error
+  - `npm run qa:agent`
+  - `apply_patch` delete temporary fixture `__qa_temp_fail__.js`
+- Result: `PASS`
+- Notes:
+  - Confirmed the expected failure sequence: primary `lint` failed, `lint:fix:changed` ran exactly once, repeated `lint` failed again, and later stages were marked `SKIP`.
+  - Temporary fixture was deleted immediately after the check; `git status --short` returned only the intended governance files.
+  - No QA entities or persistent repo data were created.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-16 14:28 MSK — Bugfix: restore blocked by missing `resources.telegram_tag`
 
 ### Intake

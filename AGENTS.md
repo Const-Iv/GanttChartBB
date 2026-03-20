@@ -20,6 +20,8 @@ These instructions apply only to the `gantt-bb` project directory.
 - Do not delete, truncate, fully overwrite, or rename-replace an existing file without explicit user confirmation and a rollback-ready backup path. Ordinary patch-based edits are not considered destructive whole-file operations.
 - Never delete user data, DB content, or existing functionality without explicit user instruction and a clear rollback path.
 - Before a refactor, look for existing tests covering the affected area. If such tests exist, run the relevant baseline before changes and rerun the relevant tests after each logical change batch rather than after every single file save.
+- For any implementation/bugfix/refactor code change, do not trust model reasoning as evidence of correctness; only deterministic checks (`lint`, `typecheck`, tests, `build`, or narrower targeted equivalents) can confirm behavior.
+- After each logical change batch in a code-changing task, rerun at least one deterministic check relevant to the impacted seam instead of deferring all verification to the final gate.
 - Keep dialog language in Russian (unless user asks otherwise), while writing code, identifiers, and inline code comments in English.
 - If a high-impact request is ambiguous, ask a concise choice question (for example, variant A vs B) before implementation.
 
@@ -143,6 +145,10 @@ For tasks with a plan file, each plan must include:
 - Expected outcomes for each check.
 - Actual results captured during execution.
 - For implementation tasks, run deterministic gate `npm run qa:agent` before completion.
+- For any code-changing task, a full `npm run qa:agent` pass is mandatory before status `done`, commit, finish, merge, or publish.
+- Manual preview/smoke checks supplement `npm run qa:agent` and must not replace it.
+- Inside `qa:agent`, lint recovery order is fixed: `lint` -> `lint:fix:changed` -> `lint`; if the re-check still fails, stop and fix manually instead of continuing to later stages or reporting success.
+- Lint warnings remain visible in output, but only lint errors block the deterministic gate.
 - Before/inside `qa:agent`, run dependency preflight: if required `node_modules/*` executables are missing, auto-run `npm ci` and continue QA; fail only if dependency recovery did not succeed.
 - Если в ходе QA были созданы временные тестовые проекты/задачи/фикстуры, обязательно удалить их в конце проверки (подчистка БД) и зафиксировать результат cleanup в QA-логах.
 - `qa:smoke:pr` и `qa:e2e:nightly` должны выполняться только через изолированный runner на временной копии SQLite (`tmp/qa-db-runs/*`), не на рабочей `backend/data/gantt-bb.sqlite`.
