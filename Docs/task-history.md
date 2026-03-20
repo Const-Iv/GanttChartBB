@@ -5661,6 +5661,69 @@
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
+### QA_ATTEMPT #1 — 2026-03-20 12:28:37
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-03-20 12:28:37
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["детерминированный","feedback","coderules","qaplaybook","agents","codexmemory","qaimplementationlog"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"детерминированный"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"детерминированный"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-03-20 12:28:37
+- status: PASS
+- head_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- qa_last_pass_at: 2026-03-20 12:28:37
+
+### PREVIEW_READY — 2026-03-20 12:28:38
+- source: qa_cycle
+- status: RUNNING
+- pid: 83283
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260316-153119-9532-determinirovannyy-feedback-loop-dev-all.log
+- prepared_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+
+### USER_DECISION — 2026-03-20 12:28:43
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+
+### QA_REUSE — 2026-03-20 12:28:43
+- status: PASS
+- head_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- qa_last_pass_at: 2026-03-20 12:28:37
+
+### COMMIT_PUSH — 2026-03-20 12:28:44
+- qa_status: PASS
+- commit_sha: 12c0d36d8542955765d7057671dc37a3c54736fc
+- commit_message: MVP 2.99 docs: update task documentation and logs | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-20 12:28:47
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260316-153119-9532-determinirovannyy-feedback-loop
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260316-153119-9532-determinirovannyy-feedback-loop -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-20 12:31:01
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260316-153119-9532-determinirovannyy-feedback-loop
+- merge_commit_sha: 85fd2e827545addd7b06b5a62d1cdea068fb500a
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260316-153119-9532 -->
 
 ## Task 20260320-114948-ca28 — qa ночные
@@ -5747,5 +5810,27 @@
 - merge_commit_sha: 3093d654ec00cc2227ebd1909f7a7062384a96d8
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-03-20 12:26:52
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 17c91a5736bc0e6519d7e16d293768e9e4b99925
+- autocommit_applied: true
+- autocommit_sha: 17c91a5736bc0e6519d7e16d293768e9e4b99925
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-20 12:27:24
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-20 12:27:24
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 24447387cec0061a1d43b1ab1856e7bdfcf2ebc3
+- cleanup_status: done
 
 <!-- /TASK:20260320-114948-ca28 -->
