@@ -80,6 +80,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-20
+  - Context: GitHub `QA Nightly` стабильно падал на `better_sqlite3.node: invalid ELF header`, хотя `backend/node_modules/better-sqlite3/package.json` физически присутствовал в checkout.
+  - Root cause pattern: Для backend native dependencies недостаточно проверять только существование файлов в `backend/node_modules`; tracked/vendored build-артефакт из другой ОС может пройти file-presence preflight и упасть только в runtime при `require("better-sqlite3")`.
+  - Prevention rule: Для QA/preview backend preflight валидировать фактическую загрузку native addon (`require("better-sqlite3")`) и при fail выполнять `npm --prefix backend ci`; `backend/node_modules/` держать в `.gitignore` и не считать его каноническим источником зависимостей.
+  - Verification check: `scripts/dependency-preflight.test.ts` покрывает invalid-runtime и validation-only ветки, `scripts/qa-e2e-isolated.mjs`/`scripts/worktree-finish-core.mjs` используют runtime validator, `npm run qa:nightly` проходит локально.
 - 2026-03-16
   - Context: Пользователь сообщил, что после ручного пересчета дедлайна кнопка на мгновение становилась `Расчет актуален`, а затем сама возвращалась в `Пересчитать`.
   - Root cause pattern: Timer-based suppression (`setTimeout(0)`) для self-authored React state sync race-condition prone; passive effect, который ставит dirty/stale flag, может выполниться позже таймера и повторно открыть только что закрытое состояние.
@@ -1289,3 +1294,8 @@ Entries:
   - Decision: Added shared `rebalanceSegmentMetricTotal` in `src/lib/gantt/segments.ts` and wired task-level `work/workUnits` edits in `src/app/page.tsx` through that seam so explicit segment metrics rescale with the edited total.
   - Impact: Часы в левом столбце Ганта больше не отскакивают назад на задачах с explicit segment profile; сохранённое состояние и reload теперь держат одно и то же значение.
   - Follow-up: Добавить отдельный PR/browser smoke на seeded segmented task для left-column hours edit, чтобы не опираться только на focused unit tests + ad hoc isolated smoke.
+- 2026-03-20
+  - Task: Restore GitHub nightly/PR QA after backend native dependency drift.
+  - Decision: Added runtime validation for backend native deps in `scripts/dependency-preflight.mjs`, routed `qa-e2e-isolated` and preview preflight through that guard, added explicit backend install/cache steps to PR/nightly workflows, and ignored `backend/node_modules/` for future commits.
+  - Impact: Nightly/PR QA no longer trusts vendored `backend/node_modules` blindly and can recover by reinstalling backend deps for the current runner before isolated DB bootstrap.
+  - Follow-up: Получить отдельное подтверждение на destructive cleanup и удалить уже tracked `backend/node_modules/**` из git tree, чтобы убрать оставшийся repo-bloat/env-leak debt.

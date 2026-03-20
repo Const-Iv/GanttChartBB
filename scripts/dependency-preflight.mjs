@@ -16,6 +16,11 @@ export const PREVIEW_ROOT_REQUIRED_FILES = [
   "node_modules/concurrently/dist/bin/concurrently.js",
 ];
 
+export const QA_E2E_ROOT_REQUIRED_FILES = [
+  "node_modules/next/dist/bin/next",
+  "node_modules/playwright/cli.js",
+];
+
 export const PREVIEW_BACKEND_REQUIRED_FILES = [
   "backend/node_modules/express/index.js",
   "backend/node_modules/cors/lib/index.js",
@@ -43,6 +48,55 @@ const defaultRunInstall = ({ repoRoot, installArgs, stdio }) => {
   });
 };
 
+const normalizeValidationError = (value) => {
+  const message = typeof value === "string" ? value.trim() : "";
+  return message.length > 0 ? message : null;
+};
+
+const runDependencyValidator = ({ repoRoot, validateDependencies }) => {
+  if (typeof validateDependencies !== "function") {
+    return null;
+  }
+
+  try {
+    return normalizeValidationError(validateDependencies({ repoRoot: path.resolve(repoRoot) }));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return `validator threw: ${message}`;
+  }
+};
+
+export const validateBackendRuntimeDependencies = ({ repoRoot }) => {
+  const backendRoot = path.join(path.resolve(repoRoot), "backend");
+  const result = spawnSync(
+    process.execPath,
+    [
+      "-e",
+      "require('express'); require('cors'); require('better-sqlite3');",
+    ],
+    {
+      cwd: backendRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: process.env,
+    },
+  );
+
+  if (result.error) {
+    return `backend runtime dependency check failed to start: ${result.error.message}`;
+  }
+
+  if (result.status !== 0) {
+    const output = [result.stderr, result.stdout]
+      .map((value) => String(value || "").trim())
+      .filter(Boolean)
+      .join("\n");
+    return `backend runtime dependencies are invalid: ${output || `exit code ${result.status}`}`;
+  }
+
+  return null;
+};
+
 /**
  * @param {{
  *   repoRoot: string;
@@ -51,15 +105,18 @@ const defaultRunInstall = ({ repoRoot, installArgs, stdio }) => {
  *   label: string;
  *   stdio?: import("node:child_process").StdioOptions;
  *   runInstall?: (params: { repoRoot: string; installArgs: string[]; stdio: import("node:child_process").StdioOptions }) => { status: number | null; error?: Error | null };
+ *   validateDependencies?: (params: { repoRoot: string }) => string | null;
  *   logger?: (message: string) => void;
  * }} params
  * @returns {{
  *   status: "ready" | "installed" | "install_failed" | "missing_after_install";
  *   missingBefore: string[];
  *   missingAfter: string[];
- *   installExitCode: number | null;
- *   installError: string | null;
- *   installCommand: string;
+  *   installExitCode: number | null;
+  *   installError: string | null;
+  *   installCommand: string;
+ *   validationErrorBefore: string | null;
+ *   validationErrorAfter: string | null;
  * }}
  */
 export const ensureDependenciesInstalled = ({
@@ -69,6 +126,7 @@ export const ensureDependenciesInstalled = ({
   label,
   stdio = "inherit",
   runInstall = defaultRunInstall,
+  validateDependencies = null,
   logger = console.log,
 }) => {
   const normalizedRoot = path.resolve(repoRoot);
@@ -81,7 +139,14 @@ export const ensureDependenciesInstalled = ({
     repoRoot: normalizedRoot,
     requiredFiles: normalizedRequiredFiles,
   });
-  if (missingBefore.length === 0) {
+  const validationErrorBefore = missingBefore.length === 0
+    ? runDependencyValidator({
+      repoRoot: normalizedRoot,
+      validateDependencies,
+    })
+    : null;
+
+  if (missingBefore.length === 0 && !validationErrorBefore) {
     return {
       status: "ready",
       missingBefore: [],
@@ -89,10 +154,17 @@ export const ensureDependenciesInstalled = ({
       installExitCode: null,
       installError: null,
       installCommand,
+      validationErrorBefore: null,
+      validationErrorAfter: null,
     };
   }
 
-  logger(`[dependency-preflight] ${safeLabel}: missing required files: ${missingBefore.join(", ")}`);
+  if (missingBefore.length > 0) {
+    logger(`[dependency-preflight] ${safeLabel}: missing required files: ${missingBefore.join(", ")}`);
+  }
+  if (validationErrorBefore) {
+    logger(`[dependency-preflight] ${safeLabel}: dependency validation failed: ${validationErrorBefore}`);
+  }
   logger(`[dependency-preflight] ${safeLabel}: running ${installCommand}`);
 
   const installRun = runInstall({
@@ -111,6 +183,8 @@ export const ensureDependenciesInstalled = ({
       installExitCode,
       installError,
       installCommand,
+      validationErrorBefore,
+      validationErrorAfter: validationErrorBefore,
     };
   }
 
@@ -118,7 +192,12 @@ export const ensureDependenciesInstalled = ({
     repoRoot: normalizedRoot,
     requiredFiles: normalizedRequiredFiles,
   });
-  if (missingAfter.length > 0) {
+  const validationErrorAfter = runDependencyValidator({
+    repoRoot: normalizedRoot,
+    validateDependencies,
+  });
+
+  if (missingAfter.length > 0 || validationErrorAfter) {
     return {
       status: "missing_after_install",
       missingBefore,
@@ -126,6 +205,8 @@ export const ensureDependenciesInstalled = ({
       installExitCode,
       installError: null,
       installCommand,
+      validationErrorBefore,
+      validationErrorAfter,
     };
   }
 
@@ -137,6 +218,8 @@ export const ensureDependenciesInstalled = ({
     installExitCode,
     installError: null,
     installCommand,
+    validationErrorBefore,
+    validationErrorAfter: null,
   };
 };
 
@@ -144,9 +227,10 @@ export const ensureDependenciesInstalled = ({
  * @param {{
  *   status: "ready" | "installed" | "install_failed" | "missing_after_install";
  *   missingAfter: string[];
- *   installExitCode: number | null;
- *   installError: string | null;
- *   installCommand: string;
+  *   installExitCode: number | null;
+  *   installError: string | null;
+  *   installCommand: string;
+ *   validationErrorAfter?: string | null;
  * }} result
  * @returns {string}
  */
@@ -156,6 +240,12 @@ export const describeDependencyPreflightFailure = (result) => {
     return `${result.installCommand} failed (${reason})`;
   }
   if (result.status === "missing_after_install") {
+    if (result.missingAfter.length > 0 && result.validationErrorAfter) {
+      return `${result.installCommand} completed, but required files are still missing: ${result.missingAfter.join(", ")}; validation still fails: ${result.validationErrorAfter}`;
+    }
+    if (result.validationErrorAfter) {
+      return `${result.installCommand} completed, but dependency validation still fails: ${result.validationErrorAfter}`;
+    }
     return `${result.installCommand} completed, but required files are still missing: ${result.missingAfter.join(", ")}`;
   }
   return "";
