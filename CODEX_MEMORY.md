@@ -47,6 +47,8 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - In Default-mode implementation/bugfix completion replies (outside explicit conveyor commands), run `npm run dev:all` before final report and provide factual frontend/backend URLs (or `не поднят` + concrete reason).
 - For preview startup, if dependencies are missing, attempt auto-recovery first (`npm ci` and `npm --prefix backend ci` when backend deps are missing) before reporting startup failure.
 - `qa:agent` must run dependency preflight and auto-run `npm ci` when required `node_modules/*` runtime files are missing; fail only if recovery did not restore dependencies.
+- For any code-changing task, model reasoning is never sufficient proof of correctness; use deterministic checks on the impacted scope after each logical change batch.
+- Before marking a code-changing task done or starting commit/finish/merge/publish, a full `npm run qa:agent` pass is mandatory; preview/manual smoke cannot replace it.
 - Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) only for uncommitted task branch; after `commitSha` appears, task-QA is closed and later reruns/`--publish-main retry` must skip directly to publish state.
 - For uncommitted task branch, `task:finish:core` must classify the first `qa:agent` failure via machine summary + `Docs/qa-baseline.md`: only `retryable_flake` may use 3-attempt chunks with explicit `--decision retry`; `baseline_debt`, `infra_blocker`, and `task_regression` must stop before commit with structured analysis and no skip-based commit.
 - Conveyor finish flow must auto-merge committed `codex/*` task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` before cleanup confirmation.
@@ -1299,3 +1301,8 @@ Entries:
   - Decision: Added runtime validation for backend native deps in `scripts/dependency-preflight.mjs`, routed `qa-e2e-isolated` and preview preflight through that guard, added explicit backend install/cache steps to PR/nightly workflows, and ignored `backend/node_modules/` for future commits.
   - Impact: Nightly/PR QA no longer trusts vendored `backend/node_modules` blindly and can recover by reinstalling backend deps for the current runner before isolated DB bootstrap.
   - Follow-up: Получить отдельное подтверждение на destructive cleanup и удалить уже tracked `backend/node_modules/**` из git tree, чтобы убрать оставшийся repo-bloat/env-leak debt.
+- 2026-03-16
+  - Task: Strengthen deterministic feedback loop governance across Codex rule sources.
+  - Decision: Synced `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, and `CODEX_MEMORY.md` so deterministic checks are the only correctness evidence, logical batch reruns are mandatory for all code mutations, and preview/manual smoke never replace `qa:agent`.
+  - Impact: The repository now states a no-trust-to-model policy explicitly without changing runtime scripts or public interfaces.
+  - Follow-up: If the team later wants a stricter lint policy, evaluate whether warnings should remain non-blocking or move into a separate debt-burndown gate.

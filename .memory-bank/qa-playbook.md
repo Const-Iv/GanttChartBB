@@ -6,6 +6,8 @@ Primary deterministic gate:
 
 1. `npm run qa:agent`
 
+Model output, intuition, or visual inspection are not QA evidence; deterministic tools are the source of truth.
+
 Dependency preflight (mandatory before stage run):
 - if required QA executables in `node_modules/*` are missing, run `npm ci` automatically;
 - continue QA immediately after successful install;
@@ -19,6 +21,10 @@ Gate order is fixed and must not be reordered:
 - `test`
 - `build`
 
+Lint policy:
+- warnings remain visible in output but do not fail the gate;
+- lint errors block the gate.
+
 Performance baseline guard is not part of `qa:agent`; run it only via explicit `npm run qa:perf:critical`.
 
 If any stage is non-recoverable:
@@ -26,6 +32,7 @@ If any stage is non-recoverable:
 - print stage-level summary (`PASS`/`FAIL`/`SKIP`);
 - print self-audit with failure reasons.
 - print machine-readable summary (`QA_AGENT_MACHINE_SUMMARY` and optional summary artifact file).
+- do not replace this gate with preview/manual smoke; those checks are additive only.
 
 ## TRIZ Trigger Integration
 
@@ -84,13 +91,13 @@ If backend/API behavior changed:
   - at least 1 same-class case with a different input shape or column/order/schema variant;
   - the reusable guard on the shared seam (unit/contract/helper/e2e, whichever is closest to the cause).
 
-## Refactor QA Routine
+## Code Change Batch Routine
 
-- Before editing, search for existing unit/integration/contract/e2e tests that cover the impacted modules or user flow.
+- Before editing code, search for existing unit/integration/contract/e2e tests that cover the impacted modules or user flow.
 - If relevant tests exist, run the closest baseline before changes and record the command/result.
-- Apply refactor changes in logical change batches; after each batch rerun the relevant targeted tests. This means one coherent batch of edits, not every save or keystroke.
-- If no relevant tests exist, record that gap explicitly and use the smallest broader verification command available until the final gate.
-- `npm run qa:agent` remains the mandatory closing gate for the task.
+- Apply implementation, bugfix, and refactor changes in logical change batches; after each batch rerun the relevant targeted deterministic checks. This means one coherent batch of edits, not every save or keystroke.
+- If no relevant tests exist, record that gap explicitly and use the smallest broader deterministic verification command available until the final gate.
+- `npm run qa:agent` remains the mandatory closing gate before task `done`, commit, finish, merge, or publish for code-changing work.
 
 ## CI Failure Triage
 

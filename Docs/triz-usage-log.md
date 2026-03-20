@@ -1189,7 +1189,6 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: feedback/intermediary/segmentation: restore возвращает structured {ok,error}, confirm modal показывает busy/error state, legacy SQLite получает resources.telegram_tag через отдельную repair migration вместо изменения applied bootstrap
 - Details: {"applied_at":"2026-03-16 15:04:20"}
-
 ## 2026-03-16 15:33:19 — TRIZ_TRIGGER
 - Task ID: 20260316-152846-15cf
 - Branch: codex/20260316-152846-15cf-ui-components
@@ -1279,3 +1278,11 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["ночные","workflows","qanightly","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","dependencypreflight","dependencypreflighttest","qae2eisolated","worktreefinishcore"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"workflows"}]}}
+## 2026-03-20 12:28:37 — TRIZ_TRIGGER
+- Task ID: 20260316-153119-9532
+- Branch: codex/20260316-153119-9532-determinirovannyy-feedback-loop
+- Title: Детерминированный Feedback Loop
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["детерминированный","feedback","coderules","qaplaybook","agents","codexmemory","qaimplementationlog"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"детерминированный"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"детерминированный"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}

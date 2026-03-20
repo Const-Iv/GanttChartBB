@@ -82,9 +82,16 @@
 - In Codex collaboration mode `Default`, a plan is optional and created only by explicit user request.
 - For bugfix tasks, planning mode is optional; if a bugfix plan/report is created, use `plans/_bugfix_template.md`.
 - Plan files must be text-first and readable as plain documents with explicit status checkboxes (`[ ] Не начато`, `[ ] В процессе`, `[ ] Завершено`).
+- For any implementation/bugfix/refactor code mutation, do not treat model reasoning or visual inspection as proof of correctness; only deterministic checks on the impacted seam count as evidence.
+- After each logical change batch in a code-changing task, rerun at least one relevant deterministic check for the impacted seam before continuing.
 - Before refactors, search for existing tests for the impacted area. If relevant tests exist, run the nearest baseline before changes and rerun them after each logical change batch; if no relevant tests exist, record that gap in QA evidence and still finish with `npm run qa:agent`.
 - If a process/git/QA rule changes, update Codex-primary rule files in the same task and verify no mandatory rule is left only in `.cursorrules`.
-- For implementation tasks, use deterministic gate `npm run qa:agent` before completion.
+- For any code-changing task, use deterministic gate `npm run qa:agent` before completion and before any commit/push/finish/merge/publish step.
+- In `qa:agent`, lint recovery order is fixed: `lint -> lint:fix:changed -> lint`.
+- If lint re-check still fails, stop the pipeline, fix the issue manually, and do not continue to `typecheck` / `test` / `build`.
+- Lint warnings remain visible but do not fail the gate; lint errors do.
+- Preview/manual smoke checks are supplemental only and must not replace `npm run qa:agent`.
+- Code may be treated as working only after a green deterministic gate or an explicitly documented exception class (`baseline_debt` / `infra_blocker`).
 - If QA creates temporary test entities (projects/tasks/fixtures), cleanup is mandatory before finishing QA; record cleanup result in `Docs/qa-implementation-log.md`.
 - Playwright local QA commands (`qa:smoke:pr`, `qa:e2e:nightly`) must run only via isolated DB runner (`scripts/qa-e2e-isolated.mjs`) on temporary SQLite copy (`tmp/qa-db-runs/*`), never on working `backend/data/gantt-bb.sqlite`.
 - If local Playwright flow would create QA entities while `QA_E2E_DB_PATH` is missing, fail fast instead of mutating the working SQLite; use `npm run qa:smoke:pr` / `npm run qa:e2e:nightly` or explicit cleanup sweep `npm run qa:cleanup`.
