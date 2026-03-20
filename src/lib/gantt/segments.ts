@@ -19,6 +19,15 @@ const getCalendarDayDiff = (dateA: Date, dateB: Date) => {
 
 const roundSegmentMetric = (value: number) => Math.round(value * 10) / 10;
 
+const setSegmentMetric = (
+  segment: TaskSegment,
+  field: "loadHours" | "unitCount",
+  value: number | undefined
+): TaskSegment =>
+  field === "loadHours"
+    ? { ...segment, loadHours: value }
+    : { ...segment, unitCount: value };
+
 export const normalizeSegmentMetricValue = (value: unknown): number | undefined => {
   if (value === null || value === undefined || value === "") return undefined;
   const numeric = typeof value === "number" ? value : Number(value);
@@ -212,6 +221,77 @@ export const buildTaskScheduleFromSegments = (
     manualWorkingDates: nextManualWorkingDates,
     segments: normalizedSegments,
   };
+};
+
+export const rebalanceSegmentMetricTotal = (
+  segments: TaskSegment[],
+  field: "loadHours" | "unitCount",
+  totalValue: unknown
+) => {
+  const normalizedSegments = segments.map((segment) => {
+    const loadHours = normalizeSegmentMetricValue(segment.loadHours);
+    const unitCount = normalizeSegmentMetricValue(segment.unitCount);
+    return {
+      ...segment,
+      startDate: new Date(segment.startDate),
+      duration: normalizeSegmentDuration(segment.duration),
+      status: normalizeSegmentStatus(segment.status),
+      loadHours,
+      unitCount,
+    };
+  });
+
+  const existingValues = normalizedSegments.map((segment) => normalizeSegmentMetricValue(segment[field]));
+  const hasExplicitMetric = existingValues.some((value) => value !== undefined);
+  if (!hasExplicitMetric) {
+    return normalizedSegments;
+  }
+
+  const normalizedTotal = normalizeSegmentMetricValue(totalValue);
+  if (normalizedTotal === undefined || normalizedTotal <= 0) {
+    return normalizedSegments.map((segment) => setSegmentMetric(segment, field, undefined));
+  }
+
+  const positiveIndexes = existingValues.flatMap((value, index) => (value && value > 0 ? [index] : []));
+  if (positiveIndexes.length === 0) {
+    const totalDuration = normalizedSegments.reduce((sum, segment) => sum + segment.duration, 0);
+    if (totalDuration <= 0) {
+      return normalizedSegments;
+    }
+
+    let allocated = 0;
+    return normalizedSegments.map((segment, index) => {
+      const rawValue =
+        index === normalizedSegments.length - 1
+          ? normalizedTotal - allocated
+          : (normalizedTotal * segment.duration) / totalDuration;
+      const value = roundSegmentMetric(Math.max(0, rawValue));
+      allocated = roundSegmentMetric(allocated + value);
+      return setSegmentMetric(segment, field, value > 0 ? value : undefined);
+    });
+  }
+
+  const currentTotal = positiveIndexes.reduce((sum, index) => sum + (existingValues[index] ?? 0), 0);
+  if (currentTotal <= 0) {
+    return normalizedSegments;
+  }
+
+  const lastPositiveIndex = positiveIndexes[positiveIndexes.length - 1];
+  let allocated = 0;
+  return normalizedSegments.map((segment, index) => {
+    const currentValue = existingValues[index];
+    if (currentValue === undefined || currentValue <= 0) {
+      return setSegmentMetric(segment, field, undefined);
+    }
+
+    const rawValue =
+      index === lastPositiveIndex
+        ? normalizedTotal - allocated
+        : (normalizedTotal * currentValue) / currentTotal;
+    const value = roundSegmentMetric(Math.max(0, rawValue));
+    allocated = roundSegmentMetric(allocated + value);
+    return setSegmentMetric(segment, field, value > 0 ? value : undefined);
+  });
 };
 
 export const appendTaskSegment = (params: {

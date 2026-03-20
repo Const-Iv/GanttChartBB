@@ -241,6 +241,7 @@ import {
   normalizeSegmentDuration as normalizeSegmentDurationModel,
   normalizeSegmentStatus,
   normalizeTaskSegments as normalizeTaskSegmentsModel,
+  rebalanceSegmentMetricTotal,
   shiftSegmentsByDays as shiftSegmentsByDaysModel,
   getSegmentEndDate as getSegmentEndDateModel,
 } from "@/lib/gantt/segments";
@@ -6345,6 +6346,36 @@ function ProjectApp() {
     return distributeSegmentMetricByDuration(withLoadHours, task.workUnits, "unitCount");
   };
 
+  const applyTaskMetricTotals = (
+    task: Task,
+    changes: Partial<Pick<Task, "work" | "workUnits">>
+  ): Task => {
+    const nextTask = { ...task, ...changes };
+    if (!task.segments || task.segments.length === 0) {
+      return nextTask;
+    }
+
+    let nextSegments = task.segments;
+    let segmentsChanged = false;
+
+    if (changes.work !== undefined && hasSegmentMetric(nextSegments, "loadHours")) {
+      nextSegments = rebalanceSegmentMetricTotal(nextSegments, "loadHours", changes.work);
+      segmentsChanged = true;
+    }
+
+    if (changes.workUnits !== undefined && hasSegmentMetric(nextSegments, "unitCount")) {
+      nextSegments = rebalanceSegmentMetricTotal(nextSegments, "unitCount", changes.workUnits);
+      segmentsChanged = true;
+    }
+
+    return segmentsChanged
+      ? {
+          ...nextTask,
+          segments: nextSegments,
+        }
+      : nextTask;
+  };
+
   const getPopupPosition = (trigger: HTMLElement | null, offsetY = 6, offsetX = 0) => {
     if (!trigger) return null;
     const rect = trigger.getBoundingClientRect();
@@ -8298,7 +8329,7 @@ function ProjectApp() {
     setTasksData(prevTasks =>
       prevTasks.map(task =>
         task.id === taskId
-          ? { ...task, workUnits: units }
+          ? applyTaskMetricTotals(task, { workUnits: units })
           : task
       )
     );
@@ -8309,7 +8340,7 @@ function ProjectApp() {
     setTasksData(prevTasks =>
       prevTasks.map(task =>
         task.id === taskId
-          ? { ...task, work: hours }
+          ? applyTaskMetricTotals(task, { work: hours })
           : task
       )
     );
@@ -8359,7 +8390,9 @@ function ProjectApp() {
         const epsilon = 0.01;
         const targetHours = Math.max(0.1, targetDuration * dailyCapacity - epsilon);
         const hours = Math.round(targetHours * 10) / 10;
-        return applySingleSegment({ ...task, work: hours, duration: targetDuration });
+        return applyTaskMetricTotals(applySingleSegment({ ...task, work: hours, duration: targetDuration }), {
+          work: hours,
+        });
       })
     );
   };

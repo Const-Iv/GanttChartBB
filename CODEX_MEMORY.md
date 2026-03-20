@@ -86,6 +86,11 @@ Entries:
   - Prevention rule: Для derived freshness/dirty indicators не снимать suppression таймером; queue/consume suppression прямо в том эффекте, который маркирует состояние stale, чтобы внутренний sync-write не считался внешним пользовательским изменением.
   - Verification check: Есть shared helper на suppression queue/consume и regression-test, который подтверждает: queued suppressions расходуются по одной, после чего stale-marking снова разрешается.
 - 2026-03-16
+  - Context: Пользователь не мог изменить часы в левом столбце Ганта у задачи с явным сегментом: после ввода число сразу откатывалось назад.
+  - Root cause pattern: Scheduler и allocation уже считали explicit `segments.loadHours` / `segments.unitCount` каноническим профилем, но manual task-level edit path менял только `task.work` / `task.workUnits`, поэтому следующий derived recalculation возвращал старую сумму сегментов и делал UI no-op.
+  - Prevention rule: При ручном редактировании task-level total для сегментированной задачи синхронно ребалансировать explicit segment metrics на общем helper-seam до любого `recalculateProject`/autosave; не полагаться на изменение `task.work` в одиночку.
+  - Verification check: `src/lib/gantt/segments.test.ts` держит proportional rebalance + zero-profile fallback + clear-on-zero, isolated Playwright smoke на temp SQLite подтверждает `8 -> 4` и сохранение после reload, `npm run qa:agent` PASS.
+- 2026-03-16
   - Context: Пользователь показал, что после переноса задачи на выходной бар Ганта корректно занимает weekend day, но нижний блок загрузки оставляет на этом дне `0.0ч`.
   - Root cause pattern: Shared planned allocation helper считал календарную недоступность ресурса более сильным источником, чем канонический `task.manualWorkingDates`, поэтому ручной weekend move жил в окне задачи, но выпадал из `resourceLoadMap`.
   - Prevention rule: В planned allocation трактовать `manualWorkingDates` как authoritative scheduled dates для load-map accounting; на таких датах нельзя обнулять planned hours из-за non-working calendar, иначе ломается parity между Гантом и heatmap.
@@ -1279,3 +1284,8 @@ Entries:
   - Decision: Replaced timer-based rollup stale suppression in `src/app/page.tsx` with deterministic queue/consume helpers in `src/lib/schedule/projectRollupStaleness.ts` and added regression coverage.
   - Impact: Manual project recalculation now keeps the button in `Расчет актуален` until the next real schedule edit instead of flipping back due to a React effect race.
   - Follow-up: If similar fresh/dirty indicators appear in other panels, reuse the same consume-on-effect seam instead of introducing new timer-based suppressors.
+- 2026-03-16
+  - Task: Fix left-column manual hours edit for segmented Gantt tasks.
+  - Decision: Added shared `rebalanceSegmentMetricTotal` in `src/lib/gantt/segments.ts` and wired task-level `work/workUnits` edits in `src/app/page.tsx` through that seam so explicit segment metrics rescale with the edited total.
+  - Impact: Часы в левом столбце Ганта больше не отскакивают назад на задачах с explicit segment profile; сохранённое состояние и reload теперь держат одно и то же значение.
+  - Follow-up: Добавить отдельный PR/browser smoke на seeded segmented task для left-column hours edit, чтобы не опираться только на focused unit tests + ad hoc isolated smoke.

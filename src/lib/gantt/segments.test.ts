@@ -10,6 +10,7 @@ import {
   distributeSegmentStatusesByProgress,
   mergeOverlappingSegmentsFromIndex,
   mergeTwoSegments,
+  rebalanceSegmentMetricTotal,
   normalizeTaskSegments,
 } from "@/lib/gantt/segments";
 
@@ -219,5 +220,44 @@ describe("gantt/segments", () => {
     expect(schedule.manualWorkingDates).toEqual([]);
     expect(schedule.segments).toHaveLength(2);
     expect(dateKey(schedule.segments[1].startDate)).toBe("2026-02-23");
+  });
+
+  it("rebalances explicit loadHours proportionally when task total changes", () => {
+    const next = rebalanceSegmentMetricTotal(
+      [
+        createSegment("s1", "2026-02-16", 1, "todo", { loadHours: 8 }),
+        createSegment("s2", "2026-02-17", 1, "todo", { loadHours: 4 }),
+      ],
+      "loadHours",
+      10
+    );
+
+    expect(next.map((segment) => segment.loadHours)).toEqual([6.7, 3.3]);
+  });
+
+  it("falls back to segment duration when an explicit metric profile is zeroed out", () => {
+    const next = rebalanceSegmentMetricTotal(
+      [
+        createSegment("s1", "2026-02-16", 1, "todo", { loadHours: 0 }),
+        createSegment("s2", "2026-02-17", 3, "todo", { loadHours: 0 }),
+      ],
+      "loadHours",
+      8
+    );
+
+    expect(next.map((segment) => segment.loadHours)).toEqual([2, 6]);
+  });
+
+  it("clears explicit segment metric when task total becomes zero", () => {
+    const next = rebalanceSegmentMetricTotal(
+      [
+        createSegment("s1", "2026-02-16", 1, "todo", { unitCount: 3 }),
+        createSegment("s2", "2026-02-17", 1, "todo", { unitCount: 1 }),
+      ],
+      "unitCount",
+      0
+    );
+
+    expect(next.map((segment) => segment.unitCount)).toEqual([undefined, undefined]);
   });
 });
