@@ -5405,6 +5405,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-16 15:37:40
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 952252d83749859d797209d6554b4798aa802f35
+- autocommit_applied: true
+- autocommit_sha: 952252d83749859d797209d6554b4798aa802f35
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-16 15:41:29
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-16 15:41:29
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 60183d1c8776977a00d2a0a49c5fca6b910822a3
+- cleanup_status: done
+
 <!-- /TASK:20260316-152157-d579 -->
 
 ## Task 20260316-152358-3d65 — ручные настрйоик задачи 
@@ -5428,6 +5450,69 @@
 - db_bootstrap_status: copied
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-16 15:42:40
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-16 15:43:04
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/segments.test.ts, src/lib/gantt/segments.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ручные","настрйоик","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","segmentstest","segments"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"ручные"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"ручные"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"ручные"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"ручные"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"ручные"}]}}
+
+### QA_CHECKPOINT — 2026-03-16 15:43:04
+- status: PASS
+- head_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- qa_last_pass_at: 2026-03-16 15:43:04
+
+### PREVIEW_READY — 2026-03-16 15:43:04
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: -
+- backend_issue: backend_url_not_detected
+- log_path: -
+- prepared_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+
+### USER_DECISION — 2026-03-16 15:43:21
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+
+### QA_REUSE — 2026-03-16 15:43:21
+- status: PASS
+- head_sha: a227517ca34548484d68084f3eea10cbf586f5fb
+- qa_last_pass_at: 2026-03-16 15:43:04
+
+### COMMIT_PUSH — 2026-03-16 15:43:23
+- qa_status: PASS
+- commit_sha: 25b4e41d75a966cb1863316a98b5a4d36da76142
+- commit_message: MVP 2.99 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/segments.test.ts, src/lib/gantt/segments.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-16 15:43:26
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-20 12:00:37
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi
+- merge_commit_sha: b9a52cb03f5cdd35ee10a1708aedb6187fead4fe
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260316-152358-3d65 -->
 
@@ -5555,3 +5640,27 @@
 - db_bootstrap_reason: -
 
 <!-- /TASK:20260316-153119-9532 -->
+
+## Task 20260320-114948-ca28 — qa ночные
+<!-- TASK:20260320-114948-ca28 -->
+- Task ID: `20260320-114948-ca28`
+- Title: qa ночные
+- Branch: `codex/20260320-114948-ca28-qa-nochnye`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260320-114948-ca28/gantt-bb`
+- Created At: 2026-03-20 11:49:48
+- Base Ref: `origin/main`
+- Start SHA: `952252d83749859d797209d6554b4798aa802f35`
+
+### START — 2026-03-20 11:49:48
+- task_id: 20260320-114948-ca28
+- title: qa ночные
+- branch: codex/20260320-114948-ca28-qa-nochnye
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260320-114948-ca28/gantt-bb
+- base_ref: origin/main
+- start_sha: 952252d83749859d797209d6554b4798aa802f35
+- seed_message_preview: Создай новый worktree "qa ночные"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260320-114948-ca28 -->
