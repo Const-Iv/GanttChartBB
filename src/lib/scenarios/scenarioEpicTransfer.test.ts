@@ -5,6 +5,8 @@ import {
   buildScenarioEpicsFromLines,
   buildScenarioTransferStructure,
   formatTransferredEpicName,
+  formatTransferredTaskName,
+  resolveScenarioTransferGroupNumber,
 } from "@/lib/scenarios/scenarioEpicTransfer";
 
 const makeLine = (overrides: Partial<ScenarioLine>): ScenarioLine => ({
@@ -113,6 +115,20 @@ describe("formatTransferredEpicName", () => {
   });
 });
 
+describe("resolveScenarioTransferGroupNumber", () => {
+  it("uses manual numeric suffix from group name before fallback order", () => {
+    expect(resolveScenarioTransferGroupNumber("Курс № 18", 0)).toBe(18);
+    expect(resolveScenarioTransferGroupNumber("Блок 27", 3)).toBe(27);
+    expect(resolveScenarioTransferGroupNumber("Без номера", 2)).toBe(3);
+  });
+});
+
+describe("formatTransferredTaskName", () => {
+  it("prefixes child task title with the transferred epic number", () => {
+    expect(formatTransferredTaskName("ТЗ на слайды", 18, 1)).toBe("18.1 ТЗ на слайды");
+  });
+});
+
 describe("buildScenarioTransferStructure", () => {
   it("builds groups -> epics structure and keeps orphan lines separately", () => {
     const lines: ScenarioLine[] = [
@@ -157,6 +173,7 @@ describe("buildScenarioTransferStructure", () => {
 
     expect(structure.groups).toHaveLength(1);
     expect(structure.groups[0].name).toBe("Курс № 1");
+    expect(structure.groups[0].transferNumber).toBe(1);
     expect(structure.groups[0].epics).toHaveLength(2);
     expect(structure.groups[0].epics[0]).toMatchObject({
       id: "epic-a",
@@ -169,5 +186,30 @@ describe("buildScenarioTransferStructure", () => {
       maxUnitCount: 2,
     });
     expect(structure.orphanLineIds).toEqual(["line-4"]);
+  });
+
+  it("stores manual group number for transfer naming", () => {
+    const lines: ScenarioLine[] = [
+      makeLine({
+        id: "line-18",
+        units: 1,
+        epicId: "epic-18",
+        epicName: "Урок №",
+        epicGroupId: "course-18",
+        epicGroupName: "Курс № 18",
+        epicGroupOrder: 0,
+        epicTypeOrder: 0,
+      }),
+    ];
+
+    const epics = buildScenarioEpicsFromLines(lines, []);
+    const structure = buildScenarioTransferStructure(lines, epics);
+
+    expect(structure.groups).toHaveLength(1);
+    expect(structure.groups[0]).toMatchObject({
+      id: "course-18",
+      name: "Курс № 18",
+      transferNumber: 18,
+    });
   });
 });

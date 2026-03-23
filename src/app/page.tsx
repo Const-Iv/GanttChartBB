@@ -181,6 +181,7 @@ import {
   buildScenarioTransferStructure,
   createScenarioGroupBatch,
   formatTransferredEpicName,
+  formatTransferredTaskName,
   type ScenarioEpicGroupMeta,
 } from "@/lib/scenarios/scenarioEpicTransfer";
 import {
@@ -4574,10 +4575,6 @@ function ProjectApp() {
       if (!projectGroup) return;
       projectGroupIdByScenarioGroupId.set(group.id, projectGroup.id);
     });
-    const scenarioGroupIndexById = new Map<string, number>();
-    transferStructure.groups.forEach((group, index) => {
-      scenarioGroupIndexById.set(group.id, index + 1);
-    });
 
     let orphanProjectGroupId: string | null = null;
     if (transferStructure.orphanLineIds.length > 0) {
@@ -4631,6 +4628,7 @@ function ProjectApp() {
     const rootTasksByGroupId = new Map<string, Task[]>();
     const childrenByParentId = new Map<string, Task[]>();
     const epicParentIdByUnitKey = new Map<string, string>();
+    const epicTransferNumberByUnitKey = new Map<string, { groupNumber: number; epicIndex: number }>();
     const parentGroupIdByParentId = new Map<string, string>();
 
     const appendRootTask = (groupId: string, task: Task) => {
@@ -4649,7 +4647,7 @@ function ProjectApp() {
     transferStructure.groups.forEach(groupMeta => {
       const targetGroupId =
         projectGroupIdByScenarioGroupId.get(groupMeta.id) ?? groupsNext[0].id;
-      const groupIndex = scenarioGroupIndexById.get(groupMeta.id) ?? 1;
+      const groupNumber = groupMeta.transferNumber;
 
       groupMeta.epics.forEach(epicMeta => {
         const unitCount = epicMeta.lineIds.reduce(
@@ -4662,7 +4660,7 @@ function ProjectApp() {
           const parentId = `epic-${baseId}-${epicMeta.id}-${unitIndex}`;
           const parentTask: Task = {
             id: parentId,
-            name: formatTransferredEpicName(epicMeta.name, groupIndex, unitIndex),
+            name: formatTransferredEpicName(epicMeta.name, groupNumber, unitIndex),
             startDate: new Date(scenarioStartDate),
             duration: 1,
             dependencies: [],
@@ -4688,6 +4686,10 @@ function ProjectApp() {
           };
           appendRootTask(targetGroupId, parentTask);
           epicParentIdByUnitKey.set(`${epicMeta.id}:${unitIndex}`, parentId);
+          epicTransferNumberByUnitKey.set(`${epicMeta.id}:${unitIndex}`, {
+            groupNumber,
+            epicIndex: unitIndex,
+          });
         }
       });
     });
@@ -4797,7 +4799,7 @@ function ProjectApp() {
           : undefined;
         const childTask: Task = {
           id: taskId,
-          name: unitCount > 1 ? `${baseName}${unitIndex + 1}` : baseName,
+          name: baseName,
           startDate: taskStartDate,
           duration,
           dependencies: deps,
@@ -4827,14 +4829,21 @@ function ProjectApp() {
         const parentId = lineEpicId
           ? epicParentIdByUnitKey.get(`${lineEpicId}:${unitIndex + 1}`) ?? null
           : null;
+        const transferNumber = lineEpicId
+          ? epicTransferNumberByUnitKey.get(`${lineEpicId}:${unitIndex + 1}`) ?? null
+          : null;
         if (parentId) {
           const parentGroupId = parentGroupIdByParentId.get(parentId) ?? null;
+          if (transferNumber) {
+            childTask.name = formatTransferredTaskName(baseName, transferNumber.groupNumber, transferNumber.epicIndex);
+          }
           childTask.parentId = parentId;
           if (parentGroupId) {
             childTask.groupId = parentGroupId;
           }
           appendChildTask(parentId, childTask);
         } else {
+          childTask.name = unitCount > 1 ? `${baseName}${unitIndex + 1}` : baseName;
           childTask.groupId = orphanProjectGroupId ?? groupsNext[0].id;
           nonEpicTasks.push(childTask);
         }

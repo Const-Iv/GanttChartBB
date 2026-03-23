@@ -1286,3 +1286,37 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["детерминированный","feedback","coderules","qaplaybook","agents","codexmemory","qaimplementationlog"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"детерминированный"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"детерминированный"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+## 2026-03-23 16:12:00 — TRIZ_TRIGGER
+- Task ID: 20260323-155813-bd93
+- Branch: codex/20260323-155813-bd93-stsenarii-nomera
+- Title: сценарии номера
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Manual group numbering in scenario transfer regressed because numbering was split between group order and local child-task suffixing.
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-02-1213-scenario-epic-groups-transfer.md","Docs/qa-implementation-log.md","CODEX_MEMORY.md"],"signal":"previous scenario transfer work established group/epic structure, but manual group number still did not remain authoritative during project conversion"}} 
+
+## 2026-03-23 16:12:30 — TRIZ_APPLIED
+- Task ID: 20260323-155813-bd93
+- Branch: codex/20260323-155813-bd93-stsenarii-nomera
+- Title: сценарии номера
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: segmentation + intermediary + dynamization: explicit numeric suffix in scenario group name now becomes a shared transfer ordinal reused by epic and child task names, with order-based fallback for legacy groups.
+- Details: {"contradiction":"пользователь должен задавать номер группы прямо в её имени и получать тот же номер после переноса, но legacy/unnumbered groups должны продолжать работать без нового отдельного поля и без потери deterministic fallback","principles":["1: сегментация (выделен отдельный transferNumber/ordinal вместо неявного использования group order и локальных suffix-ов)","24: посредник (единый helper seam между scenario metadata и convertScenarioToProject)","15: динамичность (источник номера переключается: explicit suffix -> order fallback)"],"resolved":"перенос больше не расходится между parent epic и child tasks; группа `Курс № 18` создаёт `Урок № 18.1` и child titles `18.1 <task>`","fallback":"полный browser smoke сценарного переноса пока не добавлен; regression закрыт helper/unit tests, isolated smoke общего UI gate и live preview на `3000/4000`"}
+## 2026-03-23 16:09:09 — TRIZ_TRIGGER
+- Task ID: 20260323-155813-bd93
+- Branch: codex/20260323-155813-bd93-stsenarii-nomera
+- Title: сценарии номера
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","номера","scenarios","scenarioepictransfertest","scenarioepictransfer"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"номера"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"}]}}
+
+## 2026-03-23 16:10:04 — TRIZ_TRIGGER
+- Task ID: 20260323-155813-bd93
+- Branch: codex/20260323-155813-bd93-stsenarii-nomera
+- Title: сценарии номера
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","номера","trizusagelog","scenarios","scenarioepictransfertest","scenarioepictransfer"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"номера"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"}]}}

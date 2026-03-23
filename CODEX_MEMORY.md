@@ -82,6 +82,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-23
+  - Context: Пользователь задал группе сценария имя `Курс № 18`, но после переноса в проект эпики всё равно создавались как `1.1`, `1.2`, а дочерние задачи получали только локальный суффикс `1/2/...`.
+  - Root cause pattern: Нумерация scenario-transfer была разорвана на два независимых seam-а: родительские эпики брали `index + 1` из порядка групп, а дочерние задачи строились по схеме `title + unitIndex`, игнорируя явный номер, уже введённый пользователем в имени группы.
+  - Prevention rule: Для сценарного переноса выделять shared `transfer number / ordinal` helper: сначала извлекать явный числовой suffix из имени группы, затем fallback-иться на порядок группы, и тем же ordinal-ом именовать и parent epic, и child task.
+  - Verification check: `src/lib/scenarios/scenarioEpicTransfer.test.ts` покрывает ручной номер группы и child-task prefix, `npm run task:qa:agent -- --preview-mode reuse` PASS, `npm run dev:all` поднимает preview на `3000/4000`.
 - 2026-03-20
   - Context: GitHub `QA Nightly` стабильно падал на `better_sqlite3.node: invalid ELF header`, хотя `backend/node_modules/better-sqlite3/package.json` физически присутствовал в checkout.
   - Root cause pattern: Для backend native dependencies недостаточно проверять только существование файлов в `backend/node_modules`; tracked/vendored build-артефакт из другой ОС может пройти file-presence preflight и упасть только в runtime при `require("better-sqlite3")`.
@@ -658,6 +663,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-23
+  - Task: Make scenario-to-project transfer respect manual group numbers in epic and task naming.
+  - Decision: Added shared `transferNumber/ordinal` helpers in `src/lib/scenarios/scenarioEpicTransfer.ts`, taught `src/app/page.tsx` to reuse them for both parent epics and child tasks, and added regression tests for manual group suffixes like `Курс № 18`.
+  - Impact: При переносе сценария группа с именем `Курс № 18` теперь создаёт `Урок № 18.1`, `Урок № 18.2` и дочерние задачи вида `18.1 ТЗ на слайды`, вместо сброса к `1.x`.
+  - Follow-up: Когда появится стабильный browser smoke для сценарного переноса, добавить UI-проверку полного флоу `редактирование имени группы -> перенос -> проверка имён в проекте`, чтобы не опираться только на helper/unit seam.
 - 2026-03-16
   - Task: Make Time Doctor task search visibly responsive in the modal.
   - Decision: Kept the planner search seam intact and added visible search feedback in `src/app/page.tsx`: result count, empty state, and quick-pick buttons under the input so users can observe and select matches without opening the native select first.
