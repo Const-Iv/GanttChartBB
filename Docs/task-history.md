@@ -5962,6 +5962,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-23 17:46:05
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8583081602df989cae792a851dcb3071007bfb80
+- autocommit_applied: true
+- autocommit_sha: 8583081602df989cae792a851dcb3071007bfb80
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-23 17:54:00
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-23 17:54:00
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 09c385c18e672ace094eb4e8e82999ce8e75afd0
+- cleanup_status: done
+
 <!-- /TASK:20260323-155134-bd7d -->
 
 ## Task 20260323-155434-f8cd — загрузка слотрудников
@@ -5985,6 +6007,78 @@
 - db_bootstrap_status: copied
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-23 17:55:03
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-23 17:55:05
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/schedule/plannedResourceLoadSnapshot.ts, src/lib/schedule/plannedResourceLoadWorker.test.ts, src/lib/schedule/plannedResourceLoadWorker.ts, src/lib/schedule/taskWorkHours.test.ts, src/lib/schedule/taskWorkHours.ts, src/workers/plannedResourceLoad.worker.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["загрузка","слотрудников","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","plannedresourceloadsnapshot","plannedresourceloadworkertest","plannedresourceloadworker","taskworkhourstest","taskworkhours","workers"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"загрузка"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-23 17:56:01
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-23 17:56:24
+- status: PASS
+- head_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- qa_last_pass_at: 2026-03-23 17:56:24
+
+### PREVIEW_READY — 2026-03-23 17:56:25
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: 042ed6422043382bdb36720a3301365e0c72114c
+
+### USER_DECISION — 2026-03-23 17:56:34
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 042ed6422043382bdb36720a3301365e0c72114c
+
+### QA_REUSE — 2026-03-23 17:56:34
+- status: PASS
+- head_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- qa_last_pass_at: 2026-03-23 17:56:24
+
+### COMMIT_PUSH — 2026-03-23 17:56:36
+- qa_status: PASS
+- commit_sha: 78135b22dd312d147bcd7a4e1315a23da117bb26
+- commit_message: MVP 3.01 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/schedule/plannedResourceLoadSnapshot.ts, src/lib/schedule/plannedResourceLoadWorker.test.ts, src/lib/schedule/plannedResourceLoadWorker.ts, src/lib/schedule/taskWorkHours.test.ts, src/lib/schedule/taskWorkHours.ts, src/workers/plannedResourceLoad.worker.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-23 17:56:39
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260323-155434-f8cd-zagruzka-slotrudnikov
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260323-155434-f8cd-zagruzka-slotrudnikov -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-23 18:04:05
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260323-155434-f8cd-zagruzka-slotrudnikov
+- merge_commit_sha: 5eadc1e5f3acaac952dc991703731e5543c1e075
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260323-155434-f8cd -->
 
