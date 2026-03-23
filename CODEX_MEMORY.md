@@ -83,6 +83,11 @@ Template:
 
 Entries:
 - 2026-03-23
+  - Context: В больших проектах и после импорта из сценариев нижняя карта загрузки сотрудников могла показывать сплошные `0.0ч`, хотя сам Гант и назначенные ресурсы оставались корректными.
+  - Root cause pattern: UI-level performance guard подменял shared planned allocation пустой картой по complexity threshold (`tasks × assignments > 8000`), то есть деградировал не способ вычисления, а саму продуктовую истину.
+  - Prevention rule: Для employee load/heatmap нельзя использовать zero-fallback как perf-стратегию; при дорогом пересчете нужно выносить тот же shared planned-allocation seam в worker/off-main-thread, хранить last-good snapshot и явно показывать `stale/computing/error`.
+  - Verification check: parity test `plannedResourceLoadWorker` vs direct snapshot calc, large-project regression выше старого threshold, `npm run qa:agent`, `npm run qa:smoke:pr`, локальный preview frontend `http://localhost:3001/gant/` + backend health `http://127.0.0.1:4000/api/health`.
+- 2026-03-23
   - Context: Пользователь задал группе сценария имя `Курс № 18`, но после переноса в проект эпики всё равно создавались как `1.1`, `1.2`, а дочерние задачи получали только локальный суффикс `1/2/...`.
   - Root cause pattern: Нумерация scenario-transfer была разорвана на два независимых seam-а: родительские эпики брали `index + 1` из порядка групп, а дочерние задачи строились по схеме `title + unitIndex`, игнорируя явный номер, уже введённый пользователем в имени группы.
   - Prevention rule: Для сценарного переноса выделять shared `transfer number / ordinal` helper: сначала извлекать явный числовой suffix из имени группы, затем fallback-иться на порядок группы, и тем же ordinal-ом именовать и parent epic, и child task.
@@ -673,6 +678,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-23
+  - Task: Make employee load heatmap always recalculate without zero-fallback on large projects.
+  - Decision: Extracted planned-load math into shared snapshot/worker seams, moved employee load recompute off the main thread, removed the empty-map perf bypass from `src/app/page.tsx`, added last-good `fresh/stale/computing/error` state, and wired header `Пересчитать` into force-refresh for the load map too.
+  - Impact: После импорта из сценариев и других крупных изменений карта загрузки больше не обнуляется из-за threshold guard; UI сохраняет последнюю валидную карту, явно показывает статус пересчета и использует ту же математику в worker и direct fallback.
+  - Follow-up: Если похожие тяжелые derived-map расчеты появятся в других панелях, переносить их на тот же snapshot+worker pattern вместо новых UI bypass-ов.
 - 2026-03-23
   - Task: Make scenario-to-project transfer respect manual group numbers in epic and task naming.
   - Decision: Added shared `transferNumber/ordinal` helpers in `src/lib/scenarios/scenarioEpicTransfer.ts`, taught `src/app/page.tsx` to reuse them for both parent epics and child tasks, and added regression tests for manual group suffixes like `Курс № 18`.

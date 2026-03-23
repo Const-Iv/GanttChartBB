@@ -6924,6 +6924,159 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-23 17:19 MSK — Bugfix P1: карта загрузки сотрудников всегда пересчитывается без zero-fallback
+
+### Intake
+
+- Source: user report + screenshot from project page.
+- Environment: local Codex worktree `codex/20260323-155434-f8cd-zagruzka-slotrudnikov`, head `042ed642`.
+- Severity: `P1` (user-visible расхождение между Гантом и блоком загрузки сотрудников).
+
+### Reproduction
+
+- Repro steps:
+  1. Открыть крупный проект или импортировать проект из сценариев с большим количеством задач/назначений.
+  2. Дождаться построения Ганта.
+  3. Включить нижнюю карту загрузки сотрудников.
+- Expected:
+  - если у задач есть назначения и часы, heatmap показывает соответствующую плановую загрузку;
+  - после изменений задач карта автоматически пересчитывается и не показывает технические нули.
+- Actual:
+  - после превышения complexity threshold карта загрузки подменялась пустой allocation map и показывала `0.0ч` по всем сотрудникам, хотя бары Ганта оставались валидными.
+
+### Root cause / class-level analysis
+
+- Root cause hypothesis confirmed in code:
+  - `src/app/page.tsx` включал lightweight fallback по `tasks × assignments > 8000`;
+  - в этой ветке planned allocation для heatmap не считалась вообще и возвращалась пустая карта.
+- Defect class: UI-level perf fallback breaks correctness of the shared planned-load seam.
+- Invariant: если Гант показывает назначенные задачи с плановыми часами, employee load map не имеет права показывать `0.0ч` из-за технического bypass; при любых изменениях задач карта должна либо показывать last-good/fresh данные, либо явный статус пересчета/ошибки, но не ложный ноль.
+- Shared seam fixed systemically:
+  - shared pure snapshot/core seam для planned allocation;
+  - worker transport поверх того же helper;
+  - page-level orchestration с versioned async recompute и last-good state.
+- Non-goals:
+  - без изменений backend/API/DB;
+  - без новой серверной очереди расчетов;
+  - без broad refactor всего `src/app/page.tsx`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - в больших проектах и после импорта из сценариев нижняя карта загрузки сотрудников могла обнуляться, хотя сам Гант строился корректно.
+- Task:
+  - закрыть defect class в shared planned-load seam, а не чинить только частный сценарий импорта.
+- Action:
+  - извлечен общий snapshot/helper для planned allocation, добавлен worker, удален zero-fallback в UI, добавлены статусные состояния `fresh/stale/computing/error`, force-refresh через `Пересчитать`, parity/regression tests.
+- Result:
+  - карта загрузки больше не заменяется пустой map при больших payload; пересчет идет off-main-thread с last-good fallback и явным статусом.
+- profile data:
+  - hotspot file: `src/app/page.tsx` — около `23972` строк, `336` React hooks/callback refs;
+  - shared seams: `src/lib/schedule/resourceAllocation.ts` — `282` строки, `src/lib/schedule/recalculateProject.ts` — `206` строк;
+  - dirty tree before edits: `clean`;
+  - dependency preflight: `node_modules` отсутствовали, выполнен `npm ci`;
+  - perf/contracts/security/coverage: отдельно не запускались, так как fix локализован в frontend/core planned-load seam и закрыт deterministic + isolated smoke gate.
+- repo-RAG:
+  - history scan подтвердил recurrence по `plans/2026-02-20-1301-project-open-freeze.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm test -- --run src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+- Notes:
+  - baseline initially required dependency recovery because root `node_modules` were absent;
+  - baseline schedule/allocation seam passed (`15/15`).
+
+2. Stage: shared seam extraction + test-first regressions
+- Commands:
+  - file edits in `src/lib/schedule/taskWorkHours.ts`, `src/lib/schedule/plannedResourceLoadSnapshot.ts`, `src/lib/schedule/plannedResourceLoadWorker.ts`, `src/workers/plannedResourceLoad.worker.ts`
+  - file edits in `src/lib/schedule/taskWorkHours.test.ts`, `src/lib/schedule/plannedResourceLoadWorker.test.ts`
+  - `npm test -- --run src/lib/schedule/taskWorkHours.test.ts src/lib/schedule/plannedResourceLoadWorker.test.ts src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+- Notes:
+  - added worker/direct parity coverage and large-project regression above the old `8000` threshold;
+  - corrected the explicit segment-load expectation to match shared one-decimal normalization before final green run;
+  - targeted suite passed (`19/19`).
+
+3. Stage: UI orchestration fix
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx` switched employee load map from sync inline calc to async snapshot+worker orchestration;
+  - zero-fallback for planned load removed;
+  - introduced last-good `fresh/stale/computing/error` state, retry/force-refresh via existing `Пересчитать`, and non-zero first-load placeholder (`пересчитывается`) instead of fake heatmap zeros.
+
+4. Stage: deterministic regression checks
+- Commands:
+  - `npm run typecheck`
+- Result: `PASS`
+
+5. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - build preserved existing non-blocking Next export/rewrite warnings and Babel deopt note for large `src/app/page.tsx`.
+
+6. Stage: isolated browser smoke
+- Command:
+  - `npm run qa:smoke:pr`
+- Result: `PASS`
+- Notes:
+  - runner used isolated SQLite copy `tmp/qa-db-runs/smoke-1774275386669-23869.sqlite`;
+  - result summary: `1 passed, 5 skipped`;
+  - no QA entities were created in the working `backend/data/gantt-bb.sqlite`.
+
+7. Stage: local preview / runtime URLs
+- Commands:
+  - `npm run dev:all`
+  - `lsof -nP -iTCP:4000 -sTCP:LISTEN`
+  - `curl -sS -m 3 http://127.0.0.1:4000/api/health`
+- Result: `PARTIAL PASS`
+- Notes:
+  - frontend preview from this session started on `http://localhost:3001/gant/` because `3000` was already occupied;
+  - backend process from this session did not start: `EADDRINUSE :::4000`;
+  - occupied `4000` is served by an existing local `node` process, health-check returned `{"ok":true}` at `http://127.0.0.1:4000/api/health`.
+
+### QA matrix
+
+- Reported case: `PASS` — large/scenario-import-like payload no longer produces all-zero heatmap due to perf guard.
+- Adjacent variant 1: `PASS` — worker result matches direct shared snapshot calculation on the same project snapshot.
+- Adjacent variant 2: `PASS` — old schedule/allocation seam tests (`resourceAllocation`, `recalculateProject`) stay green.
+- Same-class different shape: `PASS` — first-load UI without last-good map renders explicit `пересчитывается` state instead of fake zeros; retry/force-refresh path is wired through the same shared seam.
+
+### Rollout and rollback
+
+- Safe rollout:
+  - frontend-only/shared-core change, no API/DB contract changes;
+  - worker uses the same pure math as direct fallback, minimizing drift risk.
+- Safe rollback:
+  - revert `src/app/page.tsx`, `src/lib/schedule/taskWorkHours.ts`, `src/lib/schedule/taskWorkHours.test.ts`, `src/lib/schedule/plannedResourceLoadSnapshot.ts`, `src/lib/schedule/plannedResourceLoadWorker.ts`, `src/lib/schedule/plannedResourceLoadWorker.test.ts`, `src/workers/plannedResourceLoad.worker.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- `qa:smoke:pr` ran on isolated SQLite copy and did not touch the working local database.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+- Codex applicability check:
+  - updated Codex-primary rule sources: `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`;
+  - no new mandatory rule left only in `.cursorrules`: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-23 17:00 MSK — Behavior-change: Time Doctor title normalization + legacy merge compatibility
 
 - Changed files:

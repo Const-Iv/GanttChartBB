@@ -132,13 +132,26 @@ import {
   type BottleneckPastPeriodKind,
 } from "@/lib/analytics/bottleneck";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
-import { calculatePlannedResourceAllocation } from "@/lib/schedule/resourceAllocation";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import { isScheduleOutdated } from "@/lib/scenarios/calculateResourceBasedSchedule";
+import {
+  buildEmptyPlannedResourceAllocation,
+  calculatePlannedResourceAllocationFromSnapshot,
+  deserializePlannedResourceAllocation,
+  type PlannedResourceLoadSnapshot,
+} from "@/lib/schedule/plannedResourceLoadSnapshot";
+import {
+  type PlannedResourceLoadWorkerRequest,
+  type PlannedResourceLoadWorkerResponse,
+} from "@/lib/schedule/plannedResourceLoadWorker";
 import {
   isTaskCanonicalScheduleConsistent,
   syncTaskToCanonicalSchedule,
 } from "@/lib/schedule/taskCanonical";
+import {
+  calculateTaskWorkHoursFromNorm as calculateTaskWorkHoursFromNormModel,
+  getTaskWorkHours as getTaskWorkHoursModel,
+} from "@/lib/schedule/taskWorkHours";
 import {
   calculateScenarioScheduleWithValidation,
   migrateLegacyScenarioLines,
@@ -506,6 +519,26 @@ const SCENARIO_GROUP_EPIC_BUILDER_DRAFT_DEFAULT: ScenarioGroupEpicBuilderDraft =
   epicCount: "1",
 };
 
+type PlannedResourceLoadComputationStatus = "fresh" | "stale" | "computing" | "error";
+
+type PlannedResourceLoadComputationState = {
+  status: PlannedResourceLoadComputationStatus;
+  allocation: import("@/lib/schedule/resourceAllocation").PlannedResourceAllocation | null;
+  error: string | null;
+  requestId: string | null;
+  computedAt: Date | null;
+  computeMs: number | null;
+};
+
+const createInitialPlannedResourceLoadState = (): PlannedResourceLoadComputationState => ({
+  status: "computing",
+  allocation: null,
+  error: null,
+  requestId: null,
+  computedAt: null,
+  computeMs: null,
+});
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const mixHexWithWhite = (hex: string, alpha: number) => {
   const normalized = hex.trim().replace("#", "");
@@ -708,6 +741,10 @@ function ProjectApp() {
     calculatedAt: new Date(initialSnapshot.projectStartDate),
     isStale: true,
   });
+  const [plannedResourceLoadState, setPlannedResourceLoadState] = useState<PlannedResourceLoadComputationState>(
+    () => createInitialPlannedResourceLoadState()
+  );
+  const [plannedResourceLoadRefreshNonce, setPlannedResourceLoadRefreshNonce] = useState(0);
 
   // Название проекта (редактируемое)
   const [projectName, setProjectName] = useState<string>(initialSnapshot.projectName);
@@ -751,6 +788,12 @@ function ProjectApp() {
   });
   const staleSuppressionRef = useRef(0);
   const autoRecalcRevisionRef = useRef<number | null>(null);
+  const plannedResourceLoadStateRef = useRef<PlannedResourceLoadComputationState>(
+    createInitialPlannedResourceLoadState()
+  );
+  const plannedResourceLoadWorkerRef = useRef<Worker | null>(null);
+  const plannedResourceLoadRequestRef = useRef<string | null>(null);
+  const plannedResourceLoadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [loadDialogOpen, setLoadDialogOpen] = useState(false);
@@ -856,6 +899,94 @@ function ProjectApp() {
   );
   const scenarioMetricsLatestDraftRequestRef = useRef<string | null>(null);
   const scenarioMetricsCacheRef = useRef(new Map<string, { hash: string; metrics: ScenarioMetrics }>());
+  useEffect(() => {
+    plannedResourceLoadStateRef.current = plannedResourceLoadState;
+  }, [plannedResourceLoadState]);
+
+  const clearPlannedResourceLoadTimeout = useCallback(() => {
+    if (!plannedResourceLoadTimeoutRef.current) return;
+    clearTimeout(plannedResourceLoadTimeoutRef.current);
+    plannedResourceLoadTimeoutRef.current = null;
+  }, []);
+
+  const resetPlannedResourceLoadWorker = useCallback(() => {
+    clearPlannedResourceLoadTimeout();
+    if (plannedResourceLoadWorkerRef.current) {
+      plannedResourceLoadWorkerRef.current.terminate();
+      plannedResourceLoadWorkerRef.current = null;
+    }
+    plannedResourceLoadRequestRef.current = null;
+  }, [clearPlannedResourceLoadTimeout]);
+
+  const createPlannedResourceLoadWorker = useCallback(() => {
+    if (typeof Worker === "undefined") return null;
+
+    const worker = new Worker(new URL("../workers/plannedResourceLoad.worker.ts", import.meta.url));
+    worker.onmessage = (event: MessageEvent<PlannedResourceLoadWorkerResponse>) => {
+      const response = event.data;
+      if (response.requestId !== plannedResourceLoadRequestRef.current) return;
+      clearPlannedResourceLoadTimeout();
+      plannedResourceLoadRequestRef.current = null;
+
+      if (!response.ok) {
+        setPlannedResourceLoadState((previous) => ({
+          ...previous,
+          status: "error",
+          error: response.error,
+          requestId: null,
+          computeMs: response.computeMs,
+        }));
+        return;
+      }
+
+      if (process.env.NODE_ENV !== "production") {
+        console.info("[planned-load-worker]", {
+          computeMs: response.computeMs,
+          stats: response.stats,
+        });
+      }
+
+      setPlannedResourceLoadState({
+        status: "fresh",
+        allocation: deserializePlannedResourceAllocation(response.result),
+        error: null,
+        requestId: null,
+        computedAt: new Date(),
+        computeMs: response.computeMs,
+      });
+    };
+    worker.onerror = () => {
+      clearPlannedResourceLoadTimeout();
+      plannedResourceLoadRequestRef.current = null;
+      if (plannedResourceLoadWorkerRef.current === worker) {
+        plannedResourceLoadWorkerRef.current = null;
+      }
+      worker.terminate();
+      setPlannedResourceLoadState((previous) => ({
+        ...previous,
+        status: "error",
+        error: "Ошибка фонового пересчёта карты загрузки. Нажмите «Пересчитать», чтобы повторить.",
+        requestId: null,
+      }));
+    };
+    plannedResourceLoadWorkerRef.current = worker;
+    return worker;
+  }, [clearPlannedResourceLoadTimeout]);
+
+  useEffect(() => {
+    createPlannedResourceLoadWorker();
+    return () => {
+      resetPlannedResourceLoadWorker();
+    };
+  }, [createPlannedResourceLoadWorker, resetPlannedResourceLoadWorker]);
+
+  useEffect(() => {
+    resetPlannedResourceLoadWorker();
+    const nextState = createInitialPlannedResourceLoadState();
+    plannedResourceLoadStateRef.current = nextState;
+    setPlannedResourceLoadState(nextState);
+  }, [resetPlannedResourceLoadWorker, workspaceLoadKey]);
+
   const scenarioEpicGroupsSorted = useMemo(
     () =>
       [...scenarioEpicGroups].sort((left, right) => {
@@ -1904,16 +2035,7 @@ function ProjectApp() {
   const buildDefaultEpicTemplates = () => cloneEpicTemplates(DEFAULT_EPIC_TEMPLATES);
 
   const calculateWorkHoursFromNorm = (task: Task, norm: WorkNorm | null) => {
-    if (norm) {
-      const units = task.workUnits ?? 1;
-      if (units > 0) {
-        return (units * norm.minutesPerUnit) / 60;
-      }
-    }
-    if (typeof task.work === "number" && task.work > 0) {
-      return task.work;
-    }
-    return 0;
+    return calculateTaskWorkHoursFromNormModel(task, norm);
   };
 
   const mergeTaskTypes = (current: TaskType[]) => {
@@ -6504,26 +6626,8 @@ function ProjectApp() {
     return roundHoursValue(total, 4);
   };
 
-  const getTaskSegmentHours = (task: Task): number | undefined => {
-    if (!task.segments || task.segments.length === 0) return undefined;
-    if (!hasSegmentMetric(task.segments, "loadHours")) return undefined;
-    return getSegmentMetricSum(task.segments, "loadHours");
-  };
-
   const getTaskWorkHours = (task: Task) => {
-    const segmentHours = getTaskSegmentHours(task);
-    if (segmentHours !== undefined) {
-      return segmentHours;
-    }
-
-    // FIX: Если task.work явно установлен - используем его (включая импорт из сценария с hoursOverride)
-    // Раньше проверялось только для завершённых задач, что приводило к рассинхронизации
-    // между Gantt (использовал hoursOverride) и загрузкой (использовала каталог)
-    if (typeof task.work === "number" && task.work > 0) {
-      return task.work;
-    }
-    const norm = getWorkNormForTaskType(task.taskTypeId);
-    return calculateWorkHoursFromNorm(task, norm ?? null);
+    return getTaskWorkHoursModel(task, workNorms);
   };
 
   const getTaskDailyCapacityHours = (taskId: string, date?: Date) => {
@@ -6573,6 +6677,64 @@ function ProjectApp() {
 
   const tasksForSchedule = schedulePreview.tasksForSchedule;
   const tasks = schedulePreview.scheduledTasks;
+  const plannedResourceLoadSnapshot = useMemo<PlannedResourceLoadSnapshot>(
+    () => ({
+      tasks,
+      groups,
+      assignments,
+      resources,
+      resourceCalendars,
+      resourceLoads,
+      workNorms,
+      maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
+    }),
+    [assignments, groups, resourceCalendars, resourceLoads, resources, tasks, workNorms]
+  );
+
+  const computePlannedResourceLoadDirectly = useCallback(
+    (snapshot: PlannedResourceLoadSnapshot, requestId: string) => {
+      const startedAt = Date.now();
+
+      try {
+        const allocation = calculatePlannedResourceAllocationFromSnapshot(snapshot);
+        if (plannedResourceLoadRequestRef.current !== requestId) return;
+        plannedResourceLoadRequestRef.current = null;
+        const computeMs = Date.now() - startedAt;
+        if (process.env.NODE_ENV !== "production") {
+          console.info("[planned-load-direct]", {
+            computeMs,
+            stats: {
+              tasks: snapshot.tasks.length,
+              assignments: snapshot.assignments.length,
+              resources: snapshot.resources.length,
+            },
+          });
+        }
+        setPlannedResourceLoadState({
+          status: "fresh",
+          allocation,
+          error: null,
+          requestId: null,
+          computedAt: new Date(),
+          computeMs,
+        });
+      } catch (error) {
+        if (plannedResourceLoadRequestRef.current !== requestId) return;
+        plannedResourceLoadRequestRef.current = null;
+        setPlannedResourceLoadState((previous) => ({
+          ...previous,
+          status: "error",
+          error:
+            error instanceof Error
+              ? error.message
+              : "Ошибка прямого пересчёта карты загрузки. Нажмите «Пересчитать», чтобы повторить.",
+          requestId: null,
+          computeMs: Date.now() - startedAt,
+        }));
+      }
+    },
+    []
+  );
 
   const applyProjectRecalculation = useCallback((result: RecalculateProjectResult) => {
     staleSuppressionRef.current = enqueueProjectRollupStaleSuppression(staleSuppressionRef.current);
@@ -6590,6 +6752,7 @@ function ProjectApp() {
       "project-rollup-recalculate",
       () => {
         applyProjectRecalculation(schedulePreview);
+        setPlannedResourceLoadRefreshNonce((previous) => previous + 1);
       },
       { yieldBeforeRun: true }
     );
@@ -6622,6 +6785,102 @@ function ProjectApp() {
       });
     }
   }, [tasks]);
+
+  useEffect(() => {
+    if (!isStateReady) return;
+
+    const requestId = `planned-load-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const hadAllocation = Boolean(plannedResourceLoadStateRef.current.allocation);
+    const hadPendingRequest = plannedResourceLoadRequestRef.current !== null;
+
+    if (hadPendingRequest) {
+      resetPlannedResourceLoadWorker();
+    }
+
+    plannedResourceLoadRequestRef.current = requestId;
+    setPlannedResourceLoadState((previous) => ({
+      ...previous,
+      status: hadAllocation ? "stale" : "computing",
+      error: null,
+      requestId,
+    }));
+
+    let isCancelled = false;
+    const usesAnimationFrame =
+      typeof window !== "undefined" && typeof window.requestAnimationFrame === "function";
+    let animationFrameId: number | null = null;
+    let timeoutFrameId: number | null = null;
+
+    if (usesAnimationFrame) {
+      animationFrameId = window.requestAnimationFrame(() => {
+            if (isCancelled || plannedResourceLoadRequestRef.current !== requestId) return;
+
+            setPlannedResourceLoadState((previous) =>
+              previous.requestId !== requestId
+                ? previous
+                : {
+                    ...previous,
+                    status: "computing",
+                  }
+            );
+
+            if (typeof Worker === "undefined") {
+              computePlannedResourceLoadDirectly(plannedResourceLoadSnapshot, requestId);
+              return;
+            }
+
+            const worker = plannedResourceLoadWorkerRef.current ?? createPlannedResourceLoadWorker();
+            if (!worker) {
+              computePlannedResourceLoadDirectly(plannedResourceLoadSnapshot, requestId);
+              return;
+            }
+
+            clearPlannedResourceLoadTimeout();
+            plannedResourceLoadTimeoutRef.current = setTimeout(() => {
+              if (plannedResourceLoadRequestRef.current !== requestId) return;
+              resetPlannedResourceLoadWorker();
+              setPlannedResourceLoadState((previous) => ({
+                ...previous,
+                status: "error",
+                error: "Фоновый пересчёт карты загрузки занял слишком много времени. Нажмите «Пересчитать», чтобы повторить.",
+                requestId: null,
+              }));
+            }, 20000);
+
+            const request: PlannedResourceLoadWorkerRequest = {
+              requestId,
+              snapshot: plannedResourceLoadSnapshot,
+            };
+            worker.postMessage(request);
+          });
+    } else {
+      timeoutFrameId = window.setTimeout(() => {
+        if (isCancelled || plannedResourceLoadRequestRef.current !== requestId) return;
+        computePlannedResourceLoadDirectly(plannedResourceLoadSnapshot, requestId);
+      }, 0);
+    }
+
+    return () => {
+      isCancelled = true;
+      if (usesAnimationFrame && animationFrameId !== null) {
+        window.cancelAnimationFrame(animationFrameId);
+        return;
+      }
+      if (timeoutFrameId !== null) {
+        clearTimeout(timeoutFrameId);
+      }
+    };
+  }, [
+    clearPlannedResourceLoadTimeout,
+    computePlannedResourceLoadDirectly,
+    createPlannedResourceLoadWorker,
+    isStateReady,
+    plannedResourceLoadRefreshNonce,
+    plannedResourceLoadSnapshot,
+    projectStartDate,
+    resetPlannedResourceLoadWorker,
+    resourceCalcComplexityScore,
+  ]);
 
   const taskViewSelectedGroupIdsForFilter = useMemo(() => {
     if (ganttGroupFilterImplicitAll) {
@@ -6889,6 +7148,33 @@ function ProjectApp() {
     () => heatmapSortedResources.filter(resource => resource.isActive === false),
     [heatmapSortedResources]
   );
+  const plannedResourceLoadBadge = useMemo(() => {
+    if (plannedResourceLoadState.status === "error") {
+      return {
+        label: "Ошибка",
+        className: "border-red-200 bg-red-50 text-red-600",
+      };
+    }
+
+    if (plannedResourceLoadState.status === "fresh") {
+      return {
+        label: "Актуально",
+        className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+      };
+    }
+
+    if (plannedResourceLoadState.allocation) {
+      return {
+        label: "Пересчитывается…",
+        className: "border-brand-yellow/50 bg-brand-yellow/10 text-brand-black",
+      };
+    }
+
+    return {
+      label: "Загрузка…",
+      className: "border-brand-gray/70 bg-surface-muted text-brand-black/60",
+    };
+  }, [plannedResourceLoadState]);
 
   const renderHeatmapResourceRow = (resource: Resource) => {
     return (
@@ -11641,40 +11927,11 @@ function ProjectApp() {
     };
   }, [projectRollup]);
 
-  const plannedResourceLoad = useMemo(() => {
-    const load = new Map<string, Record<string, number>>();
-    activeResources.forEach(resource => load.set(resource.id, {}));
-    const taskResourceLoadMap = new Map<string, Map<string, Record<string, number>>>();
-    const spilloverByTaskId = new Map<string, number>();
-    if (shouldUseLightweightResourceCalcs) {
-      return { resourceLoadMap: load, taskResourceLoadMap, spilloverByTaskId };
-    }
-    return calculatePlannedResourceAllocation({
-      activeResources,
-      tasks,
-      groups,
-      assignmentsByResourceIdMap,
-      assignmentsByTaskIdMap,
-      resourceByIdMap: resourceById,
-      getTaskWorkHours,
-      getResourceCalendar,
-      isResourceAvailableOnDate,
-      maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
-      skipParentTasks: true,
-    });
-  }, [
-    activeResources,
-    assignmentsByResourceIdMap,
-    assignmentsByTaskIdMap,
-    groups,
-    resourceById,
-    resourceCalendars,
-    resourceLoads,
-    resources,
-    shouldUseLightweightResourceCalcs,
-    tasks,
-  ]);
-
+  const emptyPlannedResourceLoad = useMemo(
+    () => buildEmptyPlannedResourceAllocation(resources),
+    [resources]
+  );
+  const plannedResourceLoad = plannedResourceLoadState.allocation ?? emptyPlannedResourceLoad;
   const resourceLoadMap = plannedResourceLoad.resourceLoadMap;
   const taskResourceLoadMap = plannedResourceLoad.taskResourceLoadMap;
   const plannedSpilloverByTaskId = plannedResourceLoad.spilloverByTaskId;
@@ -21866,8 +22123,8 @@ function ProjectApp() {
               }${busyButtonClassName(isActionBusy("project-rollup-recalculate"))}`}
               title={
                 projectRollup.isStale
-                  ? "Пересчитать проектные даты и KPI"
-                  : "Расчет проекта актуален"
+                  ? "Пересчитать проектные даты, KPI и карту загрузки"
+                  : "Расчет проекта актуален. Нажмите, чтобы принудительно обновить KPI и карту загрузки"
               }
             >
               {renderBusySpinner(isActionBusy("project-rollup-recalculate"))}
@@ -23437,6 +23694,17 @@ function ProjectApp() {
                 className="w-3 h-3 cursor-pointer"
               />
               Загрузка
+              <span
+                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${plannedResourceLoadBadge.className}`}
+                title={
+                  plannedResourceLoadState.error ??
+                  (plannedResourceLoadState.computeMs !== null
+                    ? `Последний пересчёт: ${plannedResourceLoadState.computeMs} мс`
+                    : undefined)
+                }
+              >
+                {plannedResourceLoadBadge.label}
+              </span>
             </label>
             <button
               onClick={() => setCollapseLastWeek(prev => !prev)}
@@ -23884,12 +24152,32 @@ function ProjectApp() {
 
                 {showHeatmap && (
                   <div className="border-t-2 border-brand-gray bg-white">
+                    <div className="flex items-center justify-between border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1.5">
+                      <span className="text-[10px] font-semibold text-brand-black">
+                        Карта загрузки сотрудников
+                      </span>
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${plannedResourceLoadBadge.className}`}
+                      >
+                        {plannedResourceLoadBadge.label}
+                      </span>
+                    </div>
+                    {plannedResourceLoadState.error && (
+                      <div className="border-b border-red-200 bg-red-50 px-4 py-2 text-[10px] text-red-600">
+                        {plannedResourceLoadState.error}
+                      </div>
+                    )}
                     {resources.length === 0 && (
                       <div className="px-4 py-3 text-xs text-brand-black/40">
                         Добавьте сотрудников, чтобы увидеть загрузку
                       </div>
                     )}
-                    {resources.length > 0 && (
+                    {resources.length > 0 && !plannedResourceLoadState.allocation && plannedResourceLoadState.status !== "error" && (
+                      <div className="px-4 py-4 text-xs text-brand-black/50">
+                        Карта загрузки пересчитывается. Значения появятся сразу после завершения фонового расчёта.
+                      </div>
+                    )}
+                    {resources.length > 0 && plannedResourceLoadState.allocation && (
                       <>
                         <div className="border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1 text-[10px] font-semibold text-brand-black">
                           Активные сотрудники ({activeHeatmapResources.length})
