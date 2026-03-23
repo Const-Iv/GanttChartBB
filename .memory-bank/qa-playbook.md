@@ -119,6 +119,7 @@ If backend/API behavior changed:
 - If local browser QA would create temporary entities on `localhost` without `QA_E2E_DB_PATH`, abort before creation and rerun through isolated runner; use `npm run qa:cleanup` to sweep orphaned QA projects when legacy/manual runs already polluted the DB.
 - For UI e2e, create a fresh QA project per test case; do not reuse existing user projects.
 - For project-page e2e, switch `gantt/timeline/tasks/budget` via canonical URL query `?tab=...`; do not depend on header tab clicks inside dev smoke when the runtime keeps replacing header DOM nodes.
+- For editable table/grid assertions in Playwright, prefer role-based row locators or direct `input[value=...]` selectors when cell content is rendered inside inputs; `hasText(...)` on a row is not reliable evidence for editable-name cells.
 - If a fresh QA project lacks structural prerequisites for a smoke scenario (groups, segment rows, insert lines, horizontal gantt overflow), mark the case as explicit `skip` by seed-state instead of trying to generate setup via unstable header controls.
 - Cleanup failure of temporary QA entities is blocking and must fail the whole QA run.
 - After any external cleanup or sweep that changes list-backed entities, force UI revalidation (explicit refresh, focus-return auto-refresh, or reopened screen) and verify that removed QA entities disappear from the visible list; stale UI after backend-clean state is still a QA failure until confirmed.

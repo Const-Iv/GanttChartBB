@@ -282,3 +282,35 @@ test.fixme("PR smoke: time doctor import blocks fallback mapping until manual ov
     await expect(page.locator("tbody tr").filter({ hasText: "Проверка ТЗ" }).first()).toBeVisible();
   });
 });
+
+test("PR smoke: time doctor import normalizes structured unknown title and applies import", async ({ page }) => {
+  await withQaWorkspace(page, async (workspace) => {
+    await switchProjectTabForQa(page, workspace, "budget");
+    await expect(page.getByRole("button", { name: "Импорт Time Doctor" })).toBeVisible();
+
+    const csvText = [
+      "Project,Task,User,Date,Time",
+      "Разработка нового ББ,ст 1 К 17.6 Проверка ТЗ,Наталья Лаврик,2026-03-10,1:30",
+    ].join("\n");
+
+    await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-structured-unknown.csv", csvText);
+
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeVisible();
+    await expect(page.getByText("Сопоставление колонок Time Doctor")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
+    await expect(
+      page.getByText(/TD:\s*ст 1 К 17\.6 Проверка ТЗ\s*->\s*Импорт:\s*Курс 17\.6 Проверка ТЗ/),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Подтвердить задачи" }).click();
+
+    const confirmStaffButton = page.getByRole("button", { name: "Подтвердить сотрудников" });
+    await expect(confirmStaffButton).toBeVisible();
+    await confirmStaffButton.click();
+
+    await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
+
+    await openTasksTab(page);
+    await expect(page.locator("input[type='text'][value='Курс 17.6 Проверка ТЗ']").first()).toBeVisible();
+  });
+});

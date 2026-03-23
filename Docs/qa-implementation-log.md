@@ -6829,6 +6829,232 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-23 17:21 MSK — Follow-up: generic fallback for structured unknown Time Doctor titles
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - После первой реализации TD title rules остаточным долгом оставался raw fallback для структурных, но неизвестных `ст 1 К 17.6 <tail>` title, а browser smoke для самой модалки ещё не был закрыт.
+- Task:
+  - Убрать raw fallback для структурных unknown TD-title на shared seam и подтвердить это изолированным UI smoke.
+- Action:
+  - `src/lib/import/timeDoctorTitleRules.ts`: добавлен `generic` family с `matchConfidence=medium`, канонизацией `Курс {course}.{lesson} {tail}` и alias-ключами для legacy/raw/canonical форм.
+  - `src/lib/import/timeDoctorImportPlanner.test.ts` и `src/lib/import/timeDoctorTitleRules.test.ts`: добавлены regression/unit cases на generic normalization, legacy merge/search и raw fallback только для неструктурного текста без `course.lesson`.
+  - `tests/e2e/pr-smoke.spec.ts`: добавлен isolated smoke `Time Doctor import normalizes structured unknown title and applies import`.
+  - `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`: зафиксированы reusable rules по generic TD fallback и Playwright selector seam для editable grid cells.
+- Result:
+  - Структурный unknown TD-title больше не создаётся как сырое имя из CSV; он переводится в канонический `Курс {course}.{lesson} {tail}`, legacy-задачи продолжают матчиться, а isolated browser smoke подтверждает preview + finalize end-to-end.
+- profile data:
+  - hotspots: `src/lib/import/timeDoctorTitleRules.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `tests/e2e/pr-smoke.spec.ts`;
+  - affected zones: `core`, `ui`;
+  - dirty tree before this follow-up batch: существующие task edits в рамках текущего worktree;
+  - lint density at gate: `143` warnings baseline, `0` errors;
+  - security/contracts/coverage/perf: отдельно не запускались, так как change локализован в import-core/UI seam и закрыт `qa:agent` + isolated smoke.
+- repo-RAG:
+  - historical recurrence сохраняется по `plans/2026-03-02-1234-td-import-merge-override.md`, `plans/2026-03-15-1331-systemic-bugfix-import-core.md`, `plans/2026-03-15-1620-td-import-manual-override-search.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: generic seam implementation
+- Commands:
+  - file edits in `src/lib/import/timeDoctorTitleRules.ts`
+  - file edits in `src/lib/import/timeDoctorTitleRules.test.ts`
+  - file edits in `src/lib/import/timeDoctorImportPlanner.test.ts`
+- Result: `PASS`
+- Notes:
+  - helper теперь различает known family (`high`) и structured unknown (`generic`, `medium`);
+  - raw fallback сохранён только для title без структуры `course.lesson`.
+
+2. Stage: focused deterministic checks
+- Commands:
+  - `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts`
+  - `npm test -- --run src/lib/import/timeDoctorImportPlanner.test.ts`
+- Result: `PASS`
+- Notes:
+  - helper suite: `19/19 PASS`;
+  - planner suite: `21/21 PASS`.
+
+3. Stage: isolated browser smoke
+- Commands:
+  - `npm run qa:smoke:pr -- --grep "PR smoke: time doctor import normalizes structured unknown title and applies import"`
+- Result: `PASS`
+- Notes:
+  - first attempt failed not in product code, а в Playwright assertion seam: task name rendered inside editable `input`, поэтому row `hasText` не был надёжным селектором;
+  - smoke test updated to assert `input[type='text'][value='Курс 17.6 Проверка ТЗ']`;
+  - final isolated run passed on temp SQLite with fresh QA project cleanup.
+
+4. Stage: deterministic QA gate + local preview
+- Commands:
+  - `npm run qa:agent`
+  - `npm run dev:all`
+  - `curl -sf http://127.0.0.1:4000/api/health`
+- Result: `PASS`
+- Notes:
+  - `qa:agent`: `lint PASS (warnings-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - preview frontend started on `http://localhost:3000`;
+  - new backend process did not start because `EADDRINUSE :::4000`, but existing backend health returned `{"ok":true}` from `http://127.0.0.1:4000/api/health`.
+
+### QA matrix
+
+- Reported debt: `PASS` — structured unknown TD-title `ст 1 К 17.6 Проверка ТЗ` normalizes to `Курс 17.6 Проверка ТЗ`.
+- Adjacent variant 1: `PASS` — legacy target `Ст. 1 К17.6 Проверка ТЗ` auto-picks through shared alias seam.
+- Adjacent variant 2: `PASS` — non-structured `Кастомная активность` still stays on raw fallback and does not invent a fake group/name.
+- Same-class different shape: `PASS` — isolated browser smoke confirms `TD -> Импорт` preview and final task creation on UI.
+
+### Rollout and rollback
+
+- Safe rollout: frontend/core-only normalization change, no API/DB contract change.
+- Safe rollback: revert `src/lib/import/timeDoctorTitleRules.ts`, `src/lib/import/timeDoctorTitleRules.test.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `tests/e2e/pr-smoke.spec.ts`, memory/log updates; rerun focused tests + `qa:smoke:pr -- --grep "PR smoke: time doctor import normalizes structured unknown title and applies import"` + `npm run qa:agent`.
+
+### Temporary test data cleanup
+
+- Isolated smoke created a temporary QA project on temporary SQLite only.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-23 17:00 MSK — Behavior-change: Time Doctor title normalization + legacy merge compatibility
+
+- Changed files:
+  - `plans/2026-03-23-1632-td-import-title-rules.md`
+  - `.memory-bank/code-rules.md`
+  - `src/lib/import/timeDoctorTitleRules.ts`
+  - `src/lib/import/timeDoctorTitleRules.test.ts`
+  - `src/lib/import/timeDoctorImportPlanner.ts`
+  - `src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `src/app/page.tsx`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/triz-usage-log.md`
+  - `CODEX_MEMORY.md`
+- Source: пользовательский запрос в чате + внешний rule-set файл `Правила импорта задач из таймдоктора в PMS.md`.
+- Environment: local worktree `codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms`, frontend preview `http://localhost:3000`, existing backend health `http://127.0.0.1:4000/api/health`.
+- Impact: `ui`, `core`
+
+### Class-level analysis
+
+- Defect class: отсутствие shared seam для `raw TD title -> canonical task name -> legacy merge/search alias`.
+- Broken invariant: preview, merge/search и finalize должны опираться на одно и то же каноническое имя задачи, а не на разные версии raw title.
+- Shared seam: `src/lib/import/timeDoctorTitleRules.ts` + `src/lib/import/timeDoctorImportPlanner.ts` + consumer-слой `src/app/page.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - текущий импорт Time Doctor создавал новые задачи с raw CSV-title и не умел использовать пользовательский naming rule-set при merge/search.
+- Task:
+  - ввести rule-driven normalizer для 9 семейств задач и сохранить совместимость с уже существующими legacy task titles.
+- Action:
+  - добавлен shared helper `timeDoctorTitleRules` с parser-правилами, canonical task names и legacy alias keys;
+  - `timeDoctorImportPlanner` переведён на `sourceTaskName/effectiveTaskName/taskRuleMatch`;
+  - UI preview и finalize в `page.tsx` переключены на каноническое имя задачи и явный `source -> effective` preview.
+- Result:
+  - Time Doctor import теперь показывает и создаёт новые задачи по каноническому naming format, а auto-pick/search продолжают матчить legacy-названия.
+- profile data:
+  - hotspot file: `src/lib/import/timeDoctorImportPlanner.ts` — `1490+` строк после правки;
+  - new shared seam: `src/lib/import/timeDoctorTitleRules.ts`;
+  - UI hotspot: `src/app/page.tsx` остаётся крупным consumer-модулем;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` warnings baseline, `0` errors.
+- repo-RAG:
+  - recurrence подтверждён по `plans/2026-03-02-1234-td-import-merge-override.md`, `plans/2026-03-15-1331-systemic-bugfix-import-core.md`, `plans/2026-03-15-1620-td-import-manual-override-search.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm test -- --run src/lib/import/timeDoctorImportPlanner.test.ts`
+- Result: `PASS`
+- Notes:
+  - baseline initially failed because local `node_modules/vitest` was absent;
+  - после `npm ci` baseline planner suite passed (`17/17`).
+
+2. Stage: shared title-rules seam
+- Commands:
+  - file edits in `src/lib/import/timeDoctorTitleRules.ts` and `src/lib/import/timeDoctorTitleRules.test.ts`
+  - `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts`
+- Result: `PASS`
+- Notes:
+  - helper закрыл 9 семейств задач, шумный формат `ст/Ст./К17.6` и legacy aliases.
+
+3. Stage: planner + UI integration
+- Commands:
+  - file edits in `src/lib/import/timeDoctorImportPlanner.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `src/app/page.tsx`
+  - `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - первый rerun поймал stale fixtures на старом `decision.taskName` и JSX token `->`; fixes внесены в том же batch и повторная проверка стала зелёной.
+
+4. Stage: regression expansion
+- Commands:
+  - file edit in `src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - добавлены regression cases на canonical decision, project-wide legacy auto-pick/search и unknown-title fallback.
+
+5. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint PASS` с warning-only baseline;
+  - `typecheck PASS`;
+  - `tests PASS` (`341 passed`, `2 skipped`);
+  - `build PASS`.
+
+6. Stage: local preview
+- Commands:
+  - `npm run dev:all`
+  - `curl -sf http://127.0.0.1:4000/api/health`
+- Result: `PARTIAL`
+- Notes:
+  - frontend поднят на `http://localhost:3000`;
+  - новый backend-процесс не стартовал из-за `EADDRINUSE :::4000`;
+  - отдельная проверка показала, что existing backend на `http://127.0.0.1:4000/api/health` отвечает `{"ok":true}`.
+
+### QA matrix
+
+- Reported case: `PASS` — raw TD-title `ст 1 К 17.6 Написание тезисов` нормализуется в `17.6 тезисы` и автосклеивается с legacy task `Ст. 1 К17.6 ТЕЗИСЫ`.
+- Adjacent variant 1: `PASS` — canonical query `17.6 ТЗ слайды` находит legacy target `Ст. 1 К17.6 ТЗ на слайды` через project-wide fallback.
+- Adjacent variant 2: `PASS` — preview/finalize consumer теперь используют `effectiveTaskName`, а UI явно показывает `TD -> Импорт`.
+- Same-class different shape: `PASS` — unknown TD-title остаётся на fallback path без rule normalization и не ломает existing planner heuristics.
+
+### Rollout and rollback
+
+- Safe rollout: pure frontend/core import seam, без изменения API/DB contracts.
+- Safe rollback: revert `src/lib/import/timeDoctorTitleRules.ts`, `src/lib/import/timeDoctorTitleRules.test.ts`, `src/lib/import/timeDoctorImportPlanner.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `src/app/page.tsx`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands в этой задаче не создавали временные QA-проекты/сущности в рабочей SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-23 16:12 MSK — Bugfix P2: перенос сценария уважает ручной номер группы
 
 - Scope:
