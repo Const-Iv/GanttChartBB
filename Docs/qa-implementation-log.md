@@ -6829,6 +6829,166 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-23 16:12 MSK — Bugfix P2: перенос сценария уважает ручной номер группы
+
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/scenarios/scenarioEpicTransfer.ts`
+  - `src/lib/scenarios/scenarioEpicTransfer.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/triz-usage-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui`, `core`
+
+### Intake
+
+- Source: пользовательский отчёт в чате + приложенные скриншоты сценария и проекта.
+- Environment: local worktree `codex/20260323-155813-bd93-stsenarii-nomera`.
+- Severity: `P2` (user-visible regression: numbering in scenario-to-project transfer ignores manual group number).
+
+### Reproduction
+
+- Steps:
+  - в сценарии создать/переименовать группу в вид `Курс № 18`;
+  - добавить в эту группу эпик типа `Урок №` с несколькими юнитами;
+  - выполнить перенос сценария в проект;
+  - открыть созданные эпики и дочерние задачи.
+- Expected:
+  - эпики в этой группе получают имена `Урок № 18.1`, `Урок № 18.2`, ...;
+  - дочерние задачи внутри эпика получают тот же ordinal, например `18.1 ТЗ на слайды`.
+- Actual:
+  - parent epic брал номер группы из `index + 1`, а child task использовал только локальный `unitIndex`;
+  - в результате перенос создавал `Урок № 1.1` и задачи вида `ТЗ на слайды1`.
+
+### Root cause
+
+- `convertScenarioToProject` строил номер группы через позицию в `transferStructure.groups`, игнорируя числовой suffix, уже введённый пользователем в `group.name`.
+- Child tasks жили на отдельной naming-ветке (`baseName + unitIndex`) и вообще не использовали тот же numbering seam, что и parent epic.
+
+### Class-level analysis
+
+- Defect class: рассинхрон numbering-seam между scenario metadata и project transfer naming.
+- Broken invariant: если пользователь явно задал номер группы в сценарии, этот номер должен оставаться authoritative для всех перенесённых сущностей `group -> epic -> line`.
+- Shared seam: `src/lib/scenarios/scenarioEpicTransfer.ts` (group transfer number + ordinal formatting) и его consumer в `src/app/page.tsx` (`convertScenarioToProject`).
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - сценарии уже поддерживают ручные имена групп, но перенос в проект продолжал считать, что нумерация всегда начинается с первой группы.
+- Task:
+  - сделать явный номер группы authoritative для parent epic и child task naming без ломки legacy-сценариев, где номера в имени нет.
+- Action:
+  - добавлен shared helper для `transferNumber/ordinal`;
+  - numbering источником сделан explicit numeric suffix из имени группы с fallback на `group.order + 1`;
+  - parent epic и child task переведены на один и тот же helper;
+  - добавлены focused regression tests на manual group number и child task prefix.
+- Result:
+  - перенос группы `Курс № 18` теперь создаёт `Урок № 18.1`, `Урок № 18.2` и child tasks вида `18.1 ТЗ на слайды`, не сбрасываясь к `1.x`.
+- profile data:
+  - UI hotspot: `src/app/page.tsx` — `23981` строк, `527` hook/callback tokens.
+  - Core seam: `src/lib/scenarios/scenarioEpicTransfer.ts` — `306` строк.
+  - Dirty tree before edits: `clean`.
+  - Lint density at deterministic gate: `143` warning, `0` errors.
+  - perf/coverage/contracts/security: отдельно не запускались; task закрыт через `task:qa:agent` + isolated `qa:smoke:pr`.
+  - environment signal: первый `task:qa:agent` остановился на preview-mode gate из-за уже активного preview; повтор с `--preview-mode reuse` завершился штатно.
+- repo-RAG:
+  - recurrence confirmed by `plans/2026-03-02-1213-scenario-epic-groups-transfer.md`, `Docs/qa-implementation-log.md` entries `2026-03-02 12:25 MSK` and `2026-03-02 13:15 MSK`, plus scenario-group notes in `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: focused baseline before edits
+- Command: `npm test -- --run src/lib/scenarios/scenarioEpicTransfer.test.ts`
+- Result: `FAIL` (`environment`)
+- Notes:
+  - baseline упёрся в отсутствующий `node_modules/vitest`.
+
+2. Stage: dependency recovery
+- Command: `npm ci`
+- Result: `PASS`
+- Notes:
+  - восстановлены frontend dependencies для targeted tests и общего gate.
+
+3. Stage: implementation
+- Command: file edits (см. Scope)
+- Result: `PASS`
+- Changes:
+  - `src/lib/scenarios/scenarioEpicTransfer.ts`: добавлены `resolveScenarioTransferGroupNumber`, shared ordinal formatter, `formatTransferredTaskName`, `transferNumber` в transfer-structure.
+  - `src/app/page.tsx`: parent epic и child task naming переключены на один numbering seam; fallback `baseName + unitIndex` сохранён только для orphan/non-epic tasks.
+
+4. Stage: targeted regression checks
+- Commands:
+  - `npm test -- --run src/lib/scenarios/scenarioEpicTransfer.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - focused suite expanded to `7/7 PASS`.
+
+5. Stage: deterministic QA gate + preview checkpoint
+- Commands:
+  - `npm run task:qa:agent`
+  - `npm run task:qa:agent -- --preview-mode reuse`
+- Result: `PASS`
+- Notes:
+  - first run: `qa:agent` PASS, isolated `qa:smoke:pr` PASS (`1 passed`, `5 skipped`), затем обязательный preview gate потребовал явный mode из-за активного локального preview;
+  - second run with `--preview-mode reuse`: `qa:agent` PASS, isolated `qa:smoke:pr` PASS, checkpoint saved;
+  - `qa:agent` summary: `lint PASS (warnings-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - `task:qa:agent` preview checkpoint after reuse: frontend `http://localhost:3000/gant`, backend autodetect in helper reported `не поднят (backend_url_not_detected)`.
+
+6. Stage: local preview verification (Default-mode completion rule)
+- Commands:
+  - `npm run dev:all`
+  - `curl -L -s -o /dev/null -w '%{url_effective} %{http_code}' http://localhost:3000/gant`
+  - `curl -s http://localhost:4000/api/health`
+- Result: `PASS`
+- Runtime URLs from this session:
+  - Frontend: `http://localhost:3000/gant/` (`200`)
+  - Backend health: `http://localhost:4000/api/health` (`{"ok":true}`)
+
+### QA matrix
+
+- Reported case: `PASS` — manual group name `Курс № 18` now transfers with ordinal `18.x`.
+- Happy path: `PASS` — groups without explicit numeric suffix still fallback to transfer order.
+- Adjacent variant 1: `PASS` — epic names keep correct `№` formatting both for `Урок №` and plain base names like `Практика`.
+- Adjacent variant 2: `PASS` — orphan lines remain in `Без эпиков` and keep прежнее non-epic naming fallback.
+- Same-class different shape: `PASS` — `buildScenarioTransferStructure` now stores `transferNumber`, so numbering survives not only display order but the metadata path itself.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (полный браузерный replay сценария `создать группу -> перенести -> сверить имена` отдельно не выполнялся).
+- Headless automation: `PASS` (focused unit regression + `task:qa:agent` + isolated `qa:smoke:pr` + live preview health).
+
+### Rollout and rollback
+
+- Safe rollout: frontend/core only, without API or SQLite contract changes.
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/scenarios/scenarioEpicTransfer.ts`, `src/lib/scenarios/scenarioEpicTransfer.test.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- `qa:smoke:pr` ran on isolated SQLite in `tmp/qa-db-runs/*`; working `backend/data/gantt-bb.sqlite` was not used.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+### Codex applicability check
+
+- Новое reusable rule promoted to `.memory-bank/code-rules.md`: `scenario -> project transfer naming`.
+- Operational memory updated in `CODEX_MEMORY.md` (`Learned Rules`, `Project Notes`).
+- Mandatory rule only in `.cursorrules`: `не обнаружено`.
+- Result: `PASS`
+
 ## 2026-03-20 12:05 MSK — Починка nightly QA на GitHub (`better-sqlite3 invalid ELF`)
 
 - Severity: `P1` (nightly/PR CI signal invalidated by environment-leaking native backend dependency artifacts).

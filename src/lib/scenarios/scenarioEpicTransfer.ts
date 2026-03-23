@@ -3,6 +3,7 @@ import type { EpicTemplate, ScenarioEpic, ScenarioLine } from "@/lib/types";
 const LEGACY_DEFAULT_GROUP_ID = "scenario-group-1";
 const LEGACY_DEFAULT_GROUP_NAME = "Группа 1";
 const LEGACY_DEFAULT_EPIC_NAME = "Эпик";
+const LEGACY_DEFAULT_TASK_NAME = "Задача";
 
 const normalizeText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
@@ -61,6 +62,7 @@ export type ScenarioTransferGroupMeta = {
   id: string;
   name: string;
   order: number;
+  transferNumber: number;
   epics: ScenarioTransferEpicMeta[];
 };
 
@@ -69,16 +71,42 @@ export type ScenarioTransferStructure = {
   orphanLineIds: string[];
 };
 
+const formatTransferredOrdinal = (groupNumber: number, epicIndex: number): string => {
+  const safeGroup = Number.isFinite(groupNumber) && groupNumber > 0 ? Math.floor(groupNumber) : 1;
+  const safeEpic = Number.isFinite(epicIndex) && epicIndex > 0 ? Math.floor(epicIndex) : 1;
+  return `${safeGroup}.${safeEpic}`;
+};
+
+const extractTransferNumberFromGroupName = (groupName: string): number | null => {
+  const match = normalizeText(groupName).match(/(\d+)(?!.*\d)/);
+  if (!match) return null;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+};
+
+export const resolveScenarioTransferGroupNumber = (groupName: string, groupOrder: number): number => {
+  const explicitNumber = extractTransferNumberFromGroupName(groupName);
+  if (explicitNumber) return explicitNumber;
+  return Number.isFinite(groupOrder) && groupOrder >= 0 ? Math.floor(groupOrder) + 1 : 1;
+};
+
 export const formatTransferredEpicName = (
   epicName: string,
-  groupIndex: number,
+  groupNumber: number,
   epicIndex: number
 ): string => {
   const safeName = normalizeText(epicName) || LEGACY_DEFAULT_EPIC_NAME;
-  const safeGroup = Number.isFinite(groupIndex) && groupIndex > 0 ? Math.floor(groupIndex) : 1;
-  const safeEpic = Number.isFinite(epicIndex) && epicIndex > 0 ? Math.floor(epicIndex) : 1;
   const numberMarker = safeName.endsWith("№") ? "" : " №";
-  return `${safeName}${numberMarker} ${safeGroup}.${safeEpic}`;
+  return `${safeName}${numberMarker} ${formatTransferredOrdinal(groupNumber, epicIndex)}`;
+};
+
+export const formatTransferredTaskName = (
+  taskName: string,
+  groupNumber: number,
+  epicIndex: number
+): string => {
+  const safeName = normalizeText(taskName) || LEGACY_DEFAULT_TASK_NAME;
+  return `${formatTransferredOrdinal(groupNumber, epicIndex)} ${safeName}`;
 };
 
 export const createScenarioGroupBatch = (params: {
@@ -236,6 +264,7 @@ export const buildScenarioTransferStructure = (
       id: groupId,
       name: groupName,
       order: groupOrder,
+      transferNumber: resolveScenarioTransferGroupNumber(groupName, groupOrder),
       epics: [],
     };
 
