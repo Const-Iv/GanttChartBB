@@ -1270,6 +1270,23 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-23 17:19:38 — TRIZ_TRIGGER
+- Task ID: 20260323-155434-f8cd
+- Branch: codex/20260323-155434-f8cd-zagruzka-slotrudnikov
+- Title: карта загрузки сотрудников после импорта из сценариев
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: История по `project-open-freeze` и повторным багам heatmap/planned-allocation подтвердила, что fix затрагивает общий `core + ui` seam и требует TRIZ-прохода до финального решения.
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"project-open-freeze"},{"source":"Docs/qa-implementation-log.md","token":"heatmap/load-map regressions"},{"source":"CODEX_MEMORY.md","token":"planned allocation / heatmap invariants"}]}}
+
+## 2026-03-23 17:19:38 — TRIZ_APPLIED
+- Task ID: 20260323-155434-f8cd
+- Branch: codex/20260323-155434-f8cd-zagruzka-slotrudnikov
+- Title: карта загрузки сотрудников после импорта из сценариев
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены `24 посредник`, `1 сегментация`, `15 динамичность`, `10 предварительное действие`: planned-load вычисление вынесено в snapshot+worker seam, UI держит last-good карту и versioned async recompute вместо zero-fallback.
+- Details: {"contradiction":"карта загрузки должна всегда показывать истинные planned hours после любых изменений задач, но тяжелый пересчет не должен снова фризить открытие и редактирование больших проектов на main thread","principles":["24: посредник (shared worker/request-response seam между UI и planned-allocation core)","1: сегментация (lifecycle карты загрузки отделен от sync schedule/rollup path)","15: динамичность (fresh/stale/computing/error + retry/force-refresh вместо бинарного bypass)","10: предварительное действие (shared snapshot serializer, parity tests worker vs direct, large-project regression before final switch)"],"resolved":"load map больше не зануляется при превышении complexity threshold; пересчет идет off-main-thread, поздние ответы отбрасываются, а UI сохраняет последнюю валидную карту с явным статусом","fallback":"`src/app/page.tsx` все еще остается hotspot; при следующей декомпозиции стоит вынести orchestration planned-load worker/state в отдельный hook/controller seam"}
 ## 2026-03-20 12:24:02 — TRIZ_TRIGGER
 - Task ID: 20260320-114948-ca28
 - Branch: codex/20260320-114948-ca28-qa-nochnye
@@ -1286,3 +1303,12 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["детерминированный","feedback","coderules","qaplaybook","agents","codexmemory","qaimplementationlog"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"детерминированный"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"детерминированный"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+## 2026-03-23 17:55:05 — TRIZ_TRIGGER
+- Task ID: 20260323-155434-f8cd
+- Branch: codex/20260323-155434-f8cd-zagruzka-slotrudnikov
+- Title: загрузка слотрудников
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["загрузка","слотрудников","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","plannedresourceloadsnapshot","plannedresourceloadworkertest","plannedresourceloadworker","taskworkhourstest","taskworkhours","workers"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"загрузка"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+

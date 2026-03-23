@@ -82,6 +82,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-23
+  - Context: В больших проектах и после импорта из сценариев нижняя карта загрузки сотрудников могла показывать сплошные `0.0ч`, хотя сам Гант и назначенные ресурсы оставались корректными.
+  - Root cause pattern: UI-level performance guard подменял shared planned allocation пустой картой по complexity threshold (`tasks × assignments > 8000`), то есть деградировал не способ вычисления, а саму продуктовую истину.
+  - Prevention rule: Для employee load/heatmap нельзя использовать zero-fallback как perf-стратегию; при дорогом пересчете нужно выносить тот же shared planned-allocation seam в worker/off-main-thread, хранить last-good snapshot и явно показывать `stale/computing/error`.
+  - Verification check: parity test `plannedResourceLoadWorker` vs direct snapshot calc, large-project regression выше старого threshold, `npm run qa:agent`, `npm run qa:smoke:pr`, локальный preview frontend `http://localhost:3001/gant/` + backend health `http://127.0.0.1:4000/api/health`.
 - 2026-03-20
   - Context: GitHub `QA Nightly` стабильно падал на `better_sqlite3.node: invalid ELF header`, хотя `backend/node_modules/better-sqlite3/package.json` физически присутствовал в checkout.
   - Root cause pattern: Для backend native dependencies недостаточно проверять только существование файлов в `backend/node_modules`; tracked/vendored build-артефакт из другой ОС может пройти file-presence preflight и упасть только в runtime при `require("better-sqlite3")`.
@@ -658,6 +663,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-23
+  - Task: Make employee load heatmap always recalculate without zero-fallback on large projects.
+  - Decision: Extracted planned-load math into shared snapshot/worker seams, moved employee load recompute off the main thread, removed the empty-map perf bypass from `src/app/page.tsx`, added last-good `fresh/stale/computing/error` state, and wired header `Пересчитать` into force-refresh for the load map too.
+  - Impact: После импорта из сценариев и других крупных изменений карта загрузки больше не обнуляется из-за threshold guard; UI сохраняет последнюю валидную карту, явно показывает статус пересчета и использует ту же математику в worker и direct fallback.
+  - Follow-up: Если похожие тяжелые derived-map расчеты появятся в других панелях, переносить их на тот же snapshot+worker pattern вместо новых UI bypass-ов.
 - 2026-03-16
   - Task: Make Time Doctor task search visibly responsive in the modal.
   - Decision: Kept the planner search seam intact and added visible search feedback in `src/app/page.tsx`: result count, empty state, and quick-pick buttons under the input so users can observe and select matches without opening the native select first.
