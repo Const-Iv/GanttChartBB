@@ -5724,6 +5724,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-20 12:31:20
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- autocommit_applied: true
+- autocommit_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-20 12:34:20
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-20 12:34:20
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 12c0d36d8542955765d7057671dc37a3c54736fc
+- cleanup_status: done
+
 <!-- /TASK:20260316-153119-9532 -->
 
 ## Task 20260320-114948-ca28 — qa ночные
@@ -5834,3 +5856,150 @@
 - cleanup_status: done
 
 <!-- /TASK:20260320-114948-ca28 -->
+
+## Task 20260323-155134-bd7d — Правила импорта задач из таймдоктора в PMS
+<!-- TASK:20260323-155134-bd7d -->
+- Task ID: `20260323-155134-bd7d`
+- Title: Правила импорта задач из таймдоктора в PMS
+- Branch: `codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260323-155134-bd7d/gantt-bb`
+- Created At: 2026-03-23 15:51:35
+- Base Ref: `origin/main`
+- Start SHA: `042ed6422043382bdb36720a3301365e0c72114c`
+
+### START — 2026-03-23 15:51:35
+- task_id: 20260323-155134-bd7d
+- title: Правила импорта задач из таймдоктора в PMS
+- branch: codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260323-155134-bd7d/gantt-bb
+- base_ref: origin/main
+- start_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- seed_message_preview: Создай новый worktree "Правила импорта задач из таймдоктора в PMS"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260323-155134-bd7d -->
+
+## Task 20260323-155434-f8cd — загрузка слотрудников
+<!-- TASK:20260323-155434-f8cd -->
+- Task ID: `20260323-155434-f8cd`
+- Title: загрузка слотрудников
+- Branch: `codex/20260323-155434-f8cd-zagruzka-slotrudnikov`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260323-155434-f8cd/gantt-bb`
+- Created At: 2026-03-23 15:54:34
+- Base Ref: `origin/main`
+- Start SHA: `042ed6422043382bdb36720a3301365e0c72114c`
+
+### START — 2026-03-23 15:54:34
+- task_id: 20260323-155434-f8cd
+- title: загрузка слотрудников
+- branch: codex/20260323-155434-f8cd-zagruzka-slotrudnikov
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260323-155434-f8cd/gantt-bb
+- base_ref: origin/main
+- start_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- seed_message_preview: Создай новый worktree "загрузка слотрудников"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260323-155434-f8cd -->
+
+## Task 20260323-155813-bd93 — сценарии номера
+<!-- TASK:20260323-155813-bd93 -->
+- Task ID: `20260323-155813-bd93`
+- Title: сценарии номера
+- Branch: `codex/20260323-155813-bd93-stsenarii-nomera`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260323-155813-bd93/gantt-bb`
+- Created At: 2026-03-23 15:58:13
+- Base Ref: `origin/main`
+- Start SHA: `042ed6422043382bdb36720a3301365e0c72114c`
+
+### START — 2026-03-23 15:58:13
+- task_id: 20260323-155813-bd93
+- title: сценарии номера
+- branch: codex/20260323-155813-bd93-stsenarii-nomera
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260323-155813-bd93/gantt-bb
+- base_ref: origin/main
+- start_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- seed_message_preview: Создай новый worktree "сценарии номера"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-23 16:08:43
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-23 16:09:09
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/scenarios/scenarioEpicTransfer.test.ts, src/lib/scenarios/scenarioEpicTransfer.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","номера","scenarios","scenarioepictransfertest","scenarioepictransfer"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"номера"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-03-23 16:09:09
+- status: PASS
+- head_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- qa_last_pass_at: 2026-03-23 16:09:09
+
+### QA_ATTEMPT #1 — 2026-03-23 16:09:41
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-23 16:10:04
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: Docs/triz-usage-log.md, src/app/page.tsx, src/lib/scenarios/scenarioEpicTransfer.test.ts, src/lib/scenarios/scenarioEpicTransfer.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","номера","trizusagelog","scenarios","scenarioepictransfertest","scenarioepictransfer"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"номера"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-03-23 16:10:04
+- status: PASS
+- head_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- qa_last_pass_at: 2026-03-23 16:10:04
+
+### PREVIEW_READY — 2026-03-23 16:10:04
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: -
+- backend_issue: backend_url_not_detected
+- log_path: -
+- prepared_sha: 042ed6422043382bdb36720a3301365e0c72114c
+
+### USER_DECISION — 2026-03-23 16:22:35
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 042ed6422043382bdb36720a3301365e0c72114c
+
+### QA_REUSE — 2026-03-23 16:22:35
+- status: PASS
+- head_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- qa_last_pass_at: 2026-03-23 16:10:04
+
+### COMMIT_PUSH — 2026-03-23 16:22:36
+- qa_status: PASS
+- commit_sha: af062b5b4c650f663ce0f1fd82ee6eba0bd4c778
+- commit_message: MVP 3.01 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/scenarios/scenarioEpicTransfer.test.ts, src/lib/scenarios/scenarioEpicTransfer.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-23 16:22:57
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260323-155813-bd93-stsenarii-nomera
+- merge_commit_sha: 5b55ebc9005edef32f167f32da987bd8aa39376e
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260323-155813-bd93 -->
