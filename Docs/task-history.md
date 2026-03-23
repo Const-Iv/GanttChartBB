@@ -5879,6 +5879,89 @@
 - db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
+### QA_ATTEMPT #1 — 2026-03-23 17:24:44
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-23 17:25:16
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, tests/e2e/pr-smoke.spec.ts, plans/2026-03-23-1632-td-import-title-rules.md, src/lib/import/timeDoctorTitleRules.test.ts, src/lib/import/timeDoctorTitleRules.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","задач","мдоктора","coderules","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec","202603231632tdimporttitlerules","timedoctortitlerulestest","timedoctortitlerules"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
+
+### QA_CHECKPOINT — 2026-03-23 17:25:16
+- status: PASS
+- head_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- qa_last_pass_at: 2026-03-23 17:25:16
+
+### QA_ATTEMPT #1 — 2026-03-23 17:25:43
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-23 17:26:14
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, tests/e2e/pr-smoke.spec.ts, plans/2026-03-23-1632-td-import-title-rules.md, src/lib/import/timeDoctorTitleRules.test.ts, src/lib/import/timeDoctorTitleRules.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","задач","мдоктора","coderules","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec","202603231632tdimporttitlerules","timedoctortitlerulestest","timedoctortitlerules"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
+
+### QA_CHECKPOINT — 2026-03-23 17:26:14
+- status: PASS
+- head_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- qa_last_pass_at: 2026-03-23 17:26:14
+
+### PREVIEW_READY — 2026-03-23 17:26:15
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3001/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: 042ed6422043382bdb36720a3301365e0c72114c
+
+### USER_DECISION — 2026-03-23 17:26:26
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 042ed6422043382bdb36720a3301365e0c72114c
+
+### QA_REUSE — 2026-03-23 17:26:26
+- status: PASS
+- head_sha: 042ed6422043382bdb36720a3301365e0c72114c
+- qa_last_pass_at: 2026-03-23 17:26:14
+
+### COMMIT_PUSH — 2026-03-23 17:26:28
+- qa_status: PASS
+- commit_sha: 09c385c18e672ace094eb4e8e82999ce8e75afd0
+- commit_message: MVP 3.01 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/qa-playbook.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, plans/2026-03-23-1632-td-import-title-rules.md, src/app/page.tsx, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorTitleRules.test.ts, src/lib/import/timeDoctorTitleRules.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-23 17:26:31
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-23 17:45:40
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms
+- merge_commit_sha: 62133bce29f3bfcfc2dcc5199609934b0c36f32a
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260323-155134-bd7d -->
 
 ## Task 20260323-155434-f8cd — загрузка слотрудников
@@ -6001,5 +6084,27 @@
 - merge_commit_sha: 5b55ebc9005edef32f167f32da987bd8aa39376e
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-03-23 16:23:19
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 4191a324cf4108a242ca859efbf95c407d4c93fa
+- autocommit_applied: true
+- autocommit_sha: 4191a324cf4108a242ca859efbf95c407d4c93fa
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-23 16:31:11
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-23 16:31:11
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: af062b5b4c650f663ce0f1fd82ee6eba0bd4c778
+- cleanup_status: done
 
 <!-- /TASK:20260323-155813-bd93 -->
