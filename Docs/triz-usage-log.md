@@ -1286,3 +1286,37 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["детерминированный","feedback","coderules","qaplaybook","agents","codexmemory","qaimplementationlog"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"детерминированный"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"детерминированный"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+## 2026-03-23 17:00:00 — TRIZ_TRIGGER
+- Task ID: 20260323-155134-bd7d
+- Branch: codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms
+- Title: правила импорта задач из таймдоктора
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Новый слой title-normalization затрагивает shared import-core и UI consumer, а история репозитория уже фиксировала повторяющиеся регрессии именно в Time Doctor merge/search/import seams.
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"Time Doctor import decisions"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"shared import-core"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"manual override and search"},{"source":"Docs/qa-implementation-log.md","token":"Time Doctor import"},{"source":"CODEX_MEMORY.md","token":"Time Doctor merge/search"}]}}
+## 2026-03-23 17:00:00 — TRIZ_APPLIED
+- Task ID: 20260323-155134-bd7d
+- Branch: codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms
+- Title: правила импорта задач из таймдоктора
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены segmentation + intermediary + preliminary action: naming rules вынесены в shared helper, planner и UI переведены на единый `source/effective` seam, а legacy compatibility зафиксирована regression-тестами.
+- Details: {"contradiction":"нужно импортировать новые TD-задачи по каноническим именам пользователя, но нельзя потерять склейку и поиск по уже существующим legacy task titles проекта, включая структурные unknown title вне исходных 9 семейств","principles":["1: сегментация (отдельный helper `timeDoctorTitleRules` вместо разрастания static map и inline UI logic)","24: посредник (planner decision model хранит `sourceTaskName/effectiveTaskName/taskRuleMatch` между raw CSV и finalize/UI)","10: предварительное действие (focused parser/planner regressions, isolated browser smoke и deterministic QA до финального preview)"],"resolved":"Time Doctor import now derives canonical task names and legacy alias keys once, reuses them in preview/search/finalize, creates new tasks by canonical title, generically normalizes structured unknown `course.lesson + tail` titles, and still auto-picks/searches legacy tasks","fallback":"raw fallback сохранён только для полностью неструктурных title без `course.lesson`; isolated browser smoke на temp SQLite подтвердил preview `TD -> Импорт` и finalize для структурного unknown кейса"}
+## 2026-03-23 17:25:16 — TRIZ_TRIGGER
+- Task ID: 20260323-155134-bd7d
+- Branch: codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms
+- Title: Правила импорта задач из таймдоктора в PMS
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","задач","мдоктора","coderules","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec","202603231632tdimporttitlerules","timedoctortitlerulestest","timedoctortitlerules"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
+
+## 2026-03-23 17:26:14 — TRIZ_TRIGGER
+- Task ID: 20260323-155134-bd7d
+- Branch: codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms
+- Title: Правила импорта задач из таймдоктора в PMS
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","задач","мдоктора","coderules","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec","202603231632tdimporttitlerules","timedoctortitlerulestest","timedoctortitlerules"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
+

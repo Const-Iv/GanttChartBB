@@ -186,6 +186,125 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions.map(item => item.sourceProjectName).sort()).toEqual(["Проект A", "Проект B"]);
   });
 
+  it("нормализует TD-title и автосклеивает legacy target по canonical rule key", () => {
+    const tasks = [
+      createTask({
+        id: "t-legacy-theses",
+        name: "Ст. 1 К17.6 ТЕЗИСЫ",
+        assignedResources: ["r-1"],
+      }),
+    ];
+    const resources = [createResource({ id: "r-1" })];
+    const assignments = [createAssignment({ taskId: "t-legacy-theses", resourceId: "r-1" })];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "ст 1 К 17.6 Написание тезисов", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].sourceTaskName).toBe("ст 1 К 17.6 Написание тезисов");
+    expect(preview.decisions[0].effectiveTaskName).toBe("17.6 тезисы");
+    expect(preview.decisions[0].taskRuleMatch?.canonicalGroupName).toBe("Курс 17");
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-legacy-theses");
+  });
+
+  it("использует canonical rule key для project-wide auto-pick и поиска legacy target", () => {
+    const otherGroup: Group = {
+      id: "g-2",
+      name: "Курс 17",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const tasks = [
+      createTask({
+        id: "t-legacy-brief",
+        name: "Ст. 1 К17.6 ТЗ на слайды",
+        groupId: otherGroup.id,
+        assignedResources: ["r-2"],
+      }),
+    ];
+    const resources = [createResource({ id: "r-1" }), createResource({ id: "r-2", firstName: "Ирина", lastName: "Иванова" })];
+    const assignments = [createAssignment({ taskId: "t-legacy-brief", resourceId: "r-2" })];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "ст 1 К17.6 готовые сл", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, otherGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions[0].effectiveTaskName).toBe("17.6 ТЗ слайды");
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-legacy-brief");
+
+    const searchResults = searchTimeDoctorTargetCandidates({
+      decision: preview.decisions[0],
+      query: "17.6 ТЗ слайды",
+      preview,
+    });
+    expect(searchResults.map(candidate => candidate.id)).toContain("t-legacy-brief");
+  });
+
+  it("нормализует структурный unknown TD-title в generic canonical и склеивает legacy target", () => {
+    const otherGroup: Group = {
+      id: "g-2",
+      name: "Курс 17",
+      color: "#111827",
+      isCollapsed: false,
+      order: 1,
+    };
+    const tasks = [
+      createTask({
+        id: "t-legacy-generic",
+        name: "Ст. 1 К17.6 Проверка ТЗ",
+        groupId: otherGroup.id,
+        assignedResources: ["r-1"],
+      }),
+    ];
+    const resources = [createResource({ id: "r-1" })];
+    const assignments = [createAssignment({ taskId: "t-legacy-generic", resourceId: "r-1" })];
+
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "ст 1 К 17.6 Проверка ТЗ", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks,
+      assignments,
+      groups: [baseGroup, otherGroup],
+      resources,
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].taskRuleMatch?.taskFamily).toBe("generic");
+    expect(preview.decisions[0].taskRuleMatch?.matchConfidence).toBe("medium");
+    expect(preview.decisions[0].effectiveTaskName).toBe("Курс 17.6 Проверка ТЗ");
+    expect(preview.decisions[0].groupNameHint).toBe("Курс 17");
+    expect(preview.decisions[0].selectedTargetTaskId).toBe("t-legacy-generic");
+
+    const searchResults = searchTimeDoctorTargetCandidates({
+      decision: preview.decisions[0],
+      query: "Курс 17.6 Проверка ТЗ",
+      preview,
+    });
+
+    expect(searchResults.map(candidate => candidate.id)).toContain("t-legacy-generic");
+  });
+
   it("оставляет битую foreign-project строку hard-blocked", () => {
     const preview = buildTimeDoctorImportPreview({
       csvText: buildCsv([["Другой проект", "Проверка ТЗ", "Наталья Лаврик", "not-a-date", "1:00"]]),
@@ -202,6 +321,25 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions).toHaveLength(0);
     expect(preview.blocked).toHaveLength(1);
     expect(preview.blocked[0].skipKind).toBe("invalid-date");
+  });
+
+  it("оставляет неструктурный unknown TD-title на raw fallback path", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Кастомная активность", "Наталья Лаврик", "2026-03-02", "1:00"]]),
+      fileName: "td.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 02.03.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].taskRuleMatch).toBeNull();
+    expect(preview.decisions[0].sourceTaskName).toBe("Кастомная активность");
+    expect(preview.decisions[0].effectiveTaskName).toBe("Кастомная активность");
   });
 
   it("ставит duplicate как auto-skip, но сохраняет возможность override", () => {
@@ -347,7 +485,9 @@ describe("timeDoctorImportPlanner", () => {
       decisions: [
         {
           id: "d-1",
-          taskName: "Проверка ТЗ",
+          sourceTaskName: "Проверка ТЗ",
+          effectiveTaskName: "Проверка ТЗ",
+          taskRuleMatch: null,
           resourceId: "r-1",
           resourceName: "Наталья Лаврик",
           sourceProjectName: PROJECT_NAME,
@@ -366,7 +506,9 @@ describe("timeDoctorImportPlanner", () => {
         },
         {
           id: "d-2",
-          taskName: "Проверка ТЗ follow-up",
+          sourceTaskName: "Проверка ТЗ follow-up",
+          effectiveTaskName: "Проверка ТЗ follow-up",
+          taskRuleMatch: null,
           resourceId: "r-1",
           resourceName: "Наталья Лаврик",
           sourceProjectName: PROJECT_NAME,
@@ -455,7 +597,9 @@ describe("timeDoctorImportPlanner", () => {
       decisions: [
         {
           id: "d-map",
-          taskName: "Проверка ТЗ",
+          sourceTaskName: "Проверка ТЗ",
+          effectiveTaskName: "Проверка ТЗ",
+          taskRuleMatch: null,
           resourceId: "res-td-new",
           resourceName: "Новый Сотрудник",
           sourceProjectName: PROJECT_NAME,
@@ -515,7 +659,8 @@ describe("timeDoctorImportPlanner", () => {
 
     expect(preview.hasBlockingColumnIssues).toBe(false);
     expect(preview.decisions).toHaveLength(1);
-    expect(preview.decisions[0].taskName).toBe("Проверка ТЗ");
+    expect(preview.decisions[0].sourceTaskName).toBe("Проверка ТЗ");
+    expect(preview.decisions[0].effectiveTaskName).toBe("Проверка ТЗ");
     expect(preview.decisions[0].resourceName).toBe("Наталья Лаврик");
     expect(preview.decisions[0].incomingDaily["2026-03-02"]).toBe(1.5);
     expect(preview.columnResolutions.find((item) => item.role === "project")?.index).toBe(2);

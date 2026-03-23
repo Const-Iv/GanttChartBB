@@ -5415,8 +5415,13 @@ function ProjectApp() {
           if (dateKeys.length === 0) return;
           const schedule = buildTaskScheduleFromDates(dateKeys, { respectWorkingDays: false });
           const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(undefined, dateKeys);
-          const mappedGroupName = getMappedGroupName(decision.taskName);
-          const targetGroup = ensureGroupByName(mappedGroupName ?? importGroupName);
+          const targetGroupName =
+            decision.taskRuleMatch?.canonicalGroupName ||
+            getMappedGroupName(decision.sourceTaskName) ||
+            getMappedGroupName(decision.effectiveTaskName) ||
+            decision.groupNameHint ||
+            importGroupName;
+          const targetGroup = ensureGroupByName(targetGroupName);
           const groupTasks = tasksNext.filter(task => task.groupId === targetGroup.id && task.parentId === null);
           const baseOrder = groupTasks.length > 0 ? Math.max(...groupTasks.map(task => task.order)) + 1 : 0;
           const taskId = `task-td-${createdAt}-${Math.random().toString(36).slice(2, 7)}`;
@@ -5426,7 +5431,7 @@ function ProjectApp() {
           );
           const newTask: Task = {
             id: taskId,
-            name: decision.taskName,
+            name: decision.effectiveTaskName,
             startDate: schedule.startDate,
             duration: schedule.duration,
             dependencies: [],
@@ -15465,6 +15470,7 @@ function ProjectApp() {
     const skipReason =
       !decision.include && (heuristic?.skipReason || decision.autoSkipReason || "Исключено вручную.");
     const hasNoSearchResults = searchValue.trim().length > 0 && visibleCandidates.length === 0;
+    const hasNormalizedTaskTitle = decision.sourceTaskName !== decision.effectiveTaskName;
 
     return (
       <div key={decision.id} className="border border-brand-gray/60 rounded p-2 space-y-2">
@@ -15478,13 +15484,19 @@ function ProjectApp() {
               disabled={!decision.canOverride}
             />
             <span className="font-semibold">
-              {decision.taskName} — {resourceLabel}
+              {decision.effectiveTaskName} — {resourceLabel}
             </span>
           </label>
           {column === "excluded" && skipReason && (
             <span className="text-[10px] text-red-600 text-right">{skipReason}</span>
           )}
         </div>
+        {hasNormalizedTaskTitle && (
+          <div className="text-[10px] text-brand-black/60">
+            TD: <span className="font-medium text-brand-black">{decision.sourceTaskName}</span> {"->"} Импорт:{" "}
+            <span className="font-medium text-brand-black">{decision.effectiveTaskName}</span>
+          </div>
+        )}
         <div className="text-[10px] text-brand-black/60">
           {decision.dateKeys.length} дн • {formatHoursValue(decision.totalHours)} ч • {dateLabel}
         </div>

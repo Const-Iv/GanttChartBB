@@ -82,6 +82,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-23
+  - Context: Изолированный Playwright smoke для Time Doctor import сначала упал после успешного импорта, потому что проверка искала текст в строке таблицы, а имя задачи рендерится в editable `input`.
+  - Root cause pattern: Для project-task grids текст ячейки может жить не в text node строки, а в form control value, поэтому row-level `hasText(...)` даёт ложный QA-fail даже когда пользовательский результат уже достигнут.
+  - Prevention rule: В browser QA для editable task tables использовать role-based row selectors или точечные `input[value=...]`/control selectors по фактическому DOM seam; не считать `hasText` на строке универсальной проверкой для editable-name колонок.
+  - Verification check: `tests/e2e/pr-smoke.spec.ts` проверяет импортированную задачу через `input[type='text'][value='...']`, а `npm run qa:smoke:pr -- --grep "PR smoke: time doctor import normalizes structured unknown title and applies import"` проходит на изолированной SQLite.
 - 2026-03-20
   - Context: GitHub `QA Nightly` стабильно падал на `better_sqlite3.node: invalid ELF header`, хотя `backend/node_modules/better-sqlite3/package.json` физически присутствовал в checkout.
   - Root cause pattern: Для backend native dependencies недостаточно проверять только существование файлов в `backend/node_modules`; tracked/vendored build-артефакт из другой ОС может пройти file-presence preflight и упасть только в runtime при `require("better-sqlite3")`.
@@ -647,6 +652,11 @@ Entries:
   - Root cause pattern: Новая колонка была добавлена в уже released compatibility/bootstrap migration, поэтому старые БД с applied marker не получили физическое поле и ломались только в runtime write-path.
   - Prevention rule: Если released bootstrap/compat migration расширяется новой колонкой, обязательно выпускать отдельную repair migration и добавлять regression test на сценарий `applied marker + missing physical column` для конкретной таблицы.
   - Verification check: `backend/tests/contracts/db-migrations.test.mjs` проверяет восстановление `resources.telegram_tag`, а локальная `backend/data/gantt-bb.sqlite` после restart backend содержит эту колонку.
+- 2026-03-23
+  - Context: Во время рефактора Time Doctor decision model с `source/effective title` targeted test и `typecheck` сначала упали, потому что ручные preview-фикстуры и UI consumer всё ещё ссылались на удалённое поле `decision.taskName`.
+  - Root cause pattern: При изменении shared import decision-shape planner часто обновляется первым, а вручную собранные test fixtures и `page.tsx` consumer-поля остаются на старом контракте и ломаются только на следующем deterministic check.
+  - Prevention rule: После любого изменения shared import decision-model сразу искать и обновлять все ручные `preview.decisions` fixtures и UI consumer refs в том же change batch, до повторного `typecheck`.
+  - Verification check: `rg "decision\\.taskName|taskName:" src/lib/import/timeDoctorImportPlanner.test.ts src/app/page.tsx` не возвращает stale decision-field usage, а `npm run typecheck` и `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts src/lib/import/timeDoctorImportPlanner.test.ts` проходят.
 
 ## Project Notes
 
@@ -1306,3 +1316,13 @@ Entries:
   - Decision: Synced `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, and `CODEX_MEMORY.md` so deterministic checks are the only correctness evidence, logical batch reruns are mandatory for all code mutations, and preview/manual smoke never replace `qa:agent`.
   - Impact: The repository now states a no-trust-to-model policy explicitly without changing runtime scripts or public interfaces.
   - Follow-up: If the team later wants a stricter lint policy, evaluate whether warnings should remain non-blocking or move into a separate debt-burndown gate.
+- 2026-03-23
+  - Task: Apply rule-driven Time Doctor title normalization with legacy merge compatibility.
+  - Decision: Added shared `timeDoctorTitleRules` helper, extended Time Doctor decisions with `sourceTaskName/effectiveTaskName/taskRuleMatch`, and switched planner/UI finalize flow to canonical task names while matching legacy titles through shared alias keys.
+  - Impact: Импорт Time Doctor теперь показывает и создаёт задачи по новому naming format (`17.6 тезисы`, `Курс 17.6 Слайды` и т.д.), но merge/search продолжает находить legacy-задачи вроде `Ст. 1 К17.6 ТЕЗИСЫ`.
+  - Follow-up: Когда browser smoke для import modal станет стабильным, добавить headed-проверку `source title -> effective title` preview и finalize на реальных TD-примерах.
+- 2026-03-23
+  - Task: Remove raw fallback for structured unknown Time Doctor titles and lock it with isolated smoke.
+  - Decision: Extended `timeDoctorTitleRules` with generic `course.lesson + tail` normalization, reused the same alias seam for legacy merge/search, and added isolated Playwright smoke for `TD -> Импорт` preview plus finalize.
+  - Impact: Даже незнакомые TD-типы с распознаваемой структурой больше не создаются как сырые `ст 1 К...`; импорт переводит их в канонический `Курс {course}.{lesson} {tail}`, подбирает legacy target и имеет browser guard на изолированной БД.
+  - Follow-up: Если появятся реально бесструктурные новые TD-типы без `course.lesson`, следующий безопасный шаг — отдельный explicit UX-policy для них, а не угадывание группы/имени по свободному тексту.
