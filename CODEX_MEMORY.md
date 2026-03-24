@@ -667,6 +667,11 @@ Entries:
   - Root cause pattern: При изменении shared import decision-shape planner часто обновляется первым, а вручную собранные test fixtures и `page.tsx` consumer-поля остаются на старом контракте и ломаются только на следующем deterministic check.
   - Prevention rule: После любого изменения shared import decision-model сразу искать и обновлять все ручные `preview.decisions` fixtures и UI consumer refs в том же change batch, до повторного `typecheck`.
   - Verification check: `rg "decision\\.taskName|taskName:" src/lib/import/timeDoctorImportPlanner.test.ts src/app/page.tsx` не возвращает stale decision-field usage, а `npm run typecheck` и `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts src/lib/import/timeDoctorImportPlanner.test.ts` проходят.
+- 2026-03-24
+  - Context: Пользователь не мог загрузить проект из сохраненного файла: restore падал с `UNIQUE constraint failed: plan_baselines.id`.
+  - Root cause pattern: Workspace artifact table (`plan_baselines`) исторически жила с глобальным `PRIMARY KEY(id)`, а после перехода на project-scoped restore seam не получила отдельный repair migration и cross-project regression guard, поэтому легаси SQLite ломалась именно на импортируемых baseline IDs.
+  - Prevention rule: Если workspace artifacts должны восстанавливаться в другой проект, их таблицы обязаны иметь project-scoped PK в физической схеме; при любом legacy `PRIMARY KEY(id)` сразу выпускать repair migration и regression test на cross-project restore с сохранением связей вроде `period_plan_versions.baseline_id`.
+  - Verification check: `backend/tests/contracts/db-migrations.test.mjs` воспроизводит legacy `plan_baselines(id PRIMARY KEY)` и подтверждает repair до `(project_id, id)`, `backend/tests/contracts/db-json-safety.test.mjs` покрывает cross-project workspace restore, `npm run qa:agent` PASS.
 
 ## Project Notes
 
@@ -678,6 +683,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-24
+  - Task: Repair legacy `plan_baselines` primary key drift that blocked loading a project from a saved file.
+  - Decision: Added shared `ensurePlanBaselinesTableSchema` in `backend/src/db.js`, shipped migration `20260324_plan_baselines_project_scope_repair`, and locked the seam with migration + cross-project workspace restore regression tests.
+  - Impact: Existing local databases now auto-repair `plan_baselines` on backend restart, so saved workspace files with plan baselines and period plans can load into another project without `UNIQUE constraint failed`.
+  - Follow-up: If any future workspace artifact table changes from global IDs to project-scoped IDs, add the repair migration and cross-project restore test in the same task instead of extending an old bootstrap path.
 - 2026-03-23
   - Task: Make employee load heatmap always recalculate without zero-fallback on large projects.
   - Decision: Extracted planned-load math into shared snapshot/worker seams, moved employee load recompute off the main thread, removed the empty-map perf bypass from `src/app/page.tsx`, added last-good `fresh/stale/computing/error` state, and wired header `Пересчитать` into force-refresh for the load map too.

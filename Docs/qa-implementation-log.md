@@ -6829,6 +6829,114 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-24 10:05 MSK — Bugfix: restore saved workspace fails on legacy `plan_baselines` primary key
+
+### Intake
+
+- Source: user report with restore popup error `UNIQUE constraint failed: plan_baselines.id`.
+- Environment: local worktree `/Users/constantine.ivshin/.codex/worktrees/20260324-095400-9c72/gantt-bb`, branch `codex/20260324-095400-9c72-load-proekta`, commit `9ac06805`.
+- Severity: `P1` (`core`/persistence regression in critical project load flow).
+
+### Reproduction
+
+- Expected: загрузка проекта из сохраненного файла должна заменять текущий workspace и его artifacts без SQL-конфликтов, в том числе при переносе данных между проектами.
+- Actual before fix: backend restore падал на вставке baseline artifacts с `UNIQUE constraint failed: plan_baselines.id`, если локальная SQLite держала legacy schema с глобальным `PRIMARY KEY(id)` вместо project-scoped `(project_id, id)`.
+- Repro note: ручная мутация рабочей SQLite не выполнялась; дефект подтвержден через shared backend seam `restoreProjectWorkspace` и исторический diff схемы `plan_baselines`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - `workspace restore` уже был исторически проблемным seam: ранее здесь чинились silent-fail confirm flow и legacy drift по `resources.telegram_tag`;
+  - новый сбой блокировал уже не UI feedback, а сам persistence path для saved workspace с plan baselines.
+- Task:
+  - устранить корневой schema drift для существующих БД и зафиксировать контракт restore между проектами regression-тестом.
+- Action:
+  - добавлен shared helper `ensurePlanBaselinesTableSchema` в `backend/src/db.js`;
+  - выпущена repair migration `20260324_plan_baselines_project_scope_repair` для legacy SQLite;
+  - добавлены regression tests на repair legacy PK и на cross-project workspace restore с сохранением `period_plan_versions.baseline_id`.
+- Result:
+  - backend restart автоматически переводит legacy `plan_baselines` на `(project_id, id)`;
+  - restore saved workspace больше не падает на baseline IDs, а общий deterministic gate `npm run qa:agent` проходит.
+- profile data:
+  - hotspot file: `backend/src/db.js` — `3139` строк;
+  - supporting tests: `backend/tests/contracts/db-json-safety.test.mjs` — `460` строк, `backend/tests/contracts/db-migrations.test.mjs` — `254` строки;
+  - dirty tree before edits: `clean`;
+  - environment leak signals: baseline initially blocked missing root/backend deps, восстановлено через `npm ci` и `npm --prefix backend ci`; generated diff в tracked `backend/node_modules` после recovery откатан до `HEAD`;
+  - lint density at final gate: `142` existing warnings, `0` errors;
+  - perf / coverage / contracts / security: отдельно не гонялись, так как bugfix локализован в backend migration/restore seam и закрыт targeted `node --test` + final `qa:agent`.
+- repo-RAG:
+  - history scan found recurrence in `Docs/qa-implementation-log.md` (`workspace restore` confirm bugfix, `resources.telegram_tag` repair), `CODEX_MEMORY.md`, `Docs/change-ledger.md`;
+  - fix-path выбран как systemic schema repair, а не локальный catch/retry на insert.
+
+### Defect class / invariant / shared seam
+
+- Defect class: legacy schema drift in project-scoped workspace artifact persistence.
+- Broken invariant: saved workspace artifacts must be restorable into any target project without cross-project primary-key collisions and without breaking artifact references (`baselineId`).
+- Shared seam: `backend/src/db.js` (`initDb` / migration repair + `restoreProjectWorkspace` artifact writes).
+- Fix path: `Systemic fix`, not local workaround.
+
+### Stage history
+
+1. Stage: dependency recovery + baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `node --test backend/tests/contracts/db-json-safety.test.mjs backend/tests/contracts/db-migrations.test.mjs`
+- Result: `PASS`
+- Notes:
+  - root test runner initially отсутствовал (`node_modules/vitest/vitest.mjs`);
+  - после dependency recovery backend baseline прошел `10/10`.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `backend/src/db.js`: added project-scope schema repair helper and new migration id `20260324_plan_baselines_project_scope_repair`;
+  - `backend/tests/contracts/db-migrations.test.mjs`: reproduced legacy `plan_baselines(id PRIMARY KEY)` and asserted repair with row preservation;
+  - `backend/tests/contracts/db-json-safety.test.mjs`: added cross-project restore regression for `scenario + baseline + period plan`.
+
+3. Stage: targeted regression checks
+- Commands:
+  - `node --test backend/tests/contracts/db-json-safety.test.mjs`
+  - `node --test backend/tests/contracts/db-migrations.test.mjs`
+- Result: `PASS`
+
+4. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` remained warning-only baseline (`142` warnings, `0` errors);
+  - `typecheck`, full `vitest`, and `build` passed.
+
+### QA matrix
+
+- Reported case: `PASS` — restore with saved `planBaselines` no longer fails on legacy primary key drift.
+- Adjacent variant 1: `PASS` — workspace restore into another project preserves imported `scenario`, `baseline`, `period plan` ids.
+- Adjacent variant 2: `PASS` — legacy payload restore still keeps existing artifacts untouched.
+- Same-class different shape: `PASS` — migration repair preserves existing baseline row data while converting PK to `(project_id, id)`.
+
+### Rollout and rollback
+
+- Safe rollout: backend-only change; on local/dev environments pending migration applies on backend restart, API contract unchanged.
+- Safe rollback: revert `backend/src/db.js`, `backend/tests/contracts/db-json-safety.test.mjs`, `backend/tests/contracts/db-migrations.test.mjs`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`; for DB rollback in environments with applied repair migration use the standard SQLite backup/restore path before downgrading code.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-23 17:21 MSK — Follow-up: generic fallback for structured unknown Time Doctor titles
 
 ### STAR + profile data + repo-RAG
