@@ -29,6 +29,7 @@
 - Shareable team plans must hide financial metrics in markdown/preview, group work into one block per employee, and show employee identity as `full name + telegramTag` from the resource catalog; weekly team plans are anchored by the explicitly selected start date and span the next 7 calendar days.
 - Never modify the body of an already applied DB migration id; ship schema fixes as a new migration id so existing databases receive the change.
 - When a compatibility/bootstrap migration later gains a new column, also ship a dedicated repair migration plus an `applied marker + missing physical column` regression test for the affected table.
+- When workspace artifacts are restorable across projects, keep their DB keys project-scoped in schema; if a legacy table can still have global `PRIMARY KEY(id)`, ship a dedicated repair migration and a cross-project restore regression test that preserves intra-artifact references such as `baselineId`.
 - For JavaScript utility exports consumed by TypeScript, add explicit JSDoc types (especially for default empty arrays/objects) to prevent `never[]`/over-narrowed inference in `typecheck`.
 - For Codex sessions, mandatory governance rules must exist in `AGENTS.md` and/or `.memory-bank/*`; do not rely on `.cursorrules` as a sole source.
 - For production paths behind reverse-proxy, critical mutating flows (`PATCH/PUT/DELETE`) should keep compatibility fallback via `POST + method override` to avoid hard failure under method restrictions.

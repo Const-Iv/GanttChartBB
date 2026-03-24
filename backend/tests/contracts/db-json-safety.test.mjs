@@ -413,6 +413,50 @@ describe("DB JSON safety", () => {
     assert.ok(loadPeriodPlanVersion(periodPlanVersion.id, projectId));
   });
 
+  it("restores workspace into another project without colliding plan baseline ids", () => {
+    const sourceProjectId = "qa-workspace-source";
+    const targetProjectId = "qa-workspace-target";
+    const sourceState = createProjectState("Workspace Source");
+    const targetState = createProjectState("Workspace Target");
+
+    saveProjectState({ state: sourceState, viewState: createWorkspaceViewState() }, sourceProjectId);
+    saveProjectState(targetState, targetProjectId);
+
+    const scenario = createScenario(
+      "Cross-project scenario",
+      [
+        {
+          id: "line-cross-project",
+          taskTypeId: "task-type-1",
+          units: 3,
+          dependencies: [],
+        },
+      ],
+      "2026-03-11T00:00:00.000Z",
+      null,
+      sourceProjectId,
+      null,
+    );
+    const baseline = createPlanBaseline("Cross-project baseline", sourceState, sourceProjectId);
+    const periodPlanVersion = createPeriodPlanVersion(createPeriodPlanPayload(baseline.id), sourceProjectId);
+    const saved = saveNamedState("Cross-project snapshot", undefined, sourceProjectId);
+    const workspacePayload = loadSavedState(saved.id, sourceProjectId);
+
+    const restoredWorkspace = restoreProjectWorkspace(workspacePayload, targetProjectId);
+    const restoredState = loadProjectState(targetProjectId);
+    const restoredScenario = getScenario(scenario.id, targetProjectId);
+    const restoredBaseline = loadPlanBaseline(baseline.id, targetProjectId);
+    const restoredPeriodPlan = loadPeriodPlanVersion(periodPlanVersion.id, targetProjectId);
+
+    assert.ok(restoredWorkspace);
+    assert.ok(restoredState);
+    assert.equal(restoredState.projectName, sourceState.projectName);
+    assert.ok(restoredScenario);
+    assert.ok(restoredBaseline);
+    assert.ok(restoredPeriodPlan);
+    assert.equal(restoredPeriodPlan?.baselineId, baseline.id);
+  });
+
   it("keeps scenarios and plan artifacts when restoring legacy workspace payload", () => {
     const projectId = "qa-workspace-legacy";
     const initialState = createProjectState("Legacy Workspace");

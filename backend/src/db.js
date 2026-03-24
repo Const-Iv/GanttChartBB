@@ -701,16 +701,7 @@ const applyLegacySchemaMigration = () => {
   }
 
   // Migration: Create plan_baselines table
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS plan_baselines (
-      id TEXT NOT NULL,
-      project_id TEXT NOT NULL,
-      name TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      payload TEXT NOT NULL,
-      PRIMARY KEY (project_id, id)
-    );
-  `);
+  ensurePlanBaselinesTableSchema();
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS period_plan_versions (
@@ -764,6 +755,56 @@ const applyTasksIsMilestoneMigration = () => {
   db.prepare("UPDATE tasks SET is_milestone = 0 WHERE is_milestone IS NULL").run();
 };
 
+const getPrimaryKeyColumns = (tableName) => {
+  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all();
+  return columns
+    .filter((column) => Number(column.pk) > 0)
+    .sort((left, right) => Number(left.pk) - Number(right.pk))
+    .map((column) => column.name);
+};
+
+const hasCompositePrimaryKey = (tableName, expectedColumns) => {
+  const actualColumns = getPrimaryKeyColumns(tableName);
+  if (actualColumns.length !== expectedColumns.length) {
+    return false;
+  }
+  return expectedColumns.every((column, index) => actualColumns[index] === column);
+};
+
+const ensurePlanBaselinesTableSchema = () => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS plan_baselines (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+  `);
+
+  if (hasCompositePrimaryKey("plan_baselines", ["project_id", "id"])) {
+    return;
+  }
+
+  db.exec(`
+    DROP TABLE IF EXISTS plan_baselines_legacy_repair;
+    ALTER TABLE plan_baselines RENAME TO plan_baselines_legacy_repair;
+    CREATE TABLE plan_baselines (
+      id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      PRIMARY KEY (project_id, id)
+    );
+    INSERT INTO plan_baselines (id, project_id, name, created_at, payload)
+    SELECT id, project_id, name, created_at, payload
+    FROM plan_baselines_legacy_repair;
+    DROP TABLE plan_baselines_legacy_repair;
+  `);
+};
+
 const applyPeriodPlanVersionsMigration = () => {
   db.exec(`
     CREATE TABLE IF NOT EXISTS period_plan_versions (
@@ -789,6 +830,10 @@ const applyPeriodPlanVersionsMigration = () => {
     CREATE INDEX IF NOT EXISTS idx_period_plan_versions_project_status_created
       ON period_plan_versions(project_id, status, created_at DESC);
   `);
+};
+
+const applyPlanBaselinesProjectScopeRepairMigration = () => {
+  ensurePlanBaselinesTableSchema();
 };
 
 const applyProjectsWeeklyFieldsMigration = () => {
@@ -895,6 +940,11 @@ const MIGRATIONS = [
     id: "20260312_period_plan_versions",
     description: "Create period_plan_versions table for generated team plans",
     apply: applyPeriodPlanVersionsMigration,
+  },
+  {
+    id: "20260324_plan_baselines_project_scope_repair",
+    description: "Repair plan_baselines primary key for cross-project workspace restore",
+    apply: applyPlanBaselinesProjectScopeRepairMigration,
   },
   {
     id: "20260313_projects_weekly_fields",

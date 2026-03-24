@@ -1378,3 +1378,29 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["загрузка","слотрудников","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","plannedresourceloadsnapshot","plannedresourceloadworkertest","plannedresourceloadworker","taskworkhourstest","taskworkhours","workers"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"загрузка"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+## 2026-03-24 10:05:00 — TRIZ_TRIGGER
+- Task ID: 20260324-095400-9c72
+- Branch: codex/20260324-095400-9c72-load-proekta
+- Title: загрузка проекта из сохраненного файла
+- Status: required
+- Reasons: historical_recurrence
+- Summary: История уже фиксировала regression в `workspace restore` seam и отдельный legacy-schema repair для `resources`; новый crash на `plan_baselines.id` потребовал TRIZ-прохода до выбора final fix-path.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Bugfix: load confirm no-op in workspace restore"},{"source":"Docs/qa-implementation-log.md","token":"Repair legacy SQLite drift for resources.telegram_tag"},{"source":"CODEX_MEMORY.md","token":"restoreProjectWorkspace"},{"source":"Docs/change-ledger.md","token":"workspace persistence"}]}}
+
+## 2026-03-24 10:05:00 — TRIZ_APPLIED
+- Task ID: 20260324-095400-9c72
+- Branch: codex/20260324-095400-9c72-load-proekta
+- Title: загрузка проекта из сохраненного файла
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены `1 сегментация`, `10 предварительное действие`, `11 заранее подстраховаться`: schema repair отделен в shared helper + отдельную migration, а seam защищен legacy-migration и cross-project restore regression tests.
+- Details: {"contradiction":"saved workspace должен восстанавливаться в другой проект с теми же baseline/period-plan id, но existing legacy SQLite не должна падать из-за исторического глобального PRIMARY KEY на plan_baselines.id","principles":["1: сегментация (выделен отдельный `ensurePlanBaselinesTableSchema` вместо локального workaround в restore loop)","10: предварительное действие (repair migration применяет корректный `(project_id, id)` schema до пользовательского restore)","11: заранее подстраховаться (добавлены regression tests на legacy schema repair и cross-project restore с сохранением `baselineId`)"],"resolved":"backend restart теперь ремонтирует legacy `plan_baselines`, restore не конфликтует с baseline ids из сохраненного файла, а `period_plan_versions.baseline_id` сохраняет связь на импортированный baseline","fallback":"для окружений с manual-only DB migrations нужен стандартный rollout новой migration до пользовательского restore; UI smoke `load file -> confirm -> success` пока остается вне автоматического browser coverage"}
+## 2026-03-24 10:17:10 — TRIZ_TRIGGER
+- Task ID: 20260324-095400-9c72
+- Branch: codex/20260324-095400-9c72-load-proekta
+- Title: load проекта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["проекта","coderules","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проекта"}]}}
+

@@ -13,6 +13,7 @@ const PLANNED_DAILY_HOURS_MIGRATION_ID = "20260225_tasks_planned_daily_hours";
 const LEGACY_REPAIR_MIGRATION_ID = "20260302_legacy_schema_repair_pass";
 const TASKS_IS_MILESTONE_MIGRATION_ID = "20260304_tasks_is_milestone";
 const PERIOD_PLAN_VERSIONS_MIGRATION_ID = "20260312_period_plan_versions";
+const PLAN_BASELINES_SCOPE_REPAIR_MIGRATION_ID = "20260324_plan_baselines_project_scope_repair";
 const PROJECTS_WEEKLY_FIELDS_MIGRATION_ID = "20260313_projects_weekly_fields";
 const PROJECTS_VIEW_STATE_MIGRATION_ID = "20260313_projects_view_state";
 const RESOURCES_TELEGRAM_TAG_REPAIR_MIGRATION_ID = "20260316_resources_telegram_tag_repair";
@@ -74,6 +75,30 @@ const createLegacyAndPlannedAppliedDbMissingPlannedDailyHours = () => {
     PLANNED_DAILY_HOURS_MIGRATION_ID,
     "Ensure tasks.planned_daily_hours column exists for scenario transfer load profile",
     "2026-02-25T14:29:26.528Z"
+  );
+  db.close();
+};
+
+const createLegacyAppliedDbWithGlobalPlanBaselinesKey = () => {
+  createLegacyAppliedDb();
+  const db = new Database(dbPath, { fileMustExist: true });
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS plan_baselines (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      payload TEXT NOT NULL
+    );
+  `);
+  db.prepare(
+    "INSERT INTO plan_baselines (id, project_id, name, created_at, payload) VALUES (?, ?, ?, ?, ?)"
+  ).run(
+    "plan-legacy-1",
+    "legacy-project",
+    "Legacy baseline",
+    "2026-03-24T08:00:00.000Z",
+    JSON.stringify({ projectName: "Legacy baseline" })
   );
   db.close();
 };
@@ -155,6 +180,14 @@ describe("DB migrations", () => {
         .get(PERIOD_PLAN_VERSIONS_MIGRATION_ID);
       assert.ok(periodPlanVersionsMigrationRow, "period_plan_versions migration should be marked as applied");
 
+      const planBaselinesScopeRepairMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PLAN_BASELINES_SCOPE_REPAIR_MIGRATION_ID);
+      assert.ok(
+        planBaselinesScopeRepairMigrationRow,
+        "plan_baselines project-scope repair migration should be marked as applied"
+      );
+
       const projectsWeeklyFieldsMigrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PROJECTS_WEEKLY_FIELDS_MIGRATION_ID);
@@ -230,6 +263,14 @@ describe("DB migrations", () => {
         .get(PERIOD_PLAN_VERSIONS_MIGRATION_ID);
       assert.ok(periodPlanVersionsMigrationRow, "period_plan_versions migration should be marked as applied");
 
+      const planBaselinesScopeRepairMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PLAN_BASELINES_SCOPE_REPAIR_MIGRATION_ID);
+      assert.ok(
+        planBaselinesScopeRepairMigrationRow,
+        "plan_baselines project-scope repair migration should be marked as applied"
+      );
+
       const projectsWeeklyFieldsMigrationRow = db
         .prepare("SELECT id FROM schema_migrations WHERE id = ?")
         .get(PROJECTS_WEEKLY_FIELDS_MIGRATION_ID);
@@ -246,6 +287,51 @@ describe("DB migrations", () => {
       assert.ok(
         resourcesTelegramTagRepairMigrationRow,
         "resources_telegram_tag_repair migration should be marked as applied"
+      );
+    } finally {
+      db.close();
+    }
+  });
+
+  it("repairs legacy plan_baselines primary key and preserves existing rows", () => {
+    createLegacyAppliedDbWithGlobalPlanBaselinesKey();
+
+    const run = runInitDb();
+
+    assert.equal(
+      run.status,
+      0,
+      `Migration process failed: ${run.stderr || run.stdout || "unknown error"}`
+    );
+
+    const db = new Database(dbPath, { fileMustExist: true });
+    try {
+      const primaryKeyColumns = db
+        .prepare("PRAGMA table_info(plan_baselines)")
+        .all()
+        .filter((column) => Number(column.pk) > 0)
+        .sort((left, right) => Number(left.pk) - Number(right.pk))
+        .map((column) => column.name);
+      assert.deepEqual(
+        primaryKeyColumns,
+        ["project_id", "id"],
+        "plan_baselines should use project-scoped composite primary key after initDb"
+      );
+
+      const repairedRow = db
+        .prepare("SELECT project_id, name, payload FROM plan_baselines WHERE project_id = ? AND id = ?")
+        .get("legacy-project", "plan-legacy-1");
+      assert.ok(repairedRow, "existing plan baseline row should survive repair migration");
+      assert.equal(repairedRow.project_id, "legacy-project");
+      assert.equal(repairedRow.name, "Legacy baseline");
+      assert.equal(JSON.parse(repairedRow.payload).projectName, "Legacy baseline");
+
+      const planBaselinesScopeRepairMigrationRow = db
+        .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+        .get(PLAN_BASELINES_SCOPE_REPAIR_MIGRATION_ID);
+      assert.ok(
+        planBaselinesScopeRepairMigrationRow,
+        "plan_baselines project-scope repair migration should be marked as applied"
       );
     } finally {
       db.close();
