@@ -6080,6 +6080,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-23 18:04:29
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 9ac068052be065d47c696b0c76c2a292fe0d8134
+- autocommit_applied: true
+- autocommit_sha: 9ac068052be065d47c696b0c76c2a292fe0d8134
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-23 18:05:08
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-23 18:05:08
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 78135b22dd312d147bcd7a4e1315a23da117bb26
+- cleanup_status: done
+
 <!-- /TASK:20260323-155434-f8cd -->
 
 ## Task 20260323-155813-bd93 — сценарии номера
@@ -6202,3 +6224,72 @@
 - cleanup_status: done
 
 <!-- /TASK:20260323-155813-bd93 -->
+
+## Task 20260324-095400-9c72 — load проекта
+<!-- TASK:20260324-095400-9c72 -->
+- Task ID: `20260324-095400-9c72`
+- Title: load проекта
+- Branch: `codex/20260324-095400-9c72-load-proekta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260324-095400-9c72/gantt-bb`
+- Created At: 2026-03-24 09:54:01
+- Base Ref: `origin/main`
+- Start SHA: `9ac068052be065d47c696b0c76c2a292fe0d8134`
+
+### START — 2026-03-24 09:54:01
+- task_id: 20260324-095400-9c72
+- title: load проекта
+- branch: codex/20260324-095400-9c72-load-proekta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260324-095400-9c72/gantt-bb
+- base_ref: origin/main
+- start_sha: 9ac068052be065d47c696b0c76c2a292fe0d8134
+- seed_message_preview: Создай новый worktree "load проекта"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/Cursor/1. Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-03-24 10:15:49
+- source: finish_gate
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-24 10:16:49
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-24 10:17:10
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/db.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-migrations.test.mjs
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["проекта","coderules","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проекта"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-24 10:17:10
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-03-24 10:17:11
+- qa_status: PASS
+- commit_sha: 0815c45b365faddef8ab1d977455c90584775021
+- commit_message: MVP 3.03 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/db.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/db-migrations.test.mjs
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-24 10:17:24
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260324-095400-9c72-load-proekta
+- merge_commit_sha: 1af4ac679f146d9ddc1960fa8c276368ec96e7a8
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260324-095400-9c72 -->
