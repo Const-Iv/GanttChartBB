@@ -15355,7 +15355,7 @@ function ProjectApp() {
                 {renderTask(child, index === 0 ? null : children[index - 1].id, viewMode)}
               </React.Fragment>
             ))}
-            <div className="relative h-0">
+            <div className="relative h-2">
             <InsertTaskLine
                 afterTaskId={children[children.length - 1].id}
               groupId={task.groupId}
@@ -24117,7 +24117,7 @@ function ProjectApp() {
                       return (
                         <>
                           {rootTasks.length === 0 ? (
-                            <div className="relative h-0">
+                            <div className="relative h-2">
                             <InsertTaskLine
                               afterTaskId={null}
                               groupId={group.id}
@@ -24132,7 +24132,7 @@ function ProjectApp() {
                               {rootTasks.map((task, index) =>
                                 renderTask(task, index === 0 ? null : rootTasks[index - 1].id, "gantt")
                               )}
-                              <div className="relative h-0">
+                              <div className="relative h-2">
                               <InsertTaskLine
                                   afterTaskId={rootTasks[rootTasks.length - 1].id}
                                 groupId={group.id}
