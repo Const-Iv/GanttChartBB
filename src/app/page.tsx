@@ -1020,21 +1020,33 @@ function ProjectApp() {
     return grouped;
   }, [scenarioLines]);
   const scenarioLinesWithoutEpic = useMemo(
-    () => scenarioLines.filter(line => !line.epicId),
+    () => scenarioLines.filter(line => !line.epicId && !(line.isMilestone && line.epicGroupId)),
     [scenarioLines]
   );
+  const scenarioMilestonesByGroupId = useMemo(() => {
+    const grouped = new Map<string, ScenarioLine[]>();
+    scenarioLines.forEach(line => {
+      if (!line.isMilestone || !line.epicGroupId) return;
+      const bucket = grouped.get(line.epicGroupId) ?? [];
+      bucket.push(line);
+      grouped.set(line.epicGroupId, bucket);
+    });
+    return grouped;
+  }, [scenarioLines]);
   const scenarioEpicsGroupedForView = useMemo(
     () =>
       scenarioEpicGroupsSorted.map(group => {
         const epics = scenarioEpicsSorted.filter(epic => epic.groupId === group.id);
         const taskCount = epics.reduce((sum, epic) => sum + (scenarioLinesByEpicId.get(epic.id)?.length ?? 0), 0);
+        const milestones = scenarioMilestonesByGroupId.get(group.id) ?? [];
         return {
           group,
           epics,
           taskCount,
+          milestones,
         };
       }),
-    [scenarioEpicGroupsSorted, scenarioEpicsSorted, scenarioLinesByEpicId]
+    [scenarioEpicGroupsSorted, scenarioEpicsSorted, scenarioLinesByEpicId, scenarioMilestonesByGroupId]
   );
 
   useEffect(() => {
@@ -3579,7 +3591,7 @@ function ProjectApp() {
         setScenarioError("Введите название сценария");
         return;
       }
-      const filteredLines = scenarioLines.filter(line => line.units > 0 || line.customHoursPerUnit);
+      const filteredLines = scenarioLines.filter(line => line.units > 0 || line.customHoursPerUnit || line.isMilestone);
       if (filteredLines.length === 0) {
         setScenarioError("Добавьте хотя бы одну строку с данными");
         return;
@@ -3950,6 +3962,32 @@ function ProjectApp() {
       epicBaseName: "",
       epicCount: "1",
     });
+  };
+
+  const addMilestoneToScenarioGroup = (targetGroupId: string) => {
+    const targetGroup = scenarioEpicGroups.find(group => group.id === targetGroupId);
+    if (!targetGroup) return;
+
+    const groupLines = scenarioLines.filter(line => line.epicGroupId === targetGroupId);
+    const lastLine = groupLines.length > 0 ? groupLines[groupLines.length - 1] : null;
+
+    const baseTime = Date.now();
+    const milestoneLine: ScenarioLine = {
+      id: `line-${baseTime}-ms-${Math.random().toString(36).slice(2, 8)}`,
+      taskTypeId: "",
+      title: "Веха",
+      units: 1,
+      customHoursPerUnit: 0,
+      workNormId: undefined,
+      isMilestone: true,
+      epicGroupId: targetGroup.id,
+      epicGroupName: targetGroup.name,
+      epicGroupOrder: targetGroup.order,
+      dependencies: lastLine ? [{ predecessorLineId: lastLine.id, type: "FS", lag: 0 }] : [],
+      assignments: [],
+    };
+
+    setScenarioLines(prev => [...prev, milestoneLine]);
   };
 
   const toggleScenarioEpicCollapse = (epicId: string) => {
@@ -4823,7 +4861,7 @@ function ProjectApp() {
       const norm = taskType ? projectCatalog.workNorms.find(wn => wn.taskTypeId === taskType.id) ?? null : null;
       const unitCount = unitCountByLineId.get(line.id) ?? 1;
       const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm, projectCatalog.workNorms);
-      if (hoursPerUnit <= 0) return;
+      if (hoursPerUnit <= 0 && !line.isMilestone) return;
       const resolvedWorkUnits =
         typeof norm?.unitCount === "number" && Number.isFinite(norm.unitCount) && norm.unitCount > 0
           ? norm.unitCount
@@ -4923,19 +4961,19 @@ function ProjectApp() {
           id: taskId,
           name: baseName,
           startDate: taskStartDate,
-          duration,
+          duration: line.isMilestone ? 0 : duration,
           dependencies: deps,
           status: "todo",
           groupId: groupsNext[0].id,
           parentId: null,
           isParent: false,
-          isMilestone: false,
+          isMilestone: line.isMilestone === true,
           isCollapsed: false,
           level: 1,
           order: 0,
           taskTypeId: taskType?.id ?? null,
-          workUnits: resolvedWorkUnits,
-          work: hoursPerUnit,
+          workUnits: line.isMilestone ? undefined : resolvedWorkUnits,
+          work: line.isMilestone ? undefined : hoursPerUnit,
           assignedResources: resolvedResourceId ? [resolvedResourceId] : [],
           constraintType: "ASAP",
           constraintDate: useCalculatedDate ? new Date(taskStartDate) : null,
@@ -4966,7 +5004,9 @@ function ProjectApp() {
           appendChildTask(parentId, childTask);
         } else {
           childTask.name = unitCount > 1 ? `${baseName}${unitIndex + 1}` : baseName;
-          childTask.groupId = orphanProjectGroupId ?? groupsNext[0].id;
+          const lineGroupId = (line.epicGroupId || "").trim();
+          const mappedGroupId = lineGroupId ? projectGroupIdByScenarioGroupId.get(lineGroupId) : null;
+          childTask.groupId = mappedGroupId ?? orphanProjectGroupId ?? groupsNext[0].id;
           nonEpicTasks.push(childTask);
         }
 
@@ -22698,7 +22738,7 @@ function ProjectApp() {
                         })}
 
                         {/* Эпики с их задачами */}
-                        {scenarioEpicsGroupedForView.map(({ group, epics, taskCount }, groupIndex) => {
+                        {scenarioEpicsGroupedForView.map(({ group, epics, taskCount, milestones }, groupIndex) => {
                           const groupDraft = getScenarioGroupEpicBuilderDraft(group.id);
                           return (
                             <React.Fragment key={`scenario-group-${group.id}`}>
@@ -22716,7 +22756,7 @@ function ProjectApp() {
                                       title="Название группы сценария"
                                     />
                                     <span className="text-[10px] text-brand-black/55 whitespace-nowrap">
-                                      {epics.length} эпиков • {taskCount} задач
+                                      {epics.length} эпиков • {taskCount} задач{milestones.length > 0 ? ` • ${milestones.length} вех` : ""}
                                     </span>
                                     <select
                                       value={groupDraft.templateId}
@@ -22769,6 +22809,15 @@ function ProjectApp() {
                                     >
                                       <Plus className="w-3 h-3" />
                                       Эпик
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => addMilestoneToScenarioGroup(group.id)}
+                                      className="inline-flex items-center gap-1 px-2 py-1 border border-brand-yellow/60 text-brand-black rounded text-[10px] hover:bg-brand-yellow/20 transition-colors"
+                                      title={`Добавить веху в группу "${group.name}"`}
+                                    >
+                                      <span className="text-[10px]">◆</span>
+                                      Веха
                                     </button>
                                   </div>
                                 </td>
@@ -23140,6 +23189,41 @@ function ProjectApp() {
                                   </React.Fragment>
                                 );
                               })}
+
+                              {/* Вехи группы */}
+                              {milestones.map(milestone => (
+                                <tr key={`milestone-${milestone.id}`} className="border-b border-brand-gray/40 bg-brand-yellow/10">
+                                  <td colSpan={8} className="py-2 px-2">
+                                    <div className="flex items-center gap-2">
+                                      <span className="inline-flex h-4 items-center rounded bg-brand-yellow/30 px-1 text-[9px] font-semibold text-brand-black">
+                                        ◆
+                                      </span>
+                                      <input
+                                        type="text"
+                                        value={milestone.title ?? "Веха"}
+                                        onChange={(e) => updateScenarioLine(milestone.id, { title: e.target.value })}
+                                        className="flex-1 text-xs border border-transparent hover:border-brand-gray rounded px-2 py-1 bg-transparent focus:bg-white focus:border-brand-gray"
+                                        title="Название вехи"
+                                      />
+                                      <span className="text-[10px] text-brand-black/50">
+                                        веха (0 ч)
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-2 text-right text-xs text-brand-black/50">0</td>
+                                  <td className="py-2 px-2 text-right text-xs text-brand-black/50">-</td>
+                                  <td className="py-2 px-2 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteScenarioLine(milestone.id)}
+                                      className="inline-flex items-center justify-center w-8 h-8 rounded border border-brand-gray bg-white text-brand-black/60 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
+                                      title="Удалить веху"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
                             </React.Fragment>
                           );
                         })}

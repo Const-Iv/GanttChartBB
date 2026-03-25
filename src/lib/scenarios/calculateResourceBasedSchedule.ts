@@ -219,7 +219,7 @@ export const calculateResourceBasedSchedule = (
     const taskType = taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
     const norm = taskType ? workNorms.find(wn => wn.taskTypeId === taskType.id) || null : null;
     const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm, workNorms);
-    if (hoursPerUnit <= 0) return;
+    if (hoursPerUnit <= 0 && !line.isMilestone) return;
     
     const explicitResourceId = line.assignments?.[0]?.resourceId ?? null;
     const defaultResourceId = getDefaultResourceId(taskType, resources);
@@ -386,7 +386,7 @@ export const calculateResourceBasedSchedule = (
     // начинаем с нового дня (чтобы не разбивать задачу)
     // ИСКЛЮЧЕНИЕ: если задача сама по себе больше дневной загрузки - её придётся разбивать
     const currentDayCapacity = Math.max(0, getCalendarAt(state.currentDate).workingHoursPerDay);
-    if (currentDayCapacity <= 0) continue;
+    if (currentDayCapacity <= 0 && unit.totalHours > 0) continue;
     if (state.remainingHoursInDay > currentDayCapacity) {
       state.remainingHoursInDay = currentDayCapacity;
     }
