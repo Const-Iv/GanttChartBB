@@ -476,6 +476,7 @@ export interface ScenarioLine {
   epicGroupName?: string; // Scenario-level group name for epic transfer.
   epicGroupOrder?: number; // Display/transfer order for scenario group.
   epicTypeOrder?: number; // Order of epic type inside scenario group.
+  isMilestone?: boolean; // Строка является вехой (0 длительность, маркер на таймлайне)
   // hoursOverride и rateOverride удалены - данные берутся из каталога
 }
 
