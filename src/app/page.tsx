@@ -14233,7 +14233,7 @@ function ProjectApp() {
                     isEpic ? 'text-base font-bold' : isSubtask ? 'text-xs font-medium text-brand-black/80' : 'text-sm font-medium'
                   } ${isDone ? 'line-through text-brand-black/40' : ''}`}
                 >
-                  {task.name}
+                  {task.name || <span className="opacity-30 italic">Без названия</span>}
                 </button>
               )}
               <div className="ml-auto flex items-center gap-1">
