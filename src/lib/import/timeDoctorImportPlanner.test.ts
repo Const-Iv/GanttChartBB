@@ -503,6 +503,7 @@ describe("timeDoctorImportPlanner", () => {
           autoSkipReason: null,
           collisionPolicy: null,
           groupNameHint: baseGroup.name,
+          completionAction: "none" as const,
         },
         {
           id: "d-2",
@@ -524,6 +525,7 @@ describe("timeDoctorImportPlanner", () => {
           autoSkipReason: null,
           collisionPolicy: null,
           groupNameHint: baseGroup.name,
+          completionAction: "none" as const,
         },
       ],
       blocked: [],
@@ -615,6 +617,7 @@ describe("timeDoctorImportPlanner", () => {
           autoSkipReason: null,
           collisionPolicy: "sum" as const,
           groupNameHint: baseGroup.name,
+          completionAction: "none" as const,
         },
       ],
       blocked: [],

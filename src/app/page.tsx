@@ -5359,7 +5359,7 @@ function ProjectApp() {
 
   const updateTimeDoctorDecision = (
     decisionId: string,
-    updates: Partial<Pick<TimeDoctorImportDecisionItem, "include" | "selectedTargetTaskId" | "collisionPolicy">>
+    updates: Partial<Pick<TimeDoctorImportDecisionItem, "include" | "selectedTargetTaskId" | "collisionPolicy" | "completionAction">>
   ) => {
     setTimeDoctorPreview(prev => {
       if (!prev) return prev;
@@ -5668,8 +5668,22 @@ function ProjectApp() {
         const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(targetTask.manualWorkingDates, dateKeyList);
         const assignedResources = new Set(targetTask.assignedResources || []);
         assignedResources.add(resolvedResourceId);
+        const isMarkDone = decision.completionAction === "mark-done";
+        const nextStatus: Task["status"] = isMarkDone
+          ? "done"
+          : targetTask.status === "todo" && mergedHours > 0
+            ? "in-progress"
+            : targetTask.status;
+        const planHours = getTaskWorkHours(targetTask);
+        const autoProgress = isMarkDone
+          ? 100
+          : nextStatus !== "done" && planHours > 0
+            ? Math.min(99, normalizeProgressValue((mergedHours / planHours) * 100))
+            : targetTask.progress;
         const updatedTask: Task = {
           ...targetTask,
+          status: nextStatus,
+          progress: autoProgressSkipIds.has(targetTask.id) && !isMarkDone ? targetTask.progress : autoProgress,
           startDate: schedule.startDate,
           duration: schedule.duration,
           breakDates: schedule.breakDates,
@@ -5681,12 +5695,7 @@ function ProjectApp() {
             (targetTask.constraintType ?? "ASAP") === "ASAP"
               ? new Date(schedule.startDate)
               : targetTask.constraintDate,
-          work:
-            typeof targetTask.work === "number" && targetTask.work > 0
-              ? targetTask.work
-              : mergedHours > 0
-                ? mergedHours
-                : targetTask.work,
+          work: targetTask.work,
         };
         const index = tasksNext.findIndex(task => task.id === targetTask.id);
         if (index >= 0) tasksNext[index] = updatedTask;
@@ -5694,63 +5703,10 @@ function ProjectApp() {
         touchedTaskIds.add(updatedTask.id);
       });
 
-    let followUpIndex = 0;
     timeDoctorCompletedConflicts.forEach(conflict => {
       const resolvedResourceId = resourceIdMap.get(conflict.resourceId) || conflict.resourceId;
       const task = tasksByIdNext.get(conflict.taskId);
       if (!task) return;
-
-      if (conflict.resolution === "create-followup") {
-        const addedDateKeys = Object.keys(conflict.addedDaily).sort();
-        if (addedDateKeys.length === 0) return;
-        const schedule = buildTaskScheduleFromDates(addedDateKeys, { respectWorkingDays: false });
-        const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(task.manualWorkingDates, addedDateKeys);
-        const siblings = tasksNext.filter(item => item.groupId === task.groupId && item.parentId === task.parentId);
-        const nextOrder = siblings.length > 0 ? Math.max(...siblings.map(item => item.order)) + 1 : 0;
-        const followUpTaskId = `task-td-followup-${createdAt}-${followUpIndex}`;
-        followUpIndex += 1;
-        const followUpHours = roundHoursValue(
-          Object.values(conflict.addedDaily).reduce((sum, value) => sum + value, 0),
-          4
-        );
-        const followUpTask: Task = {
-          id: followUpTaskId,
-          name: `Доработка: ${task.name}`,
-          startDate: schedule.startDate,
-          duration: schedule.duration,
-          dependencies: [],
-          status: "todo",
-          groupId: task.groupId,
-          parentId: task.parentId,
-          isParent: false,
-          isMilestone: false,
-          isCollapsed: false,
-          level: task.level,
-          order: nextOrder,
-          taskTypeId: task.taskTypeId ?? null,
-          workUnits: task.workUnits,
-          work: followUpHours > 0 ? followUpHours : task.work,
-          assignedResources: [resolvedResourceId],
-          constraintType: "ASAP",
-          constraintDate: new Date(schedule.startDate),
-          progress: 0,
-          breakDates: schedule.breakDates,
-          actualStart: schedule.actualStart,
-          actualFinish: schedule.actualFinish,
-          manualWorkingDates,
-        };
-        tasksNext.push(followUpTask);
-        tasksByIdNext.set(followUpTask.id, followUpTask);
-        touchedTaskIds.add(followUpTask.id);
-        upsertAssignment({
-          taskId: followUpTask.id,
-          resourceId: resolvedResourceId,
-          units: 100,
-          actualHours: followUpHours,
-          actualDaily: { ...conflict.addedDaily },
-        });
-        return;
-      }
 
       const mergedDaily = { ...conflict.mergedDaily };
       const mergedHours = roundHoursValue(
@@ -15915,6 +15871,46 @@ function ProjectApp() {
               )}
             </div>
           )}
+        {assessment && decision.include && assessment.targetTask && decision.selectedTargetTaskId && assessment.targetTask.status !== "done" && (() => {
+          const targetTaskRef = assessment.targetTask!;
+          const planHrs = getTaskWorkHours(targetTaskRef);
+          const factHrs = roundHoursValue(
+            Object.values(assessment.mergedDaily).reduce((sum, v) => sum + v, 0), 4
+          );
+          const delta = roundHoursValue(factHrs - planHrs, 4);
+          const isOverwork = planHrs > 0 && factHrs >= planHrs;
+          return (
+            <div className="space-y-1 pt-1 border-t border-brand-gray/40">
+              {planHrs > 0 && (
+                <div className="flex items-center gap-3 text-[10px]">
+                  <span className="text-brand-black/60">План: {formatHoursValue(planHrs)} ч</span>
+                  <span className="text-brand-black/60">Факт: {formatHoursValue(factHrs)} ч</span>
+                  <span className={delta > 0 ? "text-red-600 font-medium" : delta < 0 ? "text-green-600 font-medium" : "text-brand-black/60"}>
+                    Δ {delta > 0 ? "+" : ""}{formatHoursValue(delta)} ч
+                  </span>
+                </div>
+              )}
+              {isOverwork && (
+                <div className="text-[10px] text-amber-600 font-medium">
+                  ⚠ Переработка: факт превышает план на {formatHoursValue(delta)} ч
+                </div>
+              )}
+              <label className="flex items-center gap-2 text-[10px] text-brand-black cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 accent-green-600"
+                  checked={decision.completionAction === "mark-done"}
+                  onChange={(event) =>
+                    updateTimeDoctorDecision(decision.id, {
+                      completionAction: event.target.checked ? "mark-done" : "none",
+                    })
+                  }
+                />
+                <span>Завершить задачу</span>
+              </label>
+            </div>
+          );
+        })()}
       </div>
     );
   };
@@ -17612,7 +17608,6 @@ function ProjectApp() {
                               className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
                             >
                               <option value="reopen">Переоткрыть задачу и применить часы</option>
-                              <option value="create-followup">Создать задачу «Доработка»</option>
                               <option value="keep-done">Оставить завершённой, учесть переработку</option>
                             </select>
                           </div>

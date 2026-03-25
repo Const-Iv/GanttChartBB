@@ -75,6 +75,8 @@ export type TimeDoctorImportBlockedItem = {
   skipKind: TimeDoctorSkipKind;
 };
 
+export type TimeDoctorCompletionAction = "none" | "mark-done";
+
 export type TimeDoctorImportDecisionItem = {
   id: string;
   sourceTaskName: string;
@@ -95,9 +97,10 @@ export type TimeDoctorImportDecisionItem = {
   autoSkipReason: string | null;
   collisionPolicy: TimeDoctorCollisionPolicy | null;
   groupNameHint: string;
+  completionAction: TimeDoctorCompletionAction;
 };
 
-export type TimeDoctorCompletedResolution = "reopen" | "create-followup" | "keep-done";
+export type TimeDoctorCompletedResolution = "reopen" | "keep-done";
 
 export type TimeDoctorCompletedConflict = {
   key: string;
@@ -1448,6 +1451,7 @@ export const buildTimeDoctorImportPreview = ({
       autoSkipReason: null,
       collisionPolicy: null,
       groupNameHint: initialGroupName,
+      completionAction: "none",
     };
 
     const assessment = buildTargetEvaluation(decisionBase, tasksById, groupsById, assignmentByKey);
