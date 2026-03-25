@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
+import path from "path";
 
 const basePath = "/gant";
+
+// In a git worktree (.claude/worktrees/<name>), node_modules live 3 levels up
+// in the main repo. Expand turbopack root so it can resolve packages there.
+const repoRoot = path.resolve(__dirname, "../../..");
+const isWorktree = __dirname.includes("/.claude/worktrees/");
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -8,7 +14,7 @@ const nextConfig: NextConfig = {
   output: "export",
   turbopack: {
     // Fix incorrect workspace root inference in some environments.
-    root: __dirname,
+    root: isWorktree ? repoRoot : __dirname,
   },
   // App is served under https://vibe.bbooster.io/gant
   basePath,
