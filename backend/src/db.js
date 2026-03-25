@@ -798,7 +798,7 @@ const ensurePlanBaselinesTableSchema = () => {
       payload TEXT NOT NULL,
       PRIMARY KEY (project_id, id)
     );
-    INSERT INTO plan_baselines (id, project_id, name, created_at, payload)
+    INSERT OR REPLACE INTO plan_baselines (id, project_id, name, created_at, payload)
     SELECT id, project_id, name, created_at, payload
     FROM plan_baselines_legacy_repair;
     DROP TABLE plan_baselines_legacy_repair;
@@ -2855,10 +2855,21 @@ const restoreProjectWorkspace = (payload, projectId) => {
     db.prepare("DELETE FROM plan_baselines WHERE project_id = ?").run(resolvedProjectId);
     db.prepare("DELETE FROM period_plan_versions WHERE project_id = ?").run(resolvedProjectId);
 
+    // Defensive: remove baselines/scenarios/versions whose IDs collide with
+    // incoming data but belong to a different project.  This can happen when
+    // the DB still uses a legacy single-column PRIMARY KEY (id) instead of the
+    // composite (project_id, id) key — the project-scoped DELETE above won't
+    // clear rows owned by other projects, and the INSERT would fail with
+    // "UNIQUE constraint failed: plan_baselines.id".
+    const deleteBaselineById = db.prepare("DELETE FROM plan_baselines WHERE id = ?");
+    const deleteScenarioById = db.prepare("DELETE FROM scenarios WHERE id = ?");
+    const deletePeriodPlanVersionById = db.prepare("DELETE FROM period_plan_versions WHERE id = ?");
+
     normalized.scenarios.forEach((scenario) => {
       if (!isPlainObject(scenario) || typeof scenario.id !== "string") {
         throw new Error("Invalid scenario payload.");
       }
+      deleteScenarioById.run(scenario.id);
       insertScenario.run(
         scenario.id,
         resolvedProjectId,
@@ -2881,6 +2892,7 @@ const restoreProjectWorkspace = (payload, projectId) => {
       ) {
         throw new Error("Invalid plan baseline payload.");
       }
+      deleteBaselineById.run(baseline.id);
       insertPlanBaseline.run(
         baseline.id,
         resolvedProjectId,
@@ -2898,6 +2910,7 @@ const restoreProjectWorkspace = (payload, projectId) => {
       ) {
         throw new Error("Invalid period plan version payload.");
       }
+      deletePeriodPlanVersionById.run(version.id);
       insertPeriodPlanVersion.run(
         version.id,
         resolvedProjectId,
