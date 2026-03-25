@@ -1,6 +1,8 @@
 # Memory Bank Index
 
-Purpose: keep long-lived, reusable project knowledge outside `AGENTS.md` and prompt context.
+Purpose: keep long-lived, reusable project knowledge outside agent-specific files and prompt context.
+
+This memory bank is the **shared knowledge layer** for all AI agents working on this project (Codex via `AGENTS.md`, Claude Code via `CLAUDE.md`, Cursor via `.cursorrules`). All agents read from here; updates must be compatible with all consumers.
 
 ## Retrieval Rules
 

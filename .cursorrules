@@ -3,9 +3,10 @@
 Этот файл поддерживается только для совместимости с Cursor.
 
 Обязательные правила проекта (source of truth) находятся в:
-- `AGENTS.md`
-- `.memory-bank/index.md` и релевантных `.memory-bank/*.md`
-- `CODEX_MEMORY.md`
+- `AGENTS.md` — для Codex
+- `CLAUDE.md` — для Claude Code
+- `.memory-bank/index.md` и релевантных `.memory-bank/*.md` — shared knowledge для всех агентов
+- `CODEX_MEMORY.md` — оперативная память Codex
 
 Для работы в Codex:
 - Использовать только источники выше как обязательные.

@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "Frontend (Next.js)",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["/Users/constantine.ivshin/Vibe/Project manager Business Booster/gantt-bb/node_modules/next/dist/bin/next", "dev", "."],
+      "port": 3000
+    },
+    {
+      "name": "Backend (Express)",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["backend/src/index.js"],
+      "port": 4000
+    }
+  ]
+}
