@@ -57,3 +57,7 @@ Docs/*
 research/*.txt
 package (2).json
 src/app/page (*).tsx
+
+# Claude Code local
+.claude/settings.json
+.claude/worktrees/
