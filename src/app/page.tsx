@@ -3968,6 +3968,7 @@ function ProjectApp() {
     const targetGroup = scenarioEpicGroups.find(group => group.id === targetGroupId);
     if (!targetGroup) return;
 
+    // Находим последнюю строку в этой группе, чтобы добавить веху в конец
     const groupLines = scenarioLines.filter(line => line.epicGroupId === targetGroupId);
     const lastLine = groupLines.length > 0 ? groupLines[groupLines.length - 1] : null;
 
@@ -5004,6 +5005,7 @@ function ProjectApp() {
           appendChildTask(parentId, childTask);
         } else {
           childTask.name = unitCount > 1 ? `${baseName}${unitIndex + 1}` : baseName;
+          // Вехи группы размещаем в нужную проектную группу
           const lineGroupId = (line.epicGroupId || "").trim();
           const mappedGroupId = lineGroupId ? projectGroupIdByScenarioGroupId.get(lineGroupId) : null;
           childTask.groupId = mappedGroupId ?? orphanProjectGroupId ?? groupsNext[0].id;
