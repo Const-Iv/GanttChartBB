@@ -38,6 +38,9 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Dependency Graph / Advanced Security may not be available on free-tier
+    # repos; let the job warn but not block the PR gate.
+    continue-on-error: true
     permissions:
       contents: read
       pull-requests: read
