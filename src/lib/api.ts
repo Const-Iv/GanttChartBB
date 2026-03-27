@@ -978,6 +978,21 @@ export const deleteProject = async (id: string): Promise<boolean> => {
   }
 };
 
+export const fetchCrossProjectWorkload = async (
+  from: string,
+  to: string,
+): Promise<unknown> => {
+  try {
+    const params = new URLSearchParams({ from, to });
+    const response = await fetch(buildGlobalUrl(`/api/cross-workload?${params.toString()}`));
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (error) {
+    console.warn("Не удалось загрузить кросс-проектную загрузку.", error);
+    return null;
+  }
+};
+
 export const listSavedStates = async (projectId?: string): Promise<SavedStateSummary[]> => {
   try {
     const response = await fetch(buildProjectUrl("/api/saves", projectId));

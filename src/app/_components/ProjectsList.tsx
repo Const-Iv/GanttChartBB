@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FolderOpen, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { FolderOpen, Loader2, Plus, RefreshCw, Trash2, Users } from "lucide-react";
 
 import { createProject, listProjects, setProjectArchived, deleteProject, type ProjectSummary } from "@/lib/api";
 import { bindProjectListAutoRefresh } from "@/lib/projectListAutoRefresh";
@@ -243,6 +243,15 @@ export default function ProjectsList() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push("/workload/")}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-brand-gray bg-white text-brand-black text-xs hover:bg-brand-yellow/10"
+              title="Загрузка сотрудников по всем проектам"
+            >
+              <Users className="w-4 h-4" />
+              Загрузка по сотрудникам
+            </button>
             <button
               type="button"
               onClick={openNewDialog}
