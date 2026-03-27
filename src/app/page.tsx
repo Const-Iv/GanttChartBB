@@ -10327,8 +10327,10 @@ function ProjectApp() {
     return type !== 'ASAP' && type !== 'ALAP';
   };
 
-  const normalizeProgressValue = (progress: number) =>
-    Math.max(0, Math.min(100, Math.round(progress)));
+  const normalizeProgressValue = (progress: number) => {
+    const rounded = Math.round(progress / 5) * 5;
+    return Math.max(0, Math.min(100, rounded));
+  };
 
   const applyAutoProgressFromActual = (task: Task, list: TaskAssignment[]) => {
     if (task.isParent) return task;
@@ -15316,15 +15318,25 @@ function ProjectApp() {
                     {/* Progress percentage */}
                     {!isEpic && task.progress > 0 && (
                       <span className={`text-[10px] font-bold whitespace-nowrap ${
-                        task.progress === 100 
-                          ? 'text-success' 
+                        task.progress === 100
+                          ? 'text-success'
                           : showCriticalPathAccent
-                          ? 'text-brand-yellow' 
+                          ? 'text-brand-yellow'
                           : 'text-brand-black/60'
                       }`}>
                         {task.progress}%
                       </span>
                     )}
+                    {/* Plan/Actual hours */}
+                    {!isEpic && !task.isParent && (() => {
+                      const barPlanHrs = getTaskWorkHours(task);
+                      const barActualHrs = barPlanHrs > 0 ? getTaskActualHours(task.id, assignments) : 0;
+                      return barPlanHrs > 0 && barActualHrs > 0 ? (
+                        <span className="text-[9px] text-brand-black/50 whitespace-nowrap">
+                          {formatHoursValue(barActualHrs)}/{formatHoursValue(barPlanHrs)}ч
+                        </span>
+                      ) : null;
+                    })()}
                     <span className={`font-bold whitespace-nowrap ${
                       isEpic ? 'text-sm text-white/90' : isSubtask ? 'text-[10px] text-brand-black/60' : 'text-xs text-brand-black/70'
                     }`}>
