@@ -14337,11 +14337,6 @@ function ProjectApp() {
               >
                 <span className="text-sm leading-none">⋯</span>
               </button>
-              {isEpic && epicResources.length > 0 && (
-                <div className="ml-auto flex items-center gap-1">
-                  {renderResourceBadges(epicResources)}
-                </div>
-              )}
             </div>
 
             {/* Row 2: Jump + Assignee + CP (compact) */}
