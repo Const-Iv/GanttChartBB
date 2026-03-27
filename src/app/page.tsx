@@ -5740,7 +5740,7 @@ function ProjectApp() {
           const normalizedSegments = normalizeTaskSegments(task.id, task.segments);
           const segmentsByProgress = distributeSegmentStatusesByProgress(normalizedSegments, safeProgress);
           const segmentSchedule = buildTaskScheduleFromSegments(segmentsByProgress, task.manualWorkingDates);
-          const nextSegmentProgress = calculateTaskProgressFromSegments(segmentSchedule.segments);
+          // Keep hours-based progress instead of recalculating from segments
           updatedTask = {
             ...updatedTask,
             startDate: segmentSchedule.startDate,
@@ -5748,8 +5748,8 @@ function ProjectApp() {
             breakDates: segmentSchedule.breakDates,
             manualWorkingDates: segmentSchedule.manualWorkingDates,
             segments: segmentSchedule.segments,
-            progress: nextSegmentProgress,
-            status: deriveTaskStatusFromProgress(nextSegmentProgress),
+            progress: safeProgress,
+            status: deriveTaskStatusFromProgress(safeProgress),
           };
         }
         const taskIndex = tasksNext.findIndex(item => item.id === task.id);
@@ -8259,9 +8259,17 @@ function ProjectApp() {
           hydratedSegments,
           task.manualWorkingDates
         );
-        const nextProgress = calculateTaskProgressFromSegments(schedule.segments);
+        let nextProgress = calculateTaskProgressFromSegments(schedule.segments);
         const nextWork = getSegmentMetricSum(schedule.segments, "loadHours");
         const nextWorkUnits = getSegmentMetricSum(schedule.segments, "unitCount");
+
+        // Hours priority: if task has actual hours, compute progress from hours
+        const planHrs = getTaskWorkHours(task);
+        const actualHrs = planHrs > 0 ? getTaskActualHours(task.id) : 0;
+        if (actualHrs > 0 && planHrs > 0) {
+          nextProgress = normalizeProgressValue((actualHrs / planHrs) * 100);
+        }
+
         return {
           ...task,
           startDate: schedule.startDate,
@@ -10356,7 +10364,7 @@ function ProjectApp() {
       const normalizedSegments = normalizeTaskSegments(task.id, task.segments);
       const segmentsByProgress = distributeSegmentStatusesByProgress(normalizedSegments, progress);
       const schedule = buildTaskScheduleFromSegments(segmentsByProgress, task.manualWorkingDates);
-      const nextProgress = calculateTaskProgressFromSegments(schedule.segments);
+      // Keep hours-based progress instead of recalculating from segments
       return {
         ...nextTask,
         startDate: schedule.startDate,
@@ -10364,8 +10372,8 @@ function ProjectApp() {
         breakDates: schedule.breakDates,
         manualWorkingDates: schedule.manualWorkingDates,
         segments: schedule.segments,
-        progress: nextProgress,
-        status: deriveTaskStatusFromProgress(nextProgress),
+        progress,
+        status: deriveTaskStatusFromProgress(progress),
       };
     }
     return nextTask;
@@ -10395,30 +10403,50 @@ function ProjectApp() {
     if (!task) return;
 
     const segments = getTaskSegments(task);
-    if (segments.length > 0) {
+
+    // Hours priority: bypass segment quantization when actual hours exist
+    const planHrs = getTaskWorkHours(task);
+    const actualHrs = planHrs > 0 ? getTaskActualHours(task.id) : 0;
+    const hasActualHours = actualHrs > 0 && planHrs > 0;
+
+    if (segments.length > 0 && !hasActualHours) {
+      // No actual hours — old behavior via segments
       updateTaskSegmentsByProgress(taskId, validProgress);
       return;
     }
 
+    // Has actual hours OR no segments — direct progress update
     setTasksData(prevTasks =>
-      prevTasks.map(task => {
-        if (task.id !== taskId) return task;
-        
-        // Автоматически обновляем статус на основе прогресса
-        let newStatus: Task['status'] = task.status;
-        if (validProgress === 0) newStatus = 'todo';
-        else if (validProgress === 100) newStatus = 'done';
-        else newStatus = 'in-progress';
-        const norm = getWorkNormForTaskType(task.taskTypeId);
-        const lockedWork =
-          newStatus === "done" ? calculateWorkHoursFromNorm(task, norm ?? null) : (task.work ?? 0);
+      prevTasks.map(t => {
+        if (t.id !== taskId) return t;
 
-        return {
-          ...task,
+        const newStatus = deriveTaskStatusFromProgress(validProgress);
+        const norm = getWorkNormForTaskType(t.taskTypeId);
+        const lockedWork =
+          newStatus === "done" ? calculateWorkHoursFromNorm(t, norm ?? null) : (t.work ?? 0);
+
+        const updatedTask: Task = {
+          ...t,
           progress: validProgress,
           status: newStatus,
-          work: newStatus === "done" && lockedWork > 0 ? lockedWork : task.work,
+          work: newStatus === "done" && lockedWork > 0 ? lockedWork : t.work,
         };
+
+        // Sync segment visuals if segments exist
+        if (t.segments && t.segments.length > 0) {
+          const segs = normalizeTaskSegments(t.id, t.segments);
+          const distributed = distributeSegmentStatusesByProgress(segs, validProgress);
+          const schedule = buildTaskScheduleFromSegments(distributed, t.manualWorkingDates);
+          return {
+            ...updatedTask,
+            startDate: schedule.startDate,
+            duration: schedule.duration,
+            breakDates: schedule.breakDates,
+            manualWorkingDates: schedule.manualWorkingDates,
+            segments: schedule.segments,
+          };
+        }
+        return updatedTask;
       })
     );
   };
