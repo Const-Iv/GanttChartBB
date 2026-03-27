@@ -13,7 +13,7 @@ const STEP_TITLES = {
 };
 
 const DEFAULT_CONFIG = {
-  sshKey: "/Users/constantine.ivshin/Cursor/1. Project manager Business Booster/bbai-vibe.pem",
+  sshKey: "/Users/constantine.ivshin/Vibe/Project manager Business Booster/bbai-vibe.pem",
   sshUser: "ubuntu",
   sshHost: "18.199.37.133",
   backendRoot: "/srv/gant/backend",
