@@ -1191,6 +1191,7 @@ function ProjectApp() {
   const [violationsPopupOpenId, setViolationsPopupOpenId] = useState<string | null>(null);
   const violationsPopupRef = useRef<HTMLDivElement>(null);
   const [taskPopupOpenId, setTaskPopupOpenId] = useState<string | null>(null);
+  const [taskPopupPosition, setTaskPopupPosition] = useState<{ top: number; left: number } | null>(null);
   const taskPopupRef = useRef<HTMLDivElement>(null);
   const violationsTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
@@ -6538,6 +6539,24 @@ function ProjectApp() {
     return { top, left };
   };
 
+  const openTaskPopup = (taskId: string, triggerElement: HTMLElement) => {
+    if (taskPopupOpenId === taskId) {
+      setTaskPopupOpenId(null);
+      setTaskPopupPosition(null);
+      return;
+    }
+    const pos = getTaskPopupPosition(triggerElement);
+    if (pos) {
+      setTaskPopupOpenId(taskId);
+      setTaskPopupPosition(pos);
+    }
+  };
+
+  const closeTaskPopup = () => {
+    setTaskPopupOpenId(null);
+    setTaskPopupPosition(null);
+  };
+
   const stopMouseDown = (event: React.MouseEvent) => {
     event.stopPropagation();
   };
@@ -11106,11 +11125,11 @@ function ProjectApp() {
       if (constraintDropdownRef.current?.contains(target)) return;
       if (violationsPopupRef.current?.contains(target)) return;
       if (taskDatePickerRef.current?.contains(target)) return;
-      setTaskPopupOpenId(null);
+      closeTaskPopup();
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setTaskPopupOpenId(null);
+        closeTaskPopup();
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -14133,7 +14152,7 @@ function ProjectApp() {
           )}
           {/* Task Name Part - Sticky Left */}
           <div
-            className={`relative flex flex-col h-full gap-0.5 px-1.5 py-1 border-r border-brand-gray border-b border-brand-gray/70 sticky left-0 group overflow-hidden ${
+            className={`relative flex flex-col h-full gap-0.5 px-1.5 py-1 border-r border-brand-gray border-b border-brand-gray/70 sticky left-0 group ${
               isDone ? 'bg-neutral-700/50' : isEpic ? 'bg-surface-soft' : 'bg-white'
             }`}
             style={{ 
@@ -14306,20 +14325,18 @@ function ProjectApp() {
                   {task.name || <span className="opacity-30 italic">Без названия</span>}
                 </button>
               )}
-              {!task.isParent && (
-                <button
-                  type="button"
-                  onMouseDown={stopMouseDown}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setTaskPopupOpenId(taskPopupOpenId === task.id ? null : task.id);
-                  }}
-                  className="ml-auto flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center w-5 h-5 rounded hover:bg-surface-muted text-brand-black/40 hover:text-brand-black"
-                  title="Настройки задачи"
-                >
-                  <span className="text-sm leading-none">⋯</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onMouseDown={stopMouseDown}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openTaskPopup(task.id, e.currentTarget);
+                }}
+                className="ml-auto flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center w-5 h-5 rounded hover:bg-surface-muted text-brand-black/40 hover:text-brand-black"
+                title="Настройки задачи"
+              >
+                <span className="text-sm leading-none">⋯</span>
+              </button>
               {isEpic && epicResources.length > 0 && (
                 <div className="ml-auto flex items-center gap-1">
                   {renderResourceBadges(epicResources)}
@@ -14347,10 +14364,13 @@ function ProjectApp() {
                   <span className="text-[9px] truncate max-w-[80px]">{formatShortDate(task.startDate)}</span>
                 </button>
                 <button
+                  ref={(el) => {
+                    assigneeTriggerRefs.current.set(task.id, el);
+                  }}
                   onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setTaskPopupOpenId(taskPopupOpenId === task.id ? null : task.id);
+                    setAssigneeDropdownOpen(assigneeDropdownOpen === task.id ? null : task.id);
                   }}
                   className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white text-[9px] text-brand-black/70 hover:bg-surface-muted transition-colors min-w-0"
                 >
@@ -14384,22 +14404,18 @@ function ProjectApp() {
             )}
 
             {/* Task Popup */}
-            {!task.isParent && taskPopupOpenId === task.id && (() => {
-              const popupTrigger = document.querySelector(`[data-task-row-id="${task.id}"]`) as HTMLElement | null;
-              const popupPos = getTaskPopupPosition(popupTrigger);
-              if (!popupPos) return null;
-              return createPortal(
+            {taskPopupOpenId === task.id && taskPopupPosition && createPortal(
                 <div
                   ref={taskPopupRef}
                   onMouseDown={stopMouseDown}
                   className="fixed z-[1100] w-[380px] bg-white rounded-lg shadow-xl border border-brand-gray"
-                  style={{ top: popupPos.top, left: popupPos.left }}
+                  style={{ top: taskPopupPosition.top, left: taskPopupPosition.left }}
                 >
                   {/* Header */}
                   <div className="flex items-center justify-between px-3 py-2 border-b border-brand-gray">
                     <span className="text-sm font-semibold truncate flex-1">{task.name}</span>
                     <button
-                      onClick={() => setTaskPopupOpenId(null)}
+                      onClick={() => closeTaskPopup()}
                       onMouseDown={stopMouseDown}
                       className="w-5 h-5 flex items-center justify-center rounded hover:bg-surface-muted text-brand-black/40 hover:text-brand-black"
                     >
@@ -14407,6 +14423,39 @@ function ProjectApp() {
                     </button>
                   </div>
                   <div className="p-3 space-y-3 max-h-[60vh] overflow-y-auto text-[10px]">
+                  {task.isParent ? (
+                    <>
+                    {/* Epic: Duration */}
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Длительность</div>
+                      <div className="flex items-center gap-2 text-[10px] text-brand-black/70">
+                        <span>{task.duration} {task.duration === 1 ? "день" : "дней"} (авто)</span>
+                      </div>
+                    </div>
+                    {/* Epic: Resources */}
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Сотрудники</div>
+                      {epicResources.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {epicResources.map((resource) => (
+                            <div key={resource.id} className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface-muted text-[10px]">
+                              <div
+                                className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] text-brand-black"
+                                style={{ backgroundColor: resource.color }}
+                              >
+                                {resource.firstName.charAt(0)}
+                              </div>
+                              <span className="text-brand-black/70">{getHeatmapResourceName(resource)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-brand-black/40">Нет назначенных сотрудников</span>
+                      )}
+                    </div>
+                    </>
+                  ) : (
+                    <>
                     {/* Type & Work */}
                     <div className="space-y-1.5">
                       <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Тип и трудозатраты</div>
@@ -14702,18 +14751,27 @@ function ProjectApp() {
                           <input
                             type="text"
                             inputMode="decimal"
-                            value={formatDecimalInput(getTaskActualHours(task.id), 1)}
-                            onChange={(e) => {
+                            defaultValue={formatDecimalInput(getTaskActualHours(task.id), 1)}
+                            key={`actual-${task.id}-${getTaskActualHours(task.id)}`}
+                            onBlur={(e) => {
                               const parsed = parseLocaleNumber(e.target.value);
                               if (parsed === null) return;
+                              const currentActual = getTaskActualHours(task.id);
+                              if (parsed === currentActual) return;
                               const firstAssignment = taskAssignments[0];
                               if (firstAssignment) {
-                                if (!window.confirm("Ручные правки фактических данных могут привести к ошибкам учёта. Продолжить?")) return;
+                                if (!window.confirm("Ручные правки фактических данных могут привести к ошибкам учёта. Продолжить?")) {
+                                  e.target.value = formatDecimalInput(currentActual, 1);
+                                  return;
+                                }
                                 updateAssignmentActualHours(task.id, firstAssignment.resourceId, parsed);
                               }
                             }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                            }}
                             onMouseDown={stopMouseDown}
-                            className="h-6 w-full text-[10px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
+                            className="h-6 w-full text-[10px] text-brand-black text-center border border-orange-300 rounded-md px-1 focus:outline-none focus:border-orange-500 bg-orange-50/50"
                             title="Фактические часы (осторожно: ручные правки могут привести к ошибкам учёта)"
                             disabled={taskAssignments.length === 0}
                           />
@@ -15188,26 +15246,29 @@ function ProjectApp() {
                         </div>
                       )}
                     </div>
+
+                  {/* close non-parent content */}
+                  </>
+                  )}
                   </div>
 
                   {/* Footer */}
                   <div className="flex items-center justify-end px-3 py-2 border-t border-brand-gray">
                     <button
                       onClick={() => {
-                        setTaskPopupOpenId(null);
+                        closeTaskPopup();
                         setTaskToDelete(task);
                       }}
                       onMouseDown={stopMouseDown}
                       className="flex items-center gap-1 px-2 py-1 rounded text-[10px] text-red-500 hover:bg-red-50 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Удалить задачу</span>
+                      <span>Удалить {task.isParent ? "эпик" : "задачу"}</span>
                     </button>
                   </div>
                 </div>,
                 document.body
-              );
-            })()}
+              )}
 
             {task.isParent && (
               <div className="flex items-center justify-between text-[9px] text-brand-black/60 h-5 overflow-hidden">
