@@ -5602,13 +5602,14 @@ function ProjectApp() {
             Object.values(assessment.mergedDaily).reduce((sum, value) => sum + value, 0),
             4
           );
+          const isMarkDoneNew = decision.completionAction === "mark-done";
           const newTask: Task = {
             id: taskId,
             name: decision.effectiveTaskName,
             startDate: schedule.startDate,
             duration: schedule.duration,
             dependencies: [],
-            status: "todo",
+            status: isMarkDoneNew ? "done" : "todo",
             groupId: targetGroup.id,
             parentId: null,
             isParent: false,
@@ -5622,9 +5623,9 @@ function ProjectApp() {
             assignedResources: [resolvedResourceId],
             constraintType: "ASAP",
             constraintDate: new Date(schedule.startDate),
-            progress: 0,
+            progress: isMarkDoneNew ? 100 : 0,
             actualStart: schedule.actualStart,
-            actualFinish: schedule.actualFinish,
+            actualFinish: isMarkDoneNew ? schedule.actualFinish ?? schedule.actualStart : schedule.actualFinish,
             breakDates: schedule.breakDates,
             manualWorkingDates,
           };
@@ -5822,10 +5823,7 @@ function ProjectApp() {
       setTimeDoctorImportStep("staff");
       return;
     }
-    if (timeDoctorCompletedConflicts.length > 0) {
-      setTimeDoctorImportStep("resolve");
-      return;
-    }
+    // Resolve step eliminated — completed task resolution is inline on Tasks step
     void runWithBusy(
       "time-doctor-finalize-import",
       async () => {
@@ -5839,10 +5837,7 @@ function ProjectApp() {
     if (!timeDoctorPreview) return;
     if (timeDoctorPreview.hasBlockingColumnIssues) return;
     if (timeDoctorHasBlockingCollisionPolicies) return;
-    if (timeDoctorCompletedConflicts.length > 0) {
-      setTimeDoctorImportStep("resolve");
-      return;
-    }
+    // Resolve step eliminated — completed task resolution is inline on Tasks step
     void runWithBusy(
       "time-doctor-finalize-import",
       async () => {
@@ -15936,11 +15931,32 @@ function ProjectApp() {
                   ⚠ Переработка: факт превышает план на {formatHoursValue(delta)} ч
                 </div>
               )}
-              {isDone && (
-                <div className="text-[10px] text-blue-600 font-medium">
-                  ✅ Задача завершена — выбор «Переоткрыть / Оставить» на следующем шаге
-                </div>
-              )}
+              {isDone && (() => {
+                const conflictKey = timeDoctorCompletedConflicts.find(
+                  c => c.taskId === targetTaskRef.id && decision.id.length > 0
+                    && c.key.endsWith(`|${decision.id}`)
+                )?.key;
+                const currentResolution = conflictKey
+                  ? (timeDoctorConflictResolutionByKey[conflictKey] || "reopen")
+                  : "reopen";
+                return (
+                  <div className="space-y-1">
+                    <div className="text-[10px] text-blue-600 font-medium">✅ Задача завершена</div>
+                    <select
+                      value={currentResolution}
+                      onChange={(e) => {
+                        if (conflictKey) {
+                          updateTimeDoctorConflictResolution(conflictKey, e.target.value as TimeDoctorCompletedResolution);
+                        }
+                      }}
+                      className="text-[10px] border border-brand-gray rounded px-2 py-1 w-full"
+                    >
+                      <option value="reopen">Переоткрыть задачу и применить часы</option>
+                      <option value="keep-done">Оставить завершённой, учесть часы</option>
+                    </select>
+                  </div>
+                );
+              })()}
               {!isDone && (
                 <label className="flex items-center gap-2 text-[10px] text-brand-black cursor-pointer">
                   <input
@@ -15959,6 +15975,24 @@ function ProjectApp() {
             </div>
           );
         })()}
+        {/* Completion checkbox for new tasks (no targetTask) */}
+        {assessment && decision.include && !assessment.targetTask && (
+          <div className="pt-1 border-t border-brand-gray/40">
+            <label className="flex items-center gap-2 text-[10px] text-brand-black cursor-pointer">
+              <input
+                type="checkbox"
+                className="h-3.5 w-3.5 accent-green-600"
+                checked={decision.completionAction === "mark-done"}
+                onChange={(event) =>
+                  updateTimeDoctorDecision(decision.id, {
+                    completionAction: event.target.checked ? "mark-done" : "none",
+                  })
+                }
+              />
+              <span>Завершить задачу</span>
+            </label>
+          </div>
+        )}
       </div>
     );
   };
@@ -17276,7 +17310,7 @@ function ProjectApp() {
 
       {timeDoctorPreview && (
         <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
-          <div className="bg-white rounded-lg p-6 shadow-xl w-full max-w-5xl max-h-[80vh] overflow-hidden flex flex-col gap-4">
+          <div className="bg-white rounded-lg p-6 shadow-xl w-full max-w-[95vw] max-h-[85vh] overflow-hidden flex flex-col gap-4">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 className="text-lg font-semibold text-brand-black">Импорт Time Doctor</h3>
@@ -17938,7 +17972,7 @@ function ProjectApp() {
 
       {budgetImportPreview && (
         <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
-          <div className="bg-white rounded-lg p-6 shadow-xl w-full max-w-5xl max-h-[80vh] overflow-hidden flex flex-col gap-4">
+          <div className="bg-white rounded-lg p-6 shadow-xl w-full max-w-[95vw] max-h-[85vh] overflow-hidden flex flex-col gap-4">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 className="text-lg font-semibold text-brand-black">Импорт бюджета CSV</h3>
