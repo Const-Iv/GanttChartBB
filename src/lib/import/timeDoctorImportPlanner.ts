@@ -114,6 +114,8 @@ export type TimeDoctorCompletedConflict = {
   addedDaily: Record<string, number>;
   mergedDaily: Record<string, number>;
   resolution: TimeDoctorCompletedResolution;
+  planHours: number;
+  actualHoursBefore: number;
 };
 
 export type TimeDoctorImportPreview = {
@@ -1138,6 +1140,8 @@ export const deriveTimeDoctorCompletedConflicts = (
       addedDaily: { ...assessment.appliedDaily },
       mergedDaily: { ...assessment.mergedDaily },
       resolution: resolutionByKey?.[key] || "reopen",
+      planHours: targetTask.work ?? 0,
+      actualHoursBefore: assessment.targetAssignment?.actualHours ?? 0,
     });
 
     assignmentByKey.set(`${targetTask.id}|${effectiveResourceId}`, {

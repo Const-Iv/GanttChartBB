@@ -15871,8 +15871,9 @@ function ProjectApp() {
               )}
             </div>
           )}
-        {assessment && decision.include && assessment.targetTask && decision.selectedTargetTaskId && assessment.targetTask.status !== "done" && (() => {
+        {assessment && decision.include && assessment.targetTask && decision.selectedTargetTaskId && (() => {
           const targetTaskRef = assessment.targetTask!;
+          const isDone = targetTaskRef.status === "done";
           const planHrs = getTaskWorkHours(targetTaskRef);
           const factHrs = roundHoursValue(
             Object.values(assessment.mergedDaily).reduce((sum, v) => sum + v, 0), 4
@@ -15890,24 +15891,31 @@ function ProjectApp() {
                   </span>
                 </div>
               )}
-              {isOverwork && (
+              {isOverwork && !isDone && (
                 <div className="text-[10px] text-amber-600 font-medium">
                   ⚠ Переработка: факт превышает план на {formatHoursValue(delta)} ч
                 </div>
               )}
-              <label className="flex items-center gap-2 text-[10px] text-brand-black cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="h-3.5 w-3.5 accent-green-600"
-                  checked={decision.completionAction === "mark-done"}
-                  onChange={(event) =>
-                    updateTimeDoctorDecision(decision.id, {
-                      completionAction: event.target.checked ? "mark-done" : "none",
-                    })
-                  }
-                />
-                <span>Завершить задачу</span>
-              </label>
+              {isDone && (
+                <div className="text-[10px] text-blue-600 font-medium">
+                  ✅ Задача завершена — выбор «Переоткрыть / Оставить» на следующем шаге
+                </div>
+              )}
+              {!isDone && (
+                <label className="flex items-center gap-2 text-[10px] text-brand-black cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 accent-green-600"
+                    checked={decision.completionAction === "mark-done"}
+                    onChange={(event) =>
+                      updateTimeDoctorDecision(decision.id, {
+                        completionAction: event.target.checked ? "mark-done" : "none",
+                      })
+                    }
+                  />
+                  <span>Завершить задачу</span>
+                </label>
+              )}
             </div>
           );
         })()}
@@ -17596,6 +17604,22 @@ function ProjectApp() {
                           <div className="text-brand-black/60">
                             {conflict.dateKeys.length} дн • {formatHoursValue(conflict.totalHours)} ч • {dateLabel}
                           </div>
+                          {conflict.planHours > 0 && (() => {
+                            const factAfter = roundHoursValue(
+                              Object.values(conflict.mergedDaily).reduce((s, v) => s + v, 0), 4
+                            );
+                            const deltaHrs = roundHoursValue(factAfter - conflict.planHours, 4);
+                            return (
+                              <div className="flex items-center gap-3 text-[10px] mt-1">
+                                <span className="text-brand-black/60">План: {formatHoursValue(conflict.planHours)} ч</span>
+                                <span className="text-brand-black/60">Факт до: {formatHoursValue(conflict.actualHoursBefore)} ч</span>
+                                <span className="text-brand-black/60">Факт после: {formatHoursValue(factAfter)} ч</span>
+                                <span className={deltaHrs > 0 ? "text-red-600 font-medium" : "text-brand-black/60"}>
+                                  Δ {deltaHrs > 0 ? "+" : ""}{formatHoursValue(deltaHrs)} ч
+                                </span>
+                              </div>
+                            );
+                          })()}
                           <div className="mt-2">
                             <select
                               value={conflict.resolution}

@@ -466,6 +466,8 @@ describe("timeDoctorImportPlanner", () => {
     expect(completed[0].taskId).toBe("t-done");
     expect(completed[0].resolution).toBe("reopen");
     expect(completed[0].mergedDaily["2026-03-02"]).toBe(3);
+    expect(completed[0].planHours).toBe(0);
+    expect(completed[0].actualHoursBefore).toBe(2);
   });
 
   it("блокирует подтверждение, если конфликт появляется после применения предыдущих include-решений", () => {
