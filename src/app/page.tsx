@@ -492,9 +492,9 @@ type BusyRunOptions = {
 };
 
 // Константы для строгого выравнивания
-const ROW_HEIGHT = 92;
+const ROW_HEIGHT = 52;
 const HEADER_HEIGHT = 48;
-const TASK_NAME_WIDTH = 380;
+const TASK_NAME_WIDTH = 304;
 const DAY_WIDTH = 100;
 const TOTAL_DAYS = 20;
 const BAR_HEIGHT = 24;
@@ -1190,6 +1190,8 @@ function ProjectApp() {
   // State для popup нарушений зависимостей
   const [violationsPopupOpenId, setViolationsPopupOpenId] = useState<string | null>(null);
   const violationsPopupRef = useRef<HTMLDivElement>(null);
+  const [taskPopupOpenId, setTaskPopupOpenId] = useState<string | null>(null);
+  const taskPopupRef = useRef<HTMLDivElement>(null);
   const violationsTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   const [epicInsertPrompt, setEpicInsertPrompt] = useState<{
@@ -6518,6 +6520,24 @@ function ProjectApp() {
     };
   };
 
+  const getTaskPopupPosition = (trigger: HTMLElement | null) => {
+    if (!trigger) return null;
+    const rect = trigger.getBoundingClientRect();
+    const popupWidth = 380;
+    const popupMaxHeight = 500;
+    let top = rect.bottom + 4;
+    let left = rect.left;
+    if (left + popupWidth > window.innerWidth - 16) {
+      left = window.innerWidth - popupWidth - 16;
+    }
+    if (left < 8) left = 8;
+    if (top + popupMaxHeight > window.innerHeight - 16) {
+      top = rect.top - popupMaxHeight - 4;
+      if (top < 8) top = 8;
+    }
+    return { top, left };
+  };
+
   const stopMouseDown = (event: React.MouseEvent) => {
     event.stopPropagation();
   };
@@ -11075,6 +11095,32 @@ function ProjectApp() {
     };
   }, [segmentEditor]);
 
+  // Закрытие popup задачи при клике вне
+  useEffect(() => {
+    if (!taskPopupOpenId) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (taskPopupRef.current?.contains(target)) return;
+      if (assigneeDropdownRef.current?.contains(target)) return;
+      if (dependencyDropdownRef.current?.contains(target)) return;
+      if (constraintDropdownRef.current?.contains(target)) return;
+      if (violationsPopupRef.current?.contains(target)) return;
+      if (taskDatePickerRef.current?.contains(target)) return;
+      setTaskPopupOpenId(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setTaskPopupOpenId(null);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [taskPopupOpenId]);
+
   useEffect(() => {
     if (!ganttDragState) return;
 
@@ -14087,7 +14133,7 @@ function ProjectApp() {
           )}
           {/* Task Name Part - Sticky Left */}
           <div
-            className={`relative flex flex-col h-full gap-1.5 px-1.5 py-1.5 border-r border-brand-gray border-b border-brand-gray/70 sticky left-0 group overflow-visible ${
+            className={`relative flex flex-col h-full gap-0.5 px-1.5 py-1 border-r border-brand-gray border-b border-brand-gray/70 sticky left-0 group overflow-hidden ${
               isDone ? 'bg-neutral-700/50' : isEpic ? 'bg-surface-soft' : 'bg-white'
             }`}
             style={{ 
@@ -14105,7 +14151,7 @@ function ProjectApp() {
             }}
           >
             {/* Top Row: Task Name with Status and Toggle */}
-            <div className="flex items-center gap-1.5 min-w-0 w-full">
+            <div className="flex items-center gap-1 min-w-0 w-full h-6 overflow-hidden">
               {/* Drag Handle */}
               {allowVerticalReorder && (
                 <div
@@ -14167,11 +14213,11 @@ function ProjectApp() {
                   isDone
                     ? "bg-brand-yellow text-brand-black"
                     : isInProgress
-                    ? "bg-brand-yellow/40 text-brand-black"
+                    ? "bg-brand-yellow text-brand-black"
                     : "bg-transparent text-brand-yellow"
                 } ${task.isParent ? "opacity-50 cursor-default" : "hover:shadow-sm"}`}
               >
-                {isDone ? "✓" : isInProgress ? "●" : ""}
+                {isDone ? "✓" : isInProgress ? "▶" : ""}
               </button>
 
               {!task.isParent && task.isMilestone === true && (
@@ -14260,751 +14306,911 @@ function ProjectApp() {
                   {task.name || <span className="opacity-30 italic">Без названия</span>}
                 </button>
               )}
-              <div className="ml-auto flex items-center gap-1">
-                {isEpic && epicResources.length > 0 && renderResourceBadges(epicResources)}
-                {!task.isParent && (
-                  <>
-                    <InlineDatePicker
-                      value={task.startDate}
-                      onChange={(date) => {
-                        if (!date) return;
-                        updateTaskStartDateInline(task, formatDateInput(date));
-                      }}
-                      ariaLabel={`Дата старта задачи «${task.name}»`}
-                      className="flex-shrink-0"
-                      triggerClassName="h-5 w-[104px] justify-between rounded-md border border-brand-gray px-1 text-[9px] text-brand-black/80"
-                      textClassName="truncate text-[9px] text-brand-black/80"
-                      format="short"
-                      getRowLabel={getWeekCycleLabelByDate}
-                      triggerProps={{
-                        "data-testid": "gantt-task-start-date-input",
-                        "data-task-id": task.id,
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onMouseDown={stopMouseDown}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        jumpToTaskStartDate(task);
-                      }}
-                      data-testid="gantt-task-jump-button"
-                      data-task-id={task.id}
-                      aria-label={`Перейти к старту задачи «${task.name}» на таймлайне`}
-                      title="Перейти к дате старта на таймлайне"
-                      className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border border-brand-gray bg-white text-brand-black/60 hover:bg-surface-muted hover:text-brand-black transition-colors"
-                    >
-                      <span aria-hidden="true" className="text-[10px] leading-none">↦</span>
-                    </button>
-                    <label
-                      className="flex h-5 items-center gap-1 rounded-md border border-brand-gray bg-white px-1.5 text-[9px] text-brand-black/80"
-                      title="Пометить задачу как веху"
-                      onMouseDown={stopMouseDown}
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={task.isMilestone === true}
-                        onChange={(event) => updateTaskMilestone(task.id, event.target.checked)}
-                        onMouseDown={stopMouseDown}
-                        className="h-3 w-3 cursor-pointer"
-                        aria-label={`Веха для задачи «${task.name}»`}
-                      />
-                      <span>Веха</span>
-                    </label>
-                  </>
-                )}
+              {!task.isParent && (
                 <button
-                  onClick={() => setTaskToDelete(task)}
-                  className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 hover:bg-red-100 rounded"
-                  title="Удалить задачу"
+                  type="button"
+                  onMouseDown={stopMouseDown}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setTaskPopupOpenId(taskPopupOpenId === task.id ? null : task.id);
+                  }}
+                  className="ml-auto flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center w-5 h-5 rounded hover:bg-surface-muted text-brand-black/40 hover:text-brand-black"
+                  title="Настройки задачи"
                 >
-                  <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                  <span className="text-sm leading-none">⋯</span>
                 </button>
-              </div>
+              )}
+              {isEpic && epicResources.length > 0 && (
+                <div className="ml-auto flex items-center gap-1">
+                  {renderResourceBadges(epicResources)}
+                </div>
+              )}
             </div>
 
+            {/* Row 2: Jump + Assignee + CP (compact) */}
             {!task.isParent && (
-              <div className="flex flex-col gap-1.5 text-[9px] text-brand-black/70 w-full">
-                <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-1.5 w-full">
-                <select
-                  value={task.taskTypeId || ""}
-                  onChange={(e) => updateTaskType(task.id, e.target.value || null)}
-                    className="h-5 w-full min-w-[120px] text-[9px] px-1.5 border border-brand-gray rounded-md bg-white text-brand-black/70 focus:outline-none focus:border-brand-yellow"
+              <div className="flex items-center gap-1 text-[9px] text-brand-black/70 w-full h-5 overflow-hidden">
+                <button
+                  type="button"
+                  onMouseDown={stopMouseDown}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    jumpToTaskStartDate(task);
+                  }}
+                  data-testid="gantt-task-jump-button"
+                  data-task-id={task.id}
+                  aria-label={`Перейти к старту задачи «${task.name}» на таймлайне`}
+                  title="Перейти к дате старта на таймлайне"
+                  className="flex h-5 items-center gap-1 px-1.5 rounded-md border border-brand-gray bg-white text-brand-black/60 hover:bg-surface-muted hover:text-brand-black transition-colors flex-shrink-0"
                 >
-                  <option value="">Тип</option>
-                  {taskTypes
-                    .slice()
-                      .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                      .map((type) => (
-                      <option key={type.id} value={type.id}>
-                        {type.name}
-                      </option>
-                    ))}
-                </select>
-
-                {taskNorm ? (
-                    <div className="flex items-center gap-1">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={formatDecimalInput(task.workUnits ?? null, 1)}
-                      onChange={(e) => {
-                        const parsed = parseLocaleNumber(e.target.value);
-                        if (parsed === null) return;
-                        updateTaskWorkUnits(task.id, parsed);
-                      }}
-                        className="h-5 w-10 text-[9px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
-                    />
-                      <span className="text-[8px] text-brand-black/50">{taskNorm.unitName || "ед"}</span>
-                    </div>
-                ) : (
-                    <div className="flex items-center gap-1">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={formatDecimalInput(task.work ?? null, 1)}
-                      onChange={(e) => {
-                        const parsed = parseLocaleNumber(e.target.value);
-                        if (parsed === null) return;
-                        updateTaskWorkHours(task.id, parsed);
-                      }}
-                        className="h-5 w-10 text-[9px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
-                    />
-                      <span className="text-[8px] text-brand-black/50">ч</span>
-                    </div>
-                )}
-
-                  <span className="inline-flex items-center h-5 px-1.5 rounded-md bg-surface-muted text-[8px] text-brand-black/60">
-                  {taskWorkHours > 0 ? `${taskWorkHours.toFixed(1)}ч` : "0ч"}
-                </span>
-
-                  <div className="relative">
-                    <button
-                      ref={(el) => {
-                        assigneeTriggerRefs.current.set(task.id, el);
-                      }}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onDragStart={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setAssigneeDropdownOpen(assigneeDropdownOpen === task.id ? null : task.id);
-                      }}
-                      className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white text-[9px] text-brand-black/70 hover:bg-surface-muted transition-colors"
-                    >
-                      {assignedResources.length > 0 ? (
-                        <>
-                          <div
-                            className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] text-brand-black"
-                            style={{ backgroundColor: assignedResources[0].color }}
-                          >
-                            {assignedResources[0].firstName.charAt(0)}
-                          </div>
-                          <span className="truncate max-w-[80px]">
-                            {getResourceDisplayName(assignedResources[0])}
-                          </span>
-                          {assignedResources.length > 1 && (
-                            <span className="text-[8px] text-brand-black/40">
-                              +{assignedResources.length - 1}
-                            </span>
-                          )}
-                        </>
-                      ) : (
-                        <span className="text-[9px] text-brand-black/40">Назначить</span>
-                      )}
-                    </button>
-
-                    {assigneeDropdownOpen === task.id && assigneeMenuPosition && createPortal(
+                  <span aria-hidden="true" className="text-[10px] leading-none">↦</span>
+                  <span className="text-[9px] truncate max-w-[80px]">{formatShortDate(task.startDate)}</span>
+                </button>
+                <button
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setTaskPopupOpenId(taskPopupOpenId === task.id ? null : task.id);
+                  }}
+                  className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white text-[9px] text-brand-black/70 hover:bg-surface-muted transition-colors min-w-0"
+                >
+                  {assignedResources.length > 0 ? (
+                    <>
                       <div
-                        ref={assigneeDropdownRef}
-                        onMouseDown={stopMouseDown}
-                        className="absolute z-[1000] min-w-[220px] max-h-[240px] overflow-y-auto bg-white border border-brand-gray rounded-md shadow-md text-[10px]"
-                        style={{ top: assigneeMenuPosition.top, left: assigneeMenuPosition.left }}
+                        className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] text-brand-black flex-shrink-0"
+                        style={{ backgroundColor: assignedResources[0].color }}
                       >
-                        {preferredResources.length > 0 && (
-                          <>
-                            <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
-                              Рекомендуемые
-                            </div>
-                            {preferredResources.map((resource) => {
-                              const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
-                              const isSelected = Boolean(assignment);
-                              return (
-                                <div
-                                  key={resource.id}
-                                  className={`flex items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
-                                    isSelected ? "bg-brand-yellow/10" : ""
-                                  }`}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    onChange={() => toggleAssignment(task.id, resource.id)}
-                                    onMouseDown={stopMouseDown}
-                                    className="cursor-pointer w-3 h-3"
-                                  />
-                                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
-                                  <span className="text-[10px] text-brand-black truncate flex-1">
-                                    {getResourceDisplayName(resource)}
-                                  </span>
-                                  <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
-                                  {isSelected && (
-                                    <input
-                                      type="number"
-                                      min="10"
-                                      max="200"
-                                      value={assignment?.units || 100}
-                                      onChange={(e) =>
-                                        updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
-                                      }
-                                      onMouseDown={stopMouseDown}
-                                      className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
-                                      title="Загрузка (%)"
-                                    />
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </>
-                        )}
-
-                        {otherResources.length > 0 && (
-                          <>
-                            <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
-                              Остальные
-                            </div>
-                            {otherResources.map((resource) => {
-                              const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
-                              const isSelected = Boolean(assignment);
-                              return (
-                                <div
-                                  key={resource.id}
-                                  className={`flex items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
-                                    isSelected ? "bg-brand-yellow/10" : ""
-                                  }`}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    onChange={() => toggleAssignment(task.id, resource.id)}
-                                    onMouseDown={stopMouseDown}
-                                    className="cursor-pointer w-3 h-3"
-                                  />
-                                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
-                                  <span className="text-[10px] text-brand-black truncate flex-1">
-                                    {getResourceDisplayName(resource)}
-                                  </span>
-                                  <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
-                                  {isSelected && (
-                                    <input
-                                      type="number"
-                                      min="10"
-                                      max="200"
-                                      value={assignment?.units || 100}
-                                      onChange={(e) =>
-                                        updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
-                                      }
-                                      onMouseDown={stopMouseDown}
-                                      className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
-                                      title="Загрузка (%)"
-                                    />
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </>
-                        )}
-
-                        {inactiveAssignedResources.length > 0 && (
-                          <>
-                            <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
-                              Неактивные (назначены)
-                            </div>
-                            {inactiveAssignedResources.map((resource) => {
-                              const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
-                              return (
-                                <div
-                                  key={resource.id}
-                                  className="flex items-center gap-2 px-2 py-1 bg-surface-muted/60"
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked
-                                    disabled
-                                    onMouseDown={stopMouseDown}
-                                    className="cursor-not-allowed w-3 h-3"
-                                    title="Нельзя снять назначение у неактивного сотрудника"
-                                  />
-                                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
-                                  <span className="text-[10px] text-brand-black truncate flex-1">
-                                    {getResourceDisplayName(resource)}
-                                  </span>
-                                  <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
-                                  <span className="text-[9px] text-brand-black/40">неактивен</span>
-                                  {assignment && (
-                                    <input
-                                      type="number"
-                                      min="10"
-                                      max="200"
-                                      value={assignment.units || 100}
-                                      onChange={(e) =>
-                                        updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
-                                      }
-                                      onMouseDown={stopMouseDown}
-                                      className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
-                                      title="Загрузка (%)"
-                                    />
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </>
-                        )}
-
-                        {activeResources.length === 0 && inactiveAssignedResources.length === 0 && (
-                          <div className="px-2 py-2 text-[10px] text-brand-black/50">
-                            Сначала добавьте сотрудников в «Crew»
-                          </div>
-                        )}
-                      </div>,
-                      document.body
-                    )}
-                  </div>
-
-                </div>
-
-                <div className="grid grid-cols-[120px_16px_minmax(80px,1fr)_75px_55px] items-center gap-1.5 w-full">
-                  <div className="flex items-center gap-1 h-5 px-1 rounded-md border border-brand-gray bg-white flex-shrink-0">
-                    <button
-                      onClick={() => adjustTaskDurationByDelta(task, -1, isAutoDuration)}
-                      onMouseDown={stopMouseDown}
-                      disabled={task.duration <= 1}
-                      className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                      title="Уменьшить длительность"
-                    >
-                      <Minus className="w-2 h-2" />
-                    </button>
-                    {isAutoDuration ? (
-                      <button
-                        type="button"
-                        ref={(el) => {
-                          taskDateTriggerRefs.current.set(task.id, el);
-                        }}
-                        onMouseDown={stopMouseDown}
-                        onClick={(e) => toggleTaskDatePicker(task, e)}
-                        className="text-[8px] text-brand-black/60 px-1 hover:text-brand-black"
-                        title={manualStartValue || "Выбрать дату старта"}
-                      >
-                        Авто: {task.duration}д
-                      </button>
-                    ) : isEditingDuration ? (
-                      <input
-                        type="number"
-                        min="1"
-                        value={task.duration}
-                        onChange={(e) => {
-                          const value = parseInt(e.target.value) || 1;
-                          updateDuration(task.id, value);
-                        }}
-                        onBlur={() => setEditingId(null)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            setEditingId(null);
-                          }
-                        }}
-                        onMouseDown={stopMouseDown}
-                        autoFocus
-                        className="h-4 w-8 text-[9px] text-brand-black text-center border border-brand-yellow rounded px-1 focus:outline-none"
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        ref={(el) => {
-                          taskDateTriggerRefs.current.set(task.id, el);
-                        }}
-                        onMouseDown={stopMouseDown}
-                        onClick={(e) => toggleTaskDatePicker(task, e)}
-                        onDoubleClick={(e) => {
-                          e.stopPropagation();
-                          setEditingId(task.id);
-                        }}
-                        className="text-[9px] text-brand-black/70 font-medium px-1 hover:text-brand-black hover:underline cursor-pointer"
-                        title={manualStartValue || "Клик — выбрать дату, двойной клик — редактировать"}
-                      >
-                        {task.duration}д
-                      </button>
-                    )}
-                    <button
-                      onClick={() => adjustTaskDurationByDelta(task, 1, isAutoDuration)}
-                      onMouseDown={stopMouseDown}
-                      className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors"
-                      title="Увеличить длительность"
-                    >
-                      <Plus className="w-2 h-2" />
-                    </button>
-                  </div>
-                  {/* Reset button placeholder - always occupies grid column */}
-                  <div className="flex items-center justify-center w-4 flex-shrink-0">
-                    {manualStartValue && (
-                      <button
-                        onClick={() => updateConstraint(task.id, "ASAP", null)}
-                        onMouseDown={stopMouseDown}
-                        className="text-[9px] text-brand-black/40 hover:text-brand-black"
-                        title="Сбросить старт"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                  {taskDatePickerOpenId === task.id && taskDateMenuPosition && createPortal(
-                    <CalendarPopover
-                      ref={taskDatePickerRef}
-                      onMouseDown={stopMouseDown}
-                      calendarDate={calendarDate}
-                      rows={calendarRows}
-                      selectedDate={manualStartDate}
-                      onPrevMonth={prevMonth}
-                      onNextMonth={nextMonth}
-                      onSelectDate={(date) => selectTaskDate(task.id, date)}
-                      actions={[
-                        {
-                          id: `task-today-${task.id}`,
-                          label: "Сегодня",
-                          onClick: () => {
-                            const today = new Date();
-                            const manualWorkingDates = ensureManualWorkingDatesForDate(
-                              task.manualWorkingDates,
-                              today
-                            );
-                            applyTaskTimingChange(
-                              task.id,
-                              {
-                                startDate: today,
-                                constraintType: "MSO",
-                                constraintDate: today,
-                                manualWorkingDates,
-                              },
-                              "manual-start"
-                            );
-                            setCalendarDate(today);
-                            setTaskDatePickerOpenId(null);
-                          },
-                        },
-                      ]}
-                      style={{ top: taskDateMenuPosition.top, left: taskDateMenuPosition.left }}
-                      dayKeyPrefix={`task-start-${task.id}`}
-                    />,
-                    document.body
+                        {assignedResources[0].firstName.charAt(0)}
+                      </div>
+                      <span className="truncate">
+                        {getHeatmapResourceName(assignedResources[0])}
+                      </span>
+                      {assignedResources.length > 1 && (
+                        <span className="text-[8px] text-brand-black/40">
+                          +{assignedResources.length - 1}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-[9px] text-brand-black/40">Назначить</span>
                   )}
-                  <div className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white">
-                    {showCriticalPathAccent && (
-                      <span className="inline-flex items-center h-4 px-1 rounded-full bg-brand-black text-brand-yellow text-[8px] font-semibold">
-                        CP
-                      </span>
-                    )}
-                    <button
-                      onClick={() => updateProgress(task.id, (task.progress || 0) - 10)}
-                      onMouseDown={stopMouseDown}
-                      disabled={(task.progress || 0) <= 0}
-                      className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                      title="Уменьшить прогресс на 10%"
-                    >
-                      <Minus className="w-2 h-2" />
-                    </button>
-                    {editingProgressId === task.id ? (
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="5"
-                        value={progressInputValue}
-                        onChange={(e) => setProgressInputValue(e.target.value)}
-                        onBlur={() => commitProgressInput(task.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            commitProgressInput(task.id);
-                          }
-                          if (e.key === "Escape") {
-                            setEditingProgressId(null);
-                          }
-                        }}
-                        onMouseDown={stopMouseDown}
-                        autoFocus
-                        className="h-4 w-9 text-[9px] text-brand-black text-center border border-brand-yellow rounded px-1 focus:outline-none"
-                      />
-                    ) : (
-                      <button
-                        onClick={() => {
-                          setEditingProgressId(task.id);
-                          setProgressInputValue(String(task.progress || 0));
-                        }}
-                        onMouseDown={stopMouseDown}
-                        className={`text-[8px] font-medium min-w-[24px] ${
-                        task.progress === 100 
-                            ? "text-success"
-                          : task.progress > 0 
-                            ? "text-brand-black/70"
-                            : "text-brand-black/40"
-                        }`}
-                        title="Клик — изменить прогресс"
-                      >
-                        {task.progress || 0}%
-                      </button>
-                    )}
-                    <button
-                      onClick={() => updateProgress(task.id, (task.progress || 0) + 10)}
-                      onMouseDown={stopMouseDown}
-                      disabled={(task.progress || 0) >= 100}
-                      className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                      title="Увеличить прогресс на 10%"
-                    >
-                      <Plus className="w-2 h-2" />
-                    </button>
-                  </div>
-
-                  <div className="relative flex-shrink-0">
-                    <button
-                      ref={(el) => {
-                        dependencyTriggerRefs.current.set(task.id, el);
-                      }}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onDragStart={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const nextOpen = dependencyDropdownOpen === task.id ? null : task.id;
-                        setDependencyDropdownOpen(nextOpen);
-                        setDependencySearchValue("");
-                      }}
-                      className="flex items-center gap-1 h-5 px-1.5 rounded-md border border-brand-gray bg-white text-[9px] text-brand-black/60 hover:bg-surface-muted transition-colors flex-shrink-0"
-                      title="Зависимости"
-                    >
-                      <span className="text-xs">⚡</span>
-                      <span className="max-w-[50px] truncate min-w-0">
-                        Dep: {task.dependencies.length}
-                      </span>
-                    </button>
-
-                    {dependencyDropdownOpen === task.id && depMenuPosition && createPortal(
-                      <div 
-                        ref={dependencyDropdownRef}
-                        onMouseDown={stopMouseDown}
-                        className="absolute z-[1000] pointer-events-auto min-w-[220px] max-h-[240px] overflow-y-auto bg-white border border-brand-gray rounded-md shadow-md text-[10px]"
-                        style={{ top: depMenuPosition.top, left: depMenuPosition.left }}
-                      >
-                        <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
-                          Зависимости (Тип + Lag)
-                        </div>
-                        <div className="px-2 py-1 border-b border-brand-gray bg-white">
-                          <input
-                            type="text"
-                            value={dependencySearchValue}
-                            onChange={(e) => setDependencySearchValue(e.target.value)}
-                            onMouseDown={stopMouseDown}
-                            className="w-full text-[10px] px-2 py-1 border border-brand-gray rounded"
-                            placeholder="Поиск задачи"
-                          />
-                        </div>
-                        {(() => {
-                          const searchValue = dependencySearchValue.trim().toLowerCase();
-                          const epicId = task.parentId || (task.isParent ? task.id : null);
-                          const candidates = tasksData.filter(
-                            (t) => t.id !== task.id && !wouldCreateCycle(task.id, t.id)
-                          );
-                          const isInEpic = (item: Task) =>
-                            Boolean(epicId) && (item.parentId === epicId || item.id === epicId);
-                          const matchesSearch = (item: Task) =>
-                            !searchValue || item.name.toLowerCase().includes(searchValue);
-                          const inEpicTasks: Task[] = [];
-                          const inGroupTasks: Task[] = [];
-                          const otherTasks: Task[] = [];
-                          candidates.forEach((item) => {
-                            if (!matchesSearch(item)) return;
-                            if (isInEpic(item)) {
-                              inEpicTasks.push(item);
-                              return;
-                            }
-                            if (item.groupId === task.groupId) {
-                              inGroupTasks.push(item);
-                              return;
-                            }
-                            otherTasks.push(item);
-                          });
-                          otherTasks.sort((a, b) => a.name.localeCompare(b.name, "ru"));
-                          const orderedTasks = [...inEpicTasks, ...inGroupTasks, ...otherTasks];
-
-                          if (orderedTasks.length === 0) {
-                            return (
-                              <div className="px-2 py-2 text-[10px] text-brand-black/50">
-                                Нет доступных
-                              </div>
-                            );
-                          }
-
-                          return orderedTasks.map((availableTask) => {
-                            const existingDep = task.dependencies.find((d) => d.predecessorId === availableTask.id);
-                            const isSelected = !!existingDep;
-                            return (
-                              <div
-                                key={availableTask.id}
-                                className={`grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
-                                  isSelected ? "bg-brand-yellow/10" : ""
-                                }`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  onChange={() => {
-                                    const newDeps = isSelected
-                                      ? task.dependencies.filter((d) => d.predecessorId !== availableTask.id)
-                                      : [...task.dependencies, { predecessorId: availableTask.id, type: "FS" as DependencyType, lag: 0 }];
-                                    updateDependencies(task.id, newDeps);
-                                  }}
-                                  onMouseDown={stopMouseDown}
-                                  className="cursor-pointer w-3 h-3"
-                                />
-                                <span className="text-[10px] text-brand-black truncate min-w-0">
-                                  {availableTask.name}
-                                </span>
-                                {isSelected && (
-                                  <>
-                                    <select
-                                      value={existingDep?.type || "FS"}
-                                      onChange={(e) => {
-                                        const newDeps = task.dependencies.map((d) =>
-                                          d.predecessorId === availableTask.id 
-                                            ? { ...d, type: e.target.value as DependencyType }
-                                            : d
-                                        );
-                                        updateDependencies(task.id, newDeps);
-                                      }}
-                                      onMouseDown={stopMouseDown}
-                                      className="text-[10px] px-1 py-0.5 border border-brand-gray rounded bg-white"
-                                      title="Тип связи"
-                                    >
-                                      <option value="FS">FS</option>
-                                      <option value="SS">SS</option>
-                                      <option value="FF">FF</option>
-                                      <option value="SF">SF</option>
-                                    </select>
-                                    <input
-                                      type="number"
-                                      value={existingDep?.lag || 0}
-                                      onChange={(e) => {
-                                        const newDeps = task.dependencies.map((d) =>
-                                          d.predecessorId === availableTask.id 
-                                            ? { ...d, lag: parseInt(e.target.value) || 0 }
-                                            : d
-                                        );
-                                        updateDependencies(task.id, newDeps);
-                                      }}
-                                      onMouseDown={stopMouseDown}
-                                      className="w-10 text-[10px] px-1 py-0.5 border border-brand-gray rounded text-center"
-                                      title="Lag (+ задержка, - опережение)"
-                                    />
-                                  </>
-                                )}
-                              </div>
-                            );
-                          });
-                        })()}
-                        <div className="px-2 py-1 bg-brand-gray text-[10px] text-brand-black border-t border-brand-gray">
-                          FS=Finish→Start, SS=Start→Start, FF=Finish→Finish, SF=Start→Finish
-                        </div>
-                      </div>,
-                      document.body
-                    )}
-                  </div>
-
-                  <div className="relative flex-shrink-0">
-                    <button
-                      ref={(el) => {
-                        constraintTriggerRefs.current.set(task.id, el);
-                      }}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onDragStart={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setConstraintDropdownOpen(constraintDropdownOpen === task.id ? null : task.id);
-                      }}
-                      className={`flex items-center gap-1 h-5 px-1.5 rounded-md border transition-colors flex-shrink-0 ${
-                        task.constraintType && task.constraintType !== "ASAP"
-                          ? "border-brand-yellow bg-brand-yellow/10 text-brand-black"
-                          : "border-brand-gray bg-white text-brand-black/50 hover:text-brand-black"
-                      }`}
-                      title="Ограничение даты"
-                    >
-                      <span className="text-xs">📅</span>
-                      <span>{task.constraintType || "ASAP"}</span>
-                    </button>
-
-                    {constraintDropdownOpen === task.id && constraintMenuPosition && createPortal(
-                      <div 
-                        ref={constraintDropdownRef}
-                        onMouseDown={stopMouseDown}
-                        className="absolute z-[1000] pointer-events-auto min-w-[190px] bg-white border border-brand-gray rounded-md shadow-md text-[10px]"
-                        style={{ top: constraintMenuPosition.top, left: constraintMenuPosition.left }}
-                      >
-                        <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
-                          Ограничение даты
-                        </div>
-                        
-                        <div className="p-2 space-y-1">
-                          {(["ASAP", "ALAP", "SNET", "SNLT", "FNET", "FNLT", "MSO", "MFO"] as ConstraintType[]).map(
-                            (type) => (
-                            <button
-                              key={type}
-                              onClick={() => {
-                                if (!constraintRequiresDate(type)) {
-                                  updateConstraint(task.id, type, null);
-                                } else {
-                                  updateConstraint(task.id, type, task.constraintDate || task.startDate);
-                                }
-                              }}
-                              onMouseDown={stopMouseDown}
-                              className={`w-full text-left px-2 py-1 text-[10px] rounded transition-colors ${
-                                  (task.constraintType || "ASAP") === type
-                                    ? "bg-brand-yellow/20 text-brand-black"
-                                    : "hover:bg-brand-gray text-brand-black"
-                              }`}
-                            >
-                              <span className="font-mono mr-2">{type}</span>
-                              <span className="text-brand-black/60">{getConstraintName(type)}</span>
-                            </button>
-                            )
-                          )}
-                        </div>
-
-                        {constraintRequiresDate(task.constraintType || "ASAP") && (
-                          <div className="px-2 pb-2 border-t border-brand-gray pt-2">
-                            <label className="text-[10px] text-brand-black/60 mb-1 block">Дата ограничения:</label>
-                            <InlineDatePicker
-                              value={task.constraintDate ? new Date(task.constraintDate) : new Date()}
-                              onChange={(date) => {
-                                updateConstraint(task.id, task.constraintType || "SNET", date);
-                              }}
-                              ariaLabel={`Дата ограничения для задачи «${task.name}»`}
-                              triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
-                              textClassName="text-[10px] text-brand-black"
-                              format="long"
-                              getRowLabel={getWeekCycleLabelByDate}
-                            />
-                          </div>
-                        )}
-
-                        <div className="px-2 py-1 bg-brand-gray text-[10px] text-brand-black border-t border-brand-gray">
-                          ASAP/ALAP: авто • Остальные требуют дату
-                        </div>
-                      </div>,
-                      document.body
-                    )}
-                  </div>
-
-                </div>
+                </button>
+                {showCriticalPathAccent && (
+                  <span className="inline-flex items-center h-4 px-1 rounded-full bg-brand-black text-brand-yellow text-[8px] font-semibold flex-shrink-0">
+                    CP
+                  </span>
+                )}
               </div>
             )}
 
+            {/* Task Popup */}
+            {!task.isParent && taskPopupOpenId === task.id && (() => {
+              const popupTrigger = document.querySelector(`[data-task-row-id="${task.id}"]`) as HTMLElement | null;
+              const popupPos = getTaskPopupPosition(popupTrigger);
+              if (!popupPos) return null;
+              return createPortal(
+                <div
+                  ref={taskPopupRef}
+                  onMouseDown={stopMouseDown}
+                  className="fixed z-[1100] w-[380px] bg-white rounded-lg shadow-xl border border-brand-gray"
+                  style={{ top: popupPos.top, left: popupPos.left }}
+                >
+                  {/* Header */}
+                  <div className="flex items-center justify-between px-3 py-2 border-b border-brand-gray">
+                    <span className="text-sm font-semibold truncate flex-1">{task.name}</span>
+                    <button
+                      onClick={() => setTaskPopupOpenId(null)}
+                      onMouseDown={stopMouseDown}
+                      className="w-5 h-5 flex items-center justify-center rounded hover:bg-surface-muted text-brand-black/40 hover:text-brand-black"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="p-3 space-y-3 max-h-[60vh] overflow-y-auto text-[10px]">
+                    {/* Type & Work */}
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Тип и трудозатраты</div>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={task.taskTypeId || ""}
+                          onChange={(e) => updateTaskType(task.id, e.target.value || null)}
+                          className="h-6 flex-1 min-w-[120px] text-[10px] px-1.5 border border-brand-gray rounded-md bg-white text-brand-black/70 focus:outline-none focus:border-brand-yellow"
+                        >
+                          <option value="">Тип</option>
+                          {taskTypes
+                            .slice()
+                            .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                            .map((type) => (
+                              <option key={type.id} value={type.id}>
+                                {type.name}
+                              </option>
+                            ))}
+                        </select>
+                        {taskNorm ? (
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={formatDecimalInput(task.workUnits ?? null, 1)}
+                              onChange={(e) => {
+                                const parsed = parseLocaleNumber(e.target.value);
+                                if (parsed === null) return;
+                                updateTaskWorkUnits(task.id, parsed);
+                              }}
+                              className="h-6 w-12 text-[10px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
+                            />
+                            <span className="text-[9px] text-brand-black/50">{taskNorm.unitName || "ед"}</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={formatDecimalInput(task.work ?? null, 1)}
+                              onChange={(e) => {
+                                const parsed = parseLocaleNumber(e.target.value);
+                                if (parsed === null) return;
+                                updateTaskWorkHours(task.id, parsed);
+                              }}
+                              className="h-6 w-12 text-[10px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
+                            />
+                            <span className="text-[9px] text-brand-black/50">ч</span>
+                          </div>
+                        )}
+                        <span className="inline-flex items-center h-6 px-1.5 rounded-md bg-surface-muted text-[9px] text-brand-black/60">
+                          {taskWorkHours > 0 ? `${taskWorkHours.toFixed(1)}ч` : "0ч"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Dates & Duration */}
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Даты и длительность</div>
+                      <div className="flex items-center gap-1.5">
+                        <InlineDatePicker
+                          value={task.startDate}
+                          onChange={(date) => {
+                            if (!date) return;
+                            updateTaskStartDateInline(task, formatDateInput(date));
+                          }}
+                          ariaLabel={`Дата старта задачи «${task.name}»`}
+                          className="flex-shrink-0"
+                          triggerClassName="h-6 w-[120px] justify-between rounded-md border border-brand-gray px-1.5 text-[10px] text-brand-black/80"
+                          textClassName="truncate text-[10px] text-brand-black/80"
+                          format="short"
+                          getRowLabel={getWeekCycleLabelByDate}
+                          triggerProps={{
+                            "data-testid": "gantt-task-start-date-input",
+                            "data-task-id": task.id,
+                          }}
+                        />
+                        <div className="flex items-center gap-1 h-6 px-1 rounded-md border border-brand-gray bg-white flex-shrink-0">
+                          <button
+                            onClick={() => adjustTaskDurationByDelta(task, -1, isAutoDuration)}
+                            onMouseDown={stopMouseDown}
+                            disabled={task.duration <= 1}
+                            className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            title="Уменьшить длительность"
+                          >
+                            <Minus className="w-2 h-2" />
+                          </button>
+                          {isAutoDuration ? (
+                            <button
+                              type="button"
+                              ref={(el) => {
+                                taskDateTriggerRefs.current.set(task.id, el);
+                              }}
+                              onMouseDown={stopMouseDown}
+                              onClick={(e) => toggleTaskDatePicker(task, e)}
+                              className="text-[9px] text-brand-black/60 px-1 hover:text-brand-black"
+                              title={manualStartValue || "Выбрать дату старта"}
+                            >
+                              Авто: {task.duration}д
+                            </button>
+                          ) : isEditingDuration ? (
+                            <input
+                              type="number"
+                              min="1"
+                              value={task.duration}
+                              onChange={(e) => {
+                                const value = parseInt(e.target.value) || 1;
+                                updateDuration(task.id, value);
+                              }}
+                              onBlur={() => setEditingId(null)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  setEditingId(null);
+                                }
+                              }}
+                              onMouseDown={stopMouseDown}
+                              autoFocus
+                              className="h-4 w-8 text-[10px] text-brand-black text-center border border-brand-yellow rounded px-1 focus:outline-none"
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              ref={(el) => {
+                                taskDateTriggerRefs.current.set(task.id, el);
+                              }}
+                              onMouseDown={stopMouseDown}
+                              onClick={(e) => toggleTaskDatePicker(task, e)}
+                              onDoubleClick={(e) => {
+                                e.stopPropagation();
+                                setEditingId(task.id);
+                              }}
+                              className="text-[10px] text-brand-black/70 font-medium px-1 hover:text-brand-black hover:underline cursor-pointer"
+                              title={manualStartValue || "Клик — выбрать дату, двойной клик — редактировать"}
+                            >
+                              {task.duration}д
+                            </button>
+                          )}
+                          <button
+                            onClick={() => adjustTaskDurationByDelta(task, 1, isAutoDuration)}
+                            onMouseDown={stopMouseDown}
+                            className="w-4 h-4 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors"
+                            title="Увеличить длительность"
+                          >
+                            <Plus className="w-2 h-2" />
+                          </button>
+                        </div>
+                        {manualStartValue && (
+                          <button
+                            onClick={() => updateConstraint(task.id, "ASAP", null)}
+                            onMouseDown={stopMouseDown}
+                            className="text-[10px] text-brand-black/40 hover:text-brand-black"
+                            title="Сбросить старт"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                      {taskDatePickerOpenId === task.id && taskDateMenuPosition && createPortal(
+                        <CalendarPopover
+                          ref={taskDatePickerRef}
+                          onMouseDown={stopMouseDown}
+                          calendarDate={calendarDate}
+                          rows={calendarRows}
+                          selectedDate={manualStartDate}
+                          onPrevMonth={prevMonth}
+                          onNextMonth={nextMonth}
+                          onSelectDate={(date) => selectTaskDate(task.id, date)}
+                          actions={[
+                            {
+                              id: `task-today-${task.id}`,
+                              label: "Сегодня",
+                              onClick: () => {
+                                const today = new Date();
+                                const manualWorkingDates = ensureManualWorkingDatesForDate(
+                                  task.manualWorkingDates,
+                                  today
+                                );
+                                applyTaskTimingChange(
+                                  task.id,
+                                  {
+                                    startDate: today,
+                                    constraintType: "MSO",
+                                    constraintDate: today,
+                                    manualWorkingDates,
+                                  },
+                                  "manual-start"
+                                );
+                                setCalendarDate(today);
+                                setTaskDatePickerOpenId(null);
+                              },
+                            },
+                          ]}
+                          style={{ top: taskDateMenuPosition.top, left: taskDateMenuPosition.left }}
+                          dayKeyPrefix={`task-start-${task.id}`}
+                        />,
+                        document.body
+                      )}
+                    </div>
+
+                    {/* Progress */}
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Прогресс</div>
+                      <div className="flex items-center gap-1.5">
+                        {showCriticalPathAccent && (
+                          <span className="inline-flex items-center h-5 px-1 rounded-full bg-brand-black text-brand-yellow text-[9px] font-semibold">
+                            CP
+                          </span>
+                        )}
+                        <button
+                          onClick={() => updateProgress(task.id, (task.progress || 0) - 10)}
+                          onMouseDown={stopMouseDown}
+                          disabled={(task.progress || 0) <= 0}
+                          className="w-5 h-5 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                          title="Уменьшить прогресс на 10%"
+                        >
+                          <Minus className="w-2.5 h-2.5" />
+                        </button>
+                        {editingProgressId === task.id ? (
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="5"
+                            value={progressInputValue}
+                            onChange={(e) => setProgressInputValue(e.target.value)}
+                            onBlur={() => commitProgressInput(task.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                commitProgressInput(task.id);
+                              }
+                              if (e.key === "Escape") {
+                                setEditingProgressId(null);
+                              }
+                            }}
+                            onMouseDown={stopMouseDown}
+                            autoFocus
+                            className="h-5 w-12 text-[10px] text-brand-black text-center border border-brand-yellow rounded px-1 focus:outline-none"
+                          />
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setEditingProgressId(task.id);
+                              setProgressInputValue(String(task.progress || 0));
+                            }}
+                            onMouseDown={stopMouseDown}
+                            className={`text-[10px] font-medium min-w-[30px] ${
+                              task.progress === 100
+                                ? "text-success"
+                                : task.progress > 0
+                                ? "text-brand-black/70"
+                                : "text-brand-black/40"
+                            }`}
+                            title="Клик — изменить прогресс"
+                          >
+                            {task.progress || 0}%
+                          </button>
+                        )}
+                        <button
+                          onClick={() => updateProgress(task.id, (task.progress || 0) + 10)}
+                          onMouseDown={stopMouseDown}
+                          disabled={(task.progress || 0) >= 100}
+                          className="w-5 h-5 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                          title="Увеличить прогресс на 10%"
+                        >
+                          <Plus className="w-2.5 h-2.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Plan / Fact */}
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">План / Факт</div>
+                      <div className="grid grid-cols-[auto_1fr_1fr] gap-x-2 gap-y-1 items-center text-[10px]">
+                        <span className="text-brand-black/40" />
+                        <span className="text-brand-black/50 font-semibold text-center">План</span>
+                        <span className="text-brand-black/50 font-semibold text-center">Факт</span>
+
+                        <span className="text-brand-black/50">Часы</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={formatDecimalInput(task.work ?? null, 1)}
+                          onChange={(e) => {
+                            const parsed = parseLocaleNumber(e.target.value);
+                            if (parsed === null) return;
+                            updateTaskWorkHours(task.id, parsed);
+                          }}
+                          onMouseDown={stopMouseDown}
+                          className="h-6 w-full text-[10px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
+                          title="Плановые часы"
+                        />
+                        <div className="relative">
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={formatDecimalInput(getTaskActualHours(task.id), 1)}
+                            onChange={(e) => {
+                              const parsed = parseLocaleNumber(e.target.value);
+                              if (parsed === null) return;
+                              const firstAssignment = taskAssignments[0];
+                              if (firstAssignment) {
+                                if (!window.confirm("Ручные правки фактических данных могут привести к ошибкам учёта. Продолжить?")) return;
+                                updateAssignmentActualHours(task.id, firstAssignment.resourceId, parsed);
+                              }
+                            }}
+                            onMouseDown={stopMouseDown}
+                            className="h-6 w-full text-[10px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
+                            title="Фактические часы (осторожно: ручные правки могут привести к ошибкам учёта)"
+                            disabled={taskAssignments.length === 0}
+                          />
+                        </div>
+
+                        <span className="text-brand-black/50">Старт</span>
+                        <span className="text-[10px] text-brand-black/70 text-center">{formatShortDate(task.startDate)}</span>
+                        <span className="text-[10px] text-brand-black/70 text-center">{task.actualStart ? formatShortDate(new Date(task.actualStart)) : "—"}</span>
+
+                        <span className="text-brand-black/50">Финиш</span>
+                        <span className="text-[10px] text-brand-black/70 text-center">
+                          {taskWorkingDates.length > 0 ? formatShortDate(taskWorkingDates[taskWorkingDates.length - 1]) : "—"}
+                        </span>
+                        <span className="text-[10px] text-brand-black/70 text-center">{task.actualFinish ? formatShortDate(new Date(task.actualFinish)) : "—"}</span>
+                      </div>
+                    </div>
+
+                    {/* Assignees */}
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Исполнители</div>
+                      <div className="relative">
+                        <button
+                          ref={(el) => {
+                            assigneeTriggerRefs.current.set(task.id, el);
+                          }}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setAssigneeDropdownOpen(assigneeDropdownOpen === task.id ? null : task.id);
+                          }}
+                          className="flex items-center gap-1 h-6 px-1.5 rounded-md border border-brand-gray bg-white text-[10px] text-brand-black/70 hover:bg-surface-muted transition-colors w-full"
+                        >
+                          {assignedResources.length > 0 ? (
+                            <>
+                              <div
+                                className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] text-brand-black"
+                                style={{ backgroundColor: assignedResources[0].color }}
+                              >
+                                {assignedResources[0].firstName.charAt(0)}
+                              </div>
+                              <span className="truncate flex-1 text-left">
+                                {getResourceDisplayName(assignedResources[0])}
+                              </span>
+                              {assignedResources.length > 1 && (
+                                <span className="text-[9px] text-brand-black/40">
+                                  +{assignedResources.length - 1}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-[10px] text-brand-black/40">Назначить сотрудника</span>
+                          )}
+                        </button>
+                        {assigneeDropdownOpen === task.id && assigneeMenuPosition && createPortal(
+                          <div
+                            ref={assigneeDropdownRef}
+                            onMouseDown={stopMouseDown}
+                            className="absolute z-[1200] min-w-[220px] max-h-[240px] overflow-y-auto bg-white border border-brand-gray rounded-md shadow-md text-[10px]"
+                            style={{ top: assigneeMenuPosition.top, left: assigneeMenuPosition.left }}
+                          >
+                            {preferredResources.length > 0 && (
+                              <>
+                                <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
+                                  Рекомендуемые
+                                </div>
+                                {preferredResources.map((resource) => {
+                                  const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
+                                  const isSelected = Boolean(assignment);
+                                  return (
+                                    <div
+                                      key={resource.id}
+                                      className={`flex items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
+                                        isSelected ? "bg-brand-yellow/10" : ""
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={isSelected}
+                                        onChange={() => toggleAssignment(task.id, resource.id)}
+                                        onMouseDown={stopMouseDown}
+                                        className="cursor-pointer w-3 h-3"
+                                      />
+                                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
+                                      <span className="text-[10px] text-brand-black truncate flex-1">
+                                        {getResourceDisplayName(resource)}
+                                      </span>
+                                      <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
+                                      {isSelected && (
+                                        <input
+                                          type="number"
+                                          min="10"
+                                          max="200"
+                                          value={assignment?.units || 100}
+                                          onChange={(e) =>
+                                            updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
+                                          }
+                                          onMouseDown={stopMouseDown}
+                                          className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
+                                          title="Загрузка (%)"
+                                        />
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </>
+                            )}
+                            {otherResources.length > 0 && (
+                              <>
+                                <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
+                                  Остальные
+                                </div>
+                                {otherResources.map((resource) => {
+                                  const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
+                                  const isSelected = Boolean(assignment);
+                                  return (
+                                    <div
+                                      key={resource.id}
+                                      className={`flex items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
+                                        isSelected ? "bg-brand-yellow/10" : ""
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={isSelected}
+                                        onChange={() => toggleAssignment(task.id, resource.id)}
+                                        onMouseDown={stopMouseDown}
+                                        className="cursor-pointer w-3 h-3"
+                                      />
+                                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
+                                      <span className="text-[10px] text-brand-black truncate flex-1">
+                                        {getResourceDisplayName(resource)}
+                                      </span>
+                                      <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
+                                      {isSelected && (
+                                        <input
+                                          type="number"
+                                          min="10"
+                                          max="200"
+                                          value={assignment?.units || 100}
+                                          onChange={(e) =>
+                                            updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
+                                          }
+                                          onMouseDown={stopMouseDown}
+                                          className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
+                                          title="Загрузка (%)"
+                                        />
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </>
+                            )}
+                            {inactiveAssignedResources.length > 0 && (
+                              <>
+                                <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
+                                  Неактивные (назначены)
+                                </div>
+                                {inactiveAssignedResources.map((resource) => {
+                                  const assignment = taskAssignments.find((item) => item.resourceId === resource.id);
+                                  return (
+                                    <div
+                                      key={resource.id}
+                                      className="flex items-center gap-2 px-2 py-1 bg-surface-muted/60"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked
+                                        disabled
+                                        onMouseDown={stopMouseDown}
+                                        className="cursor-not-allowed w-3 h-3"
+                                        title="Нельзя снять назначение у неактивного сотрудника"
+                                      />
+                                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: resource.color }} />
+                                      <span className="text-[10px] text-brand-black truncate flex-1">
+                                        {getResourceDisplayName(resource)}
+                                      </span>
+                                      <span className="text-[10px] text-brand-black/40">{getRoleName(resource.roleId)}</span>
+                                      <span className="text-[9px] text-brand-black/40">неактивен</span>
+                                      {assignment && (
+                                        <input
+                                          type="number"
+                                          min="10"
+                                          max="200"
+                                          value={assignment.units || 100}
+                                          onChange={(e) =>
+                                            updateAssignmentUnits(task.id, resource.id, parseInt(e.target.value) || 100)
+                                          }
+                                          onMouseDown={stopMouseDown}
+                                          className="w-10 h-4 text-[10px] text-brand-black text-center border border-brand-gray rounded px-0.5"
+                                          title="Загрузка (%)"
+                                        />
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </>
+                            )}
+                            {activeResources.length === 0 && inactiveAssignedResources.length === 0 && (
+                              <div className="px-2 py-2 text-[10px] text-brand-black/50">
+                                Сначала добавьте сотрудников в «Crew»
+                              </div>
+                            )}
+                          </div>,
+                          document.body
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Dependencies */}
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Зависимости</div>
+                      <div className="relative">
+                        <button
+                          ref={(el) => {
+                            dependencyTriggerRefs.current.set(task.id, el);
+                          }}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const nextOpen = dependencyDropdownOpen === task.id ? null : task.id;
+                            setDependencyDropdownOpen(nextOpen);
+                            setDependencySearchValue("");
+                          }}
+                          className="flex items-center gap-1 h-6 px-1.5 rounded-md border border-brand-gray bg-white text-[10px] text-brand-black/60 hover:bg-surface-muted transition-colors w-full"
+                          title="Зависимости"
+                        >
+                          <span className="text-xs">⚡</span>
+                          <span>Dep: {task.dependencies.length}</span>
+                        </button>
+                        {dependencyDropdownOpen === task.id && depMenuPosition && createPortal(
+                          <div
+                            ref={dependencyDropdownRef}
+                            onMouseDown={stopMouseDown}
+                            className="absolute z-[1200] pointer-events-auto min-w-[220px] max-h-[240px] overflow-y-auto bg-white border border-brand-gray rounded-md shadow-md text-[10px]"
+                            style={{ top: depMenuPosition.top, left: depMenuPosition.left }}
+                          >
+                            <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
+                              Зависимости (Тип + Lag)
+                            </div>
+                            <div className="px-2 py-1 border-b border-brand-gray bg-white">
+                              <input
+                                type="text"
+                                value={dependencySearchValue}
+                                onChange={(e) => setDependencySearchValue(e.target.value)}
+                                onMouseDown={stopMouseDown}
+                                className="w-full text-[10px] px-2 py-1 border border-brand-gray rounded"
+                                placeholder="Поиск задачи"
+                              />
+                            </div>
+                            {(() => {
+                              const searchValue = dependencySearchValue.trim().toLowerCase();
+                              const epicId = task.parentId || (task.isParent ? task.id : null);
+                              const candidates = tasksData.filter(
+                                (t) => t.id !== task.id && !wouldCreateCycle(task.id, t.id)
+                              );
+                              const isInEpic = (item: Task) =>
+                                Boolean(epicId) && (item.parentId === epicId || item.id === epicId);
+                              const matchesSearch = (item: Task) =>
+                                !searchValue || item.name.toLowerCase().includes(searchValue);
+                              const inEpicTasks: Task[] = [];
+                              const inGroupTasks: Task[] = [];
+                              const otherTasks: Task[] = [];
+                              candidates.forEach((item) => {
+                                if (!matchesSearch(item)) return;
+                                if (isInEpic(item)) {
+                                  inEpicTasks.push(item);
+                                  return;
+                                }
+                                if (item.groupId === task.groupId) {
+                                  inGroupTasks.push(item);
+                                  return;
+                                }
+                                otherTasks.push(item);
+                              });
+                              otherTasks.sort((a, b) => a.name.localeCompare(b.name, "ru"));
+                              const orderedTasks = [...inEpicTasks, ...inGroupTasks, ...otherTasks];
+
+                              if (orderedTasks.length === 0) {
+                                return (
+                                  <div className="px-2 py-2 text-[10px] text-brand-black/50">
+                                    Нет доступных
+                                  </div>
+                                );
+                              }
+
+                              return orderedTasks.map((availableTask) => {
+                                const existingDep = task.dependencies.find((d) => d.predecessorId === availableTask.id);
+                                const isSelected = !!existingDep;
+                                return (
+                                  <div
+                                    key={availableTask.id}
+                                    className={`grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2 px-2 py-1 hover:bg-brand-gray ${
+                                      isSelected ? "bg-brand-yellow/10" : ""
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isSelected}
+                                      onChange={() => {
+                                        const newDeps = isSelected
+                                          ? task.dependencies.filter((d) => d.predecessorId !== availableTask.id)
+                                          : [...task.dependencies, { predecessorId: availableTask.id, type: "FS" as DependencyType, lag: 0 }];
+                                        updateDependencies(task.id, newDeps);
+                                      }}
+                                      onMouseDown={stopMouseDown}
+                                      className="cursor-pointer w-3 h-3"
+                                    />
+                                    <span className="text-[10px] text-brand-black truncate min-w-0">
+                                      {availableTask.name}
+                                    </span>
+                                    {isSelected && (
+                                      <>
+                                        <select
+                                          value={existingDep?.type || "FS"}
+                                          onChange={(e) => {
+                                            const newDeps = task.dependencies.map((d) =>
+                                              d.predecessorId === availableTask.id
+                                                ? { ...d, type: e.target.value as DependencyType }
+                                                : d
+                                            );
+                                            updateDependencies(task.id, newDeps);
+                                          }}
+                                          onMouseDown={stopMouseDown}
+                                          className="text-[10px] px-1 py-0.5 border border-brand-gray rounded bg-white"
+                                          title="Тип связи"
+                                        >
+                                          <option value="FS">FS</option>
+                                          <option value="SS">SS</option>
+                                          <option value="FF">FF</option>
+                                          <option value="SF">SF</option>
+                                        </select>
+                                        <input
+                                          type="number"
+                                          value={existingDep?.lag || 0}
+                                          onChange={(e) => {
+                                            const newDeps = task.dependencies.map((d) =>
+                                              d.predecessorId === availableTask.id
+                                                ? { ...d, lag: parseInt(e.target.value) || 0 }
+                                                : d
+                                            );
+                                            updateDependencies(task.id, newDeps);
+                                          }}
+                                          onMouseDown={stopMouseDown}
+                                          className="w-10 text-[10px] px-1 py-0.5 border border-brand-gray rounded text-center"
+                                          title="Lag (+ задержка, - опережение)"
+                                        />
+                                      </>
+                                    )}
+                                  </div>
+                                );
+                              });
+                            })()}
+                            <div className="px-2 py-1 bg-brand-gray text-[10px] text-brand-black border-t border-brand-gray">
+                              FS=Finish→Start, SS=Start→Start, FF=Finish→Finish, SF=Start→Finish
+                            </div>
+                          </div>,
+                          document.body
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Constraints */}
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Ограничения</div>
+                      <div className="relative">
+                        <button
+                          ref={(el) => {
+                            constraintTriggerRefs.current.set(task.id, el);
+                          }}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConstraintDropdownOpen(constraintDropdownOpen === task.id ? null : task.id);
+                          }}
+                          className={`flex items-center gap-1 h-6 px-1.5 rounded-md border transition-colors w-full ${
+                            task.constraintType && task.constraintType !== "ASAP"
+                              ? "border-brand-yellow bg-brand-yellow/10 text-brand-black"
+                              : "border-brand-gray bg-white text-brand-black/50 hover:text-brand-black"
+                          }`}
+                          title="Ограничение даты"
+                        >
+                          <span className="text-xs">📅</span>
+                          <span>{task.constraintType || "ASAP"}</span>
+                        </button>
+                        {constraintDropdownOpen === task.id && constraintMenuPosition && createPortal(
+                          <div
+                            ref={constraintDropdownRef}
+                            onMouseDown={stopMouseDown}
+                            className="absolute z-[1200] pointer-events-auto min-w-[190px] bg-white border border-brand-gray rounded-md shadow-md text-[10px]"
+                            style={{ top: constraintMenuPosition.top, left: constraintMenuPosition.left }}
+                          >
+                            <div className="px-2 py-1 bg-brand-gray text-[10px] font-semibold text-brand-black border-b border-brand-gray">
+                              Ограничение даты
+                            </div>
+                            <div className="p-2 space-y-1">
+                              {(["ASAP", "ALAP", "SNET", "SNLT", "FNET", "FNLT", "MSO", "MFO"] as ConstraintType[]).map(
+                                (type) => (
+                                  <button
+                                    key={type}
+                                    onClick={() => {
+                                      if (!constraintRequiresDate(type)) {
+                                        updateConstraint(task.id, type, null);
+                                      } else {
+                                        updateConstraint(task.id, type, task.constraintDate || task.startDate);
+                                      }
+                                    }}
+                                    onMouseDown={stopMouseDown}
+                                    className={`w-full text-left px-2 py-1 text-[10px] rounded transition-colors ${
+                                      (task.constraintType || "ASAP") === type
+                                        ? "bg-brand-yellow/20 text-brand-black"
+                                        : "hover:bg-brand-gray text-brand-black"
+                                    }`}
+                                  >
+                                    <span className="font-mono mr-2">{type}</span>
+                                    <span className="text-brand-black/60">{getConstraintName(type)}</span>
+                                  </button>
+                                )
+                              )}
+                            </div>
+                            {constraintRequiresDate(task.constraintType || "ASAP") && (
+                              <div className="px-2 pb-2 border-t border-brand-gray pt-2">
+                                <label className="text-[10px] text-brand-black/60 mb-1 block">Дата ограничения:</label>
+                                <InlineDatePicker
+                                  value={task.constraintDate ? new Date(task.constraintDate) : new Date()}
+                                  onChange={(date) => {
+                                    updateConstraint(task.id, task.constraintType || "SNET", date);
+                                  }}
+                                  ariaLabel={`Дата ограничения для задачи «${task.name}»`}
+                                  triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
+                                  textClassName="text-[10px] text-brand-black"
+                                  format="long"
+                                  getRowLabel={getWeekCycleLabelByDate}
+                                />
+                              </div>
+                            )}
+                            <div className="px-2 py-1 bg-brand-gray text-[10px] text-brand-black border-t border-brand-gray">
+                              ASAP/ALAP: авто • Остальные требуют дату
+                            </div>
+                          </div>,
+                          document.body
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Additional */}
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Дополнительно</div>
+                      <label
+                        className="flex items-center gap-2 h-6 px-1.5 rounded-md border border-brand-gray bg-white text-[10px] text-brand-black/80 cursor-pointer hover:bg-surface-muted"
+                        title="Пометить задачу как веху"
+                        onMouseDown={stopMouseDown}
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={task.isMilestone === true}
+                          onChange={(event) => updateTaskMilestone(task.id, event.target.checked)}
+                          onMouseDown={stopMouseDown}
+                          className="h-3.5 w-3.5 cursor-pointer"
+                          aria-label={`Веха для задачи «${task.name}»`}
+                        />
+                        <span>Веха (milestone)</span>
+                      </label>
+                      {hasViolations && (
+                        <div className="p-2 rounded-md bg-red-50 border border-red-200 space-y-1">
+                          <div className="text-[10px] font-semibold text-red-600">{violationsTitle}</div>
+                          {taskViolations.map((violation, index) => (
+                            <div key={`popup-violation-${task.id}-${index}`} className="text-[10px] text-brand-black/80">
+                              {formatViolationText(violation)}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Footer */}
+                  <div className="flex items-center justify-end px-3 py-2 border-t border-brand-gray">
+                    <button
+                      onClick={() => {
+                        setTaskPopupOpenId(null);
+                        setTaskToDelete(task);
+                      }}
+                      onMouseDown={stopMouseDown}
+                      className="flex items-center gap-1 px-2 py-1 rounded text-[10px] text-red-500 hover:bg-red-50 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Удалить задачу</span>
+                    </button>
+                  </div>
+                </div>,
+                document.body
+              );
+            })()}
+
             {task.isParent && (
-              <div className="flex items-center justify-between text-[9px] text-brand-black/60">
+              <div className="flex items-center justify-between text-[9px] text-brand-black/60 h-5 overflow-hidden">
                 <button
                   type="button"
                   ref={(el) => {
