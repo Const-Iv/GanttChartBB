@@ -7,6 +7,7 @@ const plansRouter = require("./routes/plans");
 const periodPlansRouter = require("./routes/periodPlans");
 const pastPeriodRouter = require("./routes/pastPeriod");
 const projectsRouter = require("./routes/projects");
+const crossWorkloadRouter = require("./routes/crossWorkload");
 const { initDb } = require("./db");
 
 const PORT = process.env.PORT || 4000;
@@ -122,6 +123,7 @@ const createApp = () => {
   app.use("/api/period-plans", periodPlansRouter);
   app.use("/api/past-period", pastPeriodRouter);
   app.use("/api/projects", projectsRouter);
+  app.use("/api/cross-workload", crossWorkloadRouter);
 
   // Support deployment under /gant (nginx: location /gant/api -> backend)
   app.get("/gant/api/health", (_req, res) => {
@@ -134,6 +136,7 @@ const createApp = () => {
   app.use("/gant/api/period-plans", periodPlansRouter);
   app.use("/gant/api/past-period", pastPeriodRouter);
   app.use("/gant/api/projects", projectsRouter);
+  app.use("/gant/api/cross-workload", crossWorkloadRouter);
 
   return app;
 };

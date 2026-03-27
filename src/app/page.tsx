@@ -158,6 +158,7 @@ import {
   normalizeScenarioLines,
 } from "@/lib/scenarios/scenarioPageSeams";
 import ProjectsList from "@/app/_components/ProjectsList";
+import CrossProjectWorkload from "@/app/_components/CrossProjectWorkload";
 import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
 import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
 import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
@@ -24425,25 +24426,29 @@ function ProjectApp() {
   );
 }
 
-const hasProjectPath = (pathname: string) => {
+const resolvePageRoute = (pathname: string) => {
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
   const normalizedPath = basePath && pathname.startsWith(basePath) ? pathname.slice(basePath.length) : pathname;
   const segments = normalizedPath.split("/").filter(Boolean);
-  return segments[0] === "p" && Boolean(segments[1]);
+  if (segments[0] === "workload") return "workload" as const;
+  if (segments[0] === "p" && Boolean(segments[1])) return "project" as const;
+  return "list" as const;
 };
 
 function PageRouter() {
   const searchParams = useSearchParams();
   const pathname = usePathname();
 
-  const shouldShowProject = useMemo(() => {
+  const route = useMemo(() => {
     const projectId = searchParams.get("projectId");
-    if (projectId && projectId.trim().length > 0) return true;
-    if (searchParams.get("new") === "1") return true;
-    return hasProjectPath(pathname);
+    if (projectId && projectId.trim().length > 0) return "project" as const;
+    if (searchParams.get("new") === "1") return "project" as const;
+    return resolvePageRoute(pathname);
   }, [pathname, searchParams]);
 
-  return shouldShowProject ? <ProjectApp /> : <ProjectsList />;
+  if (route === "workload") return <CrossProjectWorkload />;
+  if (route === "project") return <ProjectApp />;
+  return <ProjectsList />;
 }
 
 export default function Page() {

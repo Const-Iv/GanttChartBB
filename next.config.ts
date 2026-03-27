@@ -36,6 +36,10 @@ const nextConfig: NextConfig = {
         source: "/p/:path*",
         destination: "/",
       },
+      {
+        source: "/workload/",
+        destination: "/",
+      },
     ];
   },
 };
