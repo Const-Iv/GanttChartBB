@@ -5632,6 +5632,7 @@ function ProjectApp() {
           tasksNext.push(newTask);
           tasksByIdNext.set(newTask.id, newTask);
           touchedTaskIds.add(newTask.id);
+          autoProgressSkipIds.add(newTask.id);
           upsertAssignment({
             taskId: newTask.id,
             resourceId: resolvedResourceId,
@@ -5676,10 +5677,11 @@ function ProjectApp() {
             ? "in-progress"
             : targetTask.status;
         const planHours = getTaskWorkHours(targetTask);
+        const rawProg = planHours > 0 ? (mergedHours / planHours) * 100 : 0;
         const autoProgress = isMarkDone
           ? 100
           : nextStatus !== "done" && planHours > 0
-            ? Math.min(99, normalizeProgressValue((mergedHours / planHours) * 100))
+            ? (rawProg >= 97.5 ? 95 : normalizeProgressValue(rawProg))
             : targetTask.progress;
         const updatedTask: Task = {
           ...targetTask,
@@ -5702,6 +5704,8 @@ function ProjectApp() {
         if (index >= 0) tasksNext[index] = updatedTask;
         tasksByIdNext.set(updatedTask.id, updatedTask);
         touchedTaskIds.add(updatedTask.id);
+        // Skip auto-progress recalc for explicitly set tasks
+        if (isMarkDone) autoProgressSkipIds.add(updatedTask.id);
       });
 
     timeDoctorCompletedConflicts.forEach(conflict => {
@@ -10341,19 +10345,16 @@ function ProjectApp() {
     const planHours = getTaskWorkHours(task);
     if (planHours <= 0) return task;
     const actualHours = getTaskActualHours(task.id, list);
-    const progress = normalizeProgressValue((actualHours / planHours) * 100);
-    let newStatus: Task["status"] = task.status;
-    if (progress === 0) newStatus = "todo";
-    else if (progress === 100) newStatus = "done";
-    else newStatus = "in-progress";
-    const norm = getWorkNormForTaskType(task.taskTypeId);
-    const lockedWork = newStatus === "done" ? calculateWorkHoursFromNorm(task, norm ?? null) : (task.work ?? 0);
+    const rawProgress = (actualHours / planHours) * 100;
+    // Cap at 95% — only user can mark done (via checkbox or toggle)
+    const progress = rawProgress >= 97.5 ? 95 : normalizeProgressValue(rawProgress);
+    const newStatus: Task["status"] = progress === 0 ? "todo" : "in-progress";
 
     const nextTask: Task = {
       ...task,
       progress,
       status: newStatus,
-      work: newStatus === "done" && lockedWork > 0 ? lockedWork : task.work,
+      work: task.work,
     };
     if (task.segments && task.segments.length > 0) {
       const normalizedSegments = normalizeTaskSegments(task.id, task.segments);
@@ -10453,7 +10454,7 @@ function ProjectApp() {
       const plannedHours = getTaskWorkHours(task);
       const computedProgress =
         plannedHours > 0 ? normalizeProgressValue((actualHours / plannedHours) * 100) : 0;
-      const safeProgress = computedProgress >= 100 ? 99 : computedProgress;
+      const safeProgress = computedProgress >= 100 ? 95 : computedProgress;
       updateProgress(task.id, safeProgress);
       setTasksData(prevTasks =>
         prevTasks.map(item =>

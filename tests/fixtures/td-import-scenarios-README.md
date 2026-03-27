@@ -2,7 +2,7 @@
 
 ## Проект на сервере
 
-**URL:** `http://18.199.37.133/gant/p/project-1774597285523-r0l5n`
+**URL:** `http://18.199.37.133/gant/p/project-td-test-1774608268`
 **Название:** «Тест импорта TD»
 
 ## Состояние задач ДО импорта
@@ -95,4 +95,4 @@
 
 - **CSV:** `tests/fixtures/td-import-scenarios.csv`
 - **README:** `tests/fixtures/td-import-scenarios-README.md`
-- **Восстановление проекта:** `curl -s -X PUT "http://18.199.37.133/gant/api/state?projectId=project-1774597285523-r0l5n" -H "Content-Type: application/json" -d @/tmp/td-test-state-v4.json`
+- **Восстановление проекта:** `curl -s -X PUT "http://18.199.37.133/gant/api/state?projectId=project-td-test-1774608268" -H "Content-Type: application/json" -d @/tmp/td-test-state-v4.json`
