@@ -14154,12 +14154,13 @@ function ProjectApp() {
           {/* Task Name Part - Sticky Left */}
           <div
             className={`relative flex flex-col h-full gap-0.5 px-1.5 py-1 border-r border-brand-gray border-b border-brand-gray/70 sticky left-0 group ${
-              isDone ? 'bg-neutral-700/50' : isEpic ? 'bg-surface-soft' : 'bg-white'
+              isDone ? '' : isEpic ? 'bg-surface-soft' : 'bg-white'
             }`}
-            style={{ 
-              width: `${TASK_NAME_WIDTH}px`, 
+            style={{
+              width: `${TASK_NAME_WIDTH}px`,
               minWidth: `${TASK_NAME_WIDTH}px`,
               height: `${ROW_HEIGHT}px`,
+              backgroundColor: isDone ? 'rgb(105, 112, 124)' : undefined,
               zIndex:
                 dependencyDropdownOpen === task.id ||
                 constraintDropdownOpen === task.id ||
