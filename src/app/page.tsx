@@ -15344,6 +15344,7 @@ function ProjectApp() {
           {/* Timeline Part - Grid + Task Bar */}
           <div
             className={`relative flex ${isPanning ? 'cursor-grabbing' : isSpacePressed ? 'cursor-grab' : ''}`}
+            style={{ zIndex: 0 }}
             onMouseDown={startTimelinePan}
             onMouseMove={(event) => {
               if (ganttInteraction || ganttDragState) return;
