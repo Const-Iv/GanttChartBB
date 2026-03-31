@@ -6823,4 +6823,129 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-31 19:28:57
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 2a82bbb706fefa90532de2e38072cb0dddf64c95
+- autocommit_applied: true
+- autocommit_sha: 2a82bbb706fefa90532de2e38072cb0dddf64c95
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-31 19:30:02
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-31 19:30:02
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 3eba319cff65dd1c8c6de05aad6547801b4c3292
+- cleanup_status: done
+
 <!-- /TASK:20260331-184650-527a -->
+
+## Task 20260331-194316-0003 — ошибки нарушений
+<!-- TASK:20260331-194316-0003 -->
+- Task ID: `20260331-194316-0003`
+- Title: ошибки нарушений
+- Branch: `codex/20260331-194316-0003-oshibki-narusheniy`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260331-194316-0003/gantt-bb`
+- Created At: 2026-03-31 19:43:17
+- Base Ref: `origin/main`
+- Start SHA: `6ca866fe6fbcf73bf40c075fab7b39d686f63056`
+
+### START — 2026-03-31 19:43:17
+- task_id: 20260331-194316-0003
+- title: ошибки нарушений
+- branch: codex/20260331-194316-0003-oshibki-narusheniy
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260331-194316-0003/gantt-bb
+- base_ref: origin/main
+- start_sha: 6ca866fe6fbcf73bf40c075fab7b39d686f63056
+- seed_message_preview: Создай новый worktree "ошибки нарушений"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-31 19:52:10
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-03-31 19:52:10
+- status: required
+- reasons: historical_recurrence
+- changed_files: backend/node_modules/better-sqlite3/build/Makefile, backend/node_modules/better-sqlite3/build/Release/.deps/ba23eeee118cd63e16015df367567cb043fed872.intermediate.d, backend/node_modules/better-sqlite3/build/config.gypi, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/recalculateProject.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["ошибки","нарушений","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","schedule","calculateschedule","recalculateprojecttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"ошибки"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
+### QA_CHECKPOINT — 2026-03-31 19:52:10
+- status: PASS
+- head_sha: 6ca866fe6fbcf73bf40c075fab7b39d686f63056
+- qa_last_pass_at: 2026-03-31 19:52:10
+
+### PREVIEW_READY — 2026-03-31 19:52:12
+- source: qa_cycle
+- status: RUNNING
+- pid: 61596
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260331-194316-0003-oshibki-narusheniy-dev-all.log
+- prepared_sha: 6ca866fe6fbcf73bf40c075fab7b39d686f63056
+
+### QA_ATTEMPT #2 — 2026-03-31 19:58:52
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-03-31 19:58:52
+- status: PASS
+- head_sha: 6ca866fe6fbcf73bf40c075fab7b39d686f63056
+- qa_last_pass_at: 2026-03-31 19:58:52
+
+### PREVIEW_READY — 2026-03-31 19:58:52
+- source: qa_cycle
+- status: RUNNING
+- pid: 61596
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260331-194316-0003-oshibki-narusheniy-dev-all.log
+- prepared_sha: 6ca866fe6fbcf73bf40c075fab7b39d686f63056
+
+### USER_DECISION — 2026-03-31 20:00:27
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 6ca866fe6fbcf73bf40c075fab7b39d686f63056
+
+### QA_REUSE — 2026-03-31 20:00:27
+- status: PASS
+- head_sha: 6ca866fe6fbcf73bf40c075fab7b39d686f63056
+- qa_last_pass_at: 2026-03-31 19:58:52
+
+### COMMIT_PUSH — 2026-03-31 20:00:30
+- qa_status: PASS
+- commit_sha: 2120ba24c484043f3e50dc8ca896f003897a3529
+- commit_message: MVP 3.22 fix: fix task implementation issues | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/recalculateProject.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-31 20:00:47
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260331-194316-0003-oshibki-narusheniy
+- merge_commit_sha: ebe048b602b73f229147c1a07abff944611a51b7
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260331-194316-0003 -->
