@@ -1,5 +1,152 @@
 # QA implementation log
 
+## 2026-03-31 18:49 MSK — Bugfix P1: вернуть хронологию в Таймлайн и оставить Гант как tie-break
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `src/lib/gantt/timelineView.ts`, `src/lib/gantt/timelineView.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский отчёт в чате.
+  - Environment: ветка `codex/20260331-184002-92e0-taymlayn`, HEAD `179d90cf`, локальный preview на `localhost`.
+  - Severity: `P1` (user-visible regression в основном порядке строк `Таймлайна`).
+
+### Reproduction
+
+1. Открыть `Таймлайн` после предыдущего фикса порядка.
+2. Взять задачи, у которых порядок в `Ганте` отличается от их хронологического порядка по старту/финишу.
+3. Сравнить вертикальный порядок строк.
+- Expected:
+  - выше должна быть задача с более ранним стартом;
+  - если старт одинаковый, выше должна быть задача с более ранним финишем;
+  - только если effective start и effective finish совпадают полностью, используется tie-break из `Ганта`.
+- Actual:
+  - default `Таймлайн` сортировал по flat Gantt sequence целиком, поэтому более поздняя задача могла оказаться выше более ранней.
+
+### Root cause
+
+- Недавний shared seam для `Таймлайна` заменил default comparator на flat Gantt order (`group.order -> task.order`) целиком.
+- Это закрыло проблему сумбурного порядка у полностью одинаковых задач, но одновременно перенесло вспомогательный tie-break на весь список.
+- В результате базовая хронология `effectiveStartDate -> effectiveFinishDate` была потеряна.
+
+### Class-level analysis
+
+- Defect class: over-broad comparator reuse between related views.
+- Broken invariant: default-order `Таймлайна` должен оставаться chronology-first (`effectiveStartDate -> effectiveFinishDate`); Gantt order допустим только как tie-break для задач с полностью совпадающими effective датами.
+- Shared seam: `src/lib/gantt/timelineView.ts`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - предыдущий фикс выровнял `Таймлайн` с `Гантом` слишком широко и сломал читаемую хронологию списка.
+- Task:
+  - вернуть базовую логику `start -> finish`, сохранив порядок из `Ганта` только для exact same-day matches.
+- Action:
+  - добавлен shared helper `compareByTimelineChronology`, он стал default comparator режима `gantt` и fallback внутри assignee-sort; добавлены regression-тесты на `start/finish/exact-same-day/assignee`, обновлена UI-подпись режима сортировки и синхронизированы memory/QA/TRIZ-источники.
+- Result:
+  - `Таймлайн` снова строится по хронологии, а полностью одинаковые задачи получают стабильный порядок как в `Ганте`.
+- Profile data:
+  - hotspot files: `src/lib/gantt/timelineView.ts` (shared core seam), `src/app/page.tsx` (крупный UI hotspot)
+  - dependency preflight: root `node_modules` отсутствовал в начале сессии; восстановлен через `npm ci`
+  - historical signal: найдена предыдущая запись по тому же seam в `Docs/qa-implementation-log.md` и `CODEX_MEMORY.md`
+- Repo-RAG:
+  - `Docs/qa-implementation-log.md`: запись `2026-03-31 17:34 MSK` зафиксировала предыдущую, слишком широкую интерпретацию "как в Ганте"
+  - `.memory-bank/code-rules.md` и `CODEX_MEMORY.md`: содержали устаревший инвариант про flat Gantt sequence как default-order
+  - `plans/2026-03-10-1827-shared-task-view-filters.md`: сортировка `Таймлайна` ранее была явно вне scope и не должна была меняться побочно
+
+### Stage history
+
+1. Stage: Dependency preflight recovery
+- Command: `npm test -- --run src/lib/gantt/timelineView.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `FAIL`
+- Failure fingerprint:
+  - `Cannot find module .../node_modules/vitest/vitest.mjs`
+- Recovery command: `npm ci`
+- Recovery result: `PASS`
+- Notes: выполнен обязательный preflight-recovery для отсутствующих root dependencies.
+
+2. Stage: Targeted baseline before edits
+- Command: `npm test -- --run src/lib/gantt/timelineView.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes: исходный seam-test `8/8` зелёный до правки.
+
+3. Stage: Implementation
+- Result: `PASS`
+- Notes:
+  - default comparator переведён на `effectiveStartDate -> effectiveFinishDate -> ganttOrderIndex`
+  - identical-date tasks по-прежнему получают deterministic order через shared Gantt seam
+  - assignee-sort оставил первичный порядок по сотруднику, но fallback теперь использует ту же chronology-first логику
+  - подпись сортировки в UI обновлена на `Старт -> финиш -> Гант`
+
+4. Stage: Targeted regression checks
+- Commands:
+  - `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - `12/12` тестов зелёные
+  - `timelineView` теперь покрывает приоритет `start -> finish`, Gantt tie-break для exact same-day, dependency/title fallback и chronology fallback внутри assignee buckets
+  - `projectViewState` подтверждает, что legacy `date_*` по-прежнему нормализуется в совместимый режим `gantt`
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint/typecheck/tests/build` зелёные
+  - остались только 143 pre-existing lint warnings без новых errors
+
+6. Stage: Local preview verification (Default-mode completion rule)
+- Commands:
+  - `npm run dev:all`
+  - `curl -fsS http://localhost:4000/api/health`
+  - `curl -I -L -s -o /dev/null -w '%{http_code}' http://localhost:3000/gant`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000/gant` (`200` after canonical redirect)
+  - Backend: `http://localhost:4000`
+  - Backend health: `{"ok":true}`
+
+### Bugfix QA matrix
+
+- Reported case:
+  - Ожидалось: выше должна быть задача с более ранним стартом, а порядок из `Ганта` нужен только для полностью совпадающих задач.
+  - Факт после фикса: default `Таймлайн` снова строится по `start -> finish`, а exact same-day пары используют Gantt tie-break.
+- Happy path:
+  - задачи с одинаковым стартом и разным финишем сортируются по более раннему финишу.
+- Adjacent variants:
+  - exact same start + exact same finish -> Gantt order
+  - ambiguous same-slot order -> dependency chain, затем title fallback
+- Same-class different input shape:
+  - assignee-sort сохраняет группировку по сотруднику, но внутри bucket использует ту же chronology-first secondary order.
+
+### Rollout and rollback
+
+- Rollout: безопасная UI/core правка без миграций; меняет только comparator rows и user-facing label режима сортировки.
+- Rollback:
+  - `git checkout -- src/app/page.tsx src/lib/gantt/timelineView.ts src/lib/gantt/timelineView.test.ts .memory-bank/code-rules.md Docs/triz-usage-log.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новых baseline-исключений не добавлялось.
+
+### Codex applicability check
+
+- `PASS`: устойчивое правило про chronology-first порядок `Таймлайна` обновлено в `.memory-bank/code-rules.md`, оперативная память синхронизирована в `CODEX_MEMORY.md`.
+- `PASS`: новых mandatory-правил только в `.cursorrules` не осталось.
+
 ## 2026-03-31 17:48 MSK — Bugfix P1: перенос цепочки после подтверждения перегруза
 
 - Plan: `N/A` (режим Default, bugfix без plan-файла)

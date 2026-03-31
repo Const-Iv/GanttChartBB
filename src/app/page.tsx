@@ -1450,7 +1450,7 @@ function ProjectApp() {
     { id: "analytics", label: "Аналитика" },
   ] as const;
   const timelineSortOptions: Array<{ value: TimelineSortMode; label: string }> = [
-    { value: "gantt", label: "Как в Гантт" },
+    { value: "gantt", label: "Старт -> финиш -> Гант" },
     { value: "assignee_asc", label: "Сотрудник (А-Я)" },
     { value: "assignee_desc", label: "Сотрудник (Я-А)" },
   ];
