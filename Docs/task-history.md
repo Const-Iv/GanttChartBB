@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-03-16 15:14:57
+- Created At: 2026-03-24 10:20:58
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1639,6 +1639,13 @@
 ### DB_PROD_MIGRATE — 2026-03-16 15:14:57
 - label: mvp-2.98-a227517c
 - backup_path: /data/backups/mvp-2.98-a227517c-2026-03-16T12-14-48-826Z.sqlite
+- status: done
+- pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-03-24 10:20:58
+- label: mvp-3.04
+- backup_path: /data/backups/mvp-3.04-2026-03-24T07-20-47-636Z.sqlite
 - status: done
 - pending_before: 1
 - pending_after: 0
@@ -6292,4 +6299,197 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-24 10:17:45
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 082f6bad623b52241a4756a0a6fd2211c7c5c8cd
+- autocommit_applied: true
+- autocommit_sha: 082f6bad623b52241a4756a0a6fd2211c7c5c8cd
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-24 10:18:06
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-24 10:18:06
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 0815c45b365faddef8ab1d977455c90584775021
+- cleanup_status: done
+
 <!-- /TASK:20260324-095400-9c72 -->
+
+## Task 20260331-172441-5c73 — багкалендарь
+<!-- TASK:20260331-172441-5c73 -->
+- Task ID: `20260331-172441-5c73`
+- Title: багкалендарь
+- Branch: `codex/20260331-172441-5c73-bagkalendar`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260331-172441-5c73/gantt-bb`
+- Created At: 2026-03-31 17:24:41
+- Base Ref: `origin/main`
+- Start SHA: `bd22f4aafd0604981fcc82e0650f31f356fa0f4e`
+
+### START — 2026-03-31 17:24:41
+- task_id: 20260331-172441-5c73
+- title: багкалендарь
+- branch: codex/20260331-172441-5c73-bagkalendar
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260331-172441-5c73/gantt-bb
+- base_ref: origin/main
+- start_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
+- seed_message_preview: Создай новый worktree "багкалендарь"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260331-172441-5c73 -->
+
+## Task 20260331-172523-18c0 — багкалендарь
+<!-- TASK:20260331-172523-18c0 -->
+- Task ID: `20260331-172523-18c0`
+- Title: багкалендарь
+- Branch: `codex/20260331-172523-18c0-bagkalendar`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260331-172523-18c0/gantt-bb`
+- Created At: 2026-03-31 17:25:23
+- Base Ref: `origin/main`
+- Start SHA: `bd22f4aafd0604981fcc82e0650f31f356fa0f4e`
+
+### START — 2026-03-31 17:25:23
+- task_id: 20260331-172523-18c0
+- title: багкалендарь
+- branch: codex/20260331-172523-18c0-bagkalendar
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260331-172523-18c0/gantt-bb
+- base_ref: origin/main
+- start_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
+- seed_message_preview: Создай новый worktree "багкалендарь"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/.codex/worktrees/20260331-172441-5c73/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-31 17:33:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-31 17:33:43
+- status: required
+- reasons: historical_recurrence
+- changed_files: backend/node_modules/better-sqlite3/build/Makefile, backend/node_modules/better-sqlite3/build/Release/.deps/ba23eeee118cd63e16015df367567cb043fed872.intermediate.d, backend/node_modules/better-sqlite3/build/config.gypi, src/app/_components/CalendarPopover.tsx, src/app/_components/CalendarPopover.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["багкалендарь","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","components","calendarpopover","calendarpopovertest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"build"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
+### QA_CHECKPOINT — 2026-03-31 17:33:43
+- status: PASS
+- head_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
+- qa_last_pass_at: 2026-03-31 17:33:43
+
+### PREVIEW_READY — 2026-03-31 17:33:44
+- source: qa_cycle
+- status: RUNNING
+- pid: 87739
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260331-172523-18c0-bagkalendar-dev-all.log
+- prepared_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
+
+<!-- /TASK:20260331-172523-18c0 -->
+
+## Task 20260331-173007-3e3e — гант-таймлайн
+<!-- TASK:20260331-173007-3e3e -->
+- Task ID: `20260331-173007-3e3e`
+- Title: гант-таймлайн
+- Branch: `codex/20260331-173007-3e3e-gant-taymlayn`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260331-173007-3e3e/gantt-bb`
+- Created At: 2026-03-31 17:30:07
+- Base Ref: `origin/main`
+- Start SHA: `bd22f4aafd0604981fcc82e0650f31f356fa0f4e`
+
+### START — 2026-03-31 17:30:07
+- task_id: 20260331-173007-3e3e
+- title: гант-таймлайн
+- branch: codex/20260331-173007-3e3e-gant-taymlayn
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260331-173007-3e3e/gantt-bb
+- base_ref: origin/main
+- start_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
+- seed_message_preview: Создай новый worktree "гант-таймлайн"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260331-173007-3e3e -->
+
+## Task 20260331-173553-258f — перегрузка и нарушения
+<!-- TASK:20260331-173553-258f -->
+- Task ID: `20260331-173553-258f`
+- Title: перегрузка и нарушения
+- Branch: `codex/20260331-173553-258f-peregruzka-i-narusheniya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260331-173553-258f/gantt-bb`
+- Created At: 2026-03-31 17:35:53
+- Base Ref: `origin/main`
+- Start SHA: `bd22f4aafd0604981fcc82e0650f31f356fa0f4e`
+
+### START — 2026-03-31 17:35:53
+- task_id: 20260331-173553-258f
+- title: перегрузка и нарушения
+- branch: codex/20260331-173553-258f-peregruzka-i-narusheniya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260331-173553-258f/gantt-bb
+- base_ref: origin/main
+- start_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
+- seed_message_preview: Создай новый worktree "перегрузка и нарушения"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-03-31 18:27:11
+- source: finish_gate
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-31 18:27:26
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-03-31 18:27:57
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["перегрузка","нарушения"],"matches":[{"source":"plans/2026-03-10-1825-actionable-overload-highlight.md","token":"нарушения"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"нарушения"},{"source":"Docs/qa-implementation-log.md","token":"перегрузка"}]}}
+
+### QA_ATTEMPT #1 — 2026-03-31 18:27:57
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-03-31 18:27:59
+- qa_status: PASS
+- commit_sha: ea1fb55f213b2694bac843f22b9921bcc3bb9baf
+- commit_message: MVP 3.17 docs: update task documentation and logs | билд прошел
+- changed_files: Docs/triz-usage-log.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-31 18:28:04
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260331-173553-258f-peregruzka-i-narusheniya
+- merge_commit_sha: cbbd34a9540d88aff1d14d91e16bca37b2416999
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260331-173553-258f -->
