@@ -5,12 +5,15 @@ import {
   shiftSegmentsByDays,
 } from "@/lib/gantt/segments";
 import {
+  addCalendarDays,
   alignToTaskWorkingDayForward,
   alignToWorkingDayForward,
   countTaskWorkingDaysBetween,
+  formatDateKey,
   getTaskBreakDateSet,
-  getTaskFinishDateByDuration,
   getTaskManualWorkingDateSet,
+  getTaskWorkingDates,
+  isWorkingDay,
   shiftTaskWorkingDaysWithBreaks,
   shiftWorkingDays,
 } from "@/lib/schedule/dates";
@@ -45,6 +48,68 @@ const syncShiftedTaskSegments = (task: Task, nextStartDate: Date) => {
     breakDates: shiftedSchedule.breakDates,
     manualWorkingDates: shiftedSchedule.manualWorkingDates,
     segments: shiftedSchedule.segments,
+  };
+};
+
+const buildParentWindowFromChildren = (children: Task[]) => {
+  const workingDatesByKey = new Map<string, Date>();
+
+  children.forEach((child) => {
+    const childWorkingDates = getTaskWorkingDates(child);
+    if (childWorkingDates.length === 0) {
+      const fallback = alignToTaskWorkingDayForward(
+        child.startDate,
+        getTaskBreakDateSet(child),
+        getTaskManualWorkingDateSet(child)
+      );
+      const fallbackKey = formatDateKey(fallback);
+      if (!workingDatesByKey.has(fallbackKey)) {
+        workingDatesByKey.set(fallbackKey, fallback);
+      }
+      return;
+    }
+
+    childWorkingDates.forEach((date) => {
+      const key = formatDateKey(date);
+      if (!workingDatesByKey.has(key)) {
+        workingDatesByKey.set(key, new Date(date));
+      }
+    });
+  });
+
+  const workingDates = Array.from(workingDatesByKey.values()).sort(
+    (left, right) => left.getTime() - right.getTime()
+  );
+  if (workingDates.length === 0) {
+    return null;
+  }
+
+  const startDate = new Date(workingDates[0]);
+  const finishDate = new Date(workingDates[workingDates.length - 1]);
+  const workingDateKeys = new Set(workingDates.map((date) => formatDateKey(date)));
+  const breakDates: string[] = [];
+  const manualWorkingDates: string[] = [];
+
+  for (
+    let cursor = new Date(startDate);
+    cursor.getTime() <= finishDate.getTime();
+    cursor = addCalendarDays(cursor, 1)
+  ) {
+    const key = formatDateKey(cursor);
+    if (!workingDateKeys.has(key)) {
+      breakDates.push(key);
+      continue;
+    }
+    if (!isWorkingDay(cursor)) {
+      manualWorkingDates.push(key);
+    }
+  }
+
+  return {
+    startDate,
+    duration: workingDates.length,
+    breakDates,
+    manualWorkingDates,
   };
 };
 
@@ -399,22 +464,19 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
     if (task.isParent) {
       const children = result.filter(t => t.parentId === task.id);
       if (children.length > 0) {
-        const minStart = Math.min(...children.map(c => c.startDate.getTime()));
-        const maxEnd = Math.max(...children.map(c => getTaskFinishDateByDuration(c).getTime()));
         const minEarlyStart = Math.min(...children.map(c => c.earlyStart!.getTime()));
         const maxEarlyEnd = Math.max(...children.map(c => c.earlyFinish!.getTime()));
+        const parentWindow = buildParentWindowFromChildren(children);
 
-        task.startDate = new Date(minStart);
+        if (parentWindow) {
+          task.startDate = new Date(parentWindow.startDate);
+          task.duration = Math.max(1, parentWindow.duration);
+          task.breakDates = parentWindow.breakDates;
+          task.manualWorkingDates = parentWindow.manualWorkingDates;
+        }
         task.earlyStart = new Date(minEarlyStart);
         task.earlyFinish = new Date(maxEarlyEnd);
-
-        const breakSet = getTaskBreakDateSet(task);
-        const manualSet = getTaskManualWorkingDateSet(task);
-        const durationWorkingDays = Math.max(
-          1,
-          countTaskWorkingDaysBetween(new Date(minStart), new Date(maxEnd), breakSet, manualSet)
-        );
-        task.duration = durationWorkingDays;
+        task.segments = undefined;
       }
     }
   });

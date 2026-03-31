@@ -716,6 +716,11 @@ Entries:
   - Root cause pattern: QA config не зеркалила локальные nested-worktree ignore paths из `.gitignore`, поэтому deterministic gate анализировал чужие артефакты вне активного workspace.
   - Prevention rule: Все local-only nested worktree directories и аналогичные артефакты, исключённые из git (`.claude/worktrees/**` и связанные local-only файлы), нужно сразу зеркалить в ESLint/global QA ignores; иначе `qa:agent` может краснеть на внешних копиях вместо текущего дерева.
   - Verification check: После добавления `.claude/settings.json` и `.claude/worktrees/**` в `eslint.config.mjs` команды `npm run lint` и `npm run qa:agent` проходят без lint errors.
+- 2026-03-31
+  - Context: Пользователь показал, что эпик в Ганте держит `Работа в выходной` и неверный range, хотя дочерние задачи уже назначены на другие дни.
+  - Root cause pattern: Parent-rollup обновлял summary-окно только частично и оставлял у эпика старые `manualWorkingDates`/`breakDates`, поэтому derived UI смешивал child-derived range со stale parent calendar overrides.
+  - Prevention rule: Для parent/epic summary-task пересчитывать полный canonical window (`startDate`, `duration`, `breakDates`, `manualWorkingDates`, без stale `segments`) из union child working dates на shared scheduling seam; нельзя комбинировать child-derived range с сохранёнными parent overrides.
+  - Verification check: `src/lib/schedule/recalculateProject.test.ts` покрывает и removal ложного stale-weekend, и propagation legitimate child-weekend, а `npm run task:qa:agent -- --preview-mode reuse` проходит.
 
 ## Project Notes
 
@@ -742,6 +747,11 @@ Entries:
   - Decision: Added shared `resolveTaskTimingChangeFlow` seam with regression tests, rewired `src/app/page.tsx` to preserve follow-up chain confirmation after `resource_overload`, and mirrored `.claude/worktrees/**` into ESLint ignores so mandatory QA no longer lints nested local copies.
   - Impact: При переносе задачи влево через перегрузку пользователь снова получает второй выбор `только эта задача / вся цепочка`, а обязательный `qa:agent` теперь проверяет только активный workspace и проходит детерминированно.
   - Follow-up: Когда появится стабильный browser smoke для whole-task drag, добавить UI-проверку сценария `overload warning -> confirm -> whole-chain modal -> move chain`, чтобы не полагаться только на helper/unit seam.
+- 2026-03-31
+  - Task: Make parent epic range derive from child working dates instead of stale weekend overrides.
+  - Decision: Added `buildParentWindowFromChildren` in `src/lib/schedule/calculateSchedule.ts`, rewired parent rollup to derive `startDate/duration/breakDates/manualWorkingDates` from child working dates, cleared stale parent `segments`, and added regression tests for both false and legitimate weekend cases.
+  - Impact: Эпики в Ганте снова показывают корректный derived range и не подсвечивают `Работа в выходной`, если weekend-date не подтверждается ни одной дочерней задачей.
+  - Follow-up: Когда появится отдельный browser smoke для parent-epic geometry/popup, добавить UI-проверку `?` popup + summary-bar range на seeded multi-day epic, чтобы не опираться только на core regression suite.
 - 2026-03-31
   - Task: Align Timeline task order with the flat Gantt sequence.
   - Decision: Reworked `src/lib/gantt/timelineView.ts` so the default Timeline order is derived from the shared flat Gantt sequence (`group.order -> task.order`) with dependency/title fallback for ambiguous siblings, switched persisted/default `timelineSortMode` to `gantt`, and migrated legacy `date_*` view-state to the new mode.
