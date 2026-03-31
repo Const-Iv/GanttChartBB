@@ -6705,6 +6705,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-31 19:09:25
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 272f503b98329471573f1491d4c479b34ae82c2d
+- autocommit_applied: true
+- autocommit_sha: 272f503b98329471573f1491d4c479b34ae82c2d
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-31 19:10:44
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-31 19:10:44
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 512eb92a343a818d912aa2fe355f651b7cab5355
+- cleanup_status: done
+
 <!-- /TASK:20260331-184002-92e0 -->
 
 ## Task 20260331-184650-527a — перегрузка и нарушгения
@@ -6728,5 +6750,77 @@
 - db_bootstrap_status: copied
 - db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-31 19:18:44
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-31 19:18:48
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/taskConstraintViolation.test.ts, src/lib/gantt/taskConstraintViolation.ts, src/lib/gantt/taskViolationVisibility.test.ts, src/lib/gantt/taskViolationVisibility.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перегрузка","нарушгения","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","taskconstraintviolationtest","taskconstraintviolation","taskviolationvisibilitytest","taskviolationvisibility"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-31 19:20:41
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-31 19:21:15
+- status: PASS
+- head_sha: 179d90cfa2b4dd27daecde78bdcc91a209b2ca98
+- qa_last_pass_at: 2026-03-31 19:21:15
+
+### PREVIEW_READY — 2026-03-31 19:21:16
+- source: qa_cycle
+- status: RUNNING
+- pid: 23476
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260331-184650-527a-peregruzka-i-narushgeniya-dev-all.log
+- prepared_sha: 179d90cfa2b4dd27daecde78bdcc91a209b2ca98
+
+### USER_DECISION — 2026-03-31 19:21:25
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 179d90cfa2b4dd27daecde78bdcc91a209b2ca98
+
+### QA_REUSE — 2026-03-31 19:21:25
+- status: PASS
+- head_sha: 179d90cfa2b4dd27daecde78bdcc91a209b2ca98
+- qa_last_pass_at: 2026-03-31 19:21:15
+
+### COMMIT_PUSH — 2026-03-31 19:21:28
+- qa_status: PASS
+- commit_sha: 3eba319cff65dd1c8c6de05aad6547801b4c3292
+- commit_message: MVP 3.19 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/taskConstraintViolation.test.ts, src/lib/gantt/taskConstraintViolation.ts, src/lib/gantt/taskViolationVisibility.test.ts, src/lib/gantt/taskViolationVisibility.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-31 19:21:32
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260331-184650-527a-peregruzka-i-narushgeniya
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260331-184650-527a-peregruzka-i-narushgeniya -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-31 19:28:32
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260331-184650-527a-peregruzka-i-narushgeniya
+- merge_commit_sha: e5be426969d7353aba770bde5e1a2be858f5aa6f
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260331-184650-527a -->
