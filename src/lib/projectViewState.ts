@@ -75,8 +75,7 @@ const VALID_HISTORY_TABS = new Set<HistoryTab>([
 
 const VALID_DICT_TABS = new Set<ProjectViewDictTab>(["roles", "team", "taskTypes", "epicTypes", "services"]);
 const VALID_TIMELINE_SORT_MODES = new Set<TimelineSortMode>([
-  "date_asc",
-  "date_desc",
+  "gantt",
   "assignee_asc",
   "assignee_desc",
 ]);
@@ -152,6 +151,18 @@ const normalizeIsoDateString = (value: unknown, fallback: string | null): string
 
 const normalizeDayInputString = (value: unknown, fallback: string): string =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : fallback;
+
+const normalizeTimelineSortMode = (value: unknown, fallback: TimelineSortMode): TimelineSortMode => {
+  if (VALID_TIMELINE_SORT_MODES.has(value as TimelineSortMode)) {
+    return value as TimelineSortMode;
+  }
+
+  if (value === "date_asc" || value === "date_desc") {
+    return "gantt";
+  }
+
+  return fallback;
+};
 
 const normalizeTableSortState = (
   value: unknown,
@@ -234,7 +245,7 @@ export const createDefaultPersistedProjectViewState = (
     ganttResourceFilterImplicitAll: true,
     ganttIncludeUnassigned: false,
     taskViewShowCompleted: true,
-    timelineSortMode: "date_asc",
+    timelineSortMode: "gantt",
     showHeatmap: true,
     showCriticalPathVisuals: true,
     inactiveHeatmapExpanded: false,
@@ -313,9 +324,7 @@ export const normalizePersistedProjectViewState = (
       typeof record.taskViewShowCompleted === "boolean"
         ? record.taskViewShowCompleted
         : fallback.taskViewShowCompleted,
-    timelineSortMode: VALID_TIMELINE_SORT_MODES.has(record.timelineSortMode as TimelineSortMode)
-      ? (record.timelineSortMode as TimelineSortMode)
-      : fallback.timelineSortMode,
+    timelineSortMode: normalizeTimelineSortMode(record.timelineSortMode, fallback.timelineSortMode),
     showHeatmap: typeof record.showHeatmap === "boolean" ? record.showHeatmap : fallback.showHeatmap,
     showCriticalPathVisuals:
       typeof record.showCriticalPathVisuals === "boolean"

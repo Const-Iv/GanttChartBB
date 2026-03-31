@@ -14,6 +14,7 @@ describe("projectViewState", () => {
 
     expect(state.activeTab).toBe("gantt");
     expect(state.showCriticalPathVisuals).toBe(true);
+    expect(state.timelineSortMode).toBe("gantt");
     expect(state.teamIntervalStart).toBe(projectStartDate.toISOString());
     expect(state.analyticsIntervalStart).toBe(projectStartDate.toISOString());
     expect(state.teamIntervalEnd).toBe(now.toISOString());
@@ -30,6 +31,7 @@ describe("projectViewState", () => {
         dictTab: "services",
         ganttGroupFilterIds: ["group-1", "", 42],
         ganttGroupFilterImplicitAll: false,
+        timelineSortMode: "date_desc",
         showCriticalPathVisuals: false,
         showHeatmap: false,
         teamIntervalStart: "broken-date",
@@ -54,6 +56,7 @@ describe("projectViewState", () => {
     expect(normalized.dictTab).toBe("services");
     expect(normalized.ganttGroupFilterIds).toEqual(["group-1"]);
     expect(normalized.ganttGroupFilterImplicitAll).toBe(false);
+    expect(normalized.timelineSortMode).toBe("gantt");
     expect(normalized.showCriticalPathVisuals).toBe(false);
     expect(normalized.showHeatmap).toBe(false);
     expect(normalized.teamIntervalStart).toBe(projectStartDate.toISOString());

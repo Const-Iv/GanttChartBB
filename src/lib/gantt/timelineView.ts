@@ -4,11 +4,10 @@ import {
   getTaskManualWorkingDateSet,
   getTaskWorkingDates,
 } from "@/lib/schedule/dates";
-import type { Task, TaskAssignment } from "@/lib/types";
+import type { Group, Task, TaskAssignment } from "@/lib/types";
 
 export type TimelineSortMode =
-  | "date_asc"
-  | "date_desc"
+  | "gantt"
   | "assignee_asc"
   | "assignee_desc";
 
@@ -18,10 +17,12 @@ export type TimelineTaskRow = {
   effectiveFinishDate: Date;
   primaryAssigneeId: string | null;
   primaryAssigneeSortKey: string;
+  ganttOrderIndex: number;
 };
 
 type BuildTimelineTaskRowsParams = {
   tasks: Task[];
+  groups: Group[];
   assignmentsByTaskId: ReadonlyMap<string, TaskAssignment[]>;
   selectedGroupIds: string[];
   selectedResourceIds: string[];
@@ -32,6 +33,7 @@ type BuildTimelineTaskRowsParams = {
 };
 
 const UNASSIGNED_SORT_KEY = "";
+const MISSING_GROUP_ORDER = Number.MAX_SAFE_INTEGER;
 
 const getTaskEffectiveDates = (task: Task) => {
   const workingDates = getTaskWorkingDates(task);
@@ -54,18 +56,111 @@ const getTaskEffectiveDates = (task: Task) => {
   };
 };
 
+const compareTaskName = (left: Task, right: Task) =>
+  left.name.localeCompare(right.name, "ru", { sensitivity: "base" });
+
 const compareTaskIdentity = (left: Task, right: Task) => {
-  const byOrder = (left.order ?? 0) - (right.order ?? 0);
-  if (byOrder !== 0) return byOrder;
+  const byName = compareTaskName(left, right);
+  if (byName !== 0) return byName;
   return left.id.localeCompare(right.id);
 };
 
-const compareTimelineRows = (left: TimelineTaskRow, right: TimelineTaskRow, mode: TimelineSortMode) => {
-  if (mode === "date_asc" || mode === "date_desc") {
-    const byDate = left.effectiveStartDate.getTime() - right.effectiveStartDate.getTime();
-    if (byDate !== 0) {
-      return mode === "date_asc" ? byDate : -byDate;
+const buildTransitivePredecessorIdsByTaskId = (tasks: readonly Task[]) => {
+  const directPredecessorsByTaskId = new Map<string, string[]>();
+  tasks.forEach((task) => {
+    directPredecessorsByTaskId.set(
+      task.id,
+      task.dependencies.map((dependency) => dependency.predecessorId)
+    );
+  });
+
+  const memo = new Map<string, Set<string>>();
+  const visiting = new Set<string>();
+
+  const collect = (taskId: string): Set<string> => {
+    const cached = memo.get(taskId);
+    if (cached) return cached;
+
+    if (visiting.has(taskId)) {
+      return new Set();
     }
+
+    visiting.add(taskId);
+    const collected = new Set<string>();
+    const direct = directPredecessorsByTaskId.get(taskId) ?? [];
+    direct.forEach((predecessorId) => {
+      if (!predecessorId) return;
+      collected.add(predecessorId);
+      collect(predecessorId).forEach((nestedId) => {
+        collected.add(nestedId);
+      });
+    });
+    visiting.delete(taskId);
+    memo.set(taskId, collected);
+    return collected;
+  };
+
+  tasks.forEach((task) => {
+    collect(task.id);
+  });
+
+  return memo;
+};
+
+const compareByDependencyChain = (
+  left: Task,
+  right: Task,
+  predecessorIdsByTaskId: ReadonlyMap<string, ReadonlySet<string>>
+) => {
+  const leftDependsOnRight = predecessorIdsByTaskId.get(left.id)?.has(right.id) ?? false;
+  const rightDependsOnLeft = predecessorIdsByTaskId.get(right.id)?.has(left.id) ?? false;
+
+  if (leftDependsOnRight === rightDependsOnLeft) {
+    return 0;
+  }
+
+  return leftDependsOnRight ? 1 : -1;
+};
+
+const buildGanttOrderIndexByTaskId = (tasks: readonly Task[], groups: readonly Group[]) => {
+  const groupOrderById = new Map<string, number>();
+  groups
+    .slice()
+    .sort((left, right) => {
+      const byOrder = left.order - right.order;
+      if (byOrder !== 0) return byOrder;
+      return left.id.localeCompare(right.id);
+    })
+    .forEach((group, index) => {
+      groupOrderById.set(group.id, index);
+    });
+
+  const predecessorIdsByTaskId = buildTransitivePredecessorIdsByTaskId(tasks);
+  const leafTasks = tasks
+    .filter((task) => !task.isParent)
+    .slice()
+    .sort((left, right) => {
+      const leftGroupOrder = groupOrderById.get(left.groupId) ?? MISSING_GROUP_ORDER;
+      const rightGroupOrder = groupOrderById.get(right.groupId) ?? MISSING_GROUP_ORDER;
+      const byGroupOrder = leftGroupOrder - rightGroupOrder;
+      if (byGroupOrder !== 0) return byGroupOrder;
+
+      const byTaskOrder = (left.order ?? 0) - (right.order ?? 0);
+      if (byTaskOrder !== 0) return byTaskOrder;
+
+      const byDependency = compareByDependencyChain(left, right, predecessorIdsByTaskId);
+      if (byDependency !== 0) return byDependency;
+
+      return compareTaskIdentity(left, right);
+    });
+
+  return new Map(leafTasks.map((task, index) => [task.id, index]));
+};
+
+const compareTimelineRows = (left: TimelineTaskRow, right: TimelineTaskRow, mode: TimelineSortMode) => {
+  if (mode === "gantt") {
+    const byGanttOrder = left.ganttOrderIndex - right.ganttOrderIndex;
+    if (byGanttOrder !== 0) return byGanttOrder;
     return compareTaskIdentity(left.task, right.task);
   }
 
@@ -82,8 +177,8 @@ const compareTimelineRows = (left: TimelineTaskRow, right: TimelineTaskRow, mode
     return mode === "assignee_asc" ? byAssignee : -byAssignee;
   }
 
-  const byDate = left.effectiveStartDate.getTime() - right.effectiveStartDate.getTime();
-  if (byDate !== 0) return byDate;
+  const byGanttOrder = left.ganttOrderIndex - right.ganttOrderIndex;
+  if (byGanttOrder !== 0) return byGanttOrder;
 
   return compareTaskIdentity(left.task, right.task);
 };
@@ -91,6 +186,7 @@ const compareTimelineRows = (left: TimelineTaskRow, right: TimelineTaskRow, mode
 export const buildTimelineTaskRows = (params: BuildTimelineTaskRowsParams): TimelineTaskRow[] => {
   const {
     tasks,
+    groups,
     assignmentsByTaskId,
     selectedGroupIds,
     selectedResourceIds,
@@ -105,6 +201,7 @@ export const buildTimelineTaskRows = (params: BuildTimelineTaskRowsParams): Time
   const selectedResourceIdSet = new Set(selectedResourceIds);
   const isResourceFilterActive = selectedResourceIds.length > 0 || includeUnassigned;
   const shouldHideCompleted = !showCompleted;
+  const ganttOrderIndexByTaskId = buildGanttOrderIndexByTaskId(tasks, groups);
 
   const rows = tasks
     .filter((task) => !task.isParent)
@@ -141,6 +238,7 @@ export const buildTimelineTaskRows = (params: BuildTimelineTaskRowsParams): Time
         effectiveFinishDate: effectiveDates.finish,
         primaryAssigneeId,
         primaryAssigneeSortKey,
+        ganttOrderIndex: ganttOrderIndexByTaskId.get(task.id) ?? Number.MAX_SAFE_INTEGER,
       };
     });
 
