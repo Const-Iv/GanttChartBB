@@ -6399,6 +6399,39 @@
 - log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260331-172523-18c0-bagkalendar-dev-all.log
 - prepared_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
 
+### USER_DECISION — 2026-03-31 18:29:38
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
+
+### QA_REUSE — 2026-03-31 18:29:38
+- status: PASS
+- head_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
+- qa_last_pass_at: 2026-03-31 17:33:43
+
+### COMMIT_PUSH — 2026-03-31 18:29:40
+- qa_status: PASS
+- commit_sha: 0a0b4a58a9c85c776c3ed81ef0f71cea748002f4
+- commit_message: MVP 3.17 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/_components/CalendarPopover.test.ts, src/app/_components/CalendarPopover.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-31 18:31:20
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260331-172523-18c0-bagkalendar
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260331-172523-18c0-bagkalendar -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-03-31 18:32:55
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260331-172523-18c0-bagkalendar
+- merge_commit_sha: 2b62acec6721f25a17aa9878d418d1d2c7f703aa
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260331-172523-18c0 -->
 
 ## Task 20260331-173007-3e3e — гант-таймлайн
@@ -6492,4 +6525,50 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-31 18:28:28
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 710bb7314c10cad51b73464602f45bea453f3ba9
+- autocommit_applied: true
+- autocommit_sha: 710bb7314c10cad51b73464602f45bea453f3ba9
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-31 18:29:10
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-31 18:29:10
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: ea1fb55f213b2694bac843f22b9921bcc3bb9baf
+- cleanup_status: done
+
 <!-- /TASK:20260331-173553-258f -->
+
+## Task 20260331-183051-e0cf — ТРИЗ
+<!-- TASK:20260331-183051-e0cf -->
+- Task ID: `20260331-183051-e0cf`
+- Title: ТРИЗ
+- Branch: `codex/20260331-183051-e0cf-triz`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260331-183051-e0cf/gantt-bb`
+- Created At: 2026-03-31 18:30:51
+- Base Ref: `origin/main`
+- Start SHA: `710bb7314c10cad51b73464602f45bea453f3ba9`
+
+### START — 2026-03-31 18:30:51
+- task_id: 20260331-183051-e0cf
+- title: ТРИЗ
+- branch: codex/20260331-183051-e0cf-triz
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260331-183051-e0cf/gantt-bb
+- base_ref: origin/main
+- start_sha: 710bb7314c10cad51b73464602f45bea453f3ba9
+- seed_message_preview: Создай новый worktree "ТРИЗ"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260331-183051-e0cf -->
