@@ -252,7 +252,11 @@ Entries:
   - Root cause pattern: Общий deterministic gate может сигнализировать FAIL из-за baseline perf-долга вне changed scope, и без отдельной классификации это выглядит как регрессия текущего diff.
   - Prevention rule: Если `qa:agent` падает на perf/security baseline вне измененных модулей, обязательно сделать узкий re-run упавшего теста, отдельно прогнать `typecheck/build` по текущему diff и зафиксировать scope rationale в `Docs/qa-implementation-log.md` вместо безадресного FAIL.
   - Verification check: В QA-логе есть отдельные записи для `qa:agent`, узкого re-run baseline-теста, `typecheck/build`, и явно указано, что fail находится вне измененных файлов.
-- 2026-03-10
+- 2026-03-31
+  - Context: Deploy conveyor failed at step 1 because the default SSH key path still pointed to an old local `Vibe/...` location after the operator moved the key into `Yandex.Disk`.
+  - Root cause pattern: Hardcoded local infrastructure paths in shared deploy defaults silently drift from the operator workstation layout and only fail at rollout time.
+  - Prevention rule: When deployment credentials depend on a local absolute path, keep the tracked default aligned with the current operator storage location and prefer one canonical path used by both deploy and prod DB scripts.
+  - Verification check: `rg -n "bbai-vibe\\.pem" scripts/deploy-agent.mjs scripts/db-prod-agent.mjs` shows the canonical Yandex.Disk path via `resolveConfig`, and `npm test -- --run scripts/deploy-agent.test.ts --pool=threads --poolOptions.threads.singleThread` passes.
   - Context: Во время интеграции нескольких open worktree `qa:smoke:pr` упал на baseline `project-crud-status` до завершения task-specific smoke-кейсов, хотя merged preview поднялся и все новые unit/regression tests прошли.
   - Root cause pattern: Агрегационный publish может наследовать unrelated smoke-failure из общего bootstrap-флоу, и без явной классификации такой FAIL выглядит как регрессия текущего merge-набора.
   - Prevention rule: Для conveyor-publish по агрегированной ветке сначала классифицировать первый упавший smoke-spec по области; если он вне changed feature surfaces, фиксировать spec/artifacts/scope note в QA-логе и отдельно подтверждать task-scoped coverage, а не помечать FAIL как безымянную регрессию merge-набора.
@@ -1426,3 +1430,8 @@ Entries:
   - Decision: Raised the shared `CalendarPopover` layer to `z-[2100]`, extracted a reusable class builder, and added a regression test for the shared overlay seam.
   - Impact: Date pickers inside the Gantt task popup and high-layer dialogs now render above their host overlays instead of slipping behind them.
   - Follow-up: Если overlay taxonomy продолжит расти, следующий безопасный шаг — вынести popup/dialog layer numbers в единый shared map/constants seam.
+- 2026-03-31
+  - Task: Update the default deploy SSH key path after the local key moved into Yandex.Disk.
+  - Decision: Changed `scripts/deploy-agent.mjs` `DEFAULT_CONFIG.sshKey` to the current Yandex.Disk absolute path so both deploy and prod DB helpers resolve the same canonical key via `resolveConfig`.
+  - Impact: `deploy:agent` and `db:prod:*` no longer fail immediately on the stale `Vibe/...` key location when no `DEPLOY_SSH_KEY` override is provided.
+  - Follow-up: If the key location changes again, prefer setting `DEPLOY_SSH_KEY` in the local environment instead of editing tracked rollout defaults.

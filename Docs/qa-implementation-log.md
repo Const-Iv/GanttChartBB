@@ -144,6 +144,119 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-31 19:34 MSK - Deploy SSH key path fix
+
+### Intake
+
+- Source: user report during `деплой`.
+- Environment: local `main`, commit `2a82bbb706fefa90532de2e38072cb0dddf64c95`, macOS workspace `/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb`.
+- Severity: `P1` deploy blocker.
+
+### STAR
+
+- Situation: `npm run deploy:agent` stopped at step `1` because `scripts/deploy-agent.mjs` still pointed to the old local SSH key path `/Users/constantine.ivshin/Vibe/.../bbai-vibe.pem`.
+- Task: restore a valid canonical default SSH key path without changing deploy step order or server behavior.
+- Action: updated `DEFAULT_CONFIG.sshKey` in `scripts/deploy-agent.mjs`, recorded the operator correction in `CODEX_MEMORY.md`, and revalidated the deploy-agent seam with targeted tests.
+- Result: default deploy/prod-DB config now resolves the Yandex.Disk key path; targeted `deploy-agent` tests pass.
+
+### defect class / invariant / shared seam
+
+- Defect class: hardcoded local infrastructure path drift in shared deploy defaults.
+- Broken invariant: the canonical default SSH key path used by deploy helpers must match the operator's current local key location unless `DEPLOY_SSH_KEY` explicitly overrides it.
+- Shared seam: `scripts/deploy-agent.mjs` -> `DEFAULT_CONFIG` / `resolveConfig`, reused by `scripts/db-prod-agent.mjs`.
+- Final path: `Systemic fix`.
+
+### profile data
+
+- hotspot file: `scripts/deploy-agent.mjs` — `530` lines;
+- memory/log companion files: `CODEX_MEMORY.md` — `1437` lines, `Docs/qa-implementation-log.md` — `10385` lines;
+- dirty tree before edits: `clean`;
+- contract/security/perf/coverage impact: none expected; fix stays inside deploy CLI config seam and does not alter runtime app code.
+
+### repo-RAG
+
+- Reviewed: `.memory-bank/index.md`, `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`.
+- History scan: `plans/2026-02-23-1601-deploy-conveyor.md` and prior `Docs/qa-implementation-log.md` entries cover deploy conveyor creation and cleanliness preflight, but no prior fix existed for stale local SSH key location.
+- `Docs/change-ledger.md`: no SSH-key-path-specific prior fix consulted in this task.
+
+### Reproduction
+
+- Command: `npm run deploy:agent`
+- Expected: step `1` proceeds to backend rollout preflight.
+- Actual: `FAILED_STEP=1` with `SSH-ключ не найден: /Users/constantine.ivshin/Vibe/Project manager Business Booster/bbai-vibe.pem`.
+
+### Stage history
+
+1. Stage: locate shared seam
+- Commands:
+  - `rg -n --hidden --glob '!node_modules/**' --glob '!.git/**' --glob '!backend/node_modules/**' "bbai-vibe\\.pem|Project manager Business Booster/bbai-vibe\\.pem|Vibe/Project manager Business Booster" .`
+  - `sed -n '1,80p' scripts/deploy-agent.mjs`
+- Result: `PASS`
+- Notes:
+  - stale path found exactly once in `scripts/deploy-agent.mjs`;
+  - existing targeted seam tests found in `scripts/deploy-agent.test.ts`.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/deploy-agent.mjs`: updated `DEFAULT_CONFIG.sshKey` to `/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/bbai-vibe.pem`.
+  - `CODEX_MEMORY.md`: added one `Learned Rule` for local deploy-path drift and one `Project Note` for the completed fix.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm test -- --run scripts/deploy-agent.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run deploy:agent -- --from-step 1 --to-step 1 --dry-run`
+- Result: `PASS with expected preflight block`
+- Notes:
+  - Vitest seam passed: `8/8` tests.
+  - `--dry-run` reached the real deploy CLI and then stopped on the expected cleanliness gate because the current task edits made local `main` dirty (`CODEX_MEMORY.md`, `scripts/deploy-agent.mjs`); this is expected and not a regression in the SSH-key fix.
+
+4. Stage: full deterministic QA gate before commit
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - gate summary: `lint PASS (143 warning-only baseline, 0 errors)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - no auto-fix rerun was needed because initial lint returned warnings only.
+
+### QA matrix
+
+- Reported case: `PASS` — deploy no longer references the stale `Vibe/...` default path in code.
+- Adjacent variant 1: `PASS` — `scripts/deploy-agent.test.ts` existing CLI/step-order scenarios remain green.
+- Adjacent variant 2: `PASS` — `scripts/db-prod-agent.mjs` keeps consuming the same canonical key through shared `resolveConfig`.
+- Same-class different shape: `PASS` — `DEPLOY_SSH_KEY` env override path is still covered by existing `resolveConfig` tests and untouched by the default-path update.
+
+### Rollout and rollback
+
+- Safe rollout: local config-only deploy seam change, no frontend/backend/runtime contract changes.
+- Rollback:
+  - restore previous path in `scripts/deploy-agent.mjs`;
+  - remove the matching memory/log notes from `CODEX_MEMORY.md` and `Docs/qa-implementation-log.md`;
+  - rerun `npm test -- --run scripts/deploy-agent.test.ts --pool=threads --poolOptions.threads.singleThread`.
+
+### Changed files
+
+- `scripts/deploy-agent.mjs`
+- `CODEX_MEMORY.md`
+- `Docs/qa-implementation-log.md`
+
+### Temporary test data cleanup
+
+- This task did not create temporary QA projects/entities or mutate SQLite data.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-31 18:58 MSK — Bugfix P1: ложное критическое нарушение `Начать точно` на той же дате
 
 - Plan: `N/A` (режим Default, bugfix без plan-файла)
