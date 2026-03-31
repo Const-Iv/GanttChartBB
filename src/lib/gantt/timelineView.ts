@@ -157,11 +157,22 @@ const buildGanttOrderIndexByTaskId = (tasks: readonly Task[], groups: readonly G
   return new Map(leafTasks.map((task, index) => [task.id, index]));
 };
 
+const compareByTimelineChronology = (left: TimelineTaskRow, right: TimelineTaskRow) => {
+  const byStartDate = left.effectiveStartDate.getTime() - right.effectiveStartDate.getTime();
+  if (byStartDate !== 0) return byStartDate;
+
+  const byFinishDate = left.effectiveFinishDate.getTime() - right.effectiveFinishDate.getTime();
+  if (byFinishDate !== 0) return byFinishDate;
+
+  const byGanttOrder = left.ganttOrderIndex - right.ganttOrderIndex;
+  if (byGanttOrder !== 0) return byGanttOrder;
+
+  return compareTaskIdentity(left.task, right.task);
+};
+
 const compareTimelineRows = (left: TimelineTaskRow, right: TimelineTaskRow, mode: TimelineSortMode) => {
   if (mode === "gantt") {
-    const byGanttOrder = left.ganttOrderIndex - right.ganttOrderIndex;
-    if (byGanttOrder !== 0) return byGanttOrder;
-    return compareTaskIdentity(left.task, right.task);
+    return compareByTimelineChronology(left, right);
   }
 
   const leftHasAssignee = Boolean(left.primaryAssigneeId);
@@ -177,10 +188,7 @@ const compareTimelineRows = (left: TimelineTaskRow, right: TimelineTaskRow, mode
     return mode === "assignee_asc" ? byAssignee : -byAssignee;
   }
 
-  const byGanttOrder = left.ganttOrderIndex - right.ganttOrderIndex;
-  if (byGanttOrder !== 0) return byGanttOrder;
-
-  return compareTaskIdentity(left.task, right.task);
+  return compareByTimelineChronology(left, right);
 };
 
 export const buildTimelineTaskRows = (params: BuildTimelineTaskRowsParams): TimelineTaskRow[] => {

@@ -1479,6 +1479,24 @@
 - Summary: Применены `1 сегментация`, `3 локальное качество`, `10 предварительное действие`: overlay invariant закреплен на одном shared seam `CalendarPopover`, слой поднят выше host popup/dialog, а regression зафиксирован unit-тестом.
 - Details: {"contradiction":"calendar popover должен рендериться через portal вне scroll/overflow контейнеров, но при этом обязан оставаться визуально выше popup/dialog, который его открыл, без рассыпания локальных z-index патчей по потребителям","principles":["1: сегментация (shared z-layer вынесен в экспортируемый helper/constant вместо неявной inline class)","3: локальное качество (фикс внесен в общий seam `CalendarPopover`, а не в отдельные consumer screens вроде `page.tsx`)","10: предварительное действие (добавлен regression-test на shared overlay-layer до следующего UI restyle/refactor)"],"resolved":"portaled date pickers теперь остаются выше task popup `z-[1100]` и modal dialogs `z-[2000]`, потому что общий seam использует `z-[2100]`","fallback":"overlay taxonomy в приложении все еще живет числовыми классами в нескольких местах; если подобных popup/dialog слоев станет больше, следующий шаг — единый shared layer map/constants seam"}
 
+## 2026-03-31 18:49:00 — TRIZ_TRIGGER
+- Task ID: manual-20260331-timeline-chronology
+- Branch: codex/20260331-184002-92e0-taymlayn
+- Title: хронология таймлайна с tie-break из ганта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Недавний фикс выровнял `Таймлайн` с `Гантом` слишком широко и сломал базовую хронологию, поэтому перед выбором нового fix-path потребовался TRIZ-pass.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Bugfix P1: порядок задач в Таймлайне как в плоском Ганте"},{"source":".memory-bank/code-rules.md","token":"For Timeline task ordering"},{"source":"CODEX_MEMORY.md","token":"flat Gantt sequence"}]}}
+
+## 2026-03-31 18:49:30 — TRIZ_APPLIED
+- Task ID: manual-20260331-timeline-chronology
+- Branch: codex/20260331-184002-92e0-taymlayn
+- Title: хронология таймлайна с tie-break из ганта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены `3 локальное качество`, `24 посредник`, `15 динамичность`: comparator разделён на chronology-first и Gantt tie-break, UI label синхронизирован с правилом, а регрессии закреплены тестами.
+- Details: {"contradiction":"таймлайн должен визуально согласовываться с Гантом для полностью одинаковых задач, но не должен терять собственную хронологическую читаемость и подчиняться глобальному порядку Ганта для всех строк","principles":["3: локальное качество (разные критерии применяются к разным ситуациям: chronology для всех rows, Gantt order только для exact same-day ties)","24: посредник (единый shared helper `compareByTimelineChronology` используется и в default mode, и как fallback в assignee-sort)","15: динамичность (UI label и rule sources синхронизированы с новой логикой без смены persisted mode `gantt`)"],"resolved":"default Timeline mode снова сортирует по `effectiveStartDate -> effectiveFinishDate`, а exact same-day ties и ambiguous same-slot cases остаются deterministic через shared Gantt order/dependency/title fallback","fallback":"persisted/internal mode name `gantt` сохранён для совместимости view-state; если позже потребуется большая ясность, можно отдельно переименовать enum с миграцией"}
+
 ## Формат записи
 
 - Timestamp
@@ -1489,3 +1507,12 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-31 19:07:41 — TRIZ_TRIGGER
+- Task ID: 20260331-184002-92e0
+- Branch: codex/20260331-184002-92e0-taymlayn
+- Title: таймлайн
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["таймлайн","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","timelineviewtest","timelineview"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"таймлайн"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+

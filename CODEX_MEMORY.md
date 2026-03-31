@@ -83,10 +83,15 @@ Template:
 
 Entries:
 - 2026-03-31
-  - Context: Пользователь заметил, что задачи на вкладке `Таймлайн` на текущем дне идут в ином порядке, чем на `Ганте`, потому что flat-view жил на отдельной сортировке по датам.
-  - Root cause pattern: Для двух представлений одного task-list опасно держать независимые comparator-seam-ы; даже если рендер общий, отдельная сортировка в auxiliary view быстро ломает визуальную parity и делает один и тот же набор задач “разным” в глазах пользователя.
-  - Prevention rule: Для упрощённых/плоских проекций `Ганта` использовать shared flat-order seam, производный от Gantt sequence, а не вводить второй “удобный” sort по датам; legacy persisted sort-моды мигрировать на новый shared mode, чтобы фикс применялся сразу без ручного reset view-state.
-  - Verification check: `src/lib/gantt/timelineView.test.ts` покрывает flat Gantt order + dependency/title fallback, `src/lib/projectViewState.test.ts` проверяет legacy `date_* -> gantt`, targeted `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread` и `npm run typecheck` PASS.
+  - Context: Новый regression-test на хронологию `Таймлайна` сначала ложно падал, потому что дата `2026-03-01` попала на выходной и shared helper корректно выровнял её на следующий рабочий день.
+  - Root cause pattern: Тесты, которые проверяют порядок или длительность через календарные даты, легко начинают утверждать “сырая дата из фикстуры”, хотя production seam работает с effective working dates после выравнивания.
+  - Prevention rule: В schedule/timeline regression-тестах использовать явные рабочие даты, если цель не в проверке weekend-alignment; когда alignment как раз важен, явно проверять `effectiveStartDate/effectiveFinishDate`, а не исходный literal.
+  - Verification check: `src/lib/gantt/timelineView.test.ts` использует рабочие даты в chronology-кейсах, а targeted `npm test -- --run src/lib/gantt/timelineView.test.ts --pool=threads --poolOptions.threads.singleThread` проходит без ложного weekend-shift fail.
+- 2026-03-31
+  - Context: Пользователь уточнил, что порядок из `Ганта` нужен в `Таймлайне` только для задач с полностью совпадающими датами начала и конца; предыдущий фикс слишком широко перенёс Gantt sequence на весь default-order.
+  - Root cause pattern: Для двух связанных представлений опасно не только держать независимые comparator-seam-ы, но и безусловно переносить tie-break одного view на весь comparator другого view; локальное правило для одинаковых задач превращается в глобальную регрессию хронологии.
+  - Prevention rule: Default `Таймлайн` должен оставаться chronology-first (`effectiveStartDate -> effectiveFinishDate`), а shared Gantt order использовать только как tie-break для задач с полностью совпадающими effective start/finish; alternate sorts должны fallback-иться на тот же chronology helper.
+  - Verification check: `src/lib/gantt/timelineView.test.ts` покрывает приоритет `start -> finish`, exact same-day Gantt tie-break, dependency/title fallback и chronology fallback внутри assignee-sort; `src/lib/projectViewState.test.ts` по-прежнему проверяет legacy `date_* -> gantt`, а targeted `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread` и `npm run typecheck` PASS.
 - 2026-03-31
   - Context: Пользователь показал, что календарь выбора даты в popup карточки задачи открывается частично за самой карточкой и визуально “исчезает”.
   - Root cause pattern: Shared `CalendarPopover` рендерился через portal в `document.body`, но держал слой ниже host popup/dialog; portaling снял проблему `overflow`, но не снял stacking conflict.
@@ -713,6 +718,11 @@ Entries:
   - Decision: Reworked `src/lib/gantt/timelineView.ts` so the default Timeline order is derived from the shared flat Gantt sequence (`group.order -> task.order`) with dependency/title fallback for ambiguous siblings, switched persisted/default `timelineSortMode` to `gantt`, and migrated legacy `date_*` view-state to the new mode.
   - Impact: `Таймлайн` теперь показывает leaf-задачи в том же порядке, что и `Гант` без строк групп/эпиков, а сохранённые старые view-state не требуют ручного сброса, чтобы получить новый порядок.
   - Follow-up: Полный `qa:agent` по-прежнему блокируется внешним lint/env debt (`QAB-001` + `.claude/worktrees/*` noise); если нужен зелёный общий gate, следующая отдельная задача должна изолировать lint scope от этих локальных worktree-артефактов и не раздувать лог до `ENOBUFS`.
+- 2026-03-31
+  - Task: Restore chronology-first Timeline ordering with Gantt tie-break only for exact matches.
+  - Decision: Replaced the flat-Gantt default comparator in `src/lib/gantt/timelineView.ts` with shared chronology-first ordering (`effectiveStartDate -> effectiveFinishDate -> ganttOrderIndex`), reused the same helper as the assignee-sort fallback, added regression coverage, and renamed the user-facing sort label in `src/app/page.tsx`.
+  - Impact: `Таймлайн` снова читается как хронология задач, а задачи с одинаковыми exact start/finish датами больше не перемешиваются случайно и получают стабильный tie-break как в `Ганте`.
+  - Follow-up: Internal persisted mode name `gantt` сохранён ради совместимости view-state; если позже будут менять persisted sorting enum, стоит отдельно синхронизировать имя режима с его product-смыслом.
 - 2026-03-24
   - Task: Repair legacy `plan_baselines` primary key drift that blocked loading a project from a saved file.
   - Decision: Added shared `ensurePlanBaselinesTableSchema` in `backend/src/db.js`, shipped migration `20260324_plan_baselines_project_scope_repair`, and locked the seam with migration + cross-project workspace restore regression tests.
