@@ -82,6 +82,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-31
+  - Context: Пользователь показал, что календарь выбора даты в popup карточки задачи открывается частично за самой карточкой и визуально “исчезает”.
+  - Root cause pattern: Shared `CalendarPopover` рендерился через portal в `document.body`, но держал слой ниже host popup/dialog; portaling снял проблему `overflow`, но не снял stacking conflict.
+  - Prevention rule: Для portaled date-picker overlays держать canonical shared layer выше task popup/modal dialog в `CalendarPopover` и фиксировать этот инвариант unit-тестом на shared class builder; не лечить регрессию локальными `z-index` патчами в `page.tsx`.
+  - Verification check: `src/app/_components/CalendarPopover.test.ts`, `npm run task:qa:agent -- --preview-mode restart`, preview `http://localhost:3000/gant` и backend health `http://localhost:4000/api/health`.
 - 2026-03-23
   - Context: В больших проектах и после импорта из сценариев нижняя карта загрузки сотрудников могла показывать сплошные `0.0ч`, хотя сам Гант и назначенные ресурсы оставались корректными.
   - Root cause pattern: UI-level performance guard подменял shared planned allocation пустой картой по complexity threshold (`tasks × assignments > 8000`), то есть деградировал не способ вычисления, а саму продуктовую истину.
@@ -1356,3 +1361,8 @@ Entries:
   - Decision: Extended `timeDoctorTitleRules` with generic `course.lesson + tail` normalization, reused the same alias seam for legacy merge/search, and added isolated Playwright smoke for `TD -> Импорт` preview plus finalize.
   - Impact: Даже незнакомые TD-типы с распознаваемой структурой больше не создаются как сырые `ст 1 К...`; импорт переводит их в канонический `Курс {course}.{lesson} {tail}`, подбирает legacy target и имеет browser guard на изолированной БД.
   - Follow-up: Если появятся реально бесструктурные новые TD-типы без `course.lesson`, следующий безопасный шаг — отдельный explicit UX-policy для них, а не угадывание группы/имени по свободному тексту.
+- 2026-03-31
+  - Task: Fix calendar popover hidden behind the task popup.
+  - Decision: Raised the shared `CalendarPopover` layer to `z-[2100]`, extracted a reusable class builder, and added a regression test for the shared overlay seam.
+  - Impact: Date pickers inside the Gantt task popup and high-layer dialogs now render above their host overlays instead of slipping behind them.
+  - Follow-up: Если overlay taxonomy продолжит расти, следующий безопасный шаг — вынести popup/dialog layer numbers в единый shared map/constants seam.
