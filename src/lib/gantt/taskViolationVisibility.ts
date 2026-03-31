@@ -3,6 +3,7 @@ import type { Task, TaskViolation } from "@/lib/types";
 type ResourceOverloadViolation = Extract<TaskViolation, { kind: "resource_overload" }>;
 
 export interface TaskViolationVisibilityInput {
+  isParent?: boolean;
   status: Task["status"];
   baseViolations: TaskViolation[];
   overloadViolation?: ResourceOverloadViolation | null;
@@ -18,12 +19,13 @@ export interface TaskViolationVisibilityState {
 }
 
 export const getTaskViolationVisibility = ({
+  isParent = false,
   status,
   baseViolations,
   overloadViolation,
 }: TaskViolationVisibilityInput): TaskViolationVisibilityState => {
   const taskViolations =
-    status === "done"
+    isParent || status === "done"
       ? []
       : overloadViolation
       ? [...baseViolations, overloadViolation]

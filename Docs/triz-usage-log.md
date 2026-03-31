@@ -1578,3 +1578,30 @@
 - Reasons: historical_recurrence
 - Summary: Применены `24 посредник`, `2 вынесение`, `3 локальное качество`: parent-rollup переведён на child working-date union вместо старых parent overrides.
 - Details: {"contradiction":"эпик должен оставаться лёгким summary-баром над детьми, но не может жить по собственным устаревшим calendar overrides и показывать weekend work там, где у детей его уже нет","principles":["24: посредник (единый helper `buildParentWindowFromChildren` связывает child schedule и parent rollup)","2: вынесение (stale parent `manualWorkingDates`/`breakDates`/`segments` исключены из источника истины)","3: локальное качество (weekend/manual dates сохраняются только когда реально присутствуют в child working dates)"],"resolved":"parent epic теперь берет `startDate/duration/breakDates/manualWorkingDates` из объединения child working dates, поэтому false weekend violations и неверный summary-range исчезают; legitimate child weekend остаётся видимым","fallback":"прямой browser smoke на конкретном пользовательском проекте не добавлялся; guard закрыт test-first regression, full `task:qa:agent` PASS и live preview `http://localhost:3000/gant/` + `http://localhost:4000/api/health`"}
+
+## 2026-03-31 20:19:12 — TRIZ_TRIGGER
+- Task ID: 20260331-200555-998d
+- Branch: codex/20260331-200555-998d-narusheniya-epiu
+- Title: нарушения эпика
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Fix-path одновременно трогает `ui` (`src/app/page.tsx`) и `core` (`src/lib/gantt/renderSegments.ts`, `src/lib/gantt/taskViolationVisibility.ts`), а repo-RAG показывает прямой follow-up к мартовским фиксам по parent-rollup и violation display-policy.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"эпик больше не показывает ложную работу в выходной и неверный диапазон"},{"source":"Docs/qa-implementation-log.md","token":"убрать красную подсветку всей строки и скрыть нарушения у done задач"},{"source":"CODEX_MEMORY.md","token":"Parent-rollup updated summary window only partially"},{"source":"CODEX_MEMORY.md","token":"shared display-policy seam"}]}}
+
+## 2026-03-31 20:19:12 — TRIZ_APPLIED
+- Task ID: 20260331-200555-998d
+- Branch: codex/20260331-200555-998d-narusheniya-epiu
+- Title: нарушения эпика
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены `24 посредник`, `3 локальное качество`, `2 вынесение`: для эпика выделены отдельные summary-seam и display-policy, а popup нарушений больше не переживает scroll/pan контекст.
+- Details: {"contradiction":"эпик должен оставаться компактным summary-слоем над дочерними задачами, но не может одновременно жить как leaf-task consumer с violation affordances и split bar geometry; popup нарушений должен быть контекстным, но не должен зависать после scroll/pan","principles":["24: посредник (новый shared helper `buildTaskRenderSegments` и parent-aware `getTaskViolationVisibility`)","3: локальное качество (для parent включён отдельный continuous-span и полностью отключены task-level violation affordances)","2: вынесение (scroll/pan close-guard выведен из поведения popup, чтобы portal не жил дольше своего контекста)"],"resolved":"эпик больше не показывает `?`/critical popup, summary-bar идёт одним непрерывным span от первой до последней дочерней даты, а violations popup закрывается при scroll/pan/resize вместо визуального зависания","fallback":"interactive browser click-through `open popup -> pan/scroll` в этой сессии не выполнялся; покрытие держится на shared helper tests, full `qa:agent` PASS и live preview availability"}
+## 2026-03-31 20:24:31 — TRIZ_TRIGGER
+- Task ID: 20260331-200555-998d
+- Branch: codex/20260331-200555-998d-narusheniya-epiu
+- Title: нарушения эпиу
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["нарушения","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","taskviolationvisibilitytest","taskviolationvisibility","rendersegmentstest","rendersegments"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+

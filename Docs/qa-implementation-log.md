@@ -144,6 +144,143 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-31 20:19 MSK — Bugfix P1: эпик не показывает нарушения и рендерится непрерывным summary-span
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `src/lib/gantt/renderSegments.ts`, `src/lib/gantt/renderSegments.test.ts`, `src/lib/gantt/taskViolationVisibility.ts`, `src/lib/gantt/taskViolationVisibility.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский запрос в чате + 3 скриншота по поведению эпика в Ганте.
+  - Environment: worktree `codex/20260331-200555-998d-narusheniya-epiu`, preview `http://localhost:3000/gant/`, backend `http://localhost:4000/api/health`.
+  - Severity: `P1` (user-visible regression in main Gantt flow: epic row shows task-level violations, splits summary bar, and leaves a stale violations popup on scroll/pan).
+
+### Reproduction
+
+1. Открыть эпик, внутри которого дочерние задачи разнесены по нескольким датам с gap между ними.
+2. Посмотреть на summary-bar эпика и на левую колонку с `?`/popup нарушений.
+3. Прокрутить/перемотать Гант с открытым popup нарушений.
+- Expected:
+  - эпик не показывает task-level `?`, popup `Критические нарушения` и red warning-accent;
+  - summary-bar эпика занимает весь календарный диапазон от первой дочерней рабочей даты до последней;
+  - popup нарушений не зависает в старой позиции при scroll/pan.
+- Actual:
+  - parent/epic проходил через тот же violation display seam, что и leaf tasks;
+  - epic render geometry строилась из сегментов/working dates и дробила summary-bar на несколько кусков;
+  - contextual popup нарушений оставался открытым при scroll/pan и визуально «замирал».
+
+### Root cause
+
+- В `src/app/page.tsx` эпик использовал общий task-level consumer для обоих путей:
+  - `getTaskViolationVisibility(...)` без parent-aware policy;
+  - `getTaskRenderSegments(...)`, который рендерил все задачи через segment/gap blocks.
+- Для popup нарушений не было scroll/pan guard, поэтому portal продолжал жить после смещения таймлайна.
+
+### Class-level analysis
+
+- Defect class: смешение summary-surface и leaf-task affordances в одном Gantt render seam.
+- Broken invariant: parent/epic в Ганте должен быть summary-представлением над child schedule, а не task-level consumer-ом с собственными violation affordances и split geometry.
+- Shared seam:
+  - `src/lib/gantt/taskViolationVisibility.ts` — policy показа нарушений;
+  - `src/lib/gantt/renderSegments.ts` — геометрия render-blocks для task bar.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь видит у эпика лишние красные affordances и дробный бар, который визуально расходится с ожидаемым summary-span.
+- Task:
+  - оставить нарушения только на конкретных задачах, а эпик превратить в чистый summary-bar поверх child range.
+- Action:
+  - просмотрены `CODEX_MEMORY.md`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `Docs/triz-usage-log.md`;
+  - выполнен baseline по ближайшим violation/parent-schedule тестам;
+  - вынесен shared helper `buildTaskRenderSegments`, в который добавлена parent-specific continuous geometry;
+  - `getTaskViolationVisibility` расширен parent-aware policy;
+  - в `page.tsx` popup нарушений закрывается на scroll/pan/resize.
+- Result:
+  - эпик больше не показывает task-level нарушения;
+  - epic bar заполняет весь календарный span между первой и последней дочерней датой;
+  - popup нарушений не должен зависать поверх старой позиции при scroll/pan.
+- profile data:
+  - hotspot UI file: `src/app/page.tsx` — `24622` строк;
+  - new shared seam: `src/lib/gantt/renderSegments.ts` — `81` строка;
+  - updated shared seam: `src/lib/gantt/taskViolationVisibility.ts` — `56` строк;
+  - regression guards: `src/lib/gantt/renderSegments.test.ts` — `87` строк, `src/lib/gantt/taskViolationVisibility.test.ts` — `101` строка;
+  - dirty tree before edits: `clean`;
+  - deterministic gate: `qa:agent PASS` (`lint PASS` warning-only baseline, `typecheck PASS`, `tests PASS`, `build PASS`).
+- repo-RAG:
+  - historical recurrence подтвержден по `Docs/qa-implementation-log.md` (fix `эпик больше не показывает ложную работу в выходной и неверный диапазон`, `убрать красную подсветку всей строки и скрыть нарушения у done задач`) и правилам в `CODEX_MEMORY.md` / `.memory-bank/code-rules.md` про parent rollup и violation display-policy;
+  - TRIZ trigger: `cross_module_conflict` + `historical_recurrence`.
+
+### Stage history
+
+1. Stage: baseline + repo-RAG
+- Commands:
+  - `npm ci`
+  - `npm test -- --run src/lib/gantt/taskViolationVisibility.test.ts src/lib/gantt/taskLevelOverloadVisibility.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+
+2. Stage: shared seam extraction + regression guards
+- Result: `PASS`
+- Notes:
+  - полноценный test-first прямо на старом `page.tsx` seam был непрактичен из-за inline render-логики внутри большого компонента;
+  - вместо локального патча выделен новый shared helper `src/lib/gantt/renderSegments.ts` и на него добавлены reproducible regression tests для leaf-gap и parent-summary-span.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm test -- --run src/lib/gantt/renderSegments.test.ts src/lib/gantt/taskViolationVisibility.test.ts src/lib/gantt/taskLevelOverloadVisibility.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -I -sf http://localhost:3000/gant`
+  - `curl -sf http://localhost:4000/api/health`
+- Result: `PASS`
+- Notes:
+  - frontend runtime: `http://localhost:3000/gant/`
+  - backend health: `http://localhost:4000/api/health`
+  - interactive browser click-through для матрицы `open epic -> scroll/pan with popup -> verify close/reposition` в этой сессии **не выполнялся**; проверена доступность runtime и кодовый guard.
+
+### QA matrix
+
+- Reported case 1: `PASS` — parent epic returns empty visible violations set and no longer exposes task-level `?`/critical state.
+- Reported case 2: `PASS` — parent epic render-block collapses to one continuous calendar span from first to last child day.
+- Adjacent variant 1: `PASS` — leaf tasks still split into separate render blocks when working dates have a gap.
+- Adjacent variant 2: `PASS` — done/leaf violation hiding and overload-only titles remain green in helper tests.
+- Same-class different shape: `PASS` — full repo regression suite in `qa:agent` stays green, включая `recalculateProject` и existing Gantt helpers.
+- Manual interactive preview: `NOT RUN` — runtime URLs verified, but no manual browser click-through was executed from the agent session.
+
+### Rollout and rollback
+
+- Safe rollout: pure frontend/core render-policy change; API/DB/schema contracts were not changed.
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/renderSegments.ts`, `src/lib/gantt/renderSegments.test.ts`, `src/lib/gantt/taskViolationVisibility.ts`, `src/lib/gantt/taskViolationVisibility.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-31 19:52 MSK — Bugfix P1: эпик больше не показывает ложную работу в выходной и неверный диапазон
 
 ### Intake

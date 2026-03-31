@@ -240,6 +240,7 @@ import {
 } from "@/lib/dateUtils";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import { buildRenderableGanttGroups } from "@/lib/gantt/groupVisibility";
+import { buildTaskRenderSegments as buildTaskRenderSegmentsModel } from "@/lib/gantt/renderSegments";
 import { getTaskConstraintViolation } from "@/lib/gantt/taskConstraintViolation";
 import { getTaskViolationVisibility } from "@/lib/gantt/taskViolationVisibility";
 import {
@@ -249,7 +250,6 @@ import {
   buildSegmentsFromWorkingDates as buildSegmentsFromWorkingDatesModel,
   buildTaskScheduleFromSegments as buildTaskScheduleFromSegmentsModel,
   calculateTaskProgressFromSegments,
-  collectSegmentWorkingDates as collectSegmentWorkingDatesModel,
   deriveTaskStatusFromProgress,
   distributeSegmentStatusesByProgress,
   mergeOverlappingSegmentsFromIndex as mergeOverlappingSegmentsFromIndexModel,
@@ -8066,12 +8066,6 @@ function ProjectApp() {
     return hydrateSegmentMetricsFromTask(task, byProgress);
   };
 
-  const collectSegmentWorkingDates = (
-    segment: TaskSegment,
-    manualSet: Set<string>,
-    allowWeekend: boolean
-  ) => collectSegmentWorkingDatesModel(segment, manualSet, allowWeekend);
-
   const getSegmentEndDate = (
     segment: TaskSegment,
     manualWorkingDates: string[],
@@ -10719,42 +10713,22 @@ function ProjectApp() {
   };
 
   const buildRenderSegments = (
+    task: Task,
     segments: TaskSegment[],
     manualWorkingDates: string[]
   ): RenderSegment[] => {
-    const renderSegments: RenderSegment[] = [];
-    segments.forEach((segment, segmentIndex) => {
-      const workingDates = collectSegmentWorkingDates(
-        segment,
-        new Set(manualWorkingDates),
-        !isWorkingDay(segment.startDate)
-      );
-      if (workingDates.length === 0) return;
-      let blockStartIndex = 0;
-      for (let i = 1; i <= workingDates.length; i += 1) {
-        const prev = workingDates[i - 1];
-        const current = workingDates[i];
-        const isBreak = !current || (current.getTime() - prev.getTime()) / DAY_MS !== 1;
-        if (!isBreak) continue;
-        const segmentDays = i - blockStartIndex;
-        const segmentStartDate = workingDates[blockStartIndex];
-        const segmentEndDate = workingDates[i - 1];
-        const startColumnIndex = getTimelineColumnIndexFromDate(segmentStartDate);
-        const endColumnIndex = getTimelineColumnIndexFromDate(segmentEndDate);
-        const left = startColumnIndex * DAY_WIDTH;
-        const width = (Math.max(startColumnIndex, endColumnIndex) - startColumnIndex + 1) * DAY_WIDTH;
-        renderSegments.push({
-          left,
-          width,
-          days: segmentDays,
-          segmentIndex,
-          segmentDayOffset: blockStartIndex,
-          segmentId: segment.id,
-        });
-        blockStartIndex = i;
-      }
+    return buildTaskRenderSegmentsModel(task, segments, manualWorkingDates).map((segment) => {
+      const startColumnIndex = getTimelineColumnIndexFromDate(segment.startDate);
+      const endColumnIndex = getTimelineColumnIndexFromDate(segment.endDate);
+      return {
+        left: startColumnIndex * DAY_WIDTH,
+        width: (Math.max(startColumnIndex, endColumnIndex) - startColumnIndex + 1) * DAY_WIDTH,
+        days: segment.days,
+        segmentIndex: segment.segmentIndex,
+        segmentDayOffset: segment.segmentDayOffset,
+        segmentId: segment.segmentId,
+      };
     });
-    return renderSegments;
   };
 
   const getTaskRenderSegments = (
@@ -10783,7 +10757,7 @@ function ProjectApp() {
       ];
     }
 
-    const renderSegments = buildRenderSegments(segments, manualWorkingDates);
+    const renderSegments = buildRenderSegments(task, segments, manualWorkingDates);
     if (renderSegments.length > 0) return renderSegments;
 
     const fallbackDate = alignToTaskWorkingDayForward(
@@ -10979,6 +10953,25 @@ function ProjectApp() {
 
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [violationsPopupOpenId]);
+
+  useEffect(() => {
+    if (!violationsPopupOpenId) return;
+
+    const closePopup = () => {
+      setViolationsPopupOpenId(null);
+    };
+    const container = ganttScrollRef.current;
+
+    container?.addEventListener("scroll", closePopup, { passive: true });
+    window.addEventListener("scroll", closePopup, true);
+    window.addEventListener("resize", closePopup);
+
+    return () => {
+      container?.removeEventListener("scroll", closePopup);
+      window.removeEventListener("scroll", closePopup, true);
+      window.removeEventListener("resize", closePopup);
     };
   }, [violationsPopupOpenId]);
 
@@ -13966,6 +13959,7 @@ function ProjectApp() {
       hasCriticalViolations,
       violationsTitle,
     } = getTaskViolationVisibility({
+      isParent: task.isParent,
       status: task.status,
       baseViolations,
       overloadViolation,

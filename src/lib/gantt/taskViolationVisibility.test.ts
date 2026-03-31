@@ -71,6 +71,21 @@ describe("getTaskViolationVisibility", () => {
     expect(result.hasCriticalViolations).toBe(false);
   });
 
+  it("hides all violations for parent epics", () => {
+    const result = getTaskViolationVisibility({
+      isParent: true,
+      status: "todo",
+      baseViolations: [dependencyViolation],
+      overloadViolation,
+    });
+
+    expect(result.taskViolations).toEqual([]);
+    expect(result.hasViolations).toBe(false);
+    expect(result.hasBlockingViolations).toBe(false);
+    expect(result.hasOverloadViolation).toBe(false);
+    expect(result.hasCriticalViolations).toBe(false);
+  });
+
   it("does not change in-progress visibility policy beyond current merged violations", () => {
     const result = getTaskViolationVisibility({
       status: "in-progress",
