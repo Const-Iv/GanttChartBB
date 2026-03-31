@@ -6432,6 +6432,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-31 18:33:19
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 179d90cfa2b4dd27daecde78bdcc91a209b2ca98
+- autocommit_applied: true
+- autocommit_sha: 179d90cfa2b4dd27daecde78bdcc91a209b2ca98
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-31 18:34:11
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-31 18:34:11
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 0a0b4a58a9c85c776c3ed81ef0f71cea748002f4
+- cleanup_status: done
+
 <!-- /TASK:20260331-172523-18c0 -->
 
 ## Task 20260331-173007-3e3e — гант-таймлайн
@@ -6571,4 +6593,140 @@
 - db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
+### PREVIEW_READY — 2026-03-31 19:00:48
+- source: finish_gate
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: -
+
+### USER_DECISION — 2026-03-31 19:03:24
+- decision: preview_ok
+- reason: local_preview_gate
+
+### QA_ATTEMPT #1 — 2026-03-31 19:03:53
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
 <!-- /TASK:20260331-183051-e0cf -->
+
+## Task 20260331-184002-92e0 — таймлайн
+<!-- TASK:20260331-184002-92e0 -->
+- Task ID: `20260331-184002-92e0`
+- Title: таймлайн
+- Branch: `codex/20260331-184002-92e0-taymlayn`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260331-184002-92e0/gantt-bb`
+- Created At: 2026-03-31 18:40:02
+- Base Ref: `origin/main`
+- Start SHA: `179d90cfa2b4dd27daecde78bdcc91a209b2ca98`
+
+### START — 2026-03-31 18:40:02
+- task_id: 20260331-184002-92e0
+- title: таймлайн
+- branch: codex/20260331-184002-92e0-taymlayn
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260331-184002-92e0/gantt-bb
+- base_ref: origin/main
+- start_sha: 179d90cfa2b4dd27daecde78bdcc91a209b2ca98
+- seed_message_preview: Создай новый worktree "таймлайн"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-31 19:07:37
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-31 19:07:41
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/timelineView.test.ts, src/lib/gantt/timelineView.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["таймлайн","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","timelineviewtest","timelineview"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"таймлайн"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-31 19:08:15
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-31 19:08:46
+- status: PASS
+- head_sha: 179d90cfa2b4dd27daecde78bdcc91a209b2ca98
+- qa_last_pass_at: 2026-03-31 19:08:46
+
+### PREVIEW_READY — 2026-03-31 19:08:48
+- source: qa_cycle
+- status: RUNNING
+- pid: 769
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260331-184002-92e0-taymlayn-dev-all.log
+- prepared_sha: 179d90cfa2b4dd27daecde78bdcc91a209b2ca98
+
+### USER_DECISION — 2026-03-31 19:08:56
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 179d90cfa2b4dd27daecde78bdcc91a209b2ca98
+
+### QA_REUSE — 2026-03-31 19:08:56
+- status: PASS
+- head_sha: 179d90cfa2b4dd27daecde78bdcc91a209b2ca98
+- qa_last_pass_at: 2026-03-31 19:08:46
+
+### COMMIT_PUSH — 2026-03-31 19:08:58
+- qa_status: PASS
+- commit_sha: 512eb92a343a818d912aa2fe355f651b7cab5355
+- commit_message: MVP 3.19 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/timelineView.test.ts, src/lib/gantt/timelineView.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-31 19:09:02
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260331-184002-92e0-taymlayn
+- merge_commit_sha: b2f673b077afd6a607eb2068b7ef6f778198f172
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260331-184002-92e0 -->
+
+## Task 20260331-184650-527a — перегрузка и нарушгения
+<!-- TASK:20260331-184650-527a -->
+- Task ID: `20260331-184650-527a`
+- Title: перегрузка и нарушгения
+- Branch: `codex/20260331-184650-527a-peregruzka-i-narushgeniya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260331-184650-527a/gantt-bb`
+- Created At: 2026-03-31 18:46:50
+- Base Ref: `origin/main`
+- Start SHA: `179d90cfa2b4dd27daecde78bdcc91a209b2ca98`
+
+### START — 2026-03-31 18:46:50
+- task_id: 20260331-184650-527a
+- title: перегрузка и нарушгения
+- branch: codex/20260331-184650-527a-peregruzka-i-narushgeniya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260331-184650-527a/gantt-bb
+- base_ref: origin/main
+- start_sha: 179d90cfa2b4dd27daecde78bdcc91a209b2ca98
+- seed_message_preview: Создай новый worktree "перегрузка и нарушгения"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260331-184650-527a -->
