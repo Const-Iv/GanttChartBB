@@ -83,6 +83,16 @@ Template:
 
 Entries:
 - 2026-03-31
+  - Context: Пользователь попросил убрать красную подсветку всей строки задачи при перегрузке/нарушениях и полностью скрывать нарушения у задач со статусом `done`.
+  - Root cause pattern: Когда один `hasCriticalViolations` одновременно управляет и row-level accent, и task-level affordances, UI начинает смешивать product semantics: шумит полной строкой там, где нужен только локальный сигнал на самой задаче, и легко забывает отдельную display-policy для `done`.
+  - Prevention rule: Для Gantt violations держать отдельный shared display-policy seam, который решает что именно показывать (`taskViolations`, `title`, `flags`) по статусу задачи; красный акцент применять только к task bar и `?`, а для `done` возвращать пустой видимый набор нарушений.
+  - Verification check: `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `todo blocking`, `todo overload`, `done hides all`, `in-progress unchanged`; `rg -n "bg-red-50 ring-2 ring-red-500/70 ring-inset|ring-2 ring-red-600 ring-offset-1|bg-red-400/40" src/app/page.tsx` подтверждает удаление row-level красного accent при сохранении bar-level; `npm run typecheck`, `npm run qa:agent`, preview frontend `http://localhost:3000/gant/`, backend health `http://localhost:4000/api/health`.
+- 2026-03-31
+  - Context: Пользователь увидел ложное критическое нарушение `Начать точно` для задачи со стартом `31.03`, потому что constraint и actual start совпадали по календарному дню, но отличались по внутреннему времени после ISO/UTC hydrate.
+  - Root cause pattern: В date-only scheduling flows опасно сравнивать constraint и task dates через raw `getTime()`; сериализация `YYYY-MM-DDT00:00:00.000Z` и локальная полуночь одного дня дают разные timestamp-ы и создают ложные `MSO/MFO` и соседние constraint violations.
+  - Prevention rule: Для всех task date constraints сравнивать только локальный календарный день на shared helper-seam и переиспользовать этот helper и в live violations, и в move-preview validations; не дублировать inline switch-логику с raw timestamp comparison в `page.tsx`.
+  - Verification check: `src/lib/gantt/taskConstraintViolation.test.ts` покрывает `MSO/MFO same local day with different timestamps` и соседний `SNLT` case; `npm test -- --run src/lib/gantt/taskConstraintViolation.test.ts src/lib/dateUtils.test.ts --pool=threads --poolOptions.threads.singleThread`, `npm run typecheck`, `npm run qa:agent`, preview frontend `http://localhost:3002/gant/`, backend health `http://localhost:4000/api/health`.
+- 2026-03-31
   - Context: Новый regression-test на хронологию `Таймлайна` сначала ложно падал, потому что дата `2026-03-01` попала на выходной и shared helper корректно выровнял её на следующий рабочий день.
   - Root cause pattern: Тесты, которые проверяют порядок или длительность через календарные даты, легко начинают утверждать “сырая дата из фикстуры”, хотя production seam работает с effective working dates после выравнивания.
   - Prevention rule: В schedule/timeline regression-тестах использовать явные рабочие даты, если цель не в проверке weekend-alignment; когда alignment как раз важен, явно проверять `effectiveStartDate/effectiveFinishDate`, а не исходный literal.
@@ -92,6 +102,11 @@ Entries:
   - Root cause pattern: Для двух связанных представлений опасно не только держать независимые comparator-seam-ы, но и безусловно переносить tie-break одного view на весь comparator другого view; локальное правило для одинаковых задач превращается в глобальную регрессию хронологии.
   - Prevention rule: Default `Таймлайн` должен оставаться chronology-first (`effectiveStartDate -> effectiveFinishDate`), а shared Gantt order использовать только как tie-break для задач с полностью совпадающими effective start/finish; alternate sorts должны fallback-иться на тот же chronology helper.
   - Verification check: `src/lib/gantt/timelineView.test.ts` покрывает приоритет `start -> finish`, exact same-day Gantt tie-break, dependency/title fallback и chronology fallback внутри assignee-sort; `src/lib/projectViewState.test.ts` по-прежнему проверяет legacy `date_* -> gantt`, а targeted `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread` и `npm run typecheck` PASS.
+- 2026-03-31
+  - Context: Пользователь заметил, что задачи на вкладке `Таймлайн` на текущем дне идут в ином порядке, чем на `Ганте`, потому что flat-view жил на отдельной сортировке по датам.
+  - Root cause pattern: Для двух представлений одного task-list опасно держать независимые comparator-seam-ы; даже если рендер общий, отдельная сортировка в auxiliary view быстро ломает визуальную parity и делает один и тот же набор задач “разным” в глазах пользователя.
+  - Prevention rule: Для упрощённых/плоских проекций `Ганта` использовать shared flat-order seam, производный от Gantt sequence, а не вводить второй “удобный” sort по датам; legacy persisted sort-моды мигрировать на новый shared mode, чтобы фикс применялся сразу без ручного reset view-state.
+  - Verification check: `src/lib/gantt/timelineView.test.ts` покрывает flat Gantt order + dependency/title fallback, `src/lib/projectViewState.test.ts` проверяет legacy `date_* -> gantt`, targeted `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread` и `npm run typecheck` PASS.
 - 2026-03-31
   - Context: Пользователь показал, что календарь выбора даты в popup карточки задачи открывается частично за самой карточкой и визуально “исчезает”.
   - Root cause pattern: Shared `CalendarPopover` рендерился через portal в `document.body`, но держал слой ниже host popup/dialog; portaling снял проблему `overflow`, но не снял stacking conflict.
@@ -708,6 +723,16 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-31
+  - Task: Remove full-row violation highlight and hide all violations for done tasks.
+  - Decision: Added shared `getTaskViolationVisibility` in `src/lib/gantt/taskViolationVisibility.ts`, rewired `src/app/page.tsx` to consume that display-policy instead of inline merged flags, removed the row-level red accent, and kept alert styling only on the task bar and `?` icon for active tasks.
+  - Impact: Активные задачи по-прежнему показывают локальный red-alert на самом баре и `?`, но весь ряд больше не красится целиком; у `done` задач исчезают все violation affordances, включая popup и inline-блок в карточке.
+  - Follow-up: Если позже появится отдельный список/панель нарушений вне Ганта, её нужно сразу подключать к `getTaskViolationVisibility`, а не дублировать status-aware политику в новом UI-контуре.
+- 2026-03-31
+  - Task: Remove false `Начать точно` critical violations caused by timestamp drift inside one local day.
+  - Decision: Extracted shared `getTaskConstraintViolation` in `src/lib/gantt/taskConstraintViolation.ts`, rewired `src/app/page.tsx` to reuse it for both live and move-preview checks, and locked the seam with unit tests for same-day/different-time constraints.
+  - Impact: Если `constraintDate` и фактический старт/финиш попадают на один локальный календарный день, UI больше не показывает ложное красное нарушение только из-за разницы `00:00` vs `03:00` после ISO hydration.
+  - Follow-up: Если constraint-валидация будет использоваться вне `page.tsx`, следующим шагом стоит перевести и другие consumers на тот же shared helper, а не копировать switch по типам ограничений.
 - 2026-03-31
   - Task: Restore whole-chain confirmation after overload acknowledgment during backward task move.
   - Decision: Added shared `resolveTaskTimingChangeFlow` seam with regression tests, rewired `src/app/page.tsx` to preserve follow-up chain confirmation after `resource_overload`, and mirrored `.claude/worktrees/**` into ESLint ignores so mandatory QA no longer lints nested local copies.

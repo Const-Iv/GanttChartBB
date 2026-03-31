@@ -1497,6 +1497,60 @@
 - Summary: Применены `3 локальное качество`, `24 посредник`, `15 динамичность`: comparator разделён на chronology-first и Gantt tie-break, UI label синхронизирован с правилом, а регрессии закреплены тестами.
 - Details: {"contradiction":"таймлайн должен визуально согласовываться с Гантом для полностью одинаковых задач, но не должен терять собственную хронологическую читаемость и подчиняться глобальному порядку Ганта для всех строк","principles":["3: локальное качество (разные критерии применяются к разным ситуациям: chronology для всех rows, Gantt order только для exact same-day ties)","24: посредник (единый shared helper `compareByTimelineChronology` используется и в default mode, и как fallback в assignee-sort)","15: динамичность (UI label и rule sources синхронизированы с новой логикой без смены persisted mode `gantt`)"],"resolved":"default Timeline mode снова сортирует по `effectiveStartDate -> effectiveFinishDate`, а exact same-day ties и ambiguous same-slot cases остаются deterministic через shared Gantt order/dependency/title fallback","fallback":"persisted/internal mode name `gantt` сохранён для совместимости view-state; если позже потребуется большая ясность, можно отдельно переименовать enum с миграцией"}
 
+## 2026-03-31 18:58:00 — TRIZ_TRIGGER
+- Task ID: 20260331-184650-527a
+- Branch: codex/20260331-184650-527a-peregruzka-i-narushgeniya
+- Title: ложное нарушение MSO на одной дате
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Fix-path затрагивает одновременно `ui` (`src/app/page.tsx`) и `core` (`src/lib/gantt/taskConstraintViolation.ts`), поэтому финальное решение прошло через короткий TRIZ-pass перед закрытием.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2}}
+
+## 2026-03-31 18:58:30 — TRIZ_APPLIED
+- Task ID: 20260331-184650-527a
+- Branch: codex/20260331-184650-527a-peregruzka-i-narushgeniya
+- Title: ложное нарушение MSO на одной дате
+- Status: applied
+- Reasons: cross_module_conflict
+- Summary: Применены `24 посредник`, `35 изменение параметров`, `10 предварительное действие`: date-only constraint comparison вынесен в shared helper и переведён с raw timestamp на local-day semantics, после чего закреплён regression-test.
+- Details: {"contradiction":"ограничение `Начать точно` должно оставаться строгим по пользовательской дате, но не должно ломаться из-за внутренних часовых сдвигов одного и того же календарного дня после ISO/UTC hydrate","principles":["24: посредник (shared helper `getTaskConstraintViolation` между UI и raw dates)","35: изменение параметров (сравнение по local calendar day вместо raw timestamp)","10: предварительное действие (unit-test на `31.03 00:00` vs `31.03 03:00` добавлен до финального wiring в `page.tsx`)"],"resolved":"ложные constraint violations на одном локальном дне исчезли и в live popup, и в move-preview validation","fallback":"constraint comparison пока используется только текущими consumer-ами в `page.tsx`; если появятся новые surfaces, их нужно подключать к тому же helper, а не дублировать inline switch"}
+
+## 2026-03-31 19:13:11 — TRIZ_TRIGGER
+- Task ID: 20260331-184650-527a
+- Branch: codex/20260331-184650-527a-peregruzka-i-narushgeniya
+- Title: row-level highlight и hidden violations for done
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Fix-path затронул одновременно `ui` (`src/app/page.tsx`) и `core` (`src/lib/gantt/taskViolationVisibility.ts`), а repo-RAG показал прямой follow-up к старому правилу про actionable overload highlight и скрытие `?` у completed tasks.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"CODEX_MEMORY.md","token":"Limit task-level overload highlighting to actionable future tasks only"},{"source":"CODEX_MEMORY.md","token":"toggle done -> пропадает ?/red highlight"},{"source":"Docs/qa-implementation-log.md","token":"ложное критическое нарушение `Начать точно`"},{"source":"plans/2026-03-10-1825-actionable-overload-highlight.md","token":"нарушения"}]}}
+
+## 2026-03-31 19:13:11 — TRIZ_APPLIED
+- Task ID: 20260331-184650-527a
+- Branch: codex/20260331-184650-527a-peregruzka-i-narushgeniya
+- Title: row-level highlight и hidden violations for done
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены `3 локальное качество`, `24 посредник`, `2 вынесение`: policy показа нарушений вынесен в shared helper, весь row-level шум убран, а completed-task filtering закрыт в одном месте вместо разрозненных JSX-веток.
+- Details: {"contradiction":"нужно сохранить заметность реальных нарушений на активных задачах, но нельзя заливать красным всю строку и нельзя показывать устаревшие нарушения на уже завершённых задачах","principles":["3: локальное качество (красный accent оставлен только на task bar и `?`, а не на всём row-container)","24: посредник (shared helper `getTaskViolationVisibility` между raw violations и UI consumer-ами)","2: вынесение (done-task hiding изъят из отдельных consumer-веток и закреплён в едином display-policy seam)"],"resolved":"active tasks сохранили локальные violation affordances без row tint, а `done` задачи больше не показывают `?`, bar highlight, popup или inline violation block","fallback":"живой click-through browser smoke по матрице `todo violation -> done -> reopen` в этой сессии не запускался; покрытие держится на helper tests + static JSX seam check + full qa:agent + preview availability"}
+
+## 2026-03-31 19:07:41 — TRIZ_TRIGGER
+- Task ID: 20260331-184002-92e0
+- Branch: codex/20260331-184002-92e0-taymlayn
+- Title: таймлайн
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["таймлайн","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","timelineviewtest","timelineview"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"таймлайн"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+## 2026-03-31 19:18:48 — TRIZ_TRIGGER
+- Task ID: 20260331-184650-527a
+- Branch: codex/20260331-184650-527a-peregruzka-i-narushgeniya
+- Title: перегрузка и нарушгения
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перегрузка","нарушгения","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","taskconstraintviolationtest","taskconstraintviolation","taskviolationvisibilitytest","taskviolationvisibility"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
 ## Формат записи
 
 - Timestamp
@@ -1507,12 +1561,3 @@
 - Reasons
 - Summary
 - Details
-## 2026-03-31 19:07:41 — TRIZ_TRIGGER
-- Task ID: 20260331-184002-92e0
-- Branch: codex/20260331-184002-92e0-taymlayn
-- Title: таймлайн
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["таймлайн","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","timelineviewtest","timelineview"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"таймлайн"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
-

@@ -1,5 +1,287 @@
 # QA implementation log
 
+## 2026-03-31 19:13 MSK — Bugfix P1: убрать красную подсветку всей строки и скрыть нарушения у done задач
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `src/lib/gantt/taskViolationVisibility.ts`, `src/lib/gantt/taskViolationVisibility.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский запрос в чате после review поведения `перегрузка/нарушения` в Ганте.
+  - Environment: worktree `codex/20260331-184650-527a-peregruzka-i-narushgeniya`, preview на `localhost`, дата сессии `2026-03-31`.
+  - Severity: `P1` (user-visible regression/noise in the main Gantt row flow).
+
+### Reproduction
+
+1. Открыть задачу с `dependency/constraint/calendar` нарушением или task-level `resource_overload`.
+2. Посмотреть на строку задачи в Ганте.
+3. Перевести такую задачу в статус `done`.
+- Expected:
+  - активная задача: нет красной заливки/рамки всей строки, но локальный сигнал на самой задаче сохраняется (`?` и красный bar accent);
+  - `done`: нарушения не показываются вообще.
+- Actual:
+  - один и тот же `hasCriticalViolations` красил весь row-container;
+  - для `done` уже скрывался overload, но base violations продолжали жить в merged display-path и могли оставлять `?`/popup.
+
+### Root cause
+
+- В `src/app/page.tsx` merged-набор `baseViolations + overloadViolation` и derived flags собирались inline прямо перед рендером строки.
+- Тот же `hasCriticalViolations` одновременно управлял:
+  - red accent всей строки;
+  - red accent task bar;
+  - `?` и popup нарушений.
+- Скрытие по статусу `done` уже существовало только в `shouldShowTaskLevelResourceOverload`, но не на общем display-policy seam для всех типов нарушений.
+
+### Class-level analysis
+
+- Defect class: смешение display-policy и raw violation calculation в одном горячем UI consumer-е.
+- Broken invariant: violation display должен быть status-aware и scoped-to-surface; completed task не должна показывать violation affordances, а active task не должна заливать красным весь row, если продукту нужен только локальный сигнал на самой задаче.
+- Shared seam: `getTaskViolationVisibility` in `src/lib/gantt/taskViolationVisibility.ts`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь видит слишком агрессивный red highlight всей строки и stale violations на `done`.
+- Task:
+  - сохранить сигнал на самой задаче, но убрать row-level шум и централизованно скрыть completed-task violations.
+- Action:
+  - просмотрены текущий row render/violation merge в `src/app/page.tsx`, существующий helper `taskLevelOverloadVisibility`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `plans/*`;
+  - baseline запущен по ближайшим violation helpers;
+  - добавлен shared display-policy helper + unit tests;
+  - `page.tsx` переведён на новый helper и лишний row-level accent удалён;
+  - выполнен static JSX seam check, full `qa:agent`, preview restart.
+- Result:
+  - red accent остаётся только на task bar и `?` для active tasks;
+  - `done` задачи больше не показывают violation affordances;
+  - обязательный `qa:agent` проходит PASS.
+- profile data:
+  - hotspot file: `src/app/page.tsx` — `24648` строк, `323` hooks/callback declarations;
+  - shared seam: `src/lib/gantt/taskViolationVisibility.ts` — `54` строки;
+  - regression tests: `src/lib/gantt/taskViolationVisibility.test.ts` — `88` строк;
+  - dirty tree before edits: уже содержал незакоммиченные изменения текущей ветки по соседней bugfix-задаче, конфликтов с этой правкой не было;
+  - lint density at gate: `143` warning, `0` errors;
+  - perf/coverage/contracts/security отдельно не запускались, так как fix локализован в UI/core display-policy seam и закрыт `qa:agent`.
+- repo-RAG:
+  - recurrence подтверждён по `CODEX_MEMORY.md` (`Limit task-level overload highlighting to actionable future tasks only`, follow-up `toggle done -> пропадает ?/red highlight`) и истории записей про нарушения/перегрузку;
+  - TRIZ trigger: `cross_module_conflict` + `historical_recurrence`.
+
+### Stage history
+
+1. Stage: baseline + repo-RAG
+- Commands:
+  - `npm test -- --run src/lib/gantt/taskLevelOverloadVisibility.test.ts src/lib/gantt/taskConstraintViolation.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - targeted history scan in `Docs/change-ledger.md`, `Docs/qa-implementation-log.md`, `plans/*`, `CODEX_MEMORY.md`
+- Result: `PASS`
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/gantt/taskViolationVisibility.ts`: added shared display-policy helper for merged violations;
+  - `src/app/page.tsx`: switched row rendering to helper output and removed row-level red highlight;
+  - `src/lib/gantt/taskViolationVisibility.test.ts`: added regression coverage for `todo/done/in-progress` cases.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm test -- --run src/lib/gantt/taskViolationVisibility.test.ts src/lib/gantt/taskLevelOverloadVisibility.test.ts src/lib/gantt/taskConstraintViolation.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+  - `rg -n "bg-red-50 ring-2 ring-red-500/70 ring-inset|ring-2 ring-red-600 ring-offset-1|bg-red-400/40" src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - static seam check confirms row-level red class removed, while bar-level red classes remain in `page.tsx`.
+
+4. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -I -sf http://localhost:3000/gant`
+  - `curl -sf http://localhost:4000/api/health`
+- Result: `PASS`
+- Notes:
+  - frontend runtime: `http://localhost:3000/gant/`
+  - backend health: `http://localhost:4000/api/health`
+  - interactive click-through browser smoke for `todo violation -> done -> reopen` was **not** executed in this session; preview availability only was verified.
+
+### QA matrix
+
+- Reported case 1: `PASS` — active task keeps visible violation flags through shared helper without row-level tint.
+- Reported case 2: `PASS` — `done` task returns empty visible violations set and hides all violation affordances.
+- Adjacent variant 1: `PASS` — overload-only task still uses title `Перегрузка ресурсов`.
+- Adjacent variant 2: `PASS` — blocking-only task still uses title `Критические нарушения`.
+- Same-class different shape: `PASS` — `in-progress` visibility policy remains unchanged in helper tests.
+- Manual interactive preview: `NOT RUN` — only server availability URLs were confirmed.
+
+### Rollout and rollback
+
+- Safe rollout: pure frontend/core display-policy change; no API/DB/schema impact.
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/taskViolationVisibility.ts`, `src/lib/gantt/taskViolationVisibility.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Codex applicability check
+
+- `.memory-bank/code-rules.md` updated with the new violation-display invariant: `PASS`
+- no mandatory rule left only in `.cursorrules`: `PASS`
+- recorded in this QA entry: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-31 18:58 MSK — Bugfix P1: ложное критическое нарушение `Начать точно` на той же дате
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `src/lib/gantt/taskConstraintViolation.ts`, `src/lib/gantt/taskConstraintViolation.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский отчёт в чате + скриншот popup `Критические нарушения`.
+  - Environment: локальный worktree `codex/20260331-184650-527a-peregruzka-i-narushgeniya`, commit base `179d90cf`, timezone `Europe/Kirov`.
+  - Severity: `P1` (user-visible false critical violation in the main Gantt task flow).
+
+### Reproduction
+
+1. Открыть задачу, у которой задано ограничение `MSO / Начать точно` на `31.03`.
+2. Иметь фактический `task.startDate` на тот же локальный день `31.03`, но с другим внутренним временем, чем у `constraintDate`.
+3. Открыть popup `Критические нарушения`.
+- Expected:
+  - если constraint и старт совпадают по пользовательскому календарному дню, нарушения быть не должно.
+- Actual:
+  - popup показывает `Ограничение «Начать точно» требует старт 31.03.`, хотя и constraint, и старт визуально уже `31.03`.
+
+### Root cause
+
+- В `src/app/page.tsx` constraint-валидация сравнивала `actualStart/actualFinish` и `constraintDate` через raw `getTime()`.
+- Для локальной полуночи `new Date(2026, 2, 31, 0, 0)` и ISO-значения `new Date("2026-03-31T00:00:00.000Z")` в `Europe/Kirov` получается один и тот же пользовательский день `31.03`, но разные timestamp-ы (`00:00` vs `03:00`).
+- Из-за этого `MSO/MFO` и соседние constraint checks считали один день нарушением только по часовому смещению, а текст popup скрывал время и создавал видимое противоречие.
+
+### Class-level analysis
+
+- Defect class: false-positive date-only constraint violation from timezone/time-component drift.
+- Broken invariant: user-facing date constraints must be evaluated by the same calendar-day semantics that the UI shows, not by hidden timestamp differences.
+- Shared seam: `getTaskConstraintViolation` in `src/lib/gantt/taskConstraintViolation.ts`, reused both by live task violations and by move-preview validation in `src/app/page.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь видит красное критическое нарушение на той же дате, что уже указана в карточке задачи.
+- Task:
+  - убрать ложный violation без ослабления самих ограничений и без очередного локального `if` только для `MSO`.
+- Action:
+  - подтверждена runtime-причина через локальную repro-проверку `31.03 00:00 local` vs `2026-03-31T00:00:00.000Z -> 31.03 03:00 local`;
+  - просмотрены `CODEX_MEMORY.md`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md` и существующие тесты по date-utils/schedule;
+  - по триггеру `cross_module_conflict` выполнен TRIZ-pass;
+  - вынесен shared helper `getTaskConstraintViolation` с calendar-day comparison;
+  - `page.tsx` переведён на reuse этого helper вместо двух inline switch-блоков;
+  - добавлен regression-test на same-day/different-time case.
+- Result:
+  - `Начать точно` и соседние ограничения больше не дают ложное красное нарушение внутри одного локального дня;
+  - обязательный `qa:agent` прошёл PASS, preview поднят.
+- profile data:
+  - hotspot file: `src/app/page.tsx` — `24648` строк, `323` hook/callback declarations;
+  - shared seam size: `src/lib/gantt/taskConstraintViolation.ts` — `70` строк;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` warning, `0` errors;
+  - perf/coverage/contracts/security отдельно не запускались, так как fix локализован в UI/core date-constraint seam и закрыт `qa:agent`.
+- repo-RAG:
+  - history scan не показал уже существующего общего fix для same-day constraint comparison;
+  - релевантный соседний инвариант найден в `CODEX_MEMORY.md` и `src/lib/schedule/recalculateProject.test.ts` (`MSO weekend + one explicit load segment`), но проблема popup-validation оказалась новой.
+
+### Stage history
+
+1. Stage: baseline + environment preflight
+- Commands:
+  - `node - <<'NODE' ... NODE` (repro `00:00 local` vs `00:00Z`)
+  - `npm ci`
+  - `npm test -- --run src/lib/dateUtils.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - baseline initially blocked by absent `node_modules/vitest`;
+  - repro подтвердил `rawEqual=false` при `sameDay=true`.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/gantt/taskConstraintViolation.ts`: новый shared helper для constraint comparison по локальному календарному дню;
+  - `src/app/page.tsx`: оба consumer-а (`live violations` и `move-preview`) переведены на reuse helper.
+
+3. Stage: targeted regression checks
+- Commands:
+  - `npm test -- --run src/lib/gantt/taskConstraintViolation.test.ts src/lib/dateUtils.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - added regression coverage for `MSO/MFO same local day with different timestamps` and adjacent `SNLT` violation case.
+
+4. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -sf http://localhost:4000/api/health`
+  - `curl -I -sf http://localhost:3002/gant`
+- Result: `PASS`
+- Notes:
+  - frontend runtime started on `http://localhost:3002` because `3000` was already occupied;
+  - backend process from the new `dev:all` attempt hit `EADDRINUSE` on `:4000`, but the already-running backend answered healthy on `http://localhost:4000/api/health`;
+  - effective preview URL for this session: `http://localhost:3002/gant/`.
+
+### QA matrix
+
+- Reported case: `PASS` — `MSO` on `31.03` no longer fails when constraint and start share the same local day but have different timestamps.
+- Adjacent variant 1: `PASS` — `MFO` same local day/different time also no longer produces a false violation.
+- Adjacent variant 2: `PASS` — `SNLT` still raises a real violation when actual start moves to the next local day.
+- Same-class different shape: `PASS` — `src/lib/dateUtils.test.ts` remains green, confirming shared local-day normalization semantics used by the new helper.
+
+### Rollout and rollback
+
+- Safe rollout: pure UI/core date-validation fix, no API/DB/schema contract changes.
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/taskConstraintViolation.ts`, `src/lib/gantt/taskConstraintViolation.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Codex applicability check
+
+- `.memory-bank/code-rules.md` updated with the new date-constraint invariant: `PASS`
+- mandatory rule left only in `.cursorrules`: `NO`
+- recorded in task QA results: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-31 18:49 MSK — Bugfix P1: вернуть хронологию в Таймлайн и оставить Гант как tie-break
 
 - Plan: `N/A` (режим Default, bugfix без plan-файла)

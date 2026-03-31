@@ -240,6 +240,8 @@ import {
 } from "@/lib/dateUtils";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import { buildRenderableGanttGroups } from "@/lib/gantt/groupVisibility";
+import { getTaskConstraintViolation } from "@/lib/gantt/taskConstraintViolation";
+import { getTaskViolationVisibility } from "@/lib/gantt/taskViolationVisibility";
 import {
   appendTaskSegment as appendTaskSegmentModel,
   buildSegmentsAfterMove as buildSegmentsAfterMoveModel,
@@ -7708,56 +7710,14 @@ function ProjectApp() {
 
     const constraintType = overrides?.constraintType ?? task.constraintType;
     const constraintDateValue = overrides?.constraintDate ?? task.constraintDate;
-    if (constraintType && constraintDateValue) {
-      const constraintDate = new Date(constraintDateValue);
-      switch (constraintType) {
-        case "SNET":
-          if (actualStart.getTime() < constraintDate.getTime()) {
-            violations.push({
-              kind: "constraint",
-              constraintType,
-              constraintDate,
-              actualStart,
-              actualFinish: proposedFinish,
-            });
-          }
-          break;
-        case "MSO":
-          if (actualStart.getTime() !== constraintDate.getTime()) {
-            violations.push({
-              kind: "constraint",
-              constraintType,
-              constraintDate,
-              actualStart,
-              actualFinish: proposedFinish,
-            });
-          }
-          break;
-        case "FNET":
-          if (proposedFinish.getTime() < constraintDate.getTime()) {
-            violations.push({
-              kind: "constraint",
-              constraintType,
-              constraintDate,
-              actualStart,
-              actualFinish: proposedFinish,
-            });
-          }
-          break;
-        case "MFO":
-          if (proposedFinish.getTime() !== constraintDate.getTime()) {
-            violations.push({
-              kind: "constraint",
-              constraintType,
-              constraintDate,
-              actualStart,
-              actualFinish: proposedFinish,
-            });
-          }
-          break;
-        default:
-          break;
-      }
+    const constraintViolation = getTaskConstraintViolation({
+      constraintType,
+      constraintDate: constraintDateValue ? new Date(constraintDateValue) : null,
+      actualStart,
+      actualFinish: proposedFinish,
+    });
+    if (constraintViolation) {
+      violations.push(constraintViolation);
     }
 
     return violations;
@@ -7788,78 +7748,14 @@ function ProjectApp() {
       });
     }
 
-    if (task.constraintType && task.constraintDate) {
-      const constraintDate = new Date(task.constraintDate);
-      switch (task.constraintType) {
-        case "SNET":
-          if (actualStart.getTime() < constraintDate.getTime()) {
-            violations.push({
-              kind: "constraint",
-              constraintType: task.constraintType,
-              constraintDate,
-              actualStart,
-              actualFinish,
-            });
-          }
-          break;
-        case "SNLT":
-          if (actualStart.getTime() > constraintDate.getTime()) {
-            violations.push({
-              kind: "constraint",
-              constraintType: task.constraintType,
-              constraintDate,
-              actualStart,
-              actualFinish,
-            });
-          }
-          break;
-        case "MSO":
-          if (actualStart.getTime() !== constraintDate.getTime()) {
-            violations.push({
-              kind: "constraint",
-              constraintType: task.constraintType,
-              constraintDate,
-              actualStart,
-              actualFinish,
-            });
-          }
-          break;
-        case "FNET":
-          if (actualFinish.getTime() < constraintDate.getTime()) {
-            violations.push({
-              kind: "constraint",
-              constraintType: task.constraintType,
-              constraintDate,
-              actualStart,
-              actualFinish,
-            });
-          }
-          break;
-        case "FNLT":
-          if (actualFinish.getTime() > constraintDate.getTime()) {
-            violations.push({
-              kind: "constraint",
-              constraintType: task.constraintType,
-              constraintDate,
-              actualStart,
-              actualFinish,
-            });
-          }
-          break;
-        case "MFO":
-          if (actualFinish.getTime() !== constraintDate.getTime()) {
-            violations.push({
-              kind: "constraint",
-              constraintType: task.constraintType,
-              constraintDate,
-              actualStart,
-              actualFinish,
-            });
-          }
-          break;
-        default:
-          break;
-      }
+    const constraintViolation = getTaskConstraintViolation({
+      constraintType: task.constraintType,
+      constraintDate: task.constraintDate ? new Date(task.constraintDate) : null,
+      actualStart,
+      actualFinish,
+    });
+    if (constraintViolation) {
+      violations.push(constraintViolation);
     }
 
     const weekendWorkDate = getTaskWorkingDates(task).find(date => !isWorkingDay(date));
@@ -12184,7 +12080,7 @@ function ProjectApp() {
   // Проверка перегрузки ресурса в текущем стартовом дне задачи.
   // Этот useMemo должен быть после getResourceFreeTimeOnDate
   const resourceOverloadByTaskId = useMemo(() => {
-    const map = new Map<string, TaskViolation>();
+    const map = new Map<string, Extract<TaskViolation, { kind: "resource_overload" }>>();
     tasks.forEach(task => {
       if (!shouldShowTaskLevelResourceOverload({ ...task, taskWorkHours: getTaskWorkHours(task) })) return;
       const taskAssignments = getTaskAssignments(task.id);
@@ -14062,21 +13958,20 @@ function ProjectApp() {
       task.constraintType === "MSO" && task.constraintDate
         ? new Date(task.constraintDate)
         : null;
-    // Объединяем базовые violations и перегрузку ресурса
     const baseViolations = violationsByTaskId.get(task.id) || [];
     const overloadViolation = resourceOverloadByTaskId.get(task.id);
-    const taskViolations: TaskViolation[] = overloadViolation 
-      ? [...baseViolations, overloadViolation] 
-      : baseViolations;
-    const hasViolations = taskViolations.length > 0;
-    const hasBlockingViolations = taskViolations.some(
-      v => v.kind === "dependency" || v.kind === "constraint" || v.kind === "calendar"
-    );
-    const hasOverloadViolation = taskViolations.some(v => v.kind === "resource_overload");
-    const hasCriticalViolations = hasBlockingViolations || hasOverloadViolation;
+    const {
+      taskViolations,
+      hasViolations,
+      hasCriticalViolations,
+      violationsTitle,
+    } = getTaskViolationVisibility({
+      status: task.status,
+      baseViolations,
+      overloadViolation,
+    });
     const showCriticalPathAccent = showCriticalPathVisuals && task.isCritical;
     const disableCriticalPathMotion = task.isCritical && !showCriticalPathVisuals;
-    const violationsTitle = hasBlockingViolations ? "Критические нарушения" : "Перегрузка ресурсов";
     const violationsIcon = "?";
     const depMenuPosition = dependencyDropdownOpen === task.id
       ? getPopupPosition(dependencyTriggerRefs.current.get(task.id) ?? null, 6)
@@ -14138,7 +14033,7 @@ function ProjectApp() {
           data-task-row-id={task.id}
           className={`relative flex border-b border-brand-gray/70 hover:bg-surface-muted transition-colors group-task ${
             isEpic ? 'bg-surface-soft' : ''
-          } ${hasCriticalViolations ? 'bg-red-50 ring-2 ring-red-500/70 ring-inset' : ''} ${
+          } ${
             draggedTask?.id === task.id ? 'opacity-50' : ''
           } ${
             allowVerticalReorder && dropTarget?.taskId === task.id 
