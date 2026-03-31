@@ -26,6 +26,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     // Local backup/symlink artifacts (ignored by git as well).
+    ".claude/settings.json",
+    ".claude/worktrees/**",
     "src/app/page (*).tsx",
   ]),
 ]);

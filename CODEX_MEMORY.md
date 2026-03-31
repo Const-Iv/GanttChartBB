@@ -82,6 +82,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-03-31
+  - Context: Пользователь заметил, что задачи на вкладке `Таймлайн` на текущем дне идут в ином порядке, чем на `Ганте`, потому что flat-view жил на отдельной сортировке по датам.
+  - Root cause pattern: Для двух представлений одного task-list опасно держать независимые comparator-seam-ы; даже если рендер общий, отдельная сортировка в auxiliary view быстро ломает визуальную parity и делает один и тот же набор задач “разным” в глазах пользователя.
+  - Prevention rule: Для упрощённых/плоских проекций `Ганта` использовать shared flat-order seam, производный от Gantt sequence, а не вводить второй “удобный” sort по датам; legacy persisted sort-моды мигрировать на новый shared mode, чтобы фикс применялся сразу без ручного reset view-state.
+  - Verification check: `src/lib/gantt/timelineView.test.ts` покрывает flat Gantt order + dependency/title fallback, `src/lib/projectViewState.test.ts` проверяет legacy `date_* -> gantt`, targeted `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread` и `npm run typecheck` PASS.
 - 2026-03-23
   - Context: В больших проектах и после импорта из сценариев нижняя карта загрузки сотрудников могла показывать сплошные `0.0ч`, хотя сам Гант и назначенные ресурсы оставались корректными.
   - Root cause pattern: UI-level performance guard подменял shared planned allocation пустой картой по complexity threshold (`tasks × assignments > 8000`), то есть деградировал не способ вычисления, а саму продуктовую истину.
@@ -672,6 +677,16 @@ Entries:
   - Root cause pattern: Workspace artifact table (`plan_baselines`) исторически жила с глобальным `PRIMARY KEY(id)`, а после перехода на project-scoped restore seam не получила отдельный repair migration и cross-project regression guard, поэтому легаси SQLite ломалась именно на импортируемых baseline IDs.
   - Prevention rule: Если workspace artifacts должны восстанавливаться в другой проект, их таблицы обязаны иметь project-scoped PK в физической схеме; при любом legacy `PRIMARY KEY(id)` сразу выпускать repair migration и regression test на cross-project restore с сохранением связей вроде `period_plan_versions.baseline_id`.
   - Verification check: `backend/tests/contracts/db-migrations.test.mjs` воспроизводит legacy `plan_baselines(id PRIMARY KEY)` и подтверждает repair до `(project_id, id)`, `backend/tests/contracts/db-json-safety.test.mjs` покрывает cross-project workspace restore, `npm run qa:agent` PASS.
+- 2026-03-31
+  - Context: Пользователь показал регрессию в Ганте: при переносе задачи влево сначала появлялось мягкое предупреждение о перегрузке, но после `Всё равно переместить` модал выбора `Переместить всю цепочку` уже не открывался и двигалась только одна задача.
+  - Root cause pattern: Многошаговый confirmation-flow в UI был разрезан на независимые inline-ветки, и intermediate CTA (`resource_overload`) применял `updateTaskTiming` напрямую, минуя следующий обязательный выбор на том же mutation path.
+  - Prevention rule: Для task-timing mutations с несколькими confirmation steps выносить порядок решений в shared helper и хранить явный `followUp` после мягкого предупреждения; intermediate confirm не должен напрямую мутировать задачу, если дальше по потоку есть ещё пользовательский выбор.
+  - Verification check: `src/lib/gantt/taskTimingChangeFlow.test.ts` покрывает кейсы `hard block`, `overload -> whole-chain confirm`, `overload without successors`, `plain chain confirm`, `forward move`, а `npm run qa:agent` остаётся PASS.
+- 2026-03-31
+  - Context: Обязательный `qa:agent` сначала падал не на коде задачи, а на lint сканировании `.claude/worktrees/*`, плюс `spawnSync` ловил `ENOBUFS` из-за гигантского вывода по вложенным копиям репозитория.
+  - Root cause pattern: QA config не зеркалила локальные nested-worktree ignore paths из `.gitignore`, поэтому deterministic gate анализировал чужие артефакты вне активного workspace.
+  - Prevention rule: Все local-only nested worktree directories и аналогичные артефакты, исключённые из git (`.claude/worktrees/**` и связанные local-only файлы), нужно сразу зеркалить в ESLint/global QA ignores; иначе `qa:agent` может краснеть на внешних копиях вместо текущего дерева.
+  - Verification check: После добавления `.claude/settings.json` и `.claude/worktrees/**` в `eslint.config.mjs` команды `npm run lint` и `npm run qa:agent` проходят без lint errors.
 
 ## Project Notes
 
@@ -683,6 +698,16 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-03-31
+  - Task: Restore whole-chain confirmation after overload acknowledgment during backward task move.
+  - Decision: Added shared `resolveTaskTimingChangeFlow` seam with regression tests, rewired `src/app/page.tsx` to preserve follow-up chain confirmation after `resource_overload`, and mirrored `.claude/worktrees/**` into ESLint ignores so mandatory QA no longer lints nested local copies.
+  - Impact: При переносе задачи влево через перегрузку пользователь снова получает второй выбор `только эта задача / вся цепочка`, а обязательный `qa:agent` теперь проверяет только активный workspace и проходит детерминированно.
+  - Follow-up: Когда появится стабильный browser smoke для whole-task drag, добавить UI-проверку сценария `overload warning -> confirm -> whole-chain modal -> move chain`, чтобы не полагаться только на helper/unit seam.
+- 2026-03-31
+  - Task: Align Timeline task order with the flat Gantt sequence.
+  - Decision: Reworked `src/lib/gantt/timelineView.ts` so the default Timeline order is derived from the shared flat Gantt sequence (`group.order -> task.order`) with dependency/title fallback for ambiguous siblings, switched persisted/default `timelineSortMode` to `gantt`, and migrated legacy `date_*` view-state to the new mode.
+  - Impact: `Таймлайн` теперь показывает leaf-задачи в том же порядке, что и `Гант` без строк групп/эпиков, а сохранённые старые view-state не требуют ручного сброса, чтобы получить новый порядок.
+  - Follow-up: Полный `qa:agent` по-прежнему блокируется внешним lint/env debt (`QAB-001` + `.claude/worktrees/*` noise); если нужен зелёный общий gate, следующая отдельная задача должна изолировать lint scope от этих локальных worktree-артефактов и не раздувать лог до `ENOBUFS`.
 - 2026-03-24
   - Task: Repair legacy `plan_baselines` primary key drift that blocked loading a project from a saved file.
   - Decision: Added shared `ensurePlanBaselinesTableSchema` in `backend/src/db.js`, shipped migration `20260324_plan_baselines_project_scope_repair`, and locked the seam with migration + cross-project workspace restore regression tests.

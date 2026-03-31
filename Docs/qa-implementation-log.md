@@ -1,5 +1,289 @@
 # QA implementation log
 
+## 2026-03-31 17:48 MSK — Bugfix P1: перенос цепочки после подтверждения перегруза
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `src/lib/gantt/taskTimingChangeFlow.ts`, `src/lib/gantt/taskTimingChangeFlow.test.ts`, `eslint.config.mjs`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский отчёт в чате + скриншот модалки `Предупреждение о перегрузке`.
+  - Environment: локальный workspace на `main`, дата сессии `2026-03-31`, preview/health на `localhost`.
+  - Severity: `P1` (user-visible regression в ключевом gantt drag flow: подтверждение перегруза ломает выбор переноса зависимой цепочки).
+
+### Reproduction
+
+1. Открыть задачу, у которой есть successors и которая при переносе влево вызывает `resource_overload`.
+2. Перетащить её на более раннюю дату.
+3. В модалке `Предупреждение о перегрузке` нажать `Всё равно переместить`.
+- Expected:
+  - после подтверждения перегруза UI должен либо показать второй modal `Есть зависимые задачи`, либо, если successors нет, применить перенос сразу.
+- Actual:
+  - перенос применялся немедленно, modal выбора `Переместить только эту задачу / Переместить всю цепочку` пропадал из потока, и смещалась только одна задача.
+
+### Root cause
+
+- Логика `applyTaskTimingChange` в `src/app/page.tsx` обрабатывала `resource_overload` и `chainMovePrompt` как независимые inline-ветки.
+- CTA `Всё равно переместить` внутри overload-modal вызывал `updateTaskTiming(...)` напрямую и тем самым обходил уже существующий follow-up выбор про зависимую цепочку.
+- Из-за этого intermediate confirmation нарушал порядок решений на одном и том же mutation path.
+
+### Class-level analysis
+
+- Defect class: потеря downstream confirmation step в многошаговом UI mutation-flow.
+- Broken invariant: мягкое предупреждение может ослабить блокировку, но не имеет права перескакивать следующий обязательный пользовательский выбор в том же сценарии изменения даты.
+- Shared seam: `resolveTaskTimingChangeFlow` (новый helper для порядка решений перед task timing mutation) + consumer wiring в `src/app/page.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь попадает в корректную первую модалку перегруза, но дальше UI теряет второй обязательный шаг про перенос всей цепочки.
+- Task:
+  - восстановить полный confirmation-flow без изменения API/БД и без локального JSX-костыля, который снова разойдётся с логикой переноса.
+- Action:
+  - просмотрены `Docs/qa-implementation-log.md`, `plans/2026-02-20-1548-fs-same-day-dependency.md`, `CODEX_MEMORY.md` и релевантные участки `src/app/page.tsx`;
+  - выполнен TRIZ-pass по триггеру `historical_recurrence`;
+  - создан shared helper `resolveTaskTimingChangeFlow` с test-first regression;
+  - wiring в `page.tsx` переведён на явный `followUp` после overload-warning;
+  - отдельно устранён QA blocker: ESLint теперь игнорирует `.claude/worktrees/**`, чтобы `qa:agent` проверял только активный workspace.
+- Result:
+  - после подтверждения перегруза UI снова корректно продолжает flow вопросом про перенос цепочки;
+  - обязательный `qa:agent` проходит PASS, а не валится на nested local worktrees.
+- profile data:
+  - hotspot file: `src/app/page.tsx` — `24756` строк после правки;
+  - shared seam size: `src/lib/gantt/taskTimingChangeFlow.ts` — новый небольшой helper для decision-order;
+  - QA config touch: `eslint.config.mjs` — 1 ignore-исправление для local-only artifacts;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` warning, `0` errors;
+  - contracts/security/coverage/perf отдельно не запускались, так как fix локализован в UI/core decision seam и закрыт обязательным `qa:agent`.
+- repo-RAG:
+  - recurrence подтверждён историей из `Docs/qa-implementation-log.md` (`Regression-nearby (task with successors, backward drag)`, `Bugfix P1: перегруз при переносе задач...`), `plans/2026-02-20-1548-fs-same-day-dependency.md`, `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: repo-RAG + TRIZ triage
+- Command: targeted history scan in `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `CODEX_MEMORY.md`, `research/triz/knowledge-pack.md`
+- Result: `PASS`
+- Notes:
+  - historical recurrence confirmed for the same Gantt move/overload seam;
+  - chosen fix-path: shared confirmation-order helper instead of another inline modal patch.
+
+2. Stage: test-first regression
+- Command: file edits in `src/lib/gantt/taskTimingChangeFlow.ts`, `src/lib/gantt/taskTimingChangeFlow.test.ts` + `npm test -- --run src/lib/gantt/taskTimingChangeFlow.test.ts`
+- Result: `PASS`
+- Notes:
+  - new regression first failed on `followUp.kind === "apply-now"` for `overload + successors`;
+  - helper then corrected to preserve `confirm-chain`.
+
+3. Stage: runtime wiring
+- Command: file edits in `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - overload-warning state now carries explicit `followUp`;
+  - `Всё равно переместить` no longer mutates immediately when the chain-choice modal is still pending.
+
+4. Stage: targeted deterministic checks
+- Commands:
+  - `npm test -- --run src/lib/gantt/taskTimingChangeFlow.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+
+5. Stage: QA blocker triage and fix
+- Commands:
+  - failed `npm run qa:agent`
+  - inspect `eslint.config.mjs` + `.gitignore`
+  - file edit in `eslint.config.mjs`
+  - `npm run lint`
+- Result: `PASS`
+- Notes:
+  - first `qa:agent` attempt was `infra_blocker`: lint scanned `.claude/worktrees/*`, produced foreign lint errors and overflowed `spawnSync` buffer (`ENOBUFS`);
+  - added `.claude/settings.json` + `.claude/worktrees/**` to ESLint global ignores to mirror local-only gitignored artifacts.
+
+6. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS (143 warning-only baseline)`, `typecheck PASS`, `tests PASS (365/365)`, `build PASS`.
+
+7. Stage: local preview
+- Commands:
+  - `npm run dev:all`
+  - `curl -sS -m 5 http://127.0.0.1:4000/api/health`
+  - `curl -I -sS -m 5 http://127.0.0.1:3001/gant`
+- Result: `PASS with backend reuse`
+- Notes:
+  - frontend from this run started on `http://localhost:3001` because `3000` was already occupied;
+  - backend sub-process from this run did not start (`EADDRINUSE: 4000 already in use`);
+  - existing backend on `http://127.0.0.1:4000/api/health` responded `{"ok":true}`, so effective preview used reused backend.
+
+### QA matrix
+
+- Reported case: `PASS` — overload confirmation keeps the second step for dependent-chain move.
+- Adjacent variant 1: `PASS` — overload without successors applies immediately after acknowledgment.
+- Adjacent variant 2: `PASS` — backward move without overload still opens chain confirmation.
+- Same-class different shape: `PASS` — hard blocking violations still stop before any soft warning / chain choice.
+
+### Rollout and rollback
+
+- Safe rollout: frontend/core-only change in decision ordering + local QA-config ignore for nested worktrees; no API/DB contract impact.
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/taskTimingChangeFlow.ts`, `src/lib/gantt/taskTimingChangeFlow.test.ts`, `eslint.config.mjs`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-31 17:34 MSK — Bugfix P1: порядок задач в Таймлайне как в плоском Ганте
+
+- Plan: user-approved in chat (Default mode, без отдельного plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/gantt/timelineView.ts`
+  - `src/lib/gantt/timelineView.test.ts`
+  - `src/lib/projectViewState.ts`
+  - `src/lib/projectViewState.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `Docs/triz-usage-log.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui + core`
+- Report source: пользователь
+- Environment: локальная ветка `codex/dragtaskbug`, HEAD `bd22f4aa`
+- Severity: `P1`
+- Rollback command:
+  - `git checkout -- src/app/page.tsx src/lib/gantt/timelineView.ts src/lib/gantt/timelineView.test.ts src/lib/projectViewState.ts src/lib/projectViewState.test.ts .memory-bank/code-rules.md Docs/triz-usage-log.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### STAR + profile data + repo-RAG
+
+- Situation: `Таймлайн` использовал собственную сортировку `date_*`, поэтому на текущем дне пользователю показывался иной вертикальный порядок тех же задач, чем на `Ганте`.
+- Task: выровнять порядок `Таймлайна` с `Гантом` без возврата групп/эпиков в UI и без ручного сброса сохранённого view-state.
+- Action: вынесен shared flat-order seam в `src/lib/gantt/timelineView.ts`, default/persisted `timelineSortMode` переведён в `gantt`, legacy `date_*` нормализуется в новый режим, добавлены regression-тесты на порядок и миграцию state.
+- Result: `Таймлайн` теперь строит leaf-строки в том же базовом порядке, что и плоский `Гант`, а альтернативная сортировка по сотруднику использует этот же порядок как tie-break.
+- Profile data:
+  - hotspot files: `src/app/page.tsx` (крупный UI hotspot), `src/lib/gantt/timelineView.ts` (shared core seam)
+  - dirty-tree signal: в рабочем дереве уже были посторонние untracked `src/lib/gantt/taskTimingChangeFlow.ts` и `src/lib/gantt/taskTimingChangeFlow.test.ts`; в эту задачу не включались
+  - lint density / QA signal: репозиторий уже имеет baseline `QAB-001`, а локальный `qa:agent` дополнительно ловит env-noise из `.claude/worktrees/*`
+- Repo-RAG:
+  - `Docs/qa-implementation-log.md`: исторический контекст про запуск `Таймлайна` как `task-level parity с Гант`
+  - `plans/2026-03-10-1827-shared-task-view-filters.md`: явный предыдущий `out of scope` на сортировку таймлайна
+  - `Docs/change-ledger.md`, `.memory-bank/*`, `CODEX_MEMORY.md`: подтвердили, что это не новая isolated-фича, а повторный разъезд shared Gantt/Timeline seam
+- Defect class: diverging view-order logic for the same task list
+- Broken invariant: плоская проекция `Ганта` не должна иметь отдельный product-order comparator
+- Shared seam: `src/lib/gantt/timelineView.ts` + persisted `timelineSortMode` normalization
+- Fix path: `Systemic fix`
+- Non-goals:
+  - без изменений API/SQLite
+  - без возврата групп/эпиков в `Таймлайн`
+  - без рефакторинга drag/render logic вне порядка строк
+
+### Stage history
+
+1. Stage: Targeted baseline before edits
+- Command: `npm test -- --run src/lib/gantt/timelineView.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes: исходный seam-test `8/8` зелёный до правки.
+
+2. Stage: Implementation
+- Result: `PASS`
+- Notes:
+  - default `Таймлайн` переведён на режим `Как в Гантт`
+  - helper `buildTimelineTaskRows` теперь вычисляет `ganttOrderIndex` из shared flat Gantt sequence (`group.order -> task.order`)
+  - для неоднозначных sibling-slot added fallback `dependency chain -> title -> id`
+  - persisted `timelineSortMode` мигрирует legacy `date_asc/date_desc` в `gantt`
+
+3. Stage: Targeted regression checks
+- Commands:
+  - `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - unit tests: `10/10`
+  - `projectViewState` подтверждает default `gantt` и legacy migration `date_* -> gantt`
+  - `typecheck`: `PASS`
+
+4. Stage: Production build verification
+- Command: `npm run build`
+- Result: `PASS`
+- Notes:
+  - production build compiled successfully
+  - экспортные `rewrites` warnings pre-existing, без новых build errors
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Classification: `infra_blocker + baseline_debt`
+- First failed stage: `lint`
+- Failure fingerprint:
+  - `.claude/worktrees/*`
+  - `@typescript-eslint/no-require-imports`
+  - `spawnSync npm ENOBUFS`
+- Scope relation: падение пришло из внешних/исторических файлов вне diff этой задачи; изменённые файлы задачи в первом fail-list не фигурируют
+- Fix in this task: не применялся, чтобы не расширять scope bugfix до репозиторного lint/governance hardening
+- Recommended next step: изолировать lint scope от локальных `.claude/worktrees/*` и отдельно закрыть baseline `QAB-001`
+- Resume command: `npm run qa:agent`
+
+6. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3001`
+  - Backend: `не поднят` (ошибка старта `EADDRINUSE`, порт `4000` уже занят другим процессом)
+
+### Bugfix QA matrix
+
+- Reported case:
+  - Ожидалось: задачи в `Таймлайне` на текущем дне идут в том же порядке, что и на `Ганте`, но без строк групп/эпиков.
+  - Факт после фикса: default `Таймлайн` использует shared flat Gantt order.
+- Happy path:
+  - `gantt`-режим строит leaf-task rows в flat Gantt sequence.
+- Adjacent variants:
+  - ambiguous sibling order -> dependency chain fallback
+  - ambiguous sibling order without dependency -> title fallback
+- Same-class different input shape:
+  - persisted legacy workspace state with `timelineSortMode: date_desc` now normalizes to `gantt`.
+
+### Rollout and rollback
+
+- Rollout: безопасная UI/core правка без API/DB миграций; сохраняет текущие assignee-sort режимы и меняет только базовый порядок rows.
+- Rollback:
+  - выполнить rollback command из шапки записи
+  - при необходимости вручную вернуть default/normalized `timelineSortMode` в прежний `date_asc`
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Использован уже известный baseline `QAB-001`; новых baseline-исключений не добавлялось.
+
+### Codex applicability check
+
+- `PASS`: новое устойчивое правило про порядок `Таймлайна` добавлено в `.memory-bank/code-rules.md`, оперативная память синхронизирована в `CODEX_MEMORY.md`.
+- `PASS`: новых mandatory-правил только в `.cursorrules` не осталось.
+
 ## 2026-02-20 14:59 MSK — Planning mode governance update
 
 - Plan: `plans/2026-02-20-1453-planning-mode-and-text-plan.md`

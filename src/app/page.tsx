@@ -267,6 +267,11 @@ import {
 } from "@/lib/gantt/dragPreview";
 import { filterTasksForGantt } from "@/lib/gantt/filters";
 import { buildMilestoneMarkers } from "@/lib/gantt/milestoneMarkers";
+import {
+  resolveTaskTimingChangeFlow,
+  type TaskTimingChangeChanges,
+  type TaskTimingChangeMode,
+} from "@/lib/gantt/taskTimingChangeFlow";
 import { buildTimelineTaskRows, type TimelineSortMode } from "@/lib/gantt/timelineView";
 import {
   MAX_HISTORY_ENTRIES_PER_SCOPE,
@@ -1167,16 +1172,21 @@ function ProjectApp() {
     taskId: string;
     proposedStart: Date;
     details: Array<{ resourceId: string; name: string; requiredHours: number; availableHours: number }>;
-    pendingChanges: Partial<Pick<Task, "startDate" | "duration" | "constraintType" | "constraintDate" | "breakDates" | "manualWorkingDates">>;
+    pendingChanges: TaskTimingChangeChanges;
+    followUp:
+      | { kind: "apply-now" }
+      | {
+          kind: "confirm-chain";
+          deltaDays: number;
+          mode: TaskTimingChangeMode;
+        };
   } | null>(null);
 
   // State для подтверждения переноса цепочки
   const [chainMovePrompt, setChainMovePrompt] = useState<{
     taskId: string;
-    changes: Partial<
-      Pick<Task, "startDate" | "duration" | "constraintType" | "constraintDate" | "breakDates" | "manualWorkingDates">
-    >;
-    mode: "move" | "resize-start" | "resize-end" | "manual-start" | "manual-duration";
+    changes: TaskTimingChangeChanges;
+    mode: TaskTimingChangeMode;
     deltaDays: number;
   } | null>(null);
 
@@ -1339,7 +1349,7 @@ function ProjectApp() {
   const [ganttIncludeUnassignedDraft, setGanttIncludeUnassignedDraft] = useState(false);
   const [taskViewShowCompleted, setTaskViewShowCompleted] = useState(true);
   const [taskViewShowCompletedDraft, setTaskViewShowCompletedDraft] = useState(true);
-  const [timelineSortMode, setTimelineSortMode] = useState<TimelineSortMode>("date_asc");
+  const [timelineSortMode, setTimelineSortMode] = useState<TimelineSortMode>("gantt");
   const [timelineCreateTaskOpen, setTimelineCreateTaskOpen] = useState(false);
   const [timelineCreateTaskGroupId, setTimelineCreateTaskGroupId] = useState("");
   const [timelineCreateTaskError, setTimelineCreateTaskError] = useState<string | null>(null);
@@ -1440,8 +1450,7 @@ function ProjectApp() {
     { id: "analytics", label: "Аналитика" },
   ] as const;
   const timelineSortOptions: Array<{ value: TimelineSortMode; label: string }> = [
-    { value: "date_asc", label: "Дата (раньше выше)" },
-    { value: "date_desc", label: "Дата (позже выше)" },
+    { value: "gantt", label: "Как в Гантт" },
     { value: "assignee_asc", label: "Сотрудник (А-Я)" },
     { value: "assignee_desc", label: "Сотрудник (Я-А)" },
   ];
@@ -7152,6 +7161,7 @@ function ProjectApp() {
   const timelineTaskRows = useMemo(() => {
     return buildTimelineTaskRows({
       tasks,
+      groups,
       assignmentsByTaskId: assignmentsByTaskIdMap,
       selectedGroupIds: taskViewSelectedGroupIdsForFilter,
       selectedResourceIds: taskViewSelectedResourceIdsForFilter,
@@ -7162,6 +7172,7 @@ function ProjectApp() {
     });
   }, [
     assignmentsByTaskIdMap,
+    groups,
     tasks,
     taskViewIncludeUnassignedForFilter,
     taskViewSelectedGroupIdsForFilter,
@@ -8536,10 +8547,8 @@ function ProjectApp() {
 
   const applyTaskTimingChange = useCallback((
     taskId: string,
-    changes: Partial<
-      Pick<Task, "startDate" | "duration" | "constraintType" | "constraintDate" | "breakDates" | "manualWorkingDates">
-    >,
-    mode: "move" | "resize-start" | "resize-end" | "manual-start" | "manual-duration"
+    changes: TaskTimingChangeChanges,
+    mode: TaskTimingChangeMode
   ) => {
     const task = tasks.find(item => item.id === taskId);
     if (!task) return false;
@@ -8561,47 +8570,51 @@ function ProjectApp() {
       manualWorkingDates: nextManualWorkingDates,
     });
     const finishDeltaDays = getCalendarDayDiff(newFinish, oldFinish);
+    const successors = getSuccessorIds(taskId);
+    const violations =
+      startDeltaDays < 0 ? getMoveViolationsForStart(task, nextStart, changes) : [];
+    const flowDecision = resolveTaskTimingChangeFlow({
+      mode,
+      startDeltaDays,
+      successorCount: successors.length,
+      violations,
+    });
 
-    if (startDeltaDays < 0 && (mode === "move" || mode === "resize-start" || mode === "manual-start")) {
-      const violations = getMoveViolationsForStart(task, nextStart, changes);
-      
-      // Разделяем нарушения на блокирующие и предупреждения
-      const blockingViolations = violations.filter(v => v.kind !== "resource_overload");
-      const overloadWarnings = violations.filter(v => v.kind === "resource_overload");
-      
-      // Блокирующие нарушения (dependency, constraint) - не разрешаем перенос
-      if (blockingViolations.length > 0) {
-        setMoveBlockedInfo({ taskId, proposedStart: nextStart, reasons: blockingViolations });
-        return false;
-      }
-      
-      // Мягкие предупреждения (resource_overload) - показываем попап, но разрешаем подтвердить
-      if (overloadWarnings.length > 0) {
-        const overloadViolation = overloadWarnings[0] as { kind: "resource_overload"; details: Array<{ resourceId: string; name: string; requiredHours: number; availableHours: number }> };
-        setResourceOverloadWarning({
-          taskId,
-          proposedStart: nextStart,
-          details: overloadViolation.details,
-          pendingChanges: changes,
-        });
-        return false;
-      }
+    if (flowDecision.kind === "blocked") {
+      setMoveBlockedInfo({ taskId, proposedStart: nextStart, reasons: flowDecision.reasons });
+      return false;
+    }
 
-      const successors = getSuccessorIds(taskId);
-      if (successors.length > 0) {
-        setChainMovePrompt({
-          taskId,
-          changes,
-          mode,
-          deltaDays: startDeltaDays,
-        });
-        return false;
-      }
+    if (flowDecision.kind === "warn-overload") {
+      setResourceOverloadWarning({
+        taskId,
+        proposedStart: nextStart,
+        details: flowDecision.details,
+        pendingChanges: changes,
+        followUp:
+          flowDecision.followUp.kind === "confirm-chain"
+            ? {
+                kind: "confirm-chain",
+                deltaDays: flowDecision.followUp.deltaDays,
+                mode,
+              }
+            : { kind: "apply-now" },
+      });
+      return false;
+    }
+
+    if (flowDecision.kind === "confirm-chain") {
+      setChainMovePrompt({
+        taskId,
+        changes,
+        mode,
+        deltaDays: flowDecision.deltaDays,
+      });
+      return false;
     }
 
     updateTaskTiming(taskId, changes);
 
-    const successors = getSuccessorIds(taskId);
     if (successors.length > 0) {
       if (mode === "move" || mode === "manual-start") {
         if (startDeltaDays > 0) {
@@ -16790,9 +16803,19 @@ function ProjectApp() {
                 </button>
                 <button
                   onClick={() => {
-                    // Применяем изменения несмотря на предупреждение
-                    updateTaskTiming(resourceOverloadWarning.taskId, resourceOverloadWarning.pendingChanges);
+                    const warning = resourceOverloadWarning;
+                    if (!warning) return;
                     setResourceOverloadWarning(null);
+                    if (warning.followUp.kind === "confirm-chain") {
+                      setChainMovePrompt({
+                        taskId: warning.taskId,
+                        changes: warning.pendingChanges,
+                        mode: warning.followUp.mode,
+                        deltaDays: warning.followUp.deltaDays,
+                      });
+                      return;
+                    }
+                    updateTaskTiming(warning.taskId, warning.pendingChanges);
                   }}
                   className="px-4 py-2 bg-amber-500 text-white rounded hover:bg-amber-600 transition-colors text-sm"
                 >

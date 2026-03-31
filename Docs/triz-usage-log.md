@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-03-31 17:44:00 — TRIZ_TRIGGER
+- Task ID: N/A
+- Branch: main
+- Title: перенос цепочки после предупреждения о перегрузке
+- Status: required
+- Reasons: historical_recurrence
+- Summary: История по `backward drag / overload warning / chain modal` уже встречалась в QA-логе, поэтому новый регресс потребовал TRIZ-прохода до выбора финального fix-path.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Regression-nearby (task with successors, backward drag)"},{"source":"Docs/qa-implementation-log.md","token":"Bugfix P1: перегруз при переносе задач и расхождение heatmap/Gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"мягкое предупреждение о перегрузке при ручном переносе"},{"source":"CODEX_MEMORY.md","token":"task scheduling / overload invariants"}]}}
+
+## 2026-03-31 17:45:00 — TRIZ_APPLIED
+- Task ID: N/A
+- Branch: main
+- Title: перенос цепочки после предупреждения о перегрузке
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены `24 посредник`, `1 сегментация`, `10 предварительное действие`: confirmation-order вынесен в shared helper с явным follow-up, а регресс закрыт тестом до повторного включения в UI.
+- Details: {"contradiction":"мягкое предупреждение о перегрузке должно разрешать ручной перенос, но не должно съедать следующий обязательный выбор пользователя про перенос всей цепочки зависимых задач","principles":["24: посредник (новый shared helper `resolveTaskTimingChangeFlow` между UI-gesture и state mutation)","1: сегментация (confirmation-flow разделён на решения `blocked / warn-overload / confirm-chain / apply-now` вместо inline веток)","10: предварительное действие (regression test на overload->chain добавлен до runtime wiring)"],"resolved":"после `Всё равно переместить` UI теперь либо показывает modal переноса цепочки, либо применяет перенос только когда follow-up действительно отсутствует","fallback":"browser-level drag smoke на сценарий `overload warning -> whole-chain modal` пока не добавлен; guard закрыт shared helper test + full qa:agent + локальный preview"}
+
 ## 2026-02-24 17:35:13 — TRIZ_TRIGGER
 - Task ID: 20260224-170433-6f85
 - Branch: codex/20260224-170433-6f85-triz
@@ -1403,4 +1421,20 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["проекта","coderules","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проекта"}]}}
+## 2026-03-31 17:34:22 — TRIZ_TRIGGER
+- Task ID: manual-20260331-timeline-flat-order
+- Branch: codex/dragtaskbug
+- Title: порядок таймлайна как в ганте
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Порядок задач в `Таймлайне` разошёлся с `Гантом`, потому что flat-view использовал отдельную date-sort логику, хотя продуктово это та же плоская проекция того же task-list.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Feature: новый вид \"Таймлайн\" (task-level parity с Гант)"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"Изменение логики сортировки таймлайна"},{"source":"CODEX_MEMORY.md","token":"flat leaf ordering (`date_*`/`assignee_*`)"}]}}
 
+## 2026-03-31 17:34:22 — TRIZ_APPLIED
+- Task ID: manual-20260331-timeline-flat-order
+- Branch: codex/dragtaskbug
+- Title: порядок таймлайна как в ганте
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены `24 посредник`, `1 сегментация`, `15 динамичность`: порядок таймлайна вынесен в shared flat-Gantt seam, а legacy sort-state мягко мигрирован на него.
+- Details: {"contradiction":"таймлайн должен оставаться плоским и удобным для чтения без строк групп/эпиков, но при этом не может жить на отдельной сортировке и расходиться с порядком тех же задач на Ганте","principles":["24: посредник (единый `ganttOrderIndex` между Gantt-sequence и timeline rows)","1: сегментация (отделён shared flat-order helper от view-specific рендера/фильтров)","15: динамичность (legacy `date_*` persisted mode автоматически переводится в `gantt`, а assignee-sort использует общий порядок как tie-break)"],"resolved":"Timeline default order now follows the flat Gantt sequence with dependency/title fallback for ambiguous siblings, and saved workspace view-state immediately receives the new order without manual reset","fallback":"полный `npm run qa:agent` остаётся заблокирован внешним lint/env debt (`QAB-001` + `.claude/worktrees/*` noise -> `spawnSync npm ENOBUFS`); targeted tests, typecheck и local preview status зафиксированы отдельно"}

@@ -12,6 +12,7 @@ Dependency preflight (mandatory before stage run):
 - if required QA executables in `node_modules/*` are missing, run `npm ci` automatically;
 - continue QA immediately after successful install;
 - fail QA only when install failed or required files are still missing after install.
+- QA/lint config must ignore local nested worktree artifacts (for this repo: `.claude/worktrees/**` plus sibling local-only files mirrored in `.gitignore`), otherwise `qa:agent` can fail on non-project copies instead of the active workspace.
 
 Gate order is fixed and must not be reordered:
 - `lint`
