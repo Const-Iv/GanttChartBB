@@ -269,4 +269,146 @@ describe("recalculateProject", () => {
     });
     expect(toDateKey(scheduledTask.segments?.[0].startDate ?? new Date())).toBe("2026-03-21");
   });
+
+  it("derives parent epic window from child working dates instead of stale manual weekends", () => {
+    const parent = makeTask({
+      id: "parent-epic",
+      name: "Parent Epic",
+      startDate: new Date("2026-03-25T00:00:00.000Z"),
+      duration: 5,
+      isParent: true,
+      manualWorkingDates: ["2026-03-29"],
+    });
+    const childA = makeTask({
+      id: "child-a",
+      name: "Child A",
+      startDate: new Date("2026-03-25T00:00:00.000Z"),
+      duration: 1,
+      constraintType: "MSO",
+      constraintDate: new Date("2026-03-25T00:00:00.000Z"),
+      parentId: "parent-epic",
+      order: 1,
+    });
+    const childB = makeTask({
+      id: "child-b",
+      name: "Child B",
+      startDate: new Date("2026-03-26T00:00:00.000Z"),
+      duration: 1,
+      constraintType: "MSO",
+      constraintDate: new Date("2026-03-26T00:00:00.000Z"),
+      parentId: "parent-epic",
+      order: 2,
+    });
+    const childC = makeTask({
+      id: "child-c",
+      name: "Child C",
+      startDate: new Date("2026-03-30T00:00:00.000Z"),
+      duration: 1,
+      constraintType: "MSO",
+      constraintDate: new Date("2026-03-30T00:00:00.000Z"),
+      parentId: "parent-epic",
+      order: 3,
+    });
+    const childD = makeTask({
+      id: "child-d",
+      name: "Child D",
+      startDate: new Date("2026-03-31T00:00:00.000Z"),
+      duration: 1,
+      constraintType: "MSO",
+      constraintDate: new Date("2026-03-31T00:00:00.000Z"),
+      parentId: "parent-epic",
+      order: 4,
+    });
+
+    const result = recalculateProject({
+      tasksData: [parent, childA, childB, childC, childD],
+      projectStartDate: new Date("2026-03-24T00:00:00.000Z"),
+      activeResources: [],
+      groups: [],
+      assignmentsByResourceIdMap: new Map(),
+      assignmentsByTaskIdMap: new Map(),
+      resourceByIdMap: new Map(),
+      shouldUseLightweightResourceCalcs: true,
+      maxLevelingIterations: 1,
+      maxAllocationDays: 14,
+      getTaskWorkHours: task => task.work ?? 0,
+      getTaskDailyCapacityHours: () => 8,
+      getResourceCalendar: () => ({
+        resourceId: "resource-1",
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      }),
+      isResourceAvailableOnDate: () => true,
+    });
+
+    const scheduledParent = result.scheduledTasks.find(task => task.id === "parent-epic");
+
+    expect(scheduledParent).toBeDefined();
+    expect(toDateKey(scheduledParent?.startDate ?? new Date())).toBe("2026-03-25");
+    expect(scheduledParent?.duration).toBe(4);
+    expect(scheduledParent?.manualWorkingDates).toEqual([]);
+    expect(scheduledParent?.breakDates).toEqual(["2026-03-27", "2026-03-28", "2026-03-29"]);
+  });
+
+  it("keeps parent manual weekend only when a child actually works that weekend", () => {
+    const parent = makeTask({
+      id: "parent-weekend",
+      name: "Parent Weekend",
+      startDate: new Date("2026-03-24T00:00:00.000Z"),
+      duration: 3,
+      isParent: true,
+    });
+    const weekendChild = makeTask({
+      id: "weekend-child",
+      name: "Weekend Child",
+      startDate: new Date("2026-03-29T00:00:00.000Z"),
+      duration: 1,
+      constraintType: "MSO",
+      constraintDate: new Date("2026-03-29T00:00:00.000Z"),
+      manualWorkingDates: ["2026-03-29"],
+      parentId: "parent-weekend",
+      order: 1,
+    });
+    const weekdayChild = makeTask({
+      id: "weekday-child",
+      name: "Weekday Child",
+      startDate: new Date("2026-03-31T00:00:00.000Z"),
+      duration: 1,
+      constraintType: "MSO",
+      constraintDate: new Date("2026-03-31T00:00:00.000Z"),
+      parentId: "parent-weekend",
+      order: 2,
+    });
+
+    const result = recalculateProject({
+      tasksData: [parent, weekendChild, weekdayChild],
+      projectStartDate: new Date("2026-03-24T00:00:00.000Z"),
+      activeResources: [],
+      groups: [],
+      assignmentsByResourceIdMap: new Map(),
+      assignmentsByTaskIdMap: new Map(),
+      resourceByIdMap: new Map(),
+      shouldUseLightweightResourceCalcs: true,
+      maxLevelingIterations: 1,
+      maxAllocationDays: 14,
+      getTaskWorkHours: task => task.work ?? 0,
+      getTaskDailyCapacityHours: () => 8,
+      getResourceCalendar: () => ({
+        resourceId: "resource-1",
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      }),
+      isResourceAvailableOnDate: () => true,
+    });
+
+    const scheduledParent = result.scheduledTasks.find(task => task.id === "parent-weekend");
+
+    expect(scheduledParent).toBeDefined();
+    expect(toDateKey(scheduledParent?.startDate ?? new Date())).toBe("2026-03-29");
+    expect(scheduledParent?.duration).toBe(2);
+    expect(scheduledParent?.manualWorkingDates).toEqual(["2026-03-29"]);
+    expect(scheduledParent?.breakDates).toEqual(["2026-03-30"]);
+  });
 });

@@ -1561,3 +1561,20 @@
 - Reasons
 - Summary
 - Details
+## 2026-03-31 19:52:10 — TRIZ_TRIGGER
+- Task ID: 20260331-194316-0003
+- Branch: codex/20260331-194316-0003-oshibki-narusheniy
+- Title: ошибки нарушений
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["ошибки","нарушений","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","schedule","calculateschedule","recalculateprojecttest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"ошибки"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
+## 2026-03-31 19:52:46 — TRIZ_APPLIED
+- Task ID: 20260331-194316-0003
+- Branch: codex/20260331-194316-0003-oshibki-narusheniy
+- Title: ошибки нарушений
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены `24 посредник`, `2 вынесение`, `3 локальное качество`: parent-rollup переведён на child working-date union вместо старых parent overrides.
+- Details: {"contradiction":"эпик должен оставаться лёгким summary-баром над детьми, но не может жить по собственным устаревшим calendar overrides и показывать weekend work там, где у детей его уже нет","principles":["24: посредник (единый helper `buildParentWindowFromChildren` связывает child schedule и parent rollup)","2: вынесение (stale parent `manualWorkingDates`/`breakDates`/`segments` исключены из источника истины)","3: локальное качество (weekend/manual dates сохраняются только когда реально присутствуют в child working dates)"],"resolved":"parent epic теперь берет `startDate/duration/breakDates/manualWorkingDates` из объединения child working dates, поэтому false weekend violations и неверный summary-range исчезают; legitimate child weekend остаётся видимым","fallback":"прямой browser smoke на конкретном пользовательском проекте не добавлялся; guard закрыт test-first regression, full `task:qa:agent` PASS и live preview `http://localhost:3000/gant/` + `http://localhost:4000/api/health`"}

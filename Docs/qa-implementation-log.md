@@ -144,6 +144,129 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-31 19:52 MSK — Bugfix P1: эпик больше не показывает ложную работу в выходной и неверный диапазон
+
+### Intake
+
+- Source: пользовательский отчёт в чате + скриншот из Ганта.
+- Environment: local worktree `codex/20260331-194316-0003-oshibki-narusheniy`, preview `http://localhost:3000/gant/`, backend `http://localhost:4000/api/health`.
+- Severity: `P1` (user-visible regression: epic summary-bar и popup нарушений расходятся с датами дочерних задач).
+
+### Reproduction
+
+- Steps:
+  - открыть эпик, внутри которого дочерние задачи уже назначены на будние даты после weekend gap;
+  - иметь у parent-эпика ранее сохранённый `manualWorkingDates`/calendar override;
+  - посмотреть summary-bar эпика и popup нарушений.
+- Expected:
+  - start/finish эпика и weekend violation выводятся только из реальных рабочих дат дочерних задач;
+  - если никто из детей не работает в выходной, эпик не показывает `Работа в выходной`.
+- Actual:
+  - parent-эпик сохранял старый weekend/manual override и мог показывать `Работа в выходной: 29.03`, хотя дети уже жили на других датах;
+  - summary-range эпика также расходился с child schedule.
+
+### Root cause
+
+- `calculateSchedule` пересчитывал для parent task только часть rollup-окна (`startDate/duration`), но оставлял у эпика старые `manualWorkingDates`, `breakDates` и потенциально stale `segments`.
+- В результате UI и violation-seam читали смешанное состояние: диапазон от детей плюс старые parent calendar overrides.
+
+### Class-level analysis
+
+- Defect class: drift между derived parent/epic summary window и реальным union child working dates.
+- Broken invariant: parent/epic schedule должен целиком выводиться из рабочих дат детей; stale parent calendar overrides не должны переживать очередной recalculation.
+- Shared seam: `src/lib/schedule/calculateSchedule.ts` (parent-task rollup).
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь видел у эпика ложное нарушение `Работа в выходной: 29.03`, хотя дочерние задачи были расставлены по другим дням.
+- Task:
+  - вернуть parent-epic в состояние summary над child schedule, не меняя leaf scheduling semantics.
+- Action:
+  - добавлен test-first regression на stale parent weekend override;
+  - parent-rollup переведён на union child working dates с явным вычислением `breakDates` и `manualWorkingDates`;
+  - добавлен соседний guard, что legitimate weekend child по-прежнему поднимает weekend date на parent.
+- Result:
+  - parent epic больше не генерирует ложный weekend violation и показывает корректный derived range.
+- profile data:
+  - hotspot file: `src/lib/schedule/calculateSchedule.ts` — `486` строк;
+  - regression guard file: `src/lib/schedule/recalculateProject.test.ts` — `414` строк;
+  - dirty tree before edits: `clean`;
+  - dependency preflight needed: отсутствовали `node_modules` и `backend/node_modules`, восстановлено через `npm ci` и `npm --prefix backend ci`;
+  - deterministic gate: `task:qa:agent PASS` (`lint PASS` warning-only baseline, `typecheck PASS`, `tests PASS`, `build PASS`).
+- repo-RAG:
+  - history scan подтвердил родственный класс дефектов по `Docs/qa-implementation-log.md` (`2026-03-02 12:52 MSK` manual rollup recalculation, `2026-03-15 17:40 MSK` preview-only weekday segment after weekend move, `2026-03-16 12:13 MSK` manual weekend load parity), а также по `.memory-bank/code-rules.md` и `CODEX_MEMORY.md` правилам про canonical schedule и `manualWorkingDates`.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS` for dependency recovery, then `FAIL` for the new regression until the fix landed.
+- Notes:
+  - initial targeted test attempt hit `MODULE_NOT_FOUND` for `vitest` because the worktree had no root dependencies;
+  - after dependency recovery the MSO-pinned regression reproduced the parent drift (`expected duration 4, received 6`).
+
+2. Stage: test-first regression
+- Command: file edit in `src/lib/schedule/recalculateProject.test.ts` + rerun `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
+- Result: `FAIL` before the fix, then `PASS`.
+- Notes:
+  - added reported-case guard for stale parent `manualWorkingDates`;
+  - added adjacent guard that preserves weekend on parent only when a child really works that weekend.
+
+3. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/schedule/calculateSchedule.ts`: added `buildParentWindowFromChildren`, switched parent rollup to derive `startDate`, `duration`, `breakDates`, and `manualWorkingDates` from child working-date union, and cleared stale parent `segments`.
+
+4. Stage: targeted regression checks
+- Command:
+  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+
+5. Stage: deterministic QA gate + preview checkpoint
+- Command:
+  - `npm run task:qa:agent -- --preview-mode reuse`
+- Result: `PASS`
+- Notes:
+  - `task:qa:agent` summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - final `HEAD` re-run after removing the unused import in `calculateSchedule.ts` kept the same `PASS` summary and refreshed the preview checkpoint;
+  - preview checkpoint prepared: frontend `http://localhost:3000/gant/`, backend health `http://localhost:4000/api/health`;
+  - runtime availability confirmed by `curl -sf http://localhost:4000/api/health` -> `{"ok":true}` and `curl -I -sf http://localhost:3000/gant/` -> `HTTP/1.1 200 OK`.
+
+### QA matrix
+
+- Reported case: `PASS` — stale parent weekend override больше не создаёт ложный `Работа в выходной` у эпика.
+- Adjacent variant 1: `PASS` — weekday/weekend gap между child tasks переходит в parent `breakDates`, а не в ложную manual weekend date.
+- Adjacent variant 2: `PASS` — если weekend-date реально приходит от child task, parent сохраняет её в `manualWorkingDates`.
+- Same-class different shape: `PASS` — существующий regression `MSO weekend + one explicit load segment` остаётся зелёным в `src/lib/schedule/recalculateProject.test.ts`.
+
+### Rollout and rollback
+
+- Safe rollout: pure core scheduling fix; API/DB contract не менялись.
+- Safe rollback: revert `src/lib/schedule/calculateSchedule.ts`, `src/lib/schedule/recalculateProject.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands в этой задаче не создавали временные QA-проекты/сущности в рабочей SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-31 19:34 MSK - Deploy SSH key path fix
 
 ### Intake
