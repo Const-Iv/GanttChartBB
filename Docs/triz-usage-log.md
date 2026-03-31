@@ -1404,3 +1404,12 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["проекта","coderules","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проекта"}]}}
 
+## 2026-03-31 18:27:57 — TRIZ_TRIGGER
+- Task ID: 20260331-173553-258f
+- Branch: codex/20260331-173553-258f-peregruzka-i-narusheniya
+- Title: перегрузка и нарушения
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["перегрузка","нарушения"],"matches":[{"source":"plans/2026-03-10-1825-actionable-overload-highlight.md","token":"нарушения"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"нарушения"},{"source":"Docs/qa-implementation-log.md","token":"перегрузка"}]}}
+
