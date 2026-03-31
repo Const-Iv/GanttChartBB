@@ -721,6 +721,11 @@ Entries:
   - Root cause pattern: Parent-rollup обновлял summary-окно только частично и оставлял у эпика старые `manualWorkingDates`/`breakDates`, поэтому derived UI смешивал child-derived range со stale parent calendar overrides.
   - Prevention rule: Для parent/epic summary-task пересчитывать полный canonical window (`startDate`, `duration`, `breakDates`, `manualWorkingDates`, без stale `segments`) из union child working dates на shared scheduling seam; нельзя комбинировать child-derived range с сохранёнными parent overrides.
   - Verification check: `src/lib/schedule/recalculateProject.test.ts` покрывает и removal ложного stale-weekend, и propagation legitimate child-weekend, а `npm run task:qa:agent -- --preview-mode reuse` проходит.
+- 2026-03-31
+  - Context: Пользователь показал, что эпик в Ганте всё ещё проходил через task-level violation UI и рендерился разорванными кусками по child gaps, из-за чего summary-bar дробился, а popup нарушений визуально замирал при scroll/pan.
+  - Root cause pattern: Когда parent/epic использует тот же render/display seam, что и leaf task, UI теряет distinction между summary-surface и actionable task-surface: эпик наследует `?`/critical affordances и split segment geometry, которые корректны только для конкретных задач.
+  - Prevention rule: Для Gantt parent/epic держать отдельный summary render/display seam: violations у parent всегда скрывать, geometry строить как один continuous span между первой и последней child working date, а contextual popup закрывать на scroll/pan/resize, если anchor-сцена смещается.
+  - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
 
@@ -1445,3 +1450,8 @@ Entries:
   - Decision: Changed `scripts/deploy-agent.mjs` `DEFAULT_CONFIG.sshKey` to the current Yandex.Disk absolute path so both deploy and prod DB helpers resolve the same canonical key via `resolveConfig`.
   - Impact: `deploy:agent` and `db:prod:*` no longer fail immediately on the stale `Vibe/...` key location when no `DEPLOY_SSH_KEY` override is provided.
   - Follow-up: If the key location changes again, prefer setting `DEPLOY_SSH_KEY` in the local environment instead of editing tracked rollout defaults.
+- 2026-03-31
+  - Task: Hide epic violations and render epic bars as continuous summary spans in Gantt.
+  - Decision: Added shared `buildTaskRenderSegments` in `src/lib/gantt/renderSegments.ts`, made `getTaskViolationVisibility` parent-aware, rewired `src/app/page.tsx` to consume the new summary seam, and closed the violations popup on scroll/pan/resize.
+  - Impact: Эпики больше не показывают task-level `?`/critical popup, их бар заполняет весь диапазон между первой и последней дочерней датой, а floating popup нарушений не должен зависать при перемотке Ганта.
+  - Follow-up: Когда будет доступен стабильный headed/browser smoke для пользовательского проекта, добавить ручной или e2e сценарий `open epic -> open violations popup on child -> pan/scroll -> popup closes`, чтобы закрыть последний purely-visual риск не только unit/regression guard’ами.
