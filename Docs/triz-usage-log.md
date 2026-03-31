@@ -2,24 +2,6 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
-## 2026-03-31 17:44:00 — TRIZ_TRIGGER
-- Task ID: N/A
-- Branch: main
-- Title: перенос цепочки после предупреждения о перегрузке
-- Status: required
-- Reasons: historical_recurrence
-- Summary: История по `backward drag / overload warning / chain modal` уже встречалась в QA-логе, поэтому новый регресс потребовал TRIZ-прохода до выбора финального fix-path.
-- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Regression-nearby (task with successors, backward drag)"},{"source":"Docs/qa-implementation-log.md","token":"Bugfix P1: перегруз при переносе задач и расхождение heatmap/Gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"мягкое предупреждение о перегрузке при ручном переносе"},{"source":"CODEX_MEMORY.md","token":"task scheduling / overload invariants"}]}}
-
-## 2026-03-31 17:45:00 — TRIZ_APPLIED
-- Task ID: N/A
-- Branch: main
-- Title: перенос цепочки после предупреждения о перегрузке
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Применены `24 посредник`, `1 сегментация`, `10 предварительное действие`: confirmation-order вынесен в shared helper с явным follow-up, а регресс закрыт тестом до повторного включения в UI.
-- Details: {"contradiction":"мягкое предупреждение о перегрузке должно разрешать ручной перенос, но не должно съедать следующий обязательный выбор пользователя про перенос всей цепочки зависимых задач","principles":["24: посредник (новый shared helper `resolveTaskTimingChangeFlow` между UI-gesture и state mutation)","1: сегментация (confirmation-flow разделён на решения `blocked / warn-overload / confirm-chain / apply-now` вместо inline веток)","10: предварительное действие (regression test на overload->chain добавлен до runtime wiring)"],"resolved":"после `Всё равно переместить` UI теперь либо показывает modal переноса цепочки, либо применяет перенос только когда follow-up действительно отсутствует","fallback":"browser-level drag smoke на сценарий `overload warning -> whole-chain modal` пока не добавлен; guard закрыт shared helper test + full qa:agent + локальный preview"}
-
 ## 2026-02-24 17:35:13 — TRIZ_TRIGGER
 - Task ID: 20260224-170433-6f85
 - Branch: codex/20260224-170433-6f85-triz
@@ -1207,6 +1189,7 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: feedback/intermediary/segmentation: restore возвращает structured {ok,error}, confirm modal показывает busy/error state, legacy SQLite получает resources.telegram_tag через отдельную repair migration вместо изменения applied bootstrap
 - Details: {"applied_at":"2026-03-16 15:04:20"}
+
 ## 2026-03-16 15:33:19 — TRIZ_TRIGGER
 - Task ID: 20260316-152846-15cf
 - Branch: codex/20260316-152846-15cf-ui-components
@@ -1260,14 +1243,6 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ручные","настрйоик","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","segmentstest","segments"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"ручные"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"ручные"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"ручные"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"ручные"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"ручные"}]}}
-## 2026-03-20 12:05:16 — TRIZ_TRIGGER
-- Task ID: 20260320-114948-ca28
-- Branch: codex/20260320-114948-ca28-qa-nochnye
-- Title: nightly qa invalid ELF
-- Status: required
-- Reasons: historical_recurrence
-- Summary: History scan подтвердил, что текущий nightly crash является прямым продолжением уже зафиксированного follow-up про tracked `backend/node_modules`.
-- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"tracked backend/node_modules"},{"source":"CODEX_MEMORY.md","token":"Remove tracked backend/node_modules from git"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"backend/node_modules"}]}}
 
 ## 2026-03-20 12:05:16 — TRIZ_APPLIED
 - Task ID: 20260320-114948-ca28
@@ -1278,16 +1253,15 @@
 - Summary: Применены TRIZ-принципы для разделения root/backend dependency seam и добавления runtime-feedback для native addon вместо слепой проверки наличия файлов.
 - Details: {"contradiction":"нужно запускать reproducible QA на чистом runner и одновременно не зависеть от vendored native build-артефактов из другой ОС","principles":["1: сегментация (разделены root/backend dependency preflight и workflow install stage)","10: предварительное действие (backend ci до nightly/PR smoke и preview)","23: обратная связь (валидация require('better-sqlite3'), а не только file presence)"],"resolved":"qa-e2e и preview теперь переустанавливают backend deps при invalid native addon; GitHub PR/nightly workflows ставят backend deps по backend/package-lock.json; backend/node_modules добавлен в gitignore"}
 
-## Формат записи
+## 2026-03-20 12:05:16 — TRIZ_TRIGGER
+- Task ID: 20260320-114948-ca28
+- Branch: codex/20260320-114948-ca28-qa-nochnye
+- Title: nightly qa invalid ELF
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan подтвердил, что текущий nightly crash является прямым продолжением уже зафиксированного follow-up про tracked `backend/node_modules`.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"tracked backend/node_modules"},{"source":"CODEX_MEMORY.md","token":"Remove tracked backend/node_modules from git"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"backend/node_modules"}]}}
 
-- Timestamp
-- Task ID
-- Branch
-- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
-- Status (`required` / `applied`)
-- Reasons
-- Summary
-- Details
 ## 2026-03-20 12:24:02 — TRIZ_TRIGGER
 - Task ID: 20260320-114948-ca28
 - Branch: codex/20260320-114948-ca28-qa-nochnye
@@ -1296,6 +1270,7 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["ночные","workflows","qanightly","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","dependencypreflight","dependencypreflighttest","qae2eisolated","worktreefinishcore"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"workflows"}]}}
+
 ## 2026-03-20 12:28:37 — TRIZ_TRIGGER
 - Task ID: 20260316-153119-9532
 - Branch: codex/20260316-153119-9532-determinirovannyy-feedback-loop
@@ -1304,23 +1279,7 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["детерминированный","feedback","coderules","qaplaybook","agents","codexmemory","qaimplementationlog"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"детерминированный"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"детерминированный"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
-## 2026-03-23 16:12:00 — TRIZ_TRIGGER
-- Task ID: 20260323-155813-bd93
-- Branch: codex/20260323-155813-bd93-stsenarii-nomera
-- Title: сценарии номера
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Manual group numbering in scenario transfer regressed because numbering was split between group order and local child-task suffixing.
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-02-1213-scenario-epic-groups-transfer.md","Docs/qa-implementation-log.md","CODEX_MEMORY.md"],"signal":"previous scenario transfer work established group/epic structure, but manual group number still did not remain authoritative during project conversion"}} 
 
-## 2026-03-23 16:12:30 — TRIZ_APPLIED
-- Task ID: 20260323-155813-bd93
-- Branch: codex/20260323-155813-bd93-stsenarii-nomera
-- Title: сценарии номера
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: segmentation + intermediary + dynamization: explicit numeric suffix in scenario group name now becomes a shared transfer ordinal reused by epic and child task names, with order-based fallback for legacy groups.
-- Details: {"contradiction":"пользователь должен задавать номер группы прямо в её имени и получать тот же номер после переноса, но legacy/unnumbered groups должны продолжать работать без нового отдельного поля и без потери deterministic fallback","principles":["1: сегментация (выделен отдельный transferNumber/ordinal вместо неявного использования group order и локальных suffix-ов)","24: посредник (единый helper seam между scenario metadata и convertScenarioToProject)","15: динамичность (источник номера переключается: explicit suffix -> order fallback)"],"resolved":"перенос больше не расходится между parent epic и child tasks; группа `Курс № 18` создаёт `Урок № 18.1` и child titles `18.1 <task>`","fallback":"полный browser smoke сценарного переноса пока не добавлен; regression закрыт helper/unit tests, isolated smoke общего UI gate и live preview на `3000/4000`"}
 ## 2026-03-23 16:09:09 — TRIZ_TRIGGER
 - Task ID: 20260323-155813-bd93
 - Branch: codex/20260323-155813-bd93-stsenarii-nomera
@@ -1338,14 +1297,25 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","номера","trizusagelog","scenarios","scenarioepictransfertest","scenarioepictransfer"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"номера"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"}]}}
-## 2026-03-23 17:00:00 — TRIZ_TRIGGER
-- Task ID: 20260323-155134-bd7d
-- Branch: codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms
-- Title: правила импорта задач из таймдоктора
+
+## 2026-03-23 16:12:00 — TRIZ_TRIGGER
+- Task ID: 20260323-155813-bd93
+- Branch: codex/20260323-155813-bd93-stsenarii-nomera
+- Title: сценарии номера
 - Status: required
 - Reasons: cross_module_conflict, historical_recurrence
-- Summary: Новый слой title-normalization затрагивает shared import-core и UI consumer, а история репозитория уже фиксировала повторяющиеся регрессии именно в Time Doctor merge/search/import seams.
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"Time Doctor import decisions"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"shared import-core"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"manual override and search"},{"source":"Docs/qa-implementation-log.md","token":"Time Doctor import"},{"source":"CODEX_MEMORY.md","token":"Time Doctor merge/search"}]}}
+- Summary: Manual group numbering in scenario transfer regressed because numbering was split between group order and local child-task suffixing.
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["plans/2026-03-02-1213-scenario-epic-groups-transfer.md","Docs/qa-implementation-log.md","CODEX_MEMORY.md"],"signal":"previous scenario transfer work established group/epic structure, but manual group number still did not remain authoritative during project conversion"}}
+
+## 2026-03-23 16:12:30 — TRIZ_APPLIED
+- Task ID: 20260323-155813-bd93
+- Branch: codex/20260323-155813-bd93-stsenarii-nomera
+- Title: сценарии номера
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: segmentation + intermediary + dynamization: explicit numeric suffix in scenario group name now becomes a shared transfer ordinal reused by epic and child task names, with order-based fallback for legacy groups.
+- Details: {"contradiction":"пользователь должен задавать номер группы прямо в её имени и получать тот же номер после переноса, но legacy/unnumbered groups должны продолжать работать без нового отдельного поля и без потери deterministic fallback","principles":["1: сегментация (выделен отдельный transferNumber/ordinal вместо неявного использования group order и локальных suffix-ов)","24: посредник (единый helper seam между scenario metadata и convertScenarioToProject)","15: динамичность (источник номера переключается: explicit suffix -> order fallback)"],"resolved":"перенос больше не расходится между parent epic и child tasks; группа `Курс № 18` создаёт `Урок № 18.1` и child titles `18.1 <task>`","fallback":"полный browser smoke сценарного переноса пока не добавлен; regression закрыт helper/unit tests, isolated smoke общего UI gate и live preview на `3000/4000`"}
+
 ## 2026-03-23 17:00:00 — TRIZ_APPLIED
 - Task ID: 20260323-155134-bd7d
 - Branch: codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms
@@ -1354,14 +1324,15 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Применены segmentation + intermediary + preliminary action: naming rules вынесены в shared helper, planner и UI переведены на единый `source/effective` seam, а legacy compatibility зафиксирована regression-тестами.
 - Details: {"contradiction":"нужно импортировать новые TD-задачи по каноническим именам пользователя, но нельзя потерять склейку и поиск по уже существующим legacy task titles проекта, включая структурные unknown title вне исходных 9 семейств","principles":["1: сегментация (отдельный helper `timeDoctorTitleRules` вместо разрастания static map и inline UI logic)","24: посредник (planner decision model хранит `sourceTaskName/effectiveTaskName/taskRuleMatch` между raw CSV и finalize/UI)","10: предварительное действие (focused parser/planner regressions, isolated browser smoke и deterministic QA до финального preview)"],"resolved":"Time Doctor import now derives canonical task names and legacy alias keys once, reuses them in preview/search/finalize, creates new tasks by canonical title, generically normalizes structured unknown `course.lesson + tail` titles, and still auto-picks/searches legacy tasks","fallback":"raw fallback сохранён только для полностью неструктурных title без `course.lesson`; isolated browser smoke на temp SQLite подтвердил preview `TD -> Импорт` и finalize для структурного unknown кейса"}
-## 2026-03-23 17:19:38 — TRIZ_TRIGGER
-- Task ID: 20260323-155434-f8cd
-- Branch: codex/20260323-155434-f8cd-zagruzka-slotrudnikov
-- Title: карта загрузки сотрудников после импорта из сценариев
+
+## 2026-03-23 17:00:00 — TRIZ_TRIGGER
+- Task ID: 20260323-155134-bd7d
+- Branch: codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms
+- Title: правила импорта задач из таймдоктора
 - Status: required
 - Reasons: cross_module_conflict, historical_recurrence
-- Summary: История по `project-open-freeze` и повторным багам heatmap/planned-allocation подтвердила, что fix затрагивает общий `core + ui` seam и требует TRIZ-прохода до финального решения.
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"project-open-freeze"},{"source":"Docs/qa-implementation-log.md","token":"heatmap/load-map regressions"},{"source":"CODEX_MEMORY.md","token":"planned allocation / heatmap invariants"}]}}
+- Summary: Новый слой title-normalization затрагивает shared import-core и UI consumer, а история репозитория уже фиксировала повторяющиеся регрессии именно в Time Doctor merge/search/import seams.
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"Time Doctor import decisions"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"shared import-core"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"manual override and search"},{"source":"Docs/qa-implementation-log.md","token":"Time Doctor import"},{"source":"CODEX_MEMORY.md","token":"Time Doctor merge/search"}]}}
 
 ## 2026-03-23 17:19:38 — TRIZ_APPLIED
 - Task ID: 20260323-155434-f8cd
@@ -1371,6 +1342,16 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Применены `24 посредник`, `1 сегментация`, `15 динамичность`, `10 предварительное действие`: planned-load вычисление вынесено в snapshot+worker seam, UI держит last-good карту и versioned async recompute вместо zero-fallback.
 - Details: {"contradiction":"карта загрузки должна всегда показывать истинные planned hours после любых изменений задач, но тяжелый пересчет не должен снова фризить открытие и редактирование больших проектов на main thread","principles":["24: посредник (shared worker/request-response seam между UI и planned-allocation core)","1: сегментация (lifecycle карты загрузки отделен от sync schedule/rollup path)","15: динамичность (fresh/stale/computing/error + retry/force-refresh вместо бинарного bypass)","10: предварительное действие (shared snapshot serializer, parity tests worker vs direct, large-project regression before final switch)"],"resolved":"load map больше не зануляется при превышении complexity threshold; пересчет идет off-main-thread, поздние ответы отбрасываются, а UI сохраняет последнюю валидную карту с явным статусом","fallback":"`src/app/page.tsx` все еще остается hotspot; при следующей декомпозиции стоит вынести orchestration planned-load worker/state в отдельный hook/controller seam"}
+
+## 2026-03-23 17:19:38 — TRIZ_TRIGGER
+- Task ID: 20260323-155434-f8cd
+- Branch: codex/20260323-155434-f8cd-zagruzka-slotrudnikov
+- Title: карта загрузки сотрудников после импорта из сценариев
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: История по `project-open-freeze` и повторным багам heatmap/planned-allocation подтвердила, что fix затрагивает общий `core + ui` seam и требует TRIZ-прохода до финального решения.
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"project-open-freeze"},{"source":"Docs/qa-implementation-log.md","token":"heatmap/load-map regressions"},{"source":"CODEX_MEMORY.md","token":"planned allocation / heatmap invariants"}]}}
+
 ## 2026-03-23 17:25:16 — TRIZ_TRIGGER
 - Task ID: 20260323-155134-bd7d
 - Branch: codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms
@@ -1388,6 +1369,7 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","задач","мдоктора","coderules","qaplaybook","codexmemory","qaimplementationlog","trizusagelog","import","timedoctorimportplannertest","timedoctorimportplanner","prsmokespec","202603231632tdimporttitlerules","timedoctortitlerulestest","timedoctortitlerules"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"задач"}]}}
+
 ## 2026-03-23 17:55:05 — TRIZ_TRIGGER
 - Task ID: 20260323-155434-f8cd
 - Branch: codex/20260323-155434-f8cd-zagruzka-slotrudnikov
@@ -1396,14 +1378,6 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["загрузка","слотрудников","coderules","codexmemory","qaimplementationlog","trizusagelog","schedule","plannedresourceloadsnapshot","plannedresourceloadworkertest","plannedresourceloadworker","taskworkhourstest","taskworkhours","workers"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"загрузка"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
-## 2026-03-24 10:05:00 — TRIZ_TRIGGER
-- Task ID: 20260324-095400-9c72
-- Branch: codex/20260324-095400-9c72-load-proekta
-- Title: загрузка проекта из сохраненного файла
-- Status: required
-- Reasons: historical_recurrence
-- Summary: История уже фиксировала regression в `workspace restore` seam и отдельный legacy-schema repair для `resources`; новый crash на `plan_baselines.id` потребовал TRIZ-прохода до выбора final fix-path.
-- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Bugfix: load confirm no-op in workspace restore"},{"source":"Docs/qa-implementation-log.md","token":"Repair legacy SQLite drift for resources.telegram_tag"},{"source":"CODEX_MEMORY.md","token":"restoreProjectWorkspace"},{"source":"Docs/change-ledger.md","token":"workspace persistence"}]}}
 
 ## 2026-03-24 10:05:00 — TRIZ_APPLIED
 - Task ID: 20260324-095400-9c72
@@ -1413,6 +1387,16 @@
 - Reasons: historical_recurrence
 - Summary: Применены `1 сегментация`, `10 предварительное действие`, `11 заранее подстраховаться`: schema repair отделен в shared helper + отдельную migration, а seam защищен legacy-migration и cross-project restore regression tests.
 - Details: {"contradiction":"saved workspace должен восстанавливаться в другой проект с теми же baseline/period-plan id, но existing legacy SQLite не должна падать из-за исторического глобального PRIMARY KEY на plan_baselines.id","principles":["1: сегментация (выделен отдельный `ensurePlanBaselinesTableSchema` вместо локального workaround в restore loop)","10: предварительное действие (repair migration применяет корректный `(project_id, id)` schema до пользовательского restore)","11: заранее подстраховаться (добавлены regression tests на legacy schema repair и cross-project restore с сохранением `baselineId`)"],"resolved":"backend restart теперь ремонтирует legacy `plan_baselines`, restore не конфликтует с baseline ids из сохраненного файла, а `period_plan_versions.baseline_id` сохраняет связь на импортированный baseline","fallback":"для окружений с manual-only DB migrations нужен стандартный rollout новой migration до пользовательского restore; UI smoke `load file -> confirm -> success` пока остается вне автоматического browser coverage"}
+
+## 2026-03-24 10:05:00 — TRIZ_TRIGGER
+- Task ID: 20260324-095400-9c72
+- Branch: codex/20260324-095400-9c72-load-proekta
+- Title: загрузка проекта из сохраненного файла
+- Status: required
+- Reasons: historical_recurrence
+- Summary: История уже фиксировала regression в `workspace restore` seam и отдельный legacy-schema repair для `resources`; новый crash на `plan_baselines.id` потребовал TRIZ-прохода до выбора final fix-path.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Bugfix: load confirm no-op in workspace restore"},{"source":"Docs/qa-implementation-log.md","token":"Repair legacy SQLite drift for resources.telegram_tag"},{"source":"CODEX_MEMORY.md","token":"restoreProjectWorkspace"},{"source":"Docs/change-ledger.md","token":"workspace persistence"}]}}
+
 ## 2026-03-24 10:17:10 — TRIZ_TRIGGER
 - Task ID: 20260324-095400-9c72
 - Branch: codex/20260324-095400-9c72-load-proekta
@@ -1421,14 +1405,6 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["проекта","coderules","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проекта"}]}}
-## 2026-03-31 17:34:22 — TRIZ_TRIGGER
-- Task ID: manual-20260331-timeline-flat-order
-- Branch: codex/dragtaskbug
-- Title: порядок таймлайна как в ганте
-- Status: required
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Порядок задач в `Таймлайне` разошёлся с `Гантом`, потому что flat-view использовал отдельную date-sort логику, хотя продуктово это та же плоская проекция того же task-list.
-- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Feature: новый вид \"Таймлайн\" (task-level parity с Гант)"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"Изменение логики сортировки таймлайна"},{"source":"CODEX_MEMORY.md","token":"flat leaf ordering (`date_*`/`assignee_*`)"}]}}
 
 ## 2026-03-31 17:34:22 — TRIZ_APPLIED
 - Task ID: manual-20260331-timeline-flat-order
@@ -1438,3 +1414,50 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Применены `24 посредник`, `1 сегментация`, `15 динамичность`: порядок таймлайна вынесен в shared flat-Gantt seam, а legacy sort-state мягко мигрирован на него.
 - Details: {"contradiction":"таймлайн должен оставаться плоским и удобным для чтения без строк групп/эпиков, но при этом не может жить на отдельной сортировке и расходиться с порядком тех же задач на Ганте","principles":["24: посредник (единый `ganttOrderIndex` между Gantt-sequence и timeline rows)","1: сегментация (отделён shared flat-order helper от view-specific рендера/фильтров)","15: динамичность (legacy `date_*` persisted mode автоматически переводится в `gantt`, а assignee-sort использует общий порядок как tie-break)"],"resolved":"Timeline default order now follows the flat Gantt sequence with dependency/title fallback for ambiguous siblings, and saved workspace view-state immediately receives the new order without manual reset","fallback":"полный `npm run qa:agent` остаётся заблокирован внешним lint/env debt (`QAB-001` + `.claude/worktrees/*` noise -> `spawnSync npm ENOBUFS`); targeted tests, typecheck и local preview status зафиксированы отдельно"}
+
+## 2026-03-31 17:34:22 — TRIZ_TRIGGER
+- Task ID: manual-20260331-timeline-flat-order
+- Branch: codex/dragtaskbug
+- Title: порядок таймлайна как в ганте
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Порядок задач в `Таймлайне` разошёлся с `Гантом`, потому что flat-view использовал отдельную date-sort логику, хотя продуктово это та же плоская проекция того же task-list.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Feature: новый вид \"Таймлайн\" (task-level parity с Гант)"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"Изменение логики сортировки таймлайна"},{"source":"CODEX_MEMORY.md","token":"flat leaf ordering (`date_*`/`assignee_*`)"}]}}
+
+## 2026-03-31 17:44:00 — TRIZ_TRIGGER
+- Task ID: N/A
+- Branch: main
+- Title: перенос цепочки после предупреждения о перегрузке
+- Status: required
+- Reasons: historical_recurrence
+- Summary: История по `backward drag / overload warning / chain modal` уже встречалась в QA-логе, поэтому новый регресс потребовал TRIZ-прохода до выбора финального fix-path.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Regression-nearby (task with successors, backward drag)"},{"source":"Docs/qa-implementation-log.md","token":"Bugfix P1: перегруз при переносе задач и расхождение heatmap/Gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"мягкое предупреждение о перегрузке при ручном переносе"},{"source":"CODEX_MEMORY.md","token":"task scheduling / overload invariants"}]}}
+
+## 2026-03-31 17:45:00 — TRIZ_APPLIED
+- Task ID: N/A
+- Branch: main
+- Title: перенос цепочки после предупреждения о перегрузке
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены `24 посредник`, `1 сегментация`, `10 предварительное действие`: confirmation-order вынесен в shared helper с явным follow-up, а регресс закрыт тестом до повторного включения в UI.
+- Details: {"contradiction":"мягкое предупреждение о перегрузке должно разрешать ручной перенос, но не должно съедать следующий обязательный выбор пользователя про перенос всей цепочки зависимых задач","principles":["24: посредник (новый shared helper `resolveTaskTimingChangeFlow` между UI-gesture и state mutation)","1: сегментация (confirmation-flow разделён на решения `blocked / warn-overload / confirm-chain / apply-now` вместо inline веток)","10: предварительное действие (regression test на overload->chain добавлен до runtime wiring)"],"resolved":"после `Всё равно переместить` UI теперь либо показывает modal переноса цепочки, либо применяет перенос только когда follow-up действительно отсутствует","fallback":"browser-level drag smoke на сценарий `overload warning -> whole-chain modal` пока не добавлен; guard закрыт shared helper test + full qa:agent + локальный preview"}
+
+## 2026-03-31 18:27:57 — TRIZ_TRIGGER
+- Task ID: 20260331-173553-258f
+- Branch: codex/20260331-173553-258f-peregruzka-i-narusheniya
+- Title: перегрузка и нарушения
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["перегрузка","нарушения"],"matches":[{"source":"plans/2026-03-10-1825-actionable-overload-highlight.md","token":"нарушения"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"нарушения"},{"source":"Docs/qa-implementation-log.md","token":"перегрузка"}]}}
+
+## Формат записи
+
+- Timestamp
+- Task ID
+- Branch
+- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
+- Status (`required` / `applied`)
+- Reasons
+- Summary
+- Details
