@@ -6948,4 +6948,114 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-31 20:01:08
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: ed6592074e898fa638a4395768f77b918c514925
+- autocommit_applied: true
+- autocommit_sha: ed6592074e898fa638a4395768f77b918c514925
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-31 20:01:44
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-31 20:01:44
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 2120ba24c484043f3e50dc8ca896f003897a3529
+- cleanup_status: done
+
 <!-- /TASK:20260331-194316-0003 -->
+
+## Task 20260331-200555-998d — нарушения эпиу
+<!-- TASK:20260331-200555-998d -->
+- Task ID: `20260331-200555-998d`
+- Title: нарушения эпиу
+- Branch: `codex/20260331-200555-998d-narusheniya-epiu`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260331-200555-998d/gantt-bb`
+- Created At: 2026-03-31 20:05:55
+- Base Ref: `origin/main`
+- Start SHA: `ed6592074e898fa638a4395768f77b918c514925`
+
+### START — 2026-03-31 20:05:55
+- task_id: 20260331-200555-998d
+- title: нарушения эпиу
+- branch: codex/20260331-200555-998d-narusheniya-epiu
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260331-200555-998d/gantt-bb
+- base_ref: origin/main
+- start_sha: ed6592074e898fa638a4395768f77b918c514925
+- seed_message_preview: Создай новый worktree "нарушения эпиу"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-03-31 20:24:27
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-03-31 20:24:31
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/taskViolationVisibility.test.ts, src/lib/gantt/taskViolationVisibility.ts, src/lib/gantt/renderSegments.test.ts, src/lib/gantt/renderSegments.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["нарушения","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","taskviolationvisibilitytest","taskviolationvisibility","rendersegmentstest","rendersegments"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+### QA_ATTEMPT #2 — 2026-03-31 20:25:15
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-03-31 20:25:49
+- status: PASS
+- head_sha: ed6592074e898fa638a4395768f77b918c514925
+- qa_last_pass_at: 2026-03-31 20:25:49
+
+### PREVIEW_READY — 2026-03-31 20:25:51
+- source: qa_cycle
+- status: RUNNING
+- pid: 2189
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260331-200555-998d-narusheniya-epiu-dev-all.log
+- prepared_sha: ed6592074e898fa638a4395768f77b918c514925
+
+### USER_DECISION — 2026-03-31 20:25:58
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: ed6592074e898fa638a4395768f77b918c514925
+
+### QA_REUSE — 2026-03-31 20:25:58
+- status: PASS
+- head_sha: ed6592074e898fa638a4395768f77b918c514925
+- qa_last_pass_at: 2026-03-31 20:25:49
+
+### COMMIT_PUSH — 2026-03-31 20:26:01
+- qa_status: PASS
+- commit_sha: d6c4873a5bf02127d809c95b0e09c033d0b26599
+- commit_message: MVP 3.24 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/renderSegments.test.ts, src/lib/gantt/renderSegments.ts, src/lib/gantt/taskViolationVisibility.test.ts, src/lib/gantt/taskViolationVisibility.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-03-31 20:26:04
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260331-200555-998d-narusheniya-epiu
+- merge_commit_sha: 9dc80f31612b8e5249c83f0f722708df63d8e4c8
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260331-200555-998d -->
