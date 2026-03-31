@@ -1461,3 +1461,31 @@
 - Reasons
 - Summary
 - Details
+
+## 2026-03-31 17:33:43 — TRIZ_TRIGGER
+- Task ID: 20260331-172523-18c0
+- Branch: codex/20260331-172523-18c0-bagkalendar
+- Title: багкалендарь
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["багкалендарь","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","components","calendarpopover","calendarpopovertest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"build"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+## 2026-03-31 17:35:13 — TRIZ_APPLIED
+- Task ID: 20260331-172523-18c0
+- Branch: codex/20260331-172523-18c0-bagkalendar
+- Title: багкалендарь
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены `1 сегментация`, `3 локальное качество`, `10 предварительное действие`: overlay invariant закреплен на одном shared seam `CalendarPopover`, слой поднят выше host popup/dialog, а regression зафиксирован unit-тестом.
+- Details: {"contradiction":"calendar popover должен рендериться через portal вне scroll/overflow контейнеров, но при этом обязан оставаться визуально выше popup/dialog, который его открыл, без рассыпания локальных z-index патчей по потребителям","principles":["1: сегментация (shared z-layer вынесен в экспортируемый helper/constant вместо неявной inline class)","3: локальное качество (фикс внесен в общий seam `CalendarPopover`, а не в отдельные consumer screens вроде `page.tsx`)","10: предварительное действие (добавлен regression-test на shared overlay-layer до следующего UI restyle/refactor)"],"resolved":"portaled date pickers теперь остаются выше task popup `z-[1100]` и modal dialogs `z-[2000]`, потому что общий seam использует `z-[2100]`","fallback":"overlay taxonomy в приложении все еще живет числовыми классами в нескольких местах; если подобных popup/dialog слоев станет больше, следующий шаг — единый shared layer map/constants seam"}
+
+## Формат записи
+
+- Timestamp
+- Task ID
+- Branch
+- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
+- Status (`required` / `applied`)
+- Reasons
+- Summary
+- Details

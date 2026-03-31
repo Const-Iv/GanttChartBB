@@ -61,6 +61,7 @@
 - Inline manual-input grids and compact table-like editors must show explicit visible labels for each input column; placeholder-only labeling is not sufficient.
 - For icon-only headers, provide explicit text label or accessible `aria-label`.
 - For user-facing date selection in `src`, reuse the shared calendar seam (`CalendarPopover` / `InlineDatePicker`) instead of duplicating popup markup or reintroducing native `type="date"` controls with divergent browser UI.
+- For portaled date pickers, keep the shared `CalendarPopover` layer above task popups and modal dialogs; do not patch consumer screens with lower local `z-index` overrides, because portal rendering bypasses parent stacking assumptions.
 - For searchable selectors rendered as `input + native select`, do not rely on hidden `option` filtering as the only feedback: show visible result state outside the closed select (`count`, `empty state`, or quick-pick items), otherwise users cannot observe that search is working.
 - Keep date/time handling deterministic across serialize/deserialize boundaries.
 - For list views backed by data that can change outside the current component/session (cleanup scripts, other tabs, external QA tools), revalidate on focus/visibility return or equivalent lifecycle seam; one-shot fetch on mount is not sufficient.

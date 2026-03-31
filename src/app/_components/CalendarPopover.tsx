@@ -31,7 +31,24 @@ type CalendarPopoverProps = {
   dayKeyPrefix?: string;
 };
 
-const basePanelClassName = "absolute z-[1000] w-[min(32rem,calc(100vw-24px))] rounded-[24px] border border-brand-gray/80 bg-white p-5 shadow-[0_18px_48px_rgba(15,23,42,0.18)]";
+export const DEFAULT_CALENDAR_POPOVER_Z_INDEX = 2100;
+export const CALENDAR_POPOVER_LAYER_CLASS = "z-[2100]";
+
+export const getCalendarPopoverClassName = (className = "") =>
+  [
+    "absolute",
+    CALENDAR_POPOVER_LAYER_CLASS,
+    "w-[min(32rem,calc(100vw-24px))]",
+    "rounded-[24px]",
+    "border",
+    "border-brand-gray/80",
+    "bg-white",
+    "p-5",
+    "shadow-[0_18px_48px_rgba(15,23,42,0.18)]",
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
 const CalendarPopover = forwardRef<HTMLDivElement, CalendarPopoverProps>(function CalendarPopover(
   {
@@ -59,7 +76,7 @@ const CalendarPopover = forwardRef<HTMLDivElement, CalendarPopoverProps>(functio
     <div
       ref={ref}
       onMouseDown={onMouseDown}
-      className={`${basePanelClassName} ${className}`.trim()}
+      className={getCalendarPopoverClassName(className)}
       style={style}
     >
       <div className="mb-5 flex items-center justify-between gap-3">

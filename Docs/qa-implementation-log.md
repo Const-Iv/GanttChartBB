@@ -7113,6 +7113,123 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-03-31 17:35 MSK — Bugfix/UI: calendar popover hidden behind task popup
+
+### Intake
+
+- Source: пользовательский отчёт в чате + приложенный скриншот из Ганта.
+- Environment: local worktree `codex/20260331-172523-18c0-bagkalendar`, preview checkpoint `http://localhost:3000/gant`, backend health `http://localhost:4000/api/health`.
+- Severity: `P1` (user-visible regression: календарь выбора даты в карточке задачи визуально недоступен).
+
+### Reproduction
+
+- Steps:
+  - открыть popup задачи в Ганте;
+  - нажать на inline поле даты старта;
+  - попытаться выбрать дату из shared calendar popover.
+- Expected:
+  - календарь открывается поверх карточки задачи и полностью читаем/кликабелен.
+- Actual:
+  - popover открывался за карточкой: справа была видна только часть сетки, основной календарь перекрывался task popup.
+
+### Root cause
+
+- Shared `CalendarPopover` рендерится через portal в `document.body`, но его базовый слой был `z-[1000]`.
+- Popup задачи использует `z-[1100]`, а модальные диалоги в приложении доходят до `z-[2000]`, поэтому portaled календарь уходил под host overlay, несмотря на отсутствие `overflow` clipping.
+
+### Class-level analysis
+
+- Defect class: stacking regression у shared portaled overlay в UI seam выбора даты.
+- Broken invariant: portaled date picker должен одновременно выходить из `overflow`-контейнера и оставаться выше popup/dialog, который его открыл.
+- Shared seam: `src/app/_components/CalendarPopover.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь не может нормально выбрать дату в карточке задачи, хотя shared calendar seam уже развернут по приложению.
+- Task:
+  - вернуть видимость и кликабельность календаря без локальных патчей в `page.tsx` и без рассыпания `z-index` по экранам.
+- Action:
+  - shared layer `CalendarPopover` поднят до `z-[2100]`;
+  - базовые классы вынесены в reusable helper `getCalendarPopoverClassName`;
+  - добавлен regression-test, который удерживает overlay invariant на общем seam.
+- Result:
+  - календарь больше не прячется за task popup/диалогами и остается единым shared компонентом для всех date pickers.
+- profile data:
+  - hotspot seam touched: `src/app/_components/CalendarPopover.tsx` — `169` строк, `0` React hooks;
+  - adjacent consumer kept stable: `src/app/_components/InlineDatePicker.tsx` — `221` строка, `9` hook calls, код не менялся;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` существующих warnings, `0` errors;
+  - perf/coverage/contracts/security: отдельно не запускались, потому что fix локализован в shared UI seam и закрыт `task:qa:agent` + isolated `qa:smoke:pr`, без API/DB/security impact.
+- repo-RAG:
+  - history scan затронул `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md` и `.memory-bank/code-rules.md`;
+  - найден релевантный historical seam: rollout общего `CalendarPopover` / `InlineDatePicker` от `2026-03-15`;
+  - отдельного правила про portal-layer выше popup/dialog до этого не было, поэтому зафиксирован новый invariant на том же shared seam.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- --run src/lib/calendarDatePicker.test.ts`
+- Result: `PASS`
+- Notes:
+  - baseline initially blocked by missing `node_modules/vitest`;
+  - dependency recovery completed successfully, existing shared calendar helper tests passed (`4/4`).
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/_components/CalendarPopover.tsx`: shared popover layer raised from `z-[1000]` to `z-[2100]`, base classes extracted into `getCalendarPopoverClassName`.
+  - `src/app/_components/CalendarPopover.test.ts`: added regression coverage for shared overlay layer and class composition.
+
+3. Stage: targeted regression checks
+- Commands:
+  - `npm test -- --run src/app/_components/CalendarPopover.test.ts src/lib/calendarDatePicker.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: deterministic QA gate + preview checkpoint
+- Command:
+  - `npm run task:qa:agent -- --preview-mode restart`
+- Result: `PASS`
+- Notes:
+  - `qa:agent`: `lint PASS` (`143` warning-only baseline), `typecheck PASS`, `tests PASS`, `build PASS`;
+  - `qa:smoke:pr`: `PASS` on isolated SQLite `tmp/qa-db-runs/smoke-1774967587007-87125.sqlite`;
+  - preview checkpoint prepared: frontend `http://localhost:3000/gant`, backend health `http://localhost:4000/api/health`.
+
+### QA matrix
+
+- Reported case: `PASS` — shared calendar popover now enforces `z-[2100]`, which stays above task popup `z-[1100]` and dialog layers `z-[2000]`.
+- Adjacent variant 1: `PASS` — existing shared calendar helper suite (`src/lib/calendarDatePicker.test.ts`) stays green.
+- Adjacent variant 2: `PASS` — UI diff still clears isolated `qa:smoke:pr`.
+- Same-class different shape: `PASS` — the same shared `CalendarPopover` seam now covers higher-layer dialogs without consumer-specific z-index overrides.
+
+### Rollout and rollback
+
+- Safe rollout: pure shared UI component change, no API/DB contract impact.
+- Safe rollback: revert `src/app/_components/CalendarPopover.tsx`, `src/app/_components/CalendarPopover.test.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- `qa:smoke:pr` выполнялся на throwaway SQLite copy `tmp/qa-db-runs/smoke-1774967587007-87125.sqlite`; временные QA-сущности не писались в рабочую `backend/data/gantt-bb.sqlite`.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-24 10:05 MSK — Bugfix: restore saved workspace fails on legacy `plan_baselines` primary key
 
 ### Intake
