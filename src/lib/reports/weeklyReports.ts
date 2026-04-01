@@ -1,6 +1,7 @@
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { createDefaultWeeklyProfile } from "@/lib/initialState";
 import { formatDateKey, getTaskWorkingDates, parseDateKey } from "@/lib/schedule/dates";
+import { buildTaskWindowMappedPlannedDailyHours } from "@/lib/schedule/segmentProfiles";
 import type {
   ProjectSnapshot,
   ReportingPeriod,
@@ -130,12 +131,10 @@ const collectTaskSegmentDailyMap = (task: Task) => {
 };
 
 const collectTaskPlannedDailyMap = (task: Task) => {
-  const explicit = task.plannedDailyHours && typeof task.plannedDailyHours === "object" ? task.plannedDailyHours : null;
-  if (explicit) {
+  const windowMappedProfile = buildTaskWindowMappedPlannedDailyHours(task);
+  if (windowMappedProfile) {
     const normalized: Record<string, number> = {};
-    Object.entries(explicit).forEach(([dateKey, hours]) => {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
-      if (typeof hours !== "number" || !Number.isFinite(hours) || hours <= 0) return;
+    Object.entries(windowMappedProfile.dailyHoursByDate).forEach(([dateKey, hours]) => {
       normalized[dateKey] = roundHours(hours);
     });
     if (Object.keys(normalized).length > 0) return normalized;

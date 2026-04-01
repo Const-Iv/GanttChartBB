@@ -224,6 +224,144 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-04-01 — Daily/period reports use current task window
+
+### STAR
+
+- Situation:
+  - Пользователь показал кейс, где `Daily`-отчет выводил `20.2 ТЗ на слайды` на `01.04`, хотя в Ганте эта задача уже стояла на `13.04`; тот же класс drift ожидался и в других отчетах.
+- Task:
+  - Сделать `Daily`-отчет актуальным и устранить этот же дефект-класс в остальных генераторах периодических отчетов.
+- Action:
+  - Протрассирован generator path до `src/lib/reports/periodReports.ts`, `src/lib/reports/weeklyReports.ts` и backend `src/periodPlans.js`;
+  - добавлен shared frontend helper `buildTaskWindowMappedPlannedDailyHours`, который переносит explicit `plannedDailyHours` на текущее окно задачи перед date-filtering;
+  - `periodReports` и `weeklyReports` переведены на общий helper, backend `periodPlans` синхронизирован той же логикой;
+  - добавлены regression tests для frontend reports, shared helper и backend period-plan API.
+- Result:
+  - Daily/weekly/cycle/team reports больше не показывают задачи по устаревшим date-key из исторического `plannedDailyHours`; отчетная агрегация привязана к текущему окну задачи в Ганте.
+
+### Intake
+
+- Source: user report + screenshot.
+- Environment: local Codex worktree `codex/20260401-134259-2538-daily`, дата выполнения `2026-04-01`.
+- Severity: `P1`.
+
+### Defect classification
+
+- Defect class: stale explicit daily profile interpreted as authoritative calendar dates after task window shift.
+- Broken invariant: отчетная агрегация должна фильтровать план по текущему окну задачи; `plannedDailyHours` хранит профиль нагрузки и порядок дней, а не неизменяемые report dates.
+- Shared seam: planned-profile mapping for report generators.
+- Final path: `Systemic fix`.
+
+### profile data
+
+- touched files:
+  - `src/lib/reports/periodReports.ts` — `1054` строк;
+  - `src/lib/reports/weeklyReports.ts` — `929` строк;
+  - `src/lib/schedule/segmentProfiles.ts` — `78` строк;
+  - `backend/src/periodPlans.js` — `688` строк.
+- neighboring hotspot left untouched:
+  - `src/app/page.tsx` не менялся.
+- dirty tree before edits: `clean`.
+- lint density at final gate: `143` warnings, `0` errors.
+- perf/coverage/security: отдельно не запускались; scope локализован в report-generation seam, deterministic gate `qa:agent` + `qa:contracts` прошли.
+
+### repo-RAG
+
+- Проверены `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`.
+- История уже содержала правило про canonical planned path для period reports, но не было reusable guard на remap stale `plannedDailyHours` в report generators.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- --run src/lib/reports/periodReports.test.ts src/lib/reports/weeklyReports.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `mkdir -p tmp && node --test backend/tests/contracts/period-plans.test.mjs`
+- Result: `PASS`
+- Notes:
+  - фронтовый baseline сначала был заблокирован отсутствующими root dependencies (`vitest` не найден);
+  - после dependency restore baseline report tests и backend contract suite прошли.
+
+2. Stage: test-first regression
+- Commands:
+  - file edits in `src/lib/reports/periodReports.test.ts`, `src/lib/reports/weeklyReports.test.ts`, `backend/tests/contracts/period-plans.test.mjs`
+  - `npm test -- --run src/lib/reports/periodReports.test.ts src/lib/reports/weeklyReports.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `mkdir -p tmp && node --test backend/tests/contracts/period-plans.test.mjs`
+- Result: `FAIL` -> `PASS`
+- Notes:
+  - new regressions reproduced the bug class before implementation:
+    - `periodReports`: stale profile day returned `0` instead of `5`;
+    - `weeklyReports`: weekly planned hours stayed `0` instead of `5`;
+    - `period-plans` API: day `03.03` incorrectly summed `9` hours instead of `4`, because future task reused stale `2026-03-03` key.
+
+3. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/schedule/segmentProfiles.ts`: added shared `buildTaskWindowMappedPlannedDailyHours`;
+  - `src/lib/reports/periodReports.ts`: remap explicit planned profile to current task window before date filtering;
+  - `src/lib/reports/weeklyReports.ts`: same remap rule for weekly rollups/markdown;
+  - `backend/src/periodPlans.js`: mirrored window-remap logic for team plan generation.
+
+4. Stage: targeted regression checks
+- Commands:
+  - `npm test -- --run src/lib/schedule/segmentProfiles.test.ts src/lib/schedule/resourceAllocation.test.ts src/lib/reports/periodReports.test.ts src/lib/reports/weeklyReports.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `mkdir -p tmp && node --test backend/tests/contracts/period-plans.test.mjs`
+- Result: `PASS`
+- Notes:
+  - shared helper regression, report regressions, existing allocation seam, and backend period-plan contract all passed.
+
+5. Stage: full deterministic gate
+- Commands:
+  - `npm run qa:agent`
+  - `npm run qa:contracts`
+- Result: `PASS`
+- Notes:
+  - `qa:agent` summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - `qa:contracts` confirmed `period-plans` route behavior and `/api/*` vs `/gant/api/*` parity.
+
+6. Stage: manual preview / runtime status
+- Commands:
+  - `npm run dev:all`
+  - `curl -sS http://127.0.0.1:3001`
+  - `curl -sS http://127.0.0.1:4000/api/health`
+- Result: `PASS with port-conflict note`
+- Notes:
+  - frontend dev server from this session started on `http://localhost:3001`, because `3000` was already occupied;
+  - backend process in this session did not bind `4000`, because port `4000` was already in use (`EADDRINUSE`);
+  - existing local backend on `http://127.0.0.1:4000/api/health` answered `{"ok":true}` during the check.
+
+### QA matrix
+
+- Reported case: `PASS` — stale explicit date keys no longer force Daily report to show task on an outdated calendar day.
+- Adjacent variant 1: `PASS` — `plan-fact` uses the same remapped planned seam and keeps planned hours on the current task date.
+- Adjacent variant 2: `PASS` — `weeklyReports` counts the shifted task in the selected reporting week, not in the stale source week.
+- Same-class different shape: `PASS` — backend `period-plans` API day report ignores stale source key on `03.03` and shows the task on current date `11.03`.
+
+### Rollout and rollback
+
+- Safe rollout: pure report aggregation change; no state schema, DB migration, or public response contract changes.
+- Safe rollback: revert `src/lib/schedule/segmentProfiles.ts`, `src/lib/schedule/segmentProfiles.test.ts`, `src/lib/reports/periodReports.ts`, `src/lib/reports/periodReports.test.ts`, `src/lib/reports/weeklyReports.ts`, `src/lib/reports/weeklyReports.test.ts`, `backend/src/periodPlans.js`, `backend/tests/contracts/period-plans.test.mjs`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`.
+
+### Temporary test data cleanup
+
+- Contract QA created only temporary SQLite files under `tmp/`; no user project/task data was created in the working DB.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-01 11:16 MSK — Bugfix P1: стабилизировать nightly coverage/perf gates для shared schedule seam
 
 - Source: user report in chat + GitHub Actions `QA Nightly` (`#37` run `23833154627`, `#36` run `23781341949`, `#35` run `23729083113`).

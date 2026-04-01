@@ -60,6 +60,12 @@ const projectState = {
       units: 100,
       actualHours: 0,
     },
+    {
+      taskId: "task-2",
+      resourceId: "res-1",
+      units: 100,
+      actualHours: 0,
+    },
   ],
   resourceCalendars: [],
   reportingPeriods: [
@@ -115,6 +121,41 @@ const projectState = {
           duration: 2,
           status: "todo",
           loadHours: 8,
+        },
+      ],
+      isCritical: false,
+    },
+    {
+      id: "task-2",
+      name: "Shifted task profile",
+      startDate: "2026-03-11T00:00:00.000Z",
+      duration: 1,
+      dependencies: [],
+      status: "todo",
+      groupId: "group-1",
+      parentId: null,
+      isParent: false,
+      isMilestone: false,
+      isCollapsed: false,
+      level: 0,
+      order: 2,
+      taskTypeId: null,
+      workUnits: 5,
+      work: 5,
+      assignedResources: ["res-1"],
+      progress: 0,
+      breakDates: [],
+      manualWorkingDates: [],
+      plannedDailyHours: {
+        "2026-03-03": 5,
+      },
+      segments: [
+        {
+          id: "segment-task-2-1",
+          startDate: "2026-03-11T00:00:00.000Z",
+          duration: 1,
+          status: "todo",
+          loadHours: 5,
         },
       ],
       isCritical: false,
@@ -209,6 +250,16 @@ describe("period plan versions API", () => {
     assert.equal(dayPlan.body.item.label, "Daily План 03.03.26");
     assert.match(dayPlan.body.item.markdown, /# Daily План 03\.03\.26/);
     assert.equal(dayPlan.body.item.payload.summary.plannedHours, 4);
+
+    const shiftedDayPlan = await fetchJson("/api/period-plans/generate?projectId=qa-period-plans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "day", dayDate: "2026-03-11" }),
+    });
+    assert.equal(shiftedDayPlan.status, 201);
+    assert.equal(shiftedDayPlan.body.item.label, "Daily План 11.03.26");
+    assert.equal(shiftedDayPlan.body.item.payload.summary.plannedHours, 5);
+    assert.match(shiftedDayPlan.body.item.markdown, /Shifted task profile/);
 
     const deleteDraft = await fetchJson(`/api/period-plans/${dayPlan.body.item.id}?projectId=qa-period-plans`, {
       method: "DELETE",

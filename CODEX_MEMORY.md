@@ -93,6 +93,11 @@ Entries:
   - Prevention rule: Любую project-page UI правку, затрагивающую layout/visibility/navigation/collapse, закрывать только после live browser smoke; если isolated Playwright упирается в shared frontend artifacts или bootstrap-url drift, сначала чинить runner/test seam и только потом считать QA завершённым.
   - Verification check: В QA-логе есть isolated Playwright PASS по релевантному сценарию и отдельный `qa:smoke:pr PASS`; `tsconfig.json` не получает одноразовых port-specific include, а smoke поднимается без зависимости от общего `.next/dev/lock`.
 - 2026-04-01
+  - Context: Пользователь показал, что Daily-отчет выводил задачу на старую дату из `plannedDailyHours`, хотя в Ганте задача уже была перенесена на другой день.
+  - Root cause pattern: Report generators читали explicit `plannedDailyHours` как фиксированные calendar keys, тогда как scheduling/load seam уже трактовал их как movable per-day profile, который должен привязываться к текущему окну задачи.
+  - Prevention rule: Для period/weekly/team report generation сначала переносить `plannedDailyHours` на текущие working dates задачи и только потом фильтровать по day/week/cycle; старые ключи описывают порядок профиля, а не авторитетные даты отчета.
+  - Verification check: Общий helper-regression + report regressions должны покрывать `stale plannedDailyHours -> current task window` для `periodReports`, `weeklyReports` и backend `period-plans` API.
+- 2026-04-01
   - Context: GitHub `QA Nightly` on `main` repeatedly failed after schedule/core changes: `qa:coverage:critical` missed the new parent-rollup seam path, and `qa:perf:critical` compared Linux GitHub runners against a single local-style baseline.
   - Root cause pattern: Critical QA gates become false-red when they encode environment and seam assumptions implicitly: a hardcoded seed-test list stops following the real coverage surface, and a single perf baseline drifts across `darwin` vs `linux` runners.
   - Prevention rule: Keep critical QA gates profile-driven. Coverage must resolve required seed tests from a per-target manifest, and perf baselines must support environment-specific overrides (`platform-arch` plus `-gha` for GitHub Actions). Any change in a seam tracked by `qa:coverage:critical` or `qa:perf:critical` must rerun that dedicated gate explicitly; `qa:agent` alone is not enough evidence.
@@ -1510,3 +1515,8 @@ Entries:
   - Decision: Reconnected the dormant dependency overlay in `src/app/page.tsx`, rebuilt the geometry seam in `src/lib/gantt/dependency-render.ts` around explicit `last-segment -> first-segment` anchors with rounded elbows/detours, and keyed arrow colors off exact dependency violations instead of generic row/task status.
   - Impact: Вкладка `Гант` снова показывает intra-group dependency-стрелки между видимыми задачами; обычные связи серые, нарушенные конкретные связи розово-красные, а sticky-left/task-bar layering остаётся кликабельным.
   - Follow-up: When a stable headed preview pass is available, add a visual smoke for `forward`, `backward detour`, and `split segments` dependency arrows so the seam is guarded not only by unit geometry tests.
+- 2026-04-01
+  - Task: Fix stale plannedDailyHours drift in daily and related report generators.
+  - Decision: Added shared `buildTaskWindowMappedPlannedDailyHours` for frontend report generators, switched `periodReports` and `weeklyReports` to it, mirrored the same window-remap logic in backend `periodPlans`, and locked the behavior with regression tests.
+  - Impact: Daily/weekly/cycle/team markdown reports now follow the current Gantt task window even when explicit planned profiles still store old date keys from earlier moves or scenario slots.
+  - Follow-up: Если другие analytics/workload views начнут агрегировать explicit daily profiles по датам, переводить их на тот же window-remap seam, а не читать raw `plannedDailyHours` keys напрямую.

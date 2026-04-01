@@ -1665,7 +1665,14 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Geometry dependency-стрелок вынесена в explicit anchor/path seam, overlay ограничен вкладкой Гант и intra-group связями, цвет зависит от точного dependency key.
 - Details: {"applied_at":"2026-04-01 14:29:45"}
-
+## 2026-04-01 15:17:18 — TRIZ_TRIGGER
+- Task ID: 20260401-134259-2538
+- Branch: codex/20260401-134259-2538-daily
+- Title: daily
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["daily","coderules","codexmemory","qaimplementationlog","periodplans","contracts","periodplanstest","reports","periodreportstest","periodreports","weeklyreportstest","weeklyreports","schedule","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
 ## Формат записи
 
 - Timestamp
