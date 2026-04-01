@@ -1465,3 +1465,8 @@ Entries:
   - Decision: Switched `scripts/coverage-critical.mjs` to a per-target manifest, added regression tests for coverage target composition, introduced `src/lib/perf/perfBaseline.ts` with environment-aware baseline resolution, and calibrated `Docs/qa-perf-baseline.json` for `linux-x64-gha`.
   - Impact: Nightly failures on `main` are no longer expected from stale schedule coverage seeds or from comparing GitHub Linux runners against a single local baseline; the remaining local nightly blocker is now a separate Turbopack panic in isolated e2e runtime.
   - Follow-up: Investigate the `qa:e2e:nightly` Turbopack panic (`Failed to write app endpoint /page`) as an isolated infra issue without mixing it back into coverage/perf governance.
+- 2026-04-01
+  - Task: Restore Gantt dependency arrows with Asana-like routing.
+  - Decision: Reconnected the dormant dependency overlay in `src/app/page.tsx`, rebuilt the geometry seam in `src/lib/gantt/dependency-render.ts` around explicit `last-segment -> first-segment` anchors with rounded elbows/detours, and keyed arrow colors off exact dependency violations instead of generic row/task status.
+  - Impact: Вкладка `Гант` снова показывает intra-group dependency-стрелки между видимыми задачами; обычные связи серые, нарушенные конкретные связи розово-красные, а sticky-left/task-bar layering остаётся кликабельным.
+  - Follow-up: When a stable headed preview pass is available, add a visual smoke for `forward`, `backward detour`, and `split segments` dependency arrows so the seam is guarded not only by unit geometry tests.

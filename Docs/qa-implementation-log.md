@@ -1,5 +1,85 @@
 # QA implementation log
 
+## 2026-04-01 13:50 MSK — UI behavior change: вернуть dependency-стрелки в Ганте в стиле Asana
+
+- Plan: `plans/2026-04-01-1350-asana-dependency-arrows.md`
+- Commit: `pending`
+- Scope: `src/lib/gantt/dependency-render.ts`, `src/lib/gantt/dependency-render.test.ts`, `src/app/page.tsx`, `plans/2026-04-01-1350-asana-dependency-arrows.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
+- Intent:
+  - вернуть Gantt-only dependency overlay;
+  - оставить только intra-group связи между видимыми задачами;
+  - окрасить только конкретно нарушенную связь, а не всю строку/цепочку;
+  - сделать маршрут стрелки аккуратнее: explicit anchors, rounded elbows, detour для overlap/backward.
+
+### Stage history
+
+1. Stage: plan + baseline + dependency recovery
+- Commands:
+  - `npm test -- --run src/lib/gantt/dependency-render.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm ci`
+  - `npm test -- --run src/lib/gantt/dependency-render.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - initial baseline failed on missing `node_modules/vitest/vitest.mjs`;
+  - dependency recovery via `npm ci` succeeded;
+  - post-recovery baseline for the seam passed (`5/5`).
+
+2. Stage: helper geometry + unit tests
+- Result: `PASS`
+- Changes:
+  - `src/lib/gantt/dependency-render.ts`: replaced implicit `fromY/toY/barHeight` routing with explicit anchors + rounded polyline builder;
+  - added `resolveDependencyAnchors(...)` for `last predecessor segment right-center -> first successor segment left-center` resolution with fallback bounds;
+  - forward route now uses an inner vertical lane, overlap/backward route detours to the right of both tasks;
+  - `src/lib/gantt/dependency-render.test.ts`: updated tests for rounded forward path, cross-group skip, fallback anchors, `last -> first` multi-segment anchors, deterministic detour path.
+
+3. Stage: Gantt overlay integration
+- Commands:
+  - file edits in `src/app/page.tsx`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - rebuilt a Gantt-only dependency overlay model from visible tasks and exact render order by group/parent tree;
+  - overlay color now derives from precise dependency violation keys (`successorId + predecessorId + type + lag`);
+  - SVG overlay is layered below task bars and sticky-left column, with rounded stroke and compact arrowheads;
+  - cross-group links stay filtered out.
+
+4. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -I -sf http://localhost:3001/gant`
+  - `curl -sf http://localhost:4000/api/health`
+- Result: `PARTIAL`
+- Notes:
+  - frontend runtime in this session: `http://localhost:3001/gant/`;
+  - backend in this `dev:all` launch did not start because port `4000` was already occupied (`EADDRINUSE`);
+  - existing listener on `http://localhost:4000/api/health` responded with `{"ok":true}`;
+  - headed/browser visual inspection of the arrows themselves was not executed in this session.
+
+### QA matrix
+
+- Reported case 1: `PASS` — forward dependency now renders as a rounded gray path in the Gantt overlay model.
+- Reported case 2: `PASS` — overlap/backward dependency builds a deterministic right-side detour path.
+- Adjacent variant 1: `PASS` — cross-group dependency stays excluded.
+- Adjacent variant 2: `PASS` — fallback without render segments still resolves deterministic anchors.
+- Same-class different shape: `PASS` — multi-segment predecessor/successor use `last -> first` anchors.
+- Manual interactive preview: `NOT RUN` — only runtime availability was verified.
+
+### Temporary test data cleanup
+
+- No temporary QA projects/entities were created by the checks in this task.
+- Cleanup result: `PASS`
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` unchanged.
+- No new baseline exception was added.
+
 ## 2026-03-31 19:13 MSK — Bugfix P1: убрать красную подсветку всей строки и скрыть нарушения у done задач
 
 - Plan: `N/A` (режим Default, bugfix без plan-файла)
