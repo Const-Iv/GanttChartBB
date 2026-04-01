@@ -7366,6 +7366,38 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-01 14:40:30
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: c7c1ee44f73be55442307cdde0ccdee9d4c413bd
+- autocommit_applied: true
+- autocommit_sha: c7c1ee44f73be55442307cdde0ccdee9d4c413bd
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-01 14:40:30
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-04-01 14:40:30
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 20e82d8dc4797c7f269276572480e99d54ea9db0
+- cleanup_status: skipped
+
+### CLEANUP — 2026-04-01 14:55:36
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-01 14:55:36
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 20e82d8dc4797c7f269276572480e99d54ea9db0
+- cleanup_status: done
+
 <!-- /TASK:20260401-134003-202e -->
 
 ## Task 20260401-134259-2538 — daily
@@ -7389,6 +7421,59 @@
 - db_bootstrap_status: copied
 - db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
+
+### PREVIEW_READY — 2026-04-01 15:15:12
+- source: finish_gate
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3001/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: -
+
+### USER_DECISION — 2026-04-01 15:16:56
+- decision: preview_ok
+- reason: local_preview_gate
+
+### TRIZ_TRIGGER — 2026-04-01 15:17:18
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, backend/src/periodPlans.js, backend/tests/contracts/period-plans.test.mjs, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts, src/lib/schedule/segmentProfiles.test.ts, src/lib/schedule/segmentProfiles.ts
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["daily","coderules","codexmemory","qaimplementationlog","periodplans","contracts","periodplanstest","reports","periodreportstest","periodreports","weeklyreportstest","weeklyreports","schedule","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
+### QA_ATTEMPT #1 — 2026-04-01 15:17:18
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-04-01 15:17:20
+- qa_status: PASS
+- commit_sha: be4a5a163c6b52dba406fc788d9b102334984ba8
+- commit_message: MVP 3.29 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, backend/src/periodPlans.js, backend/tests/contracts/period-plans.test.mjs, src/lib/reports/periodReports.test.ts, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.test.ts, src/lib/reports/weeklyReports.ts, src/lib/schedule/segmentProfiles.test.ts, src/lib/schedule/segmentProfiles.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-01 15:17:24
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260401-134259-2538-daily
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260401-134259-2538-daily -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-04-01 15:22:35
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260401-134259-2538-daily
+- merge_commit_sha: 1091a24b9fada6642c2362637c65caf707e37d62
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260401-134259-2538 -->
 
