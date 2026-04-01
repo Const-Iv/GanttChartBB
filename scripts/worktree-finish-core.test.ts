@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -8,6 +9,7 @@ import {
   classifyQaFailure,
   determineQaAttemptBudget,
   ensureStateDefaults,
+  forecastMergeConflicts,
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
   shouldRunTaskQaPhase,
@@ -20,6 +22,19 @@ afterEach(() => {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
 });
+
+const runCommand = (cwd: string, command: string, args: string[]) => {
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.error || result.status !== 0) {
+    throw new Error(
+      `${command} ${args.join(" ")} failed: ${result.error?.message || result.stderr || `exit ${String(result.status)}`}`,
+    );
+  }
+};
 
 describe("worktree-finish-core helpers", () => {
   it("fills backward-compatible local merge defaults", () => {
@@ -173,5 +188,89 @@ describe("worktree-finish-core helpers", () => {
 
     expect(classification.failureClass).toBe("retryable_flake");
     expect(determineQaAttemptBudget(classification, 3)).toBe(3);
+  });
+
+  it("forecasts blocking local-main merge conflicts without dirtying the worktree", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-preflight-"));
+    tempRoots.push(repoRoot);
+
+    runCommand(repoRoot, "git", ["init"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+
+    fs.mkdirSync(path.join(repoRoot, "src", "app"), { recursive: true });
+    fs.writeFileSync(path.join(repoRoot, "src", "app", "page.tsx"), "export const value = 'base';\n", "utf8");
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "init"]);
+
+    runCommand(repoRoot, "git", ["checkout", "-b", "codex/conflict"]);
+    fs.writeFileSync(path.join(repoRoot, "src", "app", "page.tsx"), "export const value = 'branch';\n", "utf8");
+    runCommand(repoRoot, "git", ["commit", "-am", "branch"]);
+
+    runCommand(repoRoot, "git", ["checkout", "main"]);
+    fs.writeFileSync(path.join(repoRoot, "src", "app", "page.tsx"), "export const value = 'main';\n", "utf8");
+    runCommand(repoRoot, "git", ["commit", "-am", "main"]);
+
+    const forecast = forecastMergeConflicts({
+      repoRoot,
+      targetRef: "main",
+      sourceRef: "codex/conflict",
+    });
+
+    expect(forecast.hasConflicts).toBe(true);
+    expect(forecast.blockingConflictFiles).toEqual(["src/app/page.tsx"]);
+    expect(forecast.autoResolvableConflictFiles).toEqual([]);
+
+    const mergeHead = spawnSync("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    expect(mergeHead.status).not.toBe(0);
+
+    const status = spawnSync("git", ["status", "--short"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    expect(status.stdout.trim()).toBe("");
+  });
+
+  it("marks docs-only merge conflicts as auto-resolvable in preflight", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-doc-preflight-"));
+    tempRoots.push(repoRoot);
+
+    runCommand(repoRoot, "git", ["init"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+
+    fs.mkdirSync(path.join(repoRoot, "Docs"), { recursive: true });
+    fs.writeFileSync(path.join(repoRoot, "Docs", "qa-implementation-log.md"), "# Log\n\n## main\n- base\n", "utf8");
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "init"]);
+
+    runCommand(repoRoot, "git", ["checkout", "-b", "codex/docs"]);
+    fs.writeFileSync(
+      path.join(repoRoot, "Docs", "qa-implementation-log.md"),
+      "# Log\n\n## branch\n- branch\n",
+      "utf8",
+    );
+    runCommand(repoRoot, "git", ["commit", "-am", "branch"]);
+
+    runCommand(repoRoot, "git", ["checkout", "main"]);
+    fs.writeFileSync(path.join(repoRoot, "Docs", "qa-implementation-log.md"), "# Log\n\n## main\n- main\n", "utf8");
+    runCommand(repoRoot, "git", ["commit", "-am", "main"]);
+
+    const forecast = forecastMergeConflicts({
+      repoRoot,
+      targetRef: "main",
+      sourceRef: "codex/docs",
+    });
+
+    expect(forecast.hasConflicts).toBe(true);
+    expect(forecast.blockingConflictFiles).toEqual([]);
+    expect(forecast.autoResolvableConflictFiles).toEqual(["Docs/qa-implementation-log.md"]);
   });
 });

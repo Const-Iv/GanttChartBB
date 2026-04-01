@@ -144,6 +144,108 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-04-01 14:06 MSK — Conveyor/Pipeline: publish preflight stops blocking merge conflicts before local-main merge
+
+### Intake
+
+- Source: пользовательский запрос завершить задачу + failure в `task:finish:core` publish stage.
+- Environment: task worktree `codex/20260331-173007-3e3e-gant-taymlayn`, control root `main`, local publish failed after task commit/push.
+- Severity: `P1` (high-impact process regression: finish pipeline can dirty local `main` and require manual rescue).
+
+### Reproduction
+
+- Steps:
+  - выполнить `npm run task:finish:core` на task-ветке с уже запушенным commit;
+  - дождаться publish-stage в локальный `main`;
+  - попасть в ситуацию, где `main` и `codex/*` конфликтуют по коду/`CODEX_MEMORY`.
+- Expected:
+  - conveyor заранее сообщает blocking files и не мутирует локальный `main`.
+- Actual:
+  - conveyor сначала входил в реальный `git merge`, а уже потом печатал blocking files; локальный `main` оставался в merge-state до ручного `git merge --abort`.
+
+### Root cause
+
+- `scripts/worktree-finish-core.mjs` проверял конфликты только после mutating `git merge --no-ff`.
+- Auto-resolve существовал лишь для docs-only conflicts, но для code/`CODEX_MEMORY` conflicts у pipeline не было non-mutating forecast seam.
+
+### Class-level analysis
+
+- Defect class: publish-conveyor merge diagnosis performed after mutating the control worktree.
+- Broken invariant: finish/publish должен уметь сказать “нужны ручные действия” без перевода локального `main` в конфликтное состояние.
+- Shared seam: `scripts/worktree-finish-core.mjs` local-main publish flow.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - task commit уже был создан и запушен, но publish в `main` остановился на merge conflicts в `page.tsx`, `projectViewState*` и `CODEX_MEMORY`.
+- Task:
+  - устранить текущий publish blocker и сделать так, чтобы future finish runs не портили локальный `main` ради простой диагностики конфликтов.
+- Action:
+  - добавлен non-mutating `git merge-tree --write-tree --name-only --no-messages` preflight;
+  - preflight делит конфликты на auto-resolvable docs vs blocking code/`CODEX_MEMORY`;
+  - добавлены temp-repo regression tests;
+  - правила publish preflight зафиксированы в `AGENTS.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`.
+- Result:
+  - conveyor теперь может остановиться до `git merge` с явным списком blocking files, а локальный `main` остаётся чистым;
+  - текущий сломанный merge-state был safely убран через `git merge --abort`, после чего можно выполнять controlled merge/resolution.
+- profile data:
+  - hotspot seam touched: `scripts/worktree-finish-core.mjs` — publish orchestration script;
+  - regression guard added: `scripts/worktree-finish-core.test.ts`;
+  - dirty tree before fix: `main` already had unresolved merge state from the failed publish attempt;
+  - perf/coverage/contracts/security: не запускались отдельно, т.к. изменение локализовано в git/pipeline seam и закрывается deterministic script tests + full `qa:agent`.
+- repo-RAG:
+  - history scan использовал `Docs/qa-implementation-log.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `research/triz/knowledge-pack.md`;
+  - найден повторяющийся домен: worktree/publish conveyor already treated as a high-risk process seam, но preflight invariant для merge conflicts до этого не был зафиксирован.
+
+### Stage history
+
+1. Stage: failure triage
+- Commands:
+  - `git status --short --branch` in control-root `main`
+  - `rg -n \"<<<<<<<|=======|>>>>>>>\" CODEX_MEMORY.md Docs/qa-implementation-log.md src/app/page.tsx src/lib/projectViewState.ts src/lib/projectViewState.test.ts`
+  - `git merge --abort`
+- Result: `PASS`
+- Notes:
+  - confirmed defect class: failed publish left local `main` in merge state;
+  - abort restored clean control-root before systemic fix.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/worktree-finish-core.mjs`: added `forecastMergeConflicts()` based on `git merge-tree`.
+  - `scripts/worktree-finish-core.test.ts`: added temp-repo regression coverage for blocking conflict and docs-only conflict classification.
+  - `AGENTS.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`: documented the new conveyor invariant/rule.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm test -- --run scripts/worktree-finish-core.test.ts scripts/worktree-doc-conflicts.test.ts`
+- Expected:
+  - helper correctly forecasts conflicts without dirtying worktree; existing docs auto-resolve tests stay green.
+- Actual:
+  - `PENDING`
+
+4. Stage: publish recovery
+- Commands:
+  - `git merge --no-ff codex/20260331-173007-3e3e-gant-taymlayn`
+  - manual conflict resolution
+  - `npm run qa:agent`
+  - `git push origin main`
+  - `npm run task:finish:core -- --publish-main retry`
+- Expected:
+  - main publishes successfully; task finish moves to cleanup gate; local `main` remains clean.
+- Actual:
+  - `PENDING`
+
+### Rollback notes
+
+- Safe rollback: revert `scripts/worktree-finish-core.mjs`, `scripts/worktree-finish-core.test.ts`, `AGENTS.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, and `Docs/triz-usage-log.md`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-01 11:16 MSK — Bugfix P1: стабилизировать nightly coverage/perf gates для shared schedule seam
 
 - Source: user report in chat + GitHub Actions `QA Nightly` (`#37` run `23833154627`, `#36` run `23781341949`, `#35` run `23729083113`).

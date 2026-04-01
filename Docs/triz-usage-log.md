@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-01 14:06:00 — TRIZ_APPLIED
+- Task ID: 20260331-173007-3e3e
+- Branch: codex/20260331-173007-3e3e-gant-taymlayn
+- Title: gantt/timeline toolbar + publish rescue
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-принципы для разделения “диагностики merge-конфликта” и “реального publish merge”, чтобы conveyor больше не портил local `main` ради обнаружения blocking files.
+- Details: {"contradiction":"нужно автоматически публиковать task-ветку в local/origin main и одновременно не переводить local main в конфликтное состояние, если merge всё равно потребует ручного вмешательства","principles":["10: предварительное действие (non-mutating merge-tree preflight до реального git merge)","1: сегментация (отделение docs-only auto-resolve conflicts от blocking code/CODEX_MEMORY conflicts)","24: посредник (shared forecast helper между publish orchestration и regression tests)"],"resolved":"publish pipeline теперь сначала прогнозирует конфликтные файлы и останавливается до merge при blocking set, сохраняя чистый local main"}
+
 ## 2026-02-24 17:35:13 — TRIZ_TRIGGER
 - Task ID: 20260224-170433-6f85
 - Branch: codex/20260224-170433-6f85-triz

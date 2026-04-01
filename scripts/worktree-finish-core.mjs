@@ -15,7 +15,7 @@ import {
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
 import { appendTaskHistoryEvent, resolveRepoRoot, syncTaskHistorySnapshot } from "./worktree-history.mjs";
-import { resolveAutoResolvableDocConflicts } from "./worktree-doc-conflicts.mjs";
+import { AUTO_RESOLVABLE_DOC_PATHS, resolveAutoResolvableDocConflicts } from "./worktree-doc-conflicts.mjs";
 import {
   ensurePreviewDefaults,
   ensurePreviewServerSession,
@@ -271,6 +271,75 @@ const pullMainWithTaskHistoryNormalization = ({ repoRoot, commonDir, blockingMes
     blockingMessagePrefix,
   });
   runCommand("git", ["pull", "--ff-only", "origin", "main"], { cwd: repoRoot, stdio: "inherit" });
+};
+
+const parseMergeTreeNameOnlyOutput = (stdout) => {
+  const lines = String(stdout ?? "")
+    .replaceAll("\0", "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+  if (lines.length === 0) {
+    return {
+      treeSha: null,
+      filePaths: [],
+    };
+  }
+
+  const [firstLine, ...rest] = lines;
+  if (/^[0-9a-f]{40}$/i.test(firstLine)) {
+    return {
+      treeSha: firstLine,
+      filePaths: rest,
+    };
+  }
+
+  return {
+    treeSha: null,
+    filePaths: lines,
+  };
+};
+
+const forecastMergeConflicts = ({ repoRoot, targetRef, sourceRef }) => {
+  const mergeTree = runCommand(
+    "git",
+    ["merge-tree", "--write-tree", "--name-only", "--no-messages", targetRef, sourceRef],
+    { cwd: repoRoot, allowFailure: true },
+  );
+  const parsed = parseMergeTreeNameOnlyOutput(mergeTree.stdout);
+
+  if (mergeTree.status === 0) {
+    return {
+      hasConflicts: false,
+      treeSha: parsed.treeSha,
+      conflictFiles: [],
+      autoResolvableConflictFiles: [],
+      blockingConflictFiles: [],
+    };
+  }
+
+  if (mergeTree.status === 1 && parsed.filePaths.length > 0) {
+    const autoResolvableConflictFiles = parsed.filePaths.filter((filePath) =>
+      AUTO_RESOLVABLE_DOC_PATHS.includes(filePath),
+    );
+    const blockingConflictFiles = parsed.filePaths.filter(
+      (filePath) => !AUTO_RESOLVABLE_DOC_PATHS.includes(filePath),
+    );
+
+    return {
+      hasConflicts: true,
+      treeSha: parsed.treeSha,
+      conflictFiles: parsed.filePaths,
+      autoResolvableConflictFiles,
+      blockingConflictFiles,
+    };
+  }
+
+  const stderr = mergeTree.stderr?.trim();
+  throw new Error(
+    `Не удалось выполнить merge preflight ${targetRef} <- ${sourceRef}: ${stderr || `exit ${String(mergeTree.status)}`}.`,
+  );
 };
 
 const ensureStateDefaults = (state) => {
@@ -1594,6 +1663,28 @@ const performLocalMainMerge = ({ repoRoot, commonDir, state, statePath }) => {
     throw new Error(reason);
   }
 
+  const mergePreflight = forecastMergeConflicts({
+    repoRoot: controlRoot,
+    targetRef: "main",
+    sourceRef: mergeSourceRef,
+  });
+  if (mergePreflight.blockingConflictFiles.length > 0) {
+    const reason =
+      `Авто-merge ${state.branch} -> main остановлен до real merge: ` +
+      `preflight нашел ручные конфликты в ${mergePreflight.blockingConflictFiles.join(", ")}.`;
+    state.localMainMergeStatus = "fail";
+    saveState(statePath, state);
+    appendLocalMergeEvent({
+      controlRoot,
+      state,
+      status: "FAIL_PRECHECK",
+      reason,
+      resumeCommand,
+      at: toIsoDateTime(new Date()),
+    });
+    throw new Error(reason);
+  }
+
   const mergeResult = runCommand("git", ["merge", "--no-ff", mergeSourceRef], {
     cwd: controlRoot,
     allowFailure: true,
@@ -2129,6 +2220,7 @@ export {
   classifyQaFailure,
   determineQaAttemptBudget,
   ensureStateDefaults,
+  forecastMergeConflicts,
   normalizeLegacyTaskHistoryDirtyState,
   parsePreviewRuntimeInfoFromLog,
   parseArgs,

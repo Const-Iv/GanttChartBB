@@ -83,6 +83,11 @@ Template:
 
 Entries:
 - 2026-04-01
+  - Context: `task:finish:core` после успешного task commit/push вошёл в реальный merge локального `main`, обнаружил конфликт только на стадии `git merge` и оставил основной worktree в незавершённом merge-state, который пришлось вручную abort/rescue.
+  - Root cause pattern: Publish-конвейер, который ищет blocking conflicts только после mutating `git merge`, превращает прогнозируемый code/`CODEX_MEMORY` конфликт в рабочее повреждение локального `main` и смешивает “диагностику” с “применением”.
+  - Prevention rule: Перед любым publish merge в local `main` сначала делать non-mutating `git merge-tree --write-tree --name-only --no-messages` preflight; реальные merge-разрешения запускать только если конфликтов нет или если конфликтует исключительно auto-resolvable docs set.
+  - Verification check: `scripts/worktree-finish-core.test.ts` покрывает blocking code-conflict и docs-only preflight cases; после merge-rescue проходят `npm test -- --run scripts/worktree-finish-core.test.ts scripts/worktree-doc-conflicts.test.ts`, `npm run qa:agent`, а повторный publish не оставляет `main` в conflict state при forecast-blocked кейсе.
+- 2026-04-01
   - Context: GitHub `QA Nightly` on `main` repeatedly failed after schedule/core changes: `qa:coverage:critical` missed the new parent-rollup seam path, and `qa:perf:critical` compared Linux GitHub runners against a single local-style baseline.
   - Root cause pattern: Critical QA gates become false-red when they encode environment and seam assumptions implicitly: a hardcoded seed-test list stops following the real coverage surface, and a single perf baseline drifts across `darwin` vs `linux` runners.
   - Prevention rule: Keep critical QA gates profile-driven. Coverage must resolve required seed tests from a per-target manifest, and perf baselines must support environment-specific overrides (`platform-arch` plus `-gha` for GitHub Actions). Any change in a seam tracked by `qa:coverage:critical` or `qa:perf:critical` must rerun that dedicated gate explicitly; `qa:agent` alone is not enough evidence.
@@ -1465,3 +1470,8 @@ Entries:
   - Decision: Switched `scripts/coverage-critical.mjs` to a per-target manifest, added regression tests for coverage target composition, introduced `src/lib/perf/perfBaseline.ts` with environment-aware baseline resolution, and calibrated `Docs/qa-perf-baseline.json` for `linux-x64-gha`.
   - Impact: Nightly failures on `main` are no longer expected from stale schedule coverage seeds or from comparing GitHub Linux runners against a single local baseline; the remaining local nightly blocker is now a separate Turbopack panic in isolated e2e runtime.
   - Follow-up: Investigate the `qa:e2e:nightly` Turbopack panic (`Failed to write app endpoint /page`) as an isolated infra issue without mixing it back into coverage/perf governance.
+- 2026-04-01
+  - Task: Prevent publish-stage merge conflicts from dirtying local `main` during task finish.
+  - Decision: Added `git merge-tree` preflight with blocking/auto-resolvable conflict classification in `scripts/worktree-finish-core.mjs`, locked it with temp-repo regression tests, and documented the rule in `AGENTS.md` plus `.memory-bank/project-context.md`.
+  - Impact: Finish/publish now stops on forecasted code or `CODEX_MEMORY` conflicts before entering a real merge, so local `main` no longer needs manual `merge --abort` just to report blocking files.
+  - Follow-up: If the team later wants even less manual rescue, the next safe step is a dedicated operator flow for conflict-resolution hints or branch rebase guidance, not code auto-merge beyond the append-only docs set.

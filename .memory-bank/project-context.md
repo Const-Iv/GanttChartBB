@@ -54,6 +54,7 @@
 - Note: `task:finish:core` reuses prepared preview when `HEAD == previewPreparedSha` (no repeated `--preview ok|skip` prompt); if checkpoint is missing/stale, it falls back to explicit preview gate, and after successful task commit any further rerun skips task-QA/task-commit and resumes only publish state.
 - Note: conveyor events are written to runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a single-writer snapshot generated on local `main` during publish, not in task branch before commit.
 - Note: if `origin/main` publish fails in finish flow, resume with `npm run task:finish:core -- --publish-main retry`; this is publish-only resume.
+- Note: before any real publish-merge into local `main`, the conveyor now runs a non-mutating `git merge-tree --write-tree --name-only --no-messages` preflight and stops early on code/`CODEX_MEMORY` conflicts; only docs-only conflicts proceed into the existing auto-resolve path.
 - Note: `task:merge:main` is fallback merge+publish command (`fetch/pull -> merge -> qa:agent -> [auto-commit tracked changes if any] -> push origin/main`) and must run from local `main`; docs-only conflicts are auto-resolved only for `Docs/task-history.md`, `Docs/qa-implementation-log.md`, and `Docs/triz-usage-log.md`.
 - Note: `deploy:agent` now performs rollout only (backend/frontend), without git sync/push and without DB auto-migrations.
 
