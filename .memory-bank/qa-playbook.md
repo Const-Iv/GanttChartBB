@@ -66,6 +66,8 @@ If UI behavior changed:
 6. Run `npm run qa:e2e:nightly` in nightly pipeline for expanded browser coverage (isolated SQLite copy in `tmp/qa-db-runs/*`).
 7. For production browser checks use manual-only command `npm run qa:smoke:prod -- --base-url <url>` (temporary QA project + mandatory cleanup).
 - For isolated local Playwright QA, allocate dedicated frontend/backend ports per run and pass backend origin through `NEXT_PUBLIC_API_URL`; do not depend on shared `3000/4000`, because an existing preview session must not invalidate smoke evidence.
+- For isolated local Playwright QA, also isolate frontend build artifacts via a dedicated Next `distDir`; a shared `.next/dev/lock` is QA infrastructure failure, not acceptable smoke evidence.
+- For project-page layout/visibility/navigation/collapse changes, live browser verification is mandatory evidence: run a relevant isolated Playwright scenario or perform explicit manual browser smoke on the preview and record the exact URL + result. `qa:agent` plus HTTP reachability alone is insufficient for this UI class.
 
 If backend/API behavior changed:
 
@@ -110,6 +112,7 @@ If backend/API behavior changed:
 - Record exact commands run.
 - Record pass/fail result per command.
 - Record manual checks performed and outcome.
+- For UI layout/interaction verification, record whether evidence came from isolated Playwright or manual browser smoke, plus the exact runtime URL/base URL used.
 - Record residual risk when full verification is not possible.
 - For bugfix/systemic tasks, record `defect class`, `invariant`, `shared seam`, and whether the final path is `Systemic fix` or `Exception`.
 - For refactors, record the baseline command and each post-change rerun for the affected area.

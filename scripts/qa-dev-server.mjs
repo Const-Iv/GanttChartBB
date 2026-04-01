@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 
+import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 const DEFAULT_FRONTEND_PORT = 3000;
 const DEFAULT_BACKEND_PORT = 4000;
+const QA_NEXT_DIST_ROOT = path.join("tmp", "qa-next-runs");
 
 const normalizePort = (value, fallback) => {
   const parsed = Number.parseInt(String(value ?? "").trim(), 10);
@@ -13,6 +15,29 @@ const normalizePort = (value, fallback) => {
 };
 
 const trimTrailingSlash = (value) => String(value ?? "").trim().replace(/\/+$/g, "");
+const normalizeQaMode = (value) => {
+  const normalized = String(value ?? "").trim().toLowerCase();
+  return normalized.length > 0 ? normalized : "local";
+};
+
+const buildQaDistDir = (qaMode) => path.join(QA_NEXT_DIST_ROOT, qaMode);
+const LEGACY_QA_DIST_DIR_PATTERN = /^frontend-\d+-backend-\d+$/;
+
+export const cleanupLegacyQaDistDirs = (repoRoot) => {
+  const qaDistRootPath = path.join(repoRoot, QA_NEXT_DIST_ROOT);
+  if (!fs.existsSync(qaDistRootPath)) {
+    return [];
+  }
+
+  return fs
+    .readdirSync(qaDistRootPath, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && LEGACY_QA_DIST_DIR_PATTERN.test(entry.name))
+    .map((entry) => {
+      const targetPath = path.join(qaDistRootPath, entry.name);
+      fs.rmSync(targetPath, { recursive: true, force: true });
+      return targetPath;
+    });
+};
 
 /**
  * @param {Record<string, string | undefined>} [env]
@@ -23,11 +48,13 @@ const trimTrailingSlash = (value) => String(value ?? "").trim().replace(/\/+$/g,
  *   frontendPort: number;
  *   backendPort: number;
  *   backendOrigin: string;
+ *   frontendDistDir: string;
  * }}
  */
 export const resolveQaDevServerConfig = (env = process.env, cwd = process.cwd()) => {
   const frontendPort = normalizePort(env.QA_FRONTEND_PORT, DEFAULT_FRONTEND_PORT);
   const backendPort = normalizePort(env.QA_BACKEND_PORT, DEFAULT_BACKEND_PORT);
+  const qaMode = normalizeQaMode(env.QA_E2E_MODE);
   const backendOrigin = trimTrailingSlash(
     env.NEXT_PUBLIC_API_URL || env.QA_BACKEND_ORIGIN || `http://127.0.0.1:${backendPort}`,
   );
@@ -38,6 +65,7 @@ export const resolveQaDevServerConfig = (env = process.env, cwd = process.cwd())
     frontendPort,
     backendPort,
     backendOrigin,
+    frontendDistDir: buildQaDistDir(qaMode),
   };
 };
 
@@ -54,6 +82,9 @@ const stopChildProcess = (child) => {
 
 const run = () => {
   const config = resolveQaDevServerConfig();
+  const frontendDistDirPath = path.join(config.repoRoot, config.frontendDistDir);
+  cleanupLegacyQaDistDirs(config.repoRoot);
+  fs.rmSync(frontendDistDirPath, { recursive: true, force: true });
   const nodeCommand = process.execPath;
   const patchResult = spawnSync(nodeCommand, ["scripts/patch-next-network-host.js"], {
     cwd: config.repoRoot,
@@ -77,6 +108,7 @@ const run = () => {
     env: {
       ...process.env,
       NEXT_PUBLIC_API_URL: config.backendOrigin,
+      NEXT_QA_DIST_DIR: config.frontendDistDir,
     },
     },
   );
@@ -102,6 +134,7 @@ const run = () => {
     stopChildProcess(frontend);
     stopChildProcess(backend);
     setTimeout(() => {
+      fs.rmSync(frontendDistDirPath, { recursive: true, force: true });
       process.exit(exitCode);
     }, 100).unref();
   };

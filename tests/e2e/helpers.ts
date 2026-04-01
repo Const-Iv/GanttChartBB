@@ -1,4 +1,4 @@
-import { expect, request, type Locator, type Page } from "@playwright/test";
+import { expect, request, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import {
   assertQaWorkspaceSafety,
@@ -35,6 +35,13 @@ const PROJECT_PANEL_TEST_IDS: Record<ProjectTabId, string> = {
 const buildProjectTabUrl = (page: Page, tabId: ProjectTabId) => {
   const url = new URL(page.url());
   url.searchParams.set("tab", tabId);
+  return url.toString();
+};
+
+const buildCanonicalProjectUrl = (page: Page) => {
+  const url = new URL(page.url());
+  url.searchParams.delete("new");
+  url.searchParams.delete("name");
   return url.toString();
 };
 
@@ -170,6 +177,17 @@ export type QaWorkspaceHandle = {
   projectName: string;
   createdByQa: boolean;
 };
+
+const resolveQaBackendOrigin = () => {
+  const origin = process.env.QA_BACKEND_ORIGIN?.trim();
+  if (!origin) {
+    throw new Error("QA_BACKEND_ORIGIN is required for isolated project-state seeding.");
+  }
+  return origin.replace(/\/+$/g, "");
+};
+
+const buildQaStateUrl = (projectId: string) =>
+  `${resolveQaBackendOrigin()}/api/state?projectId=${encodeURIComponent(projectId)}`;
 
 
 const extractProjectIdFromUrl = (urlString: string): string | null => {
@@ -314,6 +332,72 @@ export const withQaWorkspace = async <T>(
   return result as T;
 };
 
+const createQaProjectId = () => `project-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+export const createQaWorkspaceViaApi = async (
+  apiContext: APIRequestContext,
+): Promise<QaWorkspaceHandle> => {
+  assertQaWorkspaceSafety({
+    baseUrl: process.env.QA_BASE_URL,
+    qaDbPath: process.env.QA_E2E_DB_PATH ?? null,
+  });
+
+  const projectId = createQaProjectId();
+  const projectName = createQaProjectName();
+  const response = await apiContext.post(`${resolveQaBackendOrigin()}/api/projects`, {
+    data: {
+      id: projectId,
+      name: projectName,
+      startDate: new Date().toISOString(),
+    },
+  });
+  expect(response.ok()).toBe(true);
+
+  return {
+    projectId,
+    projectName,
+    createdByQa: true,
+  };
+};
+
+export const withQaWorkspaceViaApi = async <T>(
+  page: Page,
+  apiContext: APIRequestContext,
+  run: (workspace: QaWorkspaceHandle) => Promise<T>,
+): Promise<T> => {
+  const workspace = await createQaWorkspaceViaApi(apiContext);
+  let runError: unknown = null;
+  let result: T | null = null;
+
+  try {
+    result = await run(workspace);
+  } catch (error) {
+    runError = error;
+  }
+
+  let cleanupError: unknown = null;
+  try {
+    await cleanupQaWorkspace(page, workspace);
+  } catch (error) {
+    cleanupError = error;
+  }
+
+  if (cleanupError) {
+    const cleanupMessage = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
+    if (runError) {
+      const runMessage = runError instanceof Error ? runError.message : String(runError);
+      throw new Error(`Тест упал: ${runMessage}. Дополнительно cleanup упал: ${cleanupMessage}`);
+    }
+    throw cleanupError;
+  }
+
+  if (runError) {
+    throw runError;
+  }
+
+  return result as T;
+};
+
 export const openTasksTab = async (page: Page) => {
   await openProjectTab(page, "tasks");
 };
@@ -325,7 +409,8 @@ export const openGanttTab = async (page: Page) => {
 
 export const openTimelineTab = async (page: Page) => {
   await openProjectTab(page, "timeline");
-  await expect(page.getByText(/Плоский таймлайн/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("project-panel-timeline")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("timeline-toolbar-primary-row")).toBeVisible({ timeout: 60_000 });
 };
 
 export const openBudgetTab = async (page: Page) => {
@@ -357,11 +442,111 @@ export const switchProjectTabForQa = async (
   await openProjectTab(page, activeTab);
 };
 
+export const openCanonicalProjectWorkspace = async (page: Page) => {
+  await page.goto(buildCanonicalProjectUrl(page), { waitUntil: "domcontentloaded" });
+  await waitForProjectWorkspaceReady(page, { expectProjectRoute: true });
+};
+
+export const openQaWorkspaceRoute = async (
+  page: Page,
+  workspace: QaWorkspaceHandle,
+  tabId: ProjectTabId = "gantt",
+) => {
+  if (!workspace.projectId) {
+    throw new Error("Невозможно открыть QA-проект без projectId.");
+  }
+  const targetUrl = `/gant/p/${encodeURIComponent(workspace.projectId)}/?tab=${tabId}`;
+  await page.goto(targetUrl, { waitUntil: "domcontentloaded" });
+  await waitForProjectWorkspaceReady(page, { expectProjectRoute: true });
+};
+
 export const clickGanttAddGroup = async (page: Page) => {
   await openGanttTab(page);
   await clickByTestIdWithRetry(page, "gantt-add-group", "кнопку «Добавить группу»");
   await waitForProjectWorkspaceReady(page);
   await expect(page.locator('input[title="Изменить цвет группы"]').first()).toBeVisible({ timeout: 30_000 });
+};
+
+export const seedTimelineHelicopterQaState = async (
+  apiContext: APIRequestContext,
+  workspace: QaWorkspaceHandle,
+) => {
+  if (!workspace.projectId) {
+    throw new Error("Невозможно подготовить QA state без projectId.");
+  }
+
+  const stateUrl = buildQaStateUrl(workspace.projectId);
+  const loadResponse = await apiContext.get(stateUrl);
+  expect(loadResponse.ok()).toBe(true);
+  const payload = (await loadResponse.json()) as {
+    state?: Record<string, unknown>;
+    viewState?: Record<string, unknown> | null;
+  };
+
+  if (!payload.state || typeof payload.state !== "object") {
+    throw new Error("Не удалось загрузить state QA-проекта для seed.");
+  }
+
+  const state = payload.state as Record<string, unknown>;
+  const projectStartDate =
+    typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
+      ? state.projectStartDate
+      : "2026-04-01";
+
+  const seededState = {
+    ...state,
+    groups: [
+      {
+        id: "qa-group-1",
+        name: "QA Group 1",
+        color: "#FFD200",
+        isCollapsed: false,
+        order: 0,
+      },
+    ],
+    tasksData: [
+      {
+        id: "qa-epic-1",
+        name: "QA Epic 1",
+        startDate: projectStartDate,
+        duration: 3,
+        dependencies: [],
+        status: "todo",
+        groupId: "qa-group-1",
+        parentId: null,
+        isParent: true,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 0,
+        order: 0,
+        progress: 40,
+      },
+      {
+        id: "qa-task-1",
+        name: "QA Task 1",
+        startDate: projectStartDate,
+        duration: 2,
+        dependencies: [],
+        status: "todo",
+        groupId: "qa-group-1",
+        parentId: "qa-epic-1",
+        isParent: false,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 1,
+        order: 1,
+        progress: 25,
+      },
+    ],
+  };
+
+  const saveResponse = await apiContext.put(stateUrl, {
+    data: {
+      state: seededState,
+      viewState: payload.viewState ?? null,
+    },
+  });
+  expect(saveResponse.ok()).toBe(true);
 };
 
 const ensureTasksForSegmentSmoke = async (page: Page) => {

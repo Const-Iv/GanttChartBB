@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-01 12:25:00 — TRIZ_TRIGGER
+- Task ID: manual-qa-toolbar-smoke-20260401
+- Branch: worktree UI/QA hardening
+- Title: project-page toolbar smoke + QA rule hardening
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan подтвердил повторяемость класса проблем `preview/smoke lock + environment-leaking browser QA` в `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `plans/*`.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"CODEX_MEMORY.md","token":".next/dev/lock"},{"source":"Docs/qa-implementation-log.md","token":"browser manual smoke"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"qa:smoke:pr"}]}}
+
+## 2026-04-01 12:25:01 — TRIZ_APPLIED
+- Task ID: manual-qa-toolbar-smoke-20260401
+- Branch: worktree UI/QA hardening
+- Title: project-page toolbar smoke + QA rule hardening
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-подходы для разделения QA-runtime от обычного preview и для замены reachability-only верификации на живой browser guard.
+- Details: {"contradiction":"нужно держать browser smoke изолированным от локального preview и одновременно не мутировать tracked workspace/tsconfig","principles":["1: сегментация (отдельный stable distDir и API-created QA workspace для smoke)","3: локальное качество (специальный PR smoke только для project-page toolbar/collapse)","24: посредник (shared helper seeding/open route instead of UI bootstrap setup)"],"resolved":"isolated smoke перестал зависеть от общего `.next/dev/lock`, seeded toolbar/collapse scenario стал детерминированным, а QA rules закрепили обязательность live browser evidence"}
+
 ## 2026-02-24 17:35:13 — TRIZ_TRIGGER
 - Task ID: 20260224-170433-6f85
 - Branch: codex/20260224-170433-6f85-triz
@@ -1403,4 +1421,12 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["проекта","coderules","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проекта"}]}}
+## 2026-04-01 13:52:37 — TRIZ_TRIGGER
+- Task ID: 20260331-173007-3e3e
+- Branch: codex/20260331-173007-3e3e-gant-taymlayn
+- Title: гант-таймлайн
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["таймлайн","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","eslintconfig","nextconfig","qadevserver","qadevservertest","qae2eisolated","qae2eisolatedtest","gantt","dependencyrendertest","dependencyrender","projectviewstatetest","projectviewstate","helpers","prsmokespec","tsconfig","202603311827gantttimelineflathelicopter","helicopterviewtest","helicopterview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
 

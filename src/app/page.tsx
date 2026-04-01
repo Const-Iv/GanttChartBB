@@ -201,6 +201,7 @@ import {
 import {
   createDefaultPersistedProjectViewState,
   normalizePersistedProjectViewState,
+  type GanttPresentationMode,
   type PersistedProjectViewState,
 } from "@/lib/projectViewState";
 import { buildProjectWorkspaceLoadKey } from "@/lib/projectWorkspaceLoadKey";
@@ -239,7 +240,12 @@ import {
   normalizeToLocalMidnight,
 } from "@/lib/dateUtils";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
+import { buildDependencyOverlayPaths } from "@/lib/gantt/dependency-render";
 import { buildRenderableGanttGroups } from "@/lib/gantt/groupVisibility";
+import {
+  buildTimelineHelicopterRows,
+  type TimelineHelicopterRow,
+} from "@/lib/gantt/helicopterView";
 import {
   appendTaskSegment as appendTaskSegmentModel,
   buildSegmentsAfterMove as buildSegmentsAfterMoveModel,
@@ -500,6 +506,8 @@ const DAY_WIDTH = 100;
 const TOTAL_DAYS = 20;
 const BAR_HEIGHT = 24;
 const HOURS_PER_DAY = 8;
+const GANTT_GROUP_HEADER_HEIGHT = 40;
+const GANTT_INSERT_LINE_HEIGHT = 8;
 const GROUP_TINT_ALPHA = 0.125;
 const GANTT_LAYER_TIMELINE = 10;
 const GANTT_LAYER_DEPENDENCIES = 8;
@@ -1340,6 +1348,7 @@ function ProjectApp() {
   const [taskViewShowCompleted, setTaskViewShowCompleted] = useState(true);
   const [taskViewShowCompletedDraft, setTaskViewShowCompletedDraft] = useState(true);
   const [timelineSortMode, setTimelineSortMode] = useState<TimelineSortMode>("date_asc");
+  const [ganttPresentationMode, setGanttPresentationMode] = useState<GanttPresentationMode>("grouped");
   const [timelineCreateTaskOpen, setTimelineCreateTaskOpen] = useState(false);
   const [timelineCreateTaskGroupId, setTimelineCreateTaskGroupId] = useState("");
   const [timelineCreateTaskError, setTimelineCreateTaskError] = useState<string | null>(null);
@@ -1370,6 +1379,7 @@ function ProjectApp() {
   } | null>(null);
   const [showHeatmap, setShowHeatmap] = useState(true);
   const [showCriticalPathVisuals, setShowCriticalPathVisuals] = useState(true);
+  const [showDependencyArrows, setShowDependencyArrows] = useState(false);
   const [inactiveHeatmapExpanded, setInactiveHeatmapExpanded] = useState(false);
   const [analyticsRoleIds, setAnalyticsRoleIds] = useState<string[]>([]);
   const [analyticsResourceIds, setAnalyticsResourceIds] = useState<string[]>([]);
@@ -1601,8 +1611,10 @@ function ProjectApp() {
       setTaskViewShowCompleted(normalized.taskViewShowCompleted);
       setTaskViewShowCompletedDraft(normalized.taskViewShowCompleted);
       setTimelineSortMode(normalized.timelineSortMode);
+      setGanttPresentationMode(normalized.ganttPresentationMode);
       setShowHeatmap(normalized.showHeatmap);
       setShowCriticalPathVisuals(normalized.showCriticalPathVisuals);
+      setShowDependencyArrows(normalized.showDependencyArrows);
       setInactiveHeatmapExpanded(normalized.inactiveHeatmapExpanded);
       setExpandedTaskSegments([...normalized.expandedTaskSegments]);
       setExpandedResourceId(normalized.expandedResourceId);
@@ -1648,8 +1660,10 @@ function ProjectApp() {
           ganttIncludeUnassigned,
           taskViewShowCompleted,
           timelineSortMode,
+          ganttPresentationMode,
           showHeatmap,
           showCriticalPathVisuals,
+          showDependencyArrows,
           inactiveHeatmapExpanded,
           expandedTaskSegments,
           expandedResourceId,
@@ -1696,6 +1710,7 @@ function ProjectApp() {
       dictTab,
       expandedResourceId,
       expandedTaskSegments,
+      ganttPresentationMode,
       ganttGroupFilterIds,
       ganttGroupFilterImplicitAll,
       ganttIncludeUnassigned,
@@ -1713,6 +1728,7 @@ function ProjectApp() {
       selectedPlanBaselineId,
       selectedScenarioIds,
       showCriticalPathVisuals,
+      showDependencyArrows,
       showHeatmap,
       tableFilters,
       tableSorts,
@@ -7174,6 +7190,22 @@ function ProjectApp() {
     () => timelineTaskRows.map(row => row.task),
     [timelineTaskRows]
   );
+  const timelineHelicopterRows = useMemo(
+    () =>
+      buildTimelineHelicopterRows({
+        tasks: taskViewFilteredTasks,
+        groups,
+      }),
+    [groups, taskViewFilteredTasks]
+  );
+  const timelineHelicopterStats = useMemo(() => {
+    const groupCount = timelineHelicopterRows.filter((row) => row.kind === "group").length;
+    const epicCount = timelineHelicopterRows.filter((row) => row.kind === "epic").length;
+    return { groupCount, epicCount };
+  }, [timelineHelicopterRows]);
+  const hasGroups = groups.length > 0;
+  const areAllGroupsCollapsed = hasGroups && groups.every((group) => group.isCollapsed);
+  const areAllGroupsExpanded = hasGroups && groups.every((group) => !group.isCollapsed);
   const heatmapSortedResources = useMemo(() => {
     return [...resources].sort(compareResourcesByLastName);
   }, [resources]);
@@ -10533,6 +10565,14 @@ function ProjectApp() {
     );
   };
 
+  const setAllGroupsCollapsed = (isCollapsed: boolean) => {
+    setGroups((prevGroups) =>
+      prevGroups.map((group) =>
+        group.isCollapsed === isCollapsed ? group : { ...group, isCollapsed }
+      )
+    );
+  };
+
   // Добавление новой группы
   const addGroup = () => {
     const newGroup: Group = {
@@ -10893,6 +10933,243 @@ function ProjectApp() {
         segmentId: createSegmentId(task.id, 0),
       },
     ];
+  };
+
+  const buildTimelineRangeBar = (startDate: Date, finishDate: Date) => {
+    const startColumnIndex = getTimelineColumnIndexFromDate(startDate);
+    const finishColumnIndex = getTimelineColumnIndexFromDate(finishDate);
+    const left = startColumnIndex * DAY_WIDTH;
+    const width = (Math.max(startColumnIndex, finishColumnIndex) - startColumnIndex + 1) * DAY_WIDTH;
+    return { left, width };
+  };
+
+  const dependencyOverlay = useMemo(() => {
+    if (activeTab !== "gantt" || !showDependencyArrows) {
+      return { height: 0, paths: [] as ReturnType<typeof buildDependencyOverlayPaths> };
+    }
+
+    const createOverlayEntry = (task: Task, y: number) => {
+      const rowSegments = getTaskRenderSegments(task).map((segment) => ({
+        left: segment.left,
+        width: segment.width,
+      }));
+      const firstSegment = rowSegments[0];
+      const lastSegment = rowSegments[rowSegments.length - 1];
+      return {
+        task,
+        y,
+        fromSegments: rowSegments,
+        fromFallbackRight: (lastSegment?.left ?? 0) + (lastSegment?.width ?? DAY_WIDTH),
+        toFallbackLeft: firstSegment?.left ?? 0,
+      };
+    };
+
+    if (ganttPresentationMode === "flat") {
+      const rows = timelineTasks.map((task, index) => createOverlayEntry(task, index * ROW_HEIGHT));
+      return {
+        height: timelineTasks.length * ROW_HEIGHT,
+        paths: buildDependencyOverlayPaths({
+          rows,
+          barHeight: BAR_HEIGHT,
+          allowCrossGroup: true,
+        }),
+      };
+    }
+
+    let currentOffset = 0;
+    const groupedRows: Array<ReturnType<typeof createOverlayEntry>> = [];
+
+    const walkTask = (task: Task) => {
+      const rowTop = currentOffset;
+      currentOffset += ROW_HEIGHT;
+
+      if (!task.isParent) {
+        groupedRows.push(createOverlayEntry(task, rowTop));
+      }
+
+      const children = !task.isCollapsed
+        ? visibleTasks
+            .filter((candidate) => candidate.parentId === task.id)
+            .sort((left, right) => left.order - right.order)
+        : [];
+
+      if (children.length === 0) return;
+
+      children.forEach(walkTask);
+      currentOffset += GANTT_INSERT_LINE_HEIGHT;
+    };
+
+    ganttRenderableGroups.forEach((group) => {
+      currentOffset += GANTT_GROUP_HEADER_HEIGHT;
+      if (group.isCollapsed) return;
+
+      const rootTasks = visibleTasks
+        .filter((task) => task.groupId === group.id && task.parentId === null)
+        .sort((left, right) => left.order - right.order);
+
+      if (rootTasks.length === 0) {
+        currentOffset += GANTT_INSERT_LINE_HEIGHT;
+        return;
+      }
+
+      rootTasks.forEach(walkTask);
+      currentOffset += GANTT_INSERT_LINE_HEIGHT;
+    });
+
+    return {
+      height: currentOffset,
+      paths: buildDependencyOverlayPaths({
+        rows: groupedRows,
+        barHeight: BAR_HEIGHT,
+        allowCrossGroup: true,
+      }),
+    };
+  }, [
+    activeTab,
+    ganttPresentationMode,
+    ganttRenderableGroups,
+    getTaskRenderSegments,
+    showDependencyArrows,
+    timelineTasks,
+    visibleTasks,
+  ]);
+
+  const renderTimelineHelicopterRow = (row: TimelineHelicopterRow): React.ReactNode => {
+    const bar = buildTimelineRangeBar(row.startDate, row.finishDate);
+    const fillWidth = Math.max(0, Math.min(bar.width, Math.round((bar.width * row.progress) / 100)));
+    const rowTintColor = mixHexWithWhite(row.color, row.kind === "group" ? GROUP_TINT_ALPHA * 2 : GROUP_TINT_ALPHA);
+    const stickyBackground = row.kind === "group" ? rowTintColor : "rgb(255, 255, 255)";
+    const rowBorderClass = row.kind === "group" ? "border-b-2 border-brand-gray" : "border-b border-brand-gray/70";
+    const rowBarHeight = row.kind === "group" ? 28 : 22;
+    const rowIcon = row.kind === "group" ? <Folders className="h-4 w-4 text-brand-black/55" /> : <FolderOpen className="h-4 w-4 text-brand-black/45" />;
+    const rowMeta =
+      row.kind === "group"
+        ? `${row.epicCount} эпиков • ${row.leafTaskCount} задач`
+        : `${row.leafTaskCount} задач`;
+
+    return (
+      <div
+        key={row.id}
+        data-timeline-helicopter-row-kind={row.kind}
+        data-timeline-helicopter-row-id={row.id}
+        className={`relative flex ${rowBorderClass} ${row.kind === "group" ? "bg-surface-soft/60" : "bg-white"}`}
+        style={{ height: `${ROW_HEIGHT}px` }}
+      >
+        <div
+          className="flex flex-col justify-center gap-0.5 border-r border-brand-gray px-3 sticky left-0"
+          style={{
+            width: `${TASK_NAME_WIDTH}px`,
+            minWidth: `${TASK_NAME_WIDTH}px`,
+            backgroundColor: stickyBackground,
+            zIndex: GANTT_LAYER_LEFT_STICKY,
+            borderLeft: `4px solid ${row.color}`,
+            paddingLeft: row.kind === "group" ? "12px" : "28px",
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {row.kind === "group" && (
+              <button
+                type="button"
+                onClick={() => toggleGroupCollapse(row.groupId)}
+                aria-label={row.isCollapsed ? `Развернуть группу ${row.label}` : `Свернуть группу ${row.label}`}
+                className="rounded p-1 text-brand-black/60 transition-colors hover:bg-brand-yellow/20 hover:text-brand-black"
+                title={row.isCollapsed ? "Развернуть группу" : "Свернуть группу"}
+              >
+                {row.isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              </button>
+            )}
+            {rowIcon}
+            <span
+              className={`truncate text-brand-black ${
+                row.kind === "group" ? "text-sm font-semibold" : "text-xs font-medium"
+              }`}
+            >
+              {row.label}
+            </span>
+            <span className="ml-auto inline-flex items-center rounded-full bg-brand-black px-1.5 py-0.5 text-[9px] font-semibold text-brand-yellow">
+              {row.progress}%
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-[10px] text-brand-black/55">
+            <span>{rowMeta}</span>
+            <span>•</span>
+            <span>{formatShortDate(row.startDate)}–{formatShortDate(row.finishDate)}</span>
+            {renderMilestoneBadge(row.milestoneCount, row.milestoneTitle)}
+          </div>
+        </div>
+        <div className="relative flex">
+          {leftSpacerWidth > 0 && (
+            <div
+              aria-hidden="true"
+              style={{ width: `${leftSpacerWidth}px`, minWidth: `${leftSpacerWidth}px` }}
+            />
+          )}
+          {visibleTimelineColumns.map((column) => {
+            if (column.kind === "collapsed") {
+              return (
+                <div
+                  key={`collapsed-${column.hiddenKind}-${column.startIndex}-${column.endIndex}`}
+                  aria-hidden="true"
+                  className="border-r border-brand-gray bg-brand-gray/30"
+                  style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+                  title={`Свернуто: ${column.rangeLabel}`}
+                />
+              );
+            }
+            const day = column.day;
+            return (
+              <div
+                key={`${row.id}-${day.index}`}
+                className={`border-r border-brand-gray ${getTimelineDayBackgroundClass(day, "grid")}`}
+                style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+              />
+            );
+          })}
+          {rightSpacerWidth > 0 && (
+            <div
+              aria-hidden="true"
+              style={{ width: `${rightSpacerWidth}px`, minWidth: `${rightSpacerWidth}px` }}
+            />
+          )}
+          <div
+            className={`absolute top-1/2 -translate-y-1/2 overflow-hidden rounded-md border ${
+              row.kind === "group"
+                ? "border-brand-black/20 shadow-sm"
+                : "border-brand-gray/80"
+            }`}
+            style={{
+              left: `${bar.left}px`,
+              width: `${bar.width}px`,
+              height: `${rowBarHeight}px`,
+              zIndex: GANTT_LAYER_TIMELINE,
+              backgroundColor: row.kind === "group" ? rowTintColor : "rgba(255, 210, 0, 0.18)",
+            }}
+            title={`${row.progress}% выполнено • ${formatShortDate(row.startDate)}–${formatShortDate(row.finishDate)}`}
+          >
+            <div
+              className={row.kind === "group" ? "h-full bg-brand-black/85" : "h-full bg-brand-yellow/80"}
+              style={{ width: `${fillWidth}px` }}
+            />
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-2">
+              <span
+                className={`truncate font-semibold ${
+                  row.kind === "group" ? "text-xs text-white" : "text-[11px] text-brand-black/80"
+                }`}
+              >
+                {row.label}
+              </span>
+              <span
+                className={`ml-2 whitespace-nowrap text-[10px] font-semibold ${
+                  row.kind === "group" ? "text-white/85" : "text-brand-black/60"
+                }`}
+              >
+                {row.progress}%
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   // Закрытие календаря при клике вне его
@@ -24098,116 +24375,214 @@ function ProjectApp() {
 
       {activeTab === "gantt" && (
         <div
-          className="order-20 flex items-center justify-between border-b border-brand-gray bg-white px-6 py-3"
+          className="order-20 border-b border-brand-gray bg-white px-6 py-3"
           data-testid="project-panel-gantt"
           data-project-panel="gantt"
         >
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => scrollToDayIndex(0)}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-              title="Перейти к старту проекта"
+          <div className="flex flex-col gap-2">
+            <div
+              className="flex flex-wrap items-start justify-between gap-3"
+              data-testid="gantt-toolbar-primary-row"
             >
-              <span>Старт</span>
-            </button>
-            <button
-              onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-              title="Перейти к сегодняшнему дню"
-            >
-              <span>Сегодня</span>
-            </button>
-            <button
-              onClick={() => scrollToDayIndex(deadlineDayIndex)}
-              disabled={!projectRollup.deadlineDate}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
-              title="Перейти к дедлайну проекта"
-            >
-              <span>Дедлайн</span>
-            </button>
-            <label className="flex items-center gap-2 text-xs text-brand-black/70">
-              <input
-                type="checkbox"
-                checked={showHeatmap}
-                onChange={(e) => {
-                  const nextValue = e.target.checked;
-                  setShowHeatmap(nextValue);
-                  if (nextValue) {
-                    setInactiveHeatmapExpanded(false);
-                  }
-                }}
-                className="w-3 h-3 cursor-pointer"
-              />
-              Загрузка
-              <span
-                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${plannedResourceLoadBadge.className}`}
-                title={
-                  plannedResourceLoadState.error ??
-                  (plannedResourceLoadState.computeMs !== null
-                    ? `Последний пересчёт: ${plannedResourceLoadState.computeMs} мс`
-                    : undefined)
-                }
-              >
-                {plannedResourceLoadBadge.label}
-              </span>
-            </label>
-            <button
-              onClick={() => setCollapseLastWeek(prev => !prev)}
-              aria-pressed={collapseLastWeek}
-              className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
-                collapseLastWeek
-                  ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
-                  : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
-              }`}
-            >
-              Свернуть последнюю неделю (7 дн.)
-            </button>
-            <button
-              onClick={() => setCollapseOlderPeriod(prev => !prev)}
-              aria-pressed={collapseOlderPeriod}
-              className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
-                collapseOlderPeriod
-                  ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
-                  : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
-              }`}
-            >
-              Свернуть более раннее
-            </button>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <label className="flex items-center gap-2 text-xs text-brand-black/70">
-              <input
-                type="checkbox"
-                checked={showCriticalPathVisuals}
-                onChange={(e) => setShowCriticalPathVisuals(e.target.checked)}
-                className="w-3 h-3 cursor-pointer"
-              />
-              Критический путь
-            </label>
-            <div className="flex items-center gap-3 px-4 py-2 bg-brand-yellow/10 border border-brand-yellow/30 rounded-md">
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 bg-brand-black rounded-sm"></div>
-                <span className="text-xs font-medium text-brand-black">CP:</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  onClick={() => scrollToDayIndex(0)}
+                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                  title="Перейти к старту проекта"
+                >
+                  <span>Старт</span>
+                </button>
+                <button
+                  onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))}
+                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                  title="Перейти к сегодняшнему дню"
+                >
+                  <span>Сегодня</span>
+                </button>
+                <button
+                  onClick={() => scrollToDayIndex(deadlineDayIndex)}
+                  disabled={!projectRollup.deadlineDate}
+                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
+                  title="Перейти к дедлайну проекта"
+                >
+                  <span>Дедлайн</span>
+                </button>
+                {ganttPresentationMode === "grouped" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={addGroup}
+                      data-testid="gantt-add-group"
+                      className="flex h-10 items-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Добавить группу</span>
+                    </button>
+                    <button
+                      onClick={openTaskViewFilter}
+                      className="flex h-10 items-center justify-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                    >
+                      <Filter className="w-4 h-4" />
+                      <span>Фильтр</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <label className="flex h-10 items-center gap-2 rounded-md border border-brand-gray/80 bg-white px-3 text-xs text-brand-black/70">
+                      <span>Сортировка</span>
+                      <select
+                        value={timelineSortMode}
+                        onChange={(event) => setTimelineSortMode(event.target.value as TimelineSortMode)}
+                        className="h-6 rounded border border-brand-gray px-1 text-xs text-brand-black"
+                      >
+                        {timelineSortOptions.map(option => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      onClick={openTaskViewFilter}
+                      className="flex h-10 items-center justify-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                    >
+                      <Filter className="w-4 h-4" />
+                      <span>Фильтр</span>
+                    </button>
+                    <button
+                      onClick={openTimelineCreateTaskModal}
+                      disabled={groups.length === 0}
+                      className="flex h-10 items-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Задача</span>
+                    </button>
+                  </>
+                )}
               </div>
-              <div className="flex items-center gap-3 text-xs">
-                <span className="font-semibold text-brand-black">
-                  {criticalPathStats.criticalCount} из {criticalPathStats.totalTasks} задач
-                </span>
-                <span className="text-brand-black/60">•</span>
-                <span className="font-semibold text-brand-black">
-                  {criticalPathStats.projectLengthDays === null
-                    ? "—"
-                    : `${criticalPathStats.projectLengthDays} дней`}
-                </span>
-                <span className="text-brand-black/60">•</span>
-                <span className="font-semibold text-brand-black">
-                  {criticalPathStats.criticalPercentage}% критичных
-                </span>
+
+              <div className="flex items-center gap-3 flex-wrap justify-end">
+                <div className="flex items-center gap-3 px-4 py-2 bg-brand-yellow/10 border border-brand-yellow/30 rounded-md">
+                  <div className="flex items-center gap-2">
+                    <div className="w-3 h-3 bg-brand-black rounded-sm"></div>
+                    <span className="text-xs font-medium text-brand-black">CP:</span>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs">
+                    <span className="font-semibold text-brand-black">
+                      {criticalPathStats.criticalCount} из {criticalPathStats.totalTasks} задач
+                    </span>
+                    <span className="text-brand-black/60">•</span>
+                    <span className="font-semibold text-brand-black">
+                      {criticalPathStats.projectLengthDays === null
+                        ? "—"
+                        : `${criticalPathStats.projectLengthDays} дней`}
+                    </span>
+                    <span className="text-brand-black/60">•</span>
+                    <span className="font-semibold text-brand-black">
+                      {criticalPathStats.criticalPercentage}% критичных
+                    </span>
+                  </div>
+                </div>
+                <div className="text-xs text-brand-black/60">
+                  {ganttPresentationMode === "flat" ? "Плоский leaf view" : "CPM Auto-Scheduling"} • {projectRollup.taskCountLeaf} задач
+                </div>
               </div>
             </div>
-            <div className="text-xs text-brand-black/60">
-              CPM Auto-Scheduling • {projectRollup.taskCountLeaf} задач
+
+            <div
+              className="flex flex-wrap items-start justify-between gap-3"
+              data-testid="gantt-toolbar-secondary-row"
+            >
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  onClick={() => setCollapseLastWeek(prev => !prev)}
+                  aria-pressed={collapseLastWeek}
+                  className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
+                    collapseLastWeek
+                      ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
+                      : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                  }`}
+                >
+                  Свернуть последнюю неделю (7 дн.)
+                </button>
+                <button
+                  onClick={() => setCollapseOlderPeriod(prev => !prev)}
+                  aria-pressed={collapseOlderPeriod}
+                  className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
+                    collapseOlderPeriod
+                      ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
+                      : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                  }`}
+                >
+                  Свернуть более раннее
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllGroupsCollapsed(true)}
+                  disabled={!hasGroups || areAllGroupsCollapsed}
+                  className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
+                >
+                  Свернуть группы
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllGroupsCollapsed(false)}
+                  disabled={!hasGroups || areAllGroupsExpanded}
+                  className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
+                >
+                  Развернуть группы
+                </button>
+              </div>
+
+              <div
+                className="flex items-center gap-4 flex-wrap rounded-md border border-brand-gray/80 bg-surface-muted/40 px-4 py-2"
+                data-testid="gantt-toolbar-checkboxes"
+              >
+                <label className="flex items-center gap-2 text-xs text-brand-black/70">
+                  <input
+                    type="checkbox"
+                    checked={showHeatmap}
+                    onChange={(e) => {
+                      const nextValue = e.target.checked;
+                      setShowHeatmap(nextValue);
+                      if (nextValue) {
+                        setInactiveHeatmapExpanded(false);
+                      }
+                    }}
+                    className="w-3 h-3 cursor-pointer"
+                  />
+                  Загрузка
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${plannedResourceLoadBadge.className}`}
+                    title={
+                      plannedResourceLoadState.error ??
+                      (plannedResourceLoadState.computeMs !== null
+                        ? `Последний пересчёт: ${plannedResourceLoadState.computeMs} мс`
+                        : undefined)
+                    }
+                  >
+                    {plannedResourceLoadBadge.label}
+                  </span>
+                </label>
+                <label className="flex items-center gap-2 text-xs text-brand-black/70">
+                  <input
+                    type="checkbox"
+                    checked={showDependencyArrows}
+                    onChange={(e) => setShowDependencyArrows(e.target.checked)}
+                    className="w-3 h-3 cursor-pointer"
+                  />
+                  Зависимости
+                </label>
+                <label className="flex items-center gap-2 text-xs text-brand-black/70">
+                  <input
+                    type="checkbox"
+                    checked={showCriticalPathVisuals}
+                    onChange={(e) => setShowCriticalPathVisuals(e.target.checked)}
+                    className="w-3 h-3 cursor-pointer"
+                  />
+                  Критический путь
+                </label>
+              </div>
             </div>
           </div>
         </div>
@@ -24215,66 +24590,97 @@ function ProjectApp() {
 
       {activeTab === "timeline" && (
         <div
-          className="order-20 flex items-center justify-between border-b border-brand-gray bg-white px-6 py-3"
+          className="order-20 border-b border-brand-gray bg-white px-6 py-3"
           data-testid="project-panel-timeline"
           data-project-panel="timeline"
         >
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => scrollToDayIndex(0)}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-              title="Перейти к старту проекта"
+          <div className="flex flex-col gap-2">
+            <div
+              className="flex flex-wrap items-start justify-between gap-3"
+              data-testid="timeline-toolbar-primary-row"
             >
-              <span>Старт</span>
-            </button>
-            <button
-              onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-              title="Перейти к сегодняшнему дню"
-            >
-              <span>Сегодня</span>
-            </button>
-            <button
-              onClick={() => scrollToDayIndex(deadlineDayIndex)}
-              disabled={!projectRollup.deadlineDate}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
-              title="Перейти к дедлайну проекта"
-            >
-              <span>Дедлайн</span>
-            </button>
-            <label className="flex items-center gap-2 rounded-md border border-brand-gray/80 bg-white px-3 py-2 text-xs text-brand-black/70">
-              <span>Сортировка</span>
-              <select
-                value={timelineSortMode}
-                onChange={(event) => setTimelineSortMode(event.target.value as TimelineSortMode)}
-                className="h-6 rounded border border-brand-gray px-1 text-xs text-brand-black"
-              >
-                {timelineSortOptions.map(option => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              onClick={openTaskViewFilter}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-            >
-              <Filter className="w-4 h-4" />
-              <span>Фильтр</span>
-            </button>
-            <button
-              onClick={openTimelineCreateTaskModal}
-              disabled={groups.length === 0}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Задача</span>
-            </button>
-          </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  onClick={() => scrollToDayIndex(0)}
+                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                  title="Перейти к старту проекта"
+                >
+                  <span>Старт</span>
+                </button>
+                <button
+                  onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))}
+                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                  title="Перейти к сегодняшнему дню"
+                >
+                  <span>Сегодня</span>
+                </button>
+                <button
+                  onClick={() => scrollToDayIndex(deadlineDayIndex)}
+                  disabled={!projectRollup.deadlineDate}
+                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
+                  title="Перейти к дедлайну проекта"
+                >
+                  <span>Дедлайн</span>
+                </button>
+                <button
+                  onClick={openTaskViewFilter}
+                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                >
+                  <Filter className="w-4 h-4" />
+                  <span>Фильтр</span>
+                </button>
+              </div>
 
-          <div className="text-xs text-brand-black/60">
-            Плоский таймлайн • {timelineTasks.length} задач
+              <div className="flex items-center gap-3 flex-wrap justify-end">
+                <div className="rounded-md border border-brand-gray/80 bg-surface-muted/40 px-4 py-2 text-xs text-brand-black/65">
+                  Обзор групп и эпиков • {timelineHelicopterStats.groupCount} групп • {timelineHelicopterStats.epicCount} эпиков
+                </div>
+              </div>
+            </div>
+
+            <div
+              className="flex items-center gap-2 flex-wrap"
+              data-testid="timeline-toolbar-secondary-row"
+            >
+              <button
+                onClick={() => setCollapseLastWeek(prev => !prev)}
+                aria-pressed={collapseLastWeek}
+                className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
+                  collapseLastWeek
+                    ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
+                    : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                }`}
+              >
+                Свернуть последнюю неделю (7 дн.)
+              </button>
+              <button
+                onClick={() => setCollapseOlderPeriod(prev => !prev)}
+                aria-pressed={collapseOlderPeriod}
+                className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
+                  collapseOlderPeriod
+                    ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
+                    : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                }`}
+              >
+                Свернуть более раннее
+              </button>
+              <button
+                type="button"
+                onClick={() => setAllGroupsCollapsed(true)}
+                disabled={!hasGroups || areAllGroupsCollapsed}
+                className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
+              >
+                Свернуть группы
+              </button>
+              <button
+                type="button"
+                onClick={() => setAllGroupsCollapsed(false)}
+                disabled={!hasGroups || areAllGroupsExpanded}
+                className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
+              >
+                Развернуть группы
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -24304,32 +24710,45 @@ function ProjectApp() {
                 zIndex: GANTT_LAYER_HEADER_LEFT,
               }}
             >
-              <h2 className="text-sm font-semibold text-brand-black">
-                {activeTab === "timeline" ? "Таймлайн" : "Задачи"}
-              </h2>
               {activeTab === "gantt" ? (
-                <>
+                <div
+                  className="inline-flex w-full min-w-0 items-center rounded-md border border-brand-gray/80 bg-white p-1"
+                  data-testid="gantt-left-mode-switch"
+                >
                   <button
                     type="button"
-                    onClick={addGroup}
-                    data-testid="gantt-add-group"
-                    className="flex h-10 items-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                    onClick={() => setGanttPresentationMode("grouped")}
+                    aria-pressed={ganttPresentationMode === "grouped"}
+                    className={`min-w-0 flex-1 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+                      ganttPresentationMode === "grouped"
+                        ? "bg-brand-yellow text-brand-black"
+                        : "text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                    }`}
                   >
-                    <Plus className="w-4 h-4" />
-                    <span>Добавить группу</span>
+                    Иерархия
                   </button>
                   <button
-                    onClick={openTaskViewFilter}
-                    className="flex h-10 w-[120px] shrink-0 items-center justify-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                    type="button"
+                    onClick={() => setGanttPresentationMode("flat")}
+                    aria-pressed={ganttPresentationMode === "flat"}
+                    className={`min-w-0 flex-1 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+                      ganttPresentationMode === "flat"
+                        ? "bg-brand-yellow text-brand-black"
+                        : "text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                    }`}
                   >
-                    <Filter className="w-4 h-4" />
-                    <span>Фильтр</span>
+                    Плоский
                   </button>
-                </>
+                </div>
               ) : (
-                <span className="text-[10px] text-brand-black/60">
-                  Без групп и эпиков, только задачи
-                </span>
+                <>
+                  <h2 className="text-sm font-semibold text-brand-black">
+                    Таймлайн
+                  </h2>
+                  <span className="text-[10px] text-brand-black/60">
+                    Группы и эпики, обзор проекта без task-level шума
+                  </span>
+                </>
               )}
             </div>
 
@@ -24385,7 +24804,44 @@ function ProjectApp() {
 
           {/* Body - Task Rows */}
           <div className="relative">
-            {activeTab === "gantt" && (
+            {activeTab === "gantt" && showDependencyArrows && dependencyOverlay.paths.length > 0 && (
+              <svg
+                aria-hidden="true"
+                className="absolute top-0 pointer-events-none"
+                style={{
+                  left: `${TASK_NAME_WIDTH}px`,
+                  width: `${totalTimelineColumns * DAY_WIDTH}px`,
+                  height: `${dependencyOverlay.height}px`,
+                  zIndex: GANTT_LAYER_DEPENDENCIES,
+                  overflow: "visible",
+                }}
+              >
+                <defs>
+                  <marker
+                    id="gantt-dependency-arrow"
+                    markerWidth="8"
+                    markerHeight="8"
+                    refX="7"
+                    refY="4"
+                    orient="auto"
+                    markerUnits="strokeWidth"
+                  >
+                    <path d="M 0 0 L 8 4 L 0 8 z" fill="rgba(15, 23, 42, 0.35)" />
+                  </marker>
+                </defs>
+                {dependencyOverlay.paths.map((path) => (
+                  <path
+                    key={path.id}
+                    d={path.path}
+                    fill="none"
+                    stroke="rgba(15, 23, 42, 0.35)"
+                    strokeWidth="2"
+                    markerEnd="url(#gantt-dependency-arrow)"
+                  />
+                ))}
+              </svg>
+            )}
+            {activeTab === "gantt" && ganttPresentationMode === "grouped" && (
               <>
                 {/* Task Rows - Grouped by Groups */}
                 {ganttRenderableGroups.map(group => {
@@ -24411,7 +24867,7 @@ function ProjectApp() {
                       }`}
                       style={{ 
                         backgroundColor: groupTintColor,
-                        height: '40px'
+                        height: `${GANTT_GROUP_HEADER_HEIGHT}px`
                       }}
                       onDragOver={(e) => handleGroupHeaderDragOver(e, group.id)}
                       onDrop={(e) => handleGroupHeaderDrop(e, group.id)}
@@ -24665,7 +25121,7 @@ function ProjectApp() {
               </>
             )}
 
-            {activeTab === "timeline" && (
+            {activeTab === "gantt" && ganttPresentationMode === "flat" && (
               <>
                 {timelineTasks.length === 0 ? (
                   <div className="px-4 py-6 text-xs text-brand-black/50">
@@ -24675,6 +25131,18 @@ function ProjectApp() {
                   timelineTasks.map((task, index) =>
                     renderTask(task, index === 0 ? null : timelineTasks[index - 1].id, "timeline")
                   )
+                )}
+              </>
+            )}
+
+            {activeTab === "timeline" && (
+              <>
+                {timelineHelicopterRows.length === 0 ? (
+                  <div className="px-4 py-6 text-xs text-brand-black/50">
+                    Нет групп и эпиков под выбранные фильтры
+                  </div>
+                ) : (
+                  timelineHelicopterRows.map((row) => renderTimelineHelicopterRow(row))
                 )}
               </>
             )}

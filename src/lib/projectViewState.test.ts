@@ -13,7 +13,9 @@ describe("projectViewState", () => {
     const state = createDefaultPersistedProjectViewState(projectStartDate, now);
 
     expect(state.activeTab).toBe("gantt");
+    expect(state.ganttPresentationMode).toBe("grouped");
     expect(state.showCriticalPathVisuals).toBe(true);
+    expect(state.showDependencyArrows).toBe(false);
     expect(state.teamIntervalStart).toBe(projectStartDate.toISOString());
     expect(state.analyticsIntervalStart).toBe(projectStartDate.toISOString());
     expect(state.teamIntervalEnd).toBe(now.toISOString());
@@ -30,7 +32,9 @@ describe("projectViewState", () => {
         dictTab: "services",
         ganttGroupFilterIds: ["group-1", "", 42],
         ganttGroupFilterImplicitAll: false,
+        ganttPresentationMode: "flat",
         showCriticalPathVisuals: false,
+        showDependencyArrows: true,
         showHeatmap: false,
         teamIntervalStart: "broken-date",
         teamIntervalEnd: "2026-03-20T00:00:00.000Z",
@@ -54,7 +58,9 @@ describe("projectViewState", () => {
     expect(normalized.dictTab).toBe("services");
     expect(normalized.ganttGroupFilterIds).toEqual(["group-1"]);
     expect(normalized.ganttGroupFilterImplicitAll).toBe(false);
+    expect(normalized.ganttPresentationMode).toBe("flat");
     expect(normalized.showCriticalPathVisuals).toBe(false);
+    expect(normalized.showDependencyArrows).toBe(true);
     expect(normalized.showHeatmap).toBe(false);
     expect(normalized.teamIntervalStart).toBe(projectStartDate.toISOString());
     expect(normalized.teamIntervalEnd).toBe("2026-03-20T00:00:00.000Z");
@@ -63,5 +69,15 @@ describe("projectViewState", () => {
     expect(normalized.tableSorts.customTable).toEqual({ key: "name", direction: "asc" });
     expect(normalized.periodReportKind).toBe("quarter");
     expect(normalized.periodReportDay).toBe("2026-03-22");
+  });
+
+  it("falls back to grouped mode and hidden dependency arrows for invalid persisted toggles", () => {
+    const normalized = normalizePersistedProjectViewState({
+      ganttPresentationMode: "broken-mode",
+      showDependencyArrows: "yes",
+    });
+
+    expect(normalized.ganttPresentationMode).toBe("grouped");
+    expect(normalized.showDependencyArrows).toBe(false);
   });
 });

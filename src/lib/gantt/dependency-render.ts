@@ -16,6 +16,29 @@ type BuildDependencyPathParams = {
   fromFallbackRight: number;
   toFallbackLeft: number;
   detourOffset?: number;
+  allowCrossGroup?: boolean;
+};
+
+export type DependencyRenderOverlayEntry = {
+  task: Pick<Task, "id" | "groupId" | "dependencies" | "isCritical">;
+  y: number;
+  fromSegments: DependencyRenderSegment[];
+  fromFallbackRight: number;
+  toFallbackLeft: number;
+};
+
+export type DependencyRenderOverlayPath = {
+  id: string;
+  fromTaskId: string;
+  toTaskId: string;
+  path: string;
+  isCritical: boolean;
+};
+
+type BuildDependencyOverlayPathsParams = {
+  rows: DependencyRenderOverlayEntry[];
+  barHeight: number;
+  allowCrossGroup?: boolean;
 };
 
 const DEFAULT_DETOUR_OFFSET = 24;
@@ -45,8 +68,9 @@ export const buildDependencyPath = ({
   fromFallbackRight,
   toFallbackLeft,
   detourOffset,
+  allowCrossGroup = false,
 }: BuildDependencyPathParams): string | null => {
-  if (fromTask.groupId !== toTask.groupId) return null;
+  if (!allowCrossGroup && fromTask.groupId !== toTask.groupId) return null;
 
   const startX = getLastSegmentRight(fromSegments) ?? fromFallbackRight;
   const endX = getFirstSegmentLeft(toSegments) ?? toFallbackLeft;
@@ -68,4 +92,45 @@ export const buildDependencyPath = ({
   const detourX = Math.max(startX, endX) + safeDetourOffset;
   const midY = startY + (endY - startY) / 2;
   return `M ${startX} ${startY} L ${detourX} ${startY} L ${detourX} ${midY} L ${endX} ${midY} L ${endX} ${endY}`;
+};
+
+export const buildDependencyOverlayPaths = ({
+  rows,
+  barHeight,
+  allowCrossGroup = false,
+}: BuildDependencyOverlayPathsParams): DependencyRenderOverlayPath[] => {
+  const rowByTaskId = new Map(rows.map((row) => [row.task.id, row]));
+  const paths: DependencyRenderOverlayPath[] = [];
+
+  rows.forEach((row) => {
+    row.task.dependencies.forEach((dependency) => {
+      const predecessorRow = rowByTaskId.get(dependency.predecessorId);
+      if (!predecessorRow) return;
+
+      const path = buildDependencyPath({
+        fromTask: predecessorRow.task,
+        toTask: row.task,
+        fromY: predecessorRow.y,
+        toY: row.y,
+        barHeight,
+        fromSegments: predecessorRow.fromSegments,
+        toSegments: row.fromSegments,
+        fromFallbackRight: predecessorRow.fromFallbackRight,
+        toFallbackLeft: row.toFallbackLeft,
+        allowCrossGroup,
+      });
+
+      if (!path) return;
+
+      paths.push({
+        id: `${dependency.predecessorId}->${row.task.id}`,
+        fromTaskId: dependency.predecessorId,
+        toTaskId: row.task.id,
+        path,
+        isCritical: Boolean(predecessorRow.task.isCritical && row.task.isCritical),
+      });
+    });
+  });
+
+  return paths;
 };

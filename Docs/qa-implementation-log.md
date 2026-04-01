@@ -6829,6 +6829,524 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-04-01 13:50 MSK — UI: Gantt checkbox block moved to the right side of the second header row
+
+- Scope:
+  - `src/app/page.tsx`
+  - `tests/e2e/pr-smoke.spec.ts`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui`
+
+### Root cause
+
+- После разбиения toolbar на две строки checkbox block всё ещё жил в первой строке и продолжал конкурировать по ширине с primary controls.
+- Семантически этот блок ближе к secondary controls/overlays, чем к primary navigation actions.
+
+### Class-level analysis
+
+- Defect class: toolbar row ownership mismatch in a width-constrained project-page header.
+- Broken invariant: overlay toggles должны жить в secondary control row, а primary row должна оставаться под навигацию и task actions.
+- Shared seam: `src/app/page.tsx` Gantt toolbar layout + isolated PR smoke for header placement.
+- Fix path: `Systemic fix`.
+
+### Stage history
+
+1. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: moved `Загрузка / Зависимости / Критический путь` block into the second Gantt header row and right-aligned it there.
+  - `tests/e2e/pr-smoke.spec.ts`: updated smoke expectations so checkbox controls are asserted inside the new secondary-row container.
+
+2. Stage: targeted deterministic checks
+- Commands:
+  - `npm run typecheck`
+  - `npm run qa:smoke:pr -- --grep "PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline collapses groups"`
+- Result: `PASS`
+- Notes:
+  - isolated smoke passed on frontend `http://127.0.0.1:65001`, backend `http://127.0.0.1:65002`.
+
+3. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+4. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -I -sS http://localhost:3000/gant/`
+  - `curl -sS http://localhost:4000/api/health`
+- Result: `PASS with reuse`
+- Notes:
+  - fresh `dev:all` again hit existing local runtime ownership: backend `EADDRINUSE :4000`, frontend `.next/dev/lock`;
+  - existing preview still answered successfully: frontend `http://localhost:3000/gant/` -> `HTTP/1.1 200 OK`, backend `http://localhost:4000/api/health` -> `{"ok":true}`.
+
+### QA matrix
+
+- Reported case: `PASS` — checkbox block moved out of the first row and now renders on the right side of the second Gantt header row.
+- Adjacent variant 1: `PASS` — primary row still keeps `Старт / Сегодня / Дедлайн` plus grouped/flat task controls.
+- Adjacent variant 2: `PASS` — second row still keeps collapse buttons and helicopter/timeline smoke remains green.
+- Same-class different shape: `PASS` — grouped/flat left sticky mode switch and moved task-action controls remain green in the same isolated browser scenario.
+
+### Temporary test data cleanup
+
+- Isolated smoke used temporary QA workspace + isolated DB copy and cleaned them after run.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-01 13:44 MSK — UI: перенос `Иерархия / Плоский` в sticky header списка задач
+
+- Scope:
+  - `src/app/page.tsx`
+  - `tests/e2e/pr-smoke.spec.ts`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui`
+
+### Intake
+
+- Source: пользовательский отчёт в чате со скриншотом налезания `Добавить группу` / `Фильтр` на календарную часть Ганта.
+- Environment: local worktree `codex/20260331-173007-3e3e-gantt-bb`, isolated Playwright smoke + local deterministic gate.
+- Severity: `P2` (видимый layout-regression в project-page Gantt header).
+
+### Root cause
+
+- Sticky header левой колонки одновременно держал title + action buttons, и при текущей ширине `TASK_NAME_WIDTH` этот набор стал теснить календарную сетку.
+- Переключатель режима жил в верхнем toolbar, хотя по смыслу относился именно к режиму отображения левой task-pane.
+
+### Class-level analysis
+
+- Defect class: project-page layout pressure inside fixed-width sticky pane.
+- Broken invariant: controls, относящиеся к ширине/режиму левой task-pane, должны помещаться в её фиксированную область, а task actions не должны занимать место внутри sticky header, если уже есть верхний toolbar.
+- Shared seam: `src/app/page.tsx` Gantt primary toolbar + sticky task-header row.
+- Fix path: `Systemic fix`.
+
+### Stage history
+
+1. Stage: baseline browser smoke
+- Command:
+  - `npm run qa:smoke:pr -- --grep "PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline collapses groups"`
+- Result: `PASS`
+- Notes:
+  - baseline before edit passed on isolated runtime frontend `http://127.0.0.1:58806`, backend `http://127.0.0.1:58807`.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: moved grouped/flat task controls into the top Gantt toolbar; sticky left header now renders only a full-width segmented switch `Иерархия / Плоский`;
+  - `tests/e2e/pr-smoke.spec.ts`: smoke extended to assert new control placement and grouped/flat switching through the left sticky mode switch.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm run typecheck`
+  - `npm run qa:smoke:pr -- --grep "PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline collapses groups"`
+- Result: `PASS`
+- Notes:
+  - updated smoke passed on isolated runtime frontend `http://127.0.0.1:60398`, backend `http://127.0.0.1:60399`.
+
+4. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -I -sS http://localhost:3000/gant/`
+  - `curl -sS http://localhost:4000/api/health`
+- Result: `PASS with reuse`
+- Notes:
+  - fresh `dev:all` did not acquire a clean runtime: backend hit `EADDRINUSE` on `:4000`, frontend hit shared `.next/dev/lock`;
+  - existing local runtime was alive and answered: frontend `http://localhost:3000/gant/` -> `HTTP/1.1 200 OK`, backend `http://localhost:4000/api/health` -> `{"ok":true}`.
+
+### QA matrix
+
+- Reported case: `PASS` — sticky left header now contains only the mode switch, so grouped action buttons no longer occupy the fixed task-pane header.
+- Adjacent variant 1: `PASS` — grouped mode shows `Добавить группу` / `Фильтр` in the top Gantt toolbar.
+- Adjacent variant 2: `PASS` — flat mode still exposes `Сортировка` / `Фильтр` / `Задача` from the top Gantt toolbar after switching via the sticky mode switch.
+- Same-class different shape: `PASS` — timeline toolbar and helicopter group-collapse flow remain green in the same isolated smoke scenario.
+
+### Temporary test data cleanup
+
+- Isolated smoke used temporary QA workspace + isolated DB copy and cleaned them after run.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-01 12:33 MSK — QA hardening: live browser smoke for Gantt/Timeline toolbar + group collapse
+
+### Intake
+
+- Source: пользовательская корректировка в чате после предыдущего закрытия задачи без live browser smoke.
+- Environment: local worktree `codex/20260331-173007-3e3e-gantt-bb`, isolated Playwright runtime + локальный deterministic gate.
+- Severity: `P1` (release-gate reliability issue for project-page UI verification).
+
+### Reproduction
+
+- Steps:
+  - закрыть UI-задачу по project page после `qa:agent`, `typecheck`, unit tests и простой проверки доступности runtime;
+  - затем попытаться реально прогнать browser smoke для новой шапки и collapse поведения.
+- Expected:
+  - live browser smoke уже существует и проходит на изолированном runtime;
+  - isolated QA artifacts не попадают в последующие lint/typecheck/build gates.
+- Actual:
+  - первый `qa:smoke:pr` упёрся в shared `.next/dev/lock`;
+  - после изоляции smoke прошёл, но первый повторный `qa:agent` упал, потому что lint начал обходить `tmp/qa-next-runs/*` как исходники.
+
+### Root cause
+
+- Для класса project-page layout/visibility/navigation/collapse изменений не было обязательного live browser evidence rule в Codex-primary QA governance.
+- Isolated Playwright seam был недоизолирован по frontend build artifacts: сначала shared `.next/dev`, потом generated QA dist directory протекал в lint gate.
+- Релевантного smoke-сценария под двухрядную шапку и per-group collapse в helicopter timeline ранее не существовало.
+
+### Class-level analysis
+
+- Defect class: QA evidence leak + infrastructure leak для project-page UI изменений.
+- Broken invariant: project-page layout/visibility/navigation/collapse changes нельзя считать завершёнными без live browser evidence, а isolated QA artifacts не должны загрязнять последующие deterministic gates.
+- Shared seam: `next.config.ts`, `scripts/qa-dev-server.mjs`, `scripts/qa-e2e-isolated.mjs`, `eslint.config.mjs`, `tests/e2e/helpers.ts`, `tests/e2e/pr-smoke.spec.ts`, `src/app/page.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь прямо указал, что в предыдущем закрытии задачи не было фактического browser smoke по новой вёрстке шапки.
+- Task:
+  - получить живое browser-evidence именно по новой шапке/сворачиванию групп и сделать так, чтобы similar gap больше не проходил через QA governance.
+- Action:
+  - isolated frontend runtime переведён на dedicated Next `distDir` через `NEXT_QA_DIST_DIR`;
+  - добавлен seeded PR smoke scenario для двухрядной шапки Ганта/Таймлайна и collapse групп в helicopter timeline;
+  - lint научен игнорировать QA dist output, а runners научены чистить legacy/current QA dist artifacts;
+  - Codex-primary QA rules обновлены в `AGENTS.md` и `.memory-bank/qa-playbook.md`; operational memory и TRIZ log тоже обновлены.
+- Result:
+  - live browser smoke теперь реально проходит на isolated runtime и покрывает нужный seam;
+  - после smoke `qa:agent` снова зелёный;
+  - repo rules теперь блокируют завершение похожих project-page UI задач без live browser evidence.
+- profile data:
+  - UI hotspot: `src/app/page.tsx` остаётся oversized hotspot (`>500KB`, Babel deopt warning), поэтому именно browser smoke здесь важнее простого code-reading;
+  - QA infra seam затронул несколько слоёв: config (`next.config.ts`, `eslint.config.mjs`), runners (`scripts/qa-dev-server.mjs`, `scripts/qa-e2e-isolated.mjs`), tests (`tests/e2e/helpers.ts`, `tests/e2e/pr-smoke.spec.ts`);
+  - dirty-tree signal: работа велась поверх уже активной feature ветки без API/DB contract changes;
+  - first failure fingerprint: `lintInitial` / `lintRecheck` -> `spawnSync npm ENOBUFS` из-за обхода generated files в `tmp/qa-next-runs/*`.
+- repo-RAG:
+  - history scan по `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `Docs/triz-usage-log.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md` подтвердил historical recurrence вокруг preview/smoke evidence и lock/infra drift; поэтому был обязателен TRIZ pass.
+
+### Stage history
+
+1. Stage: first live smoke attempt
+- Command:
+  - `npm run qa:smoke:pr`
+- Result: `FAIL`
+- Notes:
+  - isolated Playwright упёрся в shared `.next/dev/lock`, что подтвердило реальность QA gap.
+
+2. Stage: isolated runtime + scenario coverage
+- Changes:
+  - `next.config.ts`
+  - `scripts/qa-dev-server.mjs`
+  - `tsconfig.json`
+  - `tests/e2e/helpers.ts`
+  - `tests/e2e/pr-smoke.spec.ts`
+  - `src/app/page.tsx`
+- Commands:
+  - `npm test -- scripts/qa-dev-server.test.ts scripts/qa-e2e-isolated.test.ts src/lib/gantt/helicopterView.test.ts --run`
+  - `npm run typecheck`
+  - `npm run qa:smoke:pr -- --grep "PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline collapses groups"`
+- Result: `PASS`
+- Notes:
+  - targeted smoke прошёл на isolated runtime: frontend `http://127.0.0.1:55919`, backend `http://127.0.0.1:55920`.
+
+3. Stage: full PR smoke
+- Command:
+  - `npm run qa:smoke:pr`
+- Result: `PASS`
+- Notes:
+  - full smoke прошёл с новым сценарием `[5/8]` и isolated runtime frontend `http://127.0.0.1:63480`, backend `http://127.0.0.1:63481`.
+
+4. Stage: deterministic gate after smoke
+- Command:
+  - `npm run qa:agent`
+- Result: `FAIL -> PASS`
+- Notes:
+  - первая попытка `FAIL`: lint traversed `tmp/qa-next-runs/*` and produced generated-file noise/ENOBUFS;
+  - systemic fix: `eslint.config.mjs` ignore + cleanup helpers in `scripts/qa-dev-server.mjs` and `scripts/qa-e2e-isolated.mjs` + regression tests;
+  - повторный `qa:agent` summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: rule hardening
+- Changes:
+  - `AGENTS.md`
+  - `.memory-bank/qa-playbook.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/triz-usage-log.md`
+- Result: `PASS`
+- Notes:
+  - live browser smoke и dedicated Next `distDir` теперь зафиксированы в Codex-primary governance, а не только в чате.
+
+### QA matrix
+
+- Reported case: `PASS` — live browser smoke теперь покрывает двухрядную шапку и collapse групп в timeline helicopter view.
+- Adjacent variant 1: `PASS` — полный `qa:smoke:pr` остаётся зелёным вместе с соседними smoke-сценариями.
+- Adjacent variant 2: `PASS` — post-run cleanup удаляет `tmp/qa-next-runs/<mode>`; после smoke остаётся только пустой корень `tmp/qa-next-runs`.
+- Same-class different shape: `PASS` — полный `qa:agent` после smoke больше не падает на generated QA artifacts.
+
+### Temporary test data cleanup
+
+- Isolated DB copies в `tmp/qa-db-runs/*` очищались после каждого run.
+- API-created QA workspaces удалялись тестовым harness; временные QA-сущности в рабочей SQLite не оставлены.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+### Codex applicability check
+
+- Новые QA/process rules внесены в Codex-primary sources `AGENTS.md` и `.memory-bank/qa-playbook.md`: `PASS`
+- `.cursorrules` остался только compatibility mirror и не содержит уникального обязательного правила про этот QA-seam: `PASS`
+- Обязательное правило не осталось только вне Codex-primary sources: `PASS`
+
+## 2026-04-01 11:59 MSK — UI: сворачивание групп в timeline и двухстрочная шапка gantt/timeline
+
+### Scope
+
+- Запрос: в `timeline/helicopter` дать сворачивание групп по одной как в Ганте и разнести верхнюю панель на 2 линии с batch-кнопками для групп.
+- Changed files:
+  - `src/lib/gantt/helicopterView.ts`
+  - `src/lib/gantt/helicopterView.test.ts`
+  - `src/app/page.tsx`
+
+### Stage history
+
+1. Stage: baseline helper check
+- Command:
+  - `npm test -- src/lib/gantt/helicopterView.test.ts --run`
+- Result: `PASS`
+
+2. Stage: shared seam update for collapse-state
+- Result: `PASS`
+- Notes:
+  - `buildTimelineHelicopterRows` теперь читает `group.isCollapsed`, оставляет summary-row группы и скрывает только дочерние `epic` rows;
+  - добавлен regression test на инвариант `collapsed group => group row visible, epic rows hidden`.
+
+3. Stage: page-level toolbar and row UX
+- Result: `PASS`
+- Notes:
+  - в `timeline` group row получил тот же per-group toggle, что и grouped Gantt;
+  - верхняя панель `gantt` и `timeline` перестроена в две линии;
+  - добавлены batch-actions `Свернуть группы` / `Развернуть группы`, которые меняют только `groups.isCollapsed` и не трогают эпики.
+
+4. Stage: focused regression checks
+- Commands:
+  - `npm test -- src/lib/gantt/helicopterView.test.ts --run`
+  - `npm run typecheck`
+  - `npm test -- src/lib/projectViewState.test.ts src/lib/gantt/dependency-render.test.ts src/lib/gantt/helicopterView.test.ts src/lib/gantt/timelineView.test.ts --run`
+- Result: `PASS`
+
+5. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint PASS (warning-only baseline)`;
+  - `typecheck PASS`;
+  - `tests PASS`;
+  - `build PASS`.
+
+6. Stage: preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -I -sS http://localhost:3000/gant/`
+  - `curl -sS http://localhost:4000/api/health`
+  - `lsof -nP -iTCP:3000 -sTCP:LISTEN`
+  - `lsof -nP -iTCP:4000 -sTCP:LISTEN`
+- Result: `PASS with reuse note`
+- Notes:
+  - новый `backend` процесс в этом запуске не поднялся из-за `EADDRINUSE` на `:4000`;
+  - новый `frontend` процесс тоже не был поднят отдельно: `:3000` уже занят и в worktree есть активный `.next/dev/lock`;
+  - фактически доступный локальный runtime подтвержден через уже активные процессы: frontend `http://localhost:3000/gant/`, backend health `http://localhost:4000/api/health`.
+
+### QA matrix
+
+- Reported case: `PASS` — в `timeline` группа сворачивается по одной и скрывает только дочерние `epic` rows.
+- Adjacent variant 1: `PASS` — `Свернуть группы` сворачивает все группы без изменения состояния эпиков.
+- Adjacent variant 2: `PASS` — `Развернуть группы` возвращает все group rows в открытое состояние.
+- Same-class different shape: `PASS` — grouped/flat Gantt продолжает работать с тем же shared `groups.isCollapsed`, без отдельной ветки состояния.
+
+### Rollout and rollback
+
+- Safe rollout: UI-only change в shared `helicopterView` + page toolbar, без API/DB контракта.
+- Safe rollback: revert `src/lib/gantt/helicopterView.ts`, `src/lib/gantt/helicopterView.test.ts`, `src/app/page.tsx`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA команды этой задачи не создавали временные QA-проекты/фикстуры в рабочей SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-31 — Gantt flat mode, dependency arrows, helicopter timeline
+
+### STAR
+
+- Situation:
+  - В проекте leaf-view был жёстко привязан к отдельной вкладке `Таймлайн`, а helper для dependency arrows существовал только на уровне path-builder и не был подключён к реальному UI.
+- Task:
+  - Добавить плоский режим внутрь Ганта, превратить `Таймлайн` в executive/helicopter view по `Группа -> Эпик` и включить Gantt-only overlay стрелок зависимостей с persisted toggle.
+- Action:
+  - Добавлен persisted state для `ganttPresentationMode/showDependencyArrows`, вынесен новый summary builder `src/lib/gantt/helicopterView.ts`, расширен `src/lib/gantt/dependency-render.ts` до overlay selection helper, затем в `src/app/page.tsx` разведены ветки `gantt/grouped`, `gantt/flat`, `timeline/helicopter` и подключён SVG overlay зависимостей.
+- Result:
+  - Пользователь получил switch `Иерархия/Плоский режим` внутри Ганта, отдельный toggle `Зависимости`, а вкладка `Таймлайн` теперь строится как helicopter view по группам и эпикам; deterministic gate и локальный preview прошли.
+
+### profile data
+
+- hotspot files:
+  - `src/app/page.tsx` — `25083` строк, около `474` hook/callback/effect seams;
+  - `src/lib/gantt/helicopterView.ts` — `206` строк;
+  - `src/lib/gantt/dependency-render.ts` — `136` строк;
+  - `src/lib/projectViewState.ts` — `402` строки.
+- dirty tree before edits: `clean`.
+- dependency preflight: baseline initially blocked by missing `node_modules/vitest/vitest.mjs`, recovered through `npm ci`.
+- lint density at full gate: `144` warnings, `0` errors.
+- perf / coverage / contracts / security: не запускались отдельно, так как scope локализован в UI/persisted-view seam и закрыт полным `qa:agent`.
+
+### repo-RAG
+
+- history scan использован до реализации:
+  - `plans/2026-02-23-1335-gantt-group-filter.md`
+  - `Docs/change-ledger.md`
+  - `Docs/qa-implementation-log.md`
+  - `.memory-bank/index.md`, `.memory-bank/project-context.md`, `.memory-bank/code-rules.md`, `.memory-bank/architecture-map.md`
+  - `CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: dependency recovery + baseline
+- Commands:
+  - `npm ci`
+  - `npm test -- src/lib/gantt/timelineView.test.ts src/lib/gantt/dependency-render.test.ts src/lib/projectViewState.test.ts --run`
+- Result: `PASS after recovery`
+- Notes:
+  - первый baseline run упал до старта тестов из-за отсутствующего `node_modules/vitest/vitest.mjs`;
+  - после `npm ci` baseline pass (`15/15`).
+
+2. Stage: helper/state batch
+- Commands:
+  - file edits in `src/lib/projectViewState.ts`, `src/lib/projectViewState.test.ts`, `src/lib/gantt/dependency-render.ts`, `src/lib/gantt/dependency-render.test.ts`, `src/lib/gantt/helicopterView.ts`, `src/lib/gantt/helicopterView.test.ts`
+  - `npm test -- src/lib/projectViewState.test.ts src/lib/gantt/dependency-render.test.ts src/lib/gantt/helicopterView.test.ts src/lib/gantt/timelineView.test.ts --run`
+- Result: `PASS`
+- Notes:
+  - persisted flags `ganttPresentationMode/showDependencyArrows` добавлены и покрыты нормализацией;
+  - helicopter summary builder и overlay-path selection helper покрыты focused unit tests.
+
+3. Stage: page integration
+- Commands:
+  - file edits in `src/app/page.tsx`
+  - `npm run typecheck`
+  - `npm test -- src/lib/projectViewState.test.ts src/lib/gantt/dependency-render.test.ts src/lib/gantt/helicopterView.test.ts src/lib/gantt/timelineView.test.ts --run`
+- Result: `PASS`
+- Notes:
+  - `src/app/page.tsx` развёл `gantt/grouped`, `gantt/flat`, `timeline/helicopter`;
+  - Gantt toolbar получил segmented switch и toggle `Зависимости`;
+  - Timeline toolbar очищен от leaf-task affordances и переведён в executive summary wording.
+
+4. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint PASS` с warning-only baseline;
+  - `typecheck PASS`;
+  - `tests PASS` (`70 passed`, `1 skipped`);
+  - `build PASS`.
+
+5. Stage: preview reachability
+- Commands:
+  - `npm run dev:all`
+  - `curl -sS http://localhost:4000/api/health`
+  - `curl -I -sS http://localhost:3000/gant/`
+- Result: `PASS`
+- Notes:
+  - frontend runtime: `http://localhost:3000/gant/` (`200 OK`);
+  - backend health: `http://localhost:4000/api/health` (`{"ok":true}`).
+
+### QA matrix
+
+- Reported case: `PASS` — в Ганте появился переключатель `Иерархия/Плоский режим`, а leaf-view вынесен внутрь Gantt surface.
+- Adjacent variant 1: `PASS` — dependency overlay helper рендерит path только для видимых predecessor/successor rows и допускает cross-group path при явном флаге.
+- Adjacent variant 2: `PASS` — helicopter timeline строит summary rows по структурному порядку `group.order -> epic.order`, с progress и milestone counts.
+- Same-class different shape: `PASS` — helicopter builder корректно обрабатывает группу без эпиков, но с root-only leaf tasks.
+
+### Rollout and rollback
+
+- Safe rollout:
+  - чистый frontend/shared-state change, без API/DB/schema изменений;
+  - при необходимости можно выпускать без миграций и без backend contract review.
+- Safe rollback:
+  - revert `src/app/page.tsx`, `src/lib/projectViewState.ts`, `src/lib/projectViewState.test.ts`, `src/lib/gantt/dependency-render.ts`, `src/lib/gantt/dependency-render.test.ts`, `src/lib/gantt/helicopterView.ts`, `src/lib/gantt/helicopterView.test.ts`, `plans/2026-03-31-1827-gantt-timeline-flat-helicopter.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands в рамках задачи не создавали временные QA-проекты/фикстуры в рабочей SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-03-24 10:05 MSK — Bugfix: restore saved workspace fails on legacy `plan_baselines` primary key
 
 ### Intake
