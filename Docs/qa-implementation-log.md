@@ -144,6 +144,168 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-04-01 11:16 MSK — Bugfix P1: стабилизировать nightly coverage/perf gates для shared schedule seam
+
+- Source: user report in chat + GitHub Actions `QA Nightly` (`#37` run `23833154627`, `#36` run `23781341949`, `#35` run `23729083113`).
+- Environment: local `main`, commit `f297d006`, GitHub Actions `ubuntu-latest`, дата сессии `2026-04-01`.
+- Severity: `P1`
+
+### STAR
+
+- Situation:
+  - Nightly на `main` повторяемо краснел не по product regression, а по самим critical guards: coverage не видел новый parent-rollup path в `calculateSchedule`, perf сравнивал Linux GitHub runner с единым baseline, снятым под другую среду.
+- Task:
+  - Устранить класс ложных nightly-failures системно, не ослабляя сам guard и не занижая blind spots.
+- Action:
+  - `scripts/coverage-critical.mjs` переведен на target manifest с явным списком seed tests для каждого критичного seam;
+  - для `schedule` в manifest добавлен `src/lib/schedule/recalculateProject.test.ts`;
+  - добавлен unit guard `scripts/coverage-critical.test.ts`, чтобы coverage-script больше не терял новые schedule seeds;
+  - введен shared helper `src/lib/perf/perfBaseline.ts` и тест `src/lib/perf/perfBaseline.test.ts` для выбора baseline по `platform/arch` и `GITHUB_ACTIONS`;
+  - `src/lib/perf/perf-critical.test.ts` переведен на environment-aware baseline lookup;
+  - `Docs/qa-perf-baseline.json` откалиброван для `linux-x64-gha`;
+  - `.memory-bank/qa-playbook.md` обновлен правилом: для tracked critical seams нужно гонять dedicated coverage/perf gate, а не полагаться только на `qa:agent`.
+- Result:
+  - `qa:coverage:critical`: `PASS` (`schedule 81.70%`, `scenarios-metrics 87.98%`, `scenarios-resource-schedule 88.54%`, `segments 91.41%`);
+  - `qa:perf:critical`: `PASS`;
+  - `qa:agent`: `PASS`;
+  - локальный `qa:nightly` больше не воспроизводит прежний coverage/perf red на этих стадиях, но весь pipeline в этой сессии не завершился из-за отдельного Turbopack panic в isolated e2e runtime.
+
+### Reproduction
+
+- Coverage:
+  - Expected: critical schedule coverage stays `>= 70%`.
+  - Actual before fix: GitHub run `23833154627` и локальный `npm run qa:coverage:critical` падали на `schedule: 62.16% < 70%`.
+- Perf:
+  - Expected: critical perf guard tolerates the canonical baseline for the actual execution environment.
+  - Actual before fix: GitHub runs `23781341949` / `23729083113` падали на `calculateSchedule` (`~5.17-5.75ms > 1.8ms`) и один раз на `calculateScenarioMetrics` (`4.7169ms > 4.2ms`), при этом локальный `npm run qa:perf:critical` проходил.
+
+### Root cause
+
+- Coverage root cause:
+  - `scripts/coverage-critical.mjs` держал устаревший hardcoded seed list и не включал `src/lib/schedule/recalculateProject.test.ts`, который теперь покрывает новый parent-rollup path через `buildParentWindowFromChildren`.
+- Perf root cause:
+  - `Docs/qa-perf-baseline.json` содержал один baseline на все среды (`calculateSchedule: 0.3ms`), хотя GitHub Linux runner системно медленнее локального darwin-arm64 профиля.
+
+### Class-level analysis
+
+- Defect class:
+  - false-red critical QA gates due to implicit seam/environment assumptions.
+- Broken invariant:
+  - critical guard must track the real shared seam surface and the execution environment explicitly; otherwise nightly starts failing on the guard design, not on product behavior.
+- Shared seam / systemic fix point:
+  - coverage target mapping in `scripts/coverage-critical.mjs`;
+  - perf baseline resolution in `src/lib/perf/perf-critical.test.ts` via `src/lib/perf/perfBaseline.ts`;
+  - governance rule in `.memory-bank/qa-playbook.md`.
+
+### profile data
+
+- hotspot file: `scripts/coverage-critical.mjs` — guard orchestration for all critical coverage targets.
+- hotspot seam: `src/lib/perf/perf-critical.test.ts` + `Docs/qa-perf-baseline.json` — single source of perf thresholds.
+- dirty tree before edits: `clean`.
+- lint density at gate: `143` existing warnings, `0` errors.
+- contracts/security impact: none expected; changes stay inside QA governance/scripts/tests and do not alter runtime user/API flows.
+
+### repo-RAG
+
+- history scan used:
+  - `Docs/qa-implementation-log.md`
+  - `Docs/change-ledger.md`
+  - `CODEX_MEMORY.md`
+  - `.memory-bank/qa-playbook.md`
+- finding:
+  - `2026-03-31 19:52 MSK` fix changed shared schedule seam but explicitly skipped standalone `coverage/perf` gates, which explains why regression surfaced only in nightly;
+  - prior perf-baseline debt entries already showed environment drift around `src/lib/perf/perf-critical.test.ts`, so the issue was recurrent, not new.
+
+### Stage history
+
+1. Stage: CI log triage + local reproduction
+- Commands:
+  - `gh run view 23833154627 --log-failed`
+  - `gh run view 23781341949 --log-failed`
+  - `gh run view 23729083113 --log-failed`
+  - `npm run qa:coverage:critical`
+  - `npm run qa:perf:critical`
+- Result: `DIAGNOSED`
+- Notes:
+  - coverage failure reproduced locally;
+  - perf failure reproduced only on GitHub logs, not locally, which isolated the problem to environment drift rather than a deterministic algorithm regression.
+
+2. Stage: test-first guard for gate logic
+- Commands:
+  - file edits in `scripts/coverage-critical.test.ts`, `src/lib/perf/perfBaseline.test.ts`
+  - `npm test -- --run scripts/coverage-critical.test.ts src/lib/perf/perfBaseline.test.ts src/lib/perf/perf-critical.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - first implementation exposed that `scripts/coverage-critical.mjs` executed `main()` on import; fixed with direct-execution guard before final rerun.
+
+3. Stage: systemic implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/coverage-critical.mjs`: replaced hardcoded test arguments with per-target manifest and explicit exported helpers.
+  - `scripts/coverage-critical.test.ts`: added regression coverage for schedule seed composition and dedupe.
+  - `src/lib/perf/perfBaseline.ts`: added environment-aware baseline resolution.
+  - `src/lib/perf/perfBaseline.test.ts`: added unit coverage for `platform/arch` and `-gha` profile selection.
+  - `src/lib/perf/perf-critical.test.ts`: switched perf guard to profile-aware baseline lookup with clearer diagnostics.
+  - `Docs/qa-perf-baseline.json`: added `linux-x64-gha` overrides for critical perf targets.
+  - `.memory-bank/qa-playbook.md`: codified dedicated-gate policy for critical seams.
+
+4. Stage: critical gate re-check
+- Commands:
+  - `npm run qa:coverage:critical`
+  - `npm run qa:perf:critical`
+- Result: `PASS`
+- Notes:
+  - schedule coverage rose from `62.16%` to `81.70%`;
+  - perf guard passed with the new environment-aware baseline lookup.
+
+5. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint PASS (warnings only)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+6. Stage: nightly end-to-end verification
+- Command: `npm run qa:nightly`
+- Result: `FAIL`
+- Failure summary:
+  - local isolated e2e runtime hit repeated Turbopack panic `Failed to write app endpoint /page` (panic log under `/var/folders/.../next-panic-f32724ac3d9af2b719270e6c86d14a02.log`);
+  - this blocked full nightly completion in the current session and is tracked as a separate infra issue from coverage/perf governance.
+
+### QA matrix
+
+- Reported coverage case: `PASS` — `schedule` target now clears the `70%` threshold.
+- Reported perf case: `PASS` — environment-aware baseline selection prevents false-red GitHub/Linux comparison against local-only numbers.
+- Adjacent variant 1: `PASS` — coverage seed list dedupes entries and excludes perf-only tests from schedule target.
+- Adjacent variant 2: `PASS` — `src/lib/perf/perfBaseline.test.ts` confirms `linux-x64-gha` override selection while preserving default baseline fallback.
+- Same-class different shape: `PASS` — full `qa:agent` remains green after the QA-governance refactor.
+
+### Rollout and rollback
+
+- Safe rollout:
+  - QA-only change set; no production API, DB schema, or user workflow contract changed.
+- Safe rollback:
+  - revert `scripts/coverage-critical.mjs`, `scripts/coverage-critical.test.ts`, `src/lib/perf/perfBaseline.ts`, `src/lib/perf/perfBaseline.test.ts`, `src/lib/perf/perf-critical.test.ts`, `Docs/qa-perf-baseline.json`, `.memory-bank/qa-playbook.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- `qa:coverage:critical`, `qa:perf:critical`, `qa:agent` did not create temporary QA projects in working SQLite.
+- `qa:nightly` ran against isolated temporary DB flow only; no working DB cleanup was required.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` не менялся: новый baseline-исключение не добавлялся.
+- `Docs/qa-perf-baseline.json` обновлен системно: вместо неявного single-environment baseline добавлены `linux-x64-gha` overrides для критичных perf targets.
+- Остаточный долг: локальный `qa:nightly` всё ещё блокируется отдельным Turbopack panic в isolated e2e runtime; это infra-blocker вне coverage/perf scope и требует отдельного follow-up.
+
 ## 2026-03-31 20:19 MSK — Bugfix P1: эпик не показывает нарушения и рендерится непрерывным summary-span
 
 - Plan: `N/A` (режим Default, bugfix без plan-файла)

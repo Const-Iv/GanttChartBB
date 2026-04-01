@@ -27,6 +27,8 @@ Lint policy:
 - lint errors block the gate.
 
 Performance baseline guard is not part of `qa:agent`; run it only via explicit `npm run qa:perf:critical`.
+- Critical coverage gate must derive its seed tests from a per-target manifest; when a shared critical seam gains regression coverage through another test file, update that manifest in the same task instead of relying on a stale hardcoded list.
+- Performance baselines may be environment-specific; resolve overrides by runtime profile (`process.platform` + `process.arch`, plus `-gha` on GitHub Actions) instead of forcing one workstation baseline onto every CI runner.
 
 If any stage is non-recoverable:
 - return non-zero exit code;
@@ -99,6 +101,7 @@ If backend/API behavior changed:
 - Apply implementation, bugfix, and refactor changes in logical change batches; after each batch rerun the relevant targeted deterministic checks. This means one coherent batch of edits, not every save or keystroke.
 - If no relevant tests exist, record that gap explicitly and use the smallest broader deterministic verification command available until the final gate.
 - `npm run qa:agent` remains the mandatory closing gate before task `done`, commit, finish, merge, or publish for code-changing work.
+- If a task changes code already tracked by `qa:coverage:critical` or `qa:perf:critical`, rerun the corresponding explicit gate before merge/publish; `qa:agent` alone is insufficient evidence for those seams.
 
 ## CI Failure Triage
 

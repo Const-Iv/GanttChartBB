@@ -2,7 +2,17 @@
   "thresholdPercent": 20,
   "absoluteSlackMs": 1.5,
   "targets": {
-    "calculateSchedule": { "baselineMs": 0.3 },
-    "calculateScenarioMetrics": { "baselineMs": 2.7 }
+    "calculateSchedule": {
+      "baselineMs": 0.3,
+      "environmentOverrides": {
+        "linux-x64-gha": { "baselineMs": 4.5 }
+      }
+    },
+    "calculateScenarioMetrics": {
+      "baselineMs": 2.7,
+      "environmentOverrides": {
+        "linux-x64-gha": { "baselineMs": 3.4 }
+      }
+    }
   }
 }

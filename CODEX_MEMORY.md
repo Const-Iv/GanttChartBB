@@ -82,6 +82,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-04-01
+  - Context: GitHub `QA Nightly` on `main` repeatedly failed after schedule/core changes: `qa:coverage:critical` missed the new parent-rollup seam path, and `qa:perf:critical` compared Linux GitHub runners against a single local-style baseline.
+  - Root cause pattern: Critical QA gates become false-red when they encode environment and seam assumptions implicitly: a hardcoded seed-test list stops following the real coverage surface, and a single perf baseline drifts across `darwin` vs `linux` runners.
+  - Prevention rule: Keep critical QA gates profile-driven. Coverage must resolve required seed tests from a per-target manifest, and perf baselines must support environment-specific overrides (`platform-arch` plus `-gha` for GitHub Actions). Any change in a seam tracked by `qa:coverage:critical` or `qa:perf:critical` must rerun that dedicated gate explicitly; `qa:agent` alone is not enough evidence.
+  - Verification check: `scripts/coverage-critical.test.ts` guards the schedule manifest, `src/lib/perf/perfBaseline.test.ts` guards environment resolution, and `npm run qa:coverage:critical`, `npm run qa:perf:critical`, `npm run qa:agent` all pass on `HEAD f297d006`.
 - 2026-03-31
   - Context: Пользователь попросил убрать красную подсветку всей строки задачи при перегрузке/нарушениях и полностью скрывать нарушения у задач со статусом `done`.
   - Root cause pattern: Когда один `hasCriticalViolations` одновременно управляет и row-level accent, и task-level affordances, UI начинает смешивать product semantics: шумит полной строкой там, где нужен только локальный сигнал на самой задаче, и легко забывает отдельную display-policy для `done`.
@@ -1455,3 +1460,8 @@ Entries:
   - Decision: Added shared `buildTaskRenderSegments` in `src/lib/gantt/renderSegments.ts`, made `getTaskViolationVisibility` parent-aware, rewired `src/app/page.tsx` to consume the new summary seam, and closed the violations popup on scroll/pan/resize.
   - Impact: Эпики больше не показывают task-level `?`/critical popup, их бар заполняет весь диапазон между первой и последней дочерней датой, а floating popup нарушений не должен зависать при перемотке Ганта.
   - Follow-up: Когда будет доступен стабильный headed/browser smoke для пользовательского проекта, добавить ручной или e2e сценарий `open epic -> open violations popup on child -> pan/scroll -> popup closes`, чтобы закрыть последний purely-visual риск не только unit/regression guard’ами.
+- 2026-04-01
+  - Task: Stabilize nightly critical coverage/perf gates for the shared schedule seam.
+  - Decision: Switched `scripts/coverage-critical.mjs` to a per-target manifest, added regression tests for coverage target composition, introduced `src/lib/perf/perfBaseline.ts` with environment-aware baseline resolution, and calibrated `Docs/qa-perf-baseline.json` for `linux-x64-gha`.
+  - Impact: Nightly failures on `main` are no longer expected from stale schedule coverage seeds or from comparing GitHub Linux runners against a single local baseline; the remaining local nightly blocker is now a separate Turbopack panic in isolated e2e runtime.
+  - Follow-up: Investigate the `qa:e2e:nightly` Turbopack panic (`Failed to write app endpoint /page`) as an isolated infra issue without mixing it back into coverage/perf governance.

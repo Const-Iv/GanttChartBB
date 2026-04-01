@@ -4,25 +4,63 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const gitCommand = process.platform === "win32" ? "git.exe" : "git";
 
-const criticalTargets = [
-  { id: "schedule", match: "src/lib/schedule/calculateSchedule.ts", threshold: 70 },
-  { id: "scenarios-metrics", match: "src/lib/scenarios/calculateScenarioMetrics.ts", threshold: 70 },
+const dedupeOrdered = (items) => {
+  const seen = new Set();
+  return items.filter((item) => {
+    if (seen.has(item)) {
+      return false;
+    }
+    seen.add(item);
+    return true;
+  });
+};
+
+export const criticalCoverageTargets = [
+  {
+    id: "schedule",
+    match: "src/lib/schedule/calculateSchedule.ts",
+    threshold: 70,
+    seedTests: [
+      "src/lib/schedule/dependencyRules.test.ts",
+      "src/lib/schedule/calculateSchedule.dependency.test.ts",
+      "src/lib/schedule/recalculateProject.test.ts",
+    ],
+  },
+  {
+    id: "scenarios-metrics",
+    match: "src/lib/scenarios/calculateScenarioMetrics.ts",
+    threshold: 70,
+    seedTests: ["src/lib/scenarios/calculateScenarioMetrics.test.ts"],
+  },
   {
     id: "scenarios-resource-schedule",
     match: "src/lib/scenarios/calculateResourceBasedSchedule.ts",
     threshold: 70,
+    seedTests: ["src/lib/scenarios/calculateResourceBasedSchedule.test.ts"],
   },
-  { id: "segments", match: "src/lib/gantt/segments.ts", threshold: 70 },
+  {
+    id: "segments",
+    match: "src/lib/gantt/segments.ts",
+    threshold: 70,
+    seedTests: ["src/lib/gantt/segments.test.ts"],
+  },
 ];
+
+export const resolveCoverageSpecFiles = (targets = criticalCoverageTargets) =>
+  dedupeOrdered(targets.flatMap((target) => target.seedTests));
 
 const createRuntimeReportDir = () =>
   mkdtempSync(path.join(tmpdir(), "gantt-bb-coverage-critical-"));
 
 const runCoverage = (reportDir) =>
+  spawnCoverage(reportDir, criticalCoverageTargets);
+
+export const spawnCoverage = (reportDir, targets = criticalCoverageTargets) =>
   spawnSync(
     npmCommand,
     [
@@ -30,24 +68,19 @@ const runCoverage = (reportDir) =>
       "test",
       "--",
       "--run",
-      "src/lib/schedule/dependencyRules.test.ts",
-      "src/lib/schedule/calculateSchedule.dependency.test.ts",
-      "src/lib/scenarios/calculateResourceBasedSchedule.test.ts",
-      "src/lib/scenarios/calculateScenarioMetrics.test.ts",
-      "src/lib/gantt/segments.test.ts",
-      "src/lib/perf/perf-critical.test.ts",
+      ...resolveCoverageSpecFiles(targets),
       "--coverage.enabled",
       "--coverage.provider=v8",
       "--coverage.reporter=json-summary",
       `--coverage.reportsDirectory=${reportDir}`,
-      "--coverage.include=src/lib/schedule/calculateSchedule.ts",
-      "--coverage.include=src/lib/scenarios/calculateScenarioMetrics.ts",
-      "--coverage.include=src/lib/scenarios/calculateResourceBasedSchedule.ts",
-      "--coverage.include=src/lib/gantt/segments.ts",
+      ...targets.map((target) => `--coverage.include=${target.match}`),
     ],
     {
       stdio: "inherit",
-      env: process.env,
+      env: {
+        ...process.env,
+        PERF_GUARD: "0",
+      },
     },
   );
 
@@ -91,7 +124,7 @@ const calculateTargetCoverage = (entries, target) => {
   return { found: true, pct };
 };
 
-const main = () => {
+export const main = () => {
   const reportDir = createRuntimeReportDir();
   try {
     const gitStatusBefore = getGitStatusSnapshot();
@@ -105,7 +138,7 @@ const main = () => {
     const entries = Object.entries(summary).filter(([key]) => key !== "total");
     const failures = [];
 
-    criticalTargets.forEach((target) => {
+    criticalCoverageTargets.forEach((target) => {
       const result = calculateTargetCoverage(entries, target);
       if (!result.found) {
         failures.push(`${target.id}: файлы не найдены в coverage отчете`);
@@ -148,4 +181,10 @@ const main = () => {
   }
 };
 
-main();
+const entryFilePath = process.argv[1] ? path.resolve(process.argv[1]) : null;
+const isDirectExecution =
+  entryFilePath !== null && fileURLToPath(import.meta.url) === entryFilePath;
+
+if (isDirectExecution) {
+  main();
+}

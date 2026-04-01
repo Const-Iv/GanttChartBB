@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import {
+  resolvePerfEnvironmentKey,
+  resolvePerfTargetBaselineMs,
+  type PerfBaselineConfig,
+} from "@/lib/perf/perfBaseline";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
 import { calculateScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import type {
@@ -14,20 +19,12 @@ import type {
   WorkNorm,
 } from "@/lib/types";
 
-type PerfBaseline = {
-  thresholdPercent: number;
-  absoluteSlackMs: number;
-  targets: {
-    calculateSchedule: { baselineMs: number };
-    calculateScenarioMetrics: { baselineMs: number };
-  };
-};
-
 const perfGuardDescribe = process.env.PERF_GUARD === "1" ? describe : describe.skip;
 
 const perfBaseline = JSON.parse(
   readFileSync(path.resolve(process.cwd(), "Docs/qa-perf-baseline.json"), "utf8"),
-) as PerfBaseline;
+) as PerfBaselineConfig;
+const perfEnvironmentKey = resolvePerfEnvironmentKey();
 
 const getAllowedTime = (baselineMs: number) =>
   Math.max(
@@ -132,7 +129,10 @@ const buildScenarioLinesFixture = (count: number): ScenarioLine[] =>
 
 perfGuardDescribe("critical performance baseline", () => {
   it("calculateSchedule should not degrade over 20% from baseline", () => {
-    const scheduleBaseline = perfBaseline.targets.calculateSchedule.baselineMs;
+    const scheduleBaseline = resolvePerfTargetBaselineMs(
+      perfBaseline.targets.calculateSchedule,
+      perfEnvironmentKey,
+    );
     const allowed = getAllowedTime(scheduleBaseline);
     const fixture = buildScheduleFixture(120);
 
@@ -145,11 +145,17 @@ perfGuardDescribe("critical performance baseline", () => {
       calculateSchedule(cloned, new Date(2026, 0, 5));
     });
 
-    expect(medianMs).toBeLessThanOrEqual(allowed);
+    expect(
+      medianMs,
+      `env=${perfEnvironmentKey} baseline=${scheduleBaseline} allowed=${allowed}`,
+    ).toBeLessThanOrEqual(allowed);
   });
 
   it("calculateScenarioMetrics should not degrade over 20% from baseline", () => {
-    const metricsBaseline = perfBaseline.targets.calculateScenarioMetrics.baselineMs;
+    const metricsBaseline = resolvePerfTargetBaselineMs(
+      perfBaseline.targets.calculateScenarioMetrics,
+      perfEnvironmentKey,
+    );
     const allowed = getAllowedTime(metricsBaseline);
     const lines = buildScenarioLinesFixture(35);
 
@@ -157,6 +163,9 @@ perfGuardDescribe("critical performance baseline", () => {
       calculateScenarioMetrics(lines, scenarioContext);
     });
 
-    expect(medianMs).toBeLessThanOrEqual(allowed);
+    expect(
+      medianMs,
+      `env=${perfEnvironmentKey} baseline=${metricsBaseline} allowed=${allowed}`,
+    ).toBeLessThanOrEqual(allowed);
   });
 });
