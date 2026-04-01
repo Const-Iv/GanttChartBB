@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-01 14:01:00 — TRIZ_TRIGGER
+- Task ID: manual-20260401-asana-dependency-arrows
+- Branch: 20260401-134003-202e (worktree)
+- Title: Возврат dependency-стрелок в Ганте в стиле Asana
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Перед финализацией history scan подтвердил прошлую попытку вернуть стрелки и последующее скрытие overlay; текущий diff затрагивает `ui + core` seam.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"dependency arrows by segments"},{"source":"Docs/qa-implementation-log.md","token":"Hide dependency arrows in Gantt timeline"},{"source":"Docs/change-ledger.md","token":"fs-same-day-dependency"}]}}
+
+## 2026-04-01 14:01:01 — TRIZ_APPLIED
+- Task ID: manual-20260401-asana-dependency-arrows
+- Branch: 20260401-134003-202e (worktree)
+- Title: Возврат dependency-стрелок в Ганте в стиле Asana
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-принципы для возврата выразительных стрелок без возврата старой хрупкой overlay-логики.
+- Details: {"contradiction":"нужно вернуть более информативные и красивые dependency-стрелки, но не reintroduce старую хрупкость geometry/sticky overlay и не окрасить лишние связи","principles":["1: сегментация (отдельные seams: anchor resolution, path geometry, overlay integration; scope ограничен только Gantt intra-group)","3: локальное качество (цвет зависит от точной нарушенной связи, а не от общего статуса строки/цепочки)","15: динамичность (маршрут выбирается по геометрии: forward lane vs right-side detour для overlap/backward)"],"resolved":"overlay возвращён только для видимых intra-group зависимостей, geometry построена на explicit anchors и rounded elbows, а нарушение привязано к конкретному dependency key"}
+
 ## 2026-02-24 17:35:13 — TRIZ_TRIGGER
 - Task ID: 20260224-170433-6f85
 - Branch: codex/20260224-170433-6f85-triz
@@ -1630,6 +1648,23 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Применены TRIZ-принципы для разделения “диагностики merge-конфликта” и “реального publish merge”, чтобы conveyor больше не портил local `main` ради обнаружения blocking files.
 - Details: {"contradiction":"нужно автоматически публиковать task-ветку в local/origin main и одновременно не переводить local main в конфликтное состояние, если merge всё равно потребует ручного вмешательства","principles":["10: предварительное действие (non-mutating merge-tree preflight до реального git merge)","1: сегментация (отделение docs-only auto-resolve conflicts от blocking code/CODEX_MEMORY conflicts)","24: посредник (shared forecast helper между publish orchestration и regression tests)"],"resolved":"publish pipeline теперь сначала прогнозирует конфликтные файлы и останавливается до merge при blocking set, сохраняя чистый local main"}
+## 2026-04-01 14:28:40 — TRIZ_TRIGGER
+- Task ID: 20260401-134003-202e
+- Branch: codex/20260401-134003-202e-zavisimosti
+- Title: ЗАвисимости
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["зависимости","codexmemory","qaimplementationlog","trizusagelog","gantt","dependencyrendertest","dependencyrender","202604011350asanadependencyarrows"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"зависимости"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"зависимости"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"зависимости"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"зависимости"}]}}
+
+## 2026-04-01 14:29:45 — TRIZ_APPLIED
+- Task ID: 20260401-134003-202e
+- Branch: codex/20260401-134003-202e-zavisimosti
+- Title: ЗАвисимости
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Geometry dependency-стрелок вынесена в explicit anchor/path seam, overlay ограничен вкладкой Гант и intra-group связями, цвет зависит от точного dependency key.
+- Details: {"applied_at":"2026-04-01 14:29:45"}
 
 ## Формат записи
 

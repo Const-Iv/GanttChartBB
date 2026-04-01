@@ -1505,3 +1505,8 @@ Entries:
   - Decision: Shifted `Загрузка / Зависимости / Критический путь` from the first Gantt toolbar row into a dedicated right-aligned secondary-row container and updated the isolated toolbar smoke to assert that placement.
   - Impact: Первая строка шапки Ганта стала легче по ширине, а overlay toggles теперь живут в более устойчивом месте рядом с secondary controls.
   - Follow-up: Если понадобятся дальнейшие layout-правки, имеет смысл довести smoke до viewport assertions по x/y box positions, а не только по наличию нужных контролов.
+- 2026-04-01
+  - Task: Restore Gantt dependency arrows with Asana-like routing.
+  - Decision: Reconnected the dormant dependency overlay in `src/app/page.tsx`, rebuilt the geometry seam in `src/lib/gantt/dependency-render.ts` around explicit `last-segment -> first-segment` anchors with rounded elbows/detours, and keyed arrow colors off exact dependency violations instead of generic row/task status.
+  - Impact: Вкладка `Гант` снова показывает intra-group dependency-стрелки между видимыми задачами; обычные связи серые, нарушенные конкретные связи розово-красные, а sticky-left/task-bar layering остаётся кликабельным.
+  - Follow-up: When a stable headed preview pass is available, add a visual smoke for `forward`, `backward detour`, and `split segments` dependency arrows so the seam is guarded not only by unit geometry tests.

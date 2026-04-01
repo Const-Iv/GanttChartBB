@@ -131,6 +131,7 @@ import {
   type BottleneckMode,
   type BottleneckPastPeriodKind,
 } from "@/lib/analytics/bottleneck";
+import { buildDependencyPath, resolveDependencyAnchors } from "@/lib/gantt/dependency-render";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import { isScheduleOutdated } from "@/lib/scenarios/calculateResourceBasedSchedule";
@@ -240,7 +241,6 @@ import {
   normalizeToLocalMidnight,
 } from "@/lib/dateUtils";
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
-import { buildDependencyOverlayPaths } from "@/lib/gantt/dependency-render";
 import { buildRenderableGanttGroups } from "@/lib/gantt/groupVisibility";
 import { buildTaskRenderSegments as buildTaskRenderSegmentsModel } from "@/lib/gantt/renderSegments";
 import { getTaskConstraintViolation } from "@/lib/gantt/taskConstraintViolation";
@@ -512,8 +512,8 @@ const TASK_NAME_WIDTH = 304;
 const DAY_WIDTH = 100;
 const TOTAL_DAYS = 20;
 const BAR_HEIGHT = 24;
+const GROUP_HEADER_HEIGHT = 40;
 const HOURS_PER_DAY = 8;
-const GANTT_GROUP_HEADER_HEIGHT = 40;
 const GANTT_INSERT_LINE_HEIGHT = 8;
 const GROUP_TINT_ALPHA = 0.125;
 const GANTT_LAYER_TIMELINE = 10;
@@ -529,6 +529,8 @@ const TIME_DOCTOR_GROUP_PREFIX = "TD";
 const BUDGET_IMPORT_GROUP_NAME = "Загруженные данные";
 const SERVICE_ROLE_KEYS = ["сервисы", "services"];
 const SEGMENT_CLICK_DRAG_THRESHOLD_PX = 4;
+const GANTT_DEPENDENCY_STROKE = "#8B949E";
+const GANTT_DEPENDENCY_STROKE_VIOLATED = "#F39CA9";
 const SCENARIO_GROUP_EPIC_BUILDER_DRAFT_DEFAULT: ScenarioGroupEpicBuilderDraft = {
   templateId: "",
   epicBaseName: "",
@@ -603,6 +605,12 @@ const roundHoursValue = (value: number, precision = 2) => {
   const factor = 10 ** precision;
   return Math.round(value * factor) / factor;
 };
+const buildDependencyOverlayKey = (
+  successorId: string,
+  predecessorId: string,
+  dependencyType: DependencyType,
+  lag: number
+) => `${successorId}::${predecessorId}::${dependencyType}::${lag}`;
 // Scheduling helpers + calculateSchedule moved to "@/lib/schedule/*"
 
 function ProjectApp() {
@@ -10826,95 +10834,175 @@ function ProjectApp() {
     return { left, width };
   };
 
-  const dependencyOverlay = useMemo(() => {
-    if (activeTab !== "gantt" || !showDependencyArrows) {
-      return { height: 0, paths: [] as ReturnType<typeof buildDependencyOverlayPaths> };
+  const getTaskTimelineBounds = (task: Task, renderSegments?: RenderSegment[]) => {
+    const segments = renderSegments && renderSegments.length > 0 ? renderSegments : getTaskRenderSegments(task);
+    const firstSegment = segments[0];
+    const lastSegment = segments[segments.length - 1];
+    if (!firstSegment || !lastSegment) {
+      return { left: 0, right: DAY_WIDTH };
     }
+    return {
+      left: firstSegment.left,
+      right: lastSegment.left + lastSegment.width,
+    };
+  };
 
-    const createOverlayEntry = (task: Task, y: number) => {
-      const rowSegments = getTaskRenderSegments(task).map((segment) => ({
-        left: segment.left,
-        width: segment.width,
-      }));
-      const firstSegment = rowSegments[0];
-      const lastSegment = rowSegments[rowSegments.length - 1];
-      return {
-        task,
-        y,
-        fromSegments: rowSegments,
-        fromFallbackRight: (lastSegment?.left ?? 0) + (lastSegment?.width ?? DAY_WIDTH),
-        toFallbackLeft: firstSegment?.left ?? 0,
-      };
+  const visibleTasksById = useMemo(
+    () => new Map(visibleTasks.map(task => [task.id, task])),
+    [visibleTasks]
+  );
+
+  const visibleTasksByGroupAndParent = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    visibleTasks.forEach(task => {
+      const key = `${task.groupId}::${task.parentId ?? "__root__"}`;
+      const siblings = map.get(key);
+      if (siblings) {
+        siblings.push(task);
+      } else {
+        map.set(key, [task]);
+      }
+    });
+    map.forEach(siblings => {
+      siblings.sort((left, right) => left.order - right.order);
+    });
+    return map;
+  }, [visibleTasks]);
+
+  const ganttTaskIdsByGroupInRenderOrder = useMemo(() => {
+    const walk = (groupId: string, parentId: string | null, collected: string[]) => {
+      const children = visibleTasksByGroupAndParent.get(`${groupId}::${parentId ?? "__root__"}`) ?? [];
+      children.forEach(task => {
+        collected.push(task.id);
+        walk(groupId, task.id, collected);
+      });
     };
 
-    if (ganttPresentationMode === "flat") {
-      const rows = timelineTasks.map((task, index) => createOverlayEntry(task, index * ROW_HEIGHT));
-      return {
-        height: timelineTasks.length * ROW_HEIGHT,
-        paths: buildDependencyOverlayPaths({
-          rows,
-          barHeight: BAR_HEIGHT,
-          allowCrossGroup: true,
-        }),
-      };
-    }
+    const map = new Map<string, string[]>();
+    ganttRenderableGroups.forEach(group => {
+      const taskIds: string[] = [];
+      walk(group.id, null, taskIds);
+      map.set(group.id, taskIds);
+    });
+    return map;
+  }, [ganttRenderableGroups, visibleTasksByGroupAndParent]);
 
-    let currentOffset = 0;
-    const groupedRows: Array<ReturnType<typeof createOverlayEntry>> = [];
+  const { taskYPositions, ganttTaskRowsHeight } = useMemo(() => {
+    const positions = new Map<string, number>();
+    let currentY = 0;
 
-    const walkTask = (task: Task) => {
-      const rowTop = currentOffset;
-      currentOffset += ROW_HEIGHT;
-
-      if (!task.isParent) {
-        groupedRows.push(createOverlayEntry(task, rowTop));
-      }
-
-      const children = !task.isCollapsed
-        ? visibleTasks
-            .filter((candidate) => candidate.parentId === task.id)
-            .sort((left, right) => left.order - right.order)
-        : [];
-
-      if (children.length === 0) return;
-
-      children.forEach(walkTask);
-      currentOffset += GANTT_INSERT_LINE_HEIGHT;
-    };
-
-    ganttRenderableGroups.forEach((group) => {
-      currentOffset += GANTT_GROUP_HEADER_HEIGHT;
-      if (group.isCollapsed) return;
-
-      const rootTasks = visibleTasks
-        .filter((task) => task.groupId === group.id && task.parentId === null)
-        .sort((left, right) => left.order - right.order);
-
-      if (rootTasks.length === 0) {
-        currentOffset += GANTT_INSERT_LINE_HEIGHT;
-        return;
-      }
-
-      rootTasks.forEach(walkTask);
-      currentOffset += GANTT_INSERT_LINE_HEIGHT;
+    ganttRenderableGroups.forEach(group => {
+      currentY += GROUP_HEADER_HEIGHT;
+      const taskIds = ganttTaskIdsByGroupInRenderOrder.get(group.id) ?? [];
+      taskIds.forEach(taskId => {
+        positions.set(taskId, currentY + ROW_HEIGHT / 2);
+        currentY += ROW_HEIGHT;
+      });
     });
 
     return {
-      height: currentOffset,
-      paths: buildDependencyOverlayPaths({
-        rows: groupedRows,
-        barHeight: BAR_HEIGHT,
-        allowCrossGroup: true,
-      }),
+      taskYPositions: positions,
+      ganttTaskRowsHeight: currentY,
     };
+  }, [ganttRenderableGroups, ganttTaskIdsByGroupInRenderOrder]);
+
+  const taskRenderSegmentsById = useMemo(() => {
+    const map = new Map<string, RenderSegment[]>();
+    visibleTasks.forEach(task => {
+      map.set(task.id, getTaskRenderSegments(task));
+    });
+    return map;
+  }, [
+    collapseLastWeek,
+    collapseOlderPeriod,
+    projectStartDate,
+    totalProjectDays,
+    visibleTasks,
+  ]);
+
+  const violatedDependencyKeys = useMemo(() => {
+    const keys = new Set<string>();
+    violationsByTaskId.forEach((violations, successorId) => {
+      violations.forEach(violation => {
+        if (violation.kind !== "dependency") return;
+        keys.add(
+          buildDependencyOverlayKey(
+            successorId,
+            violation.predecessorId,
+            violation.dependencyType,
+            violation.lag
+          )
+        );
+      });
+    });
+    return keys;
+  }, [violationsByTaskId]);
+
+  const ganttDependencyOverlay = useMemo(() => {
+    if (activeTab !== "gantt" || !showDependencyArrows || ganttPresentationMode !== "grouped") {
+      return [];
+    }
+
+    const items: Array<{ key: string; path: string; isViolated: boolean }> = [];
+
+    visibleTasks.forEach(task => {
+      task.dependencies.forEach(dep => {
+        const predecessor = visibleTasksById.get(dep.predecessorId);
+        if (!predecessor || predecessor.groupId !== task.groupId) return;
+
+        const fromY = taskYPositions.get(predecessor.id);
+        const toY = taskYPositions.get(task.id);
+        if (fromY === undefined || toY === undefined) return;
+
+        const predecessorSegments = taskRenderSegmentsById.get(predecessor.id) ?? [];
+        const successorSegments = taskRenderSegmentsById.get(task.id) ?? [];
+        const predecessorBounds = getTaskTimelineBounds(predecessor, predecessorSegments);
+        const successorBounds = getTaskTimelineBounds(task, successorSegments);
+
+        const anchors = resolveDependencyAnchors({
+          fromGroupId: predecessor.groupId,
+          toGroupId: task.groupId,
+          fromY,
+          toY,
+          fromSegments: predecessorSegments.map(segment => ({ left: segment.left, width: segment.width })),
+          toSegments: successorSegments.map(segment => ({ left: segment.left, width: segment.width })),
+          fromFallbackRight: predecessorBounds.right,
+          toFallbackLeft: successorBounds.left,
+        });
+        if (!anchors) return;
+
+        const path = buildDependencyPath({
+          fromGroupId: predecessor.groupId,
+          toGroupId: task.groupId,
+          start: anchors.start,
+          end: anchors.end,
+        });
+        if (!path) return;
+
+        const dependencyKey = buildDependencyOverlayKey(
+          task.id,
+          dep.predecessorId,
+          dep.type,
+          dep.lag || 0
+        );
+        items.push({
+          key: `gantt-dependency:${dependencyKey}`,
+          path,
+          isViolated: violatedDependencyKeys.has(dependencyKey),
+        });
+      });
+    });
+
+    return items;
   }, [
     activeTab,
     ganttPresentationMode,
-    ganttRenderableGroups,
-    getTaskRenderSegments,
     showDependencyArrows,
-    timelineTasks,
+    taskRenderSegmentsById,
+    taskYPositions,
+    violatedDependencyKeys,
     visibleTasks,
+    visibleTasksById,
   ]);
 
   const renderTimelineHelicopterRow = (row: TimelineHelicopterRow): React.ReactNode => {
@@ -24716,45 +24804,69 @@ function ProjectApp() {
 
           {/* Body - Task Rows */}
           <div className="relative">
-            {activeTab === "gantt" && showDependencyArrows && dependencyOverlay.paths.length > 0 && (
-              <svg
-                aria-hidden="true"
-                className="absolute top-0 pointer-events-none"
-                style={{
-                  left: `${TASK_NAME_WIDTH}px`,
-                  width: `${totalTimelineColumns * DAY_WIDTH}px`,
-                  height: `${dependencyOverlay.height}px`,
-                  zIndex: GANTT_LAYER_DEPENDENCIES,
-                  overflow: "visible",
-                }}
-              >
-                <defs>
-                  <marker
-                    id="gantt-dependency-arrow"
-                    markerWidth="8"
-                    markerHeight="8"
-                    refX="7"
-                    refY="4"
-                    orient="auto"
-                    markerUnits="strokeWidth"
-                  >
-                    <path d="M 0 0 L 8 4 L 0 8 z" fill="rgba(15, 23, 42, 0.35)" />
-                  </marker>
-                </defs>
-                {dependencyOverlay.paths.map((path) => (
-                  <path
-                    key={path.id}
-                    d={path.path}
-                    fill="none"
-                    stroke="rgba(15, 23, 42, 0.35)"
-                    strokeWidth="2"
-                    markerEnd="url(#gantt-dependency-arrow)"
-                  />
-                ))}
-              </svg>
-            )}
             {activeTab === "gantt" && ganttPresentationMode === "grouped" && (
               <>
+                {ganttDependencyOverlay.length > 0 && (
+                  <svg
+                    className="absolute pointer-events-none"
+                    style={{
+                      top: 0,
+                      left: `${TASK_NAME_WIDTH}px`,
+                      width: `calc(100% - ${TASK_NAME_WIDTH}px)`,
+                      height: `${ganttTaskRowsHeight}px`,
+                      overflow: "visible",
+                      zIndex: GANTT_LAYER_DEPENDENCIES,
+                    }}
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <marker
+                        id="gantt-dependency-arrowhead"
+                        markerWidth="7"
+                        markerHeight="7"
+                        refX="6.2"
+                        refY="3.5"
+                        orient="auto"
+                        markerUnits="userSpaceOnUse"
+                      >
+                        <path d="M 0 0 L 6.2 3.5 L 0 7" fill={GANTT_DEPENDENCY_STROKE} />
+                      </marker>
+                      <marker
+                        id="gantt-dependency-arrowhead-violated"
+                        markerWidth="7"
+                        markerHeight="7"
+                        refX="6.2"
+                        refY="3.5"
+                        orient="auto"
+                        markerUnits="userSpaceOnUse"
+                      >
+                        <path d="M 0 0 L 6.2 3.5 L 0 7" fill={GANTT_DEPENDENCY_STROKE_VIOLATED} />
+                      </marker>
+                    </defs>
+                    {ganttDependencyOverlay.map((dependency) => (
+                      <path
+                        key={dependency.key}
+                        d={dependency.path}
+                        stroke={
+                          dependency.isViolated
+                            ? GANTT_DEPENDENCY_STROKE_VIOLATED
+                            : GANTT_DEPENDENCY_STROKE
+                        }
+                        strokeWidth={1.75}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        fill="none"
+                        opacity={0.95}
+                        markerEnd={
+                          dependency.isViolated
+                            ? "url(#gantt-dependency-arrowhead-violated)"
+                            : "url(#gantt-dependency-arrowhead)"
+                        }
+                      />
+                    ))}
+                  </svg>
+                )}
+
                 {/* Task Rows - Grouped by Groups */}
                 {ganttRenderableGroups.map(group => {
                 const groupResources = groupResourcesMap.get(group.id) || [];
@@ -24779,7 +24891,7 @@ function ProjectApp() {
                       }`}
                       style={{ 
                         backgroundColor: groupTintColor,
-                        height: `${GANTT_GROUP_HEADER_HEIGHT}px`
+                        height: `${GROUP_HEADER_HEIGHT}px`
                       }}
                       onDragOver={(e) => handleGroupHeaderDragOver(e, group.id)}
                       onDrop={(e) => handleGroupHeaderDrop(e, group.id)}
