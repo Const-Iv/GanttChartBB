@@ -7058,4 +7058,113 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-03-31 20:26:29
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: f297d006bb7734cf90ebd93c55fb1615bc0d2be9
+- autocommit_applied: true
+- autocommit_sha: f297d006bb7734cf90ebd93c55fb1615bc0d2be9
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-03-31 20:30:40
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-03-31 20:30:40
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: d6c4873a5bf02127d809c95b0e09c033d0b26599
+- cleanup_status: done
+
 <!-- /TASK:20260331-200555-998d -->
+
+## Task 20260401-114159-b5cb — WBS
+<!-- TASK:20260401-114159-b5cb -->
+- Task ID: `20260401-114159-b5cb`
+- Title: WBS
+- Branch: `codex/20260401-114159-b5cb-wbs`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260401-114159-b5cb/gantt-bb`
+- Created At: 2026-04-01 11:41:59
+- Base Ref: `origin/main`
+- Start SHA: `620dd5ac68f42e071c4f7e09e2736610b67dc1c7`
+
+### START — 2026-04-01 11:41:59
+- task_id: 20260401-114159-b5cb
+- title: WBS
+- branch: codex/20260401-114159-b5cb-wbs
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260401-114159-b5cb/gantt-bb
+- base_ref: origin/main
+- start_sha: 620dd5ac68f42e071c4f7e09e2736610b67dc1c7
+- seed_message_preview: Создай новый worktree "WBS"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-04-01 12:06:30
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-04-01 12:06:30
+- status: PASS
+- head_sha: 620dd5ac68f42e071c4f7e09e2736610b67dc1c7
+- qa_last_pass_at: 2026-04-01 12:06:30
+
+### QA_ATTEMPT #1 — 2026-04-01 12:07:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-04-01 12:07:02
+- status: PASS
+- head_sha: 620dd5ac68f42e071c4f7e09e2736610b67dc1c7
+- qa_last_pass_at: 2026-04-01 12:07:02
+
+### PREVIEW_READY — 2026-04-01 12:07:02
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: 620dd5ac68f42e071c4f7e09e2736610b67dc1c7
+
+### USER_DECISION — 2026-04-01 12:07:15
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 620dd5ac68f42e071c4f7e09e2736610b67dc1c7
+
+### QA_REUSE — 2026-04-01 12:07:15
+- status: PASS
+- head_sha: 620dd5ac68f42e071c4f7e09e2736610b67dc1c7
+- qa_last_pass_at: 2026-04-01 12:07:02
+
+### COMMIT_PUSH — 2026-04-01 12:07:17
+- qa_status: PASS
+- commit_sha: 662b75bb61a9db53790f482845b1dafef19f6c59
+- commit_message: MVP 3.27 docs: update task documentation and logs | билд прошел
+- changed_files: plans/2026-04-01-1157-wbs-gantt-left-panel.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-01 12:21:11
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260401-114159-b5cb-wbs
+- merge_commit_sha: 97d62843479e4cf796a0ab5a20a9ebd3d6db7781
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260401-114159-b5cb -->
