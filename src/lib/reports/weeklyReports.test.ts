@@ -278,4 +278,60 @@ describe("weeklyReports", () => {
       archive.indexOf("##### 02.03.2026 - 08.03.2026")
     );
   });
+
+  it("remaps stale plannedDailyHours to the selected reporting week", () => {
+    const shiftedTask: Task = {
+      id: "task-shifted-week",
+      name: "Сдвинутые тезисы",
+      startDate: new Date(2026, 2, 11),
+      duration: 1,
+      dependencies: [],
+      status: "todo",
+      groupId: "group-a",
+      parentId: null,
+      isParent: false,
+      isMilestone: false,
+      isCollapsed: false,
+      level: 0,
+      order: 1,
+      taskTypeId: null,
+      workUnits: 5,
+      work: 5,
+      assignedResources: ["res-1"],
+      progress: 0,
+      actualStart: null,
+      actualFinish: null,
+      breakDates: [],
+      manualWorkingDates: [],
+      plannedDailyHours: {
+        "2026-03-04": 5,
+      },
+    };
+    const shiftedAssignments: TaskAssignment[] = [
+      {
+        taskId: shiftedTask.id,
+        resourceId: "res-1",
+        units: 100,
+        actualHours: 0,
+      },
+    ];
+    const snapshot: ProjectSnapshot = {
+      ...createSnapshot(),
+      tasksData: [shiftedTask],
+      assignments: shiftedAssignments,
+    };
+
+    const entry = buildGeneratedWeeklyReportEntry({
+      snapshot,
+      period: reportingPeriods[1],
+      profile: weeklyProfile,
+      lineConfig: [{ id: "line-shifted", title: "Курс 16", sourceType: "group", sourceId: "group-a", order: 0 }],
+      history: [],
+      generatedAt: new Date(2026, 2, 15, 10, 0, 0),
+    });
+
+    expect(entry.snapshot?.weeklyPlannedHours).toBe(5);
+    expect(entry.snapshot?.weeklyActualHours).toBe(0);
+    expect(entry.markdown).toContain("Время за неделю: 5 ч (план)");
+  });
 });

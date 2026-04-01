@@ -311,17 +311,45 @@ const buildTaskSegmentDailyMap = (task) => {
   return result;
 };
 
+const normalizePlannedDailyHours = (input) => {
+  if (!input || typeof input !== "object") return null;
+  const entries = Object.entries(input)
+    .filter(([dateKey, hours]) => /^\d{4}-\d{2}-\d{2}$/.test(dateKey) && Number.isFinite(Number(hours)) && Number(hours) > 0)
+    .sort(([left], [right]) => left.localeCompare(right));
+  if (entries.length === 0) return null;
+
+  const normalized = {};
+  entries.forEach(([dateKey, hours]) => {
+    normalized[dateKey] = roundHours(Number(hours));
+  });
+  return normalized;
+};
+
+const buildTaskWindowMappedPlannedDailyMap = (task) => {
+  const normalized = normalizePlannedDailyHours(task?.plannedDailyHours);
+  if (!normalized) return null;
+
+  const hoursSequence = Object.keys(normalized)
+    .sort()
+    .map((dateKey) => normalized[dateKey])
+    .filter((hours) => Number.isFinite(hours) && hours > 0);
+  if (hoursSequence.length === 0) return null;
+
+  const workingDates = collectTaskWorkingDates(task.startDate, task.duration, task.breakDates, task.manualWorkingDates);
+  const result = {};
+
+  hoursSequence.forEach((hours, index) => {
+    if (index >= workingDates.length) return;
+    const dateKey = formatDateKey(workingDates[index]);
+    result[dateKey] = roundHours((result[dateKey] || 0) + hours);
+  });
+
+  return Object.keys(result).length > 0 ? result : null;
+};
+
 const getTaskPlannedDailyMap = (task) => {
-  const explicit = task && task.plannedDailyHours && typeof task.plannedDailyHours === "object" ? task.plannedDailyHours : null;
-  if (explicit) {
-    const normalized = {};
-    Object.entries(explicit).forEach(([dateKey, hours]) => {
-      const numeric = Number(hours);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !Number.isFinite(numeric) || numeric <= 0) return;
-      normalized[dateKey] = roundHours(numeric);
-    });
-    if (Object.keys(normalized).length > 0) return normalized;
-  }
+  const explicit = buildTaskWindowMappedPlannedDailyMap(task);
+  if (explicit) return explicit;
 
   const fromSegments = buildTaskSegmentDailyMap(task);
   if (Object.keys(fromSegments).length > 0) return fromSegments;

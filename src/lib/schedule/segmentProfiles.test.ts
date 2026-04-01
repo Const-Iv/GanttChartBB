@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildTaskWindowMappedPlannedDailyHours,
   hasExplicitSegmentLoadProfile,
   hasTaskPlannedDailyProfile,
   normalizePlannedDailyHours,
@@ -36,6 +37,28 @@ describe("segmentProfiles", () => {
   it("returns false when profile is missing or empty", () => {
     expect(hasTaskPlannedDailyProfile({ plannedDailyHours: undefined })).toBe(false);
     expect(hasTaskPlannedDailyProfile({ plannedDailyHours: {} })).toBe(false);
+  });
+
+  it("remaps stale plannedDailyHours onto the current task working window", () => {
+    expect(
+      buildTaskWindowMappedPlannedDailyHours({
+        startDate: new Date("2026-03-21T00:00:00.000Z"),
+        duration: 2,
+        breakDates: [],
+        manualWorkingDates: [],
+        plannedDailyHours: {
+          "2026-03-09": 1,
+          "2026-03-10": 0.5,
+          "2026-03-11": 0.25,
+        },
+      })
+    ).toEqual({
+      dailyHoursByDate: {
+        "2026-03-23": 1,
+        "2026-03-24": 0.5,
+      },
+      overflowHours: 0.25,
+    });
   });
 
   it("returns true when task has explicit segment load profile", () => {

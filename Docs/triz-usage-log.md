@@ -1613,3 +1613,12 @@
 - Reasons: historical_recurrence
 - Summary: Применены `1 сегментация`, `3 локальное качество`, `10 предварительное действие`: coverage/perf gate logic разделена по target/env и перестала полагаться на один скрытый набор предположений.
 - Details: {"contradiction":"nightly guard должен оставаться узким и быстрым, но не может пропускать новые critical-path ветки и не должен краснеть из-за того, что GitHub Linux runner медленнее локальной машины","principles":["1: сегментация (critical coverage разбит на явные target manifests вместо одного общего списка seed tests)","3: локальное качество (perf baseline настраивается по среде исполнения, а не одним значением для всех машин)","10: предварительное действие (shared seam changes теперь должны явно тянуть dedicated coverage/perf gate до merge, а не ждать nightly)"],"resolved":"schedule coverage gate теперь включает `recalculateProject.test.ts`, perf guard выбирает baseline по `platform/arch` и `-gha`, поэтому ложные nightly failures по stale seed list и single-machine perf threshold сняты системно","fallback":"локальный `npm run qa:nightly` в этой сессии всё ещё упирается в отдельный Turbopack panic (`Failed to write app endpoint /page`); этот infra blocker не смешивался с coverage/perf fix и требует отдельного разбора"}
+## 2026-04-01 15:17:18 — TRIZ_TRIGGER
+- Task ID: 20260401-134259-2538
+- Branch: codex/20260401-134259-2538-daily
+- Title: daily
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["daily","coderules","codexmemory","qaimplementationlog","periodplans","contracts","periodplanstest","reports","periodreportstest","periodreports","weeklyreportstest","weeklyreports","schedule","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+

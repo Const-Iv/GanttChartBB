@@ -46,6 +46,7 @@ const createTask = (params: {
   name: string;
   groupId: string;
   startDate: Date;
+  duration?: number;
   assignedResources?: string[];
   plannedDailyHours?: Record<string, number>;
   segments?: TaskSegment[];
@@ -54,7 +55,7 @@ const createTask = (params: {
   id: params.id,
   name: params.name,
   startDate: params.startDate,
-  duration: 1,
+  duration: params.duration ?? 1,
   dependencies: [],
   status: "todo",
   groupId: params.groupId,
@@ -112,6 +113,7 @@ const tasks: Task[] = [
     name: "Задача A",
     groupId: "group-a",
     startDate: new Date(2025, 3, 2),
+    duration: 2,
     assignedResources: ["resource-1"],
     plannedDailyHours: {
       "2025-04-02": 4,
@@ -338,6 +340,7 @@ describe("period report aggregation", () => {
       name: "Будущая задача",
       groupId: "group-a",
       startDate: new Date(2025, 3, 2),
+      duration: 2,
       assignedResources: ["resource-1"],
       plannedDailyHours: {
         "2025-04-02": 4,
@@ -388,6 +391,73 @@ describe("period report aggregation", () => {
 
     expect(planFactReport.summary.plannedHours).toBe(4);
     expect(planFactReport.summary.actualHours).toBe(0);
+  });
+
+  it("remaps stale plannedDailyHours to the current task window", () => {
+    const shiftedTask = createTask({
+      id: "task-shifted-profile",
+      name: "Сдвинутая задача",
+      groupId: "group-a",
+      startDate: new Date(2025, 3, 10),
+      assignedResources: ["resource-1"],
+      plannedDailyHours: {
+        "2025-04-02": 5,
+      },
+      work: 5,
+    });
+    const shiftedAssignments: TaskAssignment[] = [
+      {
+        taskId: shiftedTask.id,
+        resourceId: "resource-1",
+        units: 100,
+        actualHours: 0,
+      },
+    ];
+    const shiftedBaseline = createSnapshot({
+      tasksData: [shiftedTask],
+      assignments: shiftedAssignments,
+      serviceExpenses: [],
+    });
+    const shiftedCurrent = createSnapshot({
+      tasksData: [shiftedTask],
+      assignments: shiftedAssignments,
+      serviceExpenses: [],
+    });
+    const currentDayRange = resolveReportRange({
+      kind: "day",
+      reportingPeriods,
+      dayDate: new Date(2025, 3, 10),
+    });
+    const staleDayRange = resolveReportRange({
+      kind: "day",
+      reportingPeriods,
+      dayDate: new Date(2025, 3, 2),
+    });
+
+    expect(currentDayRange).not.toBeNull();
+    expect(staleDayRange).not.toBeNull();
+
+    const currentPlanReport = buildPeriodPlanReport({
+      baseline: shiftedBaseline,
+      range: currentDayRange!,
+    });
+    const currentPlanFactReport = buildPeriodPlanFactReport({
+      baseline: shiftedBaseline,
+      current: shiftedCurrent,
+      range: currentDayRange!,
+    });
+    const stalePlanReport = buildPeriodPlanReport({
+      baseline: shiftedBaseline,
+      range: staleDayRange!,
+    });
+
+    expect(currentPlanReport.summary.plannedHours).toBe(5);
+    expect(currentPlanReport.resourceTaskRows).toHaveLength(1);
+    expect(currentPlanReport.resourceTaskRows[0].taskLabel).toBe("Сдвинутая задача");
+    expect(currentPlanFactReport.summary.plannedHours).toBe(5);
+    expect(currentPlanFactReport.summary.actualHours).toBe(0);
+    expect(stalePlanReport.summary.plannedHours).toBe(0);
+    expect(stalePlanReport.resourceTaskRows).toHaveLength(0);
   });
 
   it("builds shareable plan markdown without financial metrics and with employee blocks", () => {
