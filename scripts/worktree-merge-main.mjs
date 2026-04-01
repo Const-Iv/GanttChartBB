@@ -5,8 +5,9 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import {
+  COMMIT_MESSAGE_PREFIX,
   inferCommitType,
-  nextMvpVersionFromLogLine,
+  nextCommitVersionFromLogLine,
   parseChangedFilesFromPorcelain,
   TASK_HISTORY_PATH,
   toIsoDateTime,
@@ -14,6 +15,11 @@ import {
 import { appendTaskHistoryEvent, resolveRepoRoot, syncTaskHistorySnapshot } from "./worktree-history.mjs";
 import { resolveAutoResolvableDocConflicts } from "./worktree-doc-conflicts.mjs";
 import { ensurePreviewDefaults } from "./worktree-preview-utils.mjs";
+import {
+  ensureOperationalDocsStateDefaults,
+  syncOperationalDocs,
+} from "./worktree-operational-docs.mjs";
+import { detectExistingMainMergeState } from "./worktree-main-merge-state.mjs";
 
 const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
 const MAIN_PUBLISH_LOCK_POLL_MS = 500;
@@ -346,6 +352,7 @@ const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "dbPromoteBackup")) {
     next.dbPromoteBackup = null;
   }
+  ensureOperationalDocsStateDefaults(next);
   ensurePreviewDefaults(next);
   return next;
 };
@@ -429,11 +436,11 @@ const runQaAgent = (repoRoot) => {
 const getNextVersion = (repoRoot) => {
   const latest = runCommand(
     "git",
-    ["log", "--oneline", "--grep", "^MVP [0-9]\\+\\.[0-9]\\+", "-n", "1"],
+    ["log", "--oneline", "--grep", "^\\(Ver\\.\\|MVP\\) [0-9]\\+\\.[0-9]\\+", "-n", "1"],
     { cwd: repoRoot, allowFailure: true },
   );
   const line = latest.status === 0 ? latest.stdout.trim() : "";
-  return nextMvpVersionFromLogLine(line);
+  return nextCommitVersionFromLogLine(line);
 };
 
 const getCommitChangedFiles = (repoRoot, sha) => {
@@ -464,7 +471,7 @@ const maybeAutoCommitMainTrackedChanges = ({ repoRoot, state, statePath }) => {
     changedFiles: trackedDirtyFiles,
   });
   const version = getNextVersion(repoRoot);
-  const commitMessage = `MVP ${version} ${commitType}: auto commit main tracked updates | билд прошел`;
+  const commitMessage = `${COMMIT_MESSAGE_PREFIX} ${version} ${commitType}: auto commit main tracked updates | билд прошел`;
 
   runCommand("git", ["add", "-u"], { cwd: repoRoot, stdio: "inherit" });
   const stagedCheck = runCommand("git", ["diff", "--cached", "--quiet"], {
@@ -654,6 +661,61 @@ const resolveMergeSourceRef = ({ repoRoot, state }) => {
   );
 };
 
+const resumeExistingMergeIfNeeded = ({ repoRoot, state, statePath, mergeSourceRef, resumeCommand }) => {
+  const existingMerge = detectExistingMainMergeState({
+    repoRoot,
+    expectedSourceRefs: [state.commitSha, state.branch, mergeSourceRef],
+  });
+  if (existingMerge.status === "none") {
+    return false;
+  }
+
+  if (existingMerge.status === "foreign_merge") {
+    throw new Error(
+      `В local main уже есть незавершенный merge из другого source (${existingMerge.mergeHeadSha}). ` +
+      `Blocking files: ${existingMerge.unresolvedFiles.join(", ") || "-"}. Повторите после ручного завершения/abort.`,
+    );
+  }
+
+  if (existingMerge.status === "blocking_conflicts") {
+    throw new Error(
+      `merge ${mergeSourceRef} -> main уже находится в progress и требует ручного разрешения: ` +
+      `${existingMerge.blockingFiles.join(", ")}. Resume: ${resumeCommand}.`,
+    );
+  }
+
+  if (existingMerge.status === "docs_only_conflicts") {
+    const conflictResolution = resolveAutoResolvableDocConflicts({
+      repoRoot,
+      regenerateTaskHistory: () => {
+        syncTaskHistorySnapshot({
+          repoRoot,
+          dryRun: false,
+        });
+      },
+    });
+    if (!conflictResolution.resolved) {
+      throw new Error(
+        `Не удалось автоматически завершить docs-only merge для ${mergeSourceRef}: ` +
+        `${conflictResolution.unresolvedFiles.join(", ") || "-"}.`,
+      );
+    }
+  }
+
+  runCommand("git", ["commit", "--no-edit"], {
+    cwd: repoRoot,
+    stdio: "inherit",
+  });
+  markMergeDone({
+    repoRoot,
+    state,
+    statePath,
+    status: "SUCCESS_RESUMED",
+    sourceRef: mergeSourceRef,
+  });
+  return true;
+};
+
 const run = () => {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
@@ -693,11 +755,22 @@ const run = () => {
         state.mainAutoCommitAt = null;
         saveState(statePath, state);
 
-        runCommand("git", ["fetch", "origin"], { cwd: repoRoot, stdio: "inherit" });
-        pullMainWithTaskHistoryNormalization({ repoRoot, commonDir });
-
         if (!state.commitSha) {
           throw new Error(`В state задачи ${state.taskId} отсутствует commitSha, merge/publish невозможен.`);
+        }
+
+        const mergeSourceRef = resolveMergeSourceRef({ repoRoot, state });
+        const resumedExistingMerge = state.mainMergeStatus !== "done" && resumeExistingMergeIfNeeded({
+          repoRoot,
+          state,
+          statePath,
+          mergeSourceRef,
+          resumeCommand,
+        });
+
+        runCommand("git", ["fetch", "origin"], { cwd: repoRoot, stdio: "inherit" });
+        if (!resumedExistingMerge) {
+          pullMainWithTaskHistoryNormalization({ repoRoot, commonDir });
         }
 
         const alreadyPublished = runCommand(
@@ -732,65 +805,67 @@ const run = () => {
           return;
         }
 
-        const mergeSourceRef = resolveMergeSourceRef({ repoRoot, state });
-
         if (state.mainMergeStatus !== "done") {
-          const alreadyMergedLocal = runCommand(
-            "git",
-            ["merge-base", "--is-ancestor", state.commitSha, "main"],
-            { cwd: repoRoot, allowFailure: true },
-          );
-
-          if (alreadyMergedLocal.status === 0) {
-            markMergeDone({
-              repoRoot,
-              state,
-              statePath,
-              status: "SUCCESS_ALREADY",
-              sourceRef: mergeSourceRef,
-            });
+          if (resumedExistingMerge) {
+            // merge was resumed and committed
           } else {
-            const mergeResult = runCommand(
+            const alreadyMergedLocal = runCommand(
               "git",
-              ["merge", "--no-ff", mergeSourceRef],
-              { cwd: repoRoot, allowFailure: true, stdio: "inherit" },
+              ["merge-base", "--is-ancestor", state.commitSha, "main"],
+              { cwd: repoRoot, allowFailure: true },
             );
 
-            if (mergeResult.status !== 0) {
-              const conflictResolution = resolveAutoResolvableDocConflicts({
+            if (alreadyMergedLocal.status === 0) {
+              markMergeDone({
                 repoRoot,
-                regenerateTaskHistory: () => {
-                  syncTaskHistorySnapshot({
-                    repoRoot,
-                    dryRun: false,
-                  });
-                },
+                state,
+                statePath,
+                status: "SUCCESS_ALREADY",
+                sourceRef: mergeSourceRef,
               });
-              if (conflictResolution.resolved) {
-                runCommand("git", ["commit", "--no-edit"], {
-                  cwd: repoRoot,
-                  stdio: "inherit",
-                });
-              } else {
-                const blockingFiles = conflictResolution.blockingFiles.length > 0
-                  ? conflictResolution.blockingFiles
-                  : conflictResolution.unresolvedFiles;
-                if (blockingFiles.length > 0) {
-                  throw new Error(
-                    `merge ${mergeSourceRef} -> main требует ручного разрешения конфликтов: ${blockingFiles.join(", ")}.`,
-                  );
-                }
-                throw new Error(`merge ${mergeSourceRef} -> main завершился с ошибкой вне auto-resolve docs flow.`);
-              }
-            }
+            } else {
+              const mergeResult = runCommand(
+                "git",
+                ["merge", "--no-ff", mergeSourceRef],
+                { cwd: repoRoot, allowFailure: true, stdio: "inherit" },
+              );
 
-            markMergeDone({
-              repoRoot,
-              state,
-              statePath,
-              status: "SUCCESS",
-              sourceRef: mergeSourceRef,
-            });
+              if (mergeResult.status !== 0) {
+                const conflictResolution = resolveAutoResolvableDocConflicts({
+                  repoRoot,
+                  regenerateTaskHistory: () => {
+                    syncTaskHistorySnapshot({
+                      repoRoot,
+                      dryRun: false,
+                    });
+                  },
+                });
+                if (conflictResolution.resolved) {
+                  runCommand("git", ["commit", "--no-edit"], {
+                    cwd: repoRoot,
+                    stdio: "inherit",
+                  });
+                } else {
+                  const blockingFiles = conflictResolution.blockingFiles.length > 0
+                    ? conflictResolution.blockingFiles
+                    : conflictResolution.unresolvedFiles;
+                  if (blockingFiles.length > 0) {
+                    throw new Error(
+                      `merge ${mergeSourceRef} -> main требует ручного разрешения конфликтов: ${blockingFiles.join(", ")}.`,
+                    );
+                  }
+                  throw new Error(`merge ${mergeSourceRef} -> main завершился с ошибкой вне auto-resolve docs flow.`);
+                }
+              }
+
+              markMergeDone({
+                repoRoot,
+                state,
+                statePath,
+                status: "SUCCESS",
+                sourceRef: mergeSourceRef,
+              });
+            }
           }
         }
 
@@ -812,6 +887,13 @@ const run = () => {
 
         state.mainPublishQaStatus = "pass";
         saveState(statePath, state);
+
+        syncOperationalDocs({
+          repoRoot,
+          commonDir,
+          state,
+          statePath,
+        });
 
         syncTaskHistorySnapshot({
           repoRoot,

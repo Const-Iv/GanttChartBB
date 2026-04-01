@@ -6,10 +6,11 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import {
+  COMMIT_MESSAGE_PREFIX,
   encodeBranchName,
   inferCommitDescription,
   inferCommitType,
-  nextMvpVersionFromLogLine,
+  nextCommitVersionFromLogLine,
   parseChangedFilesFromPorcelain,
   TASK_HISTORY_PATH,
   toIsoDateTime,
@@ -39,6 +40,13 @@ import {
   PREVIEW_ROOT_REQUIRED_FILES,
   validateBackendRuntimeDependencies,
 } from "./dependency-preflight.mjs";
+import {
+  captureOperationalDocs,
+  ensureOperationalDocsStateDefaults,
+  hasPendingOperationalArtifacts,
+  syncOperationalDocs,
+} from "./worktree-operational-docs.mjs";
+import { detectExistingMainMergeState } from "./worktree-main-merge-state.mjs";
 
 const EXIT_MISSING_STATE = 22;
 const EXIT_NEEDS_QA_DECISION = 30;
@@ -422,6 +430,7 @@ const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "qaFailureFirstStage")) {
     next.qaFailureFirstStage = null;
   }
+  ensureOperationalDocsStateDefaults(next);
   ensurePreviewDefaults(next);
   ensureTrizDefaults(next);
   return next;
@@ -1219,11 +1228,11 @@ const runQaChunk = ({ repoRoot, state, statePath, maxAttempts }) => {
 const getNextVersion = (repoRoot) => {
   const latest = runCommand(
     "git",
-    ["log", "--oneline", "--grep", "^MVP [0-9]\\+\\.[0-9]\\+", "-n", "1"],
+    ["log", "--oneline", "--grep", "^\\(Ver\\.\\|MVP\\) [0-9]\\+\\.[0-9]\\+", "-n", "1"],
     { cwd: repoRoot, allowFailure: true },
   );
   const line = latest.status === 0 ? latest.stdout.trim() : "";
-  return nextMvpVersionFromLogLine(line);
+  return nextCommitVersionFromLogLine(line);
 };
 
 const getLatestCommitSha = (repoRoot) => {
@@ -1258,7 +1267,7 @@ const maybeAutoCommitMainTrackedChanges = ({ controlRoot, state, statePath }) =>
     changedFiles: trackedDirtyFiles,
   });
   const version = getNextVersion(controlRoot);
-  const commitMessage = `MVP ${version} ${commitType}: auto commit main tracked updates | билд прошел`;
+  const commitMessage = `${COMMIT_MESSAGE_PREFIX} ${version} ${commitType}: auto commit main tracked updates | билд прошел`;
 
   runCommand("git", ["add", "-u"], { cwd: controlRoot, stdio: "inherit" });
 
@@ -1298,15 +1307,26 @@ const performCommitAndPush = ({ repoRoot, state, statePath, forcedType, forcedDe
   if (state.qaFinalStatus !== "pass") {
     throw new Error("Коммит задачи заблокирован: task QA не завершен статусом PASS.");
   }
+  captureOperationalDocs({
+    repoRoot,
+    commonDir: resolveGitCommonDir(repoRoot),
+    state,
+    statePath,
+  });
   const changedFiles = getChangedFiles(repoRoot);
-  if (changedFiles.length === 0) {
+  const allowEmptyCommit = changedFiles.length === 0 && hasPendingOperationalArtifacts(state);
+  if (changedFiles.length === 0 && !allowEmptyCommit) {
     throw new Error("Нет изменений для commit. Завершение задачи невозможно.");
   }
 
-  const commitType = forcedType || inferCommitType({ title: state.title, changedFiles });
-  const commitDescription = forcedDescription || inferCommitDescription({ type: commitType, title: state.title });
+  const commitType = forcedType || (allowEmptyCommit
+    ? "docs"
+    : inferCommitType({ title: state.title, changedFiles }));
+  const commitDescription = forcedDescription || (allowEmptyCommit
+    ? "sync operational docs artifacts"
+    : inferCommitDescription({ type: commitType, title: state.title }));
   const version = getNextVersion(repoRoot);
-  const commitMessage = `MVP ${version} ${commitType}: ${commitDescription} | ${qaResultLabel(state.qaFinalStatus)}`;
+  const commitMessage = `${COMMIT_MESSAGE_PREFIX} ${version} ${commitType}: ${commitDescription} | ${qaResultLabel(state.qaFinalStatus)}`;
 
   runCommand("git", ["add", "-A"], { cwd: repoRoot, stdio: "inherit" });
 
@@ -1315,10 +1335,15 @@ const performCommitAndPush = ({ repoRoot, state, statePath, forcedType, forcedDe
     allowFailure: true,
   });
   if (stagedCheck.status === 0) {
-    throw new Error("После git add нет изменений в staged.");
+    if (!allowEmptyCommit) {
+      throw new Error("После git add нет изменений в staged.");
+    }
   }
 
-  runCommand("git", ["commit", "-m", commitMessage], { cwd: repoRoot, stdio: "inherit" });
+  runCommand("git", allowEmptyCommit ? ["commit", "--allow-empty", "-m", commitMessage] : ["commit", "-m", commitMessage], {
+    cwd: repoRoot,
+    stdio: "inherit",
+  });
   runCommand("git", ["push", "-u", "origin", state.branch], { cwd: repoRoot, stdio: "inherit" });
 
   const commitSha = getLatestCommitSha(repoRoot);
@@ -1606,6 +1631,72 @@ const performLocalMainMerge = ({ repoRoot, commonDir, state, statePath }) => {
     );
   }
 
+  const existingMerge = detectExistingMainMergeState({
+    repoRoot: controlRoot,
+    expectedSourceRefs: [state.commitSha, state.branch, `origin/${state.branch}`],
+  });
+  if (existingMerge.status === "foreign_merge") {
+    const reason =
+      `Локальный main уже находится в незавершенном merge из другого source (${existingMerge.mergeHeadSha}). ` +
+      `Blocking files: ${existingMerge.unresolvedFiles.join(", ") || "-"}.`;
+    state.localMainMergeStatus = "fail";
+    saveState(statePath, state);
+    appendLocalMergeEvent({
+      controlRoot,
+      state,
+      status: "FAIL",
+      reason,
+      resumeCommand,
+      at: toIsoDateTime(new Date()),
+    });
+    throw new Error(reason);
+  }
+  if (existingMerge.status === "blocking_conflicts") {
+    const reason =
+      `Авто-merge ${state.branch} -> main уже начат и требует ручного разрешения конфликтов: ` +
+      `${existingMerge.blockingFiles.join(", ")}.`;
+    state.localMainMergeStatus = "fail";
+    saveState(statePath, state);
+    appendLocalMergeEvent({
+      controlRoot,
+      state,
+      status: "FAIL",
+      reason,
+      resumeCommand,
+      at: toIsoDateTime(new Date()),
+    });
+    throw new Error(reason);
+  }
+  if (existingMerge.status === "docs_only_conflicts" || existingMerge.status === "ready_to_commit") {
+    if (existingMerge.status === "docs_only_conflicts") {
+      const conflictResolution = resolveAutoResolvableDocConflicts({
+        repoRoot: controlRoot,
+        regenerateTaskHistory: () => {
+          syncTaskHistorySnapshot({
+            repoRoot: controlRoot,
+            dryRun: false,
+          });
+        },
+      });
+      if (!conflictResolution.resolved) {
+        throw new Error(
+          `Не удалось завершить docs-only merge для ${state.branch}: ${conflictResolution.unresolvedFiles.join(", ") || "-"}.`,
+        );
+      }
+    }
+    runCommand("git", ["commit", "--no-edit"], {
+      cwd: controlRoot,
+      stdio: "inherit",
+    });
+    markLocalMainMergeDone({
+      controlRoot,
+      state,
+      statePath,
+      status: "SUCCESS_RESUMED",
+    });
+    return;
+  }
+
   runCommand("git", ["fetch", "origin"], { cwd: controlRoot, stdio: "inherit" });
   pullMainWithTaskHistoryNormalization({
     repoRoot: controlRoot,
@@ -1828,6 +1919,13 @@ const performMainPublish = ({ repoRoot, commonDir, state, statePath }) => {
 
   state.mainPublishQaStatus = "pass";
   saveState(statePath, state);
+
+  syncOperationalDocs({
+    repoRoot: controlRoot,
+    commonDir,
+    state,
+    statePath,
+  });
 
   syncTaskHistorySnapshot({
     repoRoot: controlRoot,

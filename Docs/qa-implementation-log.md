@@ -1,5 +1,138 @@
 # QA implementation log
 
+## 2026-04-01 16:20 MSK — Conveyor/Pipeline: runtime artifacts for operational docs + idempotent main-merge resume
+
+- Plan: `N/A` (режим Default, реализация по согласованному системному плану из чата)
+- Commit: `pending`
+- Scope: `scripts/worktree-operational-docs.mjs`, `scripts/worktree-main-merge-state.mjs`, `scripts/worktree-finish-core.mjs`, `scripts/worktree-merge-main.mjs`, `scripts/worktree-start.mjs`, `scripts/worktree-qa-agent.mjs`, `scripts/worktree-task-utils.mjs`, `scripts/worktree-operational-docs.test.ts`, `scripts/worktree-main-merge-state.test.ts`, `scripts/worktree-task-utils.test.ts`, `package.json`, `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`
+- Intake:
+  - Source: пользовательский запрос на системную реализацию плана по устранению повторяющихся publish-конфликтов в conveyor.
+  - Environment: локальный `main`, дата сессии `2026-04-01`.
+  - Severity: `P1` (регулярная поломка publish flow и ручной merge-rescue в основном operational path).
+
+### Root cause
+
+- Shared operational files (`Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`) жили как обычные tracked diffs в task-ветках и постоянно попадали в merge-path `codex/* -> local main`.
+- Publish state machine не различала новый merge и уже начатый merge того же task branch, поэтому `--publish-main retry` не мог безопасно продолжать partially-resolved `MERGE_HEAD` без ручного `git commit --no-edit`.
+
+### Class-level analysis
+
+- Defect class: multi-worktree conveyor hotspot на shared append-only operational snapshots + non-reentrant merge resume.
+- Broken invariant: routine task updates в operational docs не должны быть частью task-branch merge surface, а resume publish/merge должен уметь продолжать уже начатый merge того же источника без ручной “магии”.
+- Shared seam: `task:finish:core`, `task:merge:main`, task-state/runtime artifacts, merge-state detection, shared operational-doc sync.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation: publish регулярно упирался в конфликтующие shared docs и в ручной rescue локального `main`.
+- Task: убрать эти файлы из обычного task commit/publish merge-path и сделать publish resume идемпотентным.
+- Action: добавлены runtime artifacts capture/sync/migrate, merge-state detector для existing `MERGE_HEAD`, интеграция в `finish`/`merge`, обновлены governance rules и память.
+- Result: task-ветки могут коммитить без shared operational snapshot diffs, а publish/merge умеют reenter same-task merge-state и продолжать flow.
+- Profile data:
+  - hotspot frequency from history scan since `2026-03-01`: `CODEX_MEMORY.md` `58`, `Docs/qa-implementation-log.md` `57`, `Docs/triz-usage-log.md` `57`;
+  - snapshot sizes during analysis: `CODEX_MEMORY.md` `1522` lines, `Docs/qa-implementation-log.md` `13005` lines, `Docs/triz-usage-log.md` `1685` lines;
+  - affected seam spans process/runtime/docs, not product feature code.
+- repo-RAG:
+  - reviewed `plans/2026-03-13-1222-finish-publish-stabilization.md`;
+  - reviewed latest relevant entries in `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `.memory-bank/*`, `CODEX_MEMORY.md`;
+  - historical recurrence confirmed before choosing final fix path.
+
+### Stage history
+
+1. Stage: history scan + conveyor seam audit
+- Result: `PASS`
+- Notes:
+  - confirmed hotspot frequency for shared operational docs;
+  - inspected `worktree-finish-core`, `worktree-merge-main`, `worktree-doc-conflicts`, state/history helpers and prior stabilization records.
+
+2. Stage: runtime operational-doc artifacts
+- Result: `PASS`
+- Changes:
+  - added `scripts/worktree-operational-docs.mjs` with `capture`, `sync`, and `migrate` paths;
+  - added task-state fields `operationalArtifactsVersion`, `operationalSyncStatus`, `operationalSyncedAt`, `operationalArtifactHashes`;
+  - enforced append-only extraction for QA/TRIZ logs and only `Learned Rules` / `Project Notes` from `CODEX_MEMORY.md`;
+  - task capture restores shared snapshot files back to baseline so they do not enter task commits.
+
+3. Stage: reentrant merge-state detection + conveyor integration
+- Result: `PASS`
+- Changes:
+  - added `scripts/worktree-main-merge-state.mjs`;
+  - integrated capture into task commit path and sync into local-`main` publish path;
+  - `task:finish:core -- --publish-main retry` and `task:merge:main` now reuse same-task in-progress merge states and auto-finish clean/docs-only merges with `git commit --no-edit`;
+  - added legacy normalization entrypoint `npm run task:operational-docs:migrate`.
+
+4. Stage: targeted deterministic tests
+- Command: `npm test -- --run scripts/worktree-start.test.ts scripts/worktree-qa-agent.test.ts scripts/worktree-finish-core.test.ts scripts/worktree-finish-core.integration.test.ts scripts/worktree-merge-main.test.ts scripts/worktree-operational-docs.test.ts scripts/worktree-main-merge-state.test.ts scripts/worktree-doc-conflicts.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - covered artifact extraction/parsing, `CODEX_MEMORY.md` allowed/rejected sections, two-branch artifact sync, existing merge-state detection, and conveyor regression seams.
+
+5. Stage: static validation
+- Command: `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - added missing JSDoc for new JS helpers so repo typecheck stays green.
+
+6. Stage: governance + memory sync
+- Result: `PASS`
+- Notes:
+  - updated `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`;
+  - commit message policy migrated from legacy `MVP` to `Ver.` with post-MVP start version `4.00`, and conveyor generators now use the same rule;
+  - logged TRIZ trigger/application and this implementation record.
+
+7. Stage: final deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - repeated full gate on the final tree after operational-docs integration and commit-policy migration: `lint PASS (warning-only baseline, 146 warnings)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+  - targeted warning introduced by the new operational-docs test import was removed before the second PASS run.
+
+8. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -I -sf http://localhost:3000/gant`
+  - `curl -sf http://localhost:4000/api/health`
+- Result: `PARTIAL`
+- Notes:
+  - frontend runtime in this session: `http://localhost:3000/gant/` (redirect from `/gant` to `/gant/` confirmed);
+  - backend in this `dev:all` launch did not start because port `4000` was already occupied (`EADDRINUSE`);
+  - existing listener on `http://localhost:4000/api/health` responded with `{"ok":true}`.
+
+### QA matrix
+
+- Reported class: `PASS` — shared operational docs вынесены из обычного task commit-path через runtime artifacts, а publish/merge resume распознаёт already-started same-task merge state.
+- Adjacent variant 1: `PASS` — `CODEX_MEMORY.md` разрешён только для append-only `Learned Rules` / `Project Notes`, governance-часть reject-ится.
+- Adjacent variant 2: `PASS` — два task branches могут по очереди синхронизировать QA/TRIZ/memory artifacts в один main snapshot без ручного merge.
+- Same-class different shape: `PASS` — existing same-task `MERGE_HEAD` определяется и классифицируется как `ready_to_commit` / `docs_only_conflicts` / blocking foreign merge.
+- Full repository deterministic gate: `PASS` — `npm run qa:agent`.
+
+### Rollout and rollback
+
+- Rollout: new flow is additive and gated inside conveyor scripts; legacy task branches can be normalized через `npm run task:operational-docs:migrate`.
+- Rollback: revert changes in `scripts/worktree-operational-docs.mjs`, `scripts/worktree-main-merge-state.mjs`, and integrations in `finish`/`merge`/`start`/`qa`, then remove new package scripts and state-field usage.
+
+### Temporary test data cleanup
+
+- No temporary QA projects/entities were created by the tests in this task.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- Before each mutating batch, the user received a short explanation of what would change and why.
+- Code changes were verified with deterministic checks on the impacted seam before final gate.
+- Shared operational docs were updated append-only; no destructive file replacement was used.
+
+### Codex applicability check
+
+- New mandatory conveyor/process rules were written into `AGENTS.md` and `.memory-bank/*`.
+- No mandatory rule for this change was left only in `.cursorrules`.
+- Result: `PASS`
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` unchanged.
+- No new baseline exception was added.
+
 ## 2026-04-01 13:50 MSK — UI behavior change: вернуть dependency-стрелки в Ганте в стиле Asana
 
 - Plan: `plans/2026-04-01-1350-asana-dependency-arrows.md`

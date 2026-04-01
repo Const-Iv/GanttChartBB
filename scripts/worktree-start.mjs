@@ -12,6 +12,10 @@ import {
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
 import { appendTaskHistoryEvent, resolveRepoRoot } from "./worktree-history.mjs";
+import {
+  OPERATIONAL_ARTIFACTS_VERSION,
+  OPERATIONAL_SYNC_STATUS,
+} from "./worktree-operational-docs.mjs";
 
 const EXIT_DIRTY_TREE = 21;
 const DEFAULT_DB_RELATIVE_PATH = path.join("backend", "data", "gantt-bb.sqlite");
@@ -443,6 +447,10 @@ const run = () => {
     mainPublishQaStatus: null,
     mainAutoCommitSha: null,
     mainAutoCommitAt: null,
+    operationalArtifactsVersion: OPERATIONAL_ARTIFACTS_VERSION,
+    operationalSyncStatus: OPERATIONAL_SYNC_STATUS.NONE,
+    operationalSyncedAt: null,
+    operationalArtifactHashes: {},
     previewStatus: null,
     pendingPreviewDecision: false,
     previewPid: null,

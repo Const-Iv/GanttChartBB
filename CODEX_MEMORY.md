@@ -52,7 +52,8 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Conveyor finish flow must reuse QA checkpoint (`HEAD == qaLastPassSha`) only for uncommitted task branch; after `commitSha` appears, task-QA is closed and later reruns/`--publish-main retry` must skip directly to publish state.
 - For uncommitted task branch, `task:finish:core` must classify the first `qa:agent` failure via machine summary + `Docs/qa-baseline.md`: only `retryable_flake` may use 3-attempt chunks with explicit `--decision retry`; `baseline_debt`, `infra_blocker`, and `task_regression` must stop before commit with structured analysis and no skip-based commit.
 - Conveyor finish flow must auto-merge committed `codex/*` task branch into local `main`, run `qa:agent` on local `main`, and push `origin/main` before cleanup confirmation.
-- In local `main` publish stages (`task:finish:core`/`task:merge:main`), auto-commit tracked post-merge changes (if any) with mandatory MVP format before push, then enforce clean working tree.
+- Shared operational snapshots (`Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`) are single-writer files on local `main`: task branches must capture append-only updates into runtime artifacts before commit, and publish/merge resume must reuse an existing same-task `MERGE_HEAD` instead of requiring manual `git commit --no-edit`.
+- In local `main` publish stages (`task:finish:core`/`task:merge:main`), auto-commit tracked post-merge changes (if any) with mandatory `Ver.` format before push, then enforce clean working tree.
 - If `origin/main` publish fails in finish flow, cleanup must be blocked until explicit retry `npm run task:finish:core -- --publish-main retry`.
 - Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a single-writer snapshot generated only on local `main` during publish.
 - Conveyor start must attempt auto-open of a new Codex chat for the created worktree and surface a manual-switch warning if automation fails.
@@ -82,6 +83,11 @@ Template:
 - Verification check:
 
 Entries:
+- 2026-04-01
+  - Context: Повторяющиеся publish-конфликты в `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md` и `Docs/triz-usage-log.md` сочетались с тем, что `--publish-main retry` не умел безопасно завершать уже начатый merge локального `main`.
+  - Root cause pattern: Когда shared operational snapshots живут как обычный tracked diff в каждой task-ветке, multi-worktree publish превращает append-only память/логи в merge-hotspot; если conveyor не различает “новый merge” и “тот же merge уже начат”, оператор снова вручную дожимает `MERGE_HEAD`.
+  - Prevention rule: Для routine operational docs использовать runtime-artifacts-first flow: capture перед task commit, sync только на local `main`, а в publish/merge командах сначала определять существующий `MERGE_HEAD` и auto-finish только same-task docs-only/clean state, иначе падать с blocking file list.
+  - Verification check: `scripts/worktree-operational-docs.test.ts`, `scripts/worktree-main-merge-state.test.ts`, conveyor suites, `npm run typecheck`, `npm run qa:agent`.
 - 2026-04-01
   - Context: `task:finish:core` после успешного task commit/push вошёл в реальный merge локального `main`, обнаружил конфликт только на стадии `git merge` и оставил основной worktree в незавершённом merge-state, который пришлось вручную abort/rescue.
   - Root cause pattern: Publish-конвейер, который ищет blocking conflicts только после mutating `git merge`, превращает прогнозируемый code/`CODEX_MEMORY` конфликт в рабочее повреждение локального `main` и смешивает “диагностику” с “применением”.
@@ -757,6 +763,11 @@ Template:
 - Follow-up:
 
 Entries:
+- 2026-04-01
+  - Task: Системно убрать publish-hotspot для shared operational docs и сделать resume publish/merge идемпотентным.
+  - Decision: Добавлен runtime artifact store `codex-task-pipeline/artifacts/<taskId>`, helper `scripts/worktree-operational-docs.mjs`, detect/resume helper для `MERGE_HEAD`, а `task:finish:core`/`task:merge:main` теперь синхронизируют `qa/triz/memory` snapshots только на local `main`.
+  - Impact: Обычные task-ветки больше не несут tracked diff по `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md` и append-only секциям `CODEX_MEMORY.md` в publish merge-path; `--publish-main retry` и fallback merge умеют продолжать уже начатый merge того же task-branch без ручного rescue.
+  - Follow-up: Расширить sandbox/e2e покрытие полным publish path через временный git-репозиторий с реальным `finish -> merge -> sync artifacts -> push` сценарием.
 - 2026-03-31
   - Task: Remove full-row violation highlight and hide all violations for done tasks.
   - Decision: Added shared `getTaskViolationVisibility` in `src/lib/gantt/taskViolationVisibility.ts`, rewired `src/app/page.tsx` to consume that display-policy instead of inline merged flags, removed the row-level red accent, and kept alert styling only on the task bar and `?` icon for active tasks.

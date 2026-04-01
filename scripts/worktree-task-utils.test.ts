@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  COMMIT_MESSAGE_PREFIX,
   formatHistoryEventBlock,
   inferCommitType,
   normalizePorcelainStatusOutput,
-  nextMvpVersionFromLogLine,
+  nextCommitVersionFromLogLine,
   parseChangedFilesFromPorcelain,
   slugifyTaskTitle,
   splitDirtyFilesByAllowlist,
@@ -16,11 +17,19 @@ describe("worktree-task-utils", () => {
     expect(slug).toBe("ispravit-bag-zagruzka-resursov");
   });
 
-  it("increments MVP version from git log line", () => {
-    const nextVersion = nextMvpVersionFromLogLine(
-      "a42daf0f MVP 2.31 docs: merge main and resolve memory log conflicts | билд не прошел",
+  it("starts modern versioning from 4.00 after legacy MVP commits", () => {
+    const nextVersion = nextCommitVersionFromLogLine(
+      "a42daf0f MVP 3.30 docs: merge main and resolve memory log conflicts | билд не прошел",
     );
-    expect(nextVersion).toBe("2.32");
+    expect(COMMIT_MESSAGE_PREFIX).toBe("Ver.");
+    expect(nextVersion).toBe("4.00");
+  });
+
+  it("increments modern Ver. version from git log line", () => {
+    const nextVersion = nextCommitVersionFromLogLine(
+      "a42daf0f Ver. 4.07 docs: merge main and resolve memory log conflicts | билд прошел",
+    );
+    expect(nextVersion).toBe("4.08");
   });
 
   it("infers commit type by changed files and title", () => {

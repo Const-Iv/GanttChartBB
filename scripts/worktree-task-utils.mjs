@@ -36,7 +36,9 @@ const CYRILLIC_TO_LATIN = {
   я: "ya",
 };
 
-const MVP_VERSION_PATTERN = /\bMVP\s+(\d+(?:\.\d+)?)/i;
+const COMMIT_VERSION_PATTERN = /\b(Ver\.|MVP)\s+(\d+(?:\.\d+)?)/i;
+export const COMMIT_MESSAGE_PREFIX = "Ver.";
+const POST_MVP_START_VERSION = 4.0;
 const DOC_ONLY_PATH_PATTERN = /^(Docs\/|plans\/|research\/|\.memory-bank\/|AGENTS\.md$|CODEX_MEMORY\.md$|\.cursorrules$|README\.md$)/i;
 export const TASK_HISTORY_PATH = "Docs/task-history.md";
 
@@ -80,27 +82,39 @@ export const slugifyTaskTitle = (title, maxLength = 48) => {
 
 export const encodeBranchName = (branchName) => encodeURIComponent(branchName);
 
-export const parseMvpVersionFromLine = (line) => {
+export const parseCommitVersionFromLine = (line) => {
   if (!line) {
     return null;
   }
-  const match = line.match(MVP_VERSION_PATTERN);
+  const match = line.match(COMMIT_VERSION_PATTERN);
   if (!match) {
     return null;
   }
-  const parsed = Number.parseFloat(match[1]);
-  return Number.isNaN(parsed) ? null : parsed;
+  const parsed = Number.parseFloat(match[2]);
+  if (Number.isNaN(parsed)) {
+    return null;
+  }
+  return {
+    prefix: match[1],
+    version: parsed,
+  };
 };
 
-export const formatMvpVersion = (versionNumber) => {
+export const formatCommitVersion = (versionNumber) => {
   return versionNumber.toFixed(2);
 };
 
-export const nextMvpVersionFromLogLine = (line) => {
-  const parsed = parseMvpVersionFromLine(line);
-  const current = parsed ?? 0;
+export const nextCommitVersionFromLogLine = (line) => {
+  const parsed = parseCommitVersionFromLine(line);
+  if (!parsed) {
+    return formatCommitVersion(POST_MVP_START_VERSION);
+  }
+  if (parsed.prefix.toLowerCase() !== COMMIT_MESSAGE_PREFIX.toLowerCase()) {
+    return formatCommitVersion(POST_MVP_START_VERSION);
+  }
+  const current = parsed.version;
   const incremented = Math.round((current + 0.01) * 100) / 100;
-  return formatMvpVersion(incremented);
+  return formatCommitVersion(incremented);
 };
 
 export const inferCommitType = ({ title, changedFiles }) => {

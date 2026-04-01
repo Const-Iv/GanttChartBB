@@ -100,12 +100,15 @@ Execution protocol:
    - if checkpoint is missing or SHA differs, run `qa:agent` once, classify the first failure via machine summary + `Docs/qa-baseline.md`, and choose behavior by class:
      - `retryable_flake`: run QA in chunks of 3 attempts and, after chunk exhaustion, ask user only `повторить`;
      - `baseline_debt`, `infra_blocker`, `task_regression`: stop before commit/push, print structured analysis (`class`, `firstFailedStage`, `failure fingerprint`, `scope relation`, `recommended next step`, `resume command`), and do not offer skip-based commit;
+   - before task commit/push, run operational-doc capture: extract append-only changes from `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, and only `Learned Rules` / `Project Notes` entries from `CODEX_MEMORY.md` into runtime artifacts under `$(git rev-parse --git-common-dir)/codex-task-pipeline/artifacts/<taskId>/`, then normalize the task worktree so these shared snapshot files do not enter the task commit;
    - run commit/push automatically with mandatory commit format;
-   - after commit/push, run critical section with lock `main-publish.lock`: `fetch` -> `pull --ff-only origin main` -> `merge-tree` preflight for `codex/* -> local main` -> merge `codex/* -> local main` -> `qa:agent` on local `main` -> `push origin main`;
+   - after commit/push, run critical section with lock `main-publish.lock`: `fetch` -> `pull --ff-only origin main` -> `merge-tree` preflight for `codex/* -> local main` -> merge `codex/* -> local main` -> `qa:agent` on local `main` -> sync operational artifacts into shared snapshots on local `main` -> `push origin main`;
    - generate `Docs/task-history.md` snapshot only in local `main` publish stage from runtime-history (single writer); do not sync this snapshot in task branch before commit;
-   - in local `main` publish stage, if merge conflicts touch only `Docs/task-history.md`, `Docs/qa-implementation-log.md`, or `Docs/triz-usage-log.md`, auto-resolve them (`task-history` via regeneration, append-only docs via section merge+dedup); any `CODEX_MEMORY.md` or code conflict must stop publish with explicit blocking file list;
+   - shared operational snapshots (`Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`) must have a single writer: only local `main` publish stage may sync runtime artifacts back into them;
+   - in local `main` publish stage, if merge conflicts touch only `Docs/task-history.md`, `Docs/qa-implementation-log.md`, or `Docs/triz-usage-log.md`, auto-resolve them (`task-history` via regeneration, append-only docs via section merge+dedup); `CODEX_MEMORY.md` conflicts are auto-allowed only for append-only `Learned Rules` / `Project Notes` artifacts during sync, while `Hard Rules`, preamble, structure, and any code conflict must stop publish with explicit blocking file list;
    - before any real local-`main` merge in publish stage, run a non-mutating preflight (`git merge-tree --write-tree --name-only --no-messages`) and, if it forecasts conflicts outside the auto-resolvable docs set, stop before `git merge` so local `main` never enters a dirty conflict state just to discover blocking files;
-   - in local `main` publish stage, if tracked changes appear after merge/qa/snapshot sync, auto-commit them using mandatory MVP commit format before push (`mainAutoCommit*` in task state), then enforce clean working tree;
+   - if local `main` already contains an in-progress merge (`MERGE_HEAD`) for the same task branch, `task:finish:core -- --publish-main retry` must detect that state, auto-finish docs-only/clean merges with `git commit --no-edit`, and continue publish; if the merge belongs to another source or still has blocking files, stop with explicit blocking file list and resume command instead of starting a fresh pull/merge;
+   - in local `main` publish stage, if tracked changes appear after merge/qa/snapshot sync, auto-commit them using mandatory `Ver.` commit format before push (`mainAutoCommit*` in task state), then enforce clean working tree;
    - for local `main` cleanliness gate in publish stage, allow only legacy dirty `Docs/task-history.md`: archive local copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, auto-restore file from `HEAD`, then continue pull; any other modified file must still stop the flow;
    - if publish stage fails, keep finish open and require explicit retry command `npm run task:finish:core -- --publish-main retry`;
    - before cleanup, ask for explicit confirmation;
@@ -120,7 +123,8 @@ Default-mode completion rule (chat replies outside conveyor command):
 3. Merge semantic command:
    - map semantic merge request to `npm run task:merge:main` (optionally `--task-id` or `--branch`);
    - for merge preflight cleanliness gate, allow only legacy dirty `Docs/task-history.md`: archive local copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, auto-restore file from `HEAD`, then continue pull; any other modified file must stop merge/publish;
-   - run fallback merge+publish pipeline strictly in order: `git fetch` -> `git pull --ff-only origin main` -> `git merge --no-ff <local-or-origin/codex-branch>` -> `npm run qa:agent` -> `git push origin main`;
+   - if local `main` already contains an in-progress merge (`MERGE_HEAD`) for the same task branch, reuse it: auto-finish docs-only/clean merges with `git commit --no-edit`, then continue QA/publish; if the merge belongs to another source or still has blocking files, stop with explicit blocking file list and resume command;
+   - run fallback merge+publish pipeline strictly in order: `git fetch` -> `git pull --ff-only origin main` -> `git merge --no-ff <local-or-origin/codex-branch>` -> `npm run qa:agent` -> sync operational artifacts into shared snapshots on local `main` -> `git push origin main`;
    - stop immediately on merge conflict or QA failure, print reason + retry command, and wait for user decision;
    - after successful push, mark task state merge/publish fields and write `MERGE_MAIN` + `PUSH_MAIN` to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
 
@@ -251,6 +255,8 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run task:ledger -- list --limit N`: list change ledger entries with filters.
 - `npm run task:ledger -- stable --limit N`: list stable versions (`main + билд прошел`).
 - `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`: show detailed ledger entry (`--patch` for full diff).
+- `npm run task:operational-docs:capture`: extract append-only operational-doc deltas from the current task worktree into runtime artifacts and normalize shared snapshots out of the task diff before commit.
+- `npm run task:operational-docs:migrate -- --task-id <id>|--branch <codex/*>`: normalize an existing task branch by moving legacy shared operational-doc edits into runtime artifacts via a follow-up commit.
 - `npm run task:finish:core -- --decision retry`: continue finish flow after retryable QA chunk decision.
 - `npm run task:finish:core -- --publish-main retry`: resume failed `origin/main` publish stage after local merge/qa in main worktree.
 - `npm run task:finish:core -- --preview ok|skip`: continue finish flow for fallback preview gate only (used when preview checkpoint is missing/stale for current `HEAD`).
@@ -258,8 +264,8 @@ Use this policy when configuring Codex code review and when defining what should
 
 ## Commit Message Rules (Mandatory)
 
-- Commit message format: `MVP <version> <type> <description> | <qa-result>`.
-- `<version>`: take the version from the last commit and add `0.01`.
+- Commit message format: `Ver. <version> <type> <description> | <qa-result>`.
+- `<version>`: start the post-MVP line at `4.00`; after that, take the latest `Ver.` commit version and add `0.01`.
 - `<type>`: one of `feat:`, `fix:`, `docs:`, `refactor:`.
 - `<description>`: concise English description of completed change.
 - `<qa-result>`: `билд прошел` or `билд не прошел`.

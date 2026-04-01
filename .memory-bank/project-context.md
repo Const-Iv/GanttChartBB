@@ -36,7 +36,9 @@
 - Conveyor start: `npm run task:start -- --title "<task title>"`
 - Conveyor QA checkpoint: `npm run task:qa:agent`
 - Conveyor finish: `npm run task:finish:core`
+- Conveyor operational-doc capture: `npm run task:operational-docs:capture`
 - Conveyor merge to main: `npm run task:merge:main [-- --task-id <id>|--branch <codex/*>]`
+- Conveyor operational-doc migration for legacy branches: `npm run task:operational-docs:migrate -- --task-id <id>|--branch <codex/*>`
 - Local DB promote (task worktree -> local main): `npm run task:db:promote-local -- --task-id <id>|--from-path <path> [--dry-run] [--yes]`
 - Prod DB status/backup/migrate/restore: `npm run db:prod:status|backup|migrate|restore -- [args]`
 - Conveyor history (runtime by default): `npm run task:history -- tail --lines 80 [--source runtime|docs]`
@@ -53,9 +55,11 @@
 - Note: `task:qa:agent` conditionally runs `qa:smoke:pr` for relevant `ui/api/projects/state` diffs and blocks checkpoint on smoke failure.
 - Note: `task:finish:core` reuses prepared preview when `HEAD == previewPreparedSha` (no repeated `--preview ok|skip` prompt); if checkpoint is missing/stale, it falls back to explicit preview gate, and after successful task commit any further rerun skips task-QA/task-commit and resumes only publish state.
 - Note: conveyor events are written to runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a single-writer snapshot generated on local `main` during publish, not in task branch before commit.
+- Note: routine task updates to `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, and append-only `CODEX_MEMORY.md` sections are now captured into runtime artifacts under `$(git rev-parse --git-common-dir)/codex-task-pipeline/artifacts/<taskId>/` before task commit and synced back only on local `main` publish.
 - Note: if `origin/main` publish fails in finish flow, resume with `npm run task:finish:core -- --publish-main retry`; this is publish-only resume.
 - Note: before any real publish-merge into local `main`, the conveyor now runs a non-mutating `git merge-tree --write-tree --name-only --no-messages` preflight and stops early on code/`CODEX_MEMORY` conflicts; only docs-only conflicts proceed into the existing auto-resolve path.
-- Note: `task:merge:main` is fallback merge+publish command (`fetch/pull -> merge -> qa:agent -> [auto-commit tracked changes if any] -> push origin/main`) and must run from local `main`; docs-only conflicts are auto-resolved only for `Docs/task-history.md`, `Docs/qa-implementation-log.md`, and `Docs/triz-usage-log.md`.
+- Note: `task:finish:core -- --publish-main retry` and `task:merge:main` are reentrant for already-started merges in local `main`: when `MERGE_HEAD` belongs to the current task and only docs-only or no unresolved paths remain, the conveyor finishes the merge with `git commit --no-edit` and continues instead of requiring manual merge completion.
+- Note: `task:merge:main` is fallback merge+publish command (`fetch/pull -> merge -> qa:agent -> sync operational artifacts -> [auto-commit tracked changes if any] -> push origin/main`) and must run from local `main`; docs-only conflicts are auto-resolved only for generated/append-only snapshots, while governance/code conflicts stay blocking.
 - Note: `deploy:agent` now performs rollout only (backend/frontend), without git sync/push and without DB auto-migrations.
 
 ## Environment Notes

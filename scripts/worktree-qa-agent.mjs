@@ -18,6 +18,7 @@ import {
   evaluateTrizTriggers,
   markTrizRequired,
 } from "./triz-trigger.mjs";
+import { ensureOperationalDocsStateDefaults } from "./worktree-operational-docs.mjs";
 
 const EXIT_MISSING_STATE = 22;
 const UI_SMOKE_RELEVANT_PATTERNS = [
@@ -220,6 +221,7 @@ export const ensureStateDefaults = (state) => {
   if (!Object.hasOwn(next, "dbPromoteBackup")) {
     next.dbPromoteBackup = null;
   }
+  ensureOperationalDocsStateDefaults(next);
   ensurePreviewDefaults(next);
   ensureTrizDefaults(next);
   return next;

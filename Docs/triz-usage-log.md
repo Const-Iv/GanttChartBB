@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-01 16:20:00 — TRIZ_TRIGGER
+- Task ID: manual-20260401-operational-docs-publish
+- Branch: main
+- Title: Системная развязка publish-конфликтов для operational docs и idempotent resume
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan подтвердил регулярный повтор merge-конфликтов вокруг shared operational docs и ручного rescue уже начатого merge локального `main`.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"publish preflight stops blocking merge conflicts before local-main merge"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"finish publish stabilization"},{"source":"CODEX_MEMORY.md","token":"task:finish:core entered real merge before detecting blocking conflict"}]}}
+
+## 2026-04-01 16:20:01 — TRIZ_APPLIED
+- Task ID: manual-20260401-operational-docs-publish
+- Branch: main
+- Title: Системная развязка publish-конфликтов для operational docs и idempotent resume
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён структурный разрыв между task-local дельтами и shared snapshots плюс reentrant resume для уже начатого merge.
+- Details: {"contradiction":"нужно сохранять общие operational docs и память как часть процесса, но нельзя продолжать платить merge-конфликтами и ручным rescue при каждом publish","principles":["1: сегментация (отделить task-local append-only deltas от shared snapshots)","10: предварительное действие (capture shared deltas до task commit/push)","24: посредник (runtime artifact store между task worktree и local main snapshots)","15: динамичность (publish/merge сначала распознаёт существующий same-task MERGE_HEAD и выбирает resume вместо нового merge)"],"resolved":"shared operational docs перестали входить в обычный task commit-path, их sync стал single-writer на local main, а publish/merge resume стал идемпотентным для уже начатого merge того же task branch"}
+
 ## 2026-04-01 14:01:00 — TRIZ_TRIGGER
 - Task ID: manual-20260401-asana-dependency-arrows
 - Branch: 20260401-134003-202e (worktree)

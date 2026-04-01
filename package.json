@@ -32,6 +32,8 @@
     "quality:gate": "npm run qa:agent",
     "task:start": "node scripts/worktree-start.mjs",
     "task:qa:agent": "node scripts/worktree-qa-agent.mjs",
+    "task:operational-docs:capture": "node scripts/worktree-operational-docs.mjs capture",
+    "task:operational-docs:migrate": "node scripts/worktree-operational-docs.mjs migrate",
     "task:finish:core": "node scripts/worktree-finish-core.mjs",
     "task:merge:main": "node scripts/worktree-merge-main.mjs",
     "task:db:promote-local": "node scripts/task-db-promote-local.mjs",
