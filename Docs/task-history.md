@@ -6478,6 +6478,91 @@
 - db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
+### QA_ATTEMPT #1 — 2026-04-01 13:51:55
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-01 13:52:37
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, eslint.config.mjs, next.config.ts, scripts/qa-dev-server.mjs, scripts/qa-dev-server.test.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, src/app/page.tsx, src/lib/gantt/dependency-render.test.ts, src/lib/gantt/dependency-render.ts, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json, plans/2026-03-31-1827-gantt-timeline-flat-helicopter.md, src/lib/gantt/helicopterView.test.ts, src/lib/gantt/helicopterView.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["таймлайн","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","eslintconfig","nextconfig","qadevserver","qadevservertest","qae2eisolated","qae2eisolatedtest","gantt","dependencyrendertest","dependencyrender","projectviewstatetest","projectviewstate","helpers","prsmokespec","tsconfig","202603311827gantttimelineflathelicopter","helicopterviewtest","helicopterview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-04-01 13:52:37
+- status: PASS
+- head_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
+- qa_last_pass_at: 2026-04-01 13:52:37
+
+### PREVIEW_READY — 2026-04-01 13:52:37
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3000/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
+
+### USER_DECISION — 2026-04-01 13:52:46
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
+
+### QA_REUSE — 2026-04-01 13:52:46
+- status: PASS
+- head_sha: bd22f4aafd0604981fcc82e0650f31f356fa0f4e
+- qa_last_pass_at: 2026-04-01 13:52:37
+
+### COMMIT_PUSH — 2026-04-01 13:52:49
+- qa_status: PASS
+- commit_sha: 0c656f3cd52b080bffead2c3487b78b5dc1b75e4
+- commit_message: MVP 3.17 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, eslint.config.mjs, next.config.ts, plans/2026-03-31-1827-gantt-timeline-flat-helicopter.md, scripts/qa-dev-server.mjs, scripts/qa-dev-server.test.ts, scripts/qa-e2e-isolated.mjs, scripts/qa-e2e-isolated.test.ts, src/app/page.tsx, src/lib/gantt/dependency-render.test.ts, src/lib/gantt/dependency-render.ts, src/lib/gantt/helicopterView.test.ts, src/lib/gantt/helicopterView.ts, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-01 13:52:52
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260331-173007-3e3e-gant-taymlayn
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260331-173007-3e3e-gant-taymlayn -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md, src/app/page.tsx, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-04-01 14:17:46
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260331-173007-3e3e-gant-taymlayn
+- merge_commit_sha: cf8ade44c400c80dafaece95e03ef63bec71c880
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-04-01 14:17:49
+- status: SUCCESS_ALREADY
+- qa_status: PASS
+- commit_sha: cf8ade44c400c80dafaece95e03ef63bec71c880
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: origin/main already contains task commit
+- resume_command: -
+
+### CLEANUP — 2026-04-01 14:24:57
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-01 14:24:57
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 0c656f3cd52b080bffead2c3487b78b5dc1b75e4
+- cleanup_status: done
+
 <!-- /TASK:20260331-173007-3e3e -->
 
 ## Task 20260331-173553-258f — перегрузка и нарушения
@@ -7167,4 +7252,190 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-01 12:21:32
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 960504a98e9b231369b8ea515fc693792dddebef
+- autocommit_applied: true
+- autocommit_sha: 960504a98e9b231369b8ea515fc693792dddebef
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-01 12:22:34
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-01 12:22:34
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 662b75bb61a9db53790f482845b1dafef19f6c59
+- cleanup_status: done
+
 <!-- /TASK:20260401-114159-b5cb -->
+
+## Task 20260401-134003-202e — ЗАвисимости
+<!-- TASK:20260401-134003-202e -->
+- Task ID: `20260401-134003-202e`
+- Title: ЗАвисимости
+- Branch: `codex/20260401-134003-202e-zavisimosti`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260401-134003-202e/gantt-bb`
+- Created At: 2026-04-01 13:40:03
+- Base Ref: `origin/main`
+- Start SHA: `960504a98e9b231369b8ea515fc693792dddebef`
+
+### START — 2026-04-01 13:40:03
+- task_id: 20260401-134003-202e
+- title: ЗАвисимости
+- branch: codex/20260401-134003-202e-zavisimosti
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260401-134003-202e/gantt-bb
+- base_ref: origin/main
+- start_sha: 960504a98e9b231369b8ea515fc693792dddebef
+- seed_message_preview: Создай новый worktree "ЗАвисимости"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-04-01 14:28:04
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-01 14:28:40
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/dependency-render.test.ts, src/lib/gantt/dependency-render.ts, plans/2026-04-01-1350-asana-dependency-arrows.md
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["зависимости","codexmemory","qaimplementationlog","trizusagelog","gantt","dependencyrendertest","dependencyrender","202604011350asanadependencyarrows"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"зависимости"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"зависимости"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"зависимости"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"зависимости"}]}}
+
+### QA_CHECKPOINT — 2026-04-01 14:28:40
+- status: PASS
+- head_sha: 960504a98e9b231369b8ea515fc693792dddebef
+- qa_last_pass_at: 2026-04-01 14:28:40
+
+### PREVIEW_READY — 2026-04-01 14:28:41
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3001/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: 960504a98e9b231369b8ea515fc693792dddebef
+
+### TRIZ_APPLIED — 2026-04-01 14:29:45
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Geometry dependency-стрелок вынесена в explicit anchor/path seam, overlay ограничен вкладкой Гант и intra-group связями, цвет зависит от точного dependency key.
+
+### USER_DECISION — 2026-04-01 14:29:45
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 960504a98e9b231369b8ea515fc693792dddebef
+
+### QA_REUSE — 2026-04-01 14:29:45
+- status: PASS
+- head_sha: 960504a98e9b231369b8ea515fc693792dddebef
+- qa_last_pass_at: 2026-04-01 14:28:40
+
+### COMMIT_PUSH — 2026-04-01 14:29:48
+- qa_status: PASS
+- commit_sha: 20e82d8dc4797c7f269276572480e99d54ea9db0
+- commit_message: MVP 3.29 feat: implement task scope changes | билд прошел
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, plans/2026-04-01-1350-asana-dependency-arrows.md, src/app/page.tsx, src/lib/gantt/dependency-render.test.ts, src/lib/gantt/dependency-render.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-01 14:29:51
+- mode: auto-local
+- status: FAIL
+- source_branch: codex/20260401-134003-202e-zavisimosti
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260401-134003-202e-zavisimosti -> main требует ручного разрешения конфликтов: CODEX_MEMORY.md, src/app/page.tsx, src/lib/gantt/dependency-render.test.ts, src/lib/gantt/dependency-render.ts.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-04-01 14:40:07
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260401-134003-202e-zavisimosti
+- merge_commit_sha: 59d297c1cf18bf197438c7b9a7ea342b74ae4942
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260401-134003-202e -->
+
+## Task 20260401-134259-2538 — daily
+<!-- TASK:20260401-134259-2538 -->
+- Task ID: `20260401-134259-2538`
+- Title: daily
+- Branch: `codex/20260401-134259-2538-daily`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260401-134259-2538/gantt-bb`
+- Created At: 2026-04-01 13:42:59
+- Base Ref: `origin/main`
+- Start SHA: `960504a98e9b231369b8ea515fc693792dddebef`
+
+### START — 2026-04-01 13:42:59
+- task_id: 20260401-134259-2538
+- title: daily
+- branch: codex/20260401-134259-2538-daily
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260401-134259-2538/gantt-bb
+- base_ref: origin/main
+- start_sha: 960504a98e9b231369b8ea515fc693792dddebef
+- seed_message_preview: Создай новый worktree "daily"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260401-134259-2538 -->
+
+## Task 20260401-134448-1830 — регцулярные задачи
+<!-- TASK:20260401-134448-1830 -->
+- Task ID: `20260401-134448-1830`
+- Title: регцулярные задачи
+- Branch: `codex/20260401-134448-1830-regtsulyarnye-zadachi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260401-134448-1830/gantt-bb`
+- Created At: 2026-04-01 13:44:48
+- Base Ref: `origin/main`
+- Start SHA: `960504a98e9b231369b8ea515fc693792dddebef`
+
+### START — 2026-04-01 13:44:48
+- task_id: 20260401-134448-1830
+- title: регцулярные задачи
+- branch: codex/20260401-134448-1830-regtsulyarnye-zadachi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260401-134448-1830/gantt-bb
+- base_ref: origin/main
+- start_sha: 960504a98e9b231369b8ea515fc693792dddebef
+- seed_message_preview: Создай новый worktree "регцулярные задачи"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260401-134448-1830 -->
+
+## Task 20260401-144017-7bf2 — ошибки мерджа в мейен
+<!-- TASK:20260401-144017-7bf2 -->
+- Task ID: `20260401-144017-7bf2`
+- Title: ошибки мерджа в мейен
+- Branch: `codex/20260401-144017-7bf2-oshibki-merdzha-v-meyen`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260401-144017-7bf2/gantt-bb`
+- Created At: 2026-04-01 14:40:18
+- Base Ref: `origin/main`
+- Start SHA: `cf8ade44c400c80dafaece95e03ef63bec71c880`
+
+### START — 2026-04-01 14:40:18
+- task_id: 20260401-144017-7bf2
+- title: ошибки мерджа в мейен
+- branch: codex/20260401-144017-7bf2-oshibki-merdzha-v-meyen
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260401-144017-7bf2/gantt-bb
+- base_ref: origin/main
+- start_sha: cf8ade44c400c80dafaece95e03ef63bec71c880
+- seed_message_preview: Создай новый worktree "ошибки мерджа в мейен"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260401-144017-7bf2 -->
