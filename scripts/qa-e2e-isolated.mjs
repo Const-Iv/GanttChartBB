@@ -19,6 +19,7 @@ const PLAYWRIGHT_DEFAULT_REPORTER = "line";
 const LOCAL_DEFAULT_BASE_URL = "http://127.0.0.1:3000";
 const LOCAL_DEFAULT_BACKEND_ORIGIN = "http://127.0.0.1:4000";
 const QA_DB_DIR_RELATIVE = path.join("tmp", "qa-db-runs");
+const QA_NEXT_DIST_ROOT_RELATIVE = path.join("tmp", "qa-next-runs");
 const SOURCE_DB_RELATIVE = path.join("backend", "data", "gantt-bb.sqlite");
 const SQLITE_SIDECAR_SUFFIXES = ["-wal", "-shm"];
 const ALLOWED_MODES = new Set(["smoke", "nightly", "prod"]);
@@ -295,6 +296,23 @@ const cleanupIsolatedDb = (dbPath) => {
   return errors;
 };
 
+const cleanupQaNextArtifacts = ({ repoRoot, mode }) => {
+  const targetPath = path.join(repoRoot, QA_NEXT_DIST_ROOT_RELATIVE, mode);
+  if (!fs.existsSync(targetPath)) {
+    return [];
+  }
+
+  try {
+    fs.rmSync(targetPath, { recursive: true, force: true });
+    return [];
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return [`${targetPath}: ${message}`];
+  }
+};
+
+export { cleanupQaNextArtifacts };
+
 const ensureQaE2EDependencies = ({ repoRoot, useIsolatedDb }) => {
   const rootPreflight = ensureDependenciesInstalled({
     repoRoot,
@@ -502,6 +520,18 @@ const run = async () => {
     const cleanupErrors = cleanupIsolatedDb(isolatedDbPath);
     if (cleanupErrors.length > 0) {
       console.error("[qa-e2e-isolated] Failed to cleanup isolated DB files:");
+      cleanupErrors.forEach((entry) => console.error(`- ${entry}`));
+      exitCode = 1;
+    }
+  }
+
+  if (options.useIsolatedDb) {
+    const cleanupErrors = cleanupQaNextArtifacts({
+      repoRoot,
+      mode: options.mode,
+    });
+    if (cleanupErrors.length > 0) {
+      console.error("[qa-e2e-isolated] Failed to cleanup isolated Next artifacts:");
       cleanupErrors.forEach((entry) => console.error(`- ${entry}`));
       exitCode = 1;
     }

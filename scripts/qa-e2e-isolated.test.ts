@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   allocateLocalPort,
   buildRunnerEnv,
+  cleanupQaNextArtifacts,
   cleanupIsolatedDb,
   normalizeBaseUrl,
   parseArgs,
@@ -148,6 +149,22 @@ describe("qa-e2e-isolated helpers", () => {
       expect(fs.existsSync(result.targetDbPath)).toBe(true);
     } finally {
       expect(cleanupIsolatedDb(result.targetDbPath)).toEqual([]);
+    }
+  });
+
+  it("removes isolated next dist artifacts for the current mode", () => {
+    const repoRoot = fs.mkdtempSync(path.join(process.cwd(), "tmp", "qa-next-artifacts-test-"));
+    const smokeDistDir = path.join(repoRoot, "tmp", "qa-next-runs", "smoke");
+    const nightlyDistDir = path.join(repoRoot, "tmp", "qa-next-runs", "nightly");
+    fs.mkdirSync(smokeDistDir, { recursive: true });
+    fs.mkdirSync(nightlyDistDir, { recursive: true });
+
+    try {
+      expect(cleanupQaNextArtifacts({ repoRoot, mode: "smoke" })).toEqual([]);
+      expect(fs.existsSync(smokeDistDir)).toBe(false);
+      expect(fs.existsSync(nightlyDistDir)).toBe(true);
+    } finally {
+      fs.rmSync(repoRoot, { recursive: true, force: true });
     }
   });
 });

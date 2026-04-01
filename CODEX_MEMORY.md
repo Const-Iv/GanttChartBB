@@ -88,6 +88,11 @@ Entries:
   - Prevention rule: Перед любым publish merge в local `main` сначала делать non-mutating `git merge-tree --write-tree --name-only --no-messages` preflight; реальные merge-разрешения запускать только если конфликтов нет или если конфликтует исключительно auto-resolvable docs set.
   - Verification check: `scripts/worktree-finish-core.test.ts` покрывает blocking code-conflict и docs-only preflight cases; после merge-rescue проходят `npm test -- --run scripts/worktree-finish-core.test.ts scripts/worktree-doc-conflicts.test.ts`, `npm run qa:agent`, а повторный publish не оставляет `main` в conflict state при forecast-blocked кейсе.
 - 2026-04-01
+  - Context: После UI-правки project-page header/timeline задача была сначала закрыта без живого browser smoke, а затем isolated `qa:smoke:pr` вскрыл системные проблемы runner-а: общий `.next/dev/lock`, drift `tsconfig`, и brittle bootstrap для seeded project route.
+  - Root cause pattern: Для project-page layout/collapse work легко переоценить `qa:agent + reachability`, хотя такие проверки не подтверждают итоговый DOM/render behavior и не ловят environment-leaking seams самого browser QA.
+  - Prevention rule: Любую project-page UI правку, затрагивающую layout/visibility/navigation/collapse, закрывать только после live browser smoke; если isolated Playwright упирается в shared frontend artifacts или bootstrap-url drift, сначала чинить runner/test seam и только потом считать QA завершённым.
+  - Verification check: В QA-логе есть isolated Playwright PASS по релевантному сценарию и отдельный `qa:smoke:pr PASS`; `tsconfig.json` не получает одноразовых port-specific include, а smoke поднимается без зависимости от общего `.next/dev/lock`.
+- 2026-04-01
   - Context: GitHub `QA Nightly` on `main` repeatedly failed after schedule/core changes: `qa:coverage:critical` missed the new parent-rollup seam path, and `qa:perf:critical` compared Linux GitHub runners against a single local-style baseline.
   - Root cause pattern: Critical QA gates become false-red when they encode environment and seam assumptions implicitly: a hardcoded seed-test list stops following the real coverage surface, and a single perf baseline drifts across `darwin` vs `linux` runners.
   - Prevention rule: Keep critical QA gates profile-driven. Coverage must resolve required seed tests from a per-target manifest, and perf baselines must support environment-specific overrides (`platform-arch` plus `-gha` for GitHub Actions). Any change in a seam tracked by `qa:coverage:critical` or `qa:perf:critical` must rerun that dedicated gate explicitly; `qa:agent` alone is not enough evidence.
@@ -1475,3 +1480,28 @@ Entries:
   - Decision: Added `git merge-tree` preflight with blocking/auto-resolvable conflict classification in `scripts/worktree-finish-core.mjs`, locked it with temp-repo regression tests, and documented the rule in `AGENTS.md` plus `.memory-bank/project-context.md`.
   - Impact: Finish/publish now stops on forecasted code or `CODEX_MEMORY` conflicts before entering a real merge, so local `main` no longer needs manual `merge --abort` just to report blocking files.
   - Follow-up: If the team later wants even less manual rescue, the next safe step is a dedicated operator flow for conflict-resolution hints or branch rebase guidance, not code auto-merge beyond the append-only docs set.
+- 2026-04-01
+  - Task: Move flat leaf-view into Gantt, add dependency arrows overlay, and turn Timeline into helicopter view.
+  - Decision: Added persisted `ganttPresentationMode/showDependencyArrows`, introduced shared `helicopterView` and dependency-overlay helpers, and rewired `src/app/page.tsx` into `gantt/grouped`, `gantt/flat`, and `timeline/helicopter` render branches.
+  - Impact: Плоский task-by-task режим больше не привязан к отдельной вкладке, `Таймлайн` стал executive summary по группам и эпикам, а зависимости теперь можно включать отдельным Gantt toggle без изменения schedule contracts.
+  - Follow-up: Когда появится интерактивный browser smoke для project page, стоит добавить живую проверку `grouped -> flat -> timeline` plus dependency overlay toggle, потому что сейчас этот слой закрыт focused unit tests + deterministic gate + HTTP preview reachability.
+- 2026-04-01
+  - Task: Add per-group collapse to helicopter timeline and split the gantt/timeline toolbar into two lines.
+  - Decision: Reused shared `groups.isCollapsed` inside `src/lib/gantt/helicopterView.ts` and `src/app/page.tsx`, then added batch `collapse/expand groups` actions that touch only group state and leave epic collapse untouched.
+  - Impact: `Таймлайн` теперь повторяет group-collapse поведение Ганта, а temporal/group controls в верхней панели разделены на две линии и меньше конфликтуют друг с другом по ширине.
+  - Follow-up: Когда появится живой browser smoke для responsive toolbar, добавить проверку layout и wrap-сценариев хотя бы для `1280px` и `mobile`, потому что сейчас визуальный слой закрыт deterministic gate + runtime reachability, но не автоматическим viewport-smoke.
+- 2026-04-01
+  - Task: Harden isolated browser QA for project-page toolbar/collapse changes.
+  - Decision: Moved local Playwright frontend runtime to stable QA-specific `distDir`, added seeded PR smoke for `gantt/timeline` two-row toolbar and helicopter group collapse, and tightened repo QA rules so project-page layout/collapse work cannot ship without live browser evidence.
+  - Impact: `qa:smoke:pr` больше не зависит от общего `.next/dev/lock`, новый toolbar/collapse flow имеет реальный browser guard, а process-level QA now rejects reachability-only evidence for this UI class.
+  - Follow-up: Следующий безопасный шаг — при желании убрать warning про `allowedDevOrigins` в isolated Next runtime, но это уже отдельный infra-polish, а не blocker текущего smoke.
+- 2026-04-01
+  - Task: Repack Gantt sticky task header so mode switch lives inside the left pane and task actions move to the top toolbar.
+  - Decision: Replaced the sticky left header contents in `src/app/page.tsx` with a full-width `Иерархия / Плоский` segmented switch and moved grouped/flat task actions into the top Gantt toolbar; extended isolated PR smoke to assert the new placement and mode switching.
+  - Impact: Левая фиксированная колонка больше не тащит на себе `Добавить группу` / `Фильтр`, поэтому header лучше укладывается в `TASK_NAME_WIDTH` и перестаёт конфликтовать с календарной частью.
+  - Follow-up: Если захочется дальше дожать responsive слой, следующий безопасный шаг — добавить viewport-specific smoke на узкие ширины, чтобы ловить wrap/overflow раньше пользователя.
+- 2026-04-01
+  - Task: Move the Gantt checkbox/toggle block into the second toolbar row.
+  - Decision: Shifted `Загрузка / Зависимости / Критический путь` from the first Gantt toolbar row into a dedicated right-aligned secondary-row container and updated the isolated toolbar smoke to assert that placement.
+  - Impact: Первая строка шапки Ганта стала легче по ширине, а overlay toggles теперь живут в более устойчивом месте рядом с secondary controls.
+  - Follow-up: Если понадобятся дальнейшие layout-правки, имеет смысл довести smoke до viewport assertions по x/y box positions, а не только по наличию нужных контролов.

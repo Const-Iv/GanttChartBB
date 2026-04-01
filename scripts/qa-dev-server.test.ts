@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { resolveQaDevServerConfig } from "./qa-dev-server.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { cleanupLegacyQaDistDirs, resolveQaDevServerConfig } from "./qa-dev-server.mjs";
 
 describe("qa-dev-server helpers", () => {
   it("resolves isolated frontend/backend ports from env", () => {
     const config = resolveQaDevServerConfig(
       {
+        QA_E2E_MODE: "smoke",
         QA_FRONTEND_PORT: "3101",
         QA_BACKEND_PORT: "4101",
         QA_BACKEND_ORIGIN: "http://127.0.0.1:4101",
@@ -18,6 +22,7 @@ describe("qa-dev-server helpers", () => {
     expect(config.frontendPort).toBe(3101);
     expect(config.backendPort).toBe(4101);
     expect(config.backendOrigin).toBe("http://127.0.0.1:4101");
+    expect(config.frontendDistDir).toBe("tmp/qa-next-runs/smoke");
   });
 
   it("falls back to default local ports", () => {
@@ -26,5 +31,25 @@ describe("qa-dev-server helpers", () => {
     expect(config.frontendPort).toBe(3000);
     expect(config.backendPort).toBe(4000);
     expect(config.backendOrigin).toBe("http://127.0.0.1:4000");
+    expect(config.frontendDistDir).toBe("tmp/qa-next-runs/local");
+  });
+
+  it("removes only legacy frontend-backend dist directories", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "gantt-bb-qa-dist-"));
+    const qaDistRoot = path.join(repoRoot, "tmp", "qa-next-runs");
+    const legacyDistDir = path.join(qaDistRoot, "frontend-3001-backend-4001");
+    const smokeDistDir = path.join(qaDistRoot, "smoke");
+    fs.mkdirSync(legacyDistDir, { recursive: true });
+    fs.mkdirSync(smokeDistDir, { recursive: true });
+
+    try {
+      const removedEntries = cleanupLegacyQaDistDirs(repoRoot);
+
+      expect(removedEntries).toEqual([legacyDistDir]);
+      expect(fs.existsSync(legacyDistDir)).toBe(false);
+      expect(fs.existsSync(smokeDistDir)).toBe(true);
+    } finally {
+      fs.rmSync(repoRoot, { recursive: true, force: true });
+    }
   });
 });

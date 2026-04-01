@@ -1,1355 +1,5 @@
 # QA implementation log
 
-## 2026-03-31 19:13 MSK — Bugfix P1: убрать красную подсветку всей строки и скрыть нарушения у done задач
-
-- Plan: `N/A` (режим Default, bugfix без plan-файла)
-- Commit: `pending`
-- Scope: `src/app/page.tsx`, `src/lib/gantt/taskViolationVisibility.ts`, `src/lib/gantt/taskViolationVisibility.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
-- Intake:
-  - Source: пользовательский запрос в чате после review поведения `перегрузка/нарушения` в Ганте.
-  - Environment: worktree `codex/20260331-184650-527a-peregruzka-i-narushgeniya`, preview на `localhost`, дата сессии `2026-03-31`.
-  - Severity: `P1` (user-visible regression/noise in the main Gantt row flow).
-
-### Reproduction
-
-1. Открыть задачу с `dependency/constraint/calendar` нарушением или task-level `resource_overload`.
-2. Посмотреть на строку задачи в Ганте.
-3. Перевести такую задачу в статус `done`.
-- Expected:
-  - активная задача: нет красной заливки/рамки всей строки, но локальный сигнал на самой задаче сохраняется (`?` и красный bar accent);
-  - `done`: нарушения не показываются вообще.
-- Actual:
-  - один и тот же `hasCriticalViolations` красил весь row-container;
-  - для `done` уже скрывался overload, но base violations продолжали жить в merged display-path и могли оставлять `?`/popup.
-
-### Root cause
-
-- В `src/app/page.tsx` merged-набор `baseViolations + overloadViolation` и derived flags собирались inline прямо перед рендером строки.
-- Тот же `hasCriticalViolations` одновременно управлял:
-  - red accent всей строки;
-  - red accent task bar;
-  - `?` и popup нарушений.
-- Скрытие по статусу `done` уже существовало только в `shouldShowTaskLevelResourceOverload`, но не на общем display-policy seam для всех типов нарушений.
-
-### Class-level analysis
-
-- Defect class: смешение display-policy и raw violation calculation в одном горячем UI consumer-е.
-- Broken invariant: violation display должен быть status-aware и scoped-to-surface; completed task не должна показывать violation affordances, а active task не должна заливать красным весь row, если продукту нужен только локальный сигнал на самой задаче.
-- Shared seam: `getTaskViolationVisibility` in `src/lib/gantt/taskViolationVisibility.ts`.
-- Fix path: `Systemic fix`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - пользователь видит слишком агрессивный red highlight всей строки и stale violations на `done`.
-- Task:
-  - сохранить сигнал на самой задаче, но убрать row-level шум и централизованно скрыть completed-task violations.
-- Action:
-  - просмотрены текущий row render/violation merge в `src/app/page.tsx`, существующий helper `taskLevelOverloadVisibility`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `plans/*`;
-  - baseline запущен по ближайшим violation helpers;
-  - добавлен shared display-policy helper + unit tests;
-  - `page.tsx` переведён на новый helper и лишний row-level accent удалён;
-  - выполнен static JSX seam check, full `qa:agent`, preview restart.
-- Result:
-  - red accent остаётся только на task bar и `?` для active tasks;
-  - `done` задачи больше не показывают violation affordances;
-  - обязательный `qa:agent` проходит PASS.
-- profile data:
-  - hotspot file: `src/app/page.tsx` — `24648` строк, `323` hooks/callback declarations;
-  - shared seam: `src/lib/gantt/taskViolationVisibility.ts` — `54` строки;
-  - regression tests: `src/lib/gantt/taskViolationVisibility.test.ts` — `88` строк;
-  - dirty tree before edits: уже содержал незакоммиченные изменения текущей ветки по соседней bugfix-задаче, конфликтов с этой правкой не было;
-  - lint density at gate: `143` warning, `0` errors;
-  - perf/coverage/contracts/security отдельно не запускались, так как fix локализован в UI/core display-policy seam и закрыт `qa:agent`.
-- repo-RAG:
-  - recurrence подтверждён по `CODEX_MEMORY.md` (`Limit task-level overload highlighting to actionable future tasks only`, follow-up `toggle done -> пропадает ?/red highlight`) и истории записей про нарушения/перегрузку;
-  - TRIZ trigger: `cross_module_conflict` + `historical_recurrence`.
-
-### Stage history
-
-1. Stage: baseline + repo-RAG
-- Commands:
-  - `npm test -- --run src/lib/gantt/taskLevelOverloadVisibility.test.ts src/lib/gantt/taskConstraintViolation.test.ts --pool=threads --poolOptions.threads.singleThread`
-  - targeted history scan in `Docs/change-ledger.md`, `Docs/qa-implementation-log.md`, `plans/*`, `CODEX_MEMORY.md`
-- Result: `PASS`
-
-2. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `src/lib/gantt/taskViolationVisibility.ts`: added shared display-policy helper for merged violations;
-  - `src/app/page.tsx`: switched row rendering to helper output and removed row-level red highlight;
-  - `src/lib/gantt/taskViolationVisibility.test.ts`: added regression coverage for `todo/done/in-progress` cases.
-
-3. Stage: targeted deterministic checks
-- Commands:
-  - `npm test -- --run src/lib/gantt/taskViolationVisibility.test.ts src/lib/gantt/taskLevelOverloadVisibility.test.ts src/lib/gantt/taskConstraintViolation.test.ts --pool=threads --poolOptions.threads.singleThread`
-  - `npm run typecheck`
-  - `rg -n "bg-red-50 ring-2 ring-red-500/70 ring-inset|ring-2 ring-red-600 ring-offset-1|bg-red-400/40" src/app/page.tsx`
-- Result: `PASS`
-- Notes:
-  - static seam check confirms row-level red class removed, while bar-level red classes remain in `page.tsx`.
-
-4. Stage: deterministic QA gate
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
-
-5. Stage: local preview / runtime verification
-- Commands:
-  - `npm run dev:all`
-  - `curl -I -sf http://localhost:3000/gant`
-  - `curl -sf http://localhost:4000/api/health`
-- Result: `PASS`
-- Notes:
-  - frontend runtime: `http://localhost:3000/gant/`
-  - backend health: `http://localhost:4000/api/health`
-  - interactive click-through browser smoke for `todo violation -> done -> reopen` was **not** executed in this session; preview availability only was verified.
-
-### QA matrix
-
-- Reported case 1: `PASS` — active task keeps visible violation flags through shared helper without row-level tint.
-- Reported case 2: `PASS` — `done` task returns empty visible violations set and hides all violation affordances.
-- Adjacent variant 1: `PASS` — overload-only task still uses title `Перегрузка ресурсов`.
-- Adjacent variant 2: `PASS` — blocking-only task still uses title `Критические нарушения`.
-- Same-class different shape: `PASS` — `in-progress` visibility policy remains unchanged in helper tests.
-- Manual interactive preview: `NOT RUN` — only server availability URLs were confirmed.
-
-### Rollout and rollback
-
-- Safe rollout: pure frontend/core display-policy change; no API/DB/schema impact.
-- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/taskViolationVisibility.ts`, `src/lib/gantt/taskViolationVisibility.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### Codex applicability check
-
-- `.memory-bank/code-rules.md` updated with the new violation-display invariant: `PASS`
-- no mandatory rule left only in `.cursorrules`: `PASS`
-- recorded in this QA entry: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-04-01 14:06 MSK — Conveyor/Pipeline: publish preflight stops blocking merge conflicts before local-main merge
-
-### Intake
-
-- Source: пользовательский запрос завершить задачу + failure в `task:finish:core` publish stage.
-- Environment: task worktree `codex/20260331-173007-3e3e-gant-taymlayn`, control root `main`, local publish failed after task commit/push.
-- Severity: `P1` (high-impact process regression: finish pipeline can dirty local `main` and require manual rescue).
-
-### Reproduction
-
-- Steps:
-  - выполнить `npm run task:finish:core` на task-ветке с уже запушенным commit;
-  - дождаться publish-stage в локальный `main`;
-  - попасть в ситуацию, где `main` и `codex/*` конфликтуют по коду/`CODEX_MEMORY`.
-- Expected:
-  - conveyor заранее сообщает blocking files и не мутирует локальный `main`.
-- Actual:
-  - conveyor сначала входил в реальный `git merge`, а уже потом печатал blocking files; локальный `main` оставался в merge-state до ручного `git merge --abort`.
-
-### Root cause
-
-- `scripts/worktree-finish-core.mjs` проверял конфликты только после mutating `git merge --no-ff`.
-- Auto-resolve существовал лишь для docs-only conflicts, но для code/`CODEX_MEMORY` conflicts у pipeline не было non-mutating forecast seam.
-
-### Class-level analysis
-
-- Defect class: publish-conveyor merge diagnosis performed after mutating the control worktree.
-- Broken invariant: finish/publish должен уметь сказать “нужны ручные действия” без перевода локального `main` в конфликтное состояние.
-- Shared seam: `scripts/worktree-finish-core.mjs` local-main publish flow.
-- Fix path: `Systemic fix`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - task commit уже был создан и запушен, но publish в `main` остановился на merge conflicts в `page.tsx`, `projectViewState*` и `CODEX_MEMORY`.
-- Task:
-  - устранить текущий publish blocker и сделать так, чтобы future finish runs не портили локальный `main` ради простой диагностики конфликтов.
-- Action:
-  - добавлен non-mutating `git merge-tree --write-tree --name-only --no-messages` preflight;
-  - preflight делит конфликты на auto-resolvable docs vs blocking code/`CODEX_MEMORY`;
-  - добавлены temp-repo regression tests;
-  - правила publish preflight зафиксированы в `AGENTS.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`.
-- Result:
-  - conveyor теперь может остановиться до `git merge` с явным списком blocking files, а локальный `main` остаётся чистым;
-  - текущий сломанный merge-state был safely убран через `git merge --abort`, после чего можно выполнять controlled merge/resolution.
-- profile data:
-  - hotspot seam touched: `scripts/worktree-finish-core.mjs` — publish orchestration script;
-  - regression guard added: `scripts/worktree-finish-core.test.ts`;
-  - dirty tree before fix: `main` already had unresolved merge state from the failed publish attempt;
-  - perf/coverage/contracts/security: не запускались отдельно, т.к. изменение локализовано в git/pipeline seam и закрывается deterministic script tests + full `qa:agent`.
-- repo-RAG:
-  - history scan использовал `Docs/qa-implementation-log.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `research/triz/knowledge-pack.md`;
-  - найден повторяющийся домен: worktree/publish conveyor already treated as a high-risk process seam, но preflight invariant для merge conflicts до этого не был зафиксирован.
-
-### Stage history
-
-1. Stage: failure triage
-- Commands:
-  - `git status --short --branch` in control-root `main`
-  - `rg -n \"<<<<<<<|=======|>>>>>>>\" CODEX_MEMORY.md Docs/qa-implementation-log.md src/app/page.tsx src/lib/projectViewState.ts src/lib/projectViewState.test.ts`
-  - `git merge --abort`
-- Result: `PASS`
-- Notes:
-  - confirmed defect class: failed publish left local `main` in merge state;
-  - abort restored clean control-root before systemic fix.
-
-2. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `scripts/worktree-finish-core.mjs`: added `forecastMergeConflicts()` based on `git merge-tree`.
-  - `scripts/worktree-finish-core.test.ts`: added temp-repo regression coverage for blocking conflict and docs-only conflict classification.
-  - `AGENTS.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`: documented the new conveyor invariant/rule.
-
-3. Stage: targeted deterministic checks
-- Commands:
-  - `npm test -- --run scripts/worktree-finish-core.test.ts scripts/worktree-doc-conflicts.test.ts`
-- Expected:
-  - helper correctly forecasts conflicts without dirtying worktree; existing docs auto-resolve tests stay green.
-- Actual:
-  - `PENDING`
-
-4. Stage: publish recovery
-- Commands:
-  - `git merge --no-ff codex/20260331-173007-3e3e-gant-taymlayn`
-  - manual conflict resolution
-  - `npm run qa:agent`
-  - `git push origin main`
-  - `npm run task:finish:core -- --publish-main retry`
-- Expected:
-  - main publishes successfully; task finish moves to cleanup gate; local `main` remains clean.
-- Actual:
-  - `PENDING`
-
-### Rollback notes
-
-- Safe rollback: revert `scripts/worktree-finish-core.mjs`, `scripts/worktree-finish-core.test.ts`, `AGENTS.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, and `Docs/triz-usage-log.md`.
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-04-01 11:16 MSK — Bugfix P1: стабилизировать nightly coverage/perf gates для shared schedule seam
-
-- Source: user report in chat + GitHub Actions `QA Nightly` (`#37` run `23833154627`, `#36` run `23781341949`, `#35` run `23729083113`).
-- Environment: local `main`, commit `f297d006`, GitHub Actions `ubuntu-latest`, дата сессии `2026-04-01`.
-- Severity: `P1`
-
-### STAR
-
-- Situation:
-  - Nightly на `main` повторяемо краснел не по product regression, а по самим critical guards: coverage не видел новый parent-rollup path в `calculateSchedule`, perf сравнивал Linux GitHub runner с единым baseline, снятым под другую среду.
-- Task:
-  - Устранить класс ложных nightly-failures системно, не ослабляя сам guard и не занижая blind spots.
-- Action:
-  - `scripts/coverage-critical.mjs` переведен на target manifest с явным списком seed tests для каждого критичного seam;
-  - для `schedule` в manifest добавлен `src/lib/schedule/recalculateProject.test.ts`;
-  - добавлен unit guard `scripts/coverage-critical.test.ts`, чтобы coverage-script больше не терял новые schedule seeds;
-  - введен shared helper `src/lib/perf/perfBaseline.ts` и тест `src/lib/perf/perfBaseline.test.ts` для выбора baseline по `platform/arch` и `GITHUB_ACTIONS`;
-  - `src/lib/perf/perf-critical.test.ts` переведен на environment-aware baseline lookup;
-  - `Docs/qa-perf-baseline.json` откалиброван для `linux-x64-gha`;
-  - `.memory-bank/qa-playbook.md` обновлен правилом: для tracked critical seams нужно гонять dedicated coverage/perf gate, а не полагаться только на `qa:agent`.
-- Result:
-  - `qa:coverage:critical`: `PASS` (`schedule 81.70%`, `scenarios-metrics 87.98%`, `scenarios-resource-schedule 88.54%`, `segments 91.41%`);
-  - `qa:perf:critical`: `PASS`;
-  - `qa:agent`: `PASS`;
-  - локальный `qa:nightly` больше не воспроизводит прежний coverage/perf red на этих стадиях, но весь pipeline в этой сессии не завершился из-за отдельного Turbopack panic в isolated e2e runtime.
-
-### Reproduction
-
-- Coverage:
-  - Expected: critical schedule coverage stays `>= 70%`.
-  - Actual before fix: GitHub run `23833154627` и локальный `npm run qa:coverage:critical` падали на `schedule: 62.16% < 70%`.
-- Perf:
-  - Expected: critical perf guard tolerates the canonical baseline for the actual execution environment.
-  - Actual before fix: GitHub runs `23781341949` / `23729083113` падали на `calculateSchedule` (`~5.17-5.75ms > 1.8ms`) и один раз на `calculateScenarioMetrics` (`4.7169ms > 4.2ms`), при этом локальный `npm run qa:perf:critical` проходил.
-
-### Root cause
-
-- Coverage root cause:
-  - `scripts/coverage-critical.mjs` держал устаревший hardcoded seed list и не включал `src/lib/schedule/recalculateProject.test.ts`, который теперь покрывает новый parent-rollup path через `buildParentWindowFromChildren`.
-- Perf root cause:
-  - `Docs/qa-perf-baseline.json` содержал один baseline на все среды (`calculateSchedule: 0.3ms`), хотя GitHub Linux runner системно медленнее локального darwin-arm64 профиля.
-
-### Class-level analysis
-
-- Defect class:
-  - false-red critical QA gates due to implicit seam/environment assumptions.
-- Broken invariant:
-  - critical guard must track the real shared seam surface and the execution environment explicitly; otherwise nightly starts failing on the guard design, not on product behavior.
-- Shared seam / systemic fix point:
-  - coverage target mapping in `scripts/coverage-critical.mjs`;
-  - perf baseline resolution in `src/lib/perf/perf-critical.test.ts` via `src/lib/perf/perfBaseline.ts`;
-  - governance rule in `.memory-bank/qa-playbook.md`.
-
-### profile data
-
-- hotspot file: `scripts/coverage-critical.mjs` — guard orchestration for all critical coverage targets.
-- hotspot seam: `src/lib/perf/perf-critical.test.ts` + `Docs/qa-perf-baseline.json` — single source of perf thresholds.
-- dirty tree before edits: `clean`.
-- lint density at gate: `143` existing warnings, `0` errors.
-- contracts/security impact: none expected; changes stay inside QA governance/scripts/tests and do not alter runtime user/API flows.
-
-### repo-RAG
-
-- history scan used:
-  - `Docs/qa-implementation-log.md`
-  - `Docs/change-ledger.md`
-  - `CODEX_MEMORY.md`
-  - `.memory-bank/qa-playbook.md`
-- finding:
-  - `2026-03-31 19:52 MSK` fix changed shared schedule seam but explicitly skipped standalone `coverage/perf` gates, which explains why regression surfaced only in nightly;
-  - prior perf-baseline debt entries already showed environment drift around `src/lib/perf/perf-critical.test.ts`, so the issue was recurrent, not new.
-
-### Stage history
-
-1. Stage: CI log triage + local reproduction
-- Commands:
-  - `gh run view 23833154627 --log-failed`
-  - `gh run view 23781341949 --log-failed`
-  - `gh run view 23729083113 --log-failed`
-  - `npm run qa:coverage:critical`
-  - `npm run qa:perf:critical`
-- Result: `DIAGNOSED`
-- Notes:
-  - coverage failure reproduced locally;
-  - perf failure reproduced only on GitHub logs, not locally, which isolated the problem to environment drift rather than a deterministic algorithm regression.
-
-2. Stage: test-first guard for gate logic
-- Commands:
-  - file edits in `scripts/coverage-critical.test.ts`, `src/lib/perf/perfBaseline.test.ts`
-  - `npm test -- --run scripts/coverage-critical.test.ts src/lib/perf/perfBaseline.test.ts src/lib/perf/perf-critical.test.ts --pool=threads --poolOptions.threads.singleThread`
-- Result: `PASS`
-- Notes:
-  - first implementation exposed that `scripts/coverage-critical.mjs` executed `main()` on import; fixed with direct-execution guard before final rerun.
-
-3. Stage: systemic implementation
-- Result: `PASS`
-- Changes:
-  - `scripts/coverage-critical.mjs`: replaced hardcoded test arguments with per-target manifest and explicit exported helpers.
-  - `scripts/coverage-critical.test.ts`: added regression coverage for schedule seed composition and dedupe.
-  - `src/lib/perf/perfBaseline.ts`: added environment-aware baseline resolution.
-  - `src/lib/perf/perfBaseline.test.ts`: added unit coverage for `platform/arch` and `-gha` profile selection.
-  - `src/lib/perf/perf-critical.test.ts`: switched perf guard to profile-aware baseline lookup with clearer diagnostics.
-  - `Docs/qa-perf-baseline.json`: added `linux-x64-gha` overrides for critical perf targets.
-  - `.memory-bank/qa-playbook.md`: codified dedicated-gate policy for critical seams.
-
-4. Stage: critical gate re-check
-- Commands:
-  - `npm run qa:coverage:critical`
-  - `npm run qa:perf:critical`
-- Result: `PASS`
-- Notes:
-  - schedule coverage rose from `62.16%` to `81.70%`;
-  - perf guard passed with the new environment-aware baseline lookup.
-
-5. Stage: deterministic QA gate
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - `lint PASS (warnings only)`, `typecheck PASS`, `tests PASS`, `build PASS`.
-
-6. Stage: nightly end-to-end verification
-- Command: `npm run qa:nightly`
-- Result: `FAIL`
-- Failure summary:
-  - local isolated e2e runtime hit repeated Turbopack panic `Failed to write app endpoint /page` (panic log under `/var/folders/.../next-panic-f32724ac3d9af2b719270e6c86d14a02.log`);
-  - this blocked full nightly completion in the current session and is tracked as a separate infra issue from coverage/perf governance.
-
-### QA matrix
-
-- Reported coverage case: `PASS` — `schedule` target now clears the `70%` threshold.
-- Reported perf case: `PASS` — environment-aware baseline selection prevents false-red GitHub/Linux comparison against local-only numbers.
-- Adjacent variant 1: `PASS` — coverage seed list dedupes entries and excludes perf-only tests from schedule target.
-- Adjacent variant 2: `PASS` — `src/lib/perf/perfBaseline.test.ts` confirms `linux-x64-gha` override selection while preserving default baseline fallback.
-- Same-class different shape: `PASS` — full `qa:agent` remains green after the QA-governance refactor.
-
-### Rollout and rollback
-
-- Safe rollout:
-  - QA-only change set; no production API, DB schema, or user workflow contract changed.
-- Safe rollback:
-  - revert `scripts/coverage-critical.mjs`, `scripts/coverage-critical.test.ts`, `src/lib/perf/perfBaseline.ts`, `src/lib/perf/perfBaseline.test.ts`, `src/lib/perf/perf-critical.test.ts`, `Docs/qa-perf-baseline.json`, `.memory-bank/qa-playbook.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- `qa:coverage:critical`, `qa:perf:critical`, `qa:agent` did not create temporary QA projects in working SQLite.
-- `qa:nightly` ran against isolated temporary DB flow only; no working DB cleanup was required.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- `Docs/qa-baseline.md` не менялся: новый baseline-исключение не добавлялся.
-- `Docs/qa-perf-baseline.json` обновлен системно: вместо неявного single-environment baseline добавлены `linux-x64-gha` overrides для критичных perf targets.
-- Остаточный долг: локальный `qa:nightly` всё ещё блокируется отдельным Turbopack panic в isolated e2e runtime; это infra-blocker вне coverage/perf scope и требует отдельного follow-up.
-
-## 2026-03-31 20:19 MSK — Bugfix P1: эпик не показывает нарушения и рендерится непрерывным summary-span
-
-- Plan: `N/A` (режим Default, bugfix без plan-файла)
-- Commit: `pending`
-- Scope: `src/app/page.tsx`, `src/lib/gantt/renderSegments.ts`, `src/lib/gantt/renderSegments.test.ts`, `src/lib/gantt/taskViolationVisibility.ts`, `src/lib/gantt/taskViolationVisibility.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
-- Intake:
-  - Source: пользовательский запрос в чате + 3 скриншота по поведению эпика в Ганте.
-  - Environment: worktree `codex/20260331-200555-998d-narusheniya-epiu`, preview `http://localhost:3000/gant/`, backend `http://localhost:4000/api/health`.
-  - Severity: `P1` (user-visible regression in main Gantt flow: epic row shows task-level violations, splits summary bar, and leaves a stale violations popup on scroll/pan).
-
-### Reproduction
-
-1. Открыть эпик, внутри которого дочерние задачи разнесены по нескольким датам с gap между ними.
-2. Посмотреть на summary-bar эпика и на левую колонку с `?`/popup нарушений.
-3. Прокрутить/перемотать Гант с открытым popup нарушений.
-- Expected:
-  - эпик не показывает task-level `?`, popup `Критические нарушения` и red warning-accent;
-  - summary-bar эпика занимает весь календарный диапазон от первой дочерней рабочей даты до последней;
-  - popup нарушений не зависает в старой позиции при scroll/pan.
-- Actual:
-  - parent/epic проходил через тот же violation display seam, что и leaf tasks;
-  - epic render geometry строилась из сегментов/working dates и дробила summary-bar на несколько кусков;
-  - contextual popup нарушений оставался открытым при scroll/pan и визуально «замирал».
-
-### Root cause
-
-- В `src/app/page.tsx` эпик использовал общий task-level consumer для обоих путей:
-  - `getTaskViolationVisibility(...)` без parent-aware policy;
-  - `getTaskRenderSegments(...)`, который рендерил все задачи через segment/gap blocks.
-- Для popup нарушений не было scroll/pan guard, поэтому portal продолжал жить после смещения таймлайна.
-
-### Class-level analysis
-
-- Defect class: смешение summary-surface и leaf-task affordances в одном Gantt render seam.
-- Broken invariant: parent/epic в Ганте должен быть summary-представлением над child schedule, а не task-level consumer-ом с собственными violation affordances и split geometry.
-- Shared seam:
-  - `src/lib/gantt/taskViolationVisibility.ts` — policy показа нарушений;
-  - `src/lib/gantt/renderSegments.ts` — геометрия render-blocks для task bar.
-- Fix path: `Systemic fix`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - пользователь видит у эпика лишние красные affordances и дробный бар, который визуально расходится с ожидаемым summary-span.
-- Task:
-  - оставить нарушения только на конкретных задачах, а эпик превратить в чистый summary-bar поверх child range.
-- Action:
-  - просмотрены `CODEX_MEMORY.md`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `Docs/triz-usage-log.md`;
-  - выполнен baseline по ближайшим violation/parent-schedule тестам;
-  - вынесен shared helper `buildTaskRenderSegments`, в который добавлена parent-specific continuous geometry;
-  - `getTaskViolationVisibility` расширен parent-aware policy;
-  - в `page.tsx` popup нарушений закрывается на scroll/pan/resize.
-- Result:
-  - эпик больше не показывает task-level нарушения;
-  - epic bar заполняет весь календарный span между первой и последней дочерней датой;
-  - popup нарушений не должен зависать поверх старой позиции при scroll/pan.
-- profile data:
-  - hotspot UI file: `src/app/page.tsx` — `24622` строк;
-  - new shared seam: `src/lib/gantt/renderSegments.ts` — `81` строка;
-  - updated shared seam: `src/lib/gantt/taskViolationVisibility.ts` — `56` строк;
-  - regression guards: `src/lib/gantt/renderSegments.test.ts` — `87` строк, `src/lib/gantt/taskViolationVisibility.test.ts` — `101` строка;
-  - dirty tree before edits: `clean`;
-  - deterministic gate: `qa:agent PASS` (`lint PASS` warning-only baseline, `typecheck PASS`, `tests PASS`, `build PASS`).
-- repo-RAG:
-  - historical recurrence подтвержден по `Docs/qa-implementation-log.md` (fix `эпик больше не показывает ложную работу в выходной и неверный диапазон`, `убрать красную подсветку всей строки и скрыть нарушения у done задач`) и правилам в `CODEX_MEMORY.md` / `.memory-bank/code-rules.md` про parent rollup и violation display-policy;
-  - TRIZ trigger: `cross_module_conflict` + `historical_recurrence`.
-
-### Stage history
-
-1. Stage: baseline + repo-RAG
-- Commands:
-  - `npm ci`
-  - `npm test -- --run src/lib/gantt/taskViolationVisibility.test.ts src/lib/gantt/taskLevelOverloadVisibility.test.ts --pool=threads --poolOptions.threads.singleThread`
-  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts --pool=threads --poolOptions.threads.singleThread`
-- Result: `PASS`
-
-2. Stage: shared seam extraction + regression guards
-- Result: `PASS`
-- Notes:
-  - полноценный test-first прямо на старом `page.tsx` seam был непрактичен из-за inline render-логики внутри большого компонента;
-  - вместо локального патча выделен новый shared helper `src/lib/gantt/renderSegments.ts` и на него добавлены reproducible regression tests для leaf-gap и parent-summary-span.
-
-3. Stage: targeted deterministic checks
-- Commands:
-  - `npm test -- --run src/lib/gantt/renderSegments.test.ts src/lib/gantt/taskViolationVisibility.test.ts src/lib/gantt/taskLevelOverloadVisibility.test.ts --pool=threads --poolOptions.threads.singleThread`
-  - `npm run typecheck`
-- Result: `PASS`
-
-4. Stage: deterministic QA gate
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
-
-5. Stage: local preview / runtime verification
-- Commands:
-  - `npm run dev:all`
-  - `curl -I -sf http://localhost:3000/gant`
-  - `curl -sf http://localhost:4000/api/health`
-- Result: `PASS`
-- Notes:
-  - frontend runtime: `http://localhost:3000/gant/`
-  - backend health: `http://localhost:4000/api/health`
-  - interactive browser click-through для матрицы `open epic -> scroll/pan with popup -> verify close/reposition` в этой сессии **не выполнялся**; проверена доступность runtime и кодовый guard.
-
-### QA matrix
-
-- Reported case 1: `PASS` — parent epic returns empty visible violations set and no longer exposes task-level `?`/critical state.
-- Reported case 2: `PASS` — parent epic render-block collapses to one continuous calendar span from first to last child day.
-- Adjacent variant 1: `PASS` — leaf tasks still split into separate render blocks when working dates have a gap.
-- Adjacent variant 2: `PASS` — done/leaf violation hiding and overload-only titles remain green in helper tests.
-- Same-class different shape: `PASS` — full repo regression suite in `qa:agent` stays green, включая `recalculateProject` и existing Gantt helpers.
-- Manual interactive preview: `NOT RUN` — runtime URLs verified, but no manual browser click-through was executed from the agent session.
-
-### Rollout and rollback
-
-- Safe rollout: pure frontend/core render-policy change; API/DB/schema contracts were not changed.
-- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/renderSegments.ts`, `src/lib/gantt/renderSegments.test.ts`, `src/lib/gantt/taskViolationVisibility.ts`, `src/lib/gantt/taskViolationVisibility.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-31 19:52 MSK — Bugfix P1: эпик больше не показывает ложную работу в выходной и неверный диапазон
-
-### Intake
-
-- Source: пользовательский отчёт в чате + скриншот из Ганта.
-- Environment: local worktree `codex/20260331-194316-0003-oshibki-narusheniy`, preview `http://localhost:3000/gant/`, backend `http://localhost:4000/api/health`.
-- Severity: `P1` (user-visible regression: epic summary-bar и popup нарушений расходятся с датами дочерних задач).
-
-### Reproduction
-
-- Steps:
-  - открыть эпик, внутри которого дочерние задачи уже назначены на будние даты после weekend gap;
-  - иметь у parent-эпика ранее сохранённый `manualWorkingDates`/calendar override;
-  - посмотреть summary-bar эпика и popup нарушений.
-- Expected:
-  - start/finish эпика и weekend violation выводятся только из реальных рабочих дат дочерних задач;
-  - если никто из детей не работает в выходной, эпик не показывает `Работа в выходной`.
-- Actual:
-  - parent-эпик сохранял старый weekend/manual override и мог показывать `Работа в выходной: 29.03`, хотя дети уже жили на других датах;
-  - summary-range эпика также расходился с child schedule.
-
-### Root cause
-
-- `calculateSchedule` пересчитывал для parent task только часть rollup-окна (`startDate/duration`), но оставлял у эпика старые `manualWorkingDates`, `breakDates` и потенциально stale `segments`.
-- В результате UI и violation-seam читали смешанное состояние: диапазон от детей плюс старые parent calendar overrides.
-
-### Class-level analysis
-
-- Defect class: drift между derived parent/epic summary window и реальным union child working dates.
-- Broken invariant: parent/epic schedule должен целиком выводиться из рабочих дат детей; stale parent calendar overrides не должны переживать очередной recalculation.
-- Shared seam: `src/lib/schedule/calculateSchedule.ts` (parent-task rollup).
-- Fix path: `Systemic fix`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - пользователь видел у эпика ложное нарушение `Работа в выходной: 29.03`, хотя дочерние задачи были расставлены по другим дням.
-- Task:
-  - вернуть parent-epic в состояние summary над child schedule, не меняя leaf scheduling semantics.
-- Action:
-  - добавлен test-first regression на stale parent weekend override;
-  - parent-rollup переведён на union child working dates с явным вычислением `breakDates` и `manualWorkingDates`;
-  - добавлен соседний guard, что legitimate weekend child по-прежнему поднимает weekend date на parent.
-- Result:
-  - parent epic больше не генерирует ложный weekend violation и показывает корректный derived range.
-- profile data:
-  - hotspot file: `src/lib/schedule/calculateSchedule.ts` — `486` строк;
-  - regression guard file: `src/lib/schedule/recalculateProject.test.ts` — `414` строк;
-  - dirty tree before edits: `clean`;
-  - dependency preflight needed: отсутствовали `node_modules` и `backend/node_modules`, восстановлено через `npm ci` и `npm --prefix backend ci`;
-  - deterministic gate: `task:qa:agent PASS` (`lint PASS` warning-only baseline, `typecheck PASS`, `tests PASS`, `build PASS`).
-- repo-RAG:
-  - history scan подтвердил родственный класс дефектов по `Docs/qa-implementation-log.md` (`2026-03-02 12:52 MSK` manual rollup recalculation, `2026-03-15 17:40 MSK` preview-only weekday segment after weekend move, `2026-03-16 12:13 MSK` manual weekend load parity), а также по `.memory-bank/code-rules.md` и `CODEX_MEMORY.md` правилам про canonical schedule и `manualWorkingDates`.
-
-### Stage history
-
-1. Stage: dependency preflight + baseline
-- Commands:
-  - `npm ci`
-  - `npm --prefix backend ci`
-  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
-- Result: `PASS` for dependency recovery, then `FAIL` for the new regression until the fix landed.
-- Notes:
-  - initial targeted test attempt hit `MODULE_NOT_FOUND` for `vitest` because the worktree had no root dependencies;
-  - after dependency recovery the MSO-pinned regression reproduced the parent drift (`expected duration 4, received 6`).
-
-2. Stage: test-first regression
-- Command: file edit in `src/lib/schedule/recalculateProject.test.ts` + rerun `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
-- Result: `FAIL` before the fix, then `PASS`.
-- Notes:
-  - added reported-case guard for stale parent `manualWorkingDates`;
-  - added adjacent guard that preserves weekend on parent only when a child really works that weekend.
-
-3. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `src/lib/schedule/calculateSchedule.ts`: added `buildParentWindowFromChildren`, switched parent rollup to derive `startDate`, `duration`, `breakDates`, and `manualWorkingDates` from child working-date union, and cleared stale parent `segments`.
-
-4. Stage: targeted regression checks
-- Command:
-  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
-- Result: `PASS`
-
-5. Stage: deterministic QA gate + preview checkpoint
-- Command:
-  - `npm run task:qa:agent -- --preview-mode reuse`
-- Result: `PASS`
-- Notes:
-  - `task:qa:agent` summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
-  - final `HEAD` re-run after removing the unused import in `calculateSchedule.ts` kept the same `PASS` summary and refreshed the preview checkpoint;
-  - preview checkpoint prepared: frontend `http://localhost:3000/gant/`, backend health `http://localhost:4000/api/health`;
-  - runtime availability confirmed by `curl -sf http://localhost:4000/api/health` -> `{"ok":true}` and `curl -I -sf http://localhost:3000/gant/` -> `HTTP/1.1 200 OK`.
-
-### QA matrix
-
-- Reported case: `PASS` — stale parent weekend override больше не создаёт ложный `Работа в выходной` у эпика.
-- Adjacent variant 1: `PASS` — weekday/weekend gap между child tasks переходит в parent `breakDates`, а не в ложную manual weekend date.
-- Adjacent variant 2: `PASS` — если weekend-date реально приходит от child task, parent сохраняет её в `manualWorkingDates`.
-- Same-class different shape: `PASS` — существующий regression `MSO weekend + one explicit load segment` остаётся зелёным в `src/lib/schedule/recalculateProject.test.ts`.
-
-### Rollout and rollback
-
-- Safe rollout: pure core scheduling fix; API/DB contract не менялись.
-- Safe rollback: revert `src/lib/schedule/calculateSchedule.ts`, `src/lib/schedule/recalculateProject.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- QA commands в этой задаче не создавали временные QA-проекты/сущности в рабочей SQLite.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-31 19:34 MSK - Deploy SSH key path fix
-
-### Intake
-
-- Source: user report during `деплой`.
-- Environment: local `main`, commit `2a82bbb706fefa90532de2e38072cb0dddf64c95`, macOS workspace `/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb`.
-- Severity: `P1` deploy blocker.
-
-### STAR
-
-- Situation: `npm run deploy:agent` stopped at step `1` because `scripts/deploy-agent.mjs` still pointed to the old local SSH key path `/Users/constantine.ivshin/Vibe/.../bbai-vibe.pem`.
-- Task: restore a valid canonical default SSH key path without changing deploy step order or server behavior.
-- Action: updated `DEFAULT_CONFIG.sshKey` in `scripts/deploy-agent.mjs`, recorded the operator correction in `CODEX_MEMORY.md`, and revalidated the deploy-agent seam with targeted tests.
-- Result: default deploy/prod-DB config now resolves the Yandex.Disk key path; targeted `deploy-agent` tests pass.
-
-### defect class / invariant / shared seam
-
-- Defect class: hardcoded local infrastructure path drift in shared deploy defaults.
-- Broken invariant: the canonical default SSH key path used by deploy helpers must match the operator's current local key location unless `DEPLOY_SSH_KEY` explicitly overrides it.
-- Shared seam: `scripts/deploy-agent.mjs` -> `DEFAULT_CONFIG` / `resolveConfig`, reused by `scripts/db-prod-agent.mjs`.
-- Final path: `Systemic fix`.
-
-### profile data
-
-- hotspot file: `scripts/deploy-agent.mjs` — `530` lines;
-- memory/log companion files: `CODEX_MEMORY.md` — `1437` lines, `Docs/qa-implementation-log.md` — `10385` lines;
-- dirty tree before edits: `clean`;
-- contract/security/perf/coverage impact: none expected; fix stays inside deploy CLI config seam and does not alter runtime app code.
-
-### repo-RAG
-
-- Reviewed: `.memory-bank/index.md`, `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`.
-- History scan: `plans/2026-02-23-1601-deploy-conveyor.md` and prior `Docs/qa-implementation-log.md` entries cover deploy conveyor creation and cleanliness preflight, but no prior fix existed for stale local SSH key location.
-- `Docs/change-ledger.md`: no SSH-key-path-specific prior fix consulted in this task.
-
-### Reproduction
-
-- Command: `npm run deploy:agent`
-- Expected: step `1` proceeds to backend rollout preflight.
-- Actual: `FAILED_STEP=1` with `SSH-ключ не найден: /Users/constantine.ivshin/Vibe/Project manager Business Booster/bbai-vibe.pem`.
-
-### Stage history
-
-1. Stage: locate shared seam
-- Commands:
-  - `rg -n --hidden --glob '!node_modules/**' --glob '!.git/**' --glob '!backend/node_modules/**' "bbai-vibe\\.pem|Project manager Business Booster/bbai-vibe\\.pem|Vibe/Project manager Business Booster" .`
-  - `sed -n '1,80p' scripts/deploy-agent.mjs`
-- Result: `PASS`
-- Notes:
-  - stale path found exactly once in `scripts/deploy-agent.mjs`;
-  - existing targeted seam tests found in `scripts/deploy-agent.test.ts`.
-
-2. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `scripts/deploy-agent.mjs`: updated `DEFAULT_CONFIG.sshKey` to `/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/bbai-vibe.pem`.
-  - `CODEX_MEMORY.md`: added one `Learned Rule` for local deploy-path drift and one `Project Note` for the completed fix.
-
-3. Stage: targeted deterministic checks
-- Commands:
-  - `npm test -- --run scripts/deploy-agent.test.ts --pool=threads --poolOptions.threads.singleThread`
-  - `npm run deploy:agent -- --from-step 1 --to-step 1 --dry-run`
-- Result: `PASS with expected preflight block`
-- Notes:
-  - Vitest seam passed: `8/8` tests.
-  - `--dry-run` reached the real deploy CLI and then stopped on the expected cleanliness gate because the current task edits made local `main` dirty (`CODEX_MEMORY.md`, `scripts/deploy-agent.mjs`); this is expected and not a regression in the SSH-key fix.
-
-4. Stage: full deterministic QA gate before commit
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - gate summary: `lint PASS (143 warning-only baseline, 0 errors)`, `typecheck PASS`, `tests PASS`, `build PASS`;
-  - no auto-fix rerun was needed because initial lint returned warnings only.
-
-### QA matrix
-
-- Reported case: `PASS` — deploy no longer references the stale `Vibe/...` default path in code.
-- Adjacent variant 1: `PASS` — `scripts/deploy-agent.test.ts` existing CLI/step-order scenarios remain green.
-- Adjacent variant 2: `PASS` — `scripts/db-prod-agent.mjs` keeps consuming the same canonical key through shared `resolveConfig`.
-- Same-class different shape: `PASS` — `DEPLOY_SSH_KEY` env override path is still covered by existing `resolveConfig` tests and untouched by the default-path update.
-
-### Rollout and rollback
-
-- Safe rollout: local config-only deploy seam change, no frontend/backend/runtime contract changes.
-- Rollback:
-  - restore previous path in `scripts/deploy-agent.mjs`;
-  - remove the matching memory/log notes from `CODEX_MEMORY.md` and `Docs/qa-implementation-log.md`;
-  - rerun `npm test -- --run scripts/deploy-agent.test.ts --pool=threads --poolOptions.threads.singleThread`.
-
-### Changed files
-
-- `scripts/deploy-agent.mjs`
-- `CODEX_MEMORY.md`
-- `Docs/qa-implementation-log.md`
-
-### Temporary test data cleanup
-
-- This task did not create temporary QA projects/entities or mutate SQLite data.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-31 18:58 MSK — Bugfix P1: ложное критическое нарушение `Начать точно` на той же дате
-
-- Plan: `N/A` (режим Default, bugfix без plan-файла)
-- Commit: `pending`
-- Scope: `src/app/page.tsx`, `src/lib/gantt/taskConstraintViolation.ts`, `src/lib/gantt/taskConstraintViolation.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
-- Intake:
-  - Source: пользовательский отчёт в чате + скриншот popup `Критические нарушения`.
-  - Environment: локальный worktree `codex/20260331-184650-527a-peregruzka-i-narushgeniya`, commit base `179d90cf`, timezone `Europe/Kirov`.
-  - Severity: `P1` (user-visible false critical violation in the main Gantt task flow).
-
-### Reproduction
-
-1. Открыть задачу, у которой задано ограничение `MSO / Начать точно` на `31.03`.
-2. Иметь фактический `task.startDate` на тот же локальный день `31.03`, но с другим внутренним временем, чем у `constraintDate`.
-3. Открыть popup `Критические нарушения`.
-- Expected:
-  - если constraint и старт совпадают по пользовательскому календарному дню, нарушения быть не должно.
-- Actual:
-  - popup показывает `Ограничение «Начать точно» требует старт 31.03.`, хотя и constraint, и старт визуально уже `31.03`.
-
-### Root cause
-
-- В `src/app/page.tsx` constraint-валидация сравнивала `actualStart/actualFinish` и `constraintDate` через raw `getTime()`.
-- Для локальной полуночи `new Date(2026, 2, 31, 0, 0)` и ISO-значения `new Date("2026-03-31T00:00:00.000Z")` в `Europe/Kirov` получается один и тот же пользовательский день `31.03`, но разные timestamp-ы (`00:00` vs `03:00`).
-- Из-за этого `MSO/MFO` и соседние constraint checks считали один день нарушением только по часовому смещению, а текст popup скрывал время и создавал видимое противоречие.
-
-### Class-level analysis
-
-- Defect class: false-positive date-only constraint violation from timezone/time-component drift.
-- Broken invariant: user-facing date constraints must be evaluated by the same calendar-day semantics that the UI shows, not by hidden timestamp differences.
-- Shared seam: `getTaskConstraintViolation` in `src/lib/gantt/taskConstraintViolation.ts`, reused both by live task violations and by move-preview validation in `src/app/page.tsx`.
-- Fix path: `Systemic fix`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - пользователь видит красное критическое нарушение на той же дате, что уже указана в карточке задачи.
-- Task:
-  - убрать ложный violation без ослабления самих ограничений и без очередного локального `if` только для `MSO`.
-- Action:
-  - подтверждена runtime-причина через локальную repro-проверку `31.03 00:00 local` vs `2026-03-31T00:00:00.000Z -> 31.03 03:00 local`;
-  - просмотрены `CODEX_MEMORY.md`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md` и существующие тесты по date-utils/schedule;
-  - по триггеру `cross_module_conflict` выполнен TRIZ-pass;
-  - вынесен shared helper `getTaskConstraintViolation` с calendar-day comparison;
-  - `page.tsx` переведён на reuse этого helper вместо двух inline switch-блоков;
-  - добавлен regression-test на same-day/different-time case.
-- Result:
-  - `Начать точно` и соседние ограничения больше не дают ложное красное нарушение внутри одного локального дня;
-  - обязательный `qa:agent` прошёл PASS, preview поднят.
-- profile data:
-  - hotspot file: `src/app/page.tsx` — `24648` строк, `323` hook/callback declarations;
-  - shared seam size: `src/lib/gantt/taskConstraintViolation.ts` — `70` строк;
-  - dirty tree before edits: `clean`;
-  - lint density at gate: `143` warning, `0` errors;
-  - perf/coverage/contracts/security отдельно не запускались, так как fix локализован в UI/core date-constraint seam и закрыт `qa:agent`.
-- repo-RAG:
-  - history scan не показал уже существующего общего fix для same-day constraint comparison;
-  - релевантный соседний инвариант найден в `CODEX_MEMORY.md` и `src/lib/schedule/recalculateProject.test.ts` (`MSO weekend + one explicit load segment`), но проблема popup-validation оказалась новой.
-
-### Stage history
-
-1. Stage: baseline + environment preflight
-- Commands:
-  - `node - <<'NODE' ... NODE` (repro `00:00 local` vs `00:00Z`)
-  - `npm ci`
-  - `npm test -- --run src/lib/dateUtils.test.ts --pool=threads --poolOptions.threads.singleThread`
-- Result: `PASS`
-- Notes:
-  - baseline initially blocked by absent `node_modules/vitest`;
-  - repro подтвердил `rawEqual=false` при `sameDay=true`.
-
-2. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `src/lib/gantt/taskConstraintViolation.ts`: новый shared helper для constraint comparison по локальному календарному дню;
-  - `src/app/page.tsx`: оба consumer-а (`live violations` и `move-preview`) переведены на reuse helper.
-
-3. Stage: targeted regression checks
-- Commands:
-  - `npm test -- --run src/lib/gantt/taskConstraintViolation.test.ts src/lib/dateUtils.test.ts --pool=threads --poolOptions.threads.singleThread`
-  - `npm run typecheck`
-- Result: `PASS`
-- Notes:
-  - added regression coverage for `MSO/MFO same local day with different timestamps` and adjacent `SNLT` violation case.
-
-4. Stage: deterministic QA gate
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
-
-5. Stage: local preview / runtime verification
-- Commands:
-  - `npm run dev:all`
-  - `curl -sf http://localhost:4000/api/health`
-  - `curl -I -sf http://localhost:3002/gant`
-- Result: `PASS`
-- Notes:
-  - frontend runtime started on `http://localhost:3002` because `3000` was already occupied;
-  - backend process from the new `dev:all` attempt hit `EADDRINUSE` on `:4000`, but the already-running backend answered healthy on `http://localhost:4000/api/health`;
-  - effective preview URL for this session: `http://localhost:3002/gant/`.
-
-### QA matrix
-
-- Reported case: `PASS` — `MSO` on `31.03` no longer fails when constraint and start share the same local day but have different timestamps.
-- Adjacent variant 1: `PASS` — `MFO` same local day/different time also no longer produces a false violation.
-- Adjacent variant 2: `PASS` — `SNLT` still raises a real violation when actual start moves to the next local day.
-- Same-class different shape: `PASS` — `src/lib/dateUtils.test.ts` remains green, confirming shared local-day normalization semantics used by the new helper.
-
-### Rollout and rollback
-
-- Safe rollout: pure UI/core date-validation fix, no API/DB/schema contract changes.
-- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/taskConstraintViolation.ts`, `src/lib/gantt/taskConstraintViolation.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### Codex applicability check
-
-- `.memory-bank/code-rules.md` updated with the new date-constraint invariant: `PASS`
-- mandatory rule left only in `.cursorrules`: `NO`
-- recorded in task QA results: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-31 18:49 MSK — Bugfix P1: вернуть хронологию в Таймлайн и оставить Гант как tie-break
-
-- Plan: `N/A` (режим Default, bugfix без plan-файла)
-- Commit: `pending`
-- Scope: `src/app/page.tsx`, `src/lib/gantt/timelineView.ts`, `src/lib/gantt/timelineView.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
-- Intake:
-  - Source: пользовательский отчёт в чате.
-  - Environment: ветка `codex/20260331-184002-92e0-taymlayn`, HEAD `179d90cf`, локальный preview на `localhost`.
-  - Severity: `P1` (user-visible regression в основном порядке строк `Таймлайна`).
-
-### Reproduction
-
-1. Открыть `Таймлайн` после предыдущего фикса порядка.
-2. Взять задачи, у которых порядок в `Ганте` отличается от их хронологического порядка по старту/финишу.
-3. Сравнить вертикальный порядок строк.
-- Expected:
-  - выше должна быть задача с более ранним стартом;
-  - если старт одинаковый, выше должна быть задача с более ранним финишем;
-  - только если effective start и effective finish совпадают полностью, используется tie-break из `Ганта`.
-- Actual:
-  - default `Таймлайн` сортировал по flat Gantt sequence целиком, поэтому более поздняя задача могла оказаться выше более ранней.
-
-### Root cause
-
-- Недавний shared seam для `Таймлайна` заменил default comparator на flat Gantt order (`group.order -> task.order`) целиком.
-- Это закрыло проблему сумбурного порядка у полностью одинаковых задач, но одновременно перенесло вспомогательный tie-break на весь список.
-- В результате базовая хронология `effectiveStartDate -> effectiveFinishDate` была потеряна.
-
-### Class-level analysis
-
-- Defect class: over-broad comparator reuse between related views.
-- Broken invariant: default-order `Таймлайна` должен оставаться chronology-first (`effectiveStartDate -> effectiveFinishDate`); Gantt order допустим только как tie-break для задач с полностью совпадающими effective датами.
-- Shared seam: `src/lib/gantt/timelineView.ts`.
-- Fix path: `Systemic fix`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - предыдущий фикс выровнял `Таймлайн` с `Гантом` слишком широко и сломал читаемую хронологию списка.
-- Task:
-  - вернуть базовую логику `start -> finish`, сохранив порядок из `Ганта` только для exact same-day matches.
-- Action:
-  - добавлен shared helper `compareByTimelineChronology`, он стал default comparator режима `gantt` и fallback внутри assignee-sort; добавлены regression-тесты на `start/finish/exact-same-day/assignee`, обновлена UI-подпись режима сортировки и синхронизированы memory/QA/TRIZ-источники.
-- Result:
-  - `Таймлайн` снова строится по хронологии, а полностью одинаковые задачи получают стабильный порядок как в `Ганте`.
-- Profile data:
-  - hotspot files: `src/lib/gantt/timelineView.ts` (shared core seam), `src/app/page.tsx` (крупный UI hotspot)
-  - dependency preflight: root `node_modules` отсутствовал в начале сессии; восстановлен через `npm ci`
-  - historical signal: найдена предыдущая запись по тому же seam в `Docs/qa-implementation-log.md` и `CODEX_MEMORY.md`
-- Repo-RAG:
-  - `Docs/qa-implementation-log.md`: запись `2026-03-31 17:34 MSK` зафиксировала предыдущую, слишком широкую интерпретацию "как в Ганте"
-  - `.memory-bank/code-rules.md` и `CODEX_MEMORY.md`: содержали устаревший инвариант про flat Gantt sequence как default-order
-  - `plans/2026-03-10-1827-shared-task-view-filters.md`: сортировка `Таймлайна` ранее была явно вне scope и не должна была меняться побочно
-
-### Stage history
-
-1. Stage: Dependency preflight recovery
-- Command: `npm test -- --run src/lib/gantt/timelineView.test.ts --pool=threads --poolOptions.threads.singleThread`
-- Result: `FAIL`
-- Failure fingerprint:
-  - `Cannot find module .../node_modules/vitest/vitest.mjs`
-- Recovery command: `npm ci`
-- Recovery result: `PASS`
-- Notes: выполнен обязательный preflight-recovery для отсутствующих root dependencies.
-
-2. Stage: Targeted baseline before edits
-- Command: `npm test -- --run src/lib/gantt/timelineView.test.ts --pool=threads --poolOptions.threads.singleThread`
-- Result: `PASS`
-- Notes: исходный seam-test `8/8` зелёный до правки.
-
-3. Stage: Implementation
-- Result: `PASS`
-- Notes:
-  - default comparator переведён на `effectiveStartDate -> effectiveFinishDate -> ganttOrderIndex`
-  - identical-date tasks по-прежнему получают deterministic order через shared Gantt seam
-  - assignee-sort оставил первичный порядок по сотруднику, но fallback теперь использует ту же chronology-first логику
-  - подпись сортировки в UI обновлена на `Старт -> финиш -> Гант`
-
-4. Stage: Targeted regression checks
-- Commands:
-  - `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread`
-  - `npm run typecheck`
-- Result: `PASS`
-- Notes:
-  - `12/12` тестов зелёные
-  - `timelineView` теперь покрывает приоритет `start -> finish`, Gantt tie-break для exact same-day, dependency/title fallback и chronology fallback внутри assignee buckets
-  - `projectViewState` подтверждает, что legacy `date_*` по-прежнему нормализуется в совместимый режим `gantt`
-
-5. Stage: Deterministic gate
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - `lint/typecheck/tests/build` зелёные
-  - остались только 143 pre-existing lint warnings без новых errors
-
-6. Stage: Local preview verification (Default-mode completion rule)
-- Commands:
-  - `npm run dev:all`
-  - `curl -fsS http://localhost:4000/api/health`
-  - `curl -I -L -s -o /dev/null -w '%{http_code}' http://localhost:3000/gant`
-- Result: `PASS`
-- Runtime details from this session:
-  - Frontend: `http://localhost:3000/gant` (`200` after canonical redirect)
-  - Backend: `http://localhost:4000`
-  - Backend health: `{"ok":true}`
-
-### Bugfix QA matrix
-
-- Reported case:
-  - Ожидалось: выше должна быть задача с более ранним стартом, а порядок из `Ганта` нужен только для полностью совпадающих задач.
-  - Факт после фикса: default `Таймлайн` снова строится по `start -> finish`, а exact same-day пары используют Gantt tie-break.
-- Happy path:
-  - задачи с одинаковым стартом и разным финишем сортируются по более раннему финишу.
-- Adjacent variants:
-  - exact same start + exact same finish -> Gantt order
-  - ambiguous same-slot order -> dependency chain, затем title fallback
-- Same-class different input shape:
-  - assignee-sort сохраняет группировку по сотруднику, но внутри bucket использует ту же chronology-first secondary order.
-
-### Rollout and rollback
-
-- Rollout: безопасная UI/core правка без миграций; меняет только comparator rows и user-facing label режима сортировки.
-- Rollback:
-  - `git checkout -- src/app/page.tsx src/lib/gantt/timelineView.ts src/lib/gantt/timelineView.test.ts .memory-bank/code-rules.md Docs/triz-usage-log.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
-
-### Temporary test data cleanup
-
-- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новых baseline-исключений не добавлялось.
-
-### Codex applicability check
-
-- `PASS`: устойчивое правило про chronology-first порядок `Таймлайна` обновлено в `.memory-bank/code-rules.md`, оперативная память синхронизирована в `CODEX_MEMORY.md`.
-- `PASS`: новых mandatory-правил только в `.cursorrules` не осталось.
-
-## 2026-03-31 17:48 MSK — Bugfix P1: перенос цепочки после подтверждения перегруза
-
-- Plan: `N/A` (режим Default, bugfix без plan-файла)
-- Commit: `pending`
-- Scope: `src/app/page.tsx`, `src/lib/gantt/taskTimingChangeFlow.ts`, `src/lib/gantt/taskTimingChangeFlow.test.ts`, `eslint.config.mjs`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`
-- Intake:
-  - Source: пользовательский отчёт в чате + скриншот модалки `Предупреждение о перегрузке`.
-  - Environment: локальный workspace на `main`, дата сессии `2026-03-31`, preview/health на `localhost`.
-  - Severity: `P1` (user-visible regression в ключевом gantt drag flow: подтверждение перегруза ломает выбор переноса зависимой цепочки).
-
-### Reproduction
-
-1. Открыть задачу, у которой есть successors и которая при переносе влево вызывает `resource_overload`.
-2. Перетащить её на более раннюю дату.
-3. В модалке `Предупреждение о перегрузке` нажать `Всё равно переместить`.
-- Expected:
-  - после подтверждения перегруза UI должен либо показать второй modal `Есть зависимые задачи`, либо, если successors нет, применить перенос сразу.
-- Actual:
-  - перенос применялся немедленно, modal выбора `Переместить только эту задачу / Переместить всю цепочку` пропадал из потока, и смещалась только одна задача.
-
-### Root cause
-
-- Логика `applyTaskTimingChange` в `src/app/page.tsx` обрабатывала `resource_overload` и `chainMovePrompt` как независимые inline-ветки.
-- CTA `Всё равно переместить` внутри overload-modal вызывал `updateTaskTiming(...)` напрямую и тем самым обходил уже существующий follow-up выбор про зависимую цепочку.
-- Из-за этого intermediate confirmation нарушал порядок решений на одном и том же mutation path.
-
-### Class-level analysis
-
-- Defect class: потеря downstream confirmation step в многошаговом UI mutation-flow.
-- Broken invariant: мягкое предупреждение может ослабить блокировку, но не имеет права перескакивать следующий обязательный пользовательский выбор в том же сценарии изменения даты.
-- Shared seam: `resolveTaskTimingChangeFlow` (новый helper для порядка решений перед task timing mutation) + consumer wiring в `src/app/page.tsx`.
-- Fix path: `Systemic fix`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - пользователь попадает в корректную первую модалку перегруза, но дальше UI теряет второй обязательный шаг про перенос всей цепочки.
-- Task:
-  - восстановить полный confirmation-flow без изменения API/БД и без локального JSX-костыля, который снова разойдётся с логикой переноса.
-- Action:
-  - просмотрены `Docs/qa-implementation-log.md`, `plans/2026-02-20-1548-fs-same-day-dependency.md`, `CODEX_MEMORY.md` и релевантные участки `src/app/page.tsx`;
-  - выполнен TRIZ-pass по триггеру `historical_recurrence`;
-  - создан shared helper `resolveTaskTimingChangeFlow` с test-first regression;
-  - wiring в `page.tsx` переведён на явный `followUp` после overload-warning;
-  - отдельно устранён QA blocker: ESLint теперь игнорирует `.claude/worktrees/**`, чтобы `qa:agent` проверял только активный workspace.
-- Result:
-  - после подтверждения перегруза UI снова корректно продолжает flow вопросом про перенос цепочки;
-  - обязательный `qa:agent` проходит PASS, а не валится на nested local worktrees.
-- profile data:
-  - hotspot file: `src/app/page.tsx` — `24756` строк после правки;
-  - shared seam size: `src/lib/gantt/taskTimingChangeFlow.ts` — новый небольшой helper для decision-order;
-  - QA config touch: `eslint.config.mjs` — 1 ignore-исправление для local-only artifacts;
-  - dirty tree before edits: `clean`;
-  - lint density at gate: `143` warning, `0` errors;
-  - contracts/security/coverage/perf отдельно не запускались, так как fix локализован в UI/core decision seam и закрыт обязательным `qa:agent`.
-- repo-RAG:
-  - recurrence подтверждён историей из `Docs/qa-implementation-log.md` (`Regression-nearby (task with successors, backward drag)`, `Bugfix P1: перегруз при переносе задач...`), `plans/2026-02-20-1548-fs-same-day-dependency.md`, `CODEX_MEMORY.md`.
-
-### Stage history
-
-1. Stage: repo-RAG + TRIZ triage
-- Command: targeted history scan in `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `CODEX_MEMORY.md`, `research/triz/knowledge-pack.md`
-- Result: `PASS`
-- Notes:
-  - historical recurrence confirmed for the same Gantt move/overload seam;
-  - chosen fix-path: shared confirmation-order helper instead of another inline modal patch.
-
-2. Stage: test-first regression
-- Command: file edits in `src/lib/gantt/taskTimingChangeFlow.ts`, `src/lib/gantt/taskTimingChangeFlow.test.ts` + `npm test -- --run src/lib/gantt/taskTimingChangeFlow.test.ts`
-- Result: `PASS`
-- Notes:
-  - new regression first failed on `followUp.kind === "apply-now"` for `overload + successors`;
-  - helper then corrected to preserve `confirm-chain`.
-
-3. Stage: runtime wiring
-- Command: file edits in `src/app/page.tsx`
-- Result: `PASS`
-- Notes:
-  - overload-warning state now carries explicit `followUp`;
-  - `Всё равно переместить` no longer mutates immediately when the chain-choice modal is still pending.
-
-4. Stage: targeted deterministic checks
-- Commands:
-  - `npm test -- --run src/lib/gantt/taskTimingChangeFlow.test.ts`
-  - `npm run typecheck`
-- Result: `PASS`
-
-5. Stage: QA blocker triage and fix
-- Commands:
-  - failed `npm run qa:agent`
-  - inspect `eslint.config.mjs` + `.gitignore`
-  - file edit in `eslint.config.mjs`
-  - `npm run lint`
-- Result: `PASS`
-- Notes:
-  - first `qa:agent` attempt was `infra_blocker`: lint scanned `.claude/worktrees/*`, produced foreign lint errors and overflowed `spawnSync` buffer (`ENOBUFS`);
-  - added `.claude/settings.json` + `.claude/worktrees/**` to ESLint global ignores to mirror local-only gitignored artifacts.
-
-6. Stage: deterministic QA gate
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - summary: `lint PASS (143 warning-only baseline)`, `typecheck PASS`, `tests PASS (365/365)`, `build PASS`.
-
-7. Stage: local preview
-- Commands:
-  - `npm run dev:all`
-  - `curl -sS -m 5 http://127.0.0.1:4000/api/health`
-  - `curl -I -sS -m 5 http://127.0.0.1:3001/gant`
-- Result: `PASS with backend reuse`
-- Notes:
-  - frontend from this run started on `http://localhost:3001` because `3000` was already occupied;
-  - backend sub-process from this run did not start (`EADDRINUSE: 4000 already in use`);
-  - existing backend on `http://127.0.0.1:4000/api/health` responded `{"ok":true}`, so effective preview used reused backend.
-
-### QA matrix
-
-- Reported case: `PASS` — overload confirmation keeps the second step for dependent-chain move.
-- Adjacent variant 1: `PASS` — overload without successors applies immediately after acknowledgment.
-- Adjacent variant 2: `PASS` — backward move without overload still opens chain confirmation.
-- Same-class different shape: `PASS` — hard blocking violations still stop before any soft warning / chain choice.
-
-### Rollout and rollback
-
-- Safe rollout: frontend/core-only change in decision ordering + local QA-config ignore for nested worktrees; no API/DB contract impact.
-- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/taskTimingChangeFlow.ts`, `src/lib/gantt/taskTimingChangeFlow.test.ts`, `eslint.config.mjs`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-31 17:34 MSK — Bugfix P1: порядок задач в Таймлайне как в плоском Ганте
-
-- Plan: user-approved in chat (Default mode, без отдельного plan-файла)
-- Commit: `pending`
-- Scope:
-  - `src/app/page.tsx`
-  - `src/lib/gantt/timelineView.ts`
-  - `src/lib/gantt/timelineView.test.ts`
-  - `src/lib/projectViewState.ts`
-  - `src/lib/projectViewState.test.ts`
-  - `.memory-bank/code-rules.md`
-  - `Docs/triz-usage-log.md`
-  - `Docs/qa-implementation-log.md`
-  - `CODEX_MEMORY.md`
-- Impact: `ui + core`
-- Report source: пользователь
-- Environment: локальная ветка `codex/dragtaskbug`, HEAD `bd22f4aa`
-- Severity: `P1`
-- Rollback command:
-  - `git checkout -- src/app/page.tsx src/lib/gantt/timelineView.ts src/lib/gantt/timelineView.test.ts src/lib/projectViewState.ts src/lib/projectViewState.test.ts .memory-bank/code-rules.md Docs/triz-usage-log.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
-
-### STAR + profile data + repo-RAG
-
-- Situation: `Таймлайн` использовал собственную сортировку `date_*`, поэтому на текущем дне пользователю показывался иной вертикальный порядок тех же задач, чем на `Ганте`.
-- Task: выровнять порядок `Таймлайна` с `Гантом` без возврата групп/эпиков в UI и без ручного сброса сохранённого view-state.
-- Action: вынесен shared flat-order seam в `src/lib/gantt/timelineView.ts`, default/persisted `timelineSortMode` переведён в `gantt`, legacy `date_*` нормализуется в новый режим, добавлены regression-тесты на порядок и миграцию state.
-- Result: `Таймлайн` теперь строит leaf-строки в том же базовом порядке, что и плоский `Гант`, а альтернативная сортировка по сотруднику использует этот же порядок как tie-break.
-- Profile data:
-  - hotspot files: `src/app/page.tsx` (крупный UI hotspot), `src/lib/gantt/timelineView.ts` (shared core seam)
-  - dirty-tree signal: в рабочем дереве уже были посторонние untracked `src/lib/gantt/taskTimingChangeFlow.ts` и `src/lib/gantt/taskTimingChangeFlow.test.ts`; в эту задачу не включались
-  - lint density / QA signal: репозиторий уже имеет baseline `QAB-001`, а локальный `qa:agent` дополнительно ловит env-noise из `.claude/worktrees/*`
-- Repo-RAG:
-  - `Docs/qa-implementation-log.md`: исторический контекст про запуск `Таймлайна` как `task-level parity с Гант`
-  - `plans/2026-03-10-1827-shared-task-view-filters.md`: явный предыдущий `out of scope` на сортировку таймлайна
-  - `Docs/change-ledger.md`, `.memory-bank/*`, `CODEX_MEMORY.md`: подтвердили, что это не новая isolated-фича, а повторный разъезд shared Gantt/Timeline seam
-- Defect class: diverging view-order logic for the same task list
-- Broken invariant: плоская проекция `Ганта` не должна иметь отдельный product-order comparator
-- Shared seam: `src/lib/gantt/timelineView.ts` + persisted `timelineSortMode` normalization
-- Fix path: `Systemic fix`
-- Non-goals:
-  - без изменений API/SQLite
-  - без возврата групп/эпиков в `Таймлайн`
-  - без рефакторинга drag/render logic вне порядка строк
-
-### Stage history
-
-1. Stage: Targeted baseline before edits
-- Command: `npm test -- --run src/lib/gantt/timelineView.test.ts --pool=threads --poolOptions.threads.singleThread`
-- Result: `PASS`
-- Notes: исходный seam-test `8/8` зелёный до правки.
-
-2. Stage: Implementation
-- Result: `PASS`
-- Notes:
-  - default `Таймлайн` переведён на режим `Как в Гантт`
-  - helper `buildTimelineTaskRows` теперь вычисляет `ganttOrderIndex` из shared flat Gantt sequence (`group.order -> task.order`)
-  - для неоднозначных sibling-slot added fallback `dependency chain -> title -> id`
-  - persisted `timelineSortMode` мигрирует legacy `date_asc/date_desc` в `gantt`
-
-3. Stage: Targeted regression checks
-- Commands:
-  - `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread`
-  - `npm run typecheck`
-- Result: `PASS`
-- Notes:
-  - unit tests: `10/10`
-  - `projectViewState` подтверждает default `gantt` и legacy migration `date_* -> gantt`
-  - `typecheck`: `PASS`
-
-4. Stage: Production build verification
-- Command: `npm run build`
-- Result: `PASS`
-- Notes:
-  - production build compiled successfully
-  - экспортные `rewrites` warnings pre-existing, без новых build errors
-
-5. Stage: Deterministic gate
-- Command: `npm run qa:agent`
-- Result: `FAIL`
-- Classification: `infra_blocker + baseline_debt`
-- First failed stage: `lint`
-- Failure fingerprint:
-  - `.claude/worktrees/*`
-  - `@typescript-eslint/no-require-imports`
-  - `spawnSync npm ENOBUFS`
-- Scope relation: падение пришло из внешних/исторических файлов вне diff этой задачи; изменённые файлы задачи в первом fail-list не фигурируют
-- Fix in this task: не применялся, чтобы не расширять scope bugfix до репозиторного lint/governance hardening
-- Recommended next step: изолировать lint scope от локальных `.claude/worktrees/*` и отдельно закрыть baseline `QAB-001`
-- Resume command: `npm run qa:agent`
-
-6. Stage: Local preview verification (Default-mode completion rule)
-- Command: `npm run dev:all`
-- Result: `PARTIAL`
-- Runtime details from this session:
-  - Frontend: `http://localhost:3001`
-  - Backend: `не поднят` (ошибка старта `EADDRINUSE`, порт `4000` уже занят другим процессом)
-
-### Bugfix QA matrix
-
-- Reported case:
-  - Ожидалось: задачи в `Таймлайне` на текущем дне идут в том же порядке, что и на `Ганте`, но без строк групп/эпиков.
-  - Факт после фикса: default `Таймлайн` использует shared flat Gantt order.
-- Happy path:
-  - `gantt`-режим строит leaf-task rows в flat Gantt sequence.
-- Adjacent variants:
-  - ambiguous sibling order -> dependency chain fallback
-  - ambiguous sibling order without dependency -> title fallback
-- Same-class different input shape:
-  - persisted legacy workspace state with `timelineSortMode: date_desc` now normalizes to `gantt`.
-
-### Rollout and rollback
-
-- Rollout: безопасная UI/core правка без API/DB миграций; сохраняет текущие assignee-sort режимы и меняет только базовый порядок rows.
-- Rollback:
-  - выполнить rollback command из шапки записи
-  - при необходимости вручную вернуть default/normalized `timelineSortMode` в прежний `date_asc`
-
-### Temporary test data cleanup
-
-- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Использован уже известный baseline `QAB-001`; новых baseline-исключений не добавлялось.
-
-### Codex applicability check
-
-- `PASS`: новое устойчивое правило про порядок `Таймлайна` добавлено в `.memory-bank/code-rules.md`, оперативная память синхронизирована в `CODEX_MEMORY.md`.
-- `PASS`: новых mandatory-правил только в `.cursorrules` не осталось.
-
 ## 2026-02-20 14:59 MSK — Planning mode governance update
 
 - Plan: `plans/2026-02-20-1453-planning-mode-and-text-plan.md`
@@ -8080,1511 +6730,6 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся: устранены и core-regression, и QA port-conflict без ослабления gate.
 
-## 2026-03-16 11:59 MSK — Стабилизация GitHub PR/nightly QA
-
-- Scope:
-  - `.github/workflows/qa-nightly.yml`
-  - `.github/workflows/qa-pr.yml`
-  - `scripts/qa-e2e-isolated.mjs`
-  - `scripts/qa-e2e-isolated.test.ts`
-  - `.memory-bank/qa-playbook.md`
-  - `CODEX_MEMORY.md`
-  - `Docs/triz-usage-log.md`
-- Impact: `core + qa`
-
-### Intake
-
-- Source: user report in chat + GitHub Actions `QA Nightly`.
-- Environment: GitHub Actions run `QA Nightly #21` (`2026-03-16 08:07 GMT+3`) and local worktree `20260316-114448-00b6`.
-- Severity: `P1` (nightly/PR CI signal invalidated by infra/configuration failures).
-
-### STAR + profile data + repo-RAG
-
-- Situation: `qa-nightly` падал на первом e2e шаге из-за отсутствующей `backend/data/gantt-bb.sqlite`; после добавления GitHub-native security jobs workflow также стабильно краснел на `actions-security` и `codeql`.
-- Task: восстановить полезный CI-сигнал без коммита локальной SQLite и без постоянных ложных красных security checks.
-- Action: проверены GitHub logs (`qa-nightly`, `actions-security`, `codeql`), история в `Docs/qa-implementation-log.md`/`CODEX_MEMORY.md`, затем `qa-e2e-isolated` переведен на `copy-or-bootstrap` seam, а workflow ограничены до реально работающих проверок (`zizmor` только по `.github/workflows`, `codeql` временно убран до включения code scanning).
-- Result: isolated QA больше не зависит от игнорируемой локальной БД, а PR/nightly workflow не должны падать на vendored workflow-файлах из `backend/node_modules` и на отключенной GitHub feature.
-- Profile data:
-  - failing jobs in `QA Nightly #21`: `qa-nightly`, `actions-security`, `codeql`;
-  - local dependency preflight: root `node_modules` отсутствовали, восстановлены через `npm ci`;
-  - dirty-tree/environment leak signals: tracked `backend/node_modules/**` по-прежнему присутствуют в репозитории и остаются follow-up риском.
-- repo-RAG:
-  - `Docs/qa-implementation-log.md`: найдено историческое добавление `workflow-lint`/`codeql`/`actions-security` (`2026-03-12`);
-  - `CODEX_MEMORY.md`: найдено правило про isolated QA на временной SQLite и прежний `zizmor` hardening;
-  - `.memory-bank/qa-playbook.md`: nightly уже требует isolated DB, но без CI fallback при отсутствии source DB.
-
-### Bugfix classification
-
-- Defect class: CI/QA infrastructure coupling to local-only artifacts and unavailable GitHub repository features.
-- Broken invariant: nightly/PR QA must be reproducible in clean GitHub runners without committed local SQLite and without scanning vendored dependency workflows.
-- Shared seam: `scripts/qa-e2e-isolated.mjs` bootstrap path + GitHub workflow job scope.
-- Fix path: `Systemic fix`
-
-### Stage history
-
-1. Stage: GitHub failure triage
-- Result: `PASS`
-- Notes:
-  - `qa-nightly` failed on `Full nightly E2E` with `Source DB not found: .../backend/data/gantt-bb.sqlite`;
-  - `actions-security` failed because `zizmor` scanned tracked `backend/node_modules/.../.github/workflows/*`;
-  - `codeql` failed because code scanning is not enabled for the private repository.
-
-2. Stage: dependency preflight
-- Command: `npm ci`
-- Result: `PASS`
-- Notes:
-  - restored missing root `node_modules` required for local verification.
-
-3. Stage: targeted regression tests
-- Command: `npm test -- --run scripts/qa-e2e-isolated.test.ts --pool=threads --poolOptions.threads.singleThread`
-- Result: `PASS`
-- Notes:
-  - added regression coverage for `source sqlite missing -> bootstrap fresh QA DB`.
-
-4. Stage: workflow static validation
-- Command: `ruby -e 'require "yaml"; [".github/workflows/qa-nightly.yml", ".github/workflows/qa-pr.yml"].each { |f| YAML.load_file(f); puts "YAML OK: #{f}" }'`
-- Result: `PASS`
-
-5. Stage: diff hygiene
-- Command: `git diff --check`
-- Result: `PASS`
-
-### QA matrix
-
-- Reported case: GitHub runner without `backend/data/gantt-bb.sqlite` now has a bootstrap path instead of immediate fail -> `PASS`
-- Adjacent variant 1: PR smoke shares the same isolated DB seam and receives the same fallback -> `PASS`
-- Adjacent variant 2: `actions-security` now scopes `zizmor` to `.github/workflows`, so vendored dependency workflows are excluded -> `PASS`
-- Same-class variant: private-repo CI no longer keeps a permanently red `codeql` job when code scanning is disabled -> `PASS`
-
-### Temporary test data cleanup
-
-- Result: `PASS`
-- Notes:
-  - targeted test created a temporary isolated SQLite under `tmp/qa-db-runs/*` and removed it via `cleanupIsolatedDb()`.
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### Rollback notes
-
-- Safe rollback: revert `scripts/qa-e2e-isolated.mjs`, `scripts/qa-e2e-isolated.test.ts`, `.github/workflows/qa-nightly.yml`, and `.github/workflows/qa-pr.yml` to restore the previous `copy-only` isolated DB flow and re-enable `codeql`.
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-31 17:35 MSK — Bugfix/UI: calendar popover hidden behind task popup
-
-### Intake
-
-- Source: пользовательский отчёт в чате + приложенный скриншот из Ганта.
-- Environment: local worktree `codex/20260331-172523-18c0-bagkalendar`, preview checkpoint `http://localhost:3000/gant`, backend health `http://localhost:4000/api/health`.
-- Severity: `P1` (user-visible regression: календарь выбора даты в карточке задачи визуально недоступен).
-
-### Reproduction
-
-- Steps:
-  - открыть popup задачи в Ганте;
-  - нажать на inline поле даты старта;
-  - попытаться выбрать дату из shared calendar popover.
-- Expected:
-  - календарь открывается поверх карточки задачи и полностью читаем/кликабелен.
-- Actual:
-  - popover открывался за карточкой: справа была видна только часть сетки, основной календарь перекрывался task popup.
-
-### Root cause
-
-- Shared `CalendarPopover` рендерится через portal в `document.body`, но его базовый слой был `z-[1000]`.
-- Popup задачи использует `z-[1100]`, а модальные диалоги в приложении доходят до `z-[2000]`, поэтому portaled календарь уходил под host overlay, несмотря на отсутствие `overflow` clipping.
-
-### Class-level analysis
-
-- Defect class: stacking regression у shared portaled overlay в UI seam выбора даты.
-- Broken invariant: portaled date picker должен одновременно выходить из `overflow`-контейнера и оставаться выше popup/dialog, который его открыл.
-- Shared seam: `src/app/_components/CalendarPopover.tsx`.
-- Fix path: `Systemic fix`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - пользователь не может нормально выбрать дату в карточке задачи, хотя shared calendar seam уже развернут по приложению.
-- Task:
-  - вернуть видимость и кликабельность календаря без локальных патчей в `page.tsx` и без рассыпания `z-index` по экранам.
-- Action:
-  - shared layer `CalendarPopover` поднят до `z-[2100]`;
-  - базовые классы вынесены в reusable helper `getCalendarPopoverClassName`;
-  - добавлен regression-test, который удерживает overlay invariant на общем seam.
-- Result:
-  - календарь больше не прячется за task popup/диалогами и остается единым shared компонентом для всех date pickers.
-- profile data:
-  - hotspot seam touched: `src/app/_components/CalendarPopover.tsx` — `169` строк, `0` React hooks;
-  - adjacent consumer kept stable: `src/app/_components/InlineDatePicker.tsx` — `221` строка, `9` hook calls, код не менялся;
-  - dirty tree before edits: `clean`;
-  - lint density at gate: `143` существующих warnings, `0` errors;
-  - perf/coverage/contracts/security: отдельно не запускались, потому что fix локализован в shared UI seam и закрыт `task:qa:agent` + isolated `qa:smoke:pr`, без API/DB/security impact.
-- repo-RAG:
-  - history scan затронул `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md` и `.memory-bank/code-rules.md`;
-  - найден релевантный historical seam: rollout общего `CalendarPopover` / `InlineDatePicker` от `2026-03-15`;
-  - отдельного правила про portal-layer выше popup/dialog до этого не было, поэтому зафиксирован новый invariant на том же shared seam.
-
-### Stage history
-
-1. Stage: dependency preflight + baseline
-- Commands:
-  - `npm ci`
-  - `npm --prefix backend ci`
-  - `npm test -- --run src/lib/calendarDatePicker.test.ts`
-- Result: `PASS`
-- Notes:
-  - baseline initially blocked by missing `node_modules/vitest`;
-  - dependency recovery completed successfully, existing shared calendar helper tests passed (`4/4`).
-
-2. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `src/app/_components/CalendarPopover.tsx`: shared popover layer raised from `z-[1000]` to `z-[2100]`, base classes extracted into `getCalendarPopoverClassName`.
-  - `src/app/_components/CalendarPopover.test.ts`: added regression coverage for shared overlay layer and class composition.
-
-3. Stage: targeted regression checks
-- Commands:
-  - `npm test -- --run src/app/_components/CalendarPopover.test.ts src/lib/calendarDatePicker.test.ts`
-  - `npm run typecheck`
-- Result: `PASS`
-
-4. Stage: deterministic QA gate + preview checkpoint
-- Command:
-  - `npm run task:qa:agent -- --preview-mode restart`
-- Result: `PASS`
-- Notes:
-  - `qa:agent`: `lint PASS` (`143` warning-only baseline), `typecheck PASS`, `tests PASS`, `build PASS`;
-  - `qa:smoke:pr`: `PASS` on isolated SQLite `tmp/qa-db-runs/smoke-1774967587007-87125.sqlite`;
-  - preview checkpoint prepared: frontend `http://localhost:3000/gant`, backend health `http://localhost:4000/api/health`.
-
-### QA matrix
-
-- Reported case: `PASS` — shared calendar popover now enforces `z-[2100]`, which stays above task popup `z-[1100]` and dialog layers `z-[2000]`.
-- Adjacent variant 1: `PASS` — existing shared calendar helper suite (`src/lib/calendarDatePicker.test.ts`) stays green.
-- Adjacent variant 2: `PASS` — UI diff still clears isolated `qa:smoke:pr`.
-- Same-class different shape: `PASS` — the same shared `CalendarPopover` seam now covers higher-layer dialogs without consumer-specific z-index overrides.
-
-### Rollout and rollback
-
-- Safe rollout: pure shared UI component change, no API/DB contract impact.
-- Safe rollback: revert `src/app/_components/CalendarPopover.tsx`, `src/app/_components/CalendarPopover.test.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- `qa:smoke:pr` выполнялся на throwaway SQLite copy `tmp/qa-db-runs/smoke-1774967587007-87125.sqlite`; временные QA-сущности не писались в рабочую `backend/data/gantt-bb.sqlite`.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-24 10:05 MSK — Bugfix: restore saved workspace fails on legacy `plan_baselines` primary key
-
-### Intake
-
-- Source: user report with restore popup error `UNIQUE constraint failed: plan_baselines.id`.
-- Environment: local worktree `/Users/constantine.ivshin/.codex/worktrees/20260324-095400-9c72/gantt-bb`, branch `codex/20260324-095400-9c72-load-proekta`, commit `9ac06805`.
-- Severity: `P1` (`core`/persistence regression in critical project load flow).
-
-### Reproduction
-
-- Expected: загрузка проекта из сохраненного файла должна заменять текущий workspace и его artifacts без SQL-конфликтов, в том числе при переносе данных между проектами.
-- Actual before fix: backend restore падал на вставке baseline artifacts с `UNIQUE constraint failed: plan_baselines.id`, если локальная SQLite держала legacy schema с глобальным `PRIMARY KEY(id)` вместо project-scoped `(project_id, id)`.
-- Repro note: ручная мутация рабочей SQLite не выполнялась; дефект подтвержден через shared backend seam `restoreProjectWorkspace` и исторический diff схемы `plan_baselines`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - `workspace restore` уже был исторически проблемным seam: ранее здесь чинились silent-fail confirm flow и legacy drift по `resources.telegram_tag`;
-  - новый сбой блокировал уже не UI feedback, а сам persistence path для saved workspace с plan baselines.
-- Task:
-  - устранить корневой schema drift для существующих БД и зафиксировать контракт restore между проектами regression-тестом.
-- Action:
-  - добавлен shared helper `ensurePlanBaselinesTableSchema` в `backend/src/db.js`;
-  - выпущена repair migration `20260324_plan_baselines_project_scope_repair` для legacy SQLite;
-  - добавлены regression tests на repair legacy PK и на cross-project workspace restore с сохранением `period_plan_versions.baseline_id`.
-- Result:
-  - backend restart автоматически переводит legacy `plan_baselines` на `(project_id, id)`;
-  - restore saved workspace больше не падает на baseline IDs, а общий deterministic gate `npm run qa:agent` проходит.
-- profile data:
-  - hotspot file: `backend/src/db.js` — `3139` строк;
-  - supporting tests: `backend/tests/contracts/db-json-safety.test.mjs` — `460` строк, `backend/tests/contracts/db-migrations.test.mjs` — `254` строки;
-  - dirty tree before edits: `clean`;
-  - environment leak signals: baseline initially blocked missing root/backend deps, восстановлено через `npm ci` и `npm --prefix backend ci`; generated diff в tracked `backend/node_modules` после recovery откатан до `HEAD`;
-  - lint density at final gate: `142` existing warnings, `0` errors;
-  - perf / coverage / contracts / security: отдельно не гонялись, так как bugfix локализован в backend migration/restore seam и закрыт targeted `node --test` + final `qa:agent`.
-- repo-RAG:
-  - history scan found recurrence in `Docs/qa-implementation-log.md` (`workspace restore` confirm bugfix, `resources.telegram_tag` repair), `CODEX_MEMORY.md`, `Docs/change-ledger.md`;
-  - fix-path выбран как systemic schema repair, а не локальный catch/retry на insert.
-
-### Defect class / invariant / shared seam
-
-- Defect class: legacy schema drift in project-scoped workspace artifact persistence.
-- Broken invariant: saved workspace artifacts must be restorable into any target project without cross-project primary-key collisions and without breaking artifact references (`baselineId`).
-- Shared seam: `backend/src/db.js` (`initDb` / migration repair + `restoreProjectWorkspace` artifact writes).
-- Fix path: `Systemic fix`, not local workaround.
-
-### Stage history
-
-1. Stage: dependency recovery + baseline
-- Commands:
-  - `npm ci`
-  - `npm --prefix backend ci`
-  - `node --test backend/tests/contracts/db-json-safety.test.mjs backend/tests/contracts/db-migrations.test.mjs`
-- Result: `PASS`
-- Notes:
-  - root test runner initially отсутствовал (`node_modules/vitest/vitest.mjs`);
-  - после dependency recovery backend baseline прошел `10/10`.
-
-2. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `backend/src/db.js`: added project-scope schema repair helper and new migration id `20260324_plan_baselines_project_scope_repair`;
-  - `backend/tests/contracts/db-migrations.test.mjs`: reproduced legacy `plan_baselines(id PRIMARY KEY)` and asserted repair with row preservation;
-  - `backend/tests/contracts/db-json-safety.test.mjs`: added cross-project restore regression for `scenario + baseline + period plan`.
-
-3. Stage: targeted regression checks
-- Commands:
-  - `node --test backend/tests/contracts/db-json-safety.test.mjs`
-  - `node --test backend/tests/contracts/db-migrations.test.mjs`
-- Result: `PASS`
-
-4. Stage: deterministic QA gate
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - `lint` remained warning-only baseline (`142` warnings, `0` errors);
-  - `typecheck`, full `vitest`, and `build` passed.
-
-### QA matrix
-
-- Reported case: `PASS` — restore with saved `planBaselines` no longer fails on legacy primary key drift.
-- Adjacent variant 1: `PASS` — workspace restore into another project preserves imported `scenario`, `baseline`, `period plan` ids.
-- Adjacent variant 2: `PASS` — legacy payload restore still keeps existing artifacts untouched.
-- Same-class different shape: `PASS` — migration repair preserves existing baseline row data while converting PK to `(project_id, id)`.
-
-### Rollout and rollback
-
-- Safe rollout: backend-only change; on local/dev environments pending migration applies on backend restart, API contract unchanged.
-- Safe rollback: revert `backend/src/db.js`, `backend/tests/contracts/db-json-safety.test.mjs`, `backend/tests/contracts/db-migrations.test.mjs`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`; for DB rollback in environments with applied repair migration use the standard SQLite backup/restore path before downgrading code.
-
-### Temporary test data cleanup
-
-- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-23 17:21 MSK — Follow-up: generic fallback for structured unknown Time Doctor titles
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - После первой реализации TD title rules остаточным долгом оставался raw fallback для структурных, но неизвестных `ст 1 К 17.6 <tail>` title, а browser smoke для самой модалки ещё не был закрыт.
-- Task:
-  - Убрать raw fallback для структурных unknown TD-title на shared seam и подтвердить это изолированным UI smoke.
-- Action:
-  - `src/lib/import/timeDoctorTitleRules.ts`: добавлен `generic` family с `matchConfidence=medium`, канонизацией `Курс {course}.{lesson} {tail}` и alias-ключами для legacy/raw/canonical форм.
-  - `src/lib/import/timeDoctorImportPlanner.test.ts` и `src/lib/import/timeDoctorTitleRules.test.ts`: добавлены regression/unit cases на generic normalization, legacy merge/search и raw fallback только для неструктурного текста без `course.lesson`.
-  - `tests/e2e/pr-smoke.spec.ts`: добавлен isolated smoke `Time Doctor import normalizes structured unknown title and applies import`.
-  - `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`: зафиксированы reusable rules по generic TD fallback и Playwright selector seam для editable grid cells.
-- Result:
-  - Структурный unknown TD-title больше не создаётся как сырое имя из CSV; он переводится в канонический `Курс {course}.{lesson} {tail}`, legacy-задачи продолжают матчиться, а isolated browser smoke подтверждает preview + finalize end-to-end.
-- profile data:
-  - hotspots: `src/lib/import/timeDoctorTitleRules.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `tests/e2e/pr-smoke.spec.ts`;
-  - affected zones: `core`, `ui`;
-  - dirty tree before this follow-up batch: существующие task edits в рамках текущего worktree;
-  - lint density at gate: `143` warnings baseline, `0` errors;
-  - security/contracts/coverage/perf: отдельно не запускались, так как change локализован в import-core/UI seam и закрыт `qa:agent` + isolated smoke.
-- repo-RAG:
-  - historical recurrence сохраняется по `plans/2026-03-02-1234-td-import-merge-override.md`, `plans/2026-03-15-1331-systemic-bugfix-import-core.md`, `plans/2026-03-15-1620-td-import-manual-override-search.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
-
-### Stage history
-
-1. Stage: generic seam implementation
-- Commands:
-  - file edits in `src/lib/import/timeDoctorTitleRules.ts`
-  - file edits in `src/lib/import/timeDoctorTitleRules.test.ts`
-  - file edits in `src/lib/import/timeDoctorImportPlanner.test.ts`
-- Result: `PASS`
-- Notes:
-  - helper теперь различает known family (`high`) и structured unknown (`generic`, `medium`);
-  - raw fallback сохранён только для title без структуры `course.lesson`.
-
-2. Stage: focused deterministic checks
-- Commands:
-  - `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts`
-  - `npm test -- --run src/lib/import/timeDoctorImportPlanner.test.ts`
-- Result: `PASS`
-- Notes:
-  - helper suite: `19/19 PASS`;
-  - planner suite: `21/21 PASS`.
-
-3. Stage: isolated browser smoke
-- Commands:
-  - `npm run qa:smoke:pr -- --grep "PR smoke: time doctor import normalizes structured unknown title and applies import"`
-- Result: `PASS`
-- Notes:
-  - first attempt failed not in product code, а в Playwright assertion seam: task name rendered inside editable `input`, поэтому row `hasText` не был надёжным селектором;
-  - smoke test updated to assert `input[type='text'][value='Курс 17.6 Проверка ТЗ']`;
-  - final isolated run passed on temp SQLite with fresh QA project cleanup.
-
-4. Stage: deterministic QA gate + local preview
-- Commands:
-  - `npm run qa:agent`
-  - `npm run dev:all`
-  - `curl -sf http://127.0.0.1:4000/api/health`
-- Result: `PASS`
-- Notes:
-  - `qa:agent`: `lint PASS (warnings-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
-  - preview frontend started on `http://localhost:3000`;
-  - new backend process did not start because `EADDRINUSE :::4000`, but existing backend health returned `{"ok":true}` from `http://127.0.0.1:4000/api/health`.
-
-### QA matrix
-
-- Reported debt: `PASS` — structured unknown TD-title `ст 1 К 17.6 Проверка ТЗ` normalizes to `Курс 17.6 Проверка ТЗ`.
-- Adjacent variant 1: `PASS` — legacy target `Ст. 1 К17.6 Проверка ТЗ` auto-picks through shared alias seam.
-- Adjacent variant 2: `PASS` — non-structured `Кастомная активность` still stays on raw fallback and does not invent a fake group/name.
-- Same-class different shape: `PASS` — isolated browser smoke confirms `TD -> Импорт` preview and final task creation on UI.
-
-### Rollout and rollback
-
-- Safe rollout: frontend/core-only normalization change, no API/DB contract change.
-- Safe rollback: revert `src/lib/import/timeDoctorTitleRules.ts`, `src/lib/import/timeDoctorTitleRules.test.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `tests/e2e/pr-smoke.spec.ts`, memory/log updates; rerun focused tests + `qa:smoke:pr -- --grep "PR smoke: time doctor import normalizes structured unknown title and applies import"` + `npm run qa:agent`.
-
-### Temporary test data cleanup
-
-- Isolated smoke created a temporary QA project on temporary SQLite only.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-23 17:19 MSK — Bugfix P1: карта загрузки сотрудников всегда пересчитывается без zero-fallback
-
-### Intake
-
-- Source: user report + screenshot from project page.
-- Environment: local Codex worktree `codex/20260323-155434-f8cd-zagruzka-slotrudnikov`, head `042ed642`.
-- Severity: `P1` (user-visible расхождение между Гантом и блоком загрузки сотрудников).
-
-### Reproduction
-
-- Repro steps:
-  1. Открыть крупный проект или импортировать проект из сценариев с большим количеством задач/назначений.
-  2. Дождаться построения Ганта.
-  3. Включить нижнюю карту загрузки сотрудников.
-- Expected:
-  - если у задач есть назначения и часы, heatmap показывает соответствующую плановую загрузку;
-  - после изменений задач карта автоматически пересчитывается и не показывает технические нули.
-- Actual:
-  - после превышения complexity threshold карта загрузки подменялась пустой allocation map и показывала `0.0ч` по всем сотрудникам, хотя бары Ганта оставались валидными.
-
-### Root cause / class-level analysis
-
-- Root cause hypothesis confirmed in code:
-  - `src/app/page.tsx` включал lightweight fallback по `tasks × assignments > 8000`;
-  - в этой ветке planned allocation для heatmap не считалась вообще и возвращалась пустая карта.
-- Defect class: UI-level perf fallback breaks correctness of the shared planned-load seam.
-- Invariant: если Гант показывает назначенные задачи с плановыми часами, employee load map не имеет права показывать `0.0ч` из-за технического bypass; при любых изменениях задач карта должна либо показывать last-good/fresh данные, либо явный статус пересчета/ошибки, но не ложный ноль.
-- Shared seam fixed systemically:
-  - shared pure snapshot/core seam для planned allocation;
-  - worker transport поверх того же helper;
-  - page-level orchestration с versioned async recompute и last-good state.
-- Non-goals:
-  - без изменений backend/API/DB;
-  - без новой серверной очереди расчетов;
-  - без broad refactor всего `src/app/page.tsx`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - в больших проектах и после импорта из сценариев нижняя карта загрузки сотрудников могла обнуляться, хотя сам Гант строился корректно.
-- Task:
-  - закрыть defect class в shared planned-load seam, а не чинить только частный сценарий импорта.
-- Action:
-  - извлечен общий snapshot/helper для planned allocation, добавлен worker, удален zero-fallback в UI, добавлены статусные состояния `fresh/stale/computing/error`, force-refresh через `Пересчитать`, parity/regression tests.
-- Result:
-  - карта загрузки больше не заменяется пустой map при больших payload; пересчет идет off-main-thread с last-good fallback и явным статусом.
-- profile data:
-  - hotspot file: `src/app/page.tsx` — около `23972` строк, `336` React hooks/callback refs;
-  - shared seams: `src/lib/schedule/resourceAllocation.ts` — `282` строки, `src/lib/schedule/recalculateProject.ts` — `206` строк;
-  - dirty tree before edits: `clean`;
-  - dependency preflight: `node_modules` отсутствовали, выполнен `npm ci`;
-  - perf/contracts/security/coverage: отдельно не запускались, так как fix локализован в frontend/core planned-load seam и закрыт deterministic + isolated smoke gate.
-- repo-RAG:
-  - history scan подтвердил recurrence по `plans/2026-02-20-1301-project-open-freeze.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
-
-### Stage history
-
-1. Stage: dependency preflight + baseline
-- Commands:
-  - `npm ci`
-  - `npm test -- --run src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
-- Result: `PASS`
-- Notes:
-  - baseline initially required dependency recovery because root `node_modules` were absent;
-  - baseline schedule/allocation seam passed (`15/15`).
-
-2. Stage: shared seam extraction + test-first regressions
-- Commands:
-  - file edits in `src/lib/schedule/taskWorkHours.ts`, `src/lib/schedule/plannedResourceLoadSnapshot.ts`, `src/lib/schedule/plannedResourceLoadWorker.ts`, `src/workers/plannedResourceLoad.worker.ts`
-  - file edits in `src/lib/schedule/taskWorkHours.test.ts`, `src/lib/schedule/plannedResourceLoadWorker.test.ts`
-  - `npm test -- --run src/lib/schedule/taskWorkHours.test.ts src/lib/schedule/plannedResourceLoadWorker.test.ts src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
-- Result: `PASS`
-- Notes:
-  - added worker/direct parity coverage and large-project regression above the old `8000` threshold;
-  - corrected the explicit segment-load expectation to match shared one-decimal normalization before final green run;
-  - targeted suite passed (`19/19`).
-
-3. Stage: UI orchestration fix
-- Result: `PASS`
-- Changes:
-  - `src/app/page.tsx` switched employee load map from sync inline calc to async snapshot+worker orchestration;
-  - zero-fallback for planned load removed;
-  - introduced last-good `fresh/stale/computing/error` state, retry/force-refresh via existing `Пересчитать`, and non-zero first-load placeholder (`пересчитывается`) instead of fake heatmap zeros.
-
-4. Stage: deterministic regression checks
-- Commands:
-  - `npm run typecheck`
-- Result: `PASS`
-
-5. Stage: deterministic QA gate
-- Command:
-  - `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - summary: `lint PASS`, `typecheck PASS`, `tests PASS`, `build PASS`;
-  - build preserved existing non-blocking Next export/rewrite warnings and Babel deopt note for large `src/app/page.tsx`.
-
-6. Stage: isolated browser smoke
-- Command:
-  - `npm run qa:smoke:pr`
-- Result: `PASS`
-- Notes:
-  - runner used isolated SQLite copy `tmp/qa-db-runs/smoke-1774275386669-23869.sqlite`;
-  - result summary: `1 passed, 5 skipped`;
-  - no QA entities were created in the working `backend/data/gantt-bb.sqlite`.
-
-7. Stage: local preview / runtime URLs
-- Commands:
-  - `npm run dev:all`
-  - `lsof -nP -iTCP:4000 -sTCP:LISTEN`
-  - `curl -sS -m 3 http://127.0.0.1:4000/api/health`
-- Result: `PARTIAL PASS`
-- Notes:
-  - frontend preview from this session started on `http://localhost:3001/gant/` because `3000` was already occupied;
-  - backend process from this session did not start: `EADDRINUSE :::4000`;
-  - occupied `4000` is served by an existing local `node` process, health-check returned `{"ok":true}` at `http://127.0.0.1:4000/api/health`.
-
-### QA matrix
-
-- Reported case: `PASS` — large/scenario-import-like payload no longer produces all-zero heatmap due to perf guard.
-- Adjacent variant 1: `PASS` — worker result matches direct shared snapshot calculation on the same project snapshot.
-- Adjacent variant 2: `PASS` — old schedule/allocation seam tests (`resourceAllocation`, `recalculateProject`) stay green.
-- Same-class different shape: `PASS` — first-load UI without last-good map renders explicit `пересчитывается` state instead of fake zeros; retry/force-refresh path is wired through the same shared seam.
-
-### Rollout and rollback
-
-- Safe rollout:
-  - frontend-only/shared-core change, no API/DB contract changes;
-  - worker uses the same pure math as direct fallback, minimizing drift risk.
-- Safe rollback:
-  - revert `src/app/page.tsx`, `src/lib/schedule/taskWorkHours.ts`, `src/lib/schedule/taskWorkHours.test.ts`, `src/lib/schedule/plannedResourceLoadSnapshot.ts`, `src/lib/schedule/plannedResourceLoadWorker.ts`, `src/lib/schedule/plannedResourceLoadWorker.test.ts`, `src/workers/plannedResourceLoad.worker.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- `qa:smoke:pr` ran on isolated SQLite copy and did not touch the working local database.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-- Codex applicability check:
-  - updated Codex-primary rule sources: `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`;
-  - no new mandatory rule left only in `.cursorrules`: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-23 17:00 MSK — Behavior-change: Time Doctor title normalization + legacy merge compatibility
-
-- Changed files:
-  - `plans/2026-03-23-1632-td-import-title-rules.md`
-  - `.memory-bank/code-rules.md`
-  - `src/lib/import/timeDoctorTitleRules.ts`
-  - `src/lib/import/timeDoctorTitleRules.test.ts`
-  - `src/lib/import/timeDoctorImportPlanner.ts`
-  - `src/lib/import/timeDoctorImportPlanner.test.ts`
-  - `src/app/page.tsx`
-  - `Docs/qa-implementation-log.md`
-  - `Docs/triz-usage-log.md`
-  - `CODEX_MEMORY.md`
-- Source: пользовательский запрос в чате + внешний rule-set файл `Правила импорта задач из таймдоктора в PMS.md`.
-- Environment: local worktree `codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms`, frontend preview `http://localhost:3000`, existing backend health `http://127.0.0.1:4000/api/health`.
-- Impact: `ui`, `core`
-
-### Class-level analysis
-
-- Defect class: отсутствие shared seam для `raw TD title -> canonical task name -> legacy merge/search alias`.
-- Broken invariant: preview, merge/search и finalize должны опираться на одно и то же каноническое имя задачи, а не на разные версии raw title.
-- Shared seam: `src/lib/import/timeDoctorTitleRules.ts` + `src/lib/import/timeDoctorImportPlanner.ts` + consumer-слой `src/app/page.tsx`.
-- Fix path: `Systemic fix`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - текущий импорт Time Doctor создавал новые задачи с raw CSV-title и не умел использовать пользовательский naming rule-set при merge/search.
-- Task:
-  - ввести rule-driven normalizer для 9 семейств задач и сохранить совместимость с уже существующими legacy task titles.
-- Action:
-  - добавлен shared helper `timeDoctorTitleRules` с parser-правилами, canonical task names и legacy alias keys;
-  - `timeDoctorImportPlanner` переведён на `sourceTaskName/effectiveTaskName/taskRuleMatch`;
-  - UI preview и finalize в `page.tsx` переключены на каноническое имя задачи и явный `source -> effective` preview.
-- Result:
-  - Time Doctor import теперь показывает и создаёт новые задачи по каноническому naming format, а auto-pick/search продолжают матчить legacy-названия.
-- profile data:
-  - hotspot file: `src/lib/import/timeDoctorImportPlanner.ts` — `1490+` строк после правки;
-  - new shared seam: `src/lib/import/timeDoctorTitleRules.ts`;
-  - UI hotspot: `src/app/page.tsx` остаётся крупным consumer-модулем;
-  - dirty tree before edits: `clean`;
-  - lint density at gate: `143` warnings baseline, `0` errors.
-- repo-RAG:
-  - recurrence подтверждён по `plans/2026-03-02-1234-td-import-merge-override.md`, `plans/2026-03-15-1331-systemic-bugfix-import-core.md`, `plans/2026-03-15-1620-td-import-manual-override-search.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
-
-### Stage history
-
-1. Stage: dependency preflight + baseline
-- Commands:
-  - `npm ci`
-  - `npm test -- --run src/lib/import/timeDoctorImportPlanner.test.ts`
-- Result: `PASS`
-- Notes:
-  - baseline initially failed because local `node_modules/vitest` was absent;
-  - после `npm ci` baseline planner suite passed (`17/17`).
-
-2. Stage: shared title-rules seam
-- Commands:
-  - file edits in `src/lib/import/timeDoctorTitleRules.ts` and `src/lib/import/timeDoctorTitleRules.test.ts`
-  - `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts`
-- Result: `PASS`
-- Notes:
-  - helper закрыл 9 семейств задач, шумный формат `ст/Ст./К17.6` и legacy aliases.
-
-3. Stage: planner + UI integration
-- Commands:
-  - file edits in `src/lib/import/timeDoctorImportPlanner.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `src/app/page.tsx`
-  - `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts src/lib/import/timeDoctorImportPlanner.test.ts`
-  - `npm run typecheck`
-- Result: `PASS`
-- Notes:
-  - первый rerun поймал stale fixtures на старом `decision.taskName` и JSX token `->`; fixes внесены в том же batch и повторная проверка стала зелёной.
-
-4. Stage: regression expansion
-- Commands:
-  - file edit in `src/lib/import/timeDoctorImportPlanner.test.ts`
-  - `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts src/lib/import/timeDoctorImportPlanner.test.ts`
-  - `npm run typecheck`
-- Result: `PASS`
-- Notes:
-  - добавлены regression cases на canonical decision, project-wide legacy auto-pick/search и unknown-title fallback.
-
-5. Stage: deterministic QA gate
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - `lint PASS` с warning-only baseline;
-  - `typecheck PASS`;
-  - `tests PASS` (`341 passed`, `2 skipped`);
-  - `build PASS`.
-
-6. Stage: local preview
-- Commands:
-  - `npm run dev:all`
-  - `curl -sf http://127.0.0.1:4000/api/health`
-- Result: `PARTIAL`
-- Notes:
-  - frontend поднят на `http://localhost:3000`;
-  - новый backend-процесс не стартовал из-за `EADDRINUSE :::4000`;
-  - отдельная проверка показала, что existing backend на `http://127.0.0.1:4000/api/health` отвечает `{"ok":true}`.
-
-### QA matrix
-
-- Reported case: `PASS` — raw TD-title `ст 1 К 17.6 Написание тезисов` нормализуется в `17.6 тезисы` и автосклеивается с legacy task `Ст. 1 К17.6 ТЕЗИСЫ`.
-- Adjacent variant 1: `PASS` — canonical query `17.6 ТЗ слайды` находит legacy target `Ст. 1 К17.6 ТЗ на слайды` через project-wide fallback.
-- Adjacent variant 2: `PASS` — preview/finalize consumer теперь используют `effectiveTaskName`, а UI явно показывает `TD -> Импорт`.
-- Same-class different shape: `PASS` — unknown TD-title остаётся на fallback path без rule normalization и не ломает existing planner heuristics.
-
-### Rollout and rollback
-
-- Safe rollout: pure frontend/core import seam, без изменения API/DB contracts.
-- Safe rollback: revert `src/lib/import/timeDoctorTitleRules.ts`, `src/lib/import/timeDoctorTitleRules.test.ts`, `src/lib/import/timeDoctorImportPlanner.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `src/app/page.tsx`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- QA commands в этой задаче не создавали временные QA-проекты/сущности в рабочей SQLite.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-23 16:12 MSK — Bugfix P2: перенос сценария уважает ручной номер группы
-
-- Scope:
-  - `src/app/page.tsx`
-  - `src/lib/scenarios/scenarioEpicTransfer.ts`
-  - `src/lib/scenarios/scenarioEpicTransfer.test.ts`
-  - `.memory-bank/code-rules.md`
-  - `Docs/qa-implementation-log.md`
-  - `Docs/triz-usage-log.md`
-  - `CODEX_MEMORY.md`
-- Impact: `ui`, `core`
-
-### Intake
-
-- Source: пользовательский отчёт в чате + приложенные скриншоты сценария и проекта.
-- Environment: local worktree `codex/20260323-155813-bd93-stsenarii-nomera`.
-- Severity: `P2` (user-visible regression: numbering in scenario-to-project transfer ignores manual group number).
-
-### Reproduction
-
-- Steps:
-  - в сценарии создать/переименовать группу в вид `Курс № 18`;
-  - добавить в эту группу эпик типа `Урок №` с несколькими юнитами;
-  - выполнить перенос сценария в проект;
-  - открыть созданные эпики и дочерние задачи.
-- Expected:
-  - эпики в этой группе получают имена `Урок № 18.1`, `Урок № 18.2`, ...;
-  - дочерние задачи внутри эпика получают тот же ordinal, например `18.1 ТЗ на слайды`.
-- Actual:
-  - parent epic брал номер группы из `index + 1`, а child task использовал только локальный `unitIndex`;
-  - в результате перенос создавал `Урок № 1.1` и задачи вида `ТЗ на слайды1`.
-
-### Root cause
-
-- `convertScenarioToProject` строил номер группы через позицию в `transferStructure.groups`, игнорируя числовой suffix, уже введённый пользователем в `group.name`.
-- Child tasks жили на отдельной naming-ветке (`baseName + unitIndex`) и вообще не использовали тот же numbering seam, что и parent epic.
-
-### Class-level analysis
-
-- Defect class: рассинхрон numbering-seam между scenario metadata и project transfer naming.
-- Broken invariant: если пользователь явно задал номер группы в сценарии, этот номер должен оставаться authoritative для всех перенесённых сущностей `group -> epic -> line`.
-- Shared seam: `src/lib/scenarios/scenarioEpicTransfer.ts` (group transfer number + ordinal formatting) и его consumer в `src/app/page.tsx` (`convertScenarioToProject`).
-- Fix path: `Systemic fix`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - сценарии уже поддерживают ручные имена групп, но перенос в проект продолжал считать, что нумерация всегда начинается с первой группы.
-- Task:
-  - сделать явный номер группы authoritative для parent epic и child task naming без ломки legacy-сценариев, где номера в имени нет.
-- Action:
-  - добавлен shared helper для `transferNumber/ordinal`;
-  - numbering источником сделан explicit numeric suffix из имени группы с fallback на `group.order + 1`;
-  - parent epic и child task переведены на один и тот же helper;
-  - добавлены focused regression tests на manual group number и child task prefix.
-- Result:
-  - перенос группы `Курс № 18` теперь создаёт `Урок № 18.1`, `Урок № 18.2` и child tasks вида `18.1 ТЗ на слайды`, не сбрасываясь к `1.x`.
-- profile data:
-  - UI hotspot: `src/app/page.tsx` — `23981` строк, `527` hook/callback tokens.
-  - Core seam: `src/lib/scenarios/scenarioEpicTransfer.ts` — `306` строк.
-  - Dirty tree before edits: `clean`.
-  - Lint density at deterministic gate: `143` warning, `0` errors.
-  - perf/coverage/contracts/security: отдельно не запускались; task закрыт через `task:qa:agent` + isolated `qa:smoke:pr`.
-  - environment signal: первый `task:qa:agent` остановился на preview-mode gate из-за уже активного preview; повтор с `--preview-mode reuse` завершился штатно.
-- repo-RAG:
-  - recurrence confirmed by `plans/2026-03-02-1213-scenario-epic-groups-transfer.md`, `Docs/qa-implementation-log.md` entries `2026-03-02 12:25 MSK` and `2026-03-02 13:15 MSK`, plus scenario-group notes in `CODEX_MEMORY.md`.
-
-### Stage history
-
-1. Stage: focused baseline before edits
-- Command: `npm test -- --run src/lib/scenarios/scenarioEpicTransfer.test.ts`
-- Result: `FAIL` (`environment`)
-- Notes:
-  - baseline упёрся в отсутствующий `node_modules/vitest`.
-
-2. Stage: dependency recovery
-- Command: `npm ci`
-- Result: `PASS`
-- Notes:
-  - восстановлены frontend dependencies для targeted tests и общего gate.
-
-3. Stage: implementation
-- Command: file edits (см. Scope)
-- Result: `PASS`
-- Changes:
-  - `src/lib/scenarios/scenarioEpicTransfer.ts`: добавлены `resolveScenarioTransferGroupNumber`, shared ordinal formatter, `formatTransferredTaskName`, `transferNumber` в transfer-structure.
-  - `src/app/page.tsx`: parent epic и child task naming переключены на один numbering seam; fallback `baseName + unitIndex` сохранён только для orphan/non-epic tasks.
-
-4. Stage: targeted regression checks
-- Commands:
-  - `npm test -- --run src/lib/scenarios/scenarioEpicTransfer.test.ts`
-  - `npm run typecheck`
-- Result: `PASS`
-- Notes:
-  - focused suite expanded to `7/7 PASS`.
-
-5. Stage: deterministic QA gate + preview checkpoint
-- Commands:
-  - `npm run task:qa:agent`
-  - `npm run task:qa:agent -- --preview-mode reuse`
-- Result: `PASS`
-- Notes:
-  - first run: `qa:agent` PASS, isolated `qa:smoke:pr` PASS (`1 passed`, `5 skipped`), затем обязательный preview gate потребовал явный mode из-за активного локального preview;
-  - second run with `--preview-mode reuse`: `qa:agent` PASS, isolated `qa:smoke:pr` PASS, checkpoint saved;
-  - `qa:agent` summary: `lint PASS (warnings-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
-  - `task:qa:agent` preview checkpoint after reuse: frontend `http://localhost:3000/gant`, backend autodetect in helper reported `не поднят (backend_url_not_detected)`.
-
-6. Stage: local preview verification (Default-mode completion rule)
-- Commands:
-  - `npm run dev:all`
-  - `curl -L -s -o /dev/null -w '%{url_effective} %{http_code}' http://localhost:3000/gant`
-  - `curl -s http://localhost:4000/api/health`
-- Result: `PASS`
-- Runtime URLs from this session:
-  - Frontend: `http://localhost:3000/gant/` (`200`)
-  - Backend health: `http://localhost:4000/api/health` (`{"ok":true}`)
-
-### QA matrix
-
-- Reported case: `PASS` — manual group name `Курс № 18` now transfers with ordinal `18.x`.
-- Happy path: `PASS` — groups without explicit numeric suffix still fallback to transfer order.
-- Adjacent variant 1: `PASS` — epic names keep correct `№` formatting both for `Урок №` and plain base names like `Практика`.
-- Adjacent variant 2: `PASS` — orphan lines remain in `Без эпиков` and keep прежнее non-epic naming fallback.
-- Same-class different shape: `PASS` — `buildScenarioTransferStructure` now stores `transferNumber`, so numbering survives not only display order but the metadata path itself.
-
-### Manual vs headless status
-
-- Interactive manual checks: `SKIP` (полный браузерный replay сценария `создать группу -> перенести -> сверить имена` отдельно не выполнялся).
-- Headless automation: `PASS` (focused unit regression + `task:qa:agent` + isolated `qa:smoke:pr` + live preview health).
-
-### Rollout and rollback
-
-- Safe rollout: frontend/core only, without API or SQLite contract changes.
-- Safe rollback: revert `src/app/page.tsx`, `src/lib/scenarios/scenarioEpicTransfer.ts`, `src/lib/scenarios/scenarioEpicTransfer.test.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- `qa:smoke:pr` ran on isolated SQLite in `tmp/qa-db-runs/*`; working `backend/data/gantt-bb.sqlite` was not used.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-### Codex applicability check
-
-- Новое reusable rule promoted to `.memory-bank/code-rules.md`: `scenario -> project transfer naming`.
-- Operational memory updated in `CODEX_MEMORY.md` (`Learned Rules`, `Project Notes`).
-- Mandatory rule only in `.cursorrules`: `не обнаружено`.
-- Result: `PASS`
-
-## 2026-03-20 12:05 MSK — Починка nightly QA на GitHub (`better-sqlite3 invalid ELF`)
-
-- Severity: `P1` (nightly/PR CI signal invalidated by environment-leaking native backend dependency artifacts).
-- Source: GitHub Actions `QA Nightly #25` / `qa-nightly` on `main` (`run 23329106647`, same failure also reproduced in runs `#24`, `#23`, `#22` on `head_sha 952252d83749859d797209d6554b4798aa802f35`).
-- Environment: GitHub Actions `ubuntu-latest` + local worktree `codex/20260320-114948-ca28-qa-nochnye`.
-
-### STAR
-
-- Situation: nightly job `Full nightly E2E` падал сразу на bootstrap isolated QA DB, потому что backend пытался загрузить `backend/node_modules/better-sqlite3/build/Release/better_sqlite3.node`, попавший в checkout как tracked артефакт от другой ОС.
-- Task: восстановить GitHub nightly/PR QA так, чтобы isolated browser flow и backend contract checks не зависели от vendored native build-артефактов и file-presence-only preflight.
-- Action: сняты live-данные из GitHub API/logs, выполнен history scan, затем общий seam `scripts/dependency-preflight.mjs` расширен runtime-валидацией `require("better-sqlite3")`, `scripts/qa-e2e-isolated.mjs` и preview preflight переведены на этот guard, а GitHub workflows получили явный `npm --prefix backend ci` с cache по `backend/package-lock.json`.
-- Result: локальный `npm run qa:nightly` проходит полностью; `qa:e2e:nightly` больше не падает на bootstrap `better-sqlite3`, а contracts/security/coverage/perf завершаются `PASS`.
-
-### Class-level analysis
-
-- Defect class: environment-leaking backend native dependencies, когда проверяется только наличие файлов в `backend/node_modules`, но не реальная загрузка нативного addon на текущем runner.
-- Broken invariant: nightly/PR QA must be reproducible on a clean runner and must validate/install backend native deps for the current platform instead of trusting tracked `backend/node_modules/**`.
-- Shared seam: `scripts/dependency-preflight.mjs` + consumers `scripts/qa-e2e-isolated.mjs` / `scripts/worktree-finish-core.mjs` + GitHub workflow dependency-install stage.
-- Final path: `Systemic fix`.
-- Exception: tracked `backend/node_modules/**` пока не удалены из git tree; в этой задаче добавлен guard + workflow install + `.gitignore`, а фактическое удаление из индекса отложено как destructive cleanup, требующий отдельного подтверждения.
-
-### profile data
-
-- hotspot files:
-  - `scripts/qa-e2e-isolated.mjs` — `490` строк;
-  - `scripts/dependency-preflight.mjs` — `166` строк;
-  - `.github/workflows/qa-pr.yml` — `120` строк;
-  - `.github/workflows/qa-nightly.yml` — `103` строки.
-- dirty tree before edits: `clean`.
-- environment leak signal: `backend/node_modules` tracked in git (`1000` файлов, `31M`), что противоречит clean-runner invariant.
-- lint density at gate: `143` warnings, `0` errors (`qa:agent`, warning-only baseline).
-- perf / coverage / contracts / security: `PASS` через `npm run qa:nightly`.
-
-### repo-RAG
-
-- History scan подтвердил recurrence по:
-  - `Docs/qa-implementation-log.md` (`2026-03-16 11:59 MSK — Стабилизация GitHub PR/nightly QA`);
-  - `CODEX_MEMORY.md` (`Follow-up: Remove tracked backend/node_modules from git...`);
-  - `plans/2026-03-15-1331-systemic-bugfix-import-core.md` (generated side effects in tracked `backend/node_modules`).
-
-### Stage history
-
-1. Stage: GitHub triage
-- Commands:
-  - `curl -s -u "$AUTH_USER:$AUTH_TOKEN" 'https://api.github.com/repos/ConstantBB/GanttChartBB/actions/workflows/qa-nightly.yml/runs?per_page=5' | jq ...`
-  - `curl -s -u "$AUTH_USER:$AUTH_TOKEN" 'https://api.github.com/repos/ConstantBB/GanttChartBB/actions/runs/23329106647/jobs' | jq ...`
-  - `curl -sL -u "$AUTH_USER:$AUTH_TOKEN" 'https://api.github.com/repos/ConstantBB/GanttChartBB/actions/jobs/67856793560/logs' | tail -n 220`
-- Result: `PASS`
-- Notes:
-  - latest four nightly runs were red on the same head SHA;
-  - first real failing step: `Full nightly E2E`;
-  - root cause from GitHub log: `Error: .../better_sqlite3.node: invalid ELF header`.
-
-2. Stage: baseline + dependency recovery
-- Commands:
-  - `npm test -- --run scripts/dependency-preflight.test.ts scripts/qa-e2e-isolated.test.ts --pool=threads --poolOptions.threads.singleThread`
-  - `npm ci`
-  - `npm --prefix backend ci`
-  - `npm test -- --run scripts/dependency-preflight.test.ts scripts/qa-e2e-isolated.test.ts --pool=threads --poolOptions.threads.singleThread`
-- Result: `PASS`
-- Notes:
-  - initial baseline failed on missing root dependency `node_modules/vitest/vitest.mjs`;
-  - after dependency recovery the focused seam baseline passed;
-  - generated tracked backend build artifacts from local `npm --prefix backend ci` were reverted out of the final diff.
-
-3. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `scripts/dependency-preflight.mjs`: added runtime validator for backend native deps and richer failure reporting;
-  - `scripts/dependency-preflight.test.ts`: added regression tests for invalid native addon / validation-only failure;
-  - `scripts/qa-e2e-isolated.mjs`: added root/backend dependency preflight before isolated DB bootstrap;
-  - `scripts/worktree-finish-core.mjs`: preview backend preflight now validates actual addon loadability;
-  - `.github/workflows/qa-nightly.yml` and `.github/workflows/qa-pr.yml`: explicit backend install + cache path for both lockfiles;
-  - `.gitignore`: added `/backend/node_modules/`;
-  - `.memory-bank/qa-playbook.md`: recorded the native-addon preflight rule.
-
-4. Stage: targeted regression checks
-- Commands:
-  - `npm test -- --run scripts/dependency-preflight.test.ts scripts/qa-e2e-isolated.test.ts --pool=threads --poolOptions.threads.singleThread`
-  - `ruby -e 'require "yaml"; [".github/workflows/qa-nightly.yml", ".github/workflows/qa-pr.yml"].each { |f| YAML.load_file(f); puts "YAML OK: #{f}" }'`
-  - `node -e "import('./scripts/dependency-preflight.mjs').then((m) => console.log(m.validateBackendRuntimeDependencies({ repoRoot: process.cwd() }) === null ? 'backend_runtime_ok' : 'backend_runtime_fail')).catch(() => process.exit(1))"`
-- Result: `PASS`
-
-5. Stage: nightly chain
-- Command: `npm run qa:nightly`
-- Result: `PASS`
-- Notes:
-  - `qa:e2e:nightly`: `3 passed, 1 skipped`;
-  - isolated DB created in `tmp/qa-db-runs/*` and removed after run;
-  - `qa:contracts`, `qa:security`, `qa:coverage:critical`, `qa:perf:critical` all `PASS`.
-
-6. Stage: deterministic gate
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - gate summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
-
-### QA matrix
-
-- Reported case: `PASS` — nightly bootstrap no longer dies on `better-sqlite3 invalid ELF header`.
-- Adjacent variant 1: `PASS` — preview/backend preflight also validates actual native addon loadability and can reinstall backend deps when files exist but runtime is invalid.
-- Adjacent variant 2: `PASS` — GitHub workflow YAML remains valid after adding backend install + cache path.
-- Same-class different shape: `PASS` — validation-only regression test proves that file presence without loadable native addon now forces reinstall and surfaces a concrete failure if the addon remains broken.
-
-### Rollout and rollback
-
-- Safe rollout: scripts/workflow-only QA hardening; no user-facing API/DB contract changes.
-- Safe rollback: revert `scripts/dependency-preflight.mjs`, `scripts/dependency-preflight.test.ts`, `scripts/qa-e2e-isolated.mjs`, `scripts/worktree-finish-core.mjs`, `.github/workflows/qa-nightly.yml`, `.github/workflows/qa-pr.yml`, `.gitignore`, `.memory-bank/qa-playbook.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- `qa:e2e:nightly` работал только через isolated SQLite в `tmp/qa-db-runs/*`.
-- Cleanup result: `PASS` — временная БД и сайдкары удалены, рабочая `backend/data/gantt-bb.sqlite` не использовалась.
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-16 15:27 MSK — Gantt deadline recalculation button stale-state race
-
-### STAR
-
-- Situation:
-  - Пользователь сообщил, что справа от дедлайна кнопка `Пересчитать` действительно меняет дедлайн, но после краткого состояния `Расчет актуален` быстро возвращается обратно в `Пересчитать`.
-- Task:
-  - Найти root cause флага `projectRollup.isStale`, исправить именно класс гонки, а не только UI-симптом, и добавить reusable guard.
-- Action:
-  - Проверен seam `applyProjectRecalculation -> useEffect(mark stale)` в `src/app/page.tsx`.
-  - Выявлена гонка: timer-based reset `setTimeout(0)` снимал suppression раньше, чем React успевал выполнить passive effect после внутреннего `setTasksData`, поэтому тот же пересчет сам же повторно ставил `isStale=true`.
-  - Вынесен helper `src/lib/schedule/projectRollupStaleness.ts`, suppression переведен на deterministic counter (`enqueue/consume`), timer удален, добавлен regression-test `src/lib/schedule/projectRollupStaleness.test.ts`.
-- Result:
-  - Самоинициированный пересчет больше не возвращает кнопку в `Пересчитать`; `Расчет актуален` сохраняется до следующего пользовательского изменения schedule inputs.
-
-- profile data:
-  - severity: `P1` user-visible regression in Gantt header state;
-  - hotspot file: `src/app/page.tsx` — `23879` строк, `336` React hooks/callback refs;
-  - shared seam extracted: `src/lib/schedule/projectRollupStaleness.ts`;
-  - dirty tree before edits: `clean`;
-  - lint density at gate: `143` существующих warnings, `0` errors;
-  - perf/coverage/contracts/security: отдельно не запускались, так как fix локализован в UI/core seam и закрыт deterministic gate.
-- repo-RAG:
-  - Найдены релевантные записи в `Docs/qa-implementation-log.md` про исходное внедрение ручного rollup recalculation (`2026-03-02`) и busy-обертку кнопки (`2026-03-04`), а также в `plans/2026-03-15-1630-project-start-manual-edit.md` и `CODEX_MEMORY.md` про производный характер `projectRollup`.
-  - historical_recurrence: `yes` по зоне `projectRollup`, но текущий фикс локализован в одном UI/core seam; дополнительный TRIZ pass не применялся, потому что не было cross-module конфликта и QA-repeat.
-
-### Stage history
-
-1. Stage: dependency preflight + targeted baseline
-- Commands:
-  - `npm ci`
-  - `npm --prefix backend ci`
-  - `npm test -- --run src/lib/schedule/projectRollupStaleness.test.ts`
-  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
-- Result: `PASS`
-- Notes:
- - baseline initially blocked by missing local `node_modules/vitest`;
- - after dependency recovery new regression test passed (`3/3`), neighboring rollup schedule tests also passed (`5/5`).
-
-2. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `src/app/page.tsx`: replaced boolean timer-based stale suppression with deterministic consume-on-effect counter;
-  - `src/lib/schedule/projectRollupStaleness.ts`: added shared suppression helper;
-  - `src/lib/schedule/projectRollupStaleness.test.ts`: added regression coverage for queued/consumed stale suppression;
-  - `.memory-bank/code-rules.md`: recorded reusable React rule for freshness/dirty indicators.
-
-3. Stage: deterministic QA gate
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
-  - build kept pre-existing Next export/rewrite warning only;
-  - no new baseline debt added.
-
-4. Stage: isolated browser smoke
-- Command: `npm run qa:smoke:pr`
-- Result: `PASS`
-- Notes:
-  - isolated runtime started on frontend `http://127.0.0.1:54569` and backend `http://127.0.0.1:54570`;
-  - isolated DB: `tmp/qa-db-runs/smoke-1773664189806-76818.sqlite`;
-  - Playwright summary: `1 passed`, `5 skipped` (seed-state skips, not task regressions);
-  - working SQLite was not touched.
-
-### Bugfix notes
-
-- Source: user report.
-- Environment: local Codex worktree `/Users/constantine.ivshin/.codex/worktrees/20260316-152157-d579/gantt-bb`, commit baseline `working tree clean` before fix.
-- Defect class:
-  - React stale/fresh indicator race where self-authored state synchronization re-triggers the same dirty flag.
-- Broken invariant:
-  - Manual recalculation must leave `projectRollup.isStale=false` until a subsequent user change mutates schedule inputs again.
-- Shared seam:
-  - `projectRollup` staleness transition between `applyProjectRecalculation` and the effect that marks rollup stale.
-- Fix path:
-  - `Systemic fix` on the shared seam via deterministic suppression consume, not local button-only patch.
-- Non-goals:
-  - no refactor of rollup math, autosave pipeline, or Gantt header layout;
-  - no change to `recalculateProject` business calculation.
-
-### QA matrix
-
-- Reported case: `PASS` — self-authored click on deadline-side `Пересчитать` no longer reverts to stale because the next stale-mark attempt is deterministically suppressed.
-- Adjacent variant 1: `PASS` — queued suppressions are consumed one by one, so repeated internal fresh-sync writes do not leak into permanent suppression.
-- Adjacent variant 2: `PASS` — once suppression queue is empty, stale marking becomes active again and normal user edits still can move button back to `Пересчитать`.
-- Same-class different shape: `PASS` — neighboring `recalculateProject` schedule tests stay green, so rollup deadline math itself was not altered.
-
-### Rollout and rollback
-
-- Safe rollout: frontend-only state-management fix, no API/DB schema or contract changes.
-- Safe rollback: revert `src/app/page.tsx`, `src/lib/schedule/projectRollupStaleness.ts`, `src/lib/schedule/projectRollupStaleness.test.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-16 15:34 MSK — Bugfix: ручной ввод часов в левом столбце Ганта
-
-### Intake
-
-- Source: пользовательский отчёт в чате.
-- Environment: local worktree `codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi`, base commit `a227517c`.
-- Severity: `P1` (user-visible regression: ручной ввод часов в основном task row выглядит как no-op).
-
-### Reproduction
-
-- Steps:
-  - открыть проект с задачей, у которой уже есть explicit `segments.loadHours`;
-  - в левом столбце Ганта изменить общее число часов у этой задачи;
-  - дождаться локального пересчёта/перерендера.
-- Expected:
-  - новое число остаётся в input и в derived state задачи;
-  - после сохранения/перезагрузки видно то же новое значение.
-- Actual:
-  - `task.work` менялся только на момент ввода, затем derived recalculation возвращал старую сумму сегментов, и поле визуально откатывалось назад.
-
-### Root cause
-
-- Shared seam между task-level input и explicit segment profile был разорван:
-  - left-column edit path обновлял только `task.work` / `task.workUnits`;
-  - `recalculateProject -> getTaskWorkHours()` по-прежнему трактовал explicit `segments.loadHours` как канонический источник;
-  - stale segment total перезаписывал только что введённое значение и превращал UI-редактирование в no-op.
-
-### Class-level analysis
-
-- Defect class: рассинхрон task-level total и explicit segment metric profile.
-- Broken invariant: если пользователь меняет task-level total у сегментированной задачи, сумма explicit segment metrics должна синхронно принять это же значение; иначе derived scheduler-state вернёт старый профиль и откатит UI.
-- Shared seam: `src/lib/gantt/segments.ts` (segment metric rebalance) + task-level edit path в `src/app/page.tsx`.
-- Fix path: `Systemic fix`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - пользователь не может вручную уменьшить часы прямо в основной строке задачи, хотя инпут доступен и принимает ввод.
-- Task:
-  - вернуть рабочее редактирование часов/единиц в левом столбце без ослабления канонического приоритета explicit segment profile для schedule/allocation.
-- Action:
-  - добавлен shared helper `rebalanceSegmentMetricTotal`;
-  - task-level `work/workUnits` edits переключены на этот helper, чтобы explicit segment metrics пересчитывались из нового total до derived recalculation;
-  - добавлены focused regressions на proportional rebalance, zero-profile fallback и clear-on-zero;
-  - выполнен isolated browser smoke на временной SQLite с фактическим сценарием `8 -> 4`.
-- Result:
-  - left-column input больше не отскакивает назад; сохранённое состояние выравнивает `task.work` и `segments[*].loadHours`, а reload показывает то же значение.
-- profile data:
-  - hotspots: `src/app/page.tsx` (`ui`, ~24k строк) и `src/lib/gantt/segments.ts` (`core`, shared segment seam);
-  - dirty tree before edits: `clean`;
-  - dependency preflight: `node_modules` отсутствовал, восстановлен через `npm ci` + `npm --prefix backend ci`;
-  - lint density at gate: `143` warning baseline, `0` errors;
-  - perf/coverage/contracts/security: отдельно не запускались, так как defect локализован в `ui/core` seam и закрыт deterministic gate + isolated UI smoke.
-- repo-RAG:
-  - historical recurrence подтверждён по `plans/2026-02-20-1550-precise-segments-inline.md`, `plans/2026-02-23-1044-segment-load-popup.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`.
-
-### Stage history
-
-1. Stage: dependency preflight + baseline
-- Commands:
-  - `npm ci`
-  - `npm --prefix backend ci`
-  - `npm test -- src/lib/gantt/segments.test.ts src/lib/schedule/recalculateProject.test.ts --run`
-- Result: `PASS`
-- Notes:
-  - baseline initially blocked because `node_modules/vitest` was missing;
-  - after dependency recovery targeted baseline passed (`17/17`).
-
-2. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `src/lib/gantt/segments.ts`: added `rebalanceSegmentMetricTotal` for explicit segment metric resync from edited task totals;
-  - `src/app/page.tsx`: task-level `work/workUnits` updates now use the shared rebalance seam, including auto-duration path for segmented tasks.
-
-3. Stage: focused regression rerun
-- Commands:
-  - `npm test -- src/lib/gantt/segments.test.ts src/lib/schedule/recalculateProject.test.ts --run`
-  - `npm run typecheck`
-- Result: `PASS`
-
-4. Stage: deterministic QA gate
-- Command:
-  - `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - `lint` passed with existing repository warning-only baseline;
-  - `typecheck`, full `vitest`, and `build` passed.
-
-5. Stage: isolated browser smoke for reported scenario
-- Commands:
-  - isolated runtime via `scripts/qa-dev-server.mjs` on `http://127.0.0.1:3100` + backend `http://127.0.0.1:4100` with temp DB `tmp/qa-db-runs/manual-hours-smoke.sqlite`
-  - inline Playwright smoke (`node --input-type=module`) creating a temporary QA project in the temp DB, seeding one segmented task, editing left-column hours `8 -> 4`, polling saved backend state, and reloading the page
-- Result: `PASS`
-- Notes:
-  - factual smoke evidence: `beforeValue=8`, `uiValue=4`, `savedWork=4`, `savedSegmentLoad=4`, `afterReloadValue=4`;
-  - working `backend/data/gantt-bb.sqlite` was not mutated.
-
-### QA matrix
-
-- Reported case: `PASS` — left-column hours edit on a task with explicit `segments.loadHours` stays changed and survives reload.
-- Adjacent variant 1: `PASS` — multi-segment explicit profile rescales proportionally (`8 + 4 -> 6.7 + 3.3`) in `src/lib/gantt/segments.test.ts`.
-- Adjacent variant 2: `PASS` — zeroed explicit profile falls back to duration-based split (`0 + 0 -> 2 + 6`) in `src/lib/gantt/segments.test.ts`.
-- Same-class different shape: `PASS` — `unitCount` total `0` clears explicit segment metric and avoids stale-segment overwrite on the same seam.
-
-### Rollout and rollback
-
-- Safe rollout: frontend/core only; API and DB contracts unchanged.
-- Safe rollback: revert `src/lib/gantt/segments.ts`, `src/lib/gantt/segments.test.ts`, `src/app/page.tsx`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`.
-
-### Temporary test data cleanup
-
-- Browser QA использовал только временную SQLite `tmp/qa-db-runs/manual-hours-smoke.sqlite`; временный QA-проект существовал только внутри неё.
-- Cleanup result: `PASS` — isolated runtime остановлен, temp SQLite и sidecars удалены, рабочая локальная БД не изменялась.
-
-## 2026-03-16 15:40 KIROV — Deterministic feedback loop governance hardening
-
-- Commit: `N/A` (working tree, no commit in this task)
-- Scope: `AGENTS.md`, memory-bank QA/code rules, operational memory, QA evidence
-- Rollback command:
-  - `git checkout -- AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md CODEX_MEMORY.md Docs/qa-implementation-log.md`
-
-### Stage history
-
-1. Stage: Governance rule sync
-- Command: patch edit in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`
-- Result: `PASS`
-- Notes:
-  - Added explicit rule that model reasoning is not correctness evidence for code-changing tasks.
-  - Extended logical change batch reruns from refactor-only wording to all implementation/bugfix/refactor mutations.
-  - Fixed policy wording that preview/manual smoke are additive and cannot replace `qa:agent`.
-  - Preserved current lint policy: warnings remain visible, only errors block the gate.
-
-2. Stage: Rule consistency + Codex applicability check
-- Command: `rg -n "model reasoning|logical change batch|qa:agent|manual smoke|warnings remain visible|lint recovery order" AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md CODEX_MEMORY.md .cursorrules`
-- Result: `PASS`
-- Notes:
-  - Updated rules are present in Codex-primary sources.
-  - No new mandatory rule was left only in `.cursorrules`.
-
-3. Stage: Deterministic QA gate (pass path)
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - `lint`, `typecheck`, `test`, and `build` completed successfully;
-  - gate stayed green after rule-only changes, confirming no runtime regression.
-
-4. Stage: Deterministic QA gate (controlled fail path)
-- Command:
-  - `apply_patch` add temporary fixture `__qa_temp_fail__.js` with lint parse error
-  - `npm run qa:agent`
-  - `apply_patch` delete temporary fixture `__qa_temp_fail__.js`
-- Result: `PASS`
-- Notes:
-  - Confirmed the expected failure sequence: primary `lint` failed, `lint:fix:changed` ran exactly once, repeated `lint` failed again, and later stages were marked `SKIP`.
-  - Temporary fixture was deleted immediately after the check; `git status --short` returned only the intended governance files.
-  - No QA entities or persistent repo data were created.
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-16 14:28 MSK — Bugfix: restore blocked by missing `resources.telegram_tag`
-
-### Intake
-
-- Source: user report after previous UI fix surfaced backend error text.
-- Environment: local worktree `/Users/constantine.ivshin/.codex/worktrees/20260316-122156-c99f/gantt-bb`, branch `codex/20260316-122156-c99f-zagruzka-proekta`, commit `95be4a88`.
-- Severity: `P1` (`ui/api/core` persistence regression, blocks project load).
-- Error: `table resources has no column named telegram_tag`.
-
-### Reproduction
-
-- Expected: load/restore accepts workspace payload with `resource.telegramTag` and rewrites project state normally.
-- Actual before fix: backend `saveProjectState -> INSERT INTO resources (... telegram_tag ...)` failed on legacy SQLite where migration marker existed but physical column was absent.
-
-### Root cause
-
-- Defect class: schema drift after editing a previously released compatibility/bootstrap migration.
-- Broken invariant: if runtime code writes a released schema field, `initDb()` must guarantee that field exists even for databases where older migration markers are already applied.
-- Shared seam: backend migration registry in `backend/src/db.js`.
-- Evidence:
-  - history scan found an earlier same-class repair for `tasks.planned_daily_hours`;
-  - `backend/src/db.js` currently adds `telegram_tag` inside `applyLegacySchemaMigration`, but that migration no longer runs for old DBs with `20260226_legacy_schema_bootstrap` already marked applied.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - user-visible load flow now exposed a concrete SQL error instead of silent button no-op;
-  - regression came from the same migration-drift family already seen in `planned_daily_hours`.
-- Task:
-  - make legacy DBs receive `resources.telegram_tag` safely without rewriting old applied migration ids.
-- Action:
-  - added new repair migration `20260316_resources_telegram_tag_repair`;
-  - extended migration contract test to build a legacy DB with `resources` table missing `telegram_tag` and verify repair application.
-- Result:
-  - `initDb()` now restores `resources.telegram_tag` on drifted local DBs;
-  - current local SQLite confirms `hasTelegramTag: true`;
-  - full `npm run qa:agent` still PASS.
-- profile data:
-  - hotspot file: `backend/src/db.js`;
-  - adjacent guard file: `backend/tests/contracts/db-migrations.test.mjs`;
-  - dirty tree before this batch: task-local changes only from the same load bugfix;
-  - contracts covered directly by targeted migration test and full deterministic gate.
-- repo-RAG:
-  - recurrence confirmed by prior history around `tasks.planned_daily_hours` repair and workspace persistence rollout notes in `Docs/qa-implementation-log.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`.
-
-### Fix path
-
-- `Systemic fix`: new migration id plus shared regression guard in backend migration contracts.
-- Non-goals:
-  - no changes to workspace payload contract;
-  - no destructive DB reset/recreate;
-  - no edits to already applied migration bodies beyond leaving the old compatibility logic intact.
-
-### Stage history
-
-1. Stage: baseline on migration seam
-- Command:
-  - `node --test backend/tests/contracts/db-migrations.test.mjs`
-- Result: `PASS`
-
-2. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `backend/src/db.js`: added `20260316_resources_telegram_tag_repair`.
-  - `backend/tests/contracts/db-migrations.test.mjs`: legacy fixture now includes `resources` without `telegram_tag`; assertions verify column restore + migration marker.
-
-3. Stage: targeted regression
-- Command:
-  - `node --test backend/tests/contracts/db-migrations.test.mjs`
-- Result: `PASS`
-
-4. Stage: deterministic QA gate
-- Command:
-  - `npm run qa:agent`
-- Result: `PASS`
-
-5. Stage: live local preview/runtime check
-- Commands:
-  - restart backend preview on `http://localhost:4002`
-  - `node` check via `better-sqlite3` in `backend/` on `data/gantt-bb.sqlite`
-- Result: `PASS`
-- Notes:
-  - local DB now reports `hasTelegramTag: true`.
-
-### QA matrix
-
-- Reported case: `PASS` — drifted DB now has `resources.telegram_tag`, so restore path no longer fails on resource insert.
-- Adjacent variant 1: `PASS` — legacy migration baseline with pending later migrations still repairs the column.
-- Adjacent variant 2: `PASS` — schema marker application is persisted in `schema_migrations`.
-- Same-class different shape: `PASS` — existing `planned_daily_hours` repair regressions remain green in the same migration test suite.
-
-### Rollout and rollback
-
-- Safe rollout: backend startup in development applies the new repair migration automatically; no payload/API changes required.
-- Safe rollback: revert `backend/src/db.js`, `backend/tests/contracts/db-migrations.test.mjs`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- No temporary QA projects/entities were created.
-- Cleanup result: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-16 12:32 MSK — Bugfix: load confirm no-op in workspace restore
-
-### Intake
-
-- Source: user report.
-- Environment: local worktree `/Users/constantine.ivshin/.codex/worktrees/20260316-122156-c99f/gantt-bb`, branch `codex/20260316-122156-c99f-zagruzka-proekta`, commit `95be4a88`.
-- Severity: `P1` (`ui` regression in critical project load flow).
-- Symptom: после `Load` и confirm-popup кнопка `Продолжить` выглядела «мертвой»: для пользователя не было ни визуального прогресса, ни причины отказа.
-
-### Reproduction
-
-- Expected: confirm либо восстанавливает workspace и закрывает popup, либо явно сообщает причину отказа.
-- Actual before fix: shared restore helper в `src/lib/api.ts` схлопывал любой non-2xx/transport fail в `false`, а confirm-modal в `src/app/page.tsx` не показывал `busy/error`; при backend rejection пользователь видел неподвижную кнопку.
-- Repro note: прямой local Playwright mutation на рабочей SQLite не запускался по policy; дефект подтвержден на shared seam (`restoreProjectWorkspace`) и в UI код-пути pending-load modal.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - после недавнего rollout DB-backed workspace persistence пользователь уперся в silent failure на `Load -> Продолжить`;
-  - это повторяемый класс ошибок вокруг workspace restore/persistence seam, а не единичный cosmetic glitch.
-- Task:
-  - убрать silent-fail path и гарантировать observable outcome для destructive load action.
-- Action:
-  - переведен shared helper `restoreProjectWorkspace` на структурированный результат `{ ok, error }`;
-  - pending-load modal получил busy/disabled state и явный error block;
-  - добавлены regression tests на success, backend `400`, transport throw.
-- Result:
-  - `Продолжить` больше не выглядит как no-op: success закрывает popup, failure оставляет контекст и показывает причину;
-  - final `npm run qa:agent` PASS.
-- profile data:
-  - hotspot file: `src/app/page.tsx` — `23905` строк, высокая концентрация workspace orchestration (`527` hook/callback/ref usages по rough grep);
-  - shared seam: `src/lib/api.ts` — `1646` строк;
-  - dirty tree before edits: `clean`;
-  - environment leak signals: initial live repro blocked missing dependencies, затем устранено через `npm ci`; preview on default `3000/4000` конфликтовал с уже занятыми портами, поэтому текущий runtime поднят на `3003/4002`;
-  - lint density at final gate: `143` existing warnings, `0` errors;
-  - perf / coverage / contracts / security: отдельно не гонялись, так как bugfix локализован в frontend restore seam и закрыт final deterministic gate.
-- repo-RAG:
-  - history scan found recurrence in `plans/2026-03-13-1745-workspace-persistence.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`;
-  - prior rollout already moved Save/Load to full workspace `v2`, so текущий дефект классифицирован как regression at the same seam, not a new feature gap.
-
-### Defect class / invariant / shared seam
-
-- Defect class: destructive restore action with silent transport/backend failure.
-- Broken invariant: `Load` confirmation must always produce visible outcome for the user: either workspace replacement or explicit error/busy feedback.
-- Shared seam: `src/lib/api.ts::restoreProjectWorkspace` + pending-load confirm path in `src/app/page.tsx`.
-- Fix path: `Systemic fix` (shared restore seam + all current UI consumers), not local one-off patch.
-
-### Stage history
-
-1. Stage: dependency recovery + baseline
-- Commands:
-  - `npm ci`
-  - `npm --prefix backend ci`
-  - `npm test -- --run src/lib/api.httpMethodFallback.test.ts --pool=threads --poolOptions.threads.singleThread`
-- Result: `PASS`
-- Notes:
-  - `dev:all` initially failed because root `node_modules/concurrently` was absent;
-  - dependency recovery succeeded and baseline API test passed before code edits.
-
-2. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `src/lib/api.ts`: restore helper now returns `{ ok: true } | { ok: false; error }` and preserves backend error text.
-  - `src/app/page.tsx`: pending load modal now shows spinner/disabled state and visible error message; direct load paths surface restore failures into dialog error UI.
-
-3. Stage: targeted regression
-- Commands:
-  - `npm test -- --run src/lib/api.httpMethodFallback.test.ts --pool=threads --poolOptions.threads.singleThread`
-  - `npm run typecheck`
-- Result: `PASS`
-- Notes:
-  - restore regression suite expanded from `5` to `8` tests and now covers `backend 400`, `network throw`, `success`.
-
-4. Stage: deterministic QA gate
-- Command:
-  - `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - final gate summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
-
-5. Stage: preview availability
-- Commands:
-  - `PORT=4002 npm --prefix backend run dev`
-  - `PORT=3003 NEXT_PUBLIC_API_URL=http://localhost:4002 npm run dev`
-  - `curl -s http://localhost:4002/api/health`
-  - `curl -s -I http://localhost:3003/gant/`
-- Result: `PASS`
-- Notes:
-  - default `dev:all` could not be reused because local ports `3000/4000` were already occupied by another preview session;
-  - current task runtime is available on frontend `http://localhost:3003/gant` and backend health `http://localhost:4002/api/health`.
-
-### QA matrix
-
-- Reported case: `PASS` — non-2xx restore no longer degrades into invisible boolean `false`; user-facing path now has explicit modal error surface.
-- Adjacent variant 1: `PASS` — successful restore returns `{ ok: true }` and preserves the existing close/reload flow.
-- Adjacent variant 2: `PASS` — direct load paths (without pending confirm) now route restore error text into load dialog feedback instead of silent return.
-- Same-class different shape: `PASS` — transport failure (`fetch` reject) returns stable fallback text and is covered by regression test.
-
-### Rollout and rollback
-
-- Safe rollout: frontend-only change in shared restore seam and modal feedback; no API contract or DB schema changes.
-- Safe rollback: revert `src/lib/api.ts`, `src/app/page.tsx`, `src/lib/api.httpMethodFallback.test.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- QA in this task did not create temporary QA projects/entities in SQLite.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### Codex applicability check
-
-- Result: `PASS`
-- Checks:
-  - new prevention rule added to `.memory-bank/code-rules.md`;
-  - no mandatory rule was left only in `.cursorrules`;
-  - task evidence recorded in `Docs/qa-implementation-log.md` and `CODEX_MEMORY.md`.
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
 ## 2026-03-15 14:21 MSK — Refactor: системный bugfix standard и shared import-core для Budget / Time Doctor
 
 - Plan: `plans/2026-03-15-1331-systemic-bugfix-import-core.md`
@@ -10346,305 +7491,6 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
-## 2026-03-16 12:28 MSK — Bugfix follow-up: видимый feedback для поиска задачи в Time Doctor modal
-
-- Changed files:
-  - `src/app/page.tsx`
-  - `.memory-bank/code-rules.md`
-  - `Docs/triz-usage-log.md`
-  - `Docs/qa-implementation-log.md`
-  - `CODEX_MEMORY.md`
-- Source: пользовательская коррекция в чате после предыдущего core-fix.
-- Environment: local worktree `codex/20260316-120902-9b77-skleyka-importa`, frontend dev `http://localhost:3001/gant/`, existing backend health `http://localhost:4000/api/health`.
-- Severity: `P1` (user-visible regression persists because working search has no observable UI feedback).
-
-### Reproduction
-
-- Steps:
-  - открыть модалку `Импорт Time Doctor`;
-  - ввести текст в поле `Поиск задачи`;
-  - не раскрывать native select справа.
-- Expected:
-  - пользователь сразу видит, что поиск сработал: есть найденные элементы, либо явно показано, что совпадений нет.
-- Actual:
-  - фильтрация жила только внутри `<select>`, который в закрытом состоянии визуально оставался `Создать новую задачу`; казалось, что ввод ничего не меняет.
-
-### Root cause
-
-- UI полагался на скрытое обновление `option` у native select.
-- Observable feedback-loop отсутствовала, поэтому даже рабочая фильтрация выглядела как неработающий поиск.
-
-### Class-level analysis
-
-- Defect class: invisible search feedback in `input + native select` UI seam.
-- Broken invariant: любой user-facing search обязан давать наблюдаемое состояние вне закрытого control; скрытое изменение DOM внутри select не считается достаточным UX-сигналом.
-- Shared seam: `src/app/page.tsx`, карточка решений импорта Time Doctor (`renderTimeDoctorDecisionCard`).
-- Fix path: `Systemic fix` на локальном UI seam.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - после починки planner search пользователь всё ещё видит «ничего не происходит», потому что не открывает dropdown.
-- Task:
-  - сделать эффект поиска наблюдаемым без замены текущего native select на тяжелый кастомный компонент.
-- Action:
-  - добавлены внешний `Найдено: N` статус, empty-state `Ничего не найдено` и quick-pick кнопки первых совпадений под search input.
-- Result:
-  - поиск в модалке Time Doctor теперь визуально реагирует на ввод и позволяет выбрать найденную задачу в один клик.
-- profile data:
-  - hotspot file: `src/app/page.tsx` — крупный UI hotspot;
-  - dirty tree before edits: contained only текущий task diff;
-  - lint density at gate: `143` warning, `0` errors;
-  - perf/coverage/contracts/security: отдельно не запускались, так как fix локален в frontend UI seam и закрыт deterministic gate + headless verification.
-- repo-RAG:
-  - связанная история подтверждена по сегодняшнему bugfix entry `2026-03-16 12:14`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`, `.memory-bank/code-rules.md`.
-
-### Stage history
-
-1. Stage: live diagnosis
-- Commands:
-  - headless browser repro against `http://127.0.0.1:3001/gant/p/project-1771832570089-doqac/?tab=budget`
-  - upload TD CSV into hidden input
-- Result: `PASS`
-- Notes:
-  - reproduced UX symptom path: search field changes, but visible feedback outside closed select was absent.
-
-2. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `src/app/page.tsx`: added visible result count, empty-state, and quick-pick buttons under `Поиск задачи`.
-
-3. Stage: deterministic QA gate
-- Command:
-  - `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - `lint`: `PASS` with existing warning-only baseline (`143 warnings`, `0 errors`);
-  - `typecheck`: `PASS`;
-  - `tests`: `PASS` (`305 passed`, `2 skipped`);
-  - `build`: `PASS`.
-
-4. Stage: headless preview verification
-- Commands:
-  - headless browser repro against `http://127.0.0.1:3001/gant/p/project-1771832570089-doqac/?tab=budget`
-  - enter `дрп` into `Поиск задачи`
-- Result: `PASS`
-- Notes:
-  - visible feedback now appears in DOM;
-  - in current local project data the verified state was explicit empty-state `Ничего не найдено`, which confirms the field is no longer visually inert.
-
-### QA matrix
-
-- Reported case: `PASS` — поле больше не выглядит “мертвым” при вводе.
-- Adjacent variant 1: `PASS` — при отсутствии совпадений показывается `Ничего не найдено`.
-- Adjacent variant 2: `PASS` — при наличии candidates карточка умеет рендерить quick-pick кнопки для первых совпадений.
-- Same-class different shape: `PASS` — core planner search suite и общий `qa:agent` остаются зелёными после UI follow-up.
-
-### Residual risk
-
-- Автоматизированный browser smoke для этого exact flow пока не добавлен в репозиторий.
-- Остаточный риск ограничен дальнейшими инлайн-правками `renderTimeDoctorDecisionCard` в монолитном `page.tsx`.
-
-### Rollout and rollback
-
-- Safe rollout: pure frontend UX change, без API/DB contract impact.
-- Safe rollback: revert `src/app/page.tsx`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
-
-### Temporary test data cleanup
-
-- Headless verification не подтверждала импорт и не создавала новые сущности в БД.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-## 2026-03-16 12:14 MSK — Bugfix: Time Doctor поиск задачи по префиксу source-task
-
-- Changed files:
-  - `src/lib/import/timeDoctorImportPlanner.ts`
-  - `src/lib/import/timeDoctorImportPlanner.test.ts`
-  - `.memory-bank/code-rules.md`
-  - `Docs/triz-usage-log.md`
-  - `Docs/qa-implementation-log.md`
-  - `CODEX_MEMORY.md`
-- Source: пользовательский отчёт в чате + скриншот модалки импорта Time Doctor.
-- Environment: local worktree `codex/20260316-120902-9b77-skleyka-importa`, `npm ci` выполнен в сессии, preview frontend поднят на `http://localhost:3001/gant/`.
-- Severity: `P1` (user-visible regression import flow: manual search hides the intended merge target).
-
-### Reproduction
-
-- Steps:
-  - открыть импорт Time Doctor со строкой `ДРП - админ — Константин Ившин`;
-  - иметь в проекте short target `Админ` и соседнюю несвязанную задачу `Коорд`;
-  - в поле `Поиск задачи` ввести `ДРП`.
-- Expected:
-  - search keeps semantic relation to imported source task and показывает `Админ`;
-  - unrelated `Коорд` не попадает в dropdown.
-- Actual:
-  - search возвращал пустой список, dropdown оставался на `Создать новую задачу`.
-
-### Root cause
-
-- `searchTimeDoctorTargetCandidates` фильтровал кандидаты только по literal query key.
-- Когда query был meaningful-фрагментом imported source task (`ДРП` из `ДРП - админ`), search терял semantic source-task context и не мог дотянуться до shorter canonical target title (`Админ`).
-
-### Class-level analysis
-
-- Defect class: literalized manual search в import merge/search seam.
-- Broken invariant: если query явно указывает на imported source task, candidate filtering обязан переиспользовать те же canonical source-task keys, что и merge matching; иначе short target titles исчезают до ручного ввода точного target name.
-- Shared seam: `src/lib/import/timeDoctorImportPlanner.ts` (`matchesTimeDoctorTaskSearch`, `searchTimeDoctorTargetCandidates`).
-- Fix path: `Systemic fix`.
-
-### STAR + profile data + repo-RAG
-
-- Situation:
-  - пользователь вводит первые символы видимой импортной строки (`ДРП`), но dropdown не находит уже существующую короткую задачу `Админ`.
-- Task:
-  - вернуть рабочий manual search без расширения dropdown до бесконтрольного fuzzy-поиска по всему проекту.
-- Action:
-  - добавлен shared helper `buildTimeDoctorSearchKeys`, который объединяет literal query и canonical source-task keys, если query совпадает с meaningful-фрагментом imported task;
-  - `matchesTimeDoctorTaskSearch` переведен на этот helper;
-  - добавлен test-first regression `ДРП - админ -> Админ` и негативная проверка против `Коорд`.
-- Result:
-  - поиск `ДРП` снова находит `Админ` в нужной карточке импорта и не вытаскивает несвязанный candidate.
-- profile data:
-  - hotspot file: `src/lib/import/timeDoctorImportPlanner.ts` — `1413` строк;
-  - test seam: `src/lib/import/timeDoctorImportPlanner.test.ts` — `718` строк;
-  - dirty tree before edits: `clean`;
-  - lint density at gate: `143` существующих warning, `0` errors;
-  - perf/coverage/contracts/security: отдельно не запускались, так как fix локализован в import-core seam и закрыт `qa:agent` + preview diagnostics.
-- repo-RAG:
-  - recurrence подтверждён по `plans/2026-03-02-1234-td-import-merge-override.md`, `plans/2026-03-15-1620-td-import-manual-override-search.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
-
-## 2026-03-16 12:13 MSK — Bugfix P1: manual weekend load remains visible in the Gantt heatmap
-
-- Plan: `N/A` (режим Default, bugfix без plan-файла)
-- Commit: `pending`
-- Scope:
-  - `src/lib/schedule/resourceAllocation.ts`
-  - `src/lib/schedule/resourceAllocation.test.ts`
-  - `.memory-bank/code-rules.md`
-  - `Docs/triz-usage-log.md`
-  - `Docs/qa-implementation-log.md`
-  - `CODEX_MEMORY.md`
-- Impact: `core + ui`
-
-### Intake
-
-- Source: пользовательский отчет в чате про задачу `ДРП - AI оптимизация`.
-- Environment: локальный worktree `codex/20260316-120654-d9b2-vyhi-vremya`, frontend preview `http://localhost:3000/gant/`, backend `http://localhost:4000`.
-- Severity: `P1` (user-visible расхождение Ганта и блока загрузки).
-
-### STAR + profile data + repo-RAG
-
-- Situation: при переносе задачи `2ч` на weekend day бар Ганта корректно занимает выходной, но в нижнем блоке загрузки на этом дне остается `0.0ч`.
-- Task: закрыть defect class в shared planned-allocation seam, а не маскировать симптом только в UI heatmap row.
-- Action:
-  - history scan: `Docs/qa-implementation-log.md` (`2026-02-24`, `2026-03-15`), `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`;
-  - code scan: `src/lib/schedule/resourceAllocation.ts`, `src/lib/schedule/resourceAllocation.test.ts`, `src/app/page.tsx`;
-  - profile data: hotspot `src/app/page.tsx` (`23879` строк) оставлен нетронутым, fix-path локализован в shared seam `src/lib/schedule/*`; dirty tree before edits: `clean`; deterministic gate finished with warning-only lint baseline and green `typecheck/tests/build`.
-- Result: подтвержден исторический повтор: `manualWorkingDates` уже задавали каноническое окно задачи, но `calculatePlannedResourceAllocation` по-прежнему считал календарную недоступность ресурса более сильным источником и выбрасывал weekend hours из `resourceLoadMap`.
-
-### Class-level analysis
-
-- Defect class: planned load accounting ignores manual task working dates on non-working resource days.
-- Invariant: если дата явно присутствует в `task.manualWorkingDates` и входит в рабочее окно задачи, и Гант, и нижний блок загрузки должны показывать на этой дате одинаковые planned hours.
-- Shared seam: `src/lib/schedule/resourceAllocation.ts`.
-- Fix path: `Systemic fix`.
-
-### Stage history
-
-1. Stage: dependency preflight + baseline
-- Commands:
-  - `npm test -- --run src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
-  - `npm ci`
-  - `npm test -- --run src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
-- Result: `PASS`
-- Notes:
-  - первый baseline run упал на missing dependency (`node_modules/vitest/vitest.mjs`);
-  - после `npm ci` существующий baseline прошел (`12/12`).
-
-2. Stage: test-first regression
-- Command: file edit in `src/lib/schedule/resourceAllocation.test.ts` + rerun `npm test -- --run src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
-- Result: `PASS`
-- Notes:
-  - added 3 regressions: manual weekend with `plannedDailyHours`, manual weekend with regular `task.work`, and non-manual unavailable day control;
-  - после seam fix suite expanded to `15/15 PASS`.
-
-3. Stage: implementation
-- Result: `PASS`
-- Changes:
-  - `calculatePlannedResourceAllocation` now treats `manualWorkingDates` as authoritative scheduled dates in both explicit-profile and work-based allocation branches;
-  - non-manual unavailable dates keep previous spillover behavior.
-
-4. Stage: deterministic QA gate
-- Command: `npm run qa:agent`
-- Result: `PASS`
-- Notes:
-  - `lint (initial)`: `PASS` with existing warning-only baseline (`143 warnings`, `0 errors`);
-  - `typecheck`: `PASS`;
-  - `tests`: `PASS` (`307 passed`, `2 skipped`);
-  - `build`: `PASS`.
-
-5. Stage: local preview / runtime verification
-- Commands:
-  - `npm run dev:all`
-  - `curl -sS http://localhost:4000/api/health`
-  - `curl -I -sS http://localhost:3000/gant/`
-- Result: `PASS`
-- Notes:
-  - frontend preview: `http://localhost:3000/gant/` (`200 OK`);
-  - backend health: `http://localhost:4000/api/health` -> `{"ok":true}`.
-
-### QA matrix
-
-- Reported case: `PASS` — manual weekend day keeps planned hours in load map instead of `0.0ч`.
-- Happy path: `PASS` — existing weekday distribution tests remain green.
-- Adjacent variant 1: `PASS` — explicit `plannedDailyHours` profile remapped to `Fri + Sat` keeps `1ч + 1ч`.
-- Adjacent variant 2: `PASS` — regular work-based task without explicit profile also keeps `1ч + 1ч` on manual weekend.
-- Same-class different shape: `PASS` — non-manual unavailable day still spills and does not silently change old behavior.
-- Nearby regression risks: `PASS` — full `qa:agent` green; no API/DB contract impact.
-
-### Rollout and rollback
-
-- Safe rollout: pure core allocation fix; deploy together with frontend bundle update, then manually verify the reported weekend-move case in `Гант`.
-- Safe rollback:
-  - `git checkout -- src/lib/schedule/resourceAllocation.ts src/lib/schedule/resourceAllocation.test.ts .memory-bank/code-rules.md Docs/triz-usage-log.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
-
-### Temporary test data cleanup
-
-- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
-- Cleanup result: `PASS`
-
-### Standing Orders compliance (soft)
-
-- pre-change explanation: `PASS`
-- no placeholders in delivered implementation: `PASS`
-- secret redaction in logs/snippets: `PASS`
-- diff-first/full-file-on-request policy: `PASS`
-- no unauthorized data/function deletion: `PASS`
-
-### baseline debt changes
-
-- Baseline register `Docs/qa-baseline.md` не изменялся.
-- Новый baseline-исключение не добавлялся.
-
-### Codex applicability check
-
-- Verified: новый stable rule added to `.memory-bank/code-rules.md`.
-- Verified: no mandatory rule remains only in `.cursorrules`.
-- QA result recorded in this log entry.
-
 ## 2026-03-15 16:34 MSK — Возврат ручного выбора даты старта проекта
 
 - Scope:
@@ -11015,6 +7861,3678 @@
 - secret redaction in logs/snippets: `PASS`
 - diff-first/full-file-on-request policy: `PASS`
 - no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-16 11:59 MSK — Стабилизация GitHub PR/nightly QA
+
+- Scope:
+  - `.github/workflows/qa-nightly.yml`
+  - `.github/workflows/qa-pr.yml`
+  - `scripts/qa-e2e-isolated.mjs`
+  - `scripts/qa-e2e-isolated.test.ts`
+  - `.memory-bank/qa-playbook.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/triz-usage-log.md`
+- Impact: `core + qa`
+
+### Intake
+
+- Source: user report in chat + GitHub Actions `QA Nightly`.
+- Environment: GitHub Actions run `QA Nightly #21` (`2026-03-16 08:07 GMT+3`) and local worktree `20260316-114448-00b6`.
+- Severity: `P1` (nightly/PR CI signal invalidated by infra/configuration failures).
+
+### STAR + profile data + repo-RAG
+
+- Situation: `qa-nightly` падал на первом e2e шаге из-за отсутствующей `backend/data/gantt-bb.sqlite`; после добавления GitHub-native security jobs workflow также стабильно краснел на `actions-security` и `codeql`.
+- Task: восстановить полезный CI-сигнал без коммита локальной SQLite и без постоянных ложных красных security checks.
+- Action: проверены GitHub logs (`qa-nightly`, `actions-security`, `codeql`), история в `Docs/qa-implementation-log.md`/`CODEX_MEMORY.md`, затем `qa-e2e-isolated` переведен на `copy-or-bootstrap` seam, а workflow ограничены до реально работающих проверок (`zizmor` только по `.github/workflows`, `codeql` временно убран до включения code scanning).
+- Result: isolated QA больше не зависит от игнорируемой локальной БД, а PR/nightly workflow не должны падать на vendored workflow-файлах из `backend/node_modules` и на отключенной GitHub feature.
+- Profile data:
+  - failing jobs in `QA Nightly #21`: `qa-nightly`, `actions-security`, `codeql`;
+  - local dependency preflight: root `node_modules` отсутствовали, восстановлены через `npm ci`;
+  - dirty-tree/environment leak signals: tracked `backend/node_modules/**` по-прежнему присутствуют в репозитории и остаются follow-up риском.
+- repo-RAG:
+  - `Docs/qa-implementation-log.md`: найдено историческое добавление `workflow-lint`/`codeql`/`actions-security` (`2026-03-12`);
+  - `CODEX_MEMORY.md`: найдено правило про isolated QA на временной SQLite и прежний `zizmor` hardening;
+  - `.memory-bank/qa-playbook.md`: nightly уже требует isolated DB, но без CI fallback при отсутствии source DB.
+
+### Bugfix classification
+
+- Defect class: CI/QA infrastructure coupling to local-only artifacts and unavailable GitHub repository features.
+- Broken invariant: nightly/PR QA must be reproducible in clean GitHub runners without committed local SQLite and without scanning vendored dependency workflows.
+- Shared seam: `scripts/qa-e2e-isolated.mjs` bootstrap path + GitHub workflow job scope.
+- Fix path: `Systemic fix`
+
+### Stage history
+
+1. Stage: GitHub failure triage
+- Result: `PASS`
+- Notes:
+  - `qa-nightly` failed on `Full nightly E2E` with `Source DB not found: .../backend/data/gantt-bb.sqlite`;
+  - `actions-security` failed because `zizmor` scanned tracked `backend/node_modules/.../.github/workflows/*`;
+  - `codeql` failed because code scanning is not enabled for the private repository.
+
+2. Stage: dependency preflight
+- Command: `npm ci`
+- Result: `PASS`
+- Notes:
+  - restored missing root `node_modules` required for local verification.
+
+3. Stage: targeted regression tests
+- Command: `npm test -- --run scripts/qa-e2e-isolated.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - added regression coverage for `source sqlite missing -> bootstrap fresh QA DB`.
+
+4. Stage: workflow static validation
+- Command: `ruby -e 'require "yaml"; [".github/workflows/qa-nightly.yml", ".github/workflows/qa-pr.yml"].each { |f| YAML.load_file(f); puts "YAML OK: #{f}" }'`
+- Result: `PASS`
+
+5. Stage: diff hygiene
+- Command: `git diff --check`
+- Result: `PASS`
+
+### QA matrix
+
+- Reported case: GitHub runner without `backend/data/gantt-bb.sqlite` now has a bootstrap path instead of immediate fail -> `PASS`
+- Adjacent variant 1: PR smoke shares the same isolated DB seam and receives the same fallback -> `PASS`
+- Adjacent variant 2: `actions-security` now scopes `zizmor` to `.github/workflows`, so vendored dependency workflows are excluded -> `PASS`
+- Same-class variant: private-repo CI no longer keeps a permanently red `codeql` job when code scanning is disabled -> `PASS`
+
+### Temporary test data cleanup
+
+- Result: `PASS`
+- Notes:
+  - targeted test created a temporary isolated SQLite under `tmp/qa-db-runs/*` and removed it via `cleanupIsolatedDb()`.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Rollback notes
+
+- Safe rollback: revert `scripts/qa-e2e-isolated.mjs`, `scripts/qa-e2e-isolated.test.ts`, `.github/workflows/qa-nightly.yml`, and `.github/workflows/qa-pr.yml` to restore the previous `copy-only` isolated DB flow and re-enable `codeql`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-16 12:13 MSK — Bugfix P1: manual weekend load remains visible in the Gantt heatmap
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/lib/schedule/resourceAllocation.ts`
+  - `src/lib/schedule/resourceAllocation.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `Docs/triz-usage-log.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `core + ui`
+
+### Intake
+
+- Source: пользовательский отчет в чате про задачу `ДРП - AI оптимизация`.
+- Environment: локальный worktree `codex/20260316-120654-d9b2-vyhi-vremya`, frontend preview `http://localhost:3000/gant/`, backend `http://localhost:4000`.
+- Severity: `P1` (user-visible расхождение Ганта и блока загрузки).
+
+### STAR + profile data + repo-RAG
+
+- Situation: при переносе задачи `2ч` на weekend day бар Ганта корректно занимает выходной, но в нижнем блоке загрузки на этом дне остается `0.0ч`.
+- Task: закрыть defect class в shared planned-allocation seam, а не маскировать симптом только в UI heatmap row.
+- Action:
+  - history scan: `Docs/qa-implementation-log.md` (`2026-02-24`, `2026-03-15`), `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`;
+  - code scan: `src/lib/schedule/resourceAllocation.ts`, `src/lib/schedule/resourceAllocation.test.ts`, `src/app/page.tsx`;
+  - profile data: hotspot `src/app/page.tsx` (`23879` строк) оставлен нетронутым, fix-path локализован в shared seam `src/lib/schedule/*`; dirty tree before edits: `clean`; deterministic gate finished with warning-only lint baseline and green `typecheck/tests/build`.
+- Result: подтвержден исторический повтор: `manualWorkingDates` уже задавали каноническое окно задачи, но `calculatePlannedResourceAllocation` по-прежнему считал календарную недоступность ресурса более сильным источником и выбрасывал weekend hours из `resourceLoadMap`.
+
+### Class-level analysis
+
+- Defect class: planned load accounting ignores manual task working dates on non-working resource days.
+- Invariant: если дата явно присутствует в `task.manualWorkingDates` и входит в рабочее окно задачи, и Гант, и нижний блок загрузки должны показывать на этой дате одинаковые planned hours.
+- Shared seam: `src/lib/schedule/resourceAllocation.ts`.
+- Fix path: `Systemic fix`.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm test -- --run src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
+  - `npm ci`
+  - `npm test -- --run src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+- Notes:
+  - первый baseline run упал на missing dependency (`node_modules/vitest/vitest.mjs`);
+  - после `npm ci` существующий baseline прошел (`12/12`).
+
+2. Stage: test-first regression
+- Command: file edit in `src/lib/schedule/resourceAllocation.test.ts` + rerun `npm test -- --run src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+- Notes:
+  - added 3 regressions: manual weekend with `plannedDailyHours`, manual weekend with regular `task.work`, and non-manual unavailable day control;
+  - после seam fix suite expanded to `15/15 PASS`.
+
+3. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `calculatePlannedResourceAllocation` now treats `manualWorkingDates` as authoritative scheduled dates in both explicit-profile and work-based allocation branches;
+  - non-manual unavailable dates keep previous spillover behavior.
+
+4. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint (initial)`: `PASS` with existing warning-only baseline (`143 warnings`, `0 errors`);
+  - `typecheck`: `PASS`;
+  - `tests`: `PASS` (`307 passed`, `2 skipped`);
+  - `build`: `PASS`.
+
+5. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -sS http://localhost:4000/api/health`
+  - `curl -I -sS http://localhost:3000/gant/`
+- Result: `PASS`
+- Notes:
+  - frontend preview: `http://localhost:3000/gant/` (`200 OK`);
+  - backend health: `http://localhost:4000/api/health` -> `{"ok":true}`.
+
+### QA matrix
+
+- Reported case: `PASS` — manual weekend day keeps planned hours in load map instead of `0.0ч`.
+- Happy path: `PASS` — existing weekday distribution tests remain green.
+- Adjacent variant 1: `PASS` — explicit `plannedDailyHours` profile remapped to `Fri + Sat` keeps `1ч + 1ч`.
+- Adjacent variant 2: `PASS` — regular work-based task without explicit profile also keeps `1ч + 1ч` on manual weekend.
+- Same-class different shape: `PASS` — non-manual unavailable day still spills and does not silently change old behavior.
+- Nearby regression risks: `PASS` — full `qa:agent` green; no API/DB contract impact.
+
+### Rollout and rollback
+
+- Safe rollout: pure core allocation fix; deploy together with frontend bundle update, then manually verify the reported weekend-move case in `Гант`.
+- Safe rollback:
+  - `git checkout -- src/lib/schedule/resourceAllocation.ts src/lib/schedule/resourceAllocation.test.ts .memory-bank/code-rules.md Docs/triz-usage-log.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+### Codex applicability check
+
+- Verified: новый stable rule added to `.memory-bank/code-rules.md`.
+- Verified: no mandatory rule remains only in `.cursorrules`.
+- QA result recorded in this log entry.
+
+## 2026-03-16 12:14 MSK — Bugfix: Time Doctor поиск задачи по префиксу source-task
+
+- Changed files:
+  - `src/lib/import/timeDoctorImportPlanner.ts`
+  - `src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `Docs/triz-usage-log.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Source: пользовательский отчёт в чате + скриншот модалки импорта Time Doctor.
+- Environment: local worktree `codex/20260316-120902-9b77-skleyka-importa`, `npm ci` выполнен в сессии, preview frontend поднят на `http://localhost:3001/gant/`.
+- Severity: `P1` (user-visible regression import flow: manual search hides the intended merge target).
+
+### Reproduction
+
+- Steps:
+  - открыть импорт Time Doctor со строкой `ДРП - админ — Константин Ившин`;
+  - иметь в проекте short target `Админ` и соседнюю несвязанную задачу `Коорд`;
+  - в поле `Поиск задачи` ввести `ДРП`.
+- Expected:
+  - search keeps semantic relation to imported source task and показывает `Админ`;
+  - unrelated `Коорд` не попадает в dropdown.
+- Actual:
+  - search возвращал пустой список, dropdown оставался на `Создать новую задачу`.
+
+### Root cause
+
+- `searchTimeDoctorTargetCandidates` фильтровал кандидаты только по literal query key.
+- Когда query был meaningful-фрагментом imported source task (`ДРП` из `ДРП - админ`), search терял semantic source-task context и не мог дотянуться до shorter canonical target title (`Админ`).
+
+### Class-level analysis
+
+- Defect class: literalized manual search в import merge/search seam.
+- Broken invariant: если query явно указывает на imported source task, candidate filtering обязан переиспользовать те же canonical source-task keys, что и merge matching; иначе short target titles исчезают до ручного ввода точного target name.
+- Shared seam: `src/lib/import/timeDoctorImportPlanner.ts` (`matchesTimeDoctorTaskSearch`, `searchTimeDoctorTargetCandidates`).
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь вводит первые символы видимой импортной строки (`ДРП`), но dropdown не находит уже существующую короткую задачу `Админ`.
+- Task:
+  - вернуть рабочий manual search без расширения dropdown до бесконтрольного fuzzy-поиска по всему проекту.
+- Action:
+  - добавлен shared helper `buildTimeDoctorSearchKeys`, который объединяет literal query и canonical source-task keys, если query совпадает с meaningful-фрагментом imported task;
+  - `matchesTimeDoctorTaskSearch` переведен на этот helper;
+  - добавлен test-first regression `ДРП - админ -> Админ` и негативная проверка против `Коорд`.
+- Result:
+  - поиск `ДРП` снова находит `Админ` в нужной карточке импорта и не вытаскивает несвязанный candidate.
+- profile data:
+  - hotspot file: `src/lib/import/timeDoctorImportPlanner.ts` — `1413` строк;
+  - test seam: `src/lib/import/timeDoctorImportPlanner.test.ts` — `718` строк;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` существующих warning, `0` errors;
+  - perf/coverage/contracts/security: отдельно не запускались, так как fix локализован в import-core seam и закрыт `qa:agent` + preview diagnostics.
+- repo-RAG:
+  - recurrence подтверждён по `plans/2026-03-02-1234-td-import-merge-override.md`, `plans/2026-03-15-1620-td-import-manual-override-search.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+## 2026-03-16 12:28 MSK — Bugfix follow-up: видимый feedback для поиска задачи в Time Doctor modal
+
+- Changed files:
+  - `src/app/page.tsx`
+  - `.memory-bank/code-rules.md`
+  - `Docs/triz-usage-log.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Source: пользовательская коррекция в чате после предыдущего core-fix.
+- Environment: local worktree `codex/20260316-120902-9b77-skleyka-importa`, frontend dev `http://localhost:3001/gant/`, existing backend health `http://localhost:4000/api/health`.
+- Severity: `P1` (user-visible regression persists because working search has no observable UI feedback).
+
+### Reproduction
+
+- Steps:
+  - открыть модалку `Импорт Time Doctor`;
+  - ввести текст в поле `Поиск задачи`;
+  - не раскрывать native select справа.
+- Expected:
+  - пользователь сразу видит, что поиск сработал: есть найденные элементы, либо явно показано, что совпадений нет.
+- Actual:
+  - фильтрация жила только внутри `<select>`, который в закрытом состоянии визуально оставался `Создать новую задачу`; казалось, что ввод ничего не меняет.
+
+### Root cause
+
+- UI полагался на скрытое обновление `option` у native select.
+- Observable feedback-loop отсутствовала, поэтому даже рабочая фильтрация выглядела как неработающий поиск.
+
+### Class-level analysis
+
+- Defect class: invisible search feedback in `input + native select` UI seam.
+- Broken invariant: любой user-facing search обязан давать наблюдаемое состояние вне закрытого control; скрытое изменение DOM внутри select не считается достаточным UX-сигналом.
+- Shared seam: `src/app/page.tsx`, карточка решений импорта Time Doctor (`renderTimeDoctorDecisionCard`).
+- Fix path: `Systemic fix` на локальном UI seam.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - после починки planner search пользователь всё ещё видит «ничего не происходит», потому что не открывает dropdown.
+- Task:
+  - сделать эффект поиска наблюдаемым без замены текущего native select на тяжелый кастомный компонент.
+- Action:
+  - добавлены внешний `Найдено: N` статус, empty-state `Ничего не найдено` и quick-pick кнопки первых совпадений под search input.
+- Result:
+  - поиск в модалке Time Doctor теперь визуально реагирует на ввод и позволяет выбрать найденную задачу в один клик.
+- profile data:
+  - hotspot file: `src/app/page.tsx` — крупный UI hotspot;
+  - dirty tree before edits: contained only текущий task diff;
+  - lint density at gate: `143` warning, `0` errors;
+  - perf/coverage/contracts/security: отдельно не запускались, так как fix локален в frontend UI seam и закрыт deterministic gate + headless verification.
+- repo-RAG:
+  - связанная история подтверждена по сегодняшнему bugfix entry `2026-03-16 12:14`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`, `.memory-bank/code-rules.md`.
+
+### Stage history
+
+1. Stage: live diagnosis
+- Commands:
+  - headless browser repro against `http://127.0.0.1:3001/gant/p/project-1771832570089-doqac/?tab=budget`
+  - upload TD CSV into hidden input
+- Result: `PASS`
+- Notes:
+  - reproduced UX symptom path: search field changes, but visible feedback outside closed select was absent.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: added visible result count, empty-state, and quick-pick buttons under `Поиск задачи`.
+
+3. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint`: `PASS` with existing warning-only baseline (`143 warnings`, `0 errors`);
+  - `typecheck`: `PASS`;
+  - `tests`: `PASS` (`305 passed`, `2 skipped`);
+  - `build`: `PASS`.
+
+4. Stage: headless preview verification
+- Commands:
+  - headless browser repro against `http://127.0.0.1:3001/gant/p/project-1771832570089-doqac/?tab=budget`
+  - enter `дрп` into `Поиск задачи`
+- Result: `PASS`
+- Notes:
+  - visible feedback now appears in DOM;
+  - in current local project data the verified state was explicit empty-state `Ничего не найдено`, which confirms the field is no longer visually inert.
+
+### QA matrix
+
+- Reported case: `PASS` — поле больше не выглядит “мертвым” при вводе.
+- Adjacent variant 1: `PASS` — при отсутствии совпадений показывается `Ничего не найдено`.
+- Adjacent variant 2: `PASS` — при наличии candidates карточка умеет рендерить quick-pick кнопки для первых совпадений.
+- Same-class different shape: `PASS` — core planner search suite и общий `qa:agent` остаются зелёными после UI follow-up.
+
+### Residual risk
+
+- Автоматизированный browser smoke для этого exact flow пока не добавлен в репозиторий.
+- Остаточный риск ограничен дальнейшими инлайн-правками `renderTimeDoctorDecisionCard` в монолитном `page.tsx`.
+
+### Rollout and rollback
+
+- Safe rollout: pure frontend UX change, без API/DB contract impact.
+- Safe rollback: revert `src/app/page.tsx`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- Headless verification не подтверждала импорт и не создавала новые сущности в БД.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-16 12:32 MSK — Bugfix: load confirm no-op in workspace restore
+
+### Intake
+
+- Source: user report.
+- Environment: local worktree `/Users/constantine.ivshin/.codex/worktrees/20260316-122156-c99f/gantt-bb`, branch `codex/20260316-122156-c99f-zagruzka-proekta`, commit `95be4a88`.
+- Severity: `P1` (`ui` regression in critical project load flow).
+- Symptom: после `Load` и confirm-popup кнопка `Продолжить` выглядела «мертвой»: для пользователя не было ни визуального прогресса, ни причины отказа.
+
+### Reproduction
+
+- Expected: confirm либо восстанавливает workspace и закрывает popup, либо явно сообщает причину отказа.
+- Actual before fix: shared restore helper в `src/lib/api.ts` схлопывал любой non-2xx/transport fail в `false`, а confirm-modal в `src/app/page.tsx` не показывал `busy/error`; при backend rejection пользователь видел неподвижную кнопку.
+- Repro note: прямой local Playwright mutation на рабочей SQLite не запускался по policy; дефект подтвержден на shared seam (`restoreProjectWorkspace`) и в UI код-пути pending-load modal.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - после недавнего rollout DB-backed workspace persistence пользователь уперся в silent failure на `Load -> Продолжить`;
+  - это повторяемый класс ошибок вокруг workspace restore/persistence seam, а не единичный cosmetic glitch.
+- Task:
+  - убрать silent-fail path и гарантировать observable outcome для destructive load action.
+- Action:
+  - переведен shared helper `restoreProjectWorkspace` на структурированный результат `{ ok, error }`;
+  - pending-load modal получил busy/disabled state и явный error block;
+  - добавлены regression tests на success, backend `400`, transport throw.
+- Result:
+  - `Продолжить` больше не выглядит как no-op: success закрывает popup, failure оставляет контекст и показывает причину;
+  - final `npm run qa:agent` PASS.
+- profile data:
+  - hotspot file: `src/app/page.tsx` — `23905` строк, высокая концентрация workspace orchestration (`527` hook/callback/ref usages по rough grep);
+  - shared seam: `src/lib/api.ts` — `1646` строк;
+  - dirty tree before edits: `clean`;
+  - environment leak signals: initial live repro blocked missing dependencies, затем устранено через `npm ci`; preview on default `3000/4000` конфликтовал с уже занятыми портами, поэтому текущий runtime поднят на `3003/4002`;
+  - lint density at final gate: `143` existing warnings, `0` errors;
+  - perf / coverage / contracts / security: отдельно не гонялись, так как bugfix локализован в frontend restore seam и закрыт final deterministic gate.
+- repo-RAG:
+  - history scan found recurrence in `plans/2026-03-13-1745-workspace-persistence.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`;
+  - prior rollout already moved Save/Load to full workspace `v2`, so текущий дефект классифицирован как regression at the same seam, not a new feature gap.
+
+### Defect class / invariant / shared seam
+
+- Defect class: destructive restore action with silent transport/backend failure.
+- Broken invariant: `Load` confirmation must always produce visible outcome for the user: either workspace replacement or explicit error/busy feedback.
+- Shared seam: `src/lib/api.ts::restoreProjectWorkspace` + pending-load confirm path in `src/app/page.tsx`.
+- Fix path: `Systemic fix` (shared restore seam + all current UI consumers), not local one-off patch.
+
+### Stage history
+
+1. Stage: dependency recovery + baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- --run src/lib/api.httpMethodFallback.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - `dev:all` initially failed because root `node_modules/concurrently` was absent;
+  - dependency recovery succeeded and baseline API test passed before code edits.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/api.ts`: restore helper now returns `{ ok: true } | { ok: false; error }` and preserves backend error text.
+  - `src/app/page.tsx`: pending load modal now shows spinner/disabled state and visible error message; direct load paths surface restore failures into dialog error UI.
+
+3. Stage: targeted regression
+- Commands:
+  - `npm test -- --run src/lib/api.httpMethodFallback.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - restore regression suite expanded from `5` to `8` tests and now covers `backend 400`, `network throw`, `success`.
+
+4. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - final gate summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: preview availability
+- Commands:
+  - `PORT=4002 npm --prefix backend run dev`
+  - `PORT=3003 NEXT_PUBLIC_API_URL=http://localhost:4002 npm run dev`
+  - `curl -s http://localhost:4002/api/health`
+  - `curl -s -I http://localhost:3003/gant/`
+- Result: `PASS`
+- Notes:
+  - default `dev:all` could not be reused because local ports `3000/4000` were already occupied by another preview session;
+  - current task runtime is available on frontend `http://localhost:3003/gant` and backend health `http://localhost:4002/api/health`.
+
+### QA matrix
+
+- Reported case: `PASS` — non-2xx restore no longer degrades into invisible boolean `false`; user-facing path now has explicit modal error surface.
+- Adjacent variant 1: `PASS` — successful restore returns `{ ok: true }` and preserves the existing close/reload flow.
+- Adjacent variant 2: `PASS` — direct load paths (without pending confirm) now route restore error text into load dialog feedback instead of silent return.
+- Same-class different shape: `PASS` — transport failure (`fetch` reject) returns stable fallback text and is covered by regression test.
+
+### Rollout and rollback
+
+- Safe rollout: frontend-only change in shared restore seam and modal feedback; no API contract or DB schema changes.
+- Safe rollback: revert `src/lib/api.ts`, `src/app/page.tsx`, `src/lib/api.httpMethodFallback.test.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA in this task did not create temporary QA projects/entities in SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Codex applicability check
+
+- Result: `PASS`
+- Checks:
+  - new prevention rule added to `.memory-bank/code-rules.md`;
+  - no mandatory rule was left only in `.cursorrules`;
+  - task evidence recorded in `Docs/qa-implementation-log.md` and `CODEX_MEMORY.md`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-16 14:28 MSK — Bugfix: restore blocked by missing `resources.telegram_tag`
+
+### Intake
+
+- Source: user report after previous UI fix surfaced backend error text.
+- Environment: local worktree `/Users/constantine.ivshin/.codex/worktrees/20260316-122156-c99f/gantt-bb`, branch `codex/20260316-122156-c99f-zagruzka-proekta`, commit `95be4a88`.
+- Severity: `P1` (`ui/api/core` persistence regression, blocks project load).
+- Error: `table resources has no column named telegram_tag`.
+
+### Reproduction
+
+- Expected: load/restore accepts workspace payload with `resource.telegramTag` and rewrites project state normally.
+- Actual before fix: backend `saveProjectState -> INSERT INTO resources (... telegram_tag ...)` failed on legacy SQLite where migration marker existed but physical column was absent.
+
+### Root cause
+
+- Defect class: schema drift after editing a previously released compatibility/bootstrap migration.
+- Broken invariant: if runtime code writes a released schema field, `initDb()` must guarantee that field exists even for databases where older migration markers are already applied.
+- Shared seam: backend migration registry in `backend/src/db.js`.
+- Evidence:
+  - history scan found an earlier same-class repair for `tasks.planned_daily_hours`;
+  - `backend/src/db.js` currently adds `telegram_tag` inside `applyLegacySchemaMigration`, but that migration no longer runs for old DBs with `20260226_legacy_schema_bootstrap` already marked applied.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - user-visible load flow now exposed a concrete SQL error instead of silent button no-op;
+  - regression came from the same migration-drift family already seen in `planned_daily_hours`.
+- Task:
+  - make legacy DBs receive `resources.telegram_tag` safely without rewriting old applied migration ids.
+- Action:
+  - added new repair migration `20260316_resources_telegram_tag_repair`;
+  - extended migration contract test to build a legacy DB with `resources` table missing `telegram_tag` and verify repair application.
+- Result:
+  - `initDb()` now restores `resources.telegram_tag` on drifted local DBs;
+  - current local SQLite confirms `hasTelegramTag: true`;
+  - full `npm run qa:agent` still PASS.
+- profile data:
+  - hotspot file: `backend/src/db.js`;
+  - adjacent guard file: `backend/tests/contracts/db-migrations.test.mjs`;
+  - dirty tree before this batch: task-local changes only from the same load bugfix;
+  - contracts covered directly by targeted migration test and full deterministic gate.
+- repo-RAG:
+  - recurrence confirmed by prior history around `tasks.planned_daily_hours` repair and workspace persistence rollout notes in `Docs/qa-implementation-log.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`.
+
+### Fix path
+
+- `Systemic fix`: new migration id plus shared regression guard in backend migration contracts.
+- Non-goals:
+  - no changes to workspace payload contract;
+  - no destructive DB reset/recreate;
+  - no edits to already applied migration bodies beyond leaving the old compatibility logic intact.
+
+### Stage history
+
+1. Stage: baseline on migration seam
+- Command:
+  - `node --test backend/tests/contracts/db-migrations.test.mjs`
+- Result: `PASS`
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `backend/src/db.js`: added `20260316_resources_telegram_tag_repair`.
+  - `backend/tests/contracts/db-migrations.test.mjs`: legacy fixture now includes `resources` without `telegram_tag`; assertions verify column restore + migration marker.
+
+3. Stage: targeted regression
+- Command:
+  - `node --test backend/tests/contracts/db-migrations.test.mjs`
+- Result: `PASS`
+
+4. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+
+5. Stage: live local preview/runtime check
+- Commands:
+  - restart backend preview on `http://localhost:4002`
+  - `node` check via `better-sqlite3` in `backend/` on `data/gantt-bb.sqlite`
+- Result: `PASS`
+- Notes:
+  - local DB now reports `hasTelegramTag: true`.
+
+### QA matrix
+
+- Reported case: `PASS` — drifted DB now has `resources.telegram_tag`, so restore path no longer fails on resource insert.
+- Adjacent variant 1: `PASS` — legacy migration baseline with pending later migrations still repairs the column.
+- Adjacent variant 2: `PASS` — schema marker application is persisted in `schema_migrations`.
+- Same-class different shape: `PASS` — existing `planned_daily_hours` repair regressions remain green in the same migration test suite.
+
+### Rollout and rollback
+
+- Safe rollout: backend startup in development applies the new repair migration automatically; no payload/API changes required.
+- Safe rollback: revert `backend/src/db.js`, `backend/tests/contracts/db-migrations.test.mjs`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- No temporary QA projects/entities were created.
+- Cleanup result: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-16 15:27 MSK — Gantt deadline recalculation button stale-state race
+
+### STAR
+
+- Situation:
+  - Пользователь сообщил, что справа от дедлайна кнопка `Пересчитать` действительно меняет дедлайн, но после краткого состояния `Расчет актуален` быстро возвращается обратно в `Пересчитать`.
+- Task:
+  - Найти root cause флага `projectRollup.isStale`, исправить именно класс гонки, а не только UI-симптом, и добавить reusable guard.
+- Action:
+  - Проверен seam `applyProjectRecalculation -> useEffect(mark stale)` в `src/app/page.tsx`.
+  - Выявлена гонка: timer-based reset `setTimeout(0)` снимал suppression раньше, чем React успевал выполнить passive effect после внутреннего `setTasksData`, поэтому тот же пересчет сам же повторно ставил `isStale=true`.
+  - Вынесен helper `src/lib/schedule/projectRollupStaleness.ts`, suppression переведен на deterministic counter (`enqueue/consume`), timer удален, добавлен regression-test `src/lib/schedule/projectRollupStaleness.test.ts`.
+- Result:
+  - Самоинициированный пересчет больше не возвращает кнопку в `Пересчитать`; `Расчет актуален` сохраняется до следующего пользовательского изменения schedule inputs.
+
+- profile data:
+  - severity: `P1` user-visible regression in Gantt header state;
+  - hotspot file: `src/app/page.tsx` — `23879` строк, `336` React hooks/callback refs;
+  - shared seam extracted: `src/lib/schedule/projectRollupStaleness.ts`;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` существующих warnings, `0` errors;
+  - perf/coverage/contracts/security: отдельно не запускались, так как fix локализован в UI/core seam и закрыт deterministic gate.
+- repo-RAG:
+  - Найдены релевантные записи в `Docs/qa-implementation-log.md` про исходное внедрение ручного rollup recalculation (`2026-03-02`) и busy-обертку кнопки (`2026-03-04`), а также в `plans/2026-03-15-1630-project-start-manual-edit.md` и `CODEX_MEMORY.md` про производный характер `projectRollup`.
+  - historical_recurrence: `yes` по зоне `projectRollup`, но текущий фикс локализован в одном UI/core seam; дополнительный TRIZ pass не применялся, потому что не было cross-module конфликта и QA-repeat.
+
+### Stage history
+
+1. Stage: dependency preflight + targeted baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- --run src/lib/schedule/projectRollupStaleness.test.ts`
+  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+- Notes:
+ - baseline initially blocked by missing local `node_modules/vitest`;
+ - after dependency recovery new regression test passed (`3/3`), neighboring rollup schedule tests also passed (`5/5`).
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: replaced boolean timer-based stale suppression with deterministic consume-on-effect counter;
+  - `src/lib/schedule/projectRollupStaleness.ts`: added shared suppression helper;
+  - `src/lib/schedule/projectRollupStaleness.test.ts`: added regression coverage for queued/consumed stale suppression;
+  - `.memory-bank/code-rules.md`: recorded reusable React rule for freshness/dirty indicators.
+
+3. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - build kept pre-existing Next export/rewrite warning only;
+  - no new baseline debt added.
+
+4. Stage: isolated browser smoke
+- Command: `npm run qa:smoke:pr`
+- Result: `PASS`
+- Notes:
+  - isolated runtime started on frontend `http://127.0.0.1:54569` and backend `http://127.0.0.1:54570`;
+  - isolated DB: `tmp/qa-db-runs/smoke-1773664189806-76818.sqlite`;
+  - Playwright summary: `1 passed`, `5 skipped` (seed-state skips, not task regressions);
+  - working SQLite was not touched.
+
+### Bugfix notes
+
+- Source: user report.
+- Environment: local Codex worktree `/Users/constantine.ivshin/.codex/worktrees/20260316-152157-d579/gantt-bb`, commit baseline `working tree clean` before fix.
+- Defect class:
+  - React stale/fresh indicator race where self-authored state synchronization re-triggers the same dirty flag.
+- Broken invariant:
+  - Manual recalculation must leave `projectRollup.isStale=false` until a subsequent user change mutates schedule inputs again.
+- Shared seam:
+  - `projectRollup` staleness transition between `applyProjectRecalculation` and the effect that marks rollup stale.
+- Fix path:
+  - `Systemic fix` on the shared seam via deterministic suppression consume, not local button-only patch.
+- Non-goals:
+  - no refactor of rollup math, autosave pipeline, or Gantt header layout;
+  - no change to `recalculateProject` business calculation.
+
+### QA matrix
+
+- Reported case: `PASS` — self-authored click on deadline-side `Пересчитать` no longer reverts to stale because the next stale-mark attempt is deterministically suppressed.
+- Adjacent variant 1: `PASS` — queued suppressions are consumed one by one, so repeated internal fresh-sync writes do not leak into permanent suppression.
+- Adjacent variant 2: `PASS` — once suppression queue is empty, stale marking becomes active again and normal user edits still can move button back to `Пересчитать`.
+- Same-class different shape: `PASS` — neighboring `recalculateProject` schedule tests stay green, so rollup deadline math itself was not altered.
+
+### Rollout and rollback
+
+- Safe rollout: frontend-only state-management fix, no API/DB schema or contract changes.
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/schedule/projectRollupStaleness.ts`, `src/lib/schedule/projectRollupStaleness.test.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-16 15:34 MSK — Bugfix: ручной ввод часов в левом столбце Ганта
+
+### Intake
+
+- Source: пользовательский отчёт в чате.
+- Environment: local worktree `codex/20260316-152358-3d65-ruchnye-nastryoik-zadachi`, base commit `a227517c`.
+- Severity: `P1` (user-visible regression: ручной ввод часов в основном task row выглядит как no-op).
+
+### Reproduction
+
+- Steps:
+  - открыть проект с задачей, у которой уже есть explicit `segments.loadHours`;
+  - в левом столбце Ганта изменить общее число часов у этой задачи;
+  - дождаться локального пересчёта/перерендера.
+- Expected:
+  - новое число остаётся в input и в derived state задачи;
+  - после сохранения/перезагрузки видно то же новое значение.
+- Actual:
+  - `task.work` менялся только на момент ввода, затем derived recalculation возвращал старую сумму сегментов, и поле визуально откатывалось назад.
+
+### Root cause
+
+- Shared seam между task-level input и explicit segment profile был разорван:
+  - left-column edit path обновлял только `task.work` / `task.workUnits`;
+  - `recalculateProject -> getTaskWorkHours()` по-прежнему трактовал explicit `segments.loadHours` как канонический источник;
+  - stale segment total перезаписывал только что введённое значение и превращал UI-редактирование в no-op.
+
+### Class-level analysis
+
+- Defect class: рассинхрон task-level total и explicit segment metric profile.
+- Broken invariant: если пользователь меняет task-level total у сегментированной задачи, сумма explicit segment metrics должна синхронно принять это же значение; иначе derived scheduler-state вернёт старый профиль и откатит UI.
+- Shared seam: `src/lib/gantt/segments.ts` (segment metric rebalance) + task-level edit path в `src/app/page.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь не может вручную уменьшить часы прямо в основной строке задачи, хотя инпут доступен и принимает ввод.
+- Task:
+  - вернуть рабочее редактирование часов/единиц в левом столбце без ослабления канонического приоритета explicit segment profile для schedule/allocation.
+- Action:
+  - добавлен shared helper `rebalanceSegmentMetricTotal`;
+  - task-level `work/workUnits` edits переключены на этот helper, чтобы explicit segment metrics пересчитывались из нового total до derived recalculation;
+  - добавлены focused regressions на proportional rebalance, zero-profile fallback и clear-on-zero;
+  - выполнен isolated browser smoke на временной SQLite с фактическим сценарием `8 -> 4`.
+- Result:
+  - left-column input больше не отскакивает назад; сохранённое состояние выравнивает `task.work` и `segments[*].loadHours`, а reload показывает то же значение.
+- profile data:
+  - hotspots: `src/app/page.tsx` (`ui`, ~24k строк) и `src/lib/gantt/segments.ts` (`core`, shared segment seam);
+  - dirty tree before edits: `clean`;
+  - dependency preflight: `node_modules` отсутствовал, восстановлен через `npm ci` + `npm --prefix backend ci`;
+  - lint density at gate: `143` warning baseline, `0` errors;
+  - perf/coverage/contracts/security: отдельно не запускались, так как defect локализован в `ui/core` seam и закрыт deterministic gate + isolated UI smoke.
+- repo-RAG:
+  - historical recurrence подтверждён по `plans/2026-02-20-1550-precise-segments-inline.md`, `plans/2026-02-23-1044-segment-load-popup.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- src/lib/gantt/segments.test.ts src/lib/schedule/recalculateProject.test.ts --run`
+- Result: `PASS`
+- Notes:
+  - baseline initially blocked because `node_modules/vitest` was missing;
+  - after dependency recovery targeted baseline passed (`17/17`).
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/gantt/segments.ts`: added `rebalanceSegmentMetricTotal` for explicit segment metric resync from edited task totals;
+  - `src/app/page.tsx`: task-level `work/workUnits` updates now use the shared rebalance seam, including auto-duration path for segmented tasks.
+
+3. Stage: focused regression rerun
+- Commands:
+  - `npm test -- src/lib/gantt/segments.test.ts src/lib/schedule/recalculateProject.test.ts --run`
+  - `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` passed with existing repository warning-only baseline;
+  - `typecheck`, full `vitest`, and `build` passed.
+
+5. Stage: isolated browser smoke for reported scenario
+- Commands:
+  - isolated runtime via `scripts/qa-dev-server.mjs` on `http://127.0.0.1:3100` + backend `http://127.0.0.1:4100` with temp DB `tmp/qa-db-runs/manual-hours-smoke.sqlite`
+  - inline Playwright smoke (`node --input-type=module`) creating a temporary QA project in the temp DB, seeding one segmented task, editing left-column hours `8 -> 4`, polling saved backend state, and reloading the page
+- Result: `PASS`
+- Notes:
+  - factual smoke evidence: `beforeValue=8`, `uiValue=4`, `savedWork=4`, `savedSegmentLoad=4`, `afterReloadValue=4`;
+  - working `backend/data/gantt-bb.sqlite` was not mutated.
+
+### QA matrix
+
+- Reported case: `PASS` — left-column hours edit on a task with explicit `segments.loadHours` stays changed and survives reload.
+- Adjacent variant 1: `PASS` — multi-segment explicit profile rescales proportionally (`8 + 4 -> 6.7 + 3.3`) in `src/lib/gantt/segments.test.ts`.
+- Adjacent variant 2: `PASS` — zeroed explicit profile falls back to duration-based split (`0 + 0 -> 2 + 6`) in `src/lib/gantt/segments.test.ts`.
+- Same-class different shape: `PASS` — `unitCount` total `0` clears explicit segment metric and avoids stale-segment overwrite on the same seam.
+
+### Rollout and rollback
+
+- Safe rollout: frontend/core only; API and DB contracts unchanged.
+- Safe rollback: revert `src/lib/gantt/segments.ts`, `src/lib/gantt/segments.test.ts`, `src/app/page.tsx`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`.
+
+### Temporary test data cleanup
+
+- Browser QA использовал только временную SQLite `tmp/qa-db-runs/manual-hours-smoke.sqlite`; временный QA-проект существовал только внутри неё.
+- Cleanup result: `PASS` — isolated runtime остановлен, temp SQLite и sidecars удалены, рабочая локальная БД не изменялась.
+
+## 2026-03-16 15:40 KIROV — Deterministic feedback loop governance hardening
+
+- Commit: `N/A` (working tree, no commit in this task)
+- Scope: `AGENTS.md`, memory-bank QA/code rules, operational memory, QA evidence
+- Rollback command:
+  - `git checkout -- AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md CODEX_MEMORY.md Docs/qa-implementation-log.md`
+
+### Stage history
+
+1. Stage: Governance rule sync
+- Command: patch edit in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`
+- Result: `PASS`
+- Notes:
+  - Added explicit rule that model reasoning is not correctness evidence for code-changing tasks.
+  - Extended logical change batch reruns from refactor-only wording to all implementation/bugfix/refactor mutations.
+  - Fixed policy wording that preview/manual smoke are additive and cannot replace `qa:agent`.
+  - Preserved current lint policy: warnings remain visible, only errors block the gate.
+
+2. Stage: Rule consistency + Codex applicability check
+- Command: `rg -n "model reasoning|logical change batch|qa:agent|manual smoke|warnings remain visible|lint recovery order" AGENTS.md .memory-bank/code-rules.md .memory-bank/qa-playbook.md CODEX_MEMORY.md .cursorrules`
+- Result: `PASS`
+- Notes:
+  - Updated rules are present in Codex-primary sources.
+  - No new mandatory rule was left only in `.cursorrules`.
+
+3. Stage: Deterministic QA gate (pass path)
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint`, `typecheck`, `test`, and `build` completed successfully;
+  - gate stayed green after rule-only changes, confirming no runtime regression.
+
+4. Stage: Deterministic QA gate (controlled fail path)
+- Command:
+  - `apply_patch` add temporary fixture `__qa_temp_fail__.js` with lint parse error
+  - `npm run qa:agent`
+  - `apply_patch` delete temporary fixture `__qa_temp_fail__.js`
+- Result: `PASS`
+- Notes:
+  - Confirmed the expected failure sequence: primary `lint` failed, `lint:fix:changed` ran exactly once, repeated `lint` failed again, and later stages were marked `SKIP`.
+  - Temporary fixture was deleted immediately after the check; `git status --short` returned only the intended governance files.
+  - No QA entities or persistent repo data were created.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-20 12:05 MSK — Починка nightly QA на GitHub (`better-sqlite3 invalid ELF`)
+
+- Severity: `P1` (nightly/PR CI signal invalidated by environment-leaking native backend dependency artifacts).
+- Source: GitHub Actions `QA Nightly #25` / `qa-nightly` on `main` (`run 23329106647`, same failure also reproduced in runs `#24`, `#23`, `#22` on `head_sha 952252d83749859d797209d6554b4798aa802f35`).
+- Environment: GitHub Actions `ubuntu-latest` + local worktree `codex/20260320-114948-ca28-qa-nochnye`.
+
+### STAR
+
+- Situation: nightly job `Full nightly E2E` падал сразу на bootstrap isolated QA DB, потому что backend пытался загрузить `backend/node_modules/better-sqlite3/build/Release/better_sqlite3.node`, попавший в checkout как tracked артефакт от другой ОС.
+- Task: восстановить GitHub nightly/PR QA так, чтобы isolated browser flow и backend contract checks не зависели от vendored native build-артефактов и file-presence-only preflight.
+- Action: сняты live-данные из GitHub API/logs, выполнен history scan, затем общий seam `scripts/dependency-preflight.mjs` расширен runtime-валидацией `require("better-sqlite3")`, `scripts/qa-e2e-isolated.mjs` и preview preflight переведены на этот guard, а GitHub workflows получили явный `npm --prefix backend ci` с cache по `backend/package-lock.json`.
+- Result: локальный `npm run qa:nightly` проходит полностью; `qa:e2e:nightly` больше не падает на bootstrap `better-sqlite3`, а contracts/security/coverage/perf завершаются `PASS`.
+
+### Class-level analysis
+
+- Defect class: environment-leaking backend native dependencies, когда проверяется только наличие файлов в `backend/node_modules`, но не реальная загрузка нативного addon на текущем runner.
+- Broken invariant: nightly/PR QA must be reproducible on a clean runner and must validate/install backend native deps for the current platform instead of trusting tracked `backend/node_modules/**`.
+- Shared seam: `scripts/dependency-preflight.mjs` + consumers `scripts/qa-e2e-isolated.mjs` / `scripts/worktree-finish-core.mjs` + GitHub workflow dependency-install stage.
+- Final path: `Systemic fix`.
+- Exception: tracked `backend/node_modules/**` пока не удалены из git tree; в этой задаче добавлен guard + workflow install + `.gitignore`, а фактическое удаление из индекса отложено как destructive cleanup, требующий отдельного подтверждения.
+
+### profile data
+
+- hotspot files:
+  - `scripts/qa-e2e-isolated.mjs` — `490` строк;
+  - `scripts/dependency-preflight.mjs` — `166` строк;
+  - `.github/workflows/qa-pr.yml` — `120` строк;
+  - `.github/workflows/qa-nightly.yml` — `103` строки.
+- dirty tree before edits: `clean`.
+- environment leak signal: `backend/node_modules` tracked in git (`1000` файлов, `31M`), что противоречит clean-runner invariant.
+- lint density at gate: `143` warnings, `0` errors (`qa:agent`, warning-only baseline).
+- perf / coverage / contracts / security: `PASS` через `npm run qa:nightly`.
+
+### repo-RAG
+
+- History scan подтвердил recurrence по:
+  - `Docs/qa-implementation-log.md` (`2026-03-16 11:59 MSK — Стабилизация GitHub PR/nightly QA`);
+  - `CODEX_MEMORY.md` (`Follow-up: Remove tracked backend/node_modules from git...`);
+  - `plans/2026-03-15-1331-systemic-bugfix-import-core.md` (generated side effects in tracked `backend/node_modules`).
+
+### Stage history
+
+1. Stage: GitHub triage
+- Commands:
+  - `curl -s -u "$AUTH_USER:$AUTH_TOKEN" 'https://api.github.com/repos/ConstantBB/GanttChartBB/actions/workflows/qa-nightly.yml/runs?per_page=5' | jq ...`
+  - `curl -s -u "$AUTH_USER:$AUTH_TOKEN" 'https://api.github.com/repos/ConstantBB/GanttChartBB/actions/runs/23329106647/jobs' | jq ...`
+  - `curl -sL -u "$AUTH_USER:$AUTH_TOKEN" 'https://api.github.com/repos/ConstantBB/GanttChartBB/actions/jobs/67856793560/logs' | tail -n 220`
+- Result: `PASS`
+- Notes:
+  - latest four nightly runs were red on the same head SHA;
+  - first real failing step: `Full nightly E2E`;
+  - root cause from GitHub log: `Error: .../better_sqlite3.node: invalid ELF header`.
+
+2. Stage: baseline + dependency recovery
+- Commands:
+  - `npm test -- --run scripts/dependency-preflight.test.ts scripts/qa-e2e-isolated.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- --run scripts/dependency-preflight.test.ts scripts/qa-e2e-isolated.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - initial baseline failed on missing root dependency `node_modules/vitest/vitest.mjs`;
+  - after dependency recovery the focused seam baseline passed;
+  - generated tracked backend build artifacts from local `npm --prefix backend ci` were reverted out of the final diff.
+
+3. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/dependency-preflight.mjs`: added runtime validator for backend native deps and richer failure reporting;
+  - `scripts/dependency-preflight.test.ts`: added regression tests for invalid native addon / validation-only failure;
+  - `scripts/qa-e2e-isolated.mjs`: added root/backend dependency preflight before isolated DB bootstrap;
+  - `scripts/worktree-finish-core.mjs`: preview backend preflight now validates actual addon loadability;
+  - `.github/workflows/qa-nightly.yml` and `.github/workflows/qa-pr.yml`: explicit backend install + cache path for both lockfiles;
+  - `.gitignore`: added `/backend/node_modules/`;
+  - `.memory-bank/qa-playbook.md`: recorded the native-addon preflight rule.
+
+4. Stage: targeted regression checks
+- Commands:
+  - `npm test -- --run scripts/dependency-preflight.test.ts scripts/qa-e2e-isolated.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `ruby -e 'require "yaml"; [".github/workflows/qa-nightly.yml", ".github/workflows/qa-pr.yml"].each { |f| YAML.load_file(f); puts "YAML OK: #{f}" }'`
+  - `node -e "import('./scripts/dependency-preflight.mjs').then((m) => console.log(m.validateBackendRuntimeDependencies({ repoRoot: process.cwd() }) === null ? 'backend_runtime_ok' : 'backend_runtime_fail')).catch(() => process.exit(1))"`
+- Result: `PASS`
+
+5. Stage: nightly chain
+- Command: `npm run qa:nightly`
+- Result: `PASS`
+- Notes:
+  - `qa:e2e:nightly`: `3 passed, 1 skipped`;
+  - isolated DB created in `tmp/qa-db-runs/*` and removed after run;
+  - `qa:contracts`, `qa:security`, `qa:coverage:critical`, `qa:perf:critical` all `PASS`.
+
+6. Stage: deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - gate summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+### QA matrix
+
+- Reported case: `PASS` — nightly bootstrap no longer dies on `better-sqlite3 invalid ELF header`.
+- Adjacent variant 1: `PASS` — preview/backend preflight also validates actual native addon loadability and can reinstall backend deps when files exist but runtime is invalid.
+- Adjacent variant 2: `PASS` — GitHub workflow YAML remains valid after adding backend install + cache path.
+- Same-class different shape: `PASS` — validation-only regression test proves that file presence without loadable native addon now forces reinstall and surfaces a concrete failure if the addon remains broken.
+
+### Rollout and rollback
+
+- Safe rollout: scripts/workflow-only QA hardening; no user-facing API/DB contract changes.
+- Safe rollback: revert `scripts/dependency-preflight.mjs`, `scripts/dependency-preflight.test.ts`, `scripts/qa-e2e-isolated.mjs`, `scripts/worktree-finish-core.mjs`, `.github/workflows/qa-nightly.yml`, `.github/workflows/qa-pr.yml`, `.gitignore`, `.memory-bank/qa-playbook.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- `qa:e2e:nightly` работал только через isolated SQLite в `tmp/qa-db-runs/*`.
+- Cleanup result: `PASS` — временная БД и сайдкары удалены, рабочая `backend/data/gantt-bb.sqlite` не использовалась.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-23 16:12 MSK — Bugfix P2: перенос сценария уважает ручной номер группы
+
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/scenarios/scenarioEpicTransfer.ts`
+  - `src/lib/scenarios/scenarioEpicTransfer.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/triz-usage-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui`, `core`
+
+### Intake
+
+- Source: пользовательский отчёт в чате + приложенные скриншоты сценария и проекта.
+- Environment: local worktree `codex/20260323-155813-bd93-stsenarii-nomera`.
+- Severity: `P2` (user-visible regression: numbering in scenario-to-project transfer ignores manual group number).
+
+### Reproduction
+
+- Steps:
+  - в сценарии создать/переименовать группу в вид `Курс № 18`;
+  - добавить в эту группу эпик типа `Урок №` с несколькими юнитами;
+  - выполнить перенос сценария в проект;
+  - открыть созданные эпики и дочерние задачи.
+- Expected:
+  - эпики в этой группе получают имена `Урок № 18.1`, `Урок № 18.2`, ...;
+  - дочерние задачи внутри эпика получают тот же ordinal, например `18.1 ТЗ на слайды`.
+- Actual:
+  - parent epic брал номер группы из `index + 1`, а child task использовал только локальный `unitIndex`;
+  - в результате перенос создавал `Урок № 1.1` и задачи вида `ТЗ на слайды1`.
+
+### Root cause
+
+- `convertScenarioToProject` строил номер группы через позицию в `transferStructure.groups`, игнорируя числовой suffix, уже введённый пользователем в `group.name`.
+- Child tasks жили на отдельной naming-ветке (`baseName + unitIndex`) и вообще не использовали тот же numbering seam, что и parent epic.
+
+### Class-level analysis
+
+- Defect class: рассинхрон numbering-seam между scenario metadata и project transfer naming.
+- Broken invariant: если пользователь явно задал номер группы в сценарии, этот номер должен оставаться authoritative для всех перенесённых сущностей `group -> epic -> line`.
+- Shared seam: `src/lib/scenarios/scenarioEpicTransfer.ts` (group transfer number + ordinal formatting) и его consumer в `src/app/page.tsx` (`convertScenarioToProject`).
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - сценарии уже поддерживают ручные имена групп, но перенос в проект продолжал считать, что нумерация всегда начинается с первой группы.
+- Task:
+  - сделать явный номер группы authoritative для parent epic и child task naming без ломки legacy-сценариев, где номера в имени нет.
+- Action:
+  - добавлен shared helper для `transferNumber/ordinal`;
+  - numbering источником сделан explicit numeric suffix из имени группы с fallback на `group.order + 1`;
+  - parent epic и child task переведены на один и тот же helper;
+  - добавлены focused regression tests на manual group number и child task prefix.
+- Result:
+  - перенос группы `Курс № 18` теперь создаёт `Урок № 18.1`, `Урок № 18.2` и child tasks вида `18.1 ТЗ на слайды`, не сбрасываясь к `1.x`.
+- profile data:
+  - UI hotspot: `src/app/page.tsx` — `23981` строк, `527` hook/callback tokens.
+  - Core seam: `src/lib/scenarios/scenarioEpicTransfer.ts` — `306` строк.
+  - Dirty tree before edits: `clean`.
+  - Lint density at deterministic gate: `143` warning, `0` errors.
+  - perf/coverage/contracts/security: отдельно не запускались; task закрыт через `task:qa:agent` + isolated `qa:smoke:pr`.
+  - environment signal: первый `task:qa:agent` остановился на preview-mode gate из-за уже активного preview; повтор с `--preview-mode reuse` завершился штатно.
+- repo-RAG:
+  - recurrence confirmed by `plans/2026-03-02-1213-scenario-epic-groups-transfer.md`, `Docs/qa-implementation-log.md` entries `2026-03-02 12:25 MSK` and `2026-03-02 13:15 MSK`, plus scenario-group notes in `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: focused baseline before edits
+- Command: `npm test -- --run src/lib/scenarios/scenarioEpicTransfer.test.ts`
+- Result: `FAIL` (`environment`)
+- Notes:
+  - baseline упёрся в отсутствующий `node_modules/vitest`.
+
+2. Stage: dependency recovery
+- Command: `npm ci`
+- Result: `PASS`
+- Notes:
+  - восстановлены frontend dependencies для targeted tests и общего gate.
+
+3. Stage: implementation
+- Command: file edits (см. Scope)
+- Result: `PASS`
+- Changes:
+  - `src/lib/scenarios/scenarioEpicTransfer.ts`: добавлены `resolveScenarioTransferGroupNumber`, shared ordinal formatter, `formatTransferredTaskName`, `transferNumber` в transfer-structure.
+  - `src/app/page.tsx`: parent epic и child task naming переключены на один numbering seam; fallback `baseName + unitIndex` сохранён только для orphan/non-epic tasks.
+
+4. Stage: targeted regression checks
+- Commands:
+  - `npm test -- --run src/lib/scenarios/scenarioEpicTransfer.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - focused suite expanded to `7/7 PASS`.
+
+5. Stage: deterministic QA gate + preview checkpoint
+- Commands:
+  - `npm run task:qa:agent`
+  - `npm run task:qa:agent -- --preview-mode reuse`
+- Result: `PASS`
+- Notes:
+  - first run: `qa:agent` PASS, isolated `qa:smoke:pr` PASS (`1 passed`, `5 skipped`), затем обязательный preview gate потребовал явный mode из-за активного локального preview;
+  - second run with `--preview-mode reuse`: `qa:agent` PASS, isolated `qa:smoke:pr` PASS, checkpoint saved;
+  - `qa:agent` summary: `lint PASS (warnings-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - `task:qa:agent` preview checkpoint after reuse: frontend `http://localhost:3000/gant`, backend autodetect in helper reported `не поднят (backend_url_not_detected)`.
+
+6. Stage: local preview verification (Default-mode completion rule)
+- Commands:
+  - `npm run dev:all`
+  - `curl -L -s -o /dev/null -w '%{url_effective} %{http_code}' http://localhost:3000/gant`
+  - `curl -s http://localhost:4000/api/health`
+- Result: `PASS`
+- Runtime URLs from this session:
+  - Frontend: `http://localhost:3000/gant/` (`200`)
+  - Backend health: `http://localhost:4000/api/health` (`{"ok":true}`)
+
+### QA matrix
+
+- Reported case: `PASS` — manual group name `Курс № 18` now transfers with ordinal `18.x`.
+- Happy path: `PASS` — groups without explicit numeric suffix still fallback to transfer order.
+- Adjacent variant 1: `PASS` — epic names keep correct `№` formatting both for `Урок №` and plain base names like `Практика`.
+- Adjacent variant 2: `PASS` — orphan lines remain in `Без эпиков` and keep прежнее non-epic naming fallback.
+- Same-class different shape: `PASS` — `buildScenarioTransferStructure` now stores `transferNumber`, so numbering survives not only display order but the metadata path itself.
+
+### Manual vs headless status
+
+- Interactive manual checks: `SKIP` (полный браузерный replay сценария `создать группу -> перенести -> сверить имена` отдельно не выполнялся).
+- Headless automation: `PASS` (focused unit regression + `task:qa:agent` + isolated `qa:smoke:pr` + live preview health).
+
+### Rollout and rollback
+
+- Safe rollout: frontend/core only, without API or SQLite contract changes.
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/scenarios/scenarioEpicTransfer.ts`, `src/lib/scenarios/scenarioEpicTransfer.test.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- `qa:smoke:pr` ran on isolated SQLite in `tmp/qa-db-runs/*`; working `backend/data/gantt-bb.sqlite` was not used.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+### Codex applicability check
+
+- Новое reusable rule promoted to `.memory-bank/code-rules.md`: `scenario -> project transfer naming`.
+- Operational memory updated in `CODEX_MEMORY.md` (`Learned Rules`, `Project Notes`).
+- Mandatory rule only in `.cursorrules`: `не обнаружено`.
+- Result: `PASS`
+
+## 2026-03-23 17:00 MSK — Behavior-change: Time Doctor title normalization + legacy merge compatibility
+
+- Changed files:
+  - `plans/2026-03-23-1632-td-import-title-rules.md`
+  - `.memory-bank/code-rules.md`
+  - `src/lib/import/timeDoctorTitleRules.ts`
+  - `src/lib/import/timeDoctorTitleRules.test.ts`
+  - `src/lib/import/timeDoctorImportPlanner.ts`
+  - `src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `src/app/page.tsx`
+  - `Docs/qa-implementation-log.md`
+  - `Docs/triz-usage-log.md`
+  - `CODEX_MEMORY.md`
+- Source: пользовательский запрос в чате + внешний rule-set файл `Правила импорта задач из таймдоктора в PMS.md`.
+- Environment: local worktree `codex/20260323-155134-bd7d-pravila-importa-zadach-iz-tai-mdoktora-v-pms`, frontend preview `http://localhost:3000`, existing backend health `http://127.0.0.1:4000/api/health`.
+- Impact: `ui`, `core`
+
+### Class-level analysis
+
+- Defect class: отсутствие shared seam для `raw TD title -> canonical task name -> legacy merge/search alias`.
+- Broken invariant: preview, merge/search и finalize должны опираться на одно и то же каноническое имя задачи, а не на разные версии raw title.
+- Shared seam: `src/lib/import/timeDoctorTitleRules.ts` + `src/lib/import/timeDoctorImportPlanner.ts` + consumer-слой `src/app/page.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - текущий импорт Time Doctor создавал новые задачи с raw CSV-title и не умел использовать пользовательский naming rule-set при merge/search.
+- Task:
+  - ввести rule-driven normalizer для 9 семейств задач и сохранить совместимость с уже существующими legacy task titles.
+- Action:
+  - добавлен shared helper `timeDoctorTitleRules` с parser-правилами, canonical task names и legacy alias keys;
+  - `timeDoctorImportPlanner` переведён на `sourceTaskName/effectiveTaskName/taskRuleMatch`;
+  - UI preview и finalize в `page.tsx` переключены на каноническое имя задачи и явный `source -> effective` preview.
+- Result:
+  - Time Doctor import теперь показывает и создаёт новые задачи по каноническому naming format, а auto-pick/search продолжают матчить legacy-названия.
+- profile data:
+  - hotspot file: `src/lib/import/timeDoctorImportPlanner.ts` — `1490+` строк после правки;
+  - new shared seam: `src/lib/import/timeDoctorTitleRules.ts`;
+  - UI hotspot: `src/app/page.tsx` остаётся крупным consumer-модулем;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` warnings baseline, `0` errors.
+- repo-RAG:
+  - recurrence подтверждён по `plans/2026-03-02-1234-td-import-merge-override.md`, `plans/2026-03-15-1331-systemic-bugfix-import-core.md`, `plans/2026-03-15-1620-td-import-manual-override-search.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm test -- --run src/lib/import/timeDoctorImportPlanner.test.ts`
+- Result: `PASS`
+- Notes:
+  - baseline initially failed because local `node_modules/vitest` was absent;
+  - после `npm ci` baseline planner suite passed (`17/17`).
+
+2. Stage: shared title-rules seam
+- Commands:
+  - file edits in `src/lib/import/timeDoctorTitleRules.ts` and `src/lib/import/timeDoctorTitleRules.test.ts`
+  - `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts`
+- Result: `PASS`
+- Notes:
+  - helper закрыл 9 семейств задач, шумный формат `ст/Ст./К17.6` и legacy aliases.
+
+3. Stage: planner + UI integration
+- Commands:
+  - file edits in `src/lib/import/timeDoctorImportPlanner.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `src/app/page.tsx`
+  - `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - первый rerun поймал stale fixtures на старом `decision.taskName` и JSX token `->`; fixes внесены в том же batch и повторная проверка стала зелёной.
+
+4. Stage: regression expansion
+- Commands:
+  - file edit in `src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts src/lib/import/timeDoctorImportPlanner.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - добавлены regression cases на canonical decision, project-wide legacy auto-pick/search и unknown-title fallback.
+
+5. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint PASS` с warning-only baseline;
+  - `typecheck PASS`;
+  - `tests PASS` (`341 passed`, `2 skipped`);
+  - `build PASS`.
+
+6. Stage: local preview
+- Commands:
+  - `npm run dev:all`
+  - `curl -sf http://127.0.0.1:4000/api/health`
+- Result: `PARTIAL`
+- Notes:
+  - frontend поднят на `http://localhost:3000`;
+  - новый backend-процесс не стартовал из-за `EADDRINUSE :::4000`;
+  - отдельная проверка показала, что existing backend на `http://127.0.0.1:4000/api/health` отвечает `{"ok":true}`.
+
+### QA matrix
+
+- Reported case: `PASS` — raw TD-title `ст 1 К 17.6 Написание тезисов` нормализуется в `17.6 тезисы` и автосклеивается с legacy task `Ст. 1 К17.6 ТЕЗИСЫ`.
+- Adjacent variant 1: `PASS` — canonical query `17.6 ТЗ слайды` находит legacy target `Ст. 1 К17.6 ТЗ на слайды` через project-wide fallback.
+- Adjacent variant 2: `PASS` — preview/finalize consumer теперь используют `effectiveTaskName`, а UI явно показывает `TD -> Импорт`.
+- Same-class different shape: `PASS` — unknown TD-title остаётся на fallback path без rule normalization и не ломает existing planner heuristics.
+
+### Rollout and rollback
+
+- Safe rollout: pure frontend/core import seam, без изменения API/DB contracts.
+- Safe rollback: revert `src/lib/import/timeDoctorTitleRules.ts`, `src/lib/import/timeDoctorTitleRules.test.ts`, `src/lib/import/timeDoctorImportPlanner.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `src/app/page.tsx`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands в этой задаче не создавали временные QA-проекты/сущности в рабочей SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-23 17:19 MSK — Bugfix P1: карта загрузки сотрудников всегда пересчитывается без zero-fallback
+
+### Intake
+
+- Source: user report + screenshot from project page.
+- Environment: local Codex worktree `codex/20260323-155434-f8cd-zagruzka-slotrudnikov`, head `042ed642`.
+- Severity: `P1` (user-visible расхождение между Гантом и блоком загрузки сотрудников).
+
+### Reproduction
+
+- Repro steps:
+  1. Открыть крупный проект или импортировать проект из сценариев с большим количеством задач/назначений.
+  2. Дождаться построения Ганта.
+  3. Включить нижнюю карту загрузки сотрудников.
+- Expected:
+  - если у задач есть назначения и часы, heatmap показывает соответствующую плановую загрузку;
+  - после изменений задач карта автоматически пересчитывается и не показывает технические нули.
+- Actual:
+  - после превышения complexity threshold карта загрузки подменялась пустой allocation map и показывала `0.0ч` по всем сотрудникам, хотя бары Ганта оставались валидными.
+
+### Root cause / class-level analysis
+
+- Root cause hypothesis confirmed in code:
+  - `src/app/page.tsx` включал lightweight fallback по `tasks × assignments > 8000`;
+  - в этой ветке planned allocation для heatmap не считалась вообще и возвращалась пустая карта.
+- Defect class: UI-level perf fallback breaks correctness of the shared planned-load seam.
+- Invariant: если Гант показывает назначенные задачи с плановыми часами, employee load map не имеет права показывать `0.0ч` из-за технического bypass; при любых изменениях задач карта должна либо показывать last-good/fresh данные, либо явный статус пересчета/ошибки, но не ложный ноль.
+- Shared seam fixed systemically:
+  - shared pure snapshot/core seam для planned allocation;
+  - worker transport поверх того же helper;
+  - page-level orchestration с versioned async recompute и last-good state.
+- Non-goals:
+  - без изменений backend/API/DB;
+  - без новой серверной очереди расчетов;
+  - без broad refactor всего `src/app/page.tsx`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - в больших проектах и после импорта из сценариев нижняя карта загрузки сотрудников могла обнуляться, хотя сам Гант строился корректно.
+- Task:
+  - закрыть defect class в shared planned-load seam, а не чинить только частный сценарий импорта.
+- Action:
+  - извлечен общий snapshot/helper для planned allocation, добавлен worker, удален zero-fallback в UI, добавлены статусные состояния `fresh/stale/computing/error`, force-refresh через `Пересчитать`, parity/regression tests.
+- Result:
+  - карта загрузки больше не заменяется пустой map при больших payload; пересчет идет off-main-thread с last-good fallback и явным статусом.
+- profile data:
+  - hotspot file: `src/app/page.tsx` — около `23972` строк, `336` React hooks/callback refs;
+  - shared seams: `src/lib/schedule/resourceAllocation.ts` — `282` строки, `src/lib/schedule/recalculateProject.ts` — `206` строк;
+  - dirty tree before edits: `clean`;
+  - dependency preflight: `node_modules` отсутствовали, выполнен `npm ci`;
+  - perf/contracts/security/coverage: отдельно не запускались, так как fix локализован в frontend/core planned-load seam и закрыт deterministic + isolated smoke gate.
+- repo-RAG:
+  - history scan подтвердил recurrence по `plans/2026-02-20-1301-project-open-freeze.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm test -- --run src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+- Notes:
+  - baseline initially required dependency recovery because root `node_modules` were absent;
+  - baseline schedule/allocation seam passed (`15/15`).
+
+2. Stage: shared seam extraction + test-first regressions
+- Commands:
+  - file edits in `src/lib/schedule/taskWorkHours.ts`, `src/lib/schedule/plannedResourceLoadSnapshot.ts`, `src/lib/schedule/plannedResourceLoadWorker.ts`, `src/workers/plannedResourceLoad.worker.ts`
+  - file edits in `src/lib/schedule/taskWorkHours.test.ts`, `src/lib/schedule/plannedResourceLoadWorker.test.ts`
+  - `npm test -- --run src/lib/schedule/taskWorkHours.test.ts src/lib/schedule/plannedResourceLoadWorker.test.ts src/lib/schedule/resourceAllocation.test.ts src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+- Notes:
+  - added worker/direct parity coverage and large-project regression above the old `8000` threshold;
+  - corrected the explicit segment-load expectation to match shared one-decimal normalization before final green run;
+  - targeted suite passed (`19/19`).
+
+3. Stage: UI orchestration fix
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx` switched employee load map from sync inline calc to async snapshot+worker orchestration;
+  - zero-fallback for planned load removed;
+  - introduced last-good `fresh/stale/computing/error` state, retry/force-refresh via existing `Пересчитать`, and non-zero first-load placeholder (`пересчитывается`) instead of fake heatmap zeros.
+
+4. Stage: deterministic regression checks
+- Commands:
+  - `npm run typecheck`
+- Result: `PASS`
+
+5. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - build preserved existing non-blocking Next export/rewrite warnings and Babel deopt note for large `src/app/page.tsx`.
+
+6. Stage: isolated browser smoke
+- Command:
+  - `npm run qa:smoke:pr`
+- Result: `PASS`
+- Notes:
+  - runner used isolated SQLite copy `tmp/qa-db-runs/smoke-1774275386669-23869.sqlite`;
+  - result summary: `1 passed, 5 skipped`;
+  - no QA entities were created in the working `backend/data/gantt-bb.sqlite`.
+
+7. Stage: local preview / runtime URLs
+- Commands:
+  - `npm run dev:all`
+  - `lsof -nP -iTCP:4000 -sTCP:LISTEN`
+  - `curl -sS -m 3 http://127.0.0.1:4000/api/health`
+- Result: `PARTIAL PASS`
+- Notes:
+  - frontend preview from this session started on `http://localhost:3001/gant/` because `3000` was already occupied;
+  - backend process from this session did not start: `EADDRINUSE :::4000`;
+  - occupied `4000` is served by an existing local `node` process, health-check returned `{"ok":true}` at `http://127.0.0.1:4000/api/health`.
+
+### QA matrix
+
+- Reported case: `PASS` — large/scenario-import-like payload no longer produces all-zero heatmap due to perf guard.
+- Adjacent variant 1: `PASS` — worker result matches direct shared snapshot calculation on the same project snapshot.
+- Adjacent variant 2: `PASS` — old schedule/allocation seam tests (`resourceAllocation`, `recalculateProject`) stay green.
+- Same-class different shape: `PASS` — first-load UI without last-good map renders explicit `пересчитывается` state instead of fake zeros; retry/force-refresh path is wired through the same shared seam.
+
+### Rollout and rollback
+
+- Safe rollout:
+  - frontend-only/shared-core change, no API/DB contract changes;
+  - worker uses the same pure math as direct fallback, minimizing drift risk.
+- Safe rollback:
+  - revert `src/app/page.tsx`, `src/lib/schedule/taskWorkHours.ts`, `src/lib/schedule/taskWorkHours.test.ts`, `src/lib/schedule/plannedResourceLoadSnapshot.ts`, `src/lib/schedule/plannedResourceLoadWorker.ts`, `src/lib/schedule/plannedResourceLoadWorker.test.ts`, `src/workers/plannedResourceLoad.worker.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- `qa:smoke:pr` ran on isolated SQLite copy and did not touch the working local database.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+- Codex applicability check:
+  - updated Codex-primary rule sources: `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`;
+  - no new mandatory rule left only in `.cursorrules`: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-23 17:21 MSK — Follow-up: generic fallback for structured unknown Time Doctor titles
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - После первой реализации TD title rules остаточным долгом оставался raw fallback для структурных, но неизвестных `ст 1 К 17.6 <tail>` title, а browser smoke для самой модалки ещё не был закрыт.
+- Task:
+  - Убрать raw fallback для структурных unknown TD-title на shared seam и подтвердить это изолированным UI smoke.
+- Action:
+  - `src/lib/import/timeDoctorTitleRules.ts`: добавлен `generic` family с `matchConfidence=medium`, канонизацией `Курс {course}.{lesson} {tail}` и alias-ключами для legacy/raw/canonical форм.
+  - `src/lib/import/timeDoctorImportPlanner.test.ts` и `src/lib/import/timeDoctorTitleRules.test.ts`: добавлены regression/unit cases на generic normalization, legacy merge/search и raw fallback только для неструктурного текста без `course.lesson`.
+  - `tests/e2e/pr-smoke.spec.ts`: добавлен isolated smoke `Time Doctor import normalizes structured unknown title and applies import`.
+  - `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`: зафиксированы reusable rules по generic TD fallback и Playwright selector seam для editable grid cells.
+- Result:
+  - Структурный unknown TD-title больше не создаётся как сырое имя из CSV; он переводится в канонический `Курс {course}.{lesson} {tail}`, legacy-задачи продолжают матчиться, а isolated browser smoke подтверждает preview + finalize end-to-end.
+- profile data:
+  - hotspots: `src/lib/import/timeDoctorTitleRules.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `tests/e2e/pr-smoke.spec.ts`;
+  - affected zones: `core`, `ui`;
+  - dirty tree before this follow-up batch: существующие task edits в рамках текущего worktree;
+  - lint density at gate: `143` warnings baseline, `0` errors;
+  - security/contracts/coverage/perf: отдельно не запускались, так как change локализован в import-core/UI seam и закрыт `qa:agent` + isolated smoke.
+- repo-RAG:
+  - historical recurrence сохраняется по `plans/2026-03-02-1234-td-import-merge-override.md`, `plans/2026-03-15-1331-systemic-bugfix-import-core.md`, `plans/2026-03-15-1620-td-import-manual-override-search.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: generic seam implementation
+- Commands:
+  - file edits in `src/lib/import/timeDoctorTitleRules.ts`
+  - file edits in `src/lib/import/timeDoctorTitleRules.test.ts`
+  - file edits in `src/lib/import/timeDoctorImportPlanner.test.ts`
+- Result: `PASS`
+- Notes:
+  - helper теперь различает known family (`high`) и structured unknown (`generic`, `medium`);
+  - raw fallback сохранён только для title без структуры `course.lesson`.
+
+2. Stage: focused deterministic checks
+- Commands:
+  - `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts`
+  - `npm test -- --run src/lib/import/timeDoctorImportPlanner.test.ts`
+- Result: `PASS`
+- Notes:
+  - helper suite: `19/19 PASS`;
+  - planner suite: `21/21 PASS`.
+
+3. Stage: isolated browser smoke
+- Commands:
+  - `npm run qa:smoke:pr -- --grep "PR smoke: time doctor import normalizes structured unknown title and applies import"`
+- Result: `PASS`
+- Notes:
+  - first attempt failed not in product code, а в Playwright assertion seam: task name rendered inside editable `input`, поэтому row `hasText` не был надёжным селектором;
+  - smoke test updated to assert `input[type='text'][value='Курс 17.6 Проверка ТЗ']`;
+  - final isolated run passed on temp SQLite with fresh QA project cleanup.
+
+4. Stage: deterministic QA gate + local preview
+- Commands:
+  - `npm run qa:agent`
+  - `npm run dev:all`
+  - `curl -sf http://127.0.0.1:4000/api/health`
+- Result: `PASS`
+- Notes:
+  - `qa:agent`: `lint PASS (warnings-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - preview frontend started on `http://localhost:3000`;
+  - new backend process did not start because `EADDRINUSE :::4000`, but existing backend health returned `{"ok":true}` from `http://127.0.0.1:4000/api/health`.
+
+### QA matrix
+
+- Reported debt: `PASS` — structured unknown TD-title `ст 1 К 17.6 Проверка ТЗ` normalizes to `Курс 17.6 Проверка ТЗ`.
+- Adjacent variant 1: `PASS` — legacy target `Ст. 1 К17.6 Проверка ТЗ` auto-picks through shared alias seam.
+- Adjacent variant 2: `PASS` — non-structured `Кастомная активность` still stays on raw fallback and does not invent a fake group/name.
+- Same-class different shape: `PASS` — isolated browser smoke confirms `TD -> Импорт` preview and final task creation on UI.
+
+### Rollout and rollback
+
+- Safe rollout: frontend/core-only normalization change, no API/DB contract change.
+- Safe rollback: revert `src/lib/import/timeDoctorTitleRules.ts`, `src/lib/import/timeDoctorTitleRules.test.ts`, `src/lib/import/timeDoctorImportPlanner.test.ts`, `tests/e2e/pr-smoke.spec.ts`, memory/log updates; rerun focused tests + `qa:smoke:pr -- --grep "PR smoke: time doctor import normalizes structured unknown title and applies import"` + `npm run qa:agent`.
+
+### Temporary test data cleanup
+
+- Isolated smoke created a temporary QA project on temporary SQLite only.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-24 10:05 MSK — Bugfix: restore saved workspace fails on legacy `plan_baselines` primary key
+
+### Intake
+
+- Source: user report with restore popup error `UNIQUE constraint failed: plan_baselines.id`.
+- Environment: local worktree `/Users/constantine.ivshin/.codex/worktrees/20260324-095400-9c72/gantt-bb`, branch `codex/20260324-095400-9c72-load-proekta`, commit `9ac06805`.
+- Severity: `P1` (`core`/persistence regression in critical project load flow).
+
+### Reproduction
+
+- Expected: загрузка проекта из сохраненного файла должна заменять текущий workspace и его artifacts без SQL-конфликтов, в том числе при переносе данных между проектами.
+- Actual before fix: backend restore падал на вставке baseline artifacts с `UNIQUE constraint failed: plan_baselines.id`, если локальная SQLite держала legacy schema с глобальным `PRIMARY KEY(id)` вместо project-scoped `(project_id, id)`.
+- Repro note: ручная мутация рабочей SQLite не выполнялась; дефект подтвержден через shared backend seam `restoreProjectWorkspace` и исторический diff схемы `plan_baselines`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - `workspace restore` уже был исторически проблемным seam: ранее здесь чинились silent-fail confirm flow и legacy drift по `resources.telegram_tag`;
+  - новый сбой блокировал уже не UI feedback, а сам persistence path для saved workspace с plan baselines.
+- Task:
+  - устранить корневой schema drift для существующих БД и зафиксировать контракт restore между проектами regression-тестом.
+- Action:
+  - добавлен shared helper `ensurePlanBaselinesTableSchema` в `backend/src/db.js`;
+  - выпущена repair migration `20260324_plan_baselines_project_scope_repair` для legacy SQLite;
+  - добавлены regression tests на repair legacy PK и на cross-project workspace restore с сохранением `period_plan_versions.baseline_id`.
+- Result:
+  - backend restart автоматически переводит legacy `plan_baselines` на `(project_id, id)`;
+  - restore saved workspace больше не падает на baseline IDs, а общий deterministic gate `npm run qa:agent` проходит.
+- profile data:
+  - hotspot file: `backend/src/db.js` — `3139` строк;
+  - supporting tests: `backend/tests/contracts/db-json-safety.test.mjs` — `460` строк, `backend/tests/contracts/db-migrations.test.mjs` — `254` строки;
+  - dirty tree before edits: `clean`;
+  - environment leak signals: baseline initially blocked missing root/backend deps, восстановлено через `npm ci` и `npm --prefix backend ci`; generated diff в tracked `backend/node_modules` после recovery откатан до `HEAD`;
+  - lint density at final gate: `142` existing warnings, `0` errors;
+  - perf / coverage / contracts / security: отдельно не гонялись, так как bugfix локализован в backend migration/restore seam и закрыт targeted `node --test` + final `qa:agent`.
+- repo-RAG:
+  - history scan found recurrence in `Docs/qa-implementation-log.md` (`workspace restore` confirm bugfix, `resources.telegram_tag` repair), `CODEX_MEMORY.md`, `Docs/change-ledger.md`;
+  - fix-path выбран как systemic schema repair, а не локальный catch/retry на insert.
+
+### Defect class / invariant / shared seam
+
+- Defect class: legacy schema drift in project-scoped workspace artifact persistence.
+- Broken invariant: saved workspace artifacts must be restorable into any target project without cross-project primary-key collisions and without breaking artifact references (`baselineId`).
+- Shared seam: `backend/src/db.js` (`initDb` / migration repair + `restoreProjectWorkspace` artifact writes).
+- Fix path: `Systemic fix`, not local workaround.
+
+### Stage history
+
+1. Stage: dependency recovery + baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `node --test backend/tests/contracts/db-json-safety.test.mjs backend/tests/contracts/db-migrations.test.mjs`
+- Result: `PASS`
+- Notes:
+  - root test runner initially отсутствовал (`node_modules/vitest/vitest.mjs`);
+  - после dependency recovery backend baseline прошел `10/10`.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `backend/src/db.js`: added project-scope schema repair helper and new migration id `20260324_plan_baselines_project_scope_repair`;
+  - `backend/tests/contracts/db-migrations.test.mjs`: reproduced legacy `plan_baselines(id PRIMARY KEY)` and asserted repair with row preservation;
+  - `backend/tests/contracts/db-json-safety.test.mjs`: added cross-project restore regression for `scenario + baseline + period plan`.
+
+3. Stage: targeted regression checks
+- Commands:
+  - `node --test backend/tests/contracts/db-json-safety.test.mjs`
+  - `node --test backend/tests/contracts/db-migrations.test.mjs`
+- Result: `PASS`
+
+4. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint` remained warning-only baseline (`142` warnings, `0` errors);
+  - `typecheck`, full `vitest`, and `build` passed.
+
+### QA matrix
+
+- Reported case: `PASS` — restore with saved `planBaselines` no longer fails on legacy primary key drift.
+- Adjacent variant 1: `PASS` — workspace restore into another project preserves imported `scenario`, `baseline`, `period plan` ids.
+- Adjacent variant 2: `PASS` — legacy payload restore still keeps existing artifacts untouched.
+- Same-class different shape: `PASS` — migration repair preserves existing baseline row data while converting PK to `(project_id, id)`.
+
+### Rollout and rollback
+
+- Safe rollout: backend-only change; on local/dev environments pending migration applies on backend restart, API contract unchanged.
+- Safe rollback: revert `backend/src/db.js`, `backend/tests/contracts/db-json-safety.test.mjs`, `backend/tests/contracts/db-migrations.test.mjs`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`; for DB rollback in environments with applied repair migration use the standard SQLite backup/restore path before downgrading code.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-31 — Gantt flat mode, dependency arrows, helicopter timeline
+
+### STAR
+
+- Situation:
+  - В проекте leaf-view был жёстко привязан к отдельной вкладке `Таймлайн`, а helper для dependency arrows существовал только на уровне path-builder и не был подключён к реальному UI.
+- Task:
+  - Добавить плоский режим внутрь Ганта, превратить `Таймлайн` в executive/helicopter view по `Группа -> Эпик` и включить Gantt-only overlay стрелок зависимостей с persisted toggle.
+- Action:
+  - Добавлен persisted state для `ganttPresentationMode/showDependencyArrows`, вынесен новый summary builder `src/lib/gantt/helicopterView.ts`, расширен `src/lib/gantt/dependency-render.ts` до overlay selection helper, затем в `src/app/page.tsx` разведены ветки `gantt/grouped`, `gantt/flat`, `timeline/helicopter` и подключён SVG overlay зависимостей.
+- Result:
+  - Пользователь получил switch `Иерархия/Плоский режим` внутри Ганта, отдельный toggle `Зависимости`, а вкладка `Таймлайн` теперь строится как helicopter view по группам и эпикам; deterministic gate и локальный preview прошли.
+
+### profile data
+
+- hotspot files:
+  - `src/app/page.tsx` — `25083` строк, около `474` hook/callback/effect seams;
+  - `src/lib/gantt/helicopterView.ts` — `206` строк;
+  - `src/lib/gantt/dependency-render.ts` — `136` строк;
+  - `src/lib/projectViewState.ts` — `402` строки.
+- dirty tree before edits: `clean`.
+- dependency preflight: baseline initially blocked by missing `node_modules/vitest/vitest.mjs`, recovered through `npm ci`.
+- lint density at full gate: `144` warnings, `0` errors.
+- perf / coverage / contracts / security: не запускались отдельно, так как scope локализован в UI/persisted-view seam и закрыт полным `qa:agent`.
+
+### repo-RAG
+
+- history scan использован до реализации:
+  - `plans/2026-02-23-1335-gantt-group-filter.md`
+  - `Docs/change-ledger.md`
+  - `Docs/qa-implementation-log.md`
+  - `.memory-bank/index.md`, `.memory-bank/project-context.md`, `.memory-bank/code-rules.md`, `.memory-bank/architecture-map.md`
+  - `CODEX_MEMORY.md`
+
+### Stage history
+
+1. Stage: dependency recovery + baseline
+- Commands:
+  - `npm ci`
+  - `npm test -- src/lib/gantt/timelineView.test.ts src/lib/gantt/dependency-render.test.ts src/lib/projectViewState.test.ts --run`
+- Result: `PASS after recovery`
+- Notes:
+  - первый baseline run упал до старта тестов из-за отсутствующего `node_modules/vitest/vitest.mjs`;
+  - после `npm ci` baseline pass (`15/15`).
+
+2. Stage: helper/state batch
+- Commands:
+  - file edits in `src/lib/projectViewState.ts`, `src/lib/projectViewState.test.ts`, `src/lib/gantt/dependency-render.ts`, `src/lib/gantt/dependency-render.test.ts`, `src/lib/gantt/helicopterView.ts`, `src/lib/gantt/helicopterView.test.ts`
+  - `npm test -- src/lib/projectViewState.test.ts src/lib/gantt/dependency-render.test.ts src/lib/gantt/helicopterView.test.ts src/lib/gantt/timelineView.test.ts --run`
+- Result: `PASS`
+- Notes:
+  - persisted flags `ganttPresentationMode/showDependencyArrows` добавлены и покрыты нормализацией;
+  - helicopter summary builder и overlay-path selection helper покрыты focused unit tests.
+
+3. Stage: page integration
+- Commands:
+  - file edits in `src/app/page.tsx`
+  - `npm run typecheck`
+  - `npm test -- src/lib/projectViewState.test.ts src/lib/gantt/dependency-render.test.ts src/lib/gantt/helicopterView.test.ts src/lib/gantt/timelineView.test.ts --run`
+- Result: `PASS`
+- Notes:
+  - `src/app/page.tsx` развёл `gantt/grouped`, `gantt/flat`, `timeline/helicopter`;
+  - Gantt toolbar получил segmented switch и toggle `Зависимости`;
+  - Timeline toolbar очищен от leaf-task affordances и переведён в executive summary wording.
+
+4. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint PASS` с warning-only baseline;
+  - `typecheck PASS`;
+  - `tests PASS` (`70 passed`, `1 skipped`);
+  - `build PASS`.
+
+5. Stage: preview reachability
+- Commands:
+  - `npm run dev:all`
+  - `curl -sS http://localhost:4000/api/health`
+  - `curl -I -sS http://localhost:3000/gant/`
+- Result: `PASS`
+- Notes:
+  - frontend runtime: `http://localhost:3000/gant/` (`200 OK`);
+  - backend health: `http://localhost:4000/api/health` (`{"ok":true}`).
+
+### QA matrix
+
+- Reported case: `PASS` — в Ганте появился переключатель `Иерархия/Плоский режим`, а leaf-view вынесен внутрь Gantt surface.
+- Adjacent variant 1: `PASS` — dependency overlay helper рендерит path только для видимых predecessor/successor rows и допускает cross-group path при явном флаге.
+- Adjacent variant 2: `PASS` — helicopter timeline строит summary rows по структурному порядку `group.order -> epic.order`, с progress и milestone counts.
+- Same-class different shape: `PASS` — helicopter builder корректно обрабатывает группу без эпиков, но с root-only leaf tasks.
+
+### Rollout and rollback
+
+- Safe rollout:
+  - чистый frontend/shared-state change, без API/DB/schema изменений;
+  - при необходимости можно выпускать без миграций и без backend contract review.
+- Safe rollback:
+  - revert `src/app/page.tsx`, `src/lib/projectViewState.ts`, `src/lib/projectViewState.test.ts`, `src/lib/gantt/dependency-render.ts`, `src/lib/gantt/dependency-render.test.ts`, `src/lib/gantt/helicopterView.ts`, `src/lib/gantt/helicopterView.test.ts`, `plans/2026-03-31-1827-gantt-timeline-flat-helicopter.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands в рамках задачи не создавали временные QA-проекты/фикстуры в рабочей SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-31 17:34 MSK — Bugfix P1: порядок задач в Таймлайне как в плоском Ганте
+
+- Plan: user-approved in chat (Default mode, без отдельного plan-файла)
+- Commit: `pending`
+- Scope:
+  - `src/app/page.tsx`
+  - `src/lib/gantt/timelineView.ts`
+  - `src/lib/gantt/timelineView.test.ts`
+  - `src/lib/projectViewState.ts`
+  - `src/lib/projectViewState.test.ts`
+  - `.memory-bank/code-rules.md`
+  - `Docs/triz-usage-log.md`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui + core`
+- Report source: пользователь
+- Environment: локальная ветка `codex/dragtaskbug`, HEAD `bd22f4aa`
+- Severity: `P1`
+- Rollback command:
+  - `git checkout -- src/app/page.tsx src/lib/gantt/timelineView.ts src/lib/gantt/timelineView.test.ts src/lib/projectViewState.ts src/lib/projectViewState.test.ts .memory-bank/code-rules.md Docs/triz-usage-log.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### STAR + profile data + repo-RAG
+
+- Situation: `Таймлайн` использовал собственную сортировку `date_*`, поэтому на текущем дне пользователю показывался иной вертикальный порядок тех же задач, чем на `Ганте`.
+- Task: выровнять порядок `Таймлайна` с `Гантом` без возврата групп/эпиков в UI и без ручного сброса сохранённого view-state.
+- Action: вынесен shared flat-order seam в `src/lib/gantt/timelineView.ts`, default/persisted `timelineSortMode` переведён в `gantt`, legacy `date_*` нормализуется в новый режим, добавлены regression-тесты на порядок и миграцию state.
+- Result: `Таймлайн` теперь строит leaf-строки в том же базовом порядке, что и плоский `Гант`, а альтернативная сортировка по сотруднику использует этот же порядок как tie-break.
+- Profile data:
+  - hotspot files: `src/app/page.tsx` (крупный UI hotspot), `src/lib/gantt/timelineView.ts` (shared core seam)
+  - dirty-tree signal: в рабочем дереве уже были посторонние untracked `src/lib/gantt/taskTimingChangeFlow.ts` и `src/lib/gantt/taskTimingChangeFlow.test.ts`; в эту задачу не включались
+  - lint density / QA signal: репозиторий уже имеет baseline `QAB-001`, а локальный `qa:agent` дополнительно ловит env-noise из `.claude/worktrees/*`
+- Repo-RAG:
+  - `Docs/qa-implementation-log.md`: исторический контекст про запуск `Таймлайна` как `task-level parity с Гант`
+  - `plans/2026-03-10-1827-shared-task-view-filters.md`: явный предыдущий `out of scope` на сортировку таймлайна
+  - `Docs/change-ledger.md`, `.memory-bank/*`, `CODEX_MEMORY.md`: подтвердили, что это не новая isolated-фича, а повторный разъезд shared Gantt/Timeline seam
+- Defect class: diverging view-order logic for the same task list
+- Broken invariant: плоская проекция `Ганта` не должна иметь отдельный product-order comparator
+- Shared seam: `src/lib/gantt/timelineView.ts` + persisted `timelineSortMode` normalization
+- Fix path: `Systemic fix`
+- Non-goals:
+  - без изменений API/SQLite
+  - без возврата групп/эпиков в `Таймлайн`
+  - без рефакторинга drag/render logic вне порядка строк
+
+### Stage history
+
+1. Stage: Targeted baseline before edits
+- Command: `npm test -- --run src/lib/gantt/timelineView.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes: исходный seam-test `8/8` зелёный до правки.
+
+2. Stage: Implementation
+- Result: `PASS`
+- Notes:
+  - default `Таймлайн` переведён на режим `Как в Гантт`
+  - helper `buildTimelineTaskRows` теперь вычисляет `ganttOrderIndex` из shared flat Gantt sequence (`group.order -> task.order`)
+  - для неоднозначных sibling-slot added fallback `dependency chain -> title -> id`
+  - persisted `timelineSortMode` мигрирует legacy `date_asc/date_desc` в `gantt`
+
+3. Stage: Targeted regression checks
+- Commands:
+  - `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - unit tests: `10/10`
+  - `projectViewState` подтверждает default `gantt` и legacy migration `date_* -> gantt`
+  - `typecheck`: `PASS`
+
+4. Stage: Production build verification
+- Command: `npm run build`
+- Result: `PASS`
+- Notes:
+  - production build compiled successfully
+  - экспортные `rewrites` warnings pre-existing, без новых build errors
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `FAIL`
+- Classification: `infra_blocker + baseline_debt`
+- First failed stage: `lint`
+- Failure fingerprint:
+  - `.claude/worktrees/*`
+  - `@typescript-eslint/no-require-imports`
+  - `spawnSync npm ENOBUFS`
+- Scope relation: падение пришло из внешних/исторических файлов вне diff этой задачи; изменённые файлы задачи в первом fail-list не фигурируют
+- Fix in this task: не применялся, чтобы не расширять scope bugfix до репозиторного lint/governance hardening
+- Recommended next step: изолировать lint scope от локальных `.claude/worktrees/*` и отдельно закрыть baseline `QAB-001`
+- Resume command: `npm run qa:agent`
+
+6. Stage: Local preview verification (Default-mode completion rule)
+- Command: `npm run dev:all`
+- Result: `PARTIAL`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3001`
+  - Backend: `не поднят` (ошибка старта `EADDRINUSE`, порт `4000` уже занят другим процессом)
+
+### Bugfix QA matrix
+
+- Reported case:
+  - Ожидалось: задачи в `Таймлайне` на текущем дне идут в том же порядке, что и на `Ганте`, но без строк групп/эпиков.
+  - Факт после фикса: default `Таймлайн` использует shared flat Gantt order.
+- Happy path:
+  - `gantt`-режим строит leaf-task rows в flat Gantt sequence.
+- Adjacent variants:
+  - ambiguous sibling order -> dependency chain fallback
+  - ambiguous sibling order without dependency -> title fallback
+- Same-class different input shape:
+  - persisted legacy workspace state with `timelineSortMode: date_desc` now normalizes to `gantt`.
+
+### Rollout and rollback
+
+- Rollout: безопасная UI/core правка без API/DB миграций; сохраняет текущие assignee-sort режимы и меняет только базовый порядок rows.
+- Rollback:
+  - выполнить rollback command из шапки записи
+  - при необходимости вручную вернуть default/normalized `timelineSortMode` в прежний `date_asc`
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Использован уже известный baseline `QAB-001`; новых baseline-исключений не добавлялось.
+
+### Codex applicability check
+
+- `PASS`: новое устойчивое правило про порядок `Таймлайна` добавлено в `.memory-bank/code-rules.md`, оперативная память синхронизирована в `CODEX_MEMORY.md`.
+- `PASS`: новых mandatory-правил только в `.cursorrules` не осталось.
+
+## 2026-03-31 17:35 MSK — Bugfix/UI: calendar popover hidden behind task popup
+
+### Intake
+
+- Source: пользовательский отчёт в чате + приложенный скриншот из Ганта.
+- Environment: local worktree `codex/20260331-172523-18c0-bagkalendar`, preview checkpoint `http://localhost:3000/gant`, backend health `http://localhost:4000/api/health`.
+- Severity: `P1` (user-visible regression: календарь выбора даты в карточке задачи визуально недоступен).
+
+### Reproduction
+
+- Steps:
+  - открыть popup задачи в Ганте;
+  - нажать на inline поле даты старта;
+  - попытаться выбрать дату из shared calendar popover.
+- Expected:
+  - календарь открывается поверх карточки задачи и полностью читаем/кликабелен.
+- Actual:
+  - popover открывался за карточкой: справа была видна только часть сетки, основной календарь перекрывался task popup.
+
+### Root cause
+
+- Shared `CalendarPopover` рендерится через portal в `document.body`, но его базовый слой был `z-[1000]`.
+- Popup задачи использует `z-[1100]`, а модальные диалоги в приложении доходят до `z-[2000]`, поэтому portaled календарь уходил под host overlay, несмотря на отсутствие `overflow` clipping.
+
+### Class-level analysis
+
+- Defect class: stacking regression у shared portaled overlay в UI seam выбора даты.
+- Broken invariant: portaled date picker должен одновременно выходить из `overflow`-контейнера и оставаться выше popup/dialog, который его открыл.
+- Shared seam: `src/app/_components/CalendarPopover.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь не может нормально выбрать дату в карточке задачи, хотя shared calendar seam уже развернут по приложению.
+- Task:
+  - вернуть видимость и кликабельность календаря без локальных патчей в `page.tsx` и без рассыпания `z-index` по экранам.
+- Action:
+  - shared layer `CalendarPopover` поднят до `z-[2100]`;
+  - базовые классы вынесены в reusable helper `getCalendarPopoverClassName`;
+  - добавлен regression-test, который удерживает overlay invariant на общем seam.
+- Result:
+  - календарь больше не прячется за task popup/диалогами и остается единым shared компонентом для всех date pickers.
+- profile data:
+  - hotspot seam touched: `src/app/_components/CalendarPopover.tsx` — `169` строк, `0` React hooks;
+  - adjacent consumer kept stable: `src/app/_components/InlineDatePicker.tsx` — `221` строка, `9` hook calls, код не менялся;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` существующих warnings, `0` errors;
+  - perf/coverage/contracts/security: отдельно не запускались, потому что fix локализован в shared UI seam и закрыт `task:qa:agent` + isolated `qa:smoke:pr`, без API/DB/security impact.
+- repo-RAG:
+  - history scan затронул `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md` и `.memory-bank/code-rules.md`;
+  - найден релевантный historical seam: rollout общего `CalendarPopover` / `InlineDatePicker` от `2026-03-15`;
+  - отдельного правила про portal-layer выше popup/dialog до этого не было, поэтому зафиксирован новый invariant на том же shared seam.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- --run src/lib/calendarDatePicker.test.ts`
+- Result: `PASS`
+- Notes:
+  - baseline initially blocked by missing `node_modules/vitest`;
+  - dependency recovery completed successfully, existing shared calendar helper tests passed (`4/4`).
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/_components/CalendarPopover.tsx`: shared popover layer raised from `z-[1000]` to `z-[2100]`, base classes extracted into `getCalendarPopoverClassName`.
+  - `src/app/_components/CalendarPopover.test.ts`: added regression coverage for shared overlay layer and class composition.
+
+3. Stage: targeted regression checks
+- Commands:
+  - `npm test -- --run src/app/_components/CalendarPopover.test.ts src/lib/calendarDatePicker.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: deterministic QA gate + preview checkpoint
+- Command:
+  - `npm run task:qa:agent -- --preview-mode restart`
+- Result: `PASS`
+- Notes:
+  - `qa:agent`: `lint PASS` (`143` warning-only baseline), `typecheck PASS`, `tests PASS`, `build PASS`;
+  - `qa:smoke:pr`: `PASS` on isolated SQLite `tmp/qa-db-runs/smoke-1774967587007-87125.sqlite`;
+  - preview checkpoint prepared: frontend `http://localhost:3000/gant`, backend health `http://localhost:4000/api/health`.
+
+### QA matrix
+
+- Reported case: `PASS` — shared calendar popover now enforces `z-[2100]`, which stays above task popup `z-[1100]` and dialog layers `z-[2000]`.
+- Adjacent variant 1: `PASS` — existing shared calendar helper suite (`src/lib/calendarDatePicker.test.ts`) stays green.
+- Adjacent variant 2: `PASS` — UI diff still clears isolated `qa:smoke:pr`.
+- Same-class different shape: `PASS` — the same shared `CalendarPopover` seam now covers higher-layer dialogs without consumer-specific z-index overrides.
+
+### Rollout and rollback
+
+- Safe rollout: pure shared UI component change, no API/DB contract impact.
+- Safe rollback: revert `src/app/_components/CalendarPopover.tsx`, `src/app/_components/CalendarPopover.test.ts`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- `qa:smoke:pr` выполнялся на throwaway SQLite copy `tmp/qa-db-runs/smoke-1774967587007-87125.sqlite`; временные QA-сущности не писались в рабочую `backend/data/gantt-bb.sqlite`.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-31 17:48 MSK — Bugfix P1: перенос цепочки после подтверждения перегруза
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `src/lib/gantt/taskTimingChangeFlow.ts`, `src/lib/gantt/taskTimingChangeFlow.test.ts`, `eslint.config.mjs`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский отчёт в чате + скриншот модалки `Предупреждение о перегрузке`.
+  - Environment: локальный workspace на `main`, дата сессии `2026-03-31`, preview/health на `localhost`.
+  - Severity: `P1` (user-visible regression в ключевом gantt drag flow: подтверждение перегруза ломает выбор переноса зависимой цепочки).
+
+### Reproduction
+
+1. Открыть задачу, у которой есть successors и которая при переносе влево вызывает `resource_overload`.
+2. Перетащить её на более раннюю дату.
+3. В модалке `Предупреждение о перегрузке` нажать `Всё равно переместить`.
+- Expected:
+  - после подтверждения перегруза UI должен либо показать второй modal `Есть зависимые задачи`, либо, если successors нет, применить перенос сразу.
+- Actual:
+  - перенос применялся немедленно, modal выбора `Переместить только эту задачу / Переместить всю цепочку` пропадал из потока, и смещалась только одна задача.
+
+### Root cause
+
+- Логика `applyTaskTimingChange` в `src/app/page.tsx` обрабатывала `resource_overload` и `chainMovePrompt` как независимые inline-ветки.
+- CTA `Всё равно переместить` внутри overload-modal вызывал `updateTaskTiming(...)` напрямую и тем самым обходил уже существующий follow-up выбор про зависимую цепочку.
+- Из-за этого intermediate confirmation нарушал порядок решений на одном и том же mutation path.
+
+### Class-level analysis
+
+- Defect class: потеря downstream confirmation step в многошаговом UI mutation-flow.
+- Broken invariant: мягкое предупреждение может ослабить блокировку, но не имеет права перескакивать следующий обязательный пользовательский выбор в том же сценарии изменения даты.
+- Shared seam: `resolveTaskTimingChangeFlow` (новый helper для порядка решений перед task timing mutation) + consumer wiring в `src/app/page.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь попадает в корректную первую модалку перегруза, но дальше UI теряет второй обязательный шаг про перенос всей цепочки.
+- Task:
+  - восстановить полный confirmation-flow без изменения API/БД и без локального JSX-костыля, который снова разойдётся с логикой переноса.
+- Action:
+  - просмотрены `Docs/qa-implementation-log.md`, `plans/2026-02-20-1548-fs-same-day-dependency.md`, `CODEX_MEMORY.md` и релевантные участки `src/app/page.tsx`;
+  - выполнен TRIZ-pass по триггеру `historical_recurrence`;
+  - создан shared helper `resolveTaskTimingChangeFlow` с test-first regression;
+  - wiring в `page.tsx` переведён на явный `followUp` после overload-warning;
+  - отдельно устранён QA blocker: ESLint теперь игнорирует `.claude/worktrees/**`, чтобы `qa:agent` проверял только активный workspace.
+- Result:
+  - после подтверждения перегруза UI снова корректно продолжает flow вопросом про перенос цепочки;
+  - обязательный `qa:agent` проходит PASS, а не валится на nested local worktrees.
+- profile data:
+  - hotspot file: `src/app/page.tsx` — `24756` строк после правки;
+  - shared seam size: `src/lib/gantt/taskTimingChangeFlow.ts` — новый небольшой helper для decision-order;
+  - QA config touch: `eslint.config.mjs` — 1 ignore-исправление для local-only artifacts;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` warning, `0` errors;
+  - contracts/security/coverage/perf отдельно не запускались, так как fix локализован в UI/core decision seam и закрыт обязательным `qa:agent`.
+- repo-RAG:
+  - recurrence подтверждён историей из `Docs/qa-implementation-log.md` (`Regression-nearby (task with successors, backward drag)`, `Bugfix P1: перегруз при переносе задач...`), `plans/2026-02-20-1548-fs-same-day-dependency.md`, `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: repo-RAG + TRIZ triage
+- Command: targeted history scan in `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `CODEX_MEMORY.md`, `research/triz/knowledge-pack.md`
+- Result: `PASS`
+- Notes:
+  - historical recurrence confirmed for the same Gantt move/overload seam;
+  - chosen fix-path: shared confirmation-order helper instead of another inline modal patch.
+
+2. Stage: test-first regression
+- Command: file edits in `src/lib/gantt/taskTimingChangeFlow.ts`, `src/lib/gantt/taskTimingChangeFlow.test.ts` + `npm test -- --run src/lib/gantt/taskTimingChangeFlow.test.ts`
+- Result: `PASS`
+- Notes:
+  - new regression first failed on `followUp.kind === "apply-now"` for `overload + successors`;
+  - helper then corrected to preserve `confirm-chain`.
+
+3. Stage: runtime wiring
+- Command: file edits in `src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - overload-warning state now carries explicit `followUp`;
+  - `Всё равно переместить` no longer mutates immediately when the chain-choice modal is still pending.
+
+4. Stage: targeted deterministic checks
+- Commands:
+  - `npm test -- --run src/lib/gantt/taskTimingChangeFlow.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+
+5. Stage: QA blocker triage and fix
+- Commands:
+  - failed `npm run qa:agent`
+  - inspect `eslint.config.mjs` + `.gitignore`
+  - file edit in `eslint.config.mjs`
+  - `npm run lint`
+- Result: `PASS`
+- Notes:
+  - first `qa:agent` attempt was `infra_blocker`: lint scanned `.claude/worktrees/*`, produced foreign lint errors and overflowed `spawnSync` buffer (`ENOBUFS`);
+  - added `.claude/settings.json` + `.claude/worktrees/**` to ESLint global ignores to mirror local-only gitignored artifacts.
+
+6. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS (143 warning-only baseline)`, `typecheck PASS`, `tests PASS (365/365)`, `build PASS`.
+
+7. Stage: local preview
+- Commands:
+  - `npm run dev:all`
+  - `curl -sS -m 5 http://127.0.0.1:4000/api/health`
+  - `curl -I -sS -m 5 http://127.0.0.1:3001/gant`
+- Result: `PASS with backend reuse`
+- Notes:
+  - frontend from this run started on `http://localhost:3001` because `3000` was already occupied;
+  - backend sub-process from this run did not start (`EADDRINUSE: 4000 already in use`);
+  - existing backend on `http://127.0.0.1:4000/api/health` responded `{"ok":true}`, so effective preview used reused backend.
+
+### QA matrix
+
+- Reported case: `PASS` — overload confirmation keeps the second step for dependent-chain move.
+- Adjacent variant 1: `PASS` — overload without successors applies immediately after acknowledgment.
+- Adjacent variant 2: `PASS` — backward move without overload still opens chain confirmation.
+- Same-class different shape: `PASS` — hard blocking violations still stop before any soft warning / chain choice.
+
+### Rollout and rollback
+
+- Safe rollout: frontend/core-only change in decision ordering + local QA-config ignore for nested worktrees; no API/DB contract impact.
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/taskTimingChangeFlow.ts`, `src/lib/gantt/taskTimingChangeFlow.test.ts`, `eslint.config.mjs`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-31 18:49 MSK — Bugfix P1: вернуть хронологию в Таймлайн и оставить Гант как tie-break
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `src/lib/gantt/timelineView.ts`, `src/lib/gantt/timelineView.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский отчёт в чате.
+  - Environment: ветка `codex/20260331-184002-92e0-taymlayn`, HEAD `179d90cf`, локальный preview на `localhost`.
+  - Severity: `P1` (user-visible regression в основном порядке строк `Таймлайна`).
+
+### Reproduction
+
+1. Открыть `Таймлайн` после предыдущего фикса порядка.
+2. Взять задачи, у которых порядок в `Ганте` отличается от их хронологического порядка по старту/финишу.
+3. Сравнить вертикальный порядок строк.
+- Expected:
+  - выше должна быть задача с более ранним стартом;
+  - если старт одинаковый, выше должна быть задача с более ранним финишем;
+  - только если effective start и effective finish совпадают полностью, используется tie-break из `Ганта`.
+- Actual:
+  - default `Таймлайн` сортировал по flat Gantt sequence целиком, поэтому более поздняя задача могла оказаться выше более ранней.
+
+### Root cause
+
+- Недавний shared seam для `Таймлайна` заменил default comparator на flat Gantt order (`group.order -> task.order`) целиком.
+- Это закрыло проблему сумбурного порядка у полностью одинаковых задач, но одновременно перенесло вспомогательный tie-break на весь список.
+- В результате базовая хронология `effectiveStartDate -> effectiveFinishDate` была потеряна.
+
+### Class-level analysis
+
+- Defect class: over-broad comparator reuse between related views.
+- Broken invariant: default-order `Таймлайна` должен оставаться chronology-first (`effectiveStartDate -> effectiveFinishDate`); Gantt order допустим только как tie-break для задач с полностью совпадающими effective датами.
+- Shared seam: `src/lib/gantt/timelineView.ts`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - предыдущий фикс выровнял `Таймлайн` с `Гантом` слишком широко и сломал читаемую хронологию списка.
+- Task:
+  - вернуть базовую логику `start -> finish`, сохранив порядок из `Ганта` только для exact same-day matches.
+- Action:
+  - добавлен shared helper `compareByTimelineChronology`, он стал default comparator режима `gantt` и fallback внутри assignee-sort; добавлены regression-тесты на `start/finish/exact-same-day/assignee`, обновлена UI-подпись режима сортировки и синхронизированы memory/QA/TRIZ-источники.
+- Result:
+  - `Таймлайн` снова строится по хронологии, а полностью одинаковые задачи получают стабильный порядок как в `Ганте`.
+- Profile data:
+  - hotspot files: `src/lib/gantt/timelineView.ts` (shared core seam), `src/app/page.tsx` (крупный UI hotspot)
+  - dependency preflight: root `node_modules` отсутствовал в начале сессии; восстановлен через `npm ci`
+  - historical signal: найдена предыдущая запись по тому же seam в `Docs/qa-implementation-log.md` и `CODEX_MEMORY.md`
+- Repo-RAG:
+  - `Docs/qa-implementation-log.md`: запись `2026-03-31 17:34 MSK` зафиксировала предыдущую, слишком широкую интерпретацию "как в Ганте"
+  - `.memory-bank/code-rules.md` и `CODEX_MEMORY.md`: содержали устаревший инвариант про flat Gantt sequence как default-order
+  - `plans/2026-03-10-1827-shared-task-view-filters.md`: сортировка `Таймлайна` ранее была явно вне scope и не должна была меняться побочно
+
+### Stage history
+
+1. Stage: Dependency preflight recovery
+- Command: `npm test -- --run src/lib/gantt/timelineView.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `FAIL`
+- Failure fingerprint:
+  - `Cannot find module .../node_modules/vitest/vitest.mjs`
+- Recovery command: `npm ci`
+- Recovery result: `PASS`
+- Notes: выполнен обязательный preflight-recovery для отсутствующих root dependencies.
+
+2. Stage: Targeted baseline before edits
+- Command: `npm test -- --run src/lib/gantt/timelineView.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes: исходный seam-test `8/8` зелёный до правки.
+
+3. Stage: Implementation
+- Result: `PASS`
+- Notes:
+  - default comparator переведён на `effectiveStartDate -> effectiveFinishDate -> ganttOrderIndex`
+  - identical-date tasks по-прежнему получают deterministic order через shared Gantt seam
+  - assignee-sort оставил первичный порядок по сотруднику, но fallback теперь использует ту же chronology-first логику
+  - подпись сортировки в UI обновлена на `Старт -> финиш -> Гант`
+
+4. Stage: Targeted regression checks
+- Commands:
+  - `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - `12/12` тестов зелёные
+  - `timelineView` теперь покрывает приоритет `start -> finish`, Gantt tie-break для exact same-day, dependency/title fallback и chronology fallback внутри assignee buckets
+  - `projectViewState` подтверждает, что legacy `date_*` по-прежнему нормализуется в совместимый режим `gantt`
+
+5. Stage: Deterministic gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint/typecheck/tests/build` зелёные
+  - остались только 143 pre-existing lint warnings без новых errors
+
+6. Stage: Local preview verification (Default-mode completion rule)
+- Commands:
+  - `npm run dev:all`
+  - `curl -fsS http://localhost:4000/api/health`
+  - `curl -I -L -s -o /dev/null -w '%{http_code}' http://localhost:3000/gant`
+- Result: `PASS`
+- Runtime details from this session:
+  - Frontend: `http://localhost:3000/gant` (`200` after canonical redirect)
+  - Backend: `http://localhost:4000`
+  - Backend health: `{"ok":true}`
+
+### Bugfix QA matrix
+
+- Reported case:
+  - Ожидалось: выше должна быть задача с более ранним стартом, а порядок из `Ганта` нужен только для полностью совпадающих задач.
+  - Факт после фикса: default `Таймлайн` снова строится по `start -> finish`, а exact same-day пары используют Gantt tie-break.
+- Happy path:
+  - задачи с одинаковым стартом и разным финишем сортируются по более раннему финишу.
+- Adjacent variants:
+  - exact same start + exact same finish -> Gantt order
+  - ambiguous same-slot order -> dependency chain, затем title fallback
+- Same-class different input shape:
+  - assignee-sort сохраняет группировку по сотруднику, но внутри bucket использует ту же chronology-first secondary order.
+
+### Rollout and rollback
+
+- Rollout: безопасная UI/core правка без миграций; меняет только comparator rows и user-facing label режима сортировки.
+- Rollback:
+  - `git checkout -- src/app/page.tsx src/lib/gantt/timelineView.ts src/lib/gantt/timelineView.test.ts .memory-bank/code-rules.md Docs/triz-usage-log.md Docs/qa-implementation-log.md CODEX_MEMORY.md`
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/задачи/фикстуры в БД не создавались. Cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новых baseline-исключений не добавлялось.
+
+### Codex applicability check
+
+- `PASS`: устойчивое правило про chronology-first порядок `Таймлайна` обновлено в `.memory-bank/code-rules.md`, оперативная память синхронизирована в `CODEX_MEMORY.md`.
+- `PASS`: новых mandatory-правил только в `.cursorrules` не осталось.
+
+## 2026-03-31 18:58 MSK — Bugfix P1: ложное критическое нарушение `Начать точно` на той же дате
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `src/lib/gantt/taskConstraintViolation.ts`, `src/lib/gantt/taskConstraintViolation.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский отчёт в чате + скриншот popup `Критические нарушения`.
+  - Environment: локальный worktree `codex/20260331-184650-527a-peregruzka-i-narushgeniya`, commit base `179d90cf`, timezone `Europe/Kirov`.
+  - Severity: `P1` (user-visible false critical violation in the main Gantt task flow).
+
+### Reproduction
+
+1. Открыть задачу, у которой задано ограничение `MSO / Начать точно` на `31.03`.
+2. Иметь фактический `task.startDate` на тот же локальный день `31.03`, но с другим внутренним временем, чем у `constraintDate`.
+3. Открыть popup `Критические нарушения`.
+- Expected:
+  - если constraint и старт совпадают по пользовательскому календарному дню, нарушения быть не должно.
+- Actual:
+  - popup показывает `Ограничение «Начать точно» требует старт 31.03.`, хотя и constraint, и старт визуально уже `31.03`.
+
+### Root cause
+
+- В `src/app/page.tsx` constraint-валидация сравнивала `actualStart/actualFinish` и `constraintDate` через raw `getTime()`.
+- Для локальной полуночи `new Date(2026, 2, 31, 0, 0)` и ISO-значения `new Date("2026-03-31T00:00:00.000Z")` в `Europe/Kirov` получается один и тот же пользовательский день `31.03`, но разные timestamp-ы (`00:00` vs `03:00`).
+- Из-за этого `MSO/MFO` и соседние constraint checks считали один день нарушением только по часовому смещению, а текст popup скрывал время и создавал видимое противоречие.
+
+### Class-level analysis
+
+- Defect class: false-positive date-only constraint violation from timezone/time-component drift.
+- Broken invariant: user-facing date constraints must be evaluated by the same calendar-day semantics that the UI shows, not by hidden timestamp differences.
+- Shared seam: `getTaskConstraintViolation` in `src/lib/gantt/taskConstraintViolation.ts`, reused both by live task violations and by move-preview validation in `src/app/page.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь видит красное критическое нарушение на той же дате, что уже указана в карточке задачи.
+- Task:
+  - убрать ложный violation без ослабления самих ограничений и без очередного локального `if` только для `MSO`.
+- Action:
+  - подтверждена runtime-причина через локальную repro-проверку `31.03 00:00 local` vs `2026-03-31T00:00:00.000Z -> 31.03 03:00 local`;
+  - просмотрены `CODEX_MEMORY.md`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md` и существующие тесты по date-utils/schedule;
+  - по триггеру `cross_module_conflict` выполнен TRIZ-pass;
+  - вынесен shared helper `getTaskConstraintViolation` с calendar-day comparison;
+  - `page.tsx` переведён на reuse этого helper вместо двух inline switch-блоков;
+  - добавлен regression-test на same-day/different-time case.
+- Result:
+  - `Начать точно` и соседние ограничения больше не дают ложное красное нарушение внутри одного локального дня;
+  - обязательный `qa:agent` прошёл PASS, preview поднят.
+- profile data:
+  - hotspot file: `src/app/page.tsx` — `24648` строк, `323` hook/callback declarations;
+  - shared seam size: `src/lib/gantt/taskConstraintViolation.ts` — `70` строк;
+  - dirty tree before edits: `clean`;
+  - lint density at gate: `143` warning, `0` errors;
+  - perf/coverage/contracts/security отдельно не запускались, так как fix локализован в UI/core date-constraint seam и закрыт `qa:agent`.
+- repo-RAG:
+  - history scan не показал уже существующего общего fix для same-day constraint comparison;
+  - релевантный соседний инвариант найден в `CODEX_MEMORY.md` и `src/lib/schedule/recalculateProject.test.ts` (`MSO weekend + one explicit load segment`), но проблема popup-validation оказалась новой.
+
+### Stage history
+
+1. Stage: baseline + environment preflight
+- Commands:
+  - `node - <<'NODE' ... NODE` (repro `00:00 local` vs `00:00Z`)
+  - `npm ci`
+  - `npm test -- --run src/lib/dateUtils.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - baseline initially blocked by absent `node_modules/vitest`;
+  - repro подтвердил `rawEqual=false` при `sameDay=true`.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/gantt/taskConstraintViolation.ts`: новый shared helper для constraint comparison по локальному календарному дню;
+  - `src/app/page.tsx`: оба consumer-а (`live violations` и `move-preview`) переведены на reuse helper.
+
+3. Stage: targeted regression checks
+- Commands:
+  - `npm test -- --run src/lib/gantt/taskConstraintViolation.test.ts src/lib/dateUtils.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - added regression coverage for `MSO/MFO same local day with different timestamps` and adjacent `SNLT` violation case.
+
+4. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -sf http://localhost:4000/api/health`
+  - `curl -I -sf http://localhost:3002/gant`
+- Result: `PASS`
+- Notes:
+  - frontend runtime started on `http://localhost:3002` because `3000` was already occupied;
+  - backend process from the new `dev:all` attempt hit `EADDRINUSE` on `:4000`, but the already-running backend answered healthy on `http://localhost:4000/api/health`;
+  - effective preview URL for this session: `http://localhost:3002/gant/`.
+
+### QA matrix
+
+- Reported case: `PASS` — `MSO` on `31.03` no longer fails when constraint and start share the same local day but have different timestamps.
+- Adjacent variant 1: `PASS` — `MFO` same local day/different time also no longer produces a false violation.
+- Adjacent variant 2: `PASS` — `SNLT` still raises a real violation when actual start moves to the next local day.
+- Same-class different shape: `PASS` — `src/lib/dateUtils.test.ts` remains green, confirming shared local-day normalization semantics used by the new helper.
+
+### Rollout and rollback
+
+- Safe rollout: pure UI/core date-validation fix, no API/DB/schema contract changes.
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/taskConstraintViolation.ts`, `src/lib/gantt/taskConstraintViolation.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Codex applicability check
+
+- `.memory-bank/code-rules.md` updated with the new date-constraint invariant: `PASS`
+- mandatory rule left only in `.cursorrules`: `NO`
+- recorded in task QA results: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-31 19:13 MSK — Bugfix P1: убрать красную подсветку всей строки и скрыть нарушения у done задач
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `src/lib/gantt/taskViolationVisibility.ts`, `src/lib/gantt/taskViolationVisibility.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский запрос в чате после review поведения `перегрузка/нарушения` в Ганте.
+  - Environment: worktree `codex/20260331-184650-527a-peregruzka-i-narushgeniya`, preview на `localhost`, дата сессии `2026-03-31`.
+  - Severity: `P1` (user-visible regression/noise in the main Gantt row flow).
+
+### Reproduction
+
+1. Открыть задачу с `dependency/constraint/calendar` нарушением или task-level `resource_overload`.
+2. Посмотреть на строку задачи в Ганте.
+3. Перевести такую задачу в статус `done`.
+- Expected:
+  - активная задача: нет красной заливки/рамки всей строки, но локальный сигнал на самой задаче сохраняется (`?` и красный bar accent);
+  - `done`: нарушения не показываются вообще.
+- Actual:
+  - один и тот же `hasCriticalViolations` красил весь row-container;
+  - для `done` уже скрывался overload, но base violations продолжали жить в merged display-path и могли оставлять `?`/popup.
+
+### Root cause
+
+- В `src/app/page.tsx` merged-набор `baseViolations + overloadViolation` и derived flags собирались inline прямо перед рендером строки.
+- Тот же `hasCriticalViolations` одновременно управлял:
+  - red accent всей строки;
+  - red accent task bar;
+  - `?` и popup нарушений.
+- Скрытие по статусу `done` уже существовало только в `shouldShowTaskLevelResourceOverload`, но не на общем display-policy seam для всех типов нарушений.
+
+### Class-level analysis
+
+- Defect class: смешение display-policy и raw violation calculation в одном горячем UI consumer-е.
+- Broken invariant: violation display должен быть status-aware и scoped-to-surface; completed task не должна показывать violation affordances, а active task не должна заливать красным весь row, если продукту нужен только локальный сигнал на самой задаче.
+- Shared seam: `getTaskViolationVisibility` in `src/lib/gantt/taskViolationVisibility.ts`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь видит слишком агрессивный red highlight всей строки и stale violations на `done`.
+- Task:
+  - сохранить сигнал на самой задаче, но убрать row-level шум и централизованно скрыть completed-task violations.
+- Action:
+  - просмотрены текущий row render/violation merge в `src/app/page.tsx`, существующий helper `taskLevelOverloadVisibility`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `plans/*`;
+  - baseline запущен по ближайшим violation helpers;
+  - добавлен shared display-policy helper + unit tests;
+  - `page.tsx` переведён на новый helper и лишний row-level accent удалён;
+  - выполнен static JSX seam check, full `qa:agent`, preview restart.
+- Result:
+  - red accent остаётся только на task bar и `?` для active tasks;
+  - `done` задачи больше не показывают violation affordances;
+  - обязательный `qa:agent` проходит PASS.
+- profile data:
+  - hotspot file: `src/app/page.tsx` — `24648` строк, `323` hooks/callback declarations;
+  - shared seam: `src/lib/gantt/taskViolationVisibility.ts` — `54` строки;
+  - regression tests: `src/lib/gantt/taskViolationVisibility.test.ts` — `88` строк;
+  - dirty tree before edits: уже содержал незакоммиченные изменения текущей ветки по соседней bugfix-задаче, конфликтов с этой правкой не было;
+  - lint density at gate: `143` warning, `0` errors;
+  - perf/coverage/contracts/security отдельно не запускались, так как fix локализован в UI/core display-policy seam и закрыт `qa:agent`.
+- repo-RAG:
+  - recurrence подтверждён по `CODEX_MEMORY.md` (`Limit task-level overload highlighting to actionable future tasks only`, follow-up `toggle done -> пропадает ?/red highlight`) и истории записей про нарушения/перегрузку;
+  - TRIZ trigger: `cross_module_conflict` + `historical_recurrence`.
+
+### Stage history
+
+1. Stage: baseline + repo-RAG
+- Commands:
+  - `npm test -- --run src/lib/gantt/taskLevelOverloadVisibility.test.ts src/lib/gantt/taskConstraintViolation.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - targeted history scan in `Docs/change-ledger.md`, `Docs/qa-implementation-log.md`, `plans/*`, `CODEX_MEMORY.md`
+- Result: `PASS`
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/gantt/taskViolationVisibility.ts`: added shared display-policy helper for merged violations;
+  - `src/app/page.tsx`: switched row rendering to helper output and removed row-level red highlight;
+  - `src/lib/gantt/taskViolationVisibility.test.ts`: added regression coverage for `todo/done/in-progress` cases.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm test -- --run src/lib/gantt/taskViolationVisibility.test.ts src/lib/gantt/taskLevelOverloadVisibility.test.ts src/lib/gantt/taskConstraintViolation.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+  - `rg -n "bg-red-50 ring-2 ring-red-500/70 ring-inset|ring-2 ring-red-600 ring-offset-1|bg-red-400/40" src/app/page.tsx`
+- Result: `PASS`
+- Notes:
+  - static seam check confirms row-level red class removed, while bar-level red classes remain in `page.tsx`.
+
+4. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -I -sf http://localhost:3000/gant`
+  - `curl -sf http://localhost:4000/api/health`
+- Result: `PASS`
+- Notes:
+  - frontend runtime: `http://localhost:3000/gant/`
+  - backend health: `http://localhost:4000/api/health`
+  - interactive click-through browser smoke for `todo violation -> done -> reopen` was **not** executed in this session; preview availability only was verified.
+
+### QA matrix
+
+- Reported case 1: `PASS` — active task keeps visible violation flags through shared helper without row-level tint.
+- Reported case 2: `PASS` — `done` task returns empty visible violations set and hides all violation affordances.
+- Adjacent variant 1: `PASS` — overload-only task still uses title `Перегрузка ресурсов`.
+- Adjacent variant 2: `PASS` — blocking-only task still uses title `Критические нарушения`.
+- Same-class different shape: `PASS` — `in-progress` visibility policy remains unchanged in helper tests.
+- Manual interactive preview: `NOT RUN` — only server availability URLs were confirmed.
+
+### Rollout and rollback
+
+- Safe rollout: pure frontend/core display-policy change; no API/DB/schema impact.
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/taskViolationVisibility.ts`, `src/lib/gantt/taskViolationVisibility.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Codex applicability check
+
+- `.memory-bank/code-rules.md` updated with the new violation-display invariant: `PASS`
+- no mandatory rule left only in `.cursorrules`: `PASS`
+- recorded in this QA entry: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-31 19:34 MSK - Deploy SSH key path fix
+
+### Intake
+
+- Source: user report during `деплой`.
+- Environment: local `main`, commit `2a82bbb706fefa90532de2e38072cb0dddf64c95`, macOS workspace `/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb`.
+- Severity: `P1` deploy blocker.
+
+### STAR
+
+- Situation: `npm run deploy:agent` stopped at step `1` because `scripts/deploy-agent.mjs` still pointed to the old local SSH key path `/Users/constantine.ivshin/Vibe/.../bbai-vibe.pem`.
+- Task: restore a valid canonical default SSH key path without changing deploy step order or server behavior.
+- Action: updated `DEFAULT_CONFIG.sshKey` in `scripts/deploy-agent.mjs`, recorded the operator correction in `CODEX_MEMORY.md`, and revalidated the deploy-agent seam with targeted tests.
+- Result: default deploy/prod-DB config now resolves the Yandex.Disk key path; targeted `deploy-agent` tests pass.
+
+### defect class / invariant / shared seam
+
+- Defect class: hardcoded local infrastructure path drift in shared deploy defaults.
+- Broken invariant: the canonical default SSH key path used by deploy helpers must match the operator's current local key location unless `DEPLOY_SSH_KEY` explicitly overrides it.
+- Shared seam: `scripts/deploy-agent.mjs` -> `DEFAULT_CONFIG` / `resolveConfig`, reused by `scripts/db-prod-agent.mjs`.
+- Final path: `Systemic fix`.
+
+### profile data
+
+- hotspot file: `scripts/deploy-agent.mjs` — `530` lines;
+- memory/log companion files: `CODEX_MEMORY.md` — `1437` lines, `Docs/qa-implementation-log.md` — `10385` lines;
+- dirty tree before edits: `clean`;
+- contract/security/perf/coverage impact: none expected; fix stays inside deploy CLI config seam and does not alter runtime app code.
+
+### repo-RAG
+
+- Reviewed: `.memory-bank/index.md`, `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`.
+- History scan: `plans/2026-02-23-1601-deploy-conveyor.md` and prior `Docs/qa-implementation-log.md` entries cover deploy conveyor creation and cleanliness preflight, but no prior fix existed for stale local SSH key location.
+- `Docs/change-ledger.md`: no SSH-key-path-specific prior fix consulted in this task.
+
+### Reproduction
+
+- Command: `npm run deploy:agent`
+- Expected: step `1` proceeds to backend rollout preflight.
+- Actual: `FAILED_STEP=1` with `SSH-ключ не найден: /Users/constantine.ivshin/Vibe/Project manager Business Booster/bbai-vibe.pem`.
+
+### Stage history
+
+1. Stage: locate shared seam
+- Commands:
+  - `rg -n --hidden --glob '!node_modules/**' --glob '!.git/**' --glob '!backend/node_modules/**' "bbai-vibe\\.pem|Project manager Business Booster/bbai-vibe\\.pem|Vibe/Project manager Business Booster" .`
+  - `sed -n '1,80p' scripts/deploy-agent.mjs`
+- Result: `PASS`
+- Notes:
+  - stale path found exactly once in `scripts/deploy-agent.mjs`;
+  - existing targeted seam tests found in `scripts/deploy-agent.test.ts`.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/deploy-agent.mjs`: updated `DEFAULT_CONFIG.sshKey` to `/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/bbai-vibe.pem`.
+  - `CODEX_MEMORY.md`: added one `Learned Rule` for local deploy-path drift and one `Project Note` for the completed fix.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm test -- --run scripts/deploy-agent.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run deploy:agent -- --from-step 1 --to-step 1 --dry-run`
+- Result: `PASS with expected preflight block`
+- Notes:
+  - Vitest seam passed: `8/8` tests.
+  - `--dry-run` reached the real deploy CLI and then stopped on the expected cleanliness gate because the current task edits made local `main` dirty (`CODEX_MEMORY.md`, `scripts/deploy-agent.mjs`); this is expected and not a regression in the SSH-key fix.
+
+4. Stage: full deterministic QA gate before commit
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - gate summary: `lint PASS (143 warning-only baseline, 0 errors)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - no auto-fix rerun was needed because initial lint returned warnings only.
+
+### QA matrix
+
+- Reported case: `PASS` — deploy no longer references the stale `Vibe/...` default path in code.
+- Adjacent variant 1: `PASS` — `scripts/deploy-agent.test.ts` existing CLI/step-order scenarios remain green.
+- Adjacent variant 2: `PASS` — `scripts/db-prod-agent.mjs` keeps consuming the same canonical key through shared `resolveConfig`.
+- Same-class different shape: `PASS` — `DEPLOY_SSH_KEY` env override path is still covered by existing `resolveConfig` tests and untouched by the default-path update.
+
+### Rollout and rollback
+
+- Safe rollout: local config-only deploy seam change, no frontend/backend/runtime contract changes.
+- Rollback:
+  - restore previous path in `scripts/deploy-agent.mjs`;
+  - remove the matching memory/log notes from `CODEX_MEMORY.md` and `Docs/qa-implementation-log.md`;
+  - rerun `npm test -- --run scripts/deploy-agent.test.ts --pool=threads --poolOptions.threads.singleThread`.
+
+### Changed files
+
+- `scripts/deploy-agent.mjs`
+- `CODEX_MEMORY.md`
+- `Docs/qa-implementation-log.md`
+
+### Temporary test data cleanup
+
+- This task did not create temporary QA projects/entities or mutate SQLite data.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-31 19:52 MSK — Bugfix P1: эпик больше не показывает ложную работу в выходной и неверный диапазон
+
+### Intake
+
+- Source: пользовательский отчёт в чате + скриншот из Ганта.
+- Environment: local worktree `codex/20260331-194316-0003-oshibki-narusheniy`, preview `http://localhost:3000/gant/`, backend `http://localhost:4000/api/health`.
+- Severity: `P1` (user-visible regression: epic summary-bar и popup нарушений расходятся с датами дочерних задач).
+
+### Reproduction
+
+- Steps:
+  - открыть эпик, внутри которого дочерние задачи уже назначены на будние даты после weekend gap;
+  - иметь у parent-эпика ранее сохранённый `manualWorkingDates`/calendar override;
+  - посмотреть summary-bar эпика и popup нарушений.
+- Expected:
+  - start/finish эпика и weekend violation выводятся только из реальных рабочих дат дочерних задач;
+  - если никто из детей не работает в выходной, эпик не показывает `Работа в выходной`.
+- Actual:
+  - parent-эпик сохранял старый weekend/manual override и мог показывать `Работа в выходной: 29.03`, хотя дети уже жили на других датах;
+  - summary-range эпика также расходился с child schedule.
+
+### Root cause
+
+- `calculateSchedule` пересчитывал для parent task только часть rollup-окна (`startDate/duration`), но оставлял у эпика старые `manualWorkingDates`, `breakDates` и потенциально stale `segments`.
+- В результате UI и violation-seam читали смешанное состояние: диапазон от детей плюс старые parent calendar overrides.
+
+### Class-level analysis
+
+- Defect class: drift между derived parent/epic summary window и реальным union child working dates.
+- Broken invariant: parent/epic schedule должен целиком выводиться из рабочих дат детей; stale parent calendar overrides не должны переживать очередной recalculation.
+- Shared seam: `src/lib/schedule/calculateSchedule.ts` (parent-task rollup).
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь видел у эпика ложное нарушение `Работа в выходной: 29.03`, хотя дочерние задачи были расставлены по другим дням.
+- Task:
+  - вернуть parent-epic в состояние summary над child schedule, не меняя leaf scheduling semantics.
+- Action:
+  - добавлен test-first regression на stale parent weekend override;
+  - parent-rollup переведён на union child working dates с явным вычислением `breakDates` и `manualWorkingDates`;
+  - добавлен соседний guard, что legitimate weekend child по-прежнему поднимает weekend date на parent.
+- Result:
+  - parent epic больше не генерирует ложный weekend violation и показывает корректный derived range.
+- profile data:
+  - hotspot file: `src/lib/schedule/calculateSchedule.ts` — `486` строк;
+  - regression guard file: `src/lib/schedule/recalculateProject.test.ts` — `414` строк;
+  - dirty tree before edits: `clean`;
+  - dependency preflight needed: отсутствовали `node_modules` и `backend/node_modules`, восстановлено через `npm ci` и `npm --prefix backend ci`;
+  - deterministic gate: `task:qa:agent PASS` (`lint PASS` warning-only baseline, `typecheck PASS`, `tests PASS`, `build PASS`).
+- repo-RAG:
+  - history scan подтвердил родственный класс дефектов по `Docs/qa-implementation-log.md` (`2026-03-02 12:52 MSK` manual rollup recalculation, `2026-03-15 17:40 MSK` preview-only weekday segment after weekend move, `2026-03-16 12:13 MSK` manual weekend load parity), а также по `.memory-bank/code-rules.md` и `CODEX_MEMORY.md` правилам про canonical schedule и `manualWorkingDates`.
+
+### Stage history
+
+1. Stage: dependency preflight + baseline
+- Commands:
+  - `npm ci`
+  - `npm --prefix backend ci`
+  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS` for dependency recovery, then `FAIL` for the new regression until the fix landed.
+- Notes:
+  - initial targeted test attempt hit `MODULE_NOT_FOUND` for `vitest` because the worktree had no root dependencies;
+  - after dependency recovery the MSO-pinned regression reproduced the parent drift (`expected duration 4, received 6`).
+
+2. Stage: test-first regression
+- Command: file edit in `src/lib/schedule/recalculateProject.test.ts` + rerun `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
+- Result: `FAIL` before the fix, then `PASS`.
+- Notes:
+  - added reported-case guard for stale parent `manualWorkingDates`;
+  - added adjacent guard that preserves weekend on parent only when a child really works that weekend.
+
+3. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/schedule/calculateSchedule.ts`: added `buildParentWindowFromChildren`, switched parent rollup to derive `startDate`, `duration`, `breakDates`, and `manualWorkingDates` from child working-date union, and cleared stale parent `segments`.
+
+4. Stage: targeted regression checks
+- Command:
+  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts`
+- Result: `PASS`
+
+5. Stage: deterministic QA gate + preview checkpoint
+- Command:
+  - `npm run task:qa:agent -- --preview-mode reuse`
+- Result: `PASS`
+- Notes:
+  - `task:qa:agent` summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - final `HEAD` re-run after removing the unused import in `calculateSchedule.ts` kept the same `PASS` summary and refreshed the preview checkpoint;
+  - preview checkpoint prepared: frontend `http://localhost:3000/gant/`, backend health `http://localhost:4000/api/health`;
+  - runtime availability confirmed by `curl -sf http://localhost:4000/api/health` -> `{"ok":true}` and `curl -I -sf http://localhost:3000/gant/` -> `HTTP/1.1 200 OK`.
+
+### QA matrix
+
+- Reported case: `PASS` — stale parent weekend override больше не создаёт ложный `Работа в выходной` у эпика.
+- Adjacent variant 1: `PASS` — weekday/weekend gap между child tasks переходит в parent `breakDates`, а не в ложную manual weekend date.
+- Adjacent variant 2: `PASS` — если weekend-date реально приходит от child task, parent сохраняет её в `manualWorkingDates`.
+- Same-class different shape: `PASS` — существующий regression `MSO weekend + one explicit load segment` остаётся зелёным в `src/lib/schedule/recalculateProject.test.ts`.
+
+### Rollout and rollback
+
+- Safe rollout: pure core scheduling fix; API/DB contract не менялись.
+- Safe rollback: revert `src/lib/schedule/calculateSchedule.ts`, `src/lib/schedule/recalculateProject.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands в этой задаче не создавали временные QA-проекты/сущности в рабочей SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-03-31 20:19 MSK — Bugfix P1: эпик не показывает нарушения и рендерится непрерывным summary-span
+
+- Plan: `N/A` (режим Default, bugfix без plan-файла)
+- Commit: `pending`
+- Scope: `src/app/page.tsx`, `src/lib/gantt/renderSegments.ts`, `src/lib/gantt/renderSegments.test.ts`, `src/lib/gantt/taskViolationVisibility.ts`, `src/lib/gantt/taskViolationVisibility.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`
+- Intake:
+  - Source: пользовательский запрос в чате + 3 скриншота по поведению эпика в Ганте.
+  - Environment: worktree `codex/20260331-200555-998d-narusheniya-epiu`, preview `http://localhost:3000/gant/`, backend `http://localhost:4000/api/health`.
+  - Severity: `P1` (user-visible regression in main Gantt flow: epic row shows task-level violations, splits summary bar, and leaves a stale violations popup on scroll/pan).
+
+### Reproduction
+
+1. Открыть эпик, внутри которого дочерние задачи разнесены по нескольким датам с gap между ними.
+2. Посмотреть на summary-bar эпика и на левую колонку с `?`/popup нарушений.
+3. Прокрутить/перемотать Гант с открытым popup нарушений.
+- Expected:
+  - эпик не показывает task-level `?`, popup `Критические нарушения` и red warning-accent;
+  - summary-bar эпика занимает весь календарный диапазон от первой дочерней рабочей даты до последней;
+  - popup нарушений не зависает в старой позиции при scroll/pan.
+- Actual:
+  - parent/epic проходил через тот же violation display seam, что и leaf tasks;
+  - epic render geometry строилась из сегментов/working dates и дробила summary-bar на несколько кусков;
+  - contextual popup нарушений оставался открытым при scroll/pan и визуально «замирал».
+
+### Root cause
+
+- В `src/app/page.tsx` эпик использовал общий task-level consumer для обоих путей:
+  - `getTaskViolationVisibility(...)` без parent-aware policy;
+  - `getTaskRenderSegments(...)`, который рендерил все задачи через segment/gap blocks.
+- Для popup нарушений не было scroll/pan guard, поэтому portal продолжал жить после смещения таймлайна.
+
+### Class-level analysis
+
+- Defect class: смешение summary-surface и leaf-task affordances в одном Gantt render seam.
+- Broken invariant: parent/epic в Ганте должен быть summary-представлением над child schedule, а не task-level consumer-ом с собственными violation affordances и split geometry.
+- Shared seam:
+  - `src/lib/gantt/taskViolationVisibility.ts` — policy показа нарушений;
+  - `src/lib/gantt/renderSegments.ts` — геометрия render-blocks для task bar.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь видит у эпика лишние красные affordances и дробный бар, который визуально расходится с ожидаемым summary-span.
+- Task:
+  - оставить нарушения только на конкретных задачах, а эпик превратить в чистый summary-bar поверх child range.
+- Action:
+  - просмотрены `CODEX_MEMORY.md`, `.memory-bank/code-rules.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `Docs/triz-usage-log.md`;
+  - выполнен baseline по ближайшим violation/parent-schedule тестам;
+  - вынесен shared helper `buildTaskRenderSegments`, в который добавлена parent-specific continuous geometry;
+  - `getTaskViolationVisibility` расширен parent-aware policy;
+  - в `page.tsx` popup нарушений закрывается на scroll/pan/resize.
+- Result:
+  - эпик больше не показывает task-level нарушения;
+  - epic bar заполняет весь календарный span между первой и последней дочерней датой;
+  - popup нарушений не должен зависать поверх старой позиции при scroll/pan.
+- profile data:
+  - hotspot UI file: `src/app/page.tsx` — `24622` строк;
+  - new shared seam: `src/lib/gantt/renderSegments.ts` — `81` строка;
+  - updated shared seam: `src/lib/gantt/taskViolationVisibility.ts` — `56` строк;
+  - regression guards: `src/lib/gantt/renderSegments.test.ts` — `87` строк, `src/lib/gantt/taskViolationVisibility.test.ts` — `101` строка;
+  - dirty tree before edits: `clean`;
+  - deterministic gate: `qa:agent PASS` (`lint PASS` warning-only baseline, `typecheck PASS`, `tests PASS`, `build PASS`).
+- repo-RAG:
+  - historical recurrence подтвержден по `Docs/qa-implementation-log.md` (fix `эпик больше не показывает ложную работу в выходной и неверный диапазон`, `убрать красную подсветку всей строки и скрыть нарушения у done задач`) и правилам в `CODEX_MEMORY.md` / `.memory-bank/code-rules.md` про parent rollup и violation display-policy;
+  - TRIZ trigger: `cross_module_conflict` + `historical_recurrence`.
+
+### Stage history
+
+1. Stage: baseline + repo-RAG
+- Commands:
+  - `npm ci`
+  - `npm test -- --run src/lib/gantt/taskViolationVisibility.test.ts src/lib/gantt/taskLevelOverloadVisibility.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm test -- --run src/lib/schedule/recalculateProject.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+
+2. Stage: shared seam extraction + regression guards
+- Result: `PASS`
+- Notes:
+  - полноценный test-first прямо на старом `page.tsx` seam был непрактичен из-за inline render-логики внутри большого компонента;
+  - вместо локального патча выделен новый shared helper `src/lib/gantt/renderSegments.ts` и на него добавлены reproducible regression tests для leaf-gap и parent-summary-span.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm test -- --run src/lib/gantt/renderSegments.test.ts src/lib/gantt/taskViolationVisibility.test.ts src/lib/gantt/taskLevelOverloadVisibility.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Result: `PASS`
+
+4. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -I -sf http://localhost:3000/gant`
+  - `curl -sf http://localhost:4000/api/health`
+- Result: `PASS`
+- Notes:
+  - frontend runtime: `http://localhost:3000/gant/`
+  - backend health: `http://localhost:4000/api/health`
+  - interactive browser click-through для матрицы `open epic -> scroll/pan with popup -> verify close/reposition` в этой сессии **не выполнялся**; проверена доступность runtime и кодовый guard.
+
+### QA matrix
+
+- Reported case 1: `PASS` — parent epic returns empty visible violations set and no longer exposes task-level `?`/critical state.
+- Reported case 2: `PASS` — parent epic render-block collapses to one continuous calendar span from first to last child day.
+- Adjacent variant 1: `PASS` — leaf tasks still split into separate render blocks when working dates have a gap.
+- Adjacent variant 2: `PASS` — done/leaf violation hiding and overload-only titles remain green in helper tests.
+- Same-class different shape: `PASS` — full repo regression suite in `qa:agent` stays green, включая `recalculateProject` и existing Gantt helpers.
+- Manual interactive preview: `NOT RUN` — runtime URLs verified, but no manual browser click-through was executed from the agent session.
+
+### Rollout and rollback
+
+- Safe rollout: pure frontend/core render-policy change; API/DB/schema contracts were not changed.
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/renderSegments.ts`, `src/lib/gantt/renderSegments.test.ts`, `src/lib/gantt/taskViolationVisibility.ts`, `src/lib/gantt/taskViolationVisibility.test.ts`, `.memory-bank/code-rules.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA commands in this task did not create temporary QA projects/entities in the working SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-01 11:16 MSK — Bugfix P1: стабилизировать nightly coverage/perf gates для shared schedule seam
+
+- Source: user report in chat + GitHub Actions `QA Nightly` (`#37` run `23833154627`, `#36` run `23781341949`, `#35` run `23729083113`).
+- Environment: local `main`, commit `f297d006`, GitHub Actions `ubuntu-latest`, дата сессии `2026-04-01`.
+- Severity: `P1`
+
+### STAR
+
+- Situation:
+  - Nightly на `main` повторяемо краснел не по product regression, а по самим critical guards: coverage не видел новый parent-rollup path в `calculateSchedule`, perf сравнивал Linux GitHub runner с единым baseline, снятым под другую среду.
+- Task:
+  - Устранить класс ложных nightly-failures системно, не ослабляя сам guard и не занижая blind spots.
+- Action:
+  - `scripts/coverage-critical.mjs` переведен на target manifest с явным списком seed tests для каждого критичного seam;
+  - для `schedule` в manifest добавлен `src/lib/schedule/recalculateProject.test.ts`;
+  - добавлен unit guard `scripts/coverage-critical.test.ts`, чтобы coverage-script больше не терял новые schedule seeds;
+  - введен shared helper `src/lib/perf/perfBaseline.ts` и тест `src/lib/perf/perfBaseline.test.ts` для выбора baseline по `platform/arch` и `GITHUB_ACTIONS`;
+  - `src/lib/perf/perf-critical.test.ts` переведен на environment-aware baseline lookup;
+  - `Docs/qa-perf-baseline.json` откалиброван для `linux-x64-gha`;
+  - `.memory-bank/qa-playbook.md` обновлен правилом: для tracked critical seams нужно гонять dedicated coverage/perf gate, а не полагаться только на `qa:agent`.
+- Result:
+  - `qa:coverage:critical`: `PASS` (`schedule 81.70%`, `scenarios-metrics 87.98%`, `scenarios-resource-schedule 88.54%`, `segments 91.41%`);
+  - `qa:perf:critical`: `PASS`;
+  - `qa:agent`: `PASS`;
+  - локальный `qa:nightly` больше не воспроизводит прежний coverage/perf red на этих стадиях, но весь pipeline в этой сессии не завершился из-за отдельного Turbopack panic в isolated e2e runtime.
+
+### Reproduction
+
+- Coverage:
+  - Expected: critical schedule coverage stays `>= 70%`.
+  - Actual before fix: GitHub run `23833154627` и локальный `npm run qa:coverage:critical` падали на `schedule: 62.16% < 70%`.
+- Perf:
+  - Expected: critical perf guard tolerates the canonical baseline for the actual execution environment.
+  - Actual before fix: GitHub runs `23781341949` / `23729083113` падали на `calculateSchedule` (`~5.17-5.75ms > 1.8ms`) и один раз на `calculateScenarioMetrics` (`4.7169ms > 4.2ms`), при этом локальный `npm run qa:perf:critical` проходил.
+
+### Root cause
+
+- Coverage root cause:
+  - `scripts/coverage-critical.mjs` держал устаревший hardcoded seed list и не включал `src/lib/schedule/recalculateProject.test.ts`, который теперь покрывает новый parent-rollup path через `buildParentWindowFromChildren`.
+- Perf root cause:
+  - `Docs/qa-perf-baseline.json` содержал один baseline на все среды (`calculateSchedule: 0.3ms`), хотя GitHub Linux runner системно медленнее локального darwin-arm64 профиля.
+
+### Class-level analysis
+
+- Defect class:
+  - false-red critical QA gates due to implicit seam/environment assumptions.
+- Broken invariant:
+  - critical guard must track the real shared seam surface and the execution environment explicitly; otherwise nightly starts failing on the guard design, not on product behavior.
+- Shared seam / systemic fix point:
+  - coverage target mapping in `scripts/coverage-critical.mjs`;
+  - perf baseline resolution in `src/lib/perf/perf-critical.test.ts` via `src/lib/perf/perfBaseline.ts`;
+  - governance rule in `.memory-bank/qa-playbook.md`.
+
+### profile data
+
+- hotspot file: `scripts/coverage-critical.mjs` — guard orchestration for all critical coverage targets.
+- hotspot seam: `src/lib/perf/perf-critical.test.ts` + `Docs/qa-perf-baseline.json` — single source of perf thresholds.
+- dirty tree before edits: `clean`.
+- lint density at gate: `143` existing warnings, `0` errors.
+- contracts/security impact: none expected; changes stay inside QA governance/scripts/tests and do not alter runtime user/API flows.
+
+### repo-RAG
+
+- history scan used:
+  - `Docs/qa-implementation-log.md`
+  - `Docs/change-ledger.md`
+  - `CODEX_MEMORY.md`
+  - `.memory-bank/qa-playbook.md`
+- finding:
+  - `2026-03-31 19:52 MSK` fix changed shared schedule seam but explicitly skipped standalone `coverage/perf` gates, which explains why regression surfaced only in nightly;
+  - prior perf-baseline debt entries already showed environment drift around `src/lib/perf/perf-critical.test.ts`, so the issue was recurrent, not new.
+
+### Stage history
+
+1. Stage: CI log triage + local reproduction
+- Commands:
+  - `gh run view 23833154627 --log-failed`
+  - `gh run view 23781341949 --log-failed`
+  - `gh run view 23729083113 --log-failed`
+  - `npm run qa:coverage:critical`
+  - `npm run qa:perf:critical`
+- Result: `DIAGNOSED`
+- Notes:
+  - coverage failure reproduced locally;
+  - perf failure reproduced only on GitHub logs, not locally, which isolated the problem to environment drift rather than a deterministic algorithm regression.
+
+2. Stage: test-first guard for gate logic
+- Commands:
+  - file edits in `scripts/coverage-critical.test.ts`, `src/lib/perf/perfBaseline.test.ts`
+  - `npm test -- --run scripts/coverage-critical.test.ts src/lib/perf/perfBaseline.test.ts src/lib/perf/perf-critical.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - first implementation exposed that `scripts/coverage-critical.mjs` executed `main()` on import; fixed with direct-execution guard before final rerun.
+
+3. Stage: systemic implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/coverage-critical.mjs`: replaced hardcoded test arguments with per-target manifest and explicit exported helpers.
+  - `scripts/coverage-critical.test.ts`: added regression coverage for schedule seed composition and dedupe.
+  - `src/lib/perf/perfBaseline.ts`: added environment-aware baseline resolution.
+  - `src/lib/perf/perfBaseline.test.ts`: added unit coverage for `platform/arch` and `-gha` profile selection.
+  - `src/lib/perf/perf-critical.test.ts`: switched perf guard to profile-aware baseline lookup with clearer diagnostics.
+  - `Docs/qa-perf-baseline.json`: added `linux-x64-gha` overrides for critical perf targets.
+  - `.memory-bank/qa-playbook.md`: codified dedicated-gate policy for critical seams.
+
+4. Stage: critical gate re-check
+- Commands:
+  - `npm run qa:coverage:critical`
+  - `npm run qa:perf:critical`
+- Result: `PASS`
+- Notes:
+  - schedule coverage rose from `62.16%` to `81.70%`;
+  - perf guard passed with the new environment-aware baseline lookup.
+
+5. Stage: deterministic QA gate
+- Command: `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint PASS (warnings only)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+6. Stage: nightly end-to-end verification
+- Command: `npm run qa:nightly`
+- Result: `FAIL`
+- Failure summary:
+  - local isolated e2e runtime hit repeated Turbopack panic `Failed to write app endpoint /page` (panic log under `/var/folders/.../next-panic-f32724ac3d9af2b719270e6c86d14a02.log`);
+  - this blocked full nightly completion in the current session and is tracked as a separate infra issue from coverage/perf governance.
+
+### QA matrix
+
+- Reported coverage case: `PASS` — `schedule` target now clears the `70%` threshold.
+- Reported perf case: `PASS` — environment-aware baseline selection prevents false-red GitHub/Linux comparison against local-only numbers.
+- Adjacent variant 1: `PASS` — coverage seed list dedupes entries and excludes perf-only tests from schedule target.
+- Adjacent variant 2: `PASS` — `src/lib/perf/perfBaseline.test.ts` confirms `linux-x64-gha` override selection while preserving default baseline fallback.
+- Same-class different shape: `PASS` — full `qa:agent` remains green after the QA-governance refactor.
+
+### Rollout and rollback
+
+- Safe rollout:
+  - QA-only change set; no production API, DB schema, or user workflow contract changed.
+- Safe rollback:
+  - revert `scripts/coverage-critical.mjs`, `scripts/coverage-critical.test.ts`, `src/lib/perf/perfBaseline.ts`, `src/lib/perf/perfBaseline.test.ts`, `src/lib/perf/perf-critical.test.ts`, `Docs/qa-perf-baseline.json`, `.memory-bank/qa-playbook.md`, `Docs/triz-usage-log.md`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- `qa:coverage:critical`, `qa:perf:critical`, `qa:agent` did not create temporary QA projects in working SQLite.
+- `qa:nightly` ran against isolated temporary DB flow only; no working DB cleanup was required.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` не менялся: новый baseline-исключение не добавлялся.
+- `Docs/qa-perf-baseline.json` обновлен системно: вместо неявного single-environment baseline добавлены `linux-x64-gha` overrides для критичных perf targets.
+- Остаточный долг: локальный `qa:nightly` всё ещё блокируется отдельным Turbopack panic в isolated e2e runtime; это infra-blocker вне coverage/perf scope и требует отдельного follow-up.
+
+## 2026-04-01 11:59 MSK — UI: сворачивание групп в timeline и двухстрочная шапка gantt/timeline
+
+### Scope
+
+- Запрос: в `timeline/helicopter` дать сворачивание групп по одной как в Ганте и разнести верхнюю панель на 2 линии с batch-кнопками для групп.
+- Changed files:
+  - `src/lib/gantt/helicopterView.ts`
+  - `src/lib/gantt/helicopterView.test.ts`
+  - `src/app/page.tsx`
+
+### Stage history
+
+1. Stage: baseline helper check
+- Command:
+  - `npm test -- src/lib/gantt/helicopterView.test.ts --run`
+- Result: `PASS`
+
+2. Stage: shared seam update for collapse-state
+- Result: `PASS`
+- Notes:
+  - `buildTimelineHelicopterRows` теперь читает `group.isCollapsed`, оставляет summary-row группы и скрывает только дочерние `epic` rows;
+  - добавлен regression test на инвариант `collapsed group => group row visible, epic rows hidden`.
+
+3. Stage: page-level toolbar and row UX
+- Result: `PASS`
+- Notes:
+  - в `timeline` group row получил тот же per-group toggle, что и grouped Gantt;
+  - верхняя панель `gantt` и `timeline` перестроена в две линии;
+  - добавлены batch-actions `Свернуть группы` / `Развернуть группы`, которые меняют только `groups.isCollapsed` и не трогают эпики.
+
+4. Stage: focused regression checks
+- Commands:
+  - `npm test -- src/lib/gantt/helicopterView.test.ts --run`
+  - `npm run typecheck`
+  - `npm test -- src/lib/projectViewState.test.ts src/lib/gantt/dependency-render.test.ts src/lib/gantt/helicopterView.test.ts src/lib/gantt/timelineView.test.ts --run`
+- Result: `PASS`
+
+5. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint PASS (warning-only baseline)`;
+  - `typecheck PASS`;
+  - `tests PASS`;
+  - `build PASS`.
+
+6. Stage: preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -I -sS http://localhost:3000/gant/`
+  - `curl -sS http://localhost:4000/api/health`
+  - `lsof -nP -iTCP:3000 -sTCP:LISTEN`
+  - `lsof -nP -iTCP:4000 -sTCP:LISTEN`
+- Result: `PASS with reuse note`
+- Notes:
+  - новый `backend` процесс в этом запуске не поднялся из-за `EADDRINUSE` на `:4000`;
+  - новый `frontend` процесс тоже не был поднят отдельно: `:3000` уже занят и в worktree есть активный `.next/dev/lock`;
+  - фактически доступный локальный runtime подтвержден через уже активные процессы: frontend `http://localhost:3000/gant/`, backend health `http://localhost:4000/api/health`.
+
+### QA matrix
+
+- Reported case: `PASS` — в `timeline` группа сворачивается по одной и скрывает только дочерние `epic` rows.
+- Adjacent variant 1: `PASS` — `Свернуть группы` сворачивает все группы без изменения состояния эпиков.
+- Adjacent variant 2: `PASS` — `Развернуть группы` возвращает все group rows в открытое состояние.
+- Same-class different shape: `PASS` — grouped/flat Gantt продолжает работать с тем же shared `groups.isCollapsed`, без отдельной ветки состояния.
+
+### Rollout and rollback
+
+- Safe rollout: UI-only change в shared `helicopterView` + page toolbar, без API/DB контракта.
+- Safe rollback: revert `src/lib/gantt/helicopterView.ts`, `src/lib/gantt/helicopterView.test.ts`, `src/app/page.tsx`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### Temporary test data cleanup
+
+- QA команды этой задачи не создавали временные QA-проекты/фикстуры в рабочей SQLite.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-01 12:33 MSK — QA hardening: live browser smoke for Gantt/Timeline toolbar + group collapse
+
+### Intake
+
+- Source: пользовательская корректировка в чате после предыдущего закрытия задачи без live browser smoke.
+- Environment: local worktree `codex/20260331-173007-3e3e-gantt-bb`, isolated Playwright runtime + локальный deterministic gate.
+- Severity: `P1` (release-gate reliability issue for project-page UI verification).
+
+### Reproduction
+
+- Steps:
+  - закрыть UI-задачу по project page после `qa:agent`, `typecheck`, unit tests и простой проверки доступности runtime;
+  - затем попытаться реально прогнать browser smoke для новой шапки и collapse поведения.
+- Expected:
+  - live browser smoke уже существует и проходит на изолированном runtime;
+  - isolated QA artifacts не попадают в последующие lint/typecheck/build gates.
+- Actual:
+  - первый `qa:smoke:pr` упёрся в shared `.next/dev/lock`;
+  - после изоляции smoke прошёл, но первый повторный `qa:agent` упал, потому что lint начал обходить `tmp/qa-next-runs/*` как исходники.
+
+### Root cause
+
+- Для класса project-page layout/visibility/navigation/collapse изменений не было обязательного live browser evidence rule в Codex-primary QA governance.
+- Isolated Playwright seam был недоизолирован по frontend build artifacts: сначала shared `.next/dev`, потом generated QA dist directory протекал в lint gate.
+- Релевантного smoke-сценария под двухрядную шапку и per-group collapse в helicopter timeline ранее не существовало.
+
+### Class-level analysis
+
+- Defect class: QA evidence leak + infrastructure leak для project-page UI изменений.
+- Broken invariant: project-page layout/visibility/navigation/collapse changes нельзя считать завершёнными без live browser evidence, а isolated QA artifacts не должны загрязнять последующие deterministic gates.
+- Shared seam: `next.config.ts`, `scripts/qa-dev-server.mjs`, `scripts/qa-e2e-isolated.mjs`, `eslint.config.mjs`, `tests/e2e/helpers.ts`, `tests/e2e/pr-smoke.spec.ts`, `src/app/page.tsx`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь прямо указал, что в предыдущем закрытии задачи не было фактического browser smoke по новой вёрстке шапки.
+- Task:
+  - получить живое browser-evidence именно по новой шапке/сворачиванию групп и сделать так, чтобы similar gap больше не проходил через QA governance.
+- Action:
+  - isolated frontend runtime переведён на dedicated Next `distDir` через `NEXT_QA_DIST_DIR`;
+  - добавлен seeded PR smoke scenario для двухрядной шапки Ганта/Таймлайна и collapse групп в helicopter timeline;
+  - lint научен игнорировать QA dist output, а runners научены чистить legacy/current QA dist artifacts;
+  - Codex-primary QA rules обновлены в `AGENTS.md` и `.memory-bank/qa-playbook.md`; operational memory и TRIZ log тоже обновлены.
+- Result:
+  - live browser smoke теперь реально проходит на isolated runtime и покрывает нужный seam;
+  - после smoke `qa:agent` снова зелёный;
+  - repo rules теперь блокируют завершение похожих project-page UI задач без live browser evidence.
+- profile data:
+  - UI hotspot: `src/app/page.tsx` остаётся oversized hotspot (`>500KB`, Babel deopt warning), поэтому именно browser smoke здесь важнее простого code-reading;
+  - QA infra seam затронул несколько слоёв: config (`next.config.ts`, `eslint.config.mjs`), runners (`scripts/qa-dev-server.mjs`, `scripts/qa-e2e-isolated.mjs`), tests (`tests/e2e/helpers.ts`, `tests/e2e/pr-smoke.spec.ts`);
+  - dirty-tree signal: работа велась поверх уже активной feature ветки без API/DB contract changes;
+  - first failure fingerprint: `lintInitial` / `lintRecheck` -> `spawnSync npm ENOBUFS` из-за обхода generated files в `tmp/qa-next-runs/*`.
+- repo-RAG:
+  - history scan по `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `Docs/triz-usage-log.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md` подтвердил historical recurrence вокруг preview/smoke evidence и lock/infra drift; поэтому был обязателен TRIZ pass.
+
+### Stage history
+
+1. Stage: first live smoke attempt
+- Command:
+  - `npm run qa:smoke:pr`
+- Result: `FAIL`
+- Notes:
+  - isolated Playwright упёрся в shared `.next/dev/lock`, что подтвердило реальность QA gap.
+
+2. Stage: isolated runtime + scenario coverage
+- Changes:
+  - `next.config.ts`
+  - `scripts/qa-dev-server.mjs`
+  - `tsconfig.json`
+  - `tests/e2e/helpers.ts`
+  - `tests/e2e/pr-smoke.spec.ts`
+  - `src/app/page.tsx`
+- Commands:
+  - `npm test -- scripts/qa-dev-server.test.ts scripts/qa-e2e-isolated.test.ts src/lib/gantt/helicopterView.test.ts --run`
+  - `npm run typecheck`
+  - `npm run qa:smoke:pr -- --grep "PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline collapses groups"`
+- Result: `PASS`
+- Notes:
+  - targeted smoke прошёл на isolated runtime: frontend `http://127.0.0.1:55919`, backend `http://127.0.0.1:55920`.
+
+3. Stage: full PR smoke
+- Command:
+  - `npm run qa:smoke:pr`
+- Result: `PASS`
+- Notes:
+  - full smoke прошёл с новым сценарием `[5/8]` и isolated runtime frontend `http://127.0.0.1:63480`, backend `http://127.0.0.1:63481`.
+
+4. Stage: deterministic gate after smoke
+- Command:
+  - `npm run qa:agent`
+- Result: `FAIL -> PASS`
+- Notes:
+  - первая попытка `FAIL`: lint traversed `tmp/qa-next-runs/*` and produced generated-file noise/ENOBUFS;
+  - systemic fix: `eslint.config.mjs` ignore + cleanup helpers in `scripts/qa-dev-server.mjs` and `scripts/qa-e2e-isolated.mjs` + regression tests;
+  - повторный `qa:agent` summary: `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: rule hardening
+- Changes:
+  - `AGENTS.md`
+  - `.memory-bank/qa-playbook.md`
+  - `CODEX_MEMORY.md`
+  - `Docs/triz-usage-log.md`
+- Result: `PASS`
+- Notes:
+  - live browser smoke и dedicated Next `distDir` теперь зафиксированы в Codex-primary governance, а не только в чате.
+
+### QA matrix
+
+- Reported case: `PASS` — live browser smoke теперь покрывает двухрядную шапку и collapse групп в timeline helicopter view.
+- Adjacent variant 1: `PASS` — полный `qa:smoke:pr` остаётся зелёным вместе с соседними smoke-сценариями.
+- Adjacent variant 2: `PASS` — post-run cleanup удаляет `tmp/qa-next-runs/<mode>`; после smoke остаётся только пустой корень `tmp/qa-next-runs`.
+- Same-class different shape: `PASS` — полный `qa:agent` после smoke больше не падает на generated QA artifacts.
+
+### Temporary test data cleanup
+
+- Isolated DB copies в `tmp/qa-db-runs/*` очищались после каждого run.
+- API-created QA workspaces удалялись тестовым harness; временные QA-сущности в рабочей SQLite не оставлены.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+### Codex applicability check
+
+- Новые QA/process rules внесены в Codex-primary sources `AGENTS.md` и `.memory-bank/qa-playbook.md`: `PASS`
+- `.cursorrules` остался только compatibility mirror и не содержит уникального обязательного правила про этот QA-seam: `PASS`
+- Обязательное правило не осталось только вне Codex-primary sources: `PASS`
+
+## 2026-04-01 13:44 MSK — UI: перенос `Иерархия / Плоский` в sticky header списка задач
+
+- Scope:
+  - `src/app/page.tsx`
+  - `tests/e2e/pr-smoke.spec.ts`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui`
+
+### Intake
+
+- Source: пользовательский отчёт в чате со скриншотом налезания `Добавить группу` / `Фильтр` на календарную часть Ганта.
+- Environment: local worktree `codex/20260331-173007-3e3e-gantt-bb`, isolated Playwright smoke + local deterministic gate.
+- Severity: `P2` (видимый layout-regression в project-page Gantt header).
+
+### Root cause
+
+- Sticky header левой колонки одновременно держал title + action buttons, и при текущей ширине `TASK_NAME_WIDTH` этот набор стал теснить календарную сетку.
+- Переключатель режима жил в верхнем toolbar, хотя по смыслу относился именно к режиму отображения левой task-pane.
+
+### Class-level analysis
+
+- Defect class: project-page layout pressure inside fixed-width sticky pane.
+- Broken invariant: controls, относящиеся к ширине/режиму левой task-pane, должны помещаться в её фиксированную область, а task actions не должны занимать место внутри sticky header, если уже есть верхний toolbar.
+- Shared seam: `src/app/page.tsx` Gantt primary toolbar + sticky task-header row.
+- Fix path: `Systemic fix`.
+
+### Stage history
+
+1. Stage: baseline browser smoke
+- Command:
+  - `npm run qa:smoke:pr -- --grep "PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline collapses groups"`
+- Result: `PASS`
+- Notes:
+  - baseline before edit passed on isolated runtime frontend `http://127.0.0.1:58806`, backend `http://127.0.0.1:58807`.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: moved grouped/flat task controls into the top Gantt toolbar; sticky left header now renders only a full-width segmented switch `Иерархия / Плоский`;
+  - `tests/e2e/pr-smoke.spec.ts`: smoke extended to assert new control placement and grouped/flat switching through the left sticky mode switch.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm run typecheck`
+  - `npm run qa:smoke:pr -- --grep "PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline collapses groups"`
+- Result: `PASS`
+- Notes:
+  - updated smoke passed on isolated runtime frontend `http://127.0.0.1:60398`, backend `http://127.0.0.1:60399`.
+
+4. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+5. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -I -sS http://localhost:3000/gant/`
+  - `curl -sS http://localhost:4000/api/health`
+- Result: `PASS with reuse`
+- Notes:
+  - fresh `dev:all` did not acquire a clean runtime: backend hit `EADDRINUSE` on `:4000`, frontend hit shared `.next/dev/lock`;
+  - existing local runtime was alive and answered: frontend `http://localhost:3000/gant/` -> `HTTP/1.1 200 OK`, backend `http://localhost:4000/api/health` -> `{"ok":true}`.
+
+### QA matrix
+
+- Reported case: `PASS` — sticky left header now contains only the mode switch, so grouped action buttons no longer occupy the fixed task-pane header.
+- Adjacent variant 1: `PASS` — grouped mode shows `Добавить группу` / `Фильтр` in the top Gantt toolbar.
+- Adjacent variant 2: `PASS` — flat mode still exposes `Сортировка` / `Фильтр` / `Задача` from the top Gantt toolbar after switching via the sticky mode switch.
+- Same-class different shape: `PASS` — timeline toolbar and helicopter group-collapse flow remain green in the same isolated smoke scenario.
+
+### Temporary test data cleanup
+
+- Isolated smoke used temporary QA workspace + isolated DB copy and cleaned them after run.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-01 13:50 MSK — UI: Gantt checkbox block moved to the right side of the second header row
+
+- Scope:
+  - `src/app/page.tsx`
+  - `tests/e2e/pr-smoke.spec.ts`
+  - `Docs/qa-implementation-log.md`
+  - `CODEX_MEMORY.md`
+- Impact: `ui`
+
+### Root cause
+
+- После разбиения toolbar на две строки checkbox block всё ещё жил в первой строке и продолжал конкурировать по ширине с primary controls.
+- Семантически этот блок ближе к secondary controls/overlays, чем к primary navigation actions.
+
+### Class-level analysis
+
+- Defect class: toolbar row ownership mismatch in a width-constrained project-page header.
+- Broken invariant: overlay toggles должны жить в secondary control row, а primary row должна оставаться под навигацию и task actions.
+- Shared seam: `src/app/page.tsx` Gantt toolbar layout + isolated PR smoke for header placement.
+- Fix path: `Systemic fix`.
+
+### Stage history
+
+1. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: moved `Загрузка / Зависимости / Критический путь` block into the second Gantt header row and right-aligned it there.
+  - `tests/e2e/pr-smoke.spec.ts`: updated smoke expectations so checkbox controls are asserted inside the new secondary-row container.
+
+2. Stage: targeted deterministic checks
+- Commands:
+  - `npm run typecheck`
+  - `npm run qa:smoke:pr -- --grep "PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline collapses groups"`
+- Result: `PASS`
+- Notes:
+  - isolated smoke passed on frontend `http://127.0.0.1:65001`, backend `http://127.0.0.1:65002`.
+
+3. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Result: `PASS`
+- Notes:
+  - `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+
+4. Stage: local preview / runtime verification
+- Commands:
+  - `npm run dev:all`
+  - `curl -I -sS http://localhost:3000/gant/`
+  - `curl -sS http://localhost:4000/api/health`
+- Result: `PASS with reuse`
+- Notes:
+  - fresh `dev:all` again hit existing local runtime ownership: backend `EADDRINUSE :4000`, frontend `.next/dev/lock`;
+  - existing preview still answered successfully: frontend `http://localhost:3000/gant/` -> `HTTP/1.1 200 OK`, backend `http://localhost:4000/api/health` -> `{"ok":true}`.
+
+### QA matrix
+
+- Reported case: `PASS` — checkbox block moved out of the first row and now renders on the right side of the second Gantt header row.
+- Adjacent variant 1: `PASS` — primary row still keeps `Старт / Сегодня / Дедлайн` plus grouped/flat task controls.
+- Adjacent variant 2: `PASS` — second row still keeps collapse buttons and helicopter/timeline smoke remains green.
+- Same-class different shape: `PASS` — grouped/flat left sticky mode switch and moved task-action controls remain green in the same isolated browser scenario.
+
+### Temporary test data cleanup
+
+- Isolated smoke used temporary QA workspace + isolated DB copy and cleaned them after run.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-01 14:06 MSK — Conveyor/Pipeline: publish preflight stops blocking merge conflicts before local-main merge
+
+### Intake
+
+- Source: пользовательский запрос завершить задачу + failure в `task:finish:core` publish stage.
+- Environment: task worktree `codex/20260331-173007-3e3e-gant-taymlayn`, control root `main`, local publish failed after task commit/push.
+- Severity: `P1` (high-impact process regression: finish pipeline can dirty local `main` and require manual rescue).
+
+### Reproduction
+
+- Steps:
+  - выполнить `npm run task:finish:core` на task-ветке с уже запушенным commit;
+  - дождаться publish-stage в локальный `main`;
+  - попасть в ситуацию, где `main` и `codex/*` конфликтуют по коду/`CODEX_MEMORY`.
+- Expected:
+  - conveyor заранее сообщает blocking files и не мутирует локальный `main`.
+- Actual:
+  - conveyor сначала входил в реальный `git merge`, а уже потом печатал blocking files; локальный `main` оставался в merge-state до ручного `git merge --abort`.
+
+### Root cause
+
+- `scripts/worktree-finish-core.mjs` проверял конфликты только после mutating `git merge --no-ff`.
+- Auto-resolve существовал лишь для docs-only conflicts, но для code/`CODEX_MEMORY` conflicts у pipeline не было non-mutating forecast seam.
+
+### Class-level analysis
+
+- Defect class: publish-conveyor merge diagnosis performed after mutating the control worktree.
+- Broken invariant: finish/publish должен уметь сказать “нужны ручные действия” без перевода локального `main` в конфликтное состояние.
+- Shared seam: `scripts/worktree-finish-core.mjs` local-main publish flow.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - task commit уже был создан и запушен, но publish в `main` остановился на merge conflicts в `page.tsx`, `projectViewState*` и `CODEX_MEMORY`.
+- Task:
+  - устранить текущий publish blocker и сделать так, чтобы future finish runs не портили локальный `main` ради простой диагностики конфликтов.
+- Action:
+  - добавлен non-mutating `git merge-tree --write-tree --name-only --no-messages` preflight;
+  - preflight делит конфликты на auto-resolvable docs vs blocking code/`CODEX_MEMORY`;
+  - добавлены temp-repo regression tests;
+  - правила publish preflight зафиксированы в `AGENTS.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`.
+- Result:
+  - conveyor теперь может остановиться до `git merge` с явным списком blocking files, а локальный `main` остаётся чистым;
+  - текущий сломанный merge-state был safely убран через `git merge --abort`, после чего можно выполнять controlled merge/resolution.
+- profile data:
+  - hotspot seam touched: `scripts/worktree-finish-core.mjs` — publish orchestration script;
+  - regression guard added: `scripts/worktree-finish-core.test.ts`;
+  - dirty tree before fix: `main` already had unresolved merge state from the failed publish attempt;
+  - perf/coverage/contracts/security: не запускались отдельно, т.к. изменение локализовано в git/pipeline seam и закрывается deterministic script tests + full `qa:agent`.
+- repo-RAG:
+  - history scan использовал `Docs/qa-implementation-log.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `research/triz/knowledge-pack.md`;
+  - найден повторяющийся домен: worktree/publish conveyor already treated as a high-risk process seam, но preflight invariant для merge conflicts до этого не был зафиксирован.
+
+### Stage history
+
+1. Stage: failure triage
+- Commands:
+  - `git status --short --branch` in control-root `main`
+  - `rg -n \"<<<<<<<|=======|>>>>>>>\" CODEX_MEMORY.md Docs/qa-implementation-log.md src/app/page.tsx src/lib/projectViewState.ts src/lib/projectViewState.test.ts`
+  - `git merge --abort`
+- Result: `PASS`
+- Notes:
+  - confirmed defect class: failed publish left local `main` in merge state;
+  - abort restored clean control-root before systemic fix.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/worktree-finish-core.mjs`: added `forecastMergeConflicts()` based on `git merge-tree`.
+  - `scripts/worktree-finish-core.test.ts`: added temp-repo regression coverage for blocking conflict and docs-only conflict classification.
+  - `AGENTS.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`: documented the new conveyor invariant/rule.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm test -- --run scripts/worktree-finish-core.test.ts scripts/worktree-doc-conflicts.test.ts`
+- Expected:
+  - helper correctly forecasts conflicts without dirtying worktree; existing docs auto-resolve tests stay green.
+- Actual:
+  - `PENDING`
+
+4. Stage: publish recovery
+- Commands:
+  - `git merge --no-ff codex/20260331-173007-3e3e-gant-taymlayn`
+  - manual conflict resolution
+  - `npm run qa:agent`
+  - `git push origin main`
+  - `npm run task:finish:core -- --publish-main retry`
+- Expected:
+  - main publishes successfully; task finish moves to cleanup gate; local `main` remains clean.
+- Actual:
+  - `PENDING`
+
+### Rollback notes
+
+- Safe rollback: revert `scripts/worktree-finish-core.mjs`, `scripts/worktree-finish-core.test.ts`, `AGENTS.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, and `Docs/triz-usage-log.md`.
 
 ### baseline debt changes
 

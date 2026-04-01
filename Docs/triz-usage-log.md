@@ -2,15 +2,6 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
-## 2026-04-01 14:06:00 — TRIZ_APPLIED
-- Task ID: 20260331-173007-3e3e
-- Branch: codex/20260331-173007-3e3e-gant-taymlayn
-- Title: gantt/timeline toolbar + publish rescue
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Применены TRIZ-принципы для разделения “диагностики merge-конфликта” и “реального publish merge”, чтобы conveyor больше не портил local `main` ради обнаружения blocking files.
-- Details: {"contradiction":"нужно автоматически публиковать task-ветку в local/origin main и одновременно не переводить local main в конфликтное состояние, если merge всё равно потребует ручного вмешательства","principles":["10: предварительное действие (non-mutating merge-tree preflight до реального git merge)","1: сегментация (отделение docs-only auto-resolve conflicts от blocking code/CODEX_MEMORY conflicts)","24: посредник (shared forecast helper между publish orchestration и regression tests)"],"resolved":"publish pipeline теперь сначала прогнозирует конфликтные файлы и останавливается до merge при blocking set, сохраняя чистый local main"}
-
 ## 2026-02-24 17:35:13 — TRIZ_TRIGGER
 - Task ID: 20260224-170433-6f85
 - Branch: codex/20260224-170433-6f85-triz
@@ -1415,6 +1406,15 @@
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["проекта","coderules","codexmemory","qaimplementationlog","trizusagelog","contracts","dbjsonsafetytest","dbmigrationstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проекта"}]}}
 
+## 2026-03-31 17:33:43 — TRIZ_TRIGGER
+- Task ID: 20260331-172523-18c0
+- Branch: codex/20260331-172523-18c0-bagkalendar
+- Title: багкалендарь
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["багкалендарь","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","components","calendarpopover","calendarpopovertest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"build"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
 ## 2026-03-31 17:34:22 — TRIZ_APPLIED
 - Task ID: manual-20260331-timeline-flat-order
 - Branch: codex/dragtaskbug
@@ -1432,6 +1432,15 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Порядок задач в `Таймлайне` разошёлся с `Гантом`, потому что flat-view использовал отдельную date-sort логику, хотя продуктово это та же плоская проекция того же task-list.
 - Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"Feature: новый вид \"Таймлайн\" (task-level parity с Гант)"},{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"Изменение логики сортировки таймлайна"},{"source":"CODEX_MEMORY.md","token":"flat leaf ordering (`date_*`/`assignee_*`)"}]}}
+
+## 2026-03-31 17:35:13 — TRIZ_APPLIED
+- Task ID: 20260331-172523-18c0
+- Branch: codex/20260331-172523-18c0-bagkalendar
+- Title: багкалендарь
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены `1 сегментация`, `3 локальное качество`, `10 предварительное действие`: overlay invariant закреплен на одном shared seam `CalendarPopover`, слой поднят выше host popup/dialog, а regression зафиксирован unit-тестом.
+- Details: {"contradiction":"calendar popover должен рендериться через portal вне scroll/overflow контейнеров, но при этом обязан оставаться визуально выше popup/dialog, который его открыл, без рассыпания локальных z-index патчей по потребителям","principles":["1: сегментация (shared z-layer вынесен в экспортируемый helper/constant вместо неявной inline class)","3: локальное качество (фикс внесен в общий seam `CalendarPopover`, а не в отдельные consumer screens вроде `page.tsx`)","10: предварительное действие (добавлен regression-test на shared overlay-layer до следующего UI restyle/refactor)"],"resolved":"portaled date pickers теперь остаются выше task popup `z-[1100]` и modal dialogs `z-[2000]`, потому что общий seam использует `z-[2100]`","fallback":"overlay taxonomy в приложении все еще живет числовыми классами в нескольких местах; если подобных popup/dialog слоев станет больше, следующий шаг — единый shared layer map/constants seam"}
 
 ## 2026-03-31 17:44:00 — TRIZ_TRIGGER
 - Task ID: N/A
@@ -1459,34 +1468,6 @@
 - Reasons: historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"historicalRecurrence":{"matched":true,"tokens":["перегрузка","нарушения"],"matches":[{"source":"plans/2026-03-10-1825-actionable-overload-highlight.md","token":"нарушения"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"нарушения"},{"source":"Docs/qa-implementation-log.md","token":"перегрузка"}]}}
-
-## Формат записи
-
-- Timestamp
-- Task ID
-- Branch
-- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
-- Status (`required` / `applied`)
-- Reasons
-- Summary
-- Details
-
-## 2026-03-31 17:33:43 — TRIZ_TRIGGER
-- Task ID: 20260331-172523-18c0
-- Branch: codex/20260331-172523-18c0-bagkalendar
-- Title: багкалендарь
-- Status: required
-- Reasons: historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"historicalRecurrence":{"matched":true,"tokens":["багкалендарь","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","components","calendarpopover","calendarpopovertest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"build"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
-## 2026-03-31 17:35:13 — TRIZ_APPLIED
-- Task ID: 20260331-172523-18c0
-- Branch: codex/20260331-172523-18c0-bagkalendar
-- Title: багкалендарь
-- Status: applied
-- Reasons: historical_recurrence
-- Summary: Применены `1 сегментация`, `3 локальное качество`, `10 предварительное действие`: overlay invariant закреплен на одном shared seam `CalendarPopover`, слой поднят выше host popup/dialog, а regression зафиксирован unit-тестом.
-- Details: {"contradiction":"calendar popover должен рендериться через portal вне scroll/overflow контейнеров, но при этом обязан оставаться визуально выше popup/dialog, который его открыл, без рассыпания локальных z-index патчей по потребителям","principles":["1: сегментация (shared z-layer вынесен в экспортируемый helper/constant вместо неявной inline class)","3: локальное качество (фикс внесен в общий seam `CalendarPopover`, а не в отдельные consumer screens вроде `page.tsx`)","10: предварительное действие (добавлен regression-test на shared overlay-layer до следующего UI restyle/refactor)"],"resolved":"portaled date pickers теперь остаются выше task popup `z-[1100]` и modal dialogs `z-[2000]`, потому что общий seam использует `z-[2100]`","fallback":"overlay taxonomy в приложении все еще живет числовыми классами в нескольких местах; если подобных popup/dialog слоев станет больше, следующий шаг — единый shared layer map/constants seam"}
 
 ## 2026-03-31 18:49:00 — TRIZ_TRIGGER
 - Task ID: manual-20260331-timeline-chronology
@@ -1524,14 +1505,14 @@
 - Summary: Применены `24 посредник`, `35 изменение параметров`, `10 предварительное действие`: date-only constraint comparison вынесен в shared helper и переведён с raw timestamp на local-day semantics, после чего закреплён regression-test.
 - Details: {"contradiction":"ограничение `Начать точно` должно оставаться строгим по пользовательской дате, но не должно ломаться из-за внутренних часовых сдвигов одного и того же календарного дня после ISO/UTC hydrate","principles":["24: посредник (shared helper `getTaskConstraintViolation` между UI и raw dates)","35: изменение параметров (сравнение по local calendar day вместо raw timestamp)","10: предварительное действие (unit-test на `31.03 00:00` vs `31.03 03:00` добавлен до финального wiring в `page.tsx`)"],"resolved":"ложные constraint violations на одном локальном дне исчезли и в live popup, и в move-preview validation","fallback":"constraint comparison пока используется только текущими consumer-ами в `page.tsx`; если появятся новые surfaces, их нужно подключать к тому же helper, а не дублировать inline switch"}
 
-## 2026-03-31 19:13:11 — TRIZ_TRIGGER
-- Task ID: 20260331-184650-527a
-- Branch: codex/20260331-184650-527a-peregruzka-i-narushgeniya
-- Title: row-level highlight и hidden violations for done
+## 2026-03-31 19:07:41 — TRIZ_TRIGGER
+- Task ID: 20260331-184002-92e0
+- Branch: codex/20260331-184002-92e0-taymlayn
+- Title: таймлайн
 - Status: required
 - Reasons: cross_module_conflict, historical_recurrence
-- Summary: Fix-path затронул одновременно `ui` (`src/app/page.tsx`) и `core` (`src/lib/gantt/taskViolationVisibility.ts`), а repo-RAG показал прямой follow-up к старому правилу про actionable overload highlight и скрытие `?` у completed tasks.
-- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"CODEX_MEMORY.md","token":"Limit task-level overload highlighting to actionable future tasks only"},{"source":"CODEX_MEMORY.md","token":"toggle done -> пропадает ?/red highlight"},{"source":"Docs/qa-implementation-log.md","token":"ложное критическое нарушение `Начать точно`"},{"source":"plans/2026-03-10-1825-actionable-overload-highlight.md","token":"нарушения"}]}}
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["таймлайн","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","timelineviewtest","timelineview"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"таймлайн"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
 
 ## 2026-03-31 19:13:11 — TRIZ_APPLIED
 - Task ID: 20260331-184650-527a
@@ -1542,14 +1523,14 @@
 - Summary: Применены `3 локальное качество`, `24 посредник`, `2 вынесение`: policy показа нарушений вынесен в shared helper, весь row-level шум убран, а completed-task filtering закрыт в одном месте вместо разрозненных JSX-веток.
 - Details: {"contradiction":"нужно сохранить заметность реальных нарушений на активных задачах, но нельзя заливать красным всю строку и нельзя показывать устаревшие нарушения на уже завершённых задачах","principles":["3: локальное качество (красный accent оставлен только на task bar и `?`, а не на всём row-container)","24: посредник (shared helper `getTaskViolationVisibility` между raw violations и UI consumer-ами)","2: вынесение (done-task hiding изъят из отдельных consumer-веток и закреплён в едином display-policy seam)"],"resolved":"active tasks сохранили локальные violation affordances без row tint, а `done` задачи больше не показывают `?`, bar highlight, popup или inline violation block","fallback":"живой click-through browser smoke по матрице `todo violation -> done -> reopen` в этой сессии не запускался; покрытие держится на helper tests + static JSX seam check + full qa:agent + preview availability"}
 
-## 2026-03-31 19:07:41 — TRIZ_TRIGGER
-- Task ID: 20260331-184002-92e0
-- Branch: codex/20260331-184002-92e0-taymlayn
-- Title: таймлайн
+## 2026-03-31 19:13:11 — TRIZ_TRIGGER
+- Task ID: 20260331-184650-527a
+- Branch: codex/20260331-184650-527a-peregruzka-i-narushgeniya
+- Title: row-level highlight и hidden violations for done
 - Status: required
 - Reasons: cross_module_conflict, historical_recurrence
-- Summary: Auto-trigger from task:qa:agent
-- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["таймлайн","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","timelineviewtest","timelineview"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"таймлайн"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+- Summary: Fix-path затронул одновременно `ui` (`src/app/page.tsx`) и `core` (`src/lib/gantt/taskViolationVisibility.ts`), а repo-RAG показал прямой follow-up к старому правилу про actionable overload highlight и скрытие `?` у completed tasks.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"CODEX_MEMORY.md","token":"Limit task-level overload highlighting to actionable future tasks only"},{"source":"CODEX_MEMORY.md","token":"toggle done -> пропадает ?/red highlight"},{"source":"Docs/qa-implementation-log.md","token":"ложное критическое нарушение `Начать точно`"},{"source":"plans/2026-03-10-1825-actionable-overload-highlight.md","token":"нарушения"}]}}
 
 ## 2026-03-31 19:18:48 — TRIZ_TRIGGER
 - Task ID: 20260331-184650-527a
@@ -1560,16 +1541,6 @@
 - Summary: Auto-trigger from task:qa:agent
 - Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перегрузка","нарушгения","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","taskconstraintviolationtest","taskconstraintviolation","taskviolationvisibilitytest","taskviolationvisibility"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
 
-## Формат записи
-
-- Timestamp
-- Task ID
-- Branch
-- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
-- Status (`required` / `applied`)
-- Reasons
-- Summary
-- Details
 ## 2026-03-31 19:52:10 — TRIZ_TRIGGER
 - Task ID: 20260331-194316-0003
 - Branch: codex/20260331-194316-0003-oshibki-narusheniy
@@ -1588,6 +1559,15 @@
 - Summary: Применены `24 посредник`, `2 вынесение`, `3 локальное качество`: parent-rollup переведён на child working-date union вместо старых parent overrides.
 - Details: {"contradiction":"эпик должен оставаться лёгким summary-баром над детьми, но не может жить по собственным устаревшим calendar overrides и показывать weekend work там, где у детей его уже нет","principles":["24: посредник (единый helper `buildParentWindowFromChildren` связывает child schedule и parent rollup)","2: вынесение (stale parent `manualWorkingDates`/`breakDates`/`segments` исключены из источника истины)","3: локальное качество (weekend/manual dates сохраняются только когда реально присутствуют в child working dates)"],"resolved":"parent epic теперь берет `startDate/duration/breakDates/manualWorkingDates` из объединения child working dates, поэтому false weekend violations и неверный summary-range исчезают; legitimate child weekend остаётся видимым","fallback":"прямой browser smoke на конкретном пользовательском проекте не добавлялся; guard закрыт test-first regression, full `task:qa:agent` PASS и live preview `http://localhost:3000/gant/` + `http://localhost:4000/api/health`"}
 
+## 2026-03-31 20:19:12 — TRIZ_APPLIED
+- Task ID: 20260331-200555-998d
+- Branch: codex/20260331-200555-998d-narusheniya-epiu
+- Title: нарушения эпика
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены `24 посредник`, `3 локальное качество`, `2 вынесение`: для эпика выделены отдельные summary-seam и display-policy, а popup нарушений больше не переживает scroll/pan контекст.
+- Details: {"contradiction":"эпик должен оставаться компактным summary-слоем над дочерними задачами, но не может одновременно жить как leaf-task consumer с violation affordances и split bar geometry; popup нарушений должен быть контекстным, но не должен зависать после scroll/pan","principles":["24: посредник (новый shared helper `buildTaskRenderSegments` и parent-aware `getTaskViolationVisibility`)","3: локальное качество (для parent включён отдельный continuous-span и полностью отключены task-level violation affordances)","2: вынесение (scroll/pan close-guard выведен из поведения popup, чтобы portal не жил дольше своего контекста)"],"resolved":"эпик больше не показывает `?`/critical popup, summary-bar идёт одним непрерывным span от первой до последней дочерней даты, а violations popup закрывается при scroll/pan/resize вместо визуального зависания","fallback":"interactive browser click-through `open popup -> pan/scroll` в этой сессии не выполнялся; покрытие держится на shared helper tests, full `qa:agent` PASS и live preview availability"}
+
 ## 2026-03-31 20:19:12 — TRIZ_TRIGGER
 - Task ID: 20260331-200555-998d
 - Branch: codex/20260331-200555-998d-narusheniya-epiu
@@ -1597,14 +1577,6 @@
 - Summary: Fix-path одновременно трогает `ui` (`src/app/page.tsx`) и `core` (`src/lib/gantt/renderSegments.ts`, `src/lib/gantt/taskViolationVisibility.ts`), а repo-RAG показывает прямой follow-up к мартовским фиксам по parent-rollup и violation display-policy.
 - Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"matches":[{"source":"Docs/qa-implementation-log.md","token":"эпик больше не показывает ложную работу в выходной и неверный диапазон"},{"source":"Docs/qa-implementation-log.md","token":"убрать красную подсветку всей строки и скрыть нарушения у done задач"},{"source":"CODEX_MEMORY.md","token":"Parent-rollup updated summary window only partially"},{"source":"CODEX_MEMORY.md","token":"shared display-policy seam"}]}}
 
-## 2026-03-31 20:19:12 — TRIZ_APPLIED
-- Task ID: 20260331-200555-998d
-- Branch: codex/20260331-200555-998d-narusheniya-epiu
-- Title: нарушения эпика
-- Status: applied
-- Reasons: cross_module_conflict, historical_recurrence
-- Summary: Применены `24 посредник`, `3 локальное качество`, `2 вынесение`: для эпика выделены отдельные summary-seam и display-policy, а popup нарушений больше не переживает scroll/pan контекст.
-- Details: {"contradiction":"эпик должен оставаться компактным summary-слоем над дочерними задачами, но не может одновременно жить как leaf-task consumer с violation affordances и split bar geometry; popup нарушений должен быть контекстным, но не должен зависать после scroll/pan","principles":["24: посредник (новый shared helper `buildTaskRenderSegments` и parent-aware `getTaskViolationVisibility`)","3: локальное качество (для parent включён отдельный continuous-span и полностью отключены task-level violation affordances)","2: вынесение (scroll/pan close-guard выведен из поведения popup, чтобы portal не жил дольше своего контекста)"],"resolved":"эпик больше не показывает `?`/critical popup, summary-bar идёт одним непрерывным span от первой до последней дочерней даты, а violations popup закрывается при scroll/pan/resize вместо визуального зависания","fallback":"interactive browser click-through `open popup -> pan/scroll` в этой сессии не выполнялся; покрытие держится на shared helper tests, full `qa:agent` PASS и live preview availability"}
 ## 2026-03-31 20:24:31 — TRIZ_TRIGGER
 - Task ID: 20260331-200555-998d
 - Branch: codex/20260331-200555-998d-narusheniya-epiu
@@ -1622,3 +1594,50 @@
 - Reasons: historical_recurrence
 - Summary: Применены `1 сегментация`, `3 локальное качество`, `10 предварительное действие`: coverage/perf gate logic разделена по target/env и перестала полагаться на один скрытый набор предположений.
 - Details: {"contradiction":"nightly guard должен оставаться узким и быстрым, но не может пропускать новые critical-path ветки и не должен краснеть из-за того, что GitHub Linux runner медленнее локальной машины","principles":["1: сегментация (critical coverage разбит на явные target manifests вместо одного общего списка seed tests)","3: локальное качество (perf baseline настраивается по среде исполнения, а не одним значением для всех машин)","10: предварительное действие (shared seam changes теперь должны явно тянуть dedicated coverage/perf gate до merge, а не ждать nightly)"],"resolved":"schedule coverage gate теперь включает `recalculateProject.test.ts`, perf guard выбирает baseline по `platform/arch` и `-gha`, поэтому ложные nightly failures по stale seed list и single-machine perf threshold сняты системно","fallback":"локальный `npm run qa:nightly` в этой сессии всё ещё упирается в отдельный Turbopack panic (`Failed to write app endpoint /page`); этот infra blocker не смешивался с coverage/perf fix и требует отдельного разбора"}
+
+## 2026-04-01 12:25:00 — TRIZ_TRIGGER
+- Task ID: manual-qa-toolbar-smoke-20260401
+- Branch: worktree UI/QA hardening
+- Title: project-page toolbar smoke + QA rule hardening
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan подтвердил повторяемость класса проблем `preview/smoke lock + environment-leaking browser QA` в `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `plans/*`.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"CODEX_MEMORY.md","token":".next/dev/lock"},{"source":"Docs/qa-implementation-log.md","token":"browser manual smoke"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"qa:smoke:pr"}]}}
+
+## 2026-04-01 12:25:01 — TRIZ_APPLIED
+- Task ID: manual-qa-toolbar-smoke-20260401
+- Branch: worktree UI/QA hardening
+- Title: project-page toolbar smoke + QA rule hardening
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-подходы для разделения QA-runtime от обычного preview и для замены reachability-only верификации на живой browser guard.
+- Details: {"contradiction":"нужно держать browser smoke изолированным от локального preview и одновременно не мутировать tracked workspace/tsconfig","principles":["1: сегментация (отдельный stable distDir и API-created QA workspace для smoke)","3: локальное качество (специальный PR smoke только для project-page toolbar/collapse)","24: посредник (shared helper seeding/open route instead of UI bootstrap setup)"],"resolved":"isolated smoke перестал зависеть от общего `.next/dev/lock`, seeded toolbar/collapse scenario стал детерминированным, а QA rules закрепили обязательность live browser evidence"}
+
+## 2026-04-01 13:52:37 — TRIZ_TRIGGER
+- Task ID: 20260331-173007-3e3e
+- Branch: codex/20260331-173007-3e3e-gant-taymlayn
+- Title: гант-таймлайн
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["таймлайн","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","eslintconfig","nextconfig","qadevserver","qadevservertest","qae2eisolated","qae2eisolatedtest","gantt","dependencyrendertest","dependencyrender","projectviewstatetest","projectviewstate","helpers","prsmokespec","tsconfig","202603311827gantttimelineflathelicopter","helicopterviewtest","helicopterview"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-04-01 14:06:00 — TRIZ_APPLIED
+- Task ID: 20260331-173007-3e3e
+- Branch: codex/20260331-173007-3e3e-gant-taymlayn
+- Title: gantt/timeline toolbar + publish rescue
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-принципы для разделения “диагностики merge-конфликта” и “реального publish merge”, чтобы conveyor больше не портил local `main` ради обнаружения blocking files.
+- Details: {"contradiction":"нужно автоматически публиковать task-ветку в local/origin main и одновременно не переводить local main в конфликтное состояние, если merge всё равно потребует ручного вмешательства","principles":["10: предварительное действие (non-mutating merge-tree preflight до реального git merge)","1: сегментация (отделение docs-only auto-resolve conflicts от blocking code/CODEX_MEMORY conflicts)","24: посредник (shared forecast helper между publish orchestration и regression tests)"],"resolved":"publish pipeline теперь сначала прогнозирует конфликтные файлы и останавливается до merge при blocking set, сохраняя чистый local main"}
+
+## Формат записи
+
+- Timestamp
+- Task ID
+- Branch
+- Event (`TRIZ_TRIGGER` / `TRIZ_APPLIED`)
+- Status (`required` / `applied`)
+- Reasons
+- Summary
+- Details

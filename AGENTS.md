@@ -153,11 +153,13 @@ For tasks with a plan file, each plan must include:
 - Before/inside `qa:agent`, run dependency preflight: if required `node_modules/*` executables are missing, auto-run `npm ci` and continue QA; fail only if dependency recovery did not succeed.
 - Если в ходе QA были созданы временные тестовые проекты/задачи/фикстуры, обязательно удалить их в конце проверки (подчистка БД) и зафиксировать результат cleanup в QA-логах.
 - `qa:smoke:pr` и `qa:e2e:nightly` должны выполняться только через изолированный runner на временной копии SQLite (`tmp/qa-db-runs/*`), не на рабочей `backend/data/gantt-bb.sqlite`.
+- Изолированный local Playwright runner обязан изолировать не только порты и SQLite, но и frontend build-artifacts: использовать отдельный Next `distDir` для smoke/nightly run; общий `.next/dev/lock` считается QA infra blocker, а не допустимым smoke-результатом.
 - Любой прямой local Playwright run, создающий QA-сущности, должен завершаться fail-fast без `QA_E2E_DB_PATH`; обход isolated DB через рабочую локальную SQLite запрещен.
 - В UI e2e каждый тест обязан создавать отдельный fresh QA-проект; fallback на существующие пользовательские проекты запрещен.
 - Ошибка cleanup временного QA-проекта считается блокирующим QA-fail (нельзя завершать проверку статусом PASS).
 - Продовые UI CRUD-проверки разрешены только вручную через `qa:smoke:prod -- --base-url <url>`; автозапуск в PR/nightly/task-conveyor запрещен.
 - В `task:qa:agent` после PASS `qa:agent` обязателен условный запуск `qa:smoke:pr` по diff-зонам `ui/api/projects/state`; падение smoke блокирует `QA_CHECKPOINT` и подготовку preview.
+- Для UI-изменений в layout/visibility/navigation/collapse на project page перед финальным статусом обязателен live browser smoke: либо изолированный Playwright с релевантным сценарием, либо ручная браузерная проверка на живом preview с явно записанным результатом. HTTP reachability, code-reading и только `qa:agent` для таких задач недостаточны.
 - Вести реестр baseline-исключений в `Docs/qa-baseline.md`; любые новые исключения фиксировать отдельным diff.
 - В `Docs/qa-implementation-log.md` отдельно фиксировать изменения baseline-долга (`baseline debt changes`).
 - `qa:pr` допустим как усиленный QA-профиль по отдельному запросу, но не является обязательным этапом chat-conveyor.

@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import path from "path";
 
 const basePath = "/gant";
+const qaDistDir = process.env.NEXT_QA_DIST_DIR?.trim();
 
 // In a git worktree (.claude/worktrees/<name>), node_modules live 3 levels up
 // in the main repo. Expand turbopack root so it can resolve packages there.
@@ -12,6 +13,7 @@ const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
   output: "export",
+  distDir: qaDistDir && qaDistDir.length > 0 ? qaDistDir : ".next",
   turbopack: {
     // Fix incorrect workspace root inference in some environments.
     root: isWorktree ? repoRoot : __dirname,

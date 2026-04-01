@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDependencyPath } from "@/lib/gantt/dependency-render";
+import { buildDependencyOverlayPaths, buildDependencyPath } from "@/lib/gantt/dependency-render";
 import type { Task } from "@/lib/types";
 
 const date = (value: string) => new Date(`${value}T00:00:00`);
@@ -106,5 +106,72 @@ describe("gantt/dependency-render", () => {
     });
 
     expect(path).toBe("M 340 112 L 364 112 L 364 150 L 200 150 L 200 188");
+  });
+
+  it("allows cross-group dependency lines when explicitly requested", () => {
+    const path = buildDependencyPath({
+      fromTask: createTask("t1", "group-1"),
+      toTask: createTask("t2", "group-2"),
+      fromY: 100,
+      toY: 220,
+      barHeight: 24,
+      fromSegments: [{ left: 100, width: 80 }],
+      toSegments: [{ left: 320, width: 60 }],
+      fromFallbackRight: 180,
+      toFallbackLeft: 320,
+      allowCrossGroup: true,
+    });
+
+    expect(path).toBe("M 180 112 L 250 112 L 250 208 L 320 208");
+  });
+
+  it("builds overlay paths only for visible predecessor/successor rows", () => {
+    const predecessor = {
+      task: {
+        ...createTask("t1", "group-1"),
+        isCritical: true,
+      },
+      y: 100,
+      fromSegments: [{ left: 100, width: 80 }],
+      fromFallbackRight: 180,
+      toFallbackLeft: 100,
+    };
+    const successor = {
+      task: {
+        ...createTask("t2", "group-2"),
+        dependencies: [{ predecessorId: "t1", type: "FS" as const, lag: 0 }],
+        isCritical: true,
+      },
+      y: 220,
+      fromSegments: [{ left: 320, width: 60 }],
+      fromFallbackRight: 380,
+      toFallbackLeft: 320,
+    };
+    const hiddenSuccessor = {
+      task: {
+        ...createTask("t3", "group-1"),
+        dependencies: [{ predecessorId: "hidden", type: "FS" as const, lag: 0 }],
+      },
+      y: 300,
+      fromSegments: [{ left: 420, width: 40 }],
+      fromFallbackRight: 460,
+      toFallbackLeft: 420,
+    };
+
+    const paths = buildDependencyOverlayPaths({
+      rows: [predecessor, successor, hiddenSuccessor],
+      barHeight: 24,
+      allowCrossGroup: true,
+    });
+
+    expect(paths).toEqual([
+      {
+        id: "t1->t2",
+        fromTaskId: "t1",
+        toTaskId: "t2",
+        path: "M 180 112 L 250 112 L 250 208 L 320 208",
+        isCritical: true,
+      },
+    ]);
   });
 });

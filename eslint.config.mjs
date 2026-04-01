@@ -25,6 +25,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Isolated local QA artifacts.
+    "tmp/qa-next-runs/**",
     // Local backup/symlink artifacts (ignored by git as well).
     ".claude/settings.json",
     ".claude/worktrees/**",

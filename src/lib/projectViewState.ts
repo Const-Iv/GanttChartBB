@@ -6,6 +6,7 @@ import type { PeriodReportKind } from "@/lib/reports/periodReports";
 import type { PlanFactDimension } from "@/lib/reconciliation";
 import type { TopMetric } from "@/lib/scenarios/comparisonAnalysis";
 
+export type GanttPresentationMode = "grouped" | "flat";
 export type ProjectViewDictTab = "roles" | "team" | "taskTypes" | "epicTypes" | "services";
 export type ProjectViewTableSortDirection = "asc" | "desc";
 export type ProjectViewTableSortState = {
@@ -30,8 +31,10 @@ export type PersistedProjectViewState = {
   ganttIncludeUnassigned: boolean;
   taskViewShowCompleted: boolean;
   timelineSortMode: TimelineSortMode;
+  ganttPresentationMode: GanttPresentationMode;
   showHeatmap: boolean;
   showCriticalPathVisuals: boolean;
+  showDependencyArrows: boolean;
   inactiveHeatmapExpanded: boolean;
   expandedTaskSegments: string[];
   expandedResourceId: string | null;
@@ -74,6 +77,7 @@ const VALID_HISTORY_TABS = new Set<HistoryTab>([
 ]);
 
 const VALID_DICT_TABS = new Set<ProjectViewDictTab>(["roles", "team", "taskTypes", "epicTypes", "services"]);
+const VALID_GANTT_PRESENTATION_MODES = new Set<GanttPresentationMode>(["grouped", "flat"]);
 const VALID_TIMELINE_SORT_MODES = new Set<TimelineSortMode>([
   "gantt",
   "assignee_asc",
@@ -246,8 +250,10 @@ export const createDefaultPersistedProjectViewState = (
     ganttIncludeUnassigned: false,
     taskViewShowCompleted: true,
     timelineSortMode: "gantt",
+    ganttPresentationMode: "grouped",
     showHeatmap: true,
     showCriticalPathVisuals: true,
+    showDependencyArrows: false,
     inactiveHeatmapExpanded: false,
     expandedTaskSegments: [],
     expandedResourceId: null,
@@ -325,11 +331,18 @@ export const normalizePersistedProjectViewState = (
         ? record.taskViewShowCompleted
         : fallback.taskViewShowCompleted,
     timelineSortMode: normalizeTimelineSortMode(record.timelineSortMode, fallback.timelineSortMode),
+    ganttPresentationMode: VALID_GANTT_PRESENTATION_MODES.has(record.ganttPresentationMode as GanttPresentationMode)
+      ? (record.ganttPresentationMode as GanttPresentationMode)
+      : fallback.ganttPresentationMode,
     showHeatmap: typeof record.showHeatmap === "boolean" ? record.showHeatmap : fallback.showHeatmap,
     showCriticalPathVisuals:
       typeof record.showCriticalPathVisuals === "boolean"
         ? record.showCriticalPathVisuals
         : fallback.showCriticalPathVisuals,
+    showDependencyArrows:
+      typeof record.showDependencyArrows === "boolean"
+        ? record.showDependencyArrows
+        : fallback.showDependencyArrows,
     inactiveHeatmapExpanded:
       typeof record.inactiveHeatmapExpanded === "boolean"
         ? record.inactiveHeatmapExpanded

@@ -1,14 +1,17 @@
 import { expect, test } from "@playwright/test";
 
 import {
+  openQaWorkspaceRoute,
   expandFirstTaskSegments,
   getFirstTaskWithExpandedSegments,
   openGanttTab,
   openTasksTab,
   openTimelineTab,
+  seedTimelineHelicopterQaState,
   switchProjectTabForQa,
   uploadCsvToHiddenInput,
   withQaWorkspace,
+  withQaWorkspaceViaApi,
 } from "./helpers";
 
 const toNumber = (value: string) => Number.parseFloat(value.replace(",", "."));
@@ -213,6 +216,86 @@ test("PR smoke: tasks add segment keeps shared base for gantt and timeline", asy
     await expect.poll(async () => toNumber(await loadInputBack.inputValue())).toBeCloseTo(7.5, 1);
     await expect.poll(async () => toNumber(await unitInputBack.inputValue())).toBeCloseTo(1.5, 1);
     await expect.poll(async () => startInputBack.inputValue()).toBe(targetStartDate);
+  });
+});
+
+test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline collapses groups", async ({ page, request }) => {
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedTimelineHelicopterQaState(request, workspace);
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+
+    await openGanttTab(page);
+    const ganttPanel = page.getByTestId("project-panel-gantt");
+    const ganttPrimaryRow = ganttPanel.getByTestId("gantt-toolbar-primary-row");
+    const ganttSecondaryRow = ganttPanel.getByTestId("gantt-toolbar-secondary-row");
+    const ganttCheckboxes = ganttPanel.getByTestId("gantt-toolbar-checkboxes");
+    const ganttLeftModeSwitch = page.getByTestId("gantt-left-mode-switch");
+    await expect(ganttPrimaryRow).toBeVisible();
+    await expect(ganttSecondaryRow).toBeVisible();
+    await expect(ganttCheckboxes).toBeVisible();
+    await expect(ganttLeftModeSwitch).toBeVisible();
+    await expect(ganttLeftModeSwitch.getByRole("button", { name: "Иерархия" })).toBeVisible();
+    await expect(ganttLeftModeSwitch.getByRole("button", { name: "Плоский" })).toBeVisible();
+    await expect(ganttPrimaryRow.getByTestId("gantt-add-group")).toBeVisible();
+    await expect(ganttPrimaryRow.getByRole("button", { name: "Фильтр" })).toBeVisible();
+    await expect(ganttCheckboxes.getByLabel("Загрузка")).toBeVisible();
+    await expect(ganttCheckboxes.getByLabel("Зависимости")).toBeVisible();
+    await expect(ganttCheckboxes.getByLabel("Критический путь")).toBeVisible();
+    await expect(ganttSecondaryRow.getByRole("button", { name: "Свернуть группы" })).toBeVisible();
+    await expect(ganttSecondaryRow.getByRole("button", { name: "Развернуть группы" })).toBeVisible();
+
+    const ganttPrimaryBox = await ganttPrimaryRow.boundingBox();
+    const ganttSecondaryBox = await ganttSecondaryRow.boundingBox();
+    expect(ganttPrimaryBox).not.toBeNull();
+    expect(ganttSecondaryBox).not.toBeNull();
+    expect(ganttSecondaryBox!.y).toBeGreaterThan(ganttPrimaryBox!.y + 4);
+
+    await ganttLeftModeSwitch.getByRole("button", { name: "Плоский" }).click();
+    await expect(ganttLeftModeSwitch.getByRole("button", { name: "Плоский" })).toHaveAttribute("aria-pressed", "true");
+    await expect(ganttPrimaryRow.getByText("Сортировка")).toBeVisible();
+    await expect(ganttPrimaryRow.getByRole("button", { name: "Фильтр" })).toBeVisible();
+    await expect(ganttPrimaryRow.getByRole("button", { name: "Задача" })).toBeVisible();
+
+    await ganttLeftModeSwitch.getByRole("button", { name: "Иерархия" }).click();
+    await expect(ganttLeftModeSwitch.getByRole("button", { name: "Иерархия" })).toHaveAttribute("aria-pressed", "true");
+    await expect(ganttPrimaryRow.getByTestId("gantt-add-group")).toBeVisible();
+
+    await openTimelineTab(page);
+    const timelinePanel = page.getByTestId("project-panel-timeline");
+    const timelinePrimaryRow = timelinePanel.getByTestId("timeline-toolbar-primary-row");
+    const timelineSecondaryRow = timelinePanel.getByTestId("timeline-toolbar-secondary-row");
+    const collapseAllGroupsButton = timelineSecondaryRow.getByRole("button", { name: "Свернуть группы" });
+    const expandAllGroupsButton = timelineSecondaryRow.getByRole("button", { name: "Развернуть группы" });
+    await expect(timelinePrimaryRow).toBeVisible();
+    await expect(timelineSecondaryRow).toBeVisible();
+
+    const timelinePrimaryBox = await timelinePrimaryRow.boundingBox();
+    const timelineSecondaryBox = await timelineSecondaryRow.boundingBox();
+    expect(timelinePrimaryBox).not.toBeNull();
+    expect(timelineSecondaryBox).not.toBeNull();
+    expect(timelineSecondaryBox!.y).toBeGreaterThan(timelinePrimaryBox!.y + 4);
+
+    const groupRows = page.locator("[data-timeline-helicopter-row-kind='group']");
+    const epicRows = page.locator("[data-timeline-helicopter-row-kind='epic']");
+    await expect(groupRows).toHaveCount(1);
+    await expect(epicRows).toHaveCount(1);
+
+    if (await collapseAllGroupsButton.isDisabled()) {
+      await expect(expandAllGroupsButton).toBeEnabled();
+      await expandAllGroupsButton.click();
+    }
+    await expect(collapseAllGroupsButton).toBeEnabled();
+    await expect(expandAllGroupsButton).toBeDisabled();
+
+    await groupRows.first().getByLabel(/Свернуть группу/).click();
+    await expect(page.locator("[data-timeline-helicopter-row-kind='epic']")).toHaveCount(0);
+    await expect(groupRows.first().getByLabel(/Развернуть группу/)).toBeVisible();
+    await expect(collapseAllGroupsButton).toBeDisabled();
+    await expect(expandAllGroupsButton).toBeEnabled();
+
+    await expandAllGroupsButton.click();
+    await expect(page.locator("[data-timeline-helicopter-row-kind='epic']")).toHaveCount(1);
+    await expect(expandAllGroupsButton).toBeDisabled();
   });
 });
 
