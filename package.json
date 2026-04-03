@@ -31,6 +31,7 @@
     "deploy:agent": "node scripts/deploy-agent.mjs",
     "quality:gate": "npm run qa:agent",
     "task:start": "node scripts/worktree-start.mjs",
+    "task:test": "node scripts/task-test.mjs",
     "task:qa:agent": "node scripts/worktree-qa-agent.mjs",
     "task:operational-docs:capture": "node scripts/worktree-operational-docs.mjs capture",
     "task:operational-docs:migrate": "node scripts/worktree-operational-docs.mjs migrate",

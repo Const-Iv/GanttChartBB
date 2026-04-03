@@ -16,6 +16,10 @@ import {
   OPERATIONAL_ARTIFACTS_VERSION,
   OPERATIONAL_SYNC_STATUS,
 } from "./worktree-operational-docs.mjs";
+import {
+  describeTaskWorktreeDependencyFailure,
+  ensureTaskWorktreeDependencies,
+} from "./dependency-preflight.mjs";
 
 const EXIT_DIRTY_TREE = 21;
 const DEFAULT_DB_RELATIVE_PATH = path.join("backend", "data", "gantt-bb.sqlite");
@@ -358,6 +362,21 @@ export const bootstrapWorktreeDb = ({ repoRoot, worktreePath, copyMainDb }) => {
   };
 };
 
+const buildDependencyBootstrapRecord = (dependencyBootstrap, timestamp) => {
+  return {
+    dependencyBootstrapStatus: dependencyBootstrap.status,
+    dependencyBootstrapAt: timestamp,
+    dependencyBootstrapFailure:
+      dependencyBootstrap.status === "ready"
+        ? null
+        : describeTaskWorktreeDependencyFailure(dependencyBootstrap),
+    dependencyBootstrapRootStatus: dependencyBootstrap.root.status,
+    dependencyBootstrapBackendStatus: dependencyBootstrap.backend?.status ?? null,
+    dependencyBootstrapRootInstalled: dependencyBootstrap.root.status === "installed",
+    dependencyBootstrapBackendInstalled: dependencyBootstrap.backend?.status === "installed",
+  };
+};
+
 const run = () => {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
@@ -412,6 +431,14 @@ const run = () => {
     worktreePath,
     copyMainDb: args.copyMainDb,
   });
+  const dependencyBootstrap = ensureTaskWorktreeDependencies({
+    repoRoot: worktreePath,
+    stdio: "inherit",
+  });
+  const dependencyBootstrapRecord = buildDependencyBootstrapRecord(
+    dependencyBootstrap,
+    toIsoDateTime(new Date()),
+  );
   const statePayload = {
     taskId,
     title: args.title,
@@ -464,11 +491,15 @@ const run = () => {
     previewPreparedSha: null,
     previewPreparedAt: null,
     previewPreparedBy: null,
+    previewFrontendPort: null,
+    previewBackendPort: null,
+    previewDistDir: null,
     dbBootstrapStatus: dbBootstrap.copied ? "copied" : "not_copied",
     dbBootstrapReason: dbBootstrap.reason,
     dbBootstrapSourcePath: dbBootstrap.sourceDbPath,
     dbBootstrapTargetPath: dbBootstrap.targetDbPath,
     dbBootstrapSidecars: dbBootstrap.copiedSidecars,
+    ...dependencyBootstrapRecord,
     dbPromoteStatus: null,
     dbPromoteAt: null,
     dbPromoteSource: null,
@@ -505,8 +536,38 @@ const run = () => {
       db_bootstrap_status: dbBootstrap.copied ? "copied" : "not_copied",
       db_bootstrap_source: dbBootstrap.sourceDbPath || "-",
       db_bootstrap_reason: dbBootstrap.reason || "-",
+      dependency_bootstrap_status: dependencyBootstrapRecord.dependencyBootstrapStatus,
+      dependency_bootstrap_root_status: dependencyBootstrapRecord.dependencyBootstrapRootStatus,
+      dependency_bootstrap_backend_status:
+        dependencyBootstrapRecord.dependencyBootstrapBackendStatus ?? "-",
+      dependency_bootstrap_failure:
+        dependencyBootstrapRecord.dependencyBootstrapFailure ?? "-",
     },
   });
+
+  if (dependencyBootstrap.status !== "ready") {
+    console.log(
+      JSON.stringify(
+        {
+          status: "dependency_bootstrap_failed",
+          taskId,
+          branch,
+          worktreePath,
+          statePath,
+          historyPath,
+          dbBootstrap,
+          dependencyBootstrap: dependencyBootstrapRecord,
+          nextStep: `Fix dependency bootstrap in ${worktreePath} and continue manually.`,
+        },
+        null,
+        2,
+      ),
+    );
+    throw new Error(
+      `Worktree created at ${worktreePath}, but dependency bootstrap failed: ` +
+      `${dependencyBootstrapRecord.dependencyBootstrapFailure || dependencyBootstrap.status}.`,
+    );
+  }
 
   let openInfo = null;
   if (args.open) {

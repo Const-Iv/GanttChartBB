@@ -34,6 +34,7 @@
 - QA orphan cleanup sweep: `npm run qa:cleanup -- --base-url <url> [--include-legacy] [--dry-run]`
 - Deploy conveyor: `npm run deploy:agent` (steps `1 -> 2`, supports `--from-step/--to-step/--dry-run`)
 - Conveyor start: `npm run task:start -- --title "<task title>"`
+- Conveyor targeted tests: `npm run task:test -- [vitest args]`
 - Conveyor QA checkpoint: `npm run task:qa:agent`
 - Conveyor finish: `npm run task:finish:core`
 - Conveyor operational-doc capture: `npm run task:operational-docs:capture`
@@ -49,7 +50,9 @@
 - Change ledger entry details: `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`
 - Note: `task:start` opens Codex Desktop, triggers best-effort `Cmd+N`, and sends seed message to the new chat; current chat cwd does not switch automatically.
 - Note: `task:start` also bootstraps `backend/data/gantt-bb.sqlite` in a new worktree by copying DB from local `main` worktree (fallback to current repo root DB; disable via `--no-copy-main-db`).
-- Note: `task:qa:agent` now prepares local preview checkpoint (`previewPreparedSha` + runtime frontend/backend URLs) by running/reusing `npm run dev:all`.
+- Note: `task:start` also bootstraps root/backend dependencies in a new worktree through shared dependency preflight, records bootstrap status in task state/runtime-history, and surfaces explicit failure diagnostics if `npm ci` / `npm --prefix backend ci` recovery does not succeed.
+- Note: `task:qa:agent` now prepares local preview checkpoint (`previewPreparedSha` + runtime frontend/backend URLs) through a task-scoped dev runtime with dedicated frontend/backend ports and isolated Next `distDir`; it no longer depends on shared `3000/4000` or a shared `.next/dev/lock`.
+- Note: `task:test` is the canonical targeted vitest entrypoint for fresh task worktrees; it runs the same root/backend dependency preflight before delegating to `npm test`.
 - Note: local Playwright QA uses isolated SQLite copies in `tmp/qa-db-runs/*`; fresh QA project is created per test and cleanup failure is blocking.
 - Note: local Playwright flows that would mutate QA data without `QA_E2E_DB_PATH` now fail fast instead of touching working SQLite.
 - Note: `task:qa:agent` conditionally runs `qa:smoke:pr` for relevant `ui/api/projects/state` diffs and blocks checkpoint on smoke failure.

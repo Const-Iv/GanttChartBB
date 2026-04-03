@@ -73,6 +73,9 @@ describe("worktree-finish-core helpers", () => {
     expect(state.previewPreparedSha).toBeNull();
     expect(state.previewPreparedAt).toBeNull();
     expect(state.previewPreparedBy).toBeNull();
+    expect(state.previewFrontendPort).toBeNull();
+    expect(state.previewBackendPort).toBeNull();
+    expect(state.previewDistDir).toBeNull();
     expect(state.trizStatus).toBe("not_needed");
     expect(state.trizTriggerReasons).toEqual([]);
     expect(state.trizTriggeredAt).toBeNull();

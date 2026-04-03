@@ -114,8 +114,10 @@
   - `Заверши задачу` -> `npm run task:finish:core`.
   - Semantic merge requests (`слей в main` / `влей в main` / `merge в main`) -> `npm run task:merge:main`.
   - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) -> `npm run deploy:agent`.
+- `task:start` must bootstrap root + backend dependencies in the new worktree through the shared dependency preflight, store bootstrap status in task state/history, and stop with explicit diagnostics when recovery fails.
+- In fresh `codex/*` worktrees, manual targeted vitest reruns must go through `npm run task:test -- ...`; do not use raw `npm test` as the default entrypoint when local `node_modules` may still be absent.
 - Before deploy rollout (`deploy:agent`), enforce local source preflight: current branch must be `main`, working tree must be clean, and local `HEAD` must match `origin/main` after `git fetch origin main`; if not, stop deploy before any backend/frontend update.
-- During implementation in `codex/*`, use `npm run task:qa:agent` to store QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepare preview checkpoint (`previewPreparedSha` + runtime URLs) for current `HEAD`.
+- During implementation in `codex/*`, use `npm run task:qa:agent` to store QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepare a task-scoped preview checkpoint (`previewPreparedSha` + runtime URLs + dedicated frontend/backend ports + isolated Next `distDir`) for current `HEAD`.
 - In `task:qa:agent`, after `qa:agent` PASS run `qa:smoke:pr` when diff touches `ui/api/projects/state` paths; if smoke fails, checkpoint/preview preparation must be blocked.
 - Local DB reverse-sync from task worktree to local `main` must be manual-only via `npm run task:db:promote-local -- --task-id <id>|--from-path <path> [--dry-run] [--yes]`; do not auto-copy DB in `task:finish:core`/`task:merge:main`.
 - Production DB schema updates are manual-only via `npm run db:prod:status|backup|migrate|restore`; `task:*` and `deploy:agent` must never auto-apply migrations.
@@ -124,8 +126,8 @@
 - After migration decision/action, rerun and report `npm run db:prod:status` (pending count) before returning to deploy.
 - Conveyor history canonical source is runtime log `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`; `Docs/task-history.md` is a snapshot built via `npm run task:history -- sync`.
 - Do not sync `Docs/task-history.md` in task branch before commit; rebuild the snapshot only in local `main` publish stage so `main` is the single writer of generated history docs.
-- In `task:finish:core`, if preview was prepared in `task:qa:agent` for current `HEAD` (`previewPreparedSha` matches), skip repeated `--preview ok|skip` prompt and treat finish start as implicit approval; if preview checkpoint is missing/stale, run fallback local preview gate (`npm run dev:all`) with explicit `--preview ok|skip`.
-- For preview startup conflicts (existing `.next/dev/lock`/occupied preview ports), do not silently continue with partial status: require explicit operator mode `--preview-mode reuse|restart` (`ask` by default), then either reuse active runtime or perform controlled restart.
+- In `task:finish:core`, if preview was prepared in `task:qa:agent` for current `HEAD` (`previewPreparedSha` matches), skip repeated `--preview ok|skip` prompt and treat finish start as implicit approval; if preview checkpoint is missing/stale, run the same task-scoped local preview gate with explicit `--preview ok|skip`.
+- Preview startup for conveyor/task worktrees must be task-scoped by default: allocate dedicated frontend/backend ports, isolate Next `distDir`, and never reuse or terminate foreign runtime processes on shared ports. A manual `--preview-mode restart` may only restart the current task-owned preview session.
 - In Default-mode completion replies (outside explicit conveyor command), for implementation/bugfix tasks run `npm run dev:all` before final report and provide factual frontend/backend URLs (or `не поднят` + concrete reason for backend failure).
 - For local preview start, if dependencies are missing, auto-run recovery (`npm ci` and `npm --prefix backend ci` when backend deps are missing) before reporting a preview startup failure.
 - Deploy conveyor must run strict ordered steps `1 -> 2` with automatic transition only on success.
@@ -152,6 +154,7 @@
 - For parsing `git status --porcelain`, never use full `.trim()` on raw output; preserve leading status-marker spaces (use trailing-whitespace normalization only), otherwise first-line paths can be corrupted.
 - For each relevant commit/stage, update `Docs/qa-implementation-log.md` with failure/fix/rollback data.
 - In `qa:agent`, run dependency preflight before stages: when required runtime files in `node_modules/*` are missing, auto-run `npm ci` and continue; fail only when recovery did not restore required files.
+- Reuse the same root/backend dependency preflight seam outside `qa:agent`: `task:start` for fresh worktree bootstrap and `task:test` for targeted reruns must classify missing deps as environment recovery first, not as code regression.
 - Use commit message format: `Ver. <version> <type> <description> | <qa-result>`, where `<type>` is `feat:`/`fix:`/`docs:`/`refactor:` and `<qa-result>` is `билд прошел` or `билд не прошел`. Start the post-MVP line at `4.00`, then increment the latest `Ver.` version by `0.01`.
 - Include `TRIZ-вклад` block once per completed task in the final completion response (do not duplicate in commit messages or intermediate commit reports):
   - `TRIZ-вклад: применено | не применялось`

@@ -12,6 +12,7 @@ Dependency preflight (mandatory before stage run):
 - if required QA executables in `node_modules/*` are missing, run `npm ci` automatically;
 - continue QA immediately after successful install;
 - fail QA only when install failed or required files are still missing after install.
+- do not scope this seam only to `qa:agent`: fresh task worktrees must reuse the same root/backend preflight in `task:start`, and manual targeted vitest reruns must use `npm run task:test -- ...` so missing deps are recovered before failure triage.
 - QA/lint config must ignore local nested worktree artifacts (for this repo: `.claude/worktrees/**` plus sibling local-only files mirrored in `.gitignore`), otherwise `qa:agent` can fail on non-project copies instead of the active workspace.
 
 Gate order is fixed and must not be reordered:
@@ -101,6 +102,7 @@ If backend/API behavior changed:
 - Before editing code, search for existing unit/integration/contract/e2e tests that cover the impacted modules or user flow.
 - If relevant tests exist, run the closest baseline before changes and record the command/result.
 - Apply implementation, bugfix, and refactor changes in logical change batches; after each batch rerun the relevant targeted deterministic checks. This means one coherent batch of edits, not every save or keystroke.
+- In a fresh `codex/*` worktree, use `npm run task:test -- ...` for targeted reruns instead of raw `npm test`, so the same dependency bootstrap seam used by `task:start`/`qa:agent` remains the first classifier of missing `node_modules`.
 - If no relevant tests exist, record that gap explicitly and use the smallest broader deterministic verification command available until the final gate.
 - `npm run qa:agent` remains the mandatory closing gate before task `done`, commit, finish, merge, or publish for code-changing work.
 - If a task changes code already tracked by `qa:coverage:critical` or `qa:perf:critical`, rerun the corresponding explicit gate before merge/publish; `qa:agent` alone is insufficient evidence for those seams.
@@ -172,9 +174,9 @@ Mandatory order for nightly pipeline:
 ## Conveyor Finish QA (Default Mode)
 
 - For chat command `Заверши задачу`, first compare current `HEAD` with QA checkpoint (`qaLastPassSha`) from task state.
-- Preview should be prepared in QA cycle via `npm run task:qa:agent` (`previewPreparedSha` + actual frontend/backend runtime URLs).
-- In `task:finish:core`, if `HEAD == previewPreparedSha` (prepared by `task:qa:agent`), skip repeated preview confirmation (`preview_ok_auto`); if checkpoint is missing/stale, run fallback preview gate: launch `npm run dev:all`, provide actual frontend/backend URLs for this session, report backend `не поднят` with reason on startup failure, and require explicit `--preview ok` or `--preview skip`.
-- For preview process conflicts (lock/occupied ports), use explicit mode gate `--preview-mode` (`ask` default): stop and request `reuse` or `restart` decision instead of reporting ambiguous partial preview status.
+- Preview should be prepared in QA cycle via `npm run task:qa:agent` (`previewPreparedSha` + actual frontend/backend runtime URLs on dedicated task-scoped ports).
+- In `task:finish:core`, if `HEAD == previewPreparedSha` (prepared by `task:qa:agent`), skip repeated preview confirmation (`preview_ok_auto`); if checkpoint is missing/stale, run fallback preview gate on the same task-scoped preview runner, provide actual frontend/backend URLs for this session, report backend `не поднят` with reason on startup failure, and require explicit `--preview ok` or `--preview skip`.
+- For conveyor preview, do not use shared-port conflict prompts as the default path: preview isolation must allocate dedicated ports and isolated Next artifacts per task so foreign runtimes on `3000/4000` do not block QA evidence. Manual `--preview-mode restart` is legacy-only and may restart only the current task-owned runtime.
 - For implementation/bugfix completion replies outside explicit conveyor commands, still run `npm run dev:all` and provide factual frontend/backend URLs from the current session (or explicit startup failure reason).
 - If task branch is already committed (`commitSha` exists), skip task-QA/task-commit and continue only with publish stage; `--publish-main retry` is publish-only resume.
 - If `HEAD == qaLastPassSha` for uncommitted task branch, skip repeated QA run and record `QA_REUSE` in runtime-history.

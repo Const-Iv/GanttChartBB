@@ -82,6 +82,7 @@ Execution protocol:
    - run `npm run task:start -- --title "<Тело задачи>" --seed-message "<полный запрос>"` (add `--allow-dirty` when repository is dirty);
    - create branch from `origin/main` under `codex/*`;
    - bootstrap DB for the new worktree by copying `backend/data/gantt-bb.sqlite` from local `main` worktree (fallback to current repo root DB; allow opt-out via `--no-copy-main-db`);
+   - bootstrap root + backend dependencies in the new worktree through shared dependency preflight; when required local runtime files are missing, auto-run `npm ci` and `npm --prefix backend ci`, persist the bootstrap result in task state/history, and stop `task:start` with explicit diagnostics if recovery fails;
    - write state to `$(git rev-parse --git-common-dir)/codex-task-pipeline/tasks/*.json`;
    - write `START` event to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`;
    - open created worktree in Codex Desktop (`codex app <path>`) and run best-effort new chat trigger (macOS `Cmd+N` via automation);
@@ -90,10 +91,10 @@ Execution protocol:
 
 2. `Заверши задачу`:
    - validate that current branch is `codex/*` and not `main`;
-   - before `Заверши задачу`, preview must be prepared in QA cycle: `task:qa:agent` starts local preview (`npm run dev:all`) and stores actual runtime URLs (frontend + backend health; if backend failed to start, report `не поднят` with reason);
+   - before `Заверши задачу`, preview must be prepared in QA cycle: `task:qa:agent` starts a task-scoped local preview on dedicated frontend/backend ports with isolated Next `distDir`, stores actual runtime URLs (frontend + backend health), and must not reuse or kill foreign runtime processes;
    - when current `HEAD == previewPreparedSha` from state (prepared by `task:qa:agent`), treat `Заверши задачу` as implicit preview approval and skip repeated `--preview ok/--preview skip` gate;
-   - for preview startup conflicts (`.next/dev/lock` / occupied preview ports), enforce explicit mode gate `--preview-mode ask|reuse|restart` (default `ask`); do not continue with ambiguous partial preview status;
-   - if preview checkpoint is missing/stale for current `HEAD`, run fallback preview gate in `task:finish:core`: start local preview and request explicit `--preview ok` or `--preview skip`;
+   - preview startup must use automatic task-scoped isolation by default instead of `ask|reuse|restart`; a legacy `--preview-mode restart` may only restart the current task-owned runtime, never foreign processes on shared ports;
+   - if preview checkpoint is missing/stale for current `HEAD`, run fallback preview gate in `task:finish:core`: start the same task-scoped local preview and request explicit `--preview ok` or `--preview skip`;
    - if task branch is already committed (`commitSha` exists), treat task-QA/task-commit as closed and continue only with publish stage; `npm run task:finish:core -- --publish-main retry` is publish-only resume and must not rerun task-QA;
    - before finish gate for uncommitted task branch, compare current `HEAD` with saved QA checkpoint (`qaLastPassSha`);
    - if `HEAD == qaLastPassSha`, skip repeated `qa:agent` run and write `QA_REUSE`;
@@ -116,7 +117,7 @@ Execution protocol:
    - write `PREVIEW_READY`, `QA_REUSE`/`QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
 
 Default-mode completion rule (chat replies outside conveyor command):
-- for implementation/bugfix completion, before final report run local preview (`npm run dev:all`) and provide factual frontend/backend URLs from this session;
+- for implementation/bugfix completion in `codex/*` task worktrees, prefer the conveyor-managed task-scoped preview with dedicated ports and provide factual frontend/backend URLs from this session; use plain `npm run dev:all` only as a manual fallback outside task-managed preview flow;
 - if backend failed to start, explicitly report `не поднят` with concrete reason;
 - if preview cannot be started (for example, missing dependencies), first attempt auto-recovery (`npm ci` + `npm --prefix backend ci` when needed), and only then report failure details.
 
@@ -155,6 +156,7 @@ For tasks with a plan file, each plan must include:
 - Inside `qa:agent`, lint recovery order is fixed: `lint` -> `lint:fix:changed` -> `lint`; if the re-check still fails, stop and fix manually instead of continuing to later stages or reporting success.
 - Lint warnings remain visible in output, but only lint errors block the deterministic gate.
 - Before/inside `qa:agent`, run dependency preflight: if required `node_modules/*` executables are missing, auto-run `npm ci` and continue QA; fail only if dependency recovery did not succeed.
+- In fresh task worktrees, do not assume `qa:agent` is the first dependency-aware entrypoint: `task:start` must bootstrap root+backend deps via the same shared preflight, and manual targeted vitest reruns must use `npm run task:test -- ...` so missing `node_modules` are recovered before failure classification.
 - Если в ходе QA были созданы временные тестовые проекты/задачи/фикстуры, обязательно удалить их в конце проверки (подчистка БД) и зафиксировать результат cleanup в QA-логах.
 - `qa:smoke:pr` и `qa:e2e:nightly` должны выполняться только через изолированный runner на временной копии SQLite (`tmp/qa-db-runs/*`), не на рабочей `backend/data/gantt-bb.sqlite`.
 - Изолированный local Playwright runner обязан изолировать не только порты и SQLite, но и frontend build-artifacts: использовать отдельный Next `distDir` для smoke/nightly run; общий `.next/dev/lock` считается QA infra blocker, а не допустимым smoke-результатом.
@@ -242,7 +244,8 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run qa:nightly`: nightly-пайплайн (full e2e + contracts/security/coverage/perf).
 - `npm run deploy:agent`: stepwise deploy conveyor (`1: backend` -> `2: frontend`) with preflight (`main` clean+synced with `origin/main`), stop-on-error, and resume from failed step.
 - `npm run quality:gate`: alias for `qa:agent`.
-- `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepares local preview checkpoint (`previewPreparedSha` + runtime URLs) for current `codex/*` task state; при релевантном `ui/api/projects/state` diff дополнительно запускает `qa:smoke:pr` и блокирует checkpoint при FAIL.
+- `npm run task:test -- [vitest args]`: targeted vitest wrapper for fresh `codex/*` worktrees; runs shared root/backend dependency preflight before delegating to `npm test`.
+- `npm run task:qa:agent`: `qa:agent` wrapper that stores QA checkpoint (`qaLastPassSha`/`qaLastPassAt`) and prepares a task-scoped local preview checkpoint (`previewPreparedSha` + runtime URLs + dedicated ports/distDir) for current `codex/*` task state; при релевантном `ui/api/projects/state` diff дополнительно запускает `qa:smoke:pr` и блокирует checkpoint при FAIL.
 - `npm run task:merge:main`: fallback merge+publish command for completed `codex/*` task branch (`fetch/pull -> merge -> qa:agent -> push origin main`).
 - `npm run task:db:promote-local -- --task-id <id>|--from-path <path> [--dry-run] [--yes]`: manual local DB promote (`worktree -> local main`) with lock/backup/integrity-check/rollback.
 - `npm run db:prod:status`: manual prod DB migration status check (no schema changes).
