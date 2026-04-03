@@ -7670,6 +7670,61 @@
 - db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
 - db_bootstrap_reason: -
 
+### QA_ATTEMPT #1 — 2026-04-03 20:04:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-03 20:05:32
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/architecture-map.md, .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/segments.test.ts, src/lib/gantt/segments.ts, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/project-crud-status.spec.ts, src/lib/workspace-store/
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сегменты","architecturemap","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","segmentstest","segments","projectviewstatetest","projectviewstate","helpers","prsmokespec","projectcrudstatusspec","workspacestore"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"сегменты"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"сегменты"}]}}
+
+### QA_CHECKPOINT — 2026-04-03 20:05:32
+- status: PASS
+- head_sha: 73b874a3a1dafaa6616cd2c037f4919b8cd9aa23
+- qa_last_pass_at: 2026-04-03 20:05:32
+
+### PREVIEW_READY — 2026-04-03 20:05:32
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3001/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: 73b874a3a1dafaa6616cd2c037f4919b8cd9aa23
+
+### USER_DECISION — 2026-04-03 20:05:44
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 73b874a3a1dafaa6616cd2c037f4919b8cd9aa23
+
+### QA_REUSE — 2026-04-03 20:05:44
+- status: PASS
+- head_sha: 73b874a3a1dafaa6616cd2c037f4919b8cd9aa23
+- qa_last_pass_at: 2026-04-03 20:05:32
+
+### COMMIT_PUSH — 2026-04-03 20:05:46
+- qa_status: PASS
+- commit_sha: 48da57ed90e8ec51bb05f192623a6bcd476ce5dd
+- commit_message: Ver. 4.01 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/architecture-map.md, .memory-bank/code-rules.md, src/app/page.tsx, src/lib/gantt/segments.test.ts, src/lib/gantt/segments.ts, src/lib/projectViewState.test.ts, src/lib/projectViewState.ts, src/lib/workspace-store/model.ts, src/lib/workspace-store/reducer.ts, src/lib/workspace-store/selectors.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/project-crud-status.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-03 20:05:50
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260403-181536-182f-segmenty
+- merge_commit_sha: 9fadd4945aaabc3c423c99d7d0dcd206b02a3ea0
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260403-181536-182f -->
 
 ## Task 20260403-184649-c008 — ask|reuse|restart
@@ -7816,5 +7871,27 @@
 - merge_commit_sha: 9418568eef9f6b46b6c95246374a5cc33ca94ab6
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-04-03 19:25:44
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: a7f8bdd47a8f86bd2eed59837cd36ba333468d31
+- autocommit_applied: true
+- autocommit_sha: a7f8bdd47a8f86bd2eed59837cd36ba333468d31
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-03 19:27:33
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-03 19:27:33
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: f417547b171cae1fd353804d1587019955f92f6f
+- cleanup_status: done
 
 <!-- /TASK:20260403-184649-c008 -->

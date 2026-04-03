@@ -1,5 +1,204 @@
 # QA implementation log
 
+## 2026-04-03 - Drawer segments: delete + norm sync + topology redistribution
+
+### Scope
+
+- Источник: пользовательский bug report из project drawer.
+- Severity: `P1` user-visible regression in `ui/core` task editing flow.
+- Симптомы:
+  - из right drawer нельзя удалить сегмент;
+  - при norm `unitCount` и `loadHours` в сегментах/бейдже расходятся;
+  - без norm после изменения структуры сегментов последний сегмент остаётся с пустыми метриками.
+
+### Class-level analysis
+
+- Defect class: segmented-task metric sync split across several UI paths without one shared topology/norm seam.
+- Broken invariant:
+  - topology changes must redistribute totals across the full segment set;
+  - norm tasks must keep `unitCount` and hours synchronized;
+  - drawer must expose the same segment lifecycle actions as the canonical editor.
+- Fix path: `Systemic fix`.
+
+### Stage history
+
+1. Stage: targeted seam tests
+- Commands:
+  - `npm test -- --run src/lib/gantt/segments.test.ts`
+  - `npm run typecheck`
+- Expected:
+  - shared segment helpers and page wiring compile and pass regression coverage.
+- Actual:
+  - `PASS`
+
+2. Stage: full deterministic gate
+- Command:
+  - `npm run qa:agent`
+- Expected:
+  - repo-wide lint/typecheck/tests/build stay green after segment seam changes.
+- Actual:
+  - `PASS`
+
+3. Stage: isolated live UI smoke
+- Command:
+  - `npm run qa:smoke:pr`
+- Expected:
+  - drawer add/delete segment flow stays in sync with `Гант` and `Таймлайн` on isolated runtime.
+- Actual:
+  - `PASS` (`3 passed`, `5 skipped`)
+
+### Rollback notes
+
+- Safe rollback: revert `src/lib/gantt/segments.ts`, `src/lib/gantt/segments.test.ts`, `src/app/page.tsx`, `tests/e2e/helpers.ts`, and `tests/e2e/pr-smoke.spec.ts`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-03 - Right drawer: editable task name + field explanations
+
+### Scope
+
+- Задача: сделать название задачи редактируемым прямо в `right drawer` и пояснить смысл полей в блоках `Тип и трудозатраты` и `Сегменты`.
+- Зона риска: `ui` (`src/app/page.tsx`), без изменения backend/API контрактов.
+
+### Stage history
+
+1. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: header drawer switched from readonly title to editable input;
+  - `src/app/page.tsx`: added shared `setTaskNameDraft/commitTaskName` seam and reused it in the existing Gantt row editor;
+  - `src/app/page.tsx`: added inline helper text for the right-side type/work inputs and per-segment numeric fields.
+
+2. Stage: targeted deterministic check
+- Command:
+  - `npm run typecheck`
+- Expected:
+  - updated drawer/name-edit JSX compiles without type regressions.
+- Actual:
+  - `PASS`
+
+3. Stage: full deterministic gate
+- Command:
+  - `npm run qa:agent`
+- Expected:
+  - lint/typecheck/tests/build stay green after the drawer name-edit change.
+- Actual:
+  - `PASS`
+
+4. Stage: isolated live UI smoke
+- Command:
+  - `npm run qa:smoke:pr`
+- Expected:
+  - drawer-based task editing flow and related project-page smoke remain green on isolated frontend/backend/SQLite runtime.
+- Actual:
+  - `PASS` (`3 passed`, `5 skipped`)
+
+### Rollback notes
+
+- Safe rollback: revert the latest `src/app/page.tsx`, `CODEX_MEMORY.md`, and `Docs/qa-implementation-log.md` changes.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-03 - Canonical workspace store + task drawer
+
+### Source / severity / environment
+
+- Source: user report from project page (`segments/tasks` edit mismatch between `Гант` and `Задачи`).
+- Severity: `P1` user-visible regression with systemic stale-data class across `ui + core`.
+- Environment: local Codex worktree `gantt-bb`, branch workspace `/Users/constantine.ivshin/.codex/worktrees/20260403-181536-182f/gantt-bb`.
+
+### Class-level analysis
+
+- Defect class: same editable entity existed in more than one writable in-memory surface.
+- Broken invariant: every editable project entity in one workspace must have exactly one writable in-memory source.
+- Shared seam: frontend workspace state ownership in `src/app/page.tsx` plus segment editing seam in `src/lib/gantt/segments.ts`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - leaf task fields and segment data diverged because `tasks` tab and `⋯` editor did not share one canonical writable state path.
+- Task:
+  - remove the defect class, not only the stale tab symptom; unify editable entities under one reducer/store boundary and keep multi-surface editing consistent.
+- Action:
+  - added `src/lib/workspace-store/model.ts`, `reducer.ts`, `selectors.ts`;
+  - rewired `src/app/page.tsx` project/view/scenario state to one reducer-backed `workspaceStore`;
+  - replaced many autosave entity effects with one registry-driven diff pass;
+  - removed writable write-back from `schedulePreview.scheduledTasks -> tasksData`;
+  - removed `tasks` from routeable tabs/navigation/render tree and normalized legacy `tasks` view state to `gantt`;
+  - converted task popup into right drawer and moved segment editing there, including start/date/duration/load/unit/status;
+  - updated isolated E2E helpers/smoke to use `gantt + task drawer`.
+- Result:
+  - one workspace now has one writable state source for editable project entities;
+  - legacy `Задачи` surface no longer exists in navigation or render flow;
+  - drawer-based editing stays in sync with `Гантом` and `Таймлайном`.
+- profile data:
+  - hotspot seam touched: `src/app/page.tsx` monolith + `src/lib/gantt/segments.ts` + E2E helpers/smoke;
+  - reusable guards added: `src/lib/projectViewState.test.ts`, `src/lib/gantt/segments.test.ts`, isolated `qa:smoke:pr`;
+  - cross-module conflict: `ui + core + qa`;
+  - TRIZ trigger context existed historically because the stale-data class affected more than one module/surface.
+- repo-RAG:
+  - used existing project memory/log context from `.memory-bank/architecture-map.md`, `CODEX_MEMORY.md`, and prior task history around Gantt/timeline/task editing seams.
+
+### Stage history
+
+1. Stage: baseline + store-core migration
+- Commands:
+  - `npm ci`
+  - `npm test -- --run src/lib/gantt/segments.test.ts src/lib/projectViewState.test.ts`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - baseline targeted tests passed before the refactor;
+  - page state moved to reducer-backed `workspaceStore` without type regressions.
+
+2. Stage: autosave/store boundary + route fallback
+- Commands:
+  - `npm run typecheck`
+  - `npm test -- --run src/lib/projectViewState.test.ts`
+  - `npm test -- --run src/lib/gantt/segments.test.ts src/lib/projectViewState.test.ts`
+- Result: `PASS`
+- Notes:
+  - one autosave diff effect now handles editable entities;
+  - legacy `activeTab="tasks"` now normalizes to `gantt`.
+
+3. Stage: drawer/editor migration + isolated browser smoke
+- Commands:
+  - `npm run qa:agent`
+  - `npm run qa:smoke:pr`
+- Expected:
+  - deterministic gate stays green; isolated browser smoke validates drawer-based editing path and no longer depends on the removed tasks tab.
+- Actual:
+  - `qa:agent`: `PASS`
+  - `qa:smoke:pr`: `PASS` (`3 passed`, `5 skipped`) on isolated DB/runtime.
+
+4. Stage: local preview status
+- Commands:
+  - `npm run dev:all`
+  - `curl -sS -D - http://127.0.0.1:4000/health || true`
+- Result: `PARTIAL`
+- Notes:
+  - frontend preview started on `http://localhost:3001`;
+  - backend dev process from this command did not start because port `4000` was already occupied (`EADDRINUSE`);
+  - the existing process on `127.0.0.1:4000` answered with Express `404 Cannot GET /health`, so this session cannot claim a clean backend preview from `dev:all`.
+
+### Rollback notes
+
+- Safe rollback path:
+  - revert `src/lib/workspace-store/*`, `src/lib/gantt/segments.ts`, `src/lib/projectViewState.ts`, `src/app/page.tsx`, and the related E2E helper/spec changes together;
+  - restore legacy `tasks` tab only together with its old editor surface, otherwise route/view-state fallback assumptions will break.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-03 19:19 MSK — Conveyor/Systemic fix: dependency bootstrap for fresh task worktrees and targeted task-local tests
 
 ### Intake

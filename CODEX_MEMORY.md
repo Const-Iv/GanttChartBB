@@ -77,6 +77,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -85,6 +86,24 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-04-03
+  - Context: Пользователь показал, что сегменты и параметры задачи расходятся между `Гант/⋯` и отдельной вкладкой `Задачи`, потому что разные модули редактировали разные in-memory copies (`schedulePreview` vs raw task slices).
+  - Root cause pattern: Если одна editable сущность имеет больше одного writable UI surface без общего reducer/store boundary, любые derived clones быстро превращаются во второй source of truth и начинают расходиться по маршрутам, drawer/popup и autosave.
+  - Prevention rule: Для любой editable project entity сначала выделять один canonical reducer-backed store и единый mutation layer, а уже потом строить несколько окон/модулей поверх selectors; removed surfaces (`tasks` tab) должны мягко нормализоваться в живой canonical consumer (`gantt`).
+  - Verification check: `src/lib/projectViewState.test.ts` фиксирует `activeTab="tasks" -> "gantt"`, `src/lib/gantt/segments.test.ts` покрывает shared duration-change seam, `npm run qa:agent` PASS, `npm run qa:smoke:pr` PASS на drawer-based task editing flow.
+
+- 2026-04-03
+  - Context: После перехода на right drawer пользователь сразу попросил редактировать там же название задачи и пояснить смысл полей сегмента/трудозатрат.
+  - Root cause pattern: Когда одно и то же поле редактируется в нескольких UI surfaces, но commit/normalization логика остаётся только в старом inline-editor, новая форма легко начинает сохранять пустые или неочевидные значения по собственным правилам.
+  - Prevention rule: Для общих editable полей вроде task name держать единый `draft -> commit` seam с одной нормализацией пустых значений и переиспользовать его во всех surfaces; если у формы есть неочевидные numeric inputs, рядом с ними нужен inline helper text по смыслу поля, а не только label.
+  - Verification check: И inline editor в строке Ганта, и input в right drawer используют общий commit helper, `npm run qa:agent` PASS, `npm run qa:smoke:pr` PASS.
+
+- 2026-04-03
+  - Context: Пользователь поймал три связанные ошибки в drawer-сегментах: нельзя удалить сегмент, при norm `unitCount` и `loadHours` расходятся, а после изменения структуры сегментов без norm новый хвостовой сегмент остаётся пустым.
+  - Root cause pattern: Когда segment metrics гидратятся локально из task totals, но topology-change path, norm-conversion path и remove-path не сходятся в одном shared seam, UI быстро начинает жить на частично auto-distributed и частично stale explicit значениях.
+  - Prevention rule: Для segmented tasks держать один shared metric seam с тремя инвариантами: topology changes перераспределяют totals по всем сегментам, norm tasks синхронизируют `unitCount <-> loadHours`, а drawer/add/remove consumer-ы не реализуют собственную metric-логику отдельно.
+  - Verification check: `src/lib/gantt/segments.test.ts` покрывает force distribution и remove helper, `npm run qa:agent` PASS, `npm run qa:smoke:pr` PASS на drawer add/delete smoke.
 
 - 2026-04-03
   - Context: После исправления preview/QA seam первый ручной baseline в свежем task worktree всё ещё мог стартовать не через `qa:agent`, а напрямую через `npm test`, и снова падал на отсутствующих локальных зависимостях.
@@ -906,6 +925,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -914,6 +934,24 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-03
+  - Task: Перевести workspace на единый canonical store и убрать отдельную вкладку `Задачи` в пользу drawer-редактора задачи.
+  - Decision: Added `src/lib/workspace-store/*`, rewired `src/app/page.tsx` domain/view/scenario slices to one reducer-backed store with a single autosave diff pass, stopped writing `schedulePreview.scheduledTasks` back into `tasksData`, replaced the `⋯` popup with a right drawer, moved segment editing into that drawer, and normalized legacy `tasks` route/view state to `gantt`.
+  - Impact: Внутри одного workspace все editable project entities теперь читаются и редактируются из одного in-memory source, `Гант`/`Таймлайн`/drawer больше не живут на независимых копиях, а legacy `Задачи` surface исчез из навигации и render tree.
+  - Follow-up: Следующий безопасный шаг — вынести оставшиеся reducer wrapper’ы из монолитного `src/app/page.tsx` в отдельный hook/provider слой и дожать browser smoke до explicit `?tab=tasks -> gantt + open drawer + segment edit` сценария без вспомогательных compatibility helpers.
+
+- 2026-04-03
+  - Task: Сделать название задачи редактируемым прямо в right drawer и пояснить спорные поля сегментов/трудозатрат.
+  - Decision: Reused a shared `setTaskNameDraft/commitTaskName` seam for both the Gantt row editor and the drawer header, normalized empty names to `Без названия`, and added inline helper copy under `Тип и трудозатраты` and `Сегменты`.
+  - Impact: Имя задачи теперь можно менять из drawer без расхождения с основной строкой задачи, а смысл правых полей у типа и числовых полей сегмента виден прямо в интерфейсе.
+  - Follow-up: Если пользователи продолжат путаться в сегментных датах, следующий безопасный шаг — перевести старт сегмента с native input на тот же shared date-picker seam, который уже используется в остальных местах.
+
+- 2026-04-03
+  - Task: Починить drawer-сегменты: delete, norm sync и перераспределение totals после изменения структуры.
+  - Decision: Added shared `distributeSegmentMetricTotalByDuration/removeTaskSegment` helpers in `src/lib/gantt/segments.ts`, rewired drawer metric sync so norm tasks keep `unitCount` and hours aligned, and switched segment topology changes to forced total redistribution across all segments.
+  - Impact: Из drawer теперь можно удалять сегменты, norm-driven задачи больше не держат stale segment hours поверх units, а add/remove/duration changes без norm не оставляют пустой последний сегмент при том же общем объёме работы.
+  - Follow-up: Если продукт захочет убрать двусмысленность полностью, следующий безопасный шаг — сделать `Часы` read-only для norm tasks и явно обозначить `unitCount` как единственный editable source of truth.
 
 - 2026-04-03
   - Task: Replace shared-port preview gate with task-scoped auto-isolated preview runtime.

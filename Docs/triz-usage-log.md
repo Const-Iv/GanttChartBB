@@ -2,6 +2,35 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-03 20:02:00 — TRIZ_TRIGGER
+- Task ID: 20260403-181536-182f
+- Branch: codex/20260403-181536-182f-segmenty
+- Title: Drawer segment fixes
+- Event: `TRIZ_TRIGGER`
+- Status: `required`
+- Reasons: `cross_module_conflict`, `historical_recurrence`
+- Summary: User-visible segment bugs crossed `ui` and shared segment/core seams, and repo history already contained repeated fixes around segmented task metrics.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["segment","drawer","norm","segments"],"sources":["CODEX_MEMORY.md","Docs/qa-implementation-log.md","plans/2026-02-23-1044-segment-load-popup.md","plans/2026-03-10-1840-task-segments-shared-base.md"]}}
+
+## 2026-04-03 20:03:00 — TRIZ_APPLIED
+- Task ID: 20260403-181536-182f
+- Branch: codex/20260403-181536-182f-segmenty
+- Title: Drawer segment fixes
+- Event: `TRIZ_APPLIED`
+- Status: `applied`
+- Reasons: `cross_module_conflict`, `historical_recurrence`
+- Summary: Вместо трёх локальных патчей применён один shared metric seam: topology changes now redistribute totals, norm tasks synchronize units and hours, and drawer delete reuses shared segment helpers.
+- Details: {"contradiction":"нужно дать PM несколько способов редактировать сегменты и нормативные задачи, но при этом не допустить stale metric states между topology changes, norm conversion и drawer actions","principles":["1: сегментация (разделение topology-change и direct-edit режимов метрик)","10: предварительное действие (автоперераспределение totals при add/remove/duration до сохранения schedule)","24: посредник (shared helpers в src/lib/gantt/segments.ts вместо локальной логики drawer)"],"resolved":"удаление сегмента, norm sync и перераздача totals теперь проходят через единый seam и не оставляют частично stale segment metrics"}
+
+## 2026-04-03 20:05:32 — TRIZ_TRIGGER
+- Task ID: 20260403-181536-182f
+- Branch: codex/20260403-181536-182f-segmenty
+- Title: сегменты
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сегменты","architecturemap","coderules","codexmemory","qaimplementationlog","trizusagelog","gantt","segmentstest","segments","projectviewstatetest","projectviewstate","helpers","prsmokespec","projectcrudstatusspec","workspacestore"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"сегменты"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"сегменты"}]}}
+
 ## 2026-04-03 18:58:39 — TRIZ_TRIGGER
 - Task ID: 20260403-184649-c008
 - Branch: codex/20260403-184649-c008-ask-reuse-restart
