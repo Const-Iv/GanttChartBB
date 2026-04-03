@@ -2,6 +2,26 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-03 21:29:08 — TRIZ_TRIGGER
+- Task ID: manual-20260403-deploy-task-load-boundary
+- Branch: main
+- Title: deployable backend task load model boundary
+- Event: `TRIZ_TRIGGER`
+- Status: `required`
+- Reasons: `cross_module_conflict`
+- Summary: Deploy blocker затронул `api` runtime и shared `core` helper: backend container падал на импорте repo-root модуля, хотя локальный full-repo path оставался зелёным.
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2}}
+
+## 2026-04-03 21:29:09 — TRIZ_APPLIED
+- Task ID: manual-20260403-deploy-task-load-boundary
+- Branch: main
+- Title: deployable backend task load model boundary
+- Event: `TRIZ_APPLIED`
+- Status: `applied`
+- Reasons: `cross_module_conflict`
+- Summary: Вместо docker-only workaround применён boundary-first fix: canonical helper moved inside backend runtime, frontend kept a shim, and a guard test now blocks future repo-root imports from `backend/src`.
+- Details: {"contradiction":"нужно переиспользовать один task-load helper в frontend и backend, но production backend должен оставаться self-contained и не зависеть от repo-root файлов, которых нет в runtime artifact","principles":["2: вынесение (backend runtime больше не тянет repo-root helper напрямую)","24: посредник (frontend shim сохраняет старый import path поверх backend-owned canonical module)","10: предварительное действие (guard test заранее ловит новые backend -> repo-root imports)"],"resolved":"`taskLoadModel` теперь канонически живёт в `backend/src/lib`, frontend использует совместимый shim, а regression guard удерживает runtime-boundary invariant","fallback":"если появятся новые shared runtime helpers между frontend/backend, следующий безопасный шаг — вынести их в такой же backend-owned seam или в отдельный package boundary, а не возвращать imports из `backend/src` в repo-root `src`"}
+
 ## 2026-04-03 20:02:00 — TRIZ_TRIGGER
 - Task ID: 20260403-181536-182f
 - Branch: codex/20260403-181536-182f-segmenty

@@ -1,6 +1,6 @@
 "use strict";
 
-const taskLoadModel = require("../../src/lib/schedule/taskLoadModel");
+const taskLoadModel = require("./lib/taskLoadModel");
 
 const { resolveTaskLoadModel } = taskLoadModel;
 

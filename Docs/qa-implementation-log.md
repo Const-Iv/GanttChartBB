@@ -1,5 +1,160 @@
 # QA implementation log
 
+## 2026-04-03 21:29 MSK — Bugfix: deployable backend task load model boundary
+
+### Intake
+
+- Source: пользовательская команда `сделай пуш и деплой`.
+- Environment: локальный `main`, production DB/deploy preflight через `npm run db:prod:status`.
+- Severity: `P1` deploy blocker.
+
+### Reproduction
+
+- Steps:
+  - запустить `npm run db:prod:status`;
+  - дождаться production backend preflight перед rollout;
+  - получить runtime load backend DB CLI inside container.
+- Expected:
+  - preflight возвращает валидный JSON migration status или хотя бы корректно доходит до проверки pending migrations.
+- Actual:
+  - preflight упал на `MODULE_NOT_FOUND` для `../../src/lib/schedule/taskLoadModel` из `backend/src/db.js`, то есть deploy блокировался ещё до проверки pending migrations.
+
+### Root cause
+
+- Shared `taskLoadModel` был импортирован backend runtime-файлами из корневого `src/lib/...`.
+- Локальная разработка и contract-тесты видели полный repo tree, поэтому ошибка не проявлялась.
+- Production backend runtime живёт внутри `backend/src`-контура и не имеет доступа к repo-root `src`, поэтому DB CLI/deploy падали только на серверном preflight.
+
+### Class-level analysis
+
+- Defect class: backend production runtime depended on a repo-root module outside its runtime boundary.
+- Broken invariant: любой импорт из `backend/src` должен резолвиться внутри backend runtime artifact, иначе deploy/prod DB commands остаются недетерминированными между local/full-repo и production/container execution.
+- Shared seam: `backend/src/db.js`, `backend/src/periodPlans.js`, `backend/src/routes/crossWorkload.js`, shared `taskLoadModel`, frontend compatibility import path.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь запросил `push + deploy`, но production preflight остановился на `MODULE_NOT_FOUND` ещё до rollout step `1`.
+- Task:
+  - снять реальный deploy blocker и устранить весь класс backend/runtime-boundary regressions для этого shared helper, а не только локально “подложить файл” под один CLI.
+- Action:
+  - canonical `taskLoadModel` перенесён в `backend/src/lib/taskLoadModel.js`;
+  - `src/lib/schedule/taskLoadModel.js` превращён в frontend/CommonJS shim к backend-owned canonical module;
+  - backend runtime imports перепривязаны на local `./lib/taskLoadModel` / `../lib/taskLoadModel`;
+  - добавлен guard `backend/tests/contracts/backend-runtime-import-boundary.test.mjs`, который запрещает future imports из `backend/src` в repo-root `src`;
+  - в `.memory-bank/code-rules.md` и `CODEX_MEMORY.md` зафиксирован новый runtime-boundary rule.
+- Result:
+  - backend runtime снова self-contained;
+  - frontend сохранил прежний import path;
+  - contract/targeted/full QA зелёные, поэтому fix готов к push/deploy retry.
+- profile data:
+  - hotspot seam: `backend/src` runtime + shared core helper `taskLoadModel`;
+  - changed zones: `api + core`, поэтому сработал TRIZ trigger `cross_module_conflict`;
+  - reusable guard added: `backend/tests/contracts/backend-runtime-import-boundary.test.mjs`;
+  - contract/security/perf/coverage impact: прямого изменения контрактов/секьюрити/perf нет; closure evidence = targeted contract tests + full `npm run qa:agent`;
+  - environment leak signal: баг проявлялся только в production/container preflight, хотя local full-repo execution оставался зелёным.
+- repo-RAG:
+  - просмотрены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*`, `CODEX_MEMORY.md`;
+  - найдены предыдущие fixes deploy conveyor / SSH key / preflight rules, но не найдено ранее зафиксированного runtime-boundary fix для backend shared helper imports.
+
+### Stage history
+
+1. Stage: production blocker reproduction
+- Command:
+  - `npm run db:prod:status`
+- Expected:
+  - production DB preflight returns migration status JSON.
+- Actual:
+  - `FAIL` — `MODULE_NOT_FOUND` for `taskLoadModel` inside production backend container.
+
+2. Stage: baseline before code change
+- Command:
+  - `node --test backend/tests/contracts/db-task-load-canonicalization.test.mjs backend/tests/contracts/cross-workload-planned-load.test.mjs backend/tests/contracts/period-plans.test.mjs`
+- Expected:
+  - current domain behavior around task load model remains green before boundary fix.
+- Actual:
+  - `PASS`
+
+3. Stage: implementation batch
+- Result: `PASS`
+- Changes:
+  - `backend/src/lib/taskLoadModel.js`: new backend-owned canonical module.
+  - `src/lib/schedule/taskLoadModel.js`: frontend/CommonJS shim to backend canonical module.
+  - `backend/src/db.js`, `backend/src/periodPlans.js`, `backend/src/routes/crossWorkload.js`: runtime imports moved inside backend boundary.
+  - `backend/tests/contracts/backend-runtime-import-boundary.test.mjs`: new regression guard.
+
+4. Stage: targeted post-batch verification
+- Commands:
+  - `node --test backend/tests/contracts/backend-runtime-import-boundary.test.mjs backend/tests/contracts/db-task-load-canonicalization.test.mjs backend/tests/contracts/cross-workload-planned-load.test.mjs backend/tests/contracts/period-plans.test.mjs`
+  - `npm test -- --run src/lib/schedule/taskLoadModel.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Expected:
+  - backend boundary guard, backend contracts, and frontend task-load seam remain green.
+- Actual:
+  - `PASS`
+
+5. Stage: full deterministic gate attempt #1
+- Command:
+  - `npm run qa:agent`
+- Expected:
+  - repo-wide lint/typecheck/tests/build stay green after boundary fix.
+- Actual:
+  - `FAIL` — lint blocked the new CommonJS shim on `@typescript-eslint/no-require-imports`.
+- Fix:
+  - добавлено точечное inline eslint-исключение с объяснением, почему именно этот shim остаётся CommonJS.
+
+6. Stage: targeted recheck after lint correction
+- Commands:
+  - `node ./node_modules/eslint/bin/eslint.js src/lib/schedule/taskLoadModel.js backend/src/db.js backend/src/periodPlans.js backend/src/routes/crossWorkload.js backend/src/lib/taskLoadModel.js backend/tests/contracts/backend-runtime-import-boundary.test.mjs`
+  - `node --test backend/tests/contracts/backend-runtime-import-boundary.test.mjs backend/tests/contracts/db-task-load-canonicalization.test.mjs backend/tests/contracts/cross-workload-planned-load.test.mjs backend/tests/contracts/period-plans.test.mjs`
+  - `npm test -- --run src/lib/schedule/taskLoadModel.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Expected:
+  - lint blocker снят; targeted seam checks remain green.
+- Actual:
+  - `PASS`
+
+7. Stage: full deterministic gate attempt #2
+- Command:
+  - `npm run qa:agent`
+- Expected:
+  - lint/typecheck/tests/build all pass.
+- Actual:
+  - `PASS`
+
+### QA matrix
+
+- Reported case: `PASS` — backend production preflight no longer depends on repo-root helper location in the local codebase.
+- Adjacent variant 1: `PASS` — DB canonicalization contract still migrates legacy segment metrics into `plannedDailyHours`.
+- Adjacent variant 2: `PASS` — cross-workload planned path and route parity remain green.
+- Same-class different shape: `PASS` — period plans backend path still consumes the same canonical task load seam after the boundary move.
+
+### Temporary test data cleanup
+
+- Temporary QA projects were not created in this bugfix path.
+- Cleanup result: `PASS` (`not needed`)
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Rollback notes
+
+- Safe rollout:
+  - commit and push the boundary fix on `main`;
+  - rerun `npm run db:prod:status`;
+  - if preflight succeeds, continue with `npm run deploy:agent`.
+- Safe rollback:
+  - revert `backend/src/lib/taskLoadModel.js`, `src/lib/schedule/taskLoadModel.js`, `backend/src/db.js`, `backend/src/periodPlans.js`, `backend/src/routes/crossWorkload.js`, `backend/tests/contracts/backend-runtime-import-boundary.test.mjs`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-03 - Drawer segments: delete + norm sync + topology redistribution
 
 ### Scope

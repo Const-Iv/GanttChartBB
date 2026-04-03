@@ -1,6 +1,6 @@
 const express = require("express");
 const { listProjects, loadProjectState } = require("../db");
-const taskLoadModel = require("../../../src/lib/schedule/taskLoadModel");
+const taskLoadModel = require("../lib/taskLoadModel");
 
 const { resolveTaskLoadModel } = taskLoadModel;
 

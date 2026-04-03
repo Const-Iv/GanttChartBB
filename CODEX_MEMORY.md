@@ -88,6 +88,12 @@ Template:
 Entries:
 
 - 2026-04-03
+  - Context: Production `db:prod:status` / deploy preflight упал на `MODULE_NOT_FOUND`, потому что backend runtime импортировал shared helper из repo-root `src`, доступного локально, но отсутствующего в production runtime artifact.
+  - Root cause pattern: Если `backend/src` тянет код за пределами собственного runtime boundary, local full-repo execution и contract tests могут оставаться зелёными, а production/container path падает только во время deploy или prod DB CLI.
+  - Prevention rule: Backend runtime files под `backend/src` должны импортировать только то, что ship'ится вместе с backend runtime; shared frontend/backend CommonJS helpers держать канонически в `backend/src` и подключать во frontend через shim/adapter, плюс держать guard test на запрет backend -> repo-root `src` imports.
+  - Verification check: `backend/tests/contracts/backend-runtime-import-boundary.test.mjs`, backend task-load contract tests, frontend `src/lib/schedule/taskLoadModel.test.ts`, `npm run qa:agent` PASS.
+
+- 2026-04-03
   - Context: Пользователь показал, что сегменты и параметры задачи расходятся между `Гант/⋯` и отдельной вкладкой `Задачи`, потому что разные модули редактировали разные in-memory copies (`schedulePreview` vs raw task slices).
   - Root cause pattern: Если одна editable сущность имеет больше одного writable UI surface без общего reducer/store boundary, любые derived clones быстро превращаются во второй source of truth и начинают расходиться по маршрутам, drawer/popup и autosave.
   - Prevention rule: Для любой editable project entity сначала выделять один canonical reducer-backed store и единый mutation layer, а уже потом строить несколько окон/модулей поверх selectors; removed surfaces (`tasks` tab) должны мягко нормализоваться в живой canonical consumer (`gantt`).
@@ -934,6 +940,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-03
+  - Task: Restore deployable backend task load model boundary for production preflight and rollout.
+  - Decision: Moved the canonical `taskLoadModel` into `backend/src/lib`, turned `src/lib/schedule/taskLoadModel.js` into a frontend/CommonJS shim, rewired backend runtime imports to stay inside `backend/src`, and added a guard test that blocks new backend imports from repo-root `src`.
+  - Impact: Production DB/deploy preflight no longer depends on repo-root file layout, while frontend keeps the old import path and the shared task-load behavior stays covered by backend contracts plus frontend seam tests.
+  - Follow-up: Если появятся новые shared runtime helpers для backend и frontend, следующий безопасный шаг — сразу заводить их в backend-owned/runtime-safe seam или отдельный package boundary, а не переиспользовать repo-root `src` напрямую из `backend/src`.
 
 - 2026-04-03
   - Task: Перевести workspace на единый canonical store и убрать отдельную вкладку `Задачи` в пользу drawer-редактора задачи.

@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const Database = require("better-sqlite3");
-const taskLoadModel = require("../../src/lib/schedule/taskLoadModel");
+const taskLoadModel = require("./lib/taskLoadModel");
 
 const {
   normalizePlannedDailyHours: normalizeSharedPlannedDailyHours,
