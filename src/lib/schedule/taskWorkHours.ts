@@ -1,5 +1,13 @@
 import { normalizeSegmentMetricValue } from "@/lib/gantt/segments";
-import type { Task, WorkNorm } from "@/lib/types";
+import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
+import { formatDateKey, getTaskWorkingDates, isWorkingDay } from "@/lib/schedule/dates";
+import taskLoadModel from "@/lib/schedule/taskLoadModel";
+import type { Task, TaskSegment, WorkNorm } from "@/lib/types";
+
+const {
+  calculateTaskWorkHoursFromNorm: calculateTaskWorkHoursFromNormModel,
+  resolveTaskLoadModel,
+} = taskLoadModel;
 
 const roundTo = (value: number, precision = 1) => {
   const factor = 10 ** precision;
@@ -16,21 +24,8 @@ export const findWorkNormForTask = (
 
 export const calculateTaskWorkHoursFromNorm = (
   task: Pick<Task, "workUnits" | "work">,
-  norm: Pick<WorkNorm, "minutesPerUnit"> | null
-): number => {
-  if (norm) {
-    const units = task.workUnits ?? 1;
-    if (units > 0) {
-      return (units * norm.minutesPerUnit) / 60;
-    }
-  }
-
-  if (typeof task.work === "number" && task.work > 0) {
-    return task.work;
-  }
-
-  return 0;
-};
+  norm: Pick<WorkNorm, "minutesPerUnit" | "unitCount"> | null
+): number => calculateTaskWorkHoursFromNormModel(task, norm);
 
 export const getTaskSegmentLoadHours = (
   task: Pick<Task, "segments">
@@ -52,14 +47,22 @@ export const getTaskSegmentLoadHours = (
 };
 
 export const getTaskWorkHours = (
-  task: Pick<Task, "segments" | "taskTypeId" | "workUnits" | "work">,
+  task: Pick<
+    Task,
+    "segments" | "taskTypeId" | "workUnits" | "work" | "plannedDailyHours" | "startDate" | "duration" | "breakDates" | "manualWorkingDates"
+  >,
   workNorms: WorkNorm[]
 ): number => {
-  const segmentHours = getTaskSegmentLoadHours(task);
-  if (segmentHours !== undefined) {
-    return segmentHours;
-  }
-
   const norm = findWorkNormForTask(task, workNorms);
-  return calculateTaskWorkHoursFromNorm(task, norm);
+  return resolveTaskLoadModel(task, {
+    norm,
+    getWorkingDateKeys: (taskWindow) =>
+      getTaskWorkingDates(taskWindow as Task).map((date) => formatDateKey(date)),
+    getSegmentWorkingDateKeys: (taskWindow, segment) =>
+      collectSegmentWorkingDates(
+        segment as TaskSegment,
+        new Set(taskWindow.manualWorkingDates ?? []),
+        !isWorkingDay(new Date(segment.startDate as Date))
+      ).map((date) => formatDateKey(date)),
+  }).totalHours;
 };

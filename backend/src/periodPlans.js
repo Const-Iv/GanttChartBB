@@ -1,5 +1,9 @@
 "use strict";
 
+const taskLoadModel = require("../../src/lib/schedule/taskLoadModel");
+
+const { resolveTaskLoadModel } = taskLoadModel;
+
 const AUTO_PLAN_BASELINE_PREFIX = "AUTO_PLAN";
 const UNASSIGNED_RESOURCE_ID = "__unassigned__";
 const UNASSIGNED_RESOURCE_LABEL = "Без исполнителя";
@@ -271,89 +275,30 @@ const collectTaskWorkingDates = (startDate, duration, breakDates, manualWorkingD
   return dates;
 };
 
-const buildTaskFallbackDailyMap = (task) => {
-  const totalHours = typeof task.work === "number" && Number.isFinite(task.work) ? task.work : 0;
-  if (totalHours <= 0) return {};
-  const dates = collectTaskWorkingDates(task.startDate, task.duration, task.breakDates, task.manualWorkingDates);
-  if (dates.length === 0) return {};
-  const perDay = totalHours / dates.length;
-  const result = {};
-  dates.forEach((date, index) => {
-    const key = formatDateKey(date);
-    const value = index === dates.length - 1 ? totalHours - perDay * (dates.length - 1) : perDay;
-    result[key] = roundHours(Math.max(0, value));
+const getTaskWorkingDateKeys = (task) =>
+  collectTaskWorkingDates(task.startDate, task.duration, task.breakDates, task.manualWorkingDates).map((date) =>
+    formatDateKey(date)
+  );
+
+const getTaskSegmentWorkingDateKeys = (task, segment) =>
+  collectTaskWorkingDates(
+    segment.startDate,
+    segment.duration,
+    [],
+    task.manualWorkingDates
+  ).map((date) => formatDateKey(date));
+
+const getTaskPlannedDailyMap = (task, workNormByTaskTypeId) => {
+  const loadModel = resolveTaskLoadModel(task, {
+    norm: task.taskTypeId ? workNormByTaskTypeId.get(task.taskTypeId) ?? null : null,
+    getWorkingDateKeys: getTaskWorkingDateKeys,
+    getSegmentWorkingDateKeys: getTaskSegmentWorkingDateKeys,
   });
-  return result;
-};
-
-const buildTaskSegmentDailyMap = (task) => {
-  if (!Array.isArray(task.segments) || task.segments.length === 0) {
-    return {};
-  }
-  const result = {};
-  task.segments.forEach((segment) => {
-    const dates = collectTaskWorkingDates(
-      segment.startDate,
-      segment.duration,
-      task.breakDates,
-      task.manualWorkingDates
-    );
-    if (dates.length === 0) return;
-    const totalHours = typeof segment.loadHours === "number" && Number.isFinite(segment.loadHours) ? segment.loadHours : null;
-    if (totalHours === null || totalHours <= 0) return;
-    const perDay = totalHours / dates.length;
-    dates.forEach((date, index) => {
-      const key = formatDateKey(date);
-      const value = index === dates.length - 1 ? totalHours - perDay * (dates.length - 1) : perDay;
-      result[key] = roundHours((result[key] || 0) + Math.max(0, value));
-    });
-  });
-  return result;
-};
-
-const normalizePlannedDailyHours = (input) => {
-  if (!input || typeof input !== "object") return null;
-  const entries = Object.entries(input)
-    .filter(([dateKey, hours]) => /^\d{4}-\d{2}-\d{2}$/.test(dateKey) && Number.isFinite(Number(hours)) && Number(hours) > 0)
-    .sort(([left], [right]) => left.localeCompare(right));
-  if (entries.length === 0) return null;
-
   const normalized = {};
-  entries.forEach(([dateKey, hours]) => {
-    normalized[dateKey] = roundHours(Number(hours));
+  Object.entries(loadModel.dailyHoursByDate).forEach(([dateKey, hours]) => {
+    normalized[dateKey] = roundHours(hours);
   });
   return normalized;
-};
-
-const buildTaskWindowMappedPlannedDailyMap = (task) => {
-  const normalized = normalizePlannedDailyHours(task?.plannedDailyHours);
-  if (!normalized) return null;
-
-  const hoursSequence = Object.keys(normalized)
-    .sort()
-    .map((dateKey) => normalized[dateKey])
-    .filter((hours) => Number.isFinite(hours) && hours > 0);
-  if (hoursSequence.length === 0) return null;
-
-  const workingDates = collectTaskWorkingDates(task.startDate, task.duration, task.breakDates, task.manualWorkingDates);
-  const result = {};
-
-  hoursSequence.forEach((hours, index) => {
-    if (index >= workingDates.length) return;
-    const dateKey = formatDateKey(workingDates[index]);
-    result[dateKey] = roundHours((result[dateKey] || 0) + hours);
-  });
-
-  return Object.keys(result).length > 0 ? result : null;
-};
-
-const getTaskPlannedDailyMap = (task) => {
-  const explicit = buildTaskWindowMappedPlannedDailyMap(task);
-  if (explicit) return explicit;
-
-  const fromSegments = buildTaskSegmentDailyMap(task);
-  if (Object.keys(fromSegments).length > 0) return fromSegments;
-  return buildTaskFallbackDailyMap(task);
 };
 
 const getTaskAssignments = (snapshot, task) => {
@@ -393,6 +338,7 @@ const compareByGroupOrder = (groupA, groupB, fallbackA, fallbackB) => {
 const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date() }) => {
   const normalizedRange = normalizeRange(range);
   const groupById = new Map((snapshot.groups || []).map((group) => [group.id, group]));
+  const workNormByTaskTypeId = new Map((snapshot.workNorms || []).map((norm) => [norm.taskTypeId, norm]));
   const globalHoursSeries = new Map();
   const groupHoursSeries = new Map();
   const groupCostSeries = new Map();
@@ -403,7 +349,7 @@ const buildPeriodPlanPayload = ({ snapshot, range, generatedAt = new Date() }) =
   tasks.forEach((task) => {
     if (!task || task.isParent) return;
 
-    const dailyMap = getTaskPlannedDailyMap(task);
+    const dailyMap = getTaskPlannedDailyMap(task, workNormByTaskTypeId);
     const assignments = getTaskAssignments(snapshot, task);
     const groupId = task.groupId || "—";
     const groupLabel = groupById.get(groupId)?.name || "—";

@@ -1,7 +1,10 @@
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
-import { addCalendarDays, getTaskWorkingDates } from "@/lib/schedule/dates";
-import { buildTaskWindowMappedPlannedDailyHours } from "@/lib/schedule/segmentProfiles";
-import type { Group, ProjectSnapshot, ReportingPeriod, Task, TaskAssignment } from "@/lib/types";
+import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
+import { addCalendarDays, getTaskWorkingDates, isWorkingDay } from "@/lib/schedule/dates";
+import taskLoadModel from "@/lib/schedule/taskLoadModel";
+import type { Group, ProjectSnapshot, ReportingPeriod, Task, TaskAssignment, WorkNorm } from "@/lib/types";
+
+const { resolveTaskLoadModel: resolveTaskLoadModelModel } = taskLoadModel;
 
 export type PeriodReportKind = "day" | "week" | "cycle" | "quarter";
 
@@ -254,59 +257,27 @@ const getHourlyRateForDate = (snapshot: ProjectSnapshot, resourceId: string, dat
   return resource?.hourlyRate ?? 0;
 };
 
-const getPlannedTaskDailyHours = (task: Task): Record<string, number> => {
-  const windowMappedProfile = buildTaskWindowMappedPlannedDailyHours(task);
-  if (windowMappedProfile) {
-    const normalized: Record<string, number> = {};
-    Object.entries(windowMappedProfile.dailyHoursByDate).forEach(([dateKey, hours]) => {
-      normalized[dateKey] = roundHours(hours);
-    });
-    if (Object.keys(normalized).length > 0) return normalized;
-  }
+const getPlannedTaskDailyHours = (
+  task: Task,
+  workNormByTaskTypeId: Map<string, WorkNorm>
+): Record<string, number> => {
+  const loadModel = resolveTaskLoadModelModel(task, {
+    norm: task.taskTypeId ? workNormByTaskTypeId.get(task.taskTypeId) ?? null : null,
+    getWorkingDateKeys: (taskWindow) =>
+      getTaskWorkingDates(taskWindow as Task).map((date) => formatDateKey(date)),
+    getSegmentWorkingDateKeys: (taskWindow, segment) =>
+      collectSegmentWorkingDates(
+        segment as NonNullable<Task["segments"]>[number],
+        new Set(taskWindow.manualWorkingDates ?? []),
+        !isWorkingDay(
+          segment.startDate instanceof Date ? segment.startDate : new Date(segment.startDate ?? new Date())
+        )
+      ).map((date) => formatDateKey(date)),
+  });
 
-  if (Array.isArray(task.segments) && task.segments.length > 0) {
-    const daily: Record<string, number> = {};
-    task.segments.forEach(segment => {
-      const loadHours = segment.loadHours;
-      if (typeof loadHours !== "number" || !Number.isFinite(loadHours) || loadHours <= 0) {
-        return;
-      }
-
-      const segmentDates = getTaskWorkingDates({
-        ...task,
-        startDate: new Date(segment.startDate),
-        duration: Math.max(1, Math.floor(segment.duration || 1)),
-      });
-      if (segmentDates.length === 0) return;
-
-      const hoursPerDay = loadHours / segmentDates.length;
-      segmentDates.forEach((date, index) => {
-        const dateKey = formatDateKey(date);
-        const value =
-          index === segmentDates.length - 1
-            ? loadHours - hoursPerDay * (segmentDates.length - 1)
-            : hoursPerDay;
-        daily[dateKey] = roundHours((daily[dateKey] || 0) + Math.max(0, value));
-      });
-    });
-    if (Object.keys(daily).length > 0) return daily;
-  }
-
-  const totalHours = typeof task.work === "number" && Number.isFinite(task.work) && task.work > 0 ? task.work : 0;
-  if (totalHours <= 0) return {};
-
-  const workingDates = getTaskWorkingDates(task);
-  if (workingDates.length === 0) return {};
-
-  const hoursPerDay = totalHours / workingDates.length;
   const normalized: Record<string, number> = {};
-  workingDates.forEach((date, index) => {
-    const dateKey = formatDateKey(date);
-    const value =
-      index === workingDates.length - 1
-        ? totalHours - hoursPerDay * (workingDates.length - 1)
-        : hoursPerDay;
-    normalized[dateKey] = roundHours(Math.max(0, value));
+  Object.entries(loadModel.dailyHoursByDate).forEach(([dateKey, hours]) => {
+    normalized[dateKey] = roundHours(hours);
   });
   return normalized;
 };
@@ -332,6 +303,7 @@ const getActualAssignmentDailyHours = (assignment: TaskAssignment, task: Task | 
 const collectPlannedAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPoint[] => {
   const points: AssignmentPoint[] = [];
   const assignmentsByTaskId = new Map<string, TaskAssignment[]>();
+  const workNormByTaskTypeId = new Map(snapshot.workNorms.map((norm) => [norm.taskTypeId, norm]));
 
   snapshot.assignments.forEach(assignment => {
     if (!assignmentsByTaskId.has(assignment.taskId)) {
@@ -343,7 +315,7 @@ const collectPlannedAssignmentPoints = (snapshot: ProjectSnapshot): AssignmentPo
   snapshot.tasksData.forEach(task => {
     if (task.isParent) return;
 
-    const daily = getPlannedTaskDailyHours(task);
+    const daily = getPlannedTaskDailyHours(task, workNormByTaskTypeId);
     const dateKeys = Object.keys(daily);
     if (dateKeys.length === 0) return;
 

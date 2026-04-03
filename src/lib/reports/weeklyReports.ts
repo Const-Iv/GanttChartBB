@@ -1,7 +1,8 @@
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
 import { createDefaultWeeklyProfile } from "@/lib/initialState";
-import { formatDateKey, getTaskWorkingDates, parseDateKey } from "@/lib/schedule/dates";
-import { buildTaskWindowMappedPlannedDailyHours } from "@/lib/schedule/segmentProfiles";
+import { formatDateKey, getTaskWorkingDates, isWorkingDay, parseDateKey } from "@/lib/schedule/dates";
+import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import type {
   ProjectSnapshot,
   ReportingPeriod,
@@ -16,7 +17,10 @@ import type {
   WeeklyReportRollupStatus,
   WeeklyReportSourceRollup,
   WeeklyReportSourceType,
+  WorkNorm,
 } from "@/lib/types";
+
+const { resolveTaskLoadModel: resolveTaskLoadModelModel } = taskLoadModel;
 
 const LEGACY_PERIOD_HEADING = /^#####\s+(\d{2}\.\d{2}\.\d{4})\s*-\s*(\d{2}\.\d{2}\.\d{4})$/m;
 const BLOCK_HEADINGS = [
@@ -100,62 +104,27 @@ const isDateInRange = (date: Date, startDate: Date, endDate: Date) => {
   return current >= start && current <= end;
 };
 
-const collectTaskSegmentDailyMap = (task: Task) => {
-  const map: Record<string, number> = {};
-  if (!Array.isArray(task.segments) || task.segments.length === 0) return map;
-  task.segments.forEach((segment) => {
-    if (typeof segment.loadHours !== "number" || !Number.isFinite(segment.loadHours) || segment.loadHours <= 0) {
-      return;
-    }
-    const dates = getTaskWorkingDates({
-      ...task,
-      startDate: new Date(segment.startDate),
-      duration: Math.max(1, Math.floor(segment.duration || 1)),
-    });
-    if (dates.length === 0) return;
-    const segmentLoadHours = segment.loadHours;
-    if (typeof segmentLoadHours !== "number" || !Number.isFinite(segmentLoadHours) || segmentLoadHours <= 0) {
-      return;
-    }
-    const hoursPerDay = segmentLoadHours / dates.length;
-    dates.forEach((date, index) => {
-      const key = formatDateKey(date);
-      const value =
-        index === dates.length - 1
-          ? segmentLoadHours - hoursPerDay * (dates.length - 1)
-          : hoursPerDay;
-      map[key] = roundHours((map[key] || 0) + Math.max(0, value));
-    });
+const collectTaskPlannedDailyMap = (
+  task: Task,
+  workNormByTaskTypeId: Map<string, WorkNorm>
+) => {
+  const loadModel = resolveTaskLoadModelModel(task, {
+    norm: task.taskTypeId ? workNormByTaskTypeId.get(task.taskTypeId) ?? null : null,
+    getWorkingDateKeys: (taskWindow) =>
+      getTaskWorkingDates(taskWindow as Task).map((date) => formatDateKey(date)),
+    getSegmentWorkingDateKeys: (taskWindow, segment) =>
+      collectSegmentWorkingDates(
+        segment as NonNullable<Task["segments"]>[number],
+        new Set(taskWindow.manualWorkingDates ?? []),
+        !isWorkingDay(
+          segment.startDate instanceof Date ? segment.startDate : new Date(segment.startDate ?? new Date())
+        )
+      ).map((date) => formatDateKey(date)),
   });
-  return map;
-};
 
-const collectTaskPlannedDailyMap = (task: Task) => {
-  const windowMappedProfile = buildTaskWindowMappedPlannedDailyHours(task);
-  if (windowMappedProfile) {
-    const normalized: Record<string, number> = {};
-    Object.entries(windowMappedProfile.dailyHoursByDate).forEach(([dateKey, hours]) => {
-      normalized[dateKey] = roundHours(hours);
-    });
-    if (Object.keys(normalized).length > 0) return normalized;
-  }
-
-  const fromSegments = collectTaskSegmentDailyMap(task);
-  if (Object.keys(fromSegments).length > 0) return fromSegments;
-
-  const taskWork = typeof task.work === "number" && Number.isFinite(task.work) && task.work > 0 ? task.work : 0;
-  if (taskWork <= 0) return {};
-  const dates = getTaskWorkingDates(task);
-  if (dates.length === 0) return {};
-  const hoursPerDay = taskWork / dates.length;
   const normalized: Record<string, number> = {};
-  dates.forEach((date, index) => {
-    const key = formatDateKey(date);
-    const value =
-      index === dates.length - 1
-        ? taskWork - hoursPerDay * (dates.length - 1)
-        : hoursPerDay;
-    normalized[key] = roundHours(Math.max(0, value));
+  Object.entries(loadModel.dailyHoursByDate).forEach(([dateKey, hours]) => {
+    normalized[dateKey] = roundHours(hours);
   });
   return normalized;
 };
@@ -180,9 +149,11 @@ const collectAssignmentActualDailyMap = (assignment: TaskAssignment, task: Task 
   return { [fallbackDate]: roundHours(totalHours) };
 };
 
-const getTaskWeight = (task: Task) => {
-  if (typeof task.work === "number" && Number.isFinite(task.work) && task.work > 0) return task.work;
-  const plannedHours = Object.values(collectTaskPlannedDailyMap(task)).reduce((sum, hours) => sum + hours, 0);
+const getTaskWeight = (task: Task, workNormByTaskTypeId: Map<string, WorkNorm>) => {
+  const plannedHours = Object.values(collectTaskPlannedDailyMap(task, workNormByTaskTypeId)).reduce(
+    (sum, hours) => sum + hours,
+    0
+  );
   if (plannedHours > 0) return plannedHours;
   if (typeof task.workUnits === "number" && Number.isFinite(task.workUnits) && task.workUnits > 0) return task.workUnits;
   return Math.max(1, Math.floor(task.duration || 1));
@@ -227,11 +198,15 @@ const buildRollupFromTasks = (
   sourceType: WeeklyReportSourceType,
   sourceId: string,
   sourceLabel: string,
-  tasks: Task[]
+  tasks: Task[],
+  workNormByTaskTypeId: Map<string, WorkNorm>
 ): WeeklyReportSourceRollup => {
   const leafTasks = tasks.filter((task) => !task.isParent);
-  const totalWeight = leafTasks.reduce((sum, task) => sum + getTaskWeight(task), 0);
-  const weightedProgress = leafTasks.reduce((sum, task) => sum + getTaskWeight(task) * getTaskProgress(task), 0);
+  const totalWeight = leafTasks.reduce((sum, task) => sum + getTaskWeight(task, workNormByTaskTypeId), 0);
+  const weightedProgress = leafTasks.reduce(
+    (sum, task) => sum + getTaskWeight(task, workNormByTaskTypeId) * getTaskProgress(task),
+    0
+  );
   const progressPercent = totalWeight > 0 ? weightedProgress / totalWeight : 0;
   const completedTaskCount = leafTasks.filter((task) => getTaskProgress(task) >= PROGRESS_DONE_THRESHOLD).length;
   const totalTaskCount = leafTasks.length;
@@ -508,22 +483,29 @@ export const buildSuggestedWeeklyLineConfig = (
     .sort((left, right) => left.order - right.order);
 };
 
-const buildGroupRollups = (snapshot: ProjectSnapshot) =>
+const buildGroupRollups = (
+  snapshot: ProjectSnapshot,
+  workNormByTaskTypeId: Map<string, WorkNorm>
+) =>
   snapshot.groups
     .map((group) =>
       buildRollupFromTasks(
         "group",
         group.id,
         group.name,
-        getLeafTasks(snapshot).filter((task) => task.groupId === group.id)
+        getLeafTasks(snapshot).filter((task) => task.groupId === group.id),
+        workNormByTaskTypeId
       )
     )
     .sort((left, right) => left.sourceLabel.localeCompare(right.sourceLabel, "ru", { sensitivity: "base" }));
 
-const buildMilestoneRollups = (snapshot: ProjectSnapshot) =>
+const buildMilestoneRollups = (
+  snapshot: ProjectSnapshot,
+  workNormByTaskTypeId: Map<string, WorkNorm>
+) =>
   getLeafTasks(snapshot)
     .filter((task) => task.isMilestone === true)
-    .map((task) => buildRollupFromTasks("milestone", task.id, task.name, [task]))
+    .map((task) => buildRollupFromTasks("milestone", task.id, task.name, [task], workNormByTaskTypeId))
     .sort((left, right) => left.sourceLabel.localeCompare(right.sourceLabel, "ru", { sensitivity: "base" }));
 
 const getRollupBySourceKey = (rollups: WeeklyReportSourceRollup[]) => {
@@ -594,9 +576,10 @@ const getAllActualHours = (snapshot: ProjectSnapshot) => {
 
 const getWeeklyHours = (snapshot: ProjectSnapshot, period: ReportingPeriod) => {
   const taskById = new Map(snapshot.tasksData.map((task) => [task.id, task]));
+  const workNormByTaskTypeId = new Map(snapshot.workNorms.map((norm) => [norm.taskTypeId, norm]));
   const plannedHours = roundHours(
     getLeafTasks(snapshot).reduce((sum, task) => {
-      const daily = collectTaskPlannedDailyMap(task);
+      const daily = collectTaskPlannedDailyMap(task, workNormByTaskTypeId);
       return (
         sum +
         Object.entries(daily).reduce((dailySum, [dateKey, hours]) => {
@@ -623,10 +606,14 @@ const getWeeklyHours = (snapshot: ProjectSnapshot, period: ReportingPeriod) => {
 
 const getOverallProgressPercent = (snapshot: ProjectSnapshot) => {
   const leafTasks = getLeafTasks(snapshot);
-  const totalWeight = leafTasks.reduce((sum, task) => sum + getTaskWeight(task), 0);
+  const workNormByTaskTypeId = new Map(snapshot.workNorms.map((norm) => [norm.taskTypeId, norm]));
+  const totalWeight = leafTasks.reduce((sum, task) => sum + getTaskWeight(task, workNormByTaskTypeId), 0);
   if (totalWeight <= 0) return 0;
   return roundPercent(
-    leafTasks.reduce((sum, task) => sum + getTaskWeight(task) * getTaskProgress(task), 0) / totalWeight
+    leafTasks.reduce(
+      (sum, task) => sum + getTaskWeight(task, workNormByTaskTypeId) * getTaskProgress(task),
+      0
+    ) / totalWeight
   );
 };
 
@@ -693,9 +680,10 @@ export const buildWeeklyComputedSnapshot = (params: {
   lineConfig: WeeklyReportLineConfig[];
 }): WeeklyReportComputedSnapshot => {
   const { snapshot, period, profile, lineConfig } = params;
+  const workNormByTaskTypeId = new Map(snapshot.workNorms.map((norm) => [norm.taskTypeId, norm]));
   const kickoffDate = profile.kickoffDate || snapshot.projectStartDate;
-  const groupRollups = buildGroupRollups(snapshot);
-  const milestoneRollups = buildMilestoneRollups(snapshot);
+  const groupRollups = buildGroupRollups(snapshot, workNormByTaskTypeId);
+  const milestoneRollups = buildMilestoneRollups(snapshot, workNormByTaskTypeId);
   const lineSnapshots = resolveLineSnapshots(lineConfig, groupRollups, milestoneRollups);
   const weeklyHours = getWeeklyHours(snapshot, period);
 

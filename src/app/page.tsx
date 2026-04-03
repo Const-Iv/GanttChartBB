@@ -153,6 +153,7 @@ import {
   calculateTaskWorkHoursFromNorm as calculateTaskWorkHoursFromNormModel,
   getTaskWorkHours as getTaskWorkHoursModel,
 } from "@/lib/schedule/taskWorkHours";
+import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import {
   calculateScenarioScheduleWithValidation,
   migrateLegacyScenarioLines,
@@ -269,6 +270,7 @@ import {
   buildSegmentsFromWorkingDates as buildSegmentsFromWorkingDatesModel,
   buildTaskScheduleFromSegments as buildTaskScheduleFromSegmentsModel,
   calculateTaskProgressFromSegments,
+  collectSegmentWorkingDates,
   distributeSegmentMetricTotalByDuration as distributeSegmentMetricTotalByDurationModel,
   deriveTaskStatusFromProgress,
   distributeSegmentStatusesByProgress,
@@ -529,6 +531,11 @@ const TOTAL_DAYS = 20;
 const BAR_HEIGHT = 24;
 const GROUP_HEADER_HEIGHT = 40;
 const HOURS_PER_DAY = 8;
+const {
+  calculateTaskWorkUnitsFromHours: calculateTaskWorkUnitsFromHoursModel,
+  resolveDefaultTaskWorkUnits: resolveDefaultTaskWorkUnitsModel,
+  resolveTaskLoadModel: resolveTaskLoadModelModel,
+} = taskLoadModel;
 const GANTT_INSERT_LINE_HEIGHT = 8;
 const GROUP_TINT_ALPHA = 0.125;
 const GANTT_LAYER_TIMELINE = 10;
@@ -1604,8 +1611,6 @@ function ProjectApp() {
     top: number;
     left: number;
     draftStartDate: string;
-    draftLoadHours: string;
-    draftUnitCount: string;
     error: string | null;
   } | null>(null);
   const ganttScrollRef = useRef<HTMLDivElement>(null);
@@ -3619,18 +3624,8 @@ function ProjectApp() {
   const getScenarioDefaultUnitsForTaskType = useCallback((taskTypeId: string): number => {
     if (!taskTypeId) return 0;
     const norm = scenarioWorkNormsView.find(item => item.taskTypeId === taskTypeId) ?? null;
-    if (typeof norm?.unitCount === "number" && Number.isFinite(norm.unitCount) && norm.unitCount > 0) {
-      return Math.max(1, Math.round(norm.unitCount));
-    }
     const taskType = scenarioTaskTypesView.find(item => item.id === taskTypeId) ?? null;
-    if (
-      typeof taskType?.defaultUnits === "number" &&
-      Number.isFinite(taskType.defaultUnits) &&
-      taskType.defaultUnits > 0
-    ) {
-      return Math.max(1, Math.round(taskType.defaultUnits));
-    }
-    return 0;
+    return Math.max(1, Math.round(resolveDefaultTaskWorkUnitsModel(taskType, norm)));
   }, [scenarioTaskTypesView, scenarioWorkNormsView]);
 
   const handleCreateNewScenario = () => {
@@ -4972,12 +4967,7 @@ function ProjectApp() {
       const unitCount = unitCountByLineId.get(line.id) ?? 1;
       const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm, projectCatalog.workNorms);
       if (hoursPerUnit <= 0 && !line.isMilestone) return;
-      const resolvedWorkUnits =
-        typeof norm?.unitCount === "number" && Number.isFinite(norm.unitCount) && norm.unitCount > 0
-          ? norm.unitCount
-          : typeof taskType?.defaultUnits === "number" && Number.isFinite(taskType.defaultUnits) && taskType.defaultUnits > 0
-          ? taskType.defaultUnits
-          : 1;
+      const resolvedWorkUnits = resolveDefaultTaskWorkUnitsModel(taskType, norm);
 
       const explicitAssignment = line.assignments?.[0] ?? null;
       const explicitResourceId = explicitAssignment?.resourceId ?? null;
@@ -6529,14 +6519,6 @@ function ProjectApp() {
 
   const normalizeSegmentMetricInput = (value: unknown) => normalizeSegmentMetricValue(value);
 
-  const parseOptionalSegmentMetricInput = (value: string): number | undefined | null => {
-    const trimmed = value.trim();
-    if (!trimmed) return undefined;
-    const parsed = parseLocaleNumber(trimmed);
-    if (parsed === null) return null;
-    return normalizeSegmentMetricInput(parsed);
-  };
-
   const hasSegmentMetric = (segments: TaskSegment[], field: "loadHours" | "unitCount") =>
     segments.some(segment => normalizeSegmentMetricInput(segment[field]) !== undefined);
 
@@ -6584,8 +6566,21 @@ function ProjectApp() {
   };
 
   const hydrateSegmentMetricsFromTask = (task: Task, segments: TaskSegment[]) => {
-    const withLoadHours = distributeSegmentMetricByDuration(segments, task.work, "loadHours");
-    return distributeSegmentMetricByDuration(withLoadHours, task.workUnits, "unitCount");
+    const taskLoadModel = resolveTaskLoadModelModel(task, {
+      norm: getWorkNormForTaskType(task.taskTypeId ?? null),
+      getWorkingDateKeys: (taskWindow) =>
+        getTaskWorkingDates(taskWindow as Task).map((date) => formatDateKey(date)),
+      getSegmentWorkingDateKeys: (taskWindow, segment) =>
+        collectSegmentWorkingDates(
+          segment as TaskSegment,
+          new Set(taskWindow.manualWorkingDates ?? []),
+          !isWorkingDay(
+            segment.startDate instanceof Date ? segment.startDate : new Date(segment.startDate ?? new Date())
+          )
+        ).map((date) => formatDateKey(date)),
+    });
+    const withLoadHours = distributeSegmentMetricByDuration(segments, taskLoadModel.totalHours, "loadHours");
+    return distributeSegmentMetricByDuration(withLoadHours, taskLoadModel.totalUnits, "unitCount");
   };
 
   const distributeSegmentMetricAcrossAllSegments = (
@@ -6607,6 +6602,21 @@ function ProjectApp() {
     return roundTo(Math.max(0, hours), 1);
   };
 
+  const getTaskLoadModel = (task: Task) =>
+    resolveTaskLoadModelModel(task, {
+      norm: getWorkNormForTaskType(task.taskTypeId ?? null),
+      getWorkingDateKeys: (taskWindow) =>
+        getTaskWorkingDates(taskWindow as Task).map((date) => formatDateKey(date)),
+      getSegmentWorkingDateKeys: (taskWindow, segment) =>
+        collectSegmentWorkingDates(
+          segment as TaskSegment,
+          new Set(taskWindow.manualWorkingDates ?? []),
+          !isWorkingDay(
+            segment.startDate instanceof Date ? segment.startDate : new Date(segment.startDate ?? new Date())
+          )
+        ).map((date) => formatDateKey(date)),
+    });
+
   const getNormHoursForUnits = (unitCount: number | undefined, norm: WorkNorm | null) => {
     if (!norm) return undefined;
     const normalizedUnits = normalizeSegmentMetricInput(unitCount);
@@ -6624,7 +6634,7 @@ function ProjectApp() {
     if (!norm || norm.minutesPerUnit <= 0) return undefined;
     const normalizedHours = normalizeSegmentMetricInput(loadHours);
     if (normalizedHours === undefined) return undefined;
-    return roundTo((normalizedHours * 60) / norm.minutesPerUnit, 1);
+    return calculateTaskWorkUnitsFromHoursModel(normalizedHours, norm);
   };
 
   const syncSegmentMetricsWithTask = (
@@ -6638,6 +6648,9 @@ function ProjectApp() {
       unitCount: normalizeSegmentMetricInput(segment.unitCount),
     }));
     const norm = getWorkNormForTaskType(task.taskTypeId ?? null);
+    const taskLoadModel = getTaskLoadModel(task);
+    const taskHours = taskLoadModel.totalHours;
+    const taskUnits = taskLoadModel.totalUnits;
 
     if (!norm) {
       const hasPartialLoadHours =
@@ -6645,29 +6658,29 @@ function ProjectApp() {
         normalizedSegments.some(
           (segment) => normalizeSegmentMetricInput(segment.loadHours) === undefined
         ) &&
-        normalizeSegmentMetricInput(task.work) !== undefined;
+        normalizeSegmentMetricInput(taskHours) !== undefined;
       const hasPartialUnitCount =
         hasSegmentMetric(normalizedSegments, "unitCount") &&
         normalizedSegments.some(
           (segment) => normalizeSegmentMetricInput(segment.unitCount) === undefined
         ) &&
-        normalizeSegmentMetricInput(task.workUnits) !== undefined;
+        normalizeSegmentMetricInput(taskUnits) !== undefined;
 
       if (metricMode === "redistribute") {
-        let next = distributeSegmentMetricAcrossAllSegments(normalizedSegments, task.work, "loadHours");
-        const taskUnits = normalizeSegmentMetricInput(task.workUnits);
-        if (taskUnits !== undefined) {
-          next = distributeSegmentMetricAcrossAllSegments(next, taskUnits, "unitCount");
+        let next = distributeSegmentMetricAcrossAllSegments(normalizedSegments, taskHours, "loadHours");
+        const normalizedTaskUnits = normalizeSegmentMetricInput(taskUnits);
+        if (normalizedTaskUnits !== undefined) {
+          next = distributeSegmentMetricAcrossAllSegments(next, normalizedTaskUnits, "unitCount");
         }
         return next;
       }
       if (hasPartialLoadHours || hasPartialUnitCount) {
         let next: TaskSegment[] = normalizedSegments;
-        if (normalizeSegmentMetricInput(task.work) !== undefined) {
-          next = distributeSegmentMetricAcrossAllSegments(next, task.work, "loadHours");
+        if (normalizeSegmentMetricInput(taskHours) !== undefined) {
+          next = distributeSegmentMetricAcrossAllSegments(next, taskHours, "loadHours");
         }
-        if (normalizeSegmentMetricInput(task.workUnits) !== undefined) {
-          next = distributeSegmentMetricAcrossAllSegments(next, task.workUnits, "unitCount");
+        if (normalizeSegmentMetricInput(taskUnits) !== undefined) {
+          next = distributeSegmentMetricAcrossAllSegments(next, taskUnits, "unitCount");
         }
         return next;
       }
@@ -6677,7 +6690,7 @@ function ProjectApp() {
     if (metricMode === "redistribute") {
       const redistributedUnits = distributeSegmentMetricAcrossAllSegments(
         normalizedSegments,
-        task.workUnits,
+        taskUnits,
         "unitCount"
       );
       return redistributedUnits.map((segment) => ({
@@ -6699,7 +6712,7 @@ function ProjectApp() {
     if (!hasExplicitUnits && !hasExplicitHours) {
       const hydratedUnits = distributeSegmentMetricAcrossAllSegments(
         normalizedSegments,
-        task.workUnits,
+        taskUnits,
         "unitCount"
       );
       return hydratedUnits.map((segment) => ({
@@ -6715,10 +6728,10 @@ function ProjectApp() {
       }));
     }
 
-    if (hasMissingUnits && normalizeSegmentMetricInput(task.workUnits) !== undefined) {
+    if (hasMissingUnits && normalizeSegmentMetricInput(taskUnits) !== undefined) {
       const redistributedUnits = distributeSegmentMetricAcrossAllSegments(
         normalizedSegments,
-        task.workUnits,
+        taskUnits,
         "unitCount"
       );
       return redistributedUnits.map((segment) => ({
@@ -8101,8 +8114,6 @@ function ProjectApp() {
       top: clientY + window.scrollY + 8,
       left: clientX + window.scrollX + 8,
       draftStartDate: formatDateKey(segment.startDate),
-      draftLoadHours: formatDecimalInput(segment.loadHours ?? null, 1),
-      draftUnitCount: formatDecimalInput(segment.unitCount ?? null, 1),
       error: null,
     });
   };
@@ -8112,10 +8123,6 @@ function ProjectApp() {
     segmentIndex: number,
     updates: {
       startDate?: Date;
-      loadHours?: number | undefined;
-      unitCount?: number | undefined;
-      applyLoadHours?: boolean;
-      applyUnitCount?: boolean;
     }
   ) => {
     const task = tasksData.find(item => item.id === taskId);
@@ -8123,30 +8130,10 @@ function ProjectApp() {
     const segments = getTaskSegments(task);
     const targetSegment = segments[segmentIndex];
     if (!targetSegment) return;
-    const norm = getWorkNormForTaskType(task.taskTypeId ?? null);
-
-    const applySegmentValueUpdates = (items: TaskSegment[]) =>
-      items.map((segment, index) => {
-        if (index !== segmentIndex) return segment;
-        const nextSegment: TaskSegment = { ...segment };
-        if (updates.applyLoadHours) {
-          nextSegment.loadHours = normalizeSegmentMetricInput(updates.loadHours);
-        }
-        if (updates.applyUnitCount) {
-          nextSegment.unitCount = normalizeSegmentMetricInput(updates.unitCount);
-        }
-        if (norm && updates.applyLoadHours) {
-          nextSegment.unitCount = getNormUnitsForHours(nextSegment.loadHours, norm);
-        }
-        if (norm && updates.applyUnitCount) {
-          nextSegment.loadHours = getNormHoursForUnits(nextSegment.unitCount, norm);
-        }
-        return nextSegment;
-      });
 
     if (updates.startDate) {
       const moveResult = buildSegmentsAfterMove(task, segments, segmentIndex, updates.startDate, true);
-      const nextSegments = applySegmentValueUpdates(moveResult.segments);
+      const nextSegments = moveResult.segments;
       if (moveResult.overlapsNext) {
         setSegmentOverlapPrompt({
           taskId,
@@ -8161,34 +8148,11 @@ function ProjectApp() {
       return;
     }
 
-    const nextSegments = applySegmentValueUpdates(segments);
-    updateTaskSegments(taskId, nextSegments);
+    updateTaskSegments(taskId, segments);
   };
 
   const updateTaskSegmentStartDate = (taskId: string, segmentIndex: number, startDate: Date) => {
     updateTaskSegmentFields(taskId, segmentIndex, { startDate });
-  };
-
-  const updateTaskSegmentLoadHours = (
-    taskId: string,
-    segmentIndex: number,
-    loadHours: number | undefined
-  ) => {
-    updateTaskSegmentFields(taskId, segmentIndex, {
-      loadHours,
-      applyLoadHours: true,
-    });
-  };
-
-  const updateTaskSegmentUnitCount = (
-    taskId: string,
-    segmentIndex: number,
-    unitCount: number | undefined
-  ) => {
-    updateTaskSegmentFields(taskId, segmentIndex, {
-      unitCount,
-      applyUnitCount: true,
-    });
   };
 
   const addTaskSegment = (taskId: string) => {
@@ -8242,23 +8206,8 @@ function ProjectApp() {
       setSegmentEditor(prev => (prev ? { ...prev, error: "Укажите дату старта сегмента." } : prev));
       return;
     }
-    const parsedLoadHours = parseOptionalSegmentMetricInput(segmentEditor.draftLoadHours);
-    if (parsedLoadHours === null) {
-      setSegmentEditor(prev => (prev ? { ...prev, error: "Некорректные часы сегмента." } : prev));
-      return;
-    }
-    const parsedUnitCount = parseOptionalSegmentMetricInput(segmentEditor.draftUnitCount);
-    if (parsedUnitCount === null) {
-      setSegmentEditor(prev => (prev ? { ...prev, error: "Некорректное количество единиц." } : prev));
-      return;
-    }
-
     updateTaskSegmentFields(segmentEditor.taskId, segmentEditor.segmentIndex, {
       startDate: parseDateKey(startDateKey),
-      loadHours: parsedLoadHours,
-      unitCount: parsedUnitCount,
-      applyLoadHours: true,
-      applyUnitCount: true,
     });
     setSegmentEditor(null);
   };
@@ -8507,17 +8456,25 @@ function ProjectApp() {
           task.manualWorkingDates
         );
         let nextProgress = calculateTaskProgressFromSegments(schedule.segments);
-        const nextWork = getSegmentMetricSum(schedule.segments, "loadHours");
-        const nextWorkUnits = getSegmentMetricSum(schedule.segments, "unitCount");
         const nextTaskDraft: Task = {
           ...task,
           segments: schedule.segments,
-          work: nextWork,
-          workUnits: nextWorkUnits,
         };
+        const nextTaskLoadModel = getTaskLoadModel(nextTaskDraft);
+        const taskNorm = getWorkNormForTaskType(task.taskTypeId ?? null);
+        const nextWork = taskNorm
+          ? nextTaskLoadModel.totalHours
+          : normalizeSegmentMetricInput(task.work) ?? nextTaskLoadModel.totalHours;
+        const nextWorkUnits = taskNorm
+          ? nextTaskLoadModel.totalUnits
+          : normalizeSegmentMetricInput(task.workUnits);
 
         // Hours priority: if task has actual hours, compute progress from hours
-        const planHrs = getTaskWorkHours(nextTaskDraft);
+        const planHrs = getTaskWorkHours({
+          ...nextTaskDraft,
+          work: nextWork,
+          workUnits: nextWorkUnits,
+        });
         const actualHrs = planHrs > 0 ? getTaskActualHours(task.id) : 0;
         if (actualHrs > 0 && planHrs > 0) {
           nextProgress = normalizeProgressValue((actualHrs / planHrs) * 100);
@@ -8860,7 +8817,9 @@ function ProjectApp() {
         if (task.id !== taskId) return task;
         const norm = getWorkNormForTaskType(taskTypeId);
         const taskType = getTaskTypeById(taskTypeId);
-        const nextWorkUnits = norm ? (taskType?.defaultUnits ?? task.workUnits ?? 1) : undefined;
+        const nextWorkUnits = norm
+          ? resolveDefaultTaskWorkUnitsModel(taskType, norm)
+          : undefined;
         const nextWork = norm
           ? getTaskNormDerivedHours(taskTypeId, nextWorkUnits, task.work)
           : getTaskWorkHours(task);
@@ -9228,7 +9187,7 @@ function ProjectApp() {
     const taskType = getTaskTypeById(taskTypeId);
     const norm = getWorkNormForTaskType(taskTypeId);
     if (!norm) return undefined;
-    return taskType?.defaultUnits ?? 1;
+    return resolveDefaultTaskWorkUnitsModel(taskType, norm);
   };
 
   const createEpicFromTemplateAtPosition = (
@@ -15322,33 +15281,15 @@ function ProjectApp() {
                               </div>
                               <div className="space-y-1">
                                 <div className="text-[9px] uppercase tracking-wide text-brand-black/40">Часы</div>
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  title="Ручные часы сегмента"
-                                  value={formatDecimalInput(segment.loadHours ?? null, 1)}
-                                  onChange={(event) => {
-                                    const parsed = parseOptionalSegmentMetricInput(event.target.value);
-                                    if (parsed === null) return;
-                                    updateTaskSegmentLoadHours(task.id, index, parsed);
-                                  }}
-                                  className="h-8 w-full rounded-md border border-brand-gray bg-white px-2 text-[10px] text-brand-black"
-                                />
+                                <div className="flex h-8 w-full items-center rounded-md border border-brand-gray bg-surface-muted px-2 text-[10px] text-brand-black/70">
+                                  {formatDecimalInput(segment.loadHours ?? null, 1) || "—"}
+                                </div>
                               </div>
                               <div className="space-y-1">
                                 <div className="text-[9px] uppercase tracking-wide text-brand-black/40">Единицы</div>
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  title="Ручные единицы сегмента"
-                                  value={formatDecimalInput(segment.unitCount ?? null, 1)}
-                                  onChange={(event) => {
-                                    const parsed = parseOptionalSegmentMetricInput(event.target.value);
-                                    if (parsed === null) return;
-                                    updateTaskSegmentUnitCount(task.id, index, parsed);
-                                  }}
-                                  className="h-8 w-full rounded-md border border-brand-gray bg-white px-2 text-[10px] text-brand-black"
-                                />
+                                <div className="flex h-8 w-full items-center rounded-md border border-brand-gray bg-surface-muted px-2 text-[10px] text-brand-black/70">
+                                  {formatDecimalInput(segment.unitCount ?? null, 1) || "—"}
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -15435,19 +15376,28 @@ function ProjectApp() {
                         <span className="text-brand-black/50 font-semibold text-center">Факт</span>
 
                         <span className="text-brand-black/50">Часы</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={formatDecimalInput(task.work ?? null, 1)}
-                          onChange={(e) => {
-                            const parsed = parseLocaleNumber(e.target.value);
-                            if (parsed === null) return;
-                            updateTaskWorkHours(task.id, parsed);
-                          }}
-                          onMouseDown={stopMouseDown}
-                          className="h-6 w-full text-[10px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
-                          title="Плановые часы"
-                        />
+                        {taskNorm ? (
+                          <div
+                            className="flex h-6 w-full items-center justify-center rounded-md border border-brand-gray bg-surface-muted px-1 text-[10px] text-brand-black/70"
+                            title="Плановые часы рассчитываются по нормативу"
+                          >
+                            {formatDecimalInput(task.work ?? null, 1) || "0"}
+                          </div>
+                        ) : (
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={formatDecimalInput(task.work ?? null, 1)}
+                            onChange={(e) => {
+                              const parsed = parseLocaleNumber(e.target.value);
+                              if (parsed === null) return;
+                              updateTaskWorkHours(task.id, parsed);
+                            }}
+                            onMouseDown={stopMouseDown}
+                            className="h-6 w-full text-[10px] text-brand-black text-center border border-brand-gray rounded-md px-1 focus:outline-none focus:border-brand-yellow"
+                            title="Плановые часы"
+                          />
+                        )}
                         <div className="relative">
                           <input
                             type="text"
@@ -17099,46 +17049,9 @@ function ProjectApp() {
                 </div>
               </label>
               <label className="block">
-                <span className="text-[10px] text-brand-black/60">Часы загрузки (сегмент)</span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={segmentEditor.draftLoadHours}
-                  onChange={(event) =>
-                    setSegmentEditor(prev =>
-                      prev
-                        ? {
-                            ...prev,
-                            draftLoadHours: event.target.value,
-                            error: null,
-                          }
-                        : prev
-                    )
-                  }
-                  placeholder="например, 8"
-                  className="mt-1 w-full text-xs border border-brand-gray rounded px-2 py-1"
-                />
-              </label>
-              <label className="block">
-                <span className="text-[10px] text-brand-black/60">Единицы задачи (сегмент)</span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={segmentEditor.draftUnitCount}
-                  onChange={(event) =>
-                    setSegmentEditor(prev =>
-                      prev
-                        ? {
-                            ...prev,
-                            draftUnitCount: event.target.value,
-                            error: null,
-                          }
-                        : prev
-                    )
-                  }
-                  placeholder="например, 2"
-                  className="mt-1 w-full text-xs border border-brand-gray rounded px-2 py-1"
-                />
+                <span className="text-[10px] text-brand-black/60">
+                  Часы и единицы сегмента теперь считаются от задачи и недоступны для ручного редактирования.
+                </span>
               </label>
               {segmentEditor.error && (
                 <div className="text-[10px] text-red-600">{segmentEditor.error}</div>
