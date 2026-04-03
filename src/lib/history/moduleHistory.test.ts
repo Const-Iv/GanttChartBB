@@ -82,6 +82,12 @@ describe("history/moduleHistory", () => {
     ).toBeNull();
     expect(
       resolveHistoryDirectionFromHotkey(
+        { code: "KeyZ", ctrlKey: true, metaKey: false, shiftKey: true, altKey: false },
+        "mac"
+      )
+    ).toBeNull();
+    expect(
+      resolveHistoryDirectionFromHotkey(
         { code: "KeyZ", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
         "windows"
       )
