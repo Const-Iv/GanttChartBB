@@ -1,7 +1,10 @@
 import { collectSegmentWorkingDates, normalizeSegmentMetricValue } from "@/lib/gantt/segments";
 import { formatDateKey, getTaskWorkingDates, isWorkingDay, parseDateKey } from "@/lib/schedule/dates";
-import { normalizePlannedDailyHours } from "@/lib/schedule/segmentProfiles";
-import type { Group, Resource, Task, TaskAssignment } from "@/lib/types";
+import taskLoadModel from "@/lib/schedule/taskLoadModel";
+import type { Group, Resource, Task, TaskAssignment, WorkNorm } from "@/lib/types";
+
+const { resolveTaskLoadModel: resolveTaskLoadModelModel } = taskLoadModel;
+type TaskLoadModelOptions = NonNullable<Parameters<typeof resolveTaskLoadModelModel>[1]>;
 
 type CalendarInfo = { workingHoursPerDay: number };
 
@@ -12,7 +15,13 @@ type ResourceAllocationParams = {
   assignmentsByResourceIdMap: Map<string, TaskAssignment[]>;
   assignmentsByTaskIdMap: Map<string, TaskAssignment[]>;
   resourceByIdMap: Map<string, Resource>;
-  getTaskWorkHours: (task: Task) => number;
+  getTaskLoadModel?: (task: Task) => {
+    totalHours: number;
+    dailyHoursByDate: Record<string, number>;
+    explicitProfile: boolean;
+    overflowHours: number;
+  };
+  getTaskWorkHours?: (task: Task) => number;
   getResourceCalendar: (resourceId: string, date: Date) => CalendarInfo;
   isResourceAvailableOnDate: (resourceId: string, date: Date) => boolean;
   maxAllocationDays: number;
@@ -27,73 +36,29 @@ export type PlannedResourceAllocation = {
 
 type AssignmentWithTask = { assignment: TaskAssignment; task: Task };
 
-type PlannedDailyLoadProfile = {
-  dailyLoadByDate: Record<string, number>;
-  overflowHours: number;
-};
+const getTaskWorkingDateKeys: TaskLoadModelOptions["getWorkingDateKeys"] = (task) =>
+  getTaskWorkingDates(task as Task).map((date) => formatDateKey(date));
 
-const buildTaskPlannedDailyLoadByDate = (
+const getTaskSegmentWorkingDateKeys: NonNullable<TaskLoadModelOptions["getSegmentWorkingDateKeys"]> = (task, segment) =>
+  collectSegmentWorkingDates(
+    segment as NonNullable<Task["segments"]>[number],
+    new Set(task.manualWorkingDates || []),
+    !isWorkingDay(
+      segment.startDate instanceof Date ? segment.startDate : new Date(segment.startDate ?? new Date())
+    )
+  ).map((date) => formatDateKey(date));
+
+export const buildTaskLoadModelForAllocation = (
   task: Task,
-  maxAllocationDays: number
-): PlannedDailyLoadProfile | null => {
-  const normalized = normalizePlannedDailyHours(task.plannedDailyHours);
-  if (!normalized) return null;
-
-  const hoursSequence = Object.keys(normalized)
-    .sort()
-    .map((dateKey) => normalized[dateKey])
-    .filter((hours) => Number.isFinite(hours) && hours > 0);
-  if (hoursSequence.length === 0) return null;
-
-  const workingDates = getTaskWorkingDates(task);
-  const cappedWorkingDays = Math.min(workingDates.length, maxAllocationDays);
-  const dailyLoadByDate: Record<string, number> = {};
-  let overflowHours = 0;
-
-  hoursSequence.forEach((hours, index) => {
-    if (index >= cappedWorkingDays) {
-      overflowHours += hours;
-      return;
-    }
-    const dateKey = formatDateKey(workingDates[index]);
-    dailyLoadByDate[dateKey] = (dailyLoadByDate[dateKey] || 0) + hours;
+  maxAllocationDays: number,
+  norm?: WorkNorm | null
+) =>
+  resolveTaskLoadModelModel(task, {
+    norm: norm ?? null,
+    getWorkingDateKeys: getTaskWorkingDateKeys,
+    getSegmentWorkingDateKeys: getTaskSegmentWorkingDateKeys,
+    maxWorkingDays: maxAllocationDays,
   });
-
-  if (Object.keys(dailyLoadByDate).length === 0 && overflowHours <= 0) return null;
-  return { dailyLoadByDate, overflowHours };
-};
-
-const buildTaskSegmentLoadByDate = (task: Task): Record<string, number> | null => {
-  if (!task.segments || task.segments.length === 0) return null;
-
-  // Use explicit per-segment load only when every segment has a defined metric.
-  const normalizedLoads = task.segments.map(segment => normalizeSegmentMetricValue(segment.loadHours));
-  if (normalizedLoads.some(value => value === undefined)) return null;
-
-  const manualSet = new Set(task.manualWorkingDates || []);
-  const dailyLoad: Record<string, number> = {};
-
-  task.segments.forEach((segment, index) => {
-    const segmentLoad = normalizedLoads[index];
-    if (!segmentLoad || segmentLoad <= 0) return;
-
-    const dates = collectSegmentWorkingDates(
-      segment,
-      manualSet,
-      !isWorkingDay(segment.startDate)
-    );
-    if (dates.length === 0) return;
-
-    const perDay = segmentLoad / dates.length;
-    dates.forEach((date) => {
-      const dateKey = formatDateKey(date);
-      dailyLoad[dateKey] = (dailyLoad[dateKey] || 0) + perDay;
-    });
-  });
-
-  if (Object.keys(dailyLoad).length === 0) return null;
-  return dailyLoad;
-};
 
 const toAssignmentWithTask = (
   assignment: TaskAssignment,
@@ -114,6 +79,7 @@ export const calculatePlannedResourceAllocation = (
     assignmentsByResourceIdMap,
     assignmentsByTaskIdMap,
     resourceByIdMap,
+    getTaskLoadModel,
     getTaskWorkHours,
     getResourceCalendar,
     isResourceAvailableOnDate,
@@ -160,7 +126,16 @@ export const calculatePlannedResourceAllocation = (
       if (taskAssignments.length === 0) return;
       const taskManualWorkingDateSet = new Set(task.manualWorkingDates || []);
 
-      const taskWorkHours = getTaskWorkHours(task);
+      const taskLoadModel =
+        getTaskLoadModel?.(task) ??
+        buildTaskLoadModelForAllocation(
+          {
+            ...task,
+            work: getTaskWorkHours ? getTaskWorkHours(task) : task.work,
+          },
+          maxAllocationDays
+        );
+      const taskWorkHours = taskLoadModel.totalHours;
       const taskDailyCapacities = taskAssignments.map((item) => {
         const taskResource = resourceByIdMap.get(item.resourceId);
         if (!taskResource || taskResource.isActive === false) return 0;
@@ -191,13 +166,13 @@ export const calculatePlannedResourceAllocation = (
         taskLoadByResource.set(resource.id, taskLoadByDate);
       }
 
-      const plannedDailyLoadProfile = buildTaskPlannedDailyLoadByDate(task, maxAllocationDays);
-      const segmentLoadByDate = plannedDailyLoadProfile ? null : buildTaskSegmentLoadByDate(task);
-      const explicitDailyLoadByDate = plannedDailyLoadProfile?.dailyLoadByDate || segmentLoadByDate;
+      const explicitDailyLoadByDate = taskLoadModel.explicitProfile
+        ? taskLoadModel.dailyHoursByDate
+        : null;
       if (explicitDailyLoadByDate) {
         const fallbackAssignmentShare =
           totalDailyCapacity > 0 ? taskDailyCapacity / totalDailyCapacity : 0;
-        let explicitProfileSpillover = (plannedDailyLoadProfile?.overflowHours || 0) * fallbackAssignmentShare;
+        let explicitProfileSpillover = taskLoadModel.overflowHours * fallbackAssignmentShare;
         const dateKeys = Object.keys(explicitDailyLoadByDate).sort();
 
         for (const dateKey of dateKeys) {

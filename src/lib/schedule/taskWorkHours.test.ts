@@ -29,7 +29,7 @@ const makeTask = (
 });
 
 describe("taskWorkHours", () => {
-  it("sums explicit segment load hours when present", () => {
+  it("keeps task total as the active source even when legacy segment metrics exist", () => {
     const task = makeTask({
       work: 99,
       segments: [
@@ -39,7 +39,7 @@ describe("taskWorkHours", () => {
     });
 
     expect(getTaskSegmentLoadHours(task)).toBe(3.7);
-    expect(getTaskWorkHours(task, [])).toBe(3.7);
+    expect(getTaskWorkHours(task, [])).toBe(99);
   });
 
   it("falls back to norm-based hours when explicit work is absent", () => {
@@ -60,5 +60,25 @@ describe("taskWorkHours", () => {
 
     expect(calculateTaskWorkHoursFromNorm(task, workNorms[0])).toBe(0.5);
     expect(getTaskWorkHours(task, workNorms)).toBe(0.5);
+  });
+
+  it("uses workNorm.unitCount in normative hour calculation", () => {
+    const task = makeTask({
+      taskTypeId: "type-design",
+      work: undefined,
+      workUnits: 5,
+      segments: undefined,
+    });
+    const workNorms: WorkNorm[] = [
+      {
+        id: "norm-design",
+        taskTypeId: "type-design",
+        unitCount: 10,
+        minutesPerUnit: 2,
+      },
+    ];
+
+    expect(calculateTaskWorkHoursFromNorm(task, workNorms[0])).toBe(1.7);
+    expect(getTaskWorkHours(task, workNorms)).toBe(1.7);
   });
 });

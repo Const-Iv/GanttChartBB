@@ -1,9 +1,10 @@
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import {
+  buildTaskLoadModelForAllocation,
   calculatePlannedResourceAllocation,
   type PlannedResourceAllocation,
 } from "@/lib/schedule/resourceAllocation";
-import { getTaskWorkHours } from "@/lib/schedule/taskWorkHours";
+import { findWorkNormForTask } from "@/lib/schedule/taskWorkHours";
 import type {
   Group,
   Resource,
@@ -117,7 +118,12 @@ export const calculatePlannedResourceAllocationFromSnapshot = (
     assignmentsByResourceIdMap: buildAssignmentsByResourceIdMap(snapshot.assignments),
     assignmentsByTaskIdMap: buildAssignmentsByTaskIdMap(snapshot.assignments),
     resourceByIdMap,
-    getTaskWorkHours: (task) => getTaskWorkHours(task, snapshot.workNorms),
+    getTaskLoadModel: (task) =>
+      buildTaskLoadModelForAllocation(
+        task,
+        snapshot.maxAllocationDays,
+        findWorkNormForTask(task, snapshot.workNorms)
+      ),
     getResourceCalendar: (resourceId, date) =>
       getResourceCalendarForSnapshot(resourceId, date, snapshot),
     isResourceAvailableOnDate: (resourceId, date) =>

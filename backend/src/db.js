@@ -1,6 +1,12 @@
 const fs = require("fs");
 const path = require("path");
 const Database = require("better-sqlite3");
+const taskLoadModel = require("../../src/lib/schedule/taskLoadModel");
+
+const {
+  normalizePlannedDailyHours: normalizeSharedPlannedDailyHours,
+  resolveTaskLoadModel,
+} = taskLoadModel;
 
 const DATA_DIR = path.join(__dirname, "..", "data");
 if (!fs.existsSync(DATA_DIR)) {
@@ -171,19 +177,7 @@ const normalizeSegmentMetricValue = (value) => {
 
 const isDateKey = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
-const normalizePlannedDailyHoursPayload = (value) => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const entries = Object.entries(value)
-    .filter(([dateKey, hours]) => isDateKey(dateKey) && Number.isFinite(Number(hours)) && Number(hours) > 0)
-    .sort(([left], [right]) => left.localeCompare(right));
-  if (entries.length === 0) return undefined;
-
-  const normalized = {};
-  entries.forEach(([dateKey, hours]) => {
-    normalized[dateKey] = roundPlannedDailyHours(Math.max(0, Number(hours)));
-  });
-  return normalized;
-};
+const normalizePlannedDailyHoursPayload = (value) => normalizeSharedPlannedDailyHours(value);
 
 const formatDateKey = (date) => {
   const year = date.getFullYear();
@@ -231,6 +225,36 @@ const buildTaskWorkingDatesForSegments = (taskLike) => {
     cursor.setDate(cursor.getDate() + 1);
   }
   return dates;
+};
+
+const getTaskWorkingDateKeys = (taskLike) =>
+  buildTaskWorkingDatesForSegments(taskLike).map((date) => formatDateKey(date));
+
+const getSegmentWorkingDateKeys = (taskLike, segment) => {
+  const startDate = segment?.startDate ? new Date(segment.startDate) : null;
+  if (!startDate || Number.isNaN(startDate.getTime())) return [];
+
+  const duration = Math.max(1, Math.floor(Number(segment.duration) || 1));
+  const manualSet = new Set(Array.isArray(taskLike.manualWorkingDates) ? taskLike.manualWorkingDates : []);
+  const allowWeekend = !isWorkingDay(startDate);
+  const cursor = new Date(startDate);
+  const keys = [];
+  let safety = 0;
+
+  while (keys.length < duration && safety < 20000) {
+    safety += 1;
+    const dateKey = formatDateKey(cursor);
+    const weekend = !isWorkingDay(cursor);
+    if (!weekend || allowWeekend || manualSet.has(dateKey)) {
+      if (weekend && allowWeekend) {
+        manualSet.add(dateKey);
+      }
+      keys.push(dateKey);
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  return keys;
 };
 
 const buildSegmentsFromWorkingDates = (taskId, workingDates) => {
@@ -320,7 +344,8 @@ const hydrateSegmentsWithTaskMetrics = (segments, task) => {
   return distributeSegmentMetricByDuration(withLoadHours, task?.workUnits, "unitCount");
 };
 
-const normalizeSegmentsPayload = (task) => {
+const normalizeSegmentsPayload = (task, options = {}) => {
+  const includeLegacyMetrics = options.includeLegacyMetrics === true;
   const inputSegments = Array.isArray(task.segments) ? task.segments : null;
   if (inputSegments && inputSegments.length > 0) {
     const normalized = inputSegments.map((segment, index) => ({
@@ -328,8 +353,8 @@ const normalizeSegmentsPayload = (task) => {
       startDate: normalizeDateString(segment.startDate),
       duration: Math.max(1, Math.floor(Number(segment.duration) || 1)),
       status: normalizeSegmentStatus(segment.status),
-      loadHours: normalizeSegmentMetricValue(segment.loadHours),
-      unitCount: normalizeSegmentMetricValue(segment.unitCount),
+      loadHours: includeLegacyMetrics ? normalizeSegmentMetricValue(segment.loadHours) : undefined,
+      unitCount: includeLegacyMetrics ? normalizeSegmentMetricValue(segment.unitCount) : undefined,
     }));
     const hasExplicitStatus = inputSegments.some(
       (segment) => segment && typeof segment.status === "string"
@@ -337,13 +362,13 @@ const normalizeSegmentsPayload = (task) => {
     const withStatuses = hasExplicitStatus
       ? normalized
       : distributeSegmentStatusesByProgress(normalized, task.progress ?? 0);
-    return hydrateSegmentsWithTaskMetrics(withStatuses, task);
+    return includeLegacyMetrics ? hydrateSegmentsWithTaskMetrics(withStatuses, task) : withStatuses;
   }
   const workingDates = buildTaskWorkingDatesForSegments(task);
   const fallback = buildSegmentsFromWorkingDates(task.id, workingDates);
   if (fallback.length > 0) {
     const withStatuses = distributeSegmentStatusesByProgress(fallback, task.progress ?? 0);
-    return hydrateSegmentsWithTaskMetrics(withStatuses, task);
+    return includeLegacyMetrics ? hydrateSegmentsWithTaskMetrics(withStatuses, task) : withStatuses;
   }
   const single = [
     {
@@ -354,7 +379,42 @@ const normalizeSegmentsPayload = (task) => {
     },
   ];
   const withStatuses = distributeSegmentStatusesByProgress(single, task.progress ?? 0);
-  return hydrateSegmentsWithTaskMetrics(withStatuses, task);
+  return includeLegacyMetrics ? hydrateSegmentsWithTaskMetrics(withStatuses, task) : withStatuses;
+};
+
+const normalizeLoadedTaskLoad = ({
+  task,
+  norm,
+  plannedDailyHours,
+  segments,
+  fallbackWork,
+  fallbackWorkUnits,
+}) => {
+  const loadModel = resolveTaskLoadModel(
+    {
+      ...task,
+      plannedDailyHours,
+      segments,
+      work: fallbackWork,
+      workUnits: fallbackWorkUnits,
+    },
+    {
+      norm: norm ?? null,
+      getWorkingDateKeys: getTaskWorkingDateKeys,
+      getSegmentWorkingDateKeys,
+    }
+  );
+
+  return {
+    work: norm
+      ? loadModel.totalHours || undefined
+      : fallbackWork ?? (loadModel.totalHours > 0 ? loadModel.totalHours : undefined),
+    workUnits: norm
+      ? loadModel.totalUnits ?? fallbackWorkUnits ?? undefined
+      : fallbackWorkUnits ?? undefined,
+    plannedDailyHours:
+      plannedDailyHours ?? (loadModel.source === "legacySegments" ? loadModel.dailyHoursByDate : undefined),
+  };
 };
 
 const applyLegacySchemaMigration = () => {
@@ -2504,6 +2564,7 @@ const loadProjectState = (projectId) => {
       taskTypeId: row.task_type_id,
       minutesPerUnit: row.minutes_per_unit,
     }));
+  const workNormByTaskTypeId = new Map(workNorms.map((norm) => [norm.taskTypeId, norm]));
 
   const resources = db
     .prepare("SELECT * FROM resources WHERE project_id = ?")
@@ -2651,7 +2712,7 @@ const loadProjectState = (projectId) => {
           rowId: row.id,
         })
       );
-      const segments = normalizeSegmentsPayload({
+      const rawSegments = normalizeSegmentsPayload({
         id: row.id,
         startDate: row.start_date,
         duration: row.duration,
@@ -2666,6 +2727,30 @@ const loadProjectState = (projectId) => {
         }),
         work: row.work,
         workUnits: row.work_units,
+      }, { includeLegacyMetrics: true });
+      const taskNorm = row.task_type_id ? workNormByTaskTypeId.get(row.task_type_id) ?? null : null;
+      const normalizedLoad = normalizeLoadedTaskLoad({
+        task: {
+          id: row.id,
+          startDate: row.start_date,
+          duration: row.duration,
+          breakDates,
+          manualWorkingDates,
+        },
+        norm: taskNorm,
+        plannedDailyHours,
+        segments: rawSegments,
+        fallbackWork: row.work ?? undefined,
+        fallbackWorkUnits: row.work_units ?? undefined,
+      });
+      const segments = normalizeSegmentsPayload({
+        id: row.id,
+        startDate: row.start_date,
+        duration: row.duration,
+        progress: row.progress,
+        breakDates,
+        manualWorkingDates,
+        segments: rawSegments,
       });
       return {
         id: row.id,
@@ -2687,8 +2772,8 @@ const loadProjectState = (projectId) => {
         level: row.level,
         order: row.order_index,
         taskTypeId: row.task_type_id ?? null,
-        workUnits: row.work_units ?? undefined,
-        work: row.work ?? undefined,
+        workUnits: normalizedLoad.workUnits,
+        work: normalizedLoad.work,
         assignedResources: parseCriticalJsonField(row.assigned_resources, [], {
           table: "tasks",
           field: "assigned_resources",
@@ -2702,7 +2787,7 @@ const loadProjectState = (projectId) => {
         actualFinish: row.actual_finish ?? null,
         breakDates,
         manualWorkingDates,
-        plannedDailyHours,
+        plannedDailyHours: normalizePlannedDailyHoursPayload(normalizedLoad.plannedDailyHours),
         segments,
         earlyStart: row.early_start ?? undefined,
         earlyFinish: row.early_finish ?? undefined,

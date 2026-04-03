@@ -1,5 +1,8 @@
 const express = require("express");
 const { listProjects, loadProjectState } = require("../db");
+const taskLoadModel = require("../../../src/lib/schedule/taskLoadModel");
+
+const { resolveTaskLoadModel } = taskLoadModel;
 
 const router = express.Router();
 
@@ -133,6 +136,42 @@ const computeTaskEndDate = (task) => {
   return lastWorkDay;
 };
 
+const collectTaskWorkingDateKeys = (taskLike) => {
+  if (!taskLike.startDate || !taskLike.duration) return [];
+  const startDate = new Date(typeof taskLike.startDate === "string" ? taskLike.startDate : taskLike.startDate);
+  if (Number.isNaN(startDate.getTime())) return [];
+
+  const breakSet = new Set(taskLike.breakDates || []);
+  const manualSet = new Set(taskLike.manualWorkingDates || []);
+  const duration = Math.max(1, Math.floor(Number(taskLike.duration) || 1));
+  const cursor = new Date(startDate);
+  const dates = [];
+  let safety = 0;
+
+  while (dates.length < duration && safety < 20000) {
+    safety += 1;
+    const dateKey = toDateKey(cursor);
+    const dow = cursor.getDay();
+    const isWeekday = dow >= 1 && dow <= 5;
+    const isBreak = breakSet.has(dateKey);
+    const isManual = manualSet.has(dateKey);
+    if ((isWeekday && !isBreak) || isManual) {
+      dates.push(dateKey);
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  return dates;
+};
+
+const collectTaskSegmentWorkingDateKeys = (taskLike, segment) =>
+  collectTaskWorkingDateKeys({
+    startDate: segment.startDate,
+    duration: segment.duration,
+    breakDates: [],
+    manualWorkingDates: taskLike.manualWorkingDates,
+  });
+
 /**
  * Build group path for a task (group name + parent names).
  */
@@ -173,6 +212,7 @@ router.get("/", (req, res) => {
       projectList.push({ id: project.id, name: state.projectName || project.name });
 
       const { resources, assignments, tasksData, resourceCalendars, resourceLoads, groups } = state;
+      const workNormByTaskTypeId = new Map((state.workNorms || []).map((norm) => [norm.taskTypeId, norm]));
       const taskById = new Map();
       for (const task of tasksData) {
         taskById.set(task.id, task);
@@ -229,52 +269,23 @@ router.get("/", (req, res) => {
           const taskEndKey = computeTaskEndDate(task);
           if (!taskEndKey) continue;
 
-          // Calculate daily load from plannedDailyHours or proportional distribution
+          const taskLoadModel = resolveTaskLoadModel(task, {
+            norm: task.taskTypeId ? workNormByTaskTypeId.get(task.taskTypeId) ?? null : null,
+            getWorkingDateKeys: collectTaskWorkingDateKeys,
+            getSegmentWorkingDateKeys: collectTaskSegmentWorkingDateKeys,
+          });
+
           const taskDailyLoad = {};
-          const pdh = task.plannedDailyHours;
+          const totalAssignmentUnits = resourceAssignments
+            .filter((a) => a.taskId === task.id)
+            .reduce((sum, a) => sum + (a.units || 0), 0);
+          const unitShare = totalAssignmentUnits > 0 ? (assignment.units || 0) / totalAssignmentUnits : 1;
 
-          if (pdh && Object.keys(pdh).length > 0) {
-            // Use explicit planned daily hours
-            const totalAssignmentUnits = resourceAssignments
-              .filter((a) => a.taskId === task.id)
-              .reduce((sum, a) => sum + (a.units || 0), 0);
-            const unitShare = totalAssignmentUnits > 0 ? (assignment.units || 0) / totalAssignmentUnits : 1;
-
-            for (const [dk, hours] of Object.entries(pdh)) {
-              if (dk >= from && dk <= to && dk >= taskStartKey && dk <= taskEndKey) {
-                const h = (hours || 0) * unitShare;
-                if (h > 0) taskDailyLoad[dk] = h;
-              }
-            }
-          } else if (task.work && task.work > 0) {
-            // Proportional: distribute work across working days
-            const totalAssignmentUnits = resourceAssignments
-              .filter((a) => a.taskId === task.id)
-              .reduce((sum, a) => sum + (a.units || 0), 0);
-            const unitShare = totalAssignmentUnits > 0 ? (assignment.units || 0) / totalAssignmentUnits : 1;
-            const totalHours = task.work * unitShare;
-
-            // Count working days in task span
-            const taskDays = [];
-            const breakSet = new Set(task.breakDates || []);
-            const manualSet = new Set(task.manualWorkingDates || []);
-            for (const dk of allDays) {
-              if (dk < taskStartKey || dk > taskEndKey) continue;
-              const dd = new Date(dk + "T00:00:00");
-              const dow = dd.getDay();
-              const isWeekday = dow >= 1 && dow <= 5;
-              const isBreak = breakSet.has(dk);
-              const isManual = manualSet.has(dk);
-              if ((isWeekday && !isBreak) || isManual) {
-                taskDays.push(dk);
-              }
-            }
-
-            if (taskDays.length > 0) {
-              const dailyHours = totalHours / taskDays.length;
-              for (const dk of taskDays) {
-                if (dailyHours > 0) taskDailyLoad[dk] = dailyHours;
-              }
+          for (const [dk, hours] of Object.entries(taskLoadModel.dailyHoursByDate)) {
+            if (dk < from || dk > to || dk < taskStartKey || dk > taskEndKey) continue;
+            const sharedHours = (hours || 0) * unitShare;
+            if (sharedHours > 0) {
+              taskDailyLoad[dk] = sharedHours;
             }
           }
 
