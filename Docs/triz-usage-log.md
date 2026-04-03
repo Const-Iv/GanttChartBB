@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-03 18:46:15 — TRIZ_TRIGGER
+- Task ID: 20260403-180754-509b
+- Branch: codex/20260403-180754-509b-oshibki-perenosa-i-undo
+- Title: ошибки переноса и Undo
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["ошибки","переноса","codexmemory","qaimplementationlog","modulehistorytest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"ошибки"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"ошибки"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"ошибки"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"переноса"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"переноса"}]}}
+
 ## 2026-04-01 16:20:00 — TRIZ_TRIGGER
 - Task ID: manual-20260401-operational-docs-publish
 - Branch: main
@@ -1666,6 +1675,7 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Применены TRIZ-принципы для разделения “диагностики merge-конфликта” и “реального publish merge”, чтобы conveyor больше не портил local `main` ради обнаружения blocking files.
 - Details: {"contradiction":"нужно автоматически публиковать task-ветку в local/origin main и одновременно не переводить local main в конфликтное состояние, если merge всё равно потребует ручного вмешательства","principles":["10: предварительное действие (non-mutating merge-tree preflight до реального git merge)","1: сегментация (отделение docs-only auto-resolve conflicts от blocking code/CODEX_MEMORY conflicts)","24: посредник (shared forecast helper между publish orchestration и regression tests)"],"resolved":"publish pipeline теперь сначала прогнозирует конфликтные файлы и останавливается до merge при blocking set, сохраняя чистый local main"}
+
 ## 2026-04-01 14:28:40 — TRIZ_TRIGGER
 - Task ID: 20260401-134003-202e
 - Branch: codex/20260401-134003-202e-zavisimosti
@@ -1683,6 +1693,7 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Geometry dependency-стрелок вынесена в explicit anchor/path seam, overlay ограничен вкладкой Гант и intra-group связями, цвет зависит от точного dependency key.
 - Details: {"applied_at":"2026-04-01 14:29:45"}
+
 ## 2026-04-01 15:17:18 — TRIZ_TRIGGER
 - Task ID: 20260401-134259-2538
 - Branch: codex/20260401-134259-2538-daily
@@ -1691,6 +1702,7 @@
 - Reasons: cross_module_conflict, historical_recurrence
 - Summary: Auto-trigger from qa chunk attempt #1
 - Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["daily","coderules","codexmemory","qaimplementationlog","periodplans","contracts","periodplanstest","reports","periodreportstest","periodreports","weeklyreportstest","weeklyreports","schedule","segmentprofilestest","segmentprofiles"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"schedule"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"schedule"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"schedule"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"schedule"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"schedule"}]}}
+
 ## Формат записи
 
 - Timestamp

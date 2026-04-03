@@ -7475,6 +7475,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-01 15:22:59
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 84576e801e5efb9c084fb6be8a5369ced00dd532
+- autocommit_applied: true
+- autocommit_sha: 84576e801e5efb9c084fb6be8a5369ced00dd532
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-01 15:25:02
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-01 15:25:02
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: be4a5a163c6b52dba406fc788d9b102334984ba8
+- cleanup_status: done
+
 <!-- /TASK:20260401-134259-2538 -->
 
 ## Task 20260401-134448-1830 — регцулярные задачи
@@ -7524,3 +7546,130 @@
 - db_bootstrap_reason: -
 
 <!-- /TASK:20260401-144017-7bf2 -->
+
+## Task 20260403-180754-509b — ошибки переноса и Undo
+<!-- TASK:20260403-180754-509b -->
+- Task ID: `20260403-180754-509b`
+- Title: ошибки переноса и Undo
+- Branch: `codex/20260403-180754-509b-oshibki-perenosa-i-undo`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260403-180754-509b/gantt-bb`
+- Created At: 2026-04-03 18:07:54
+- Base Ref: `origin/main`
+- Start SHA: `73b874a3a1dafaa6616cd2c037f4919b8cd9aa23`
+
+### START — 2026-04-03 18:07:54
+- task_id: 20260403-180754-509b
+- title: ошибки переноса и Undo
+- branch: codex/20260403-180754-509b-oshibki-perenosa-i-undo
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260403-180754-509b/gantt-bb
+- base_ref: origin/main
+- start_sha: 73b874a3a1dafaa6616cd2c037f4919b8cd9aa23
+- seed_message_preview: Создай новый worktree "ошибки переноса и Undo"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+### QA_ATTEMPT #1 — 2026-04-03 18:46:15
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-04-03 18:46:15
+- status: required
+- reasons: historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/qa-implementation-log.md, src/lib/history/moduleHistory.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["ошибки","переноса","codexmemory","qaimplementationlog","modulehistorytest"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"ошибки"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"ошибки"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"ошибки"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"переноса"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"переноса"}]}}
+
+### QA_CHECKPOINT — 2026-04-03 18:46:15
+- status: PASS
+- head_sha: 73b874a3a1dafaa6616cd2c037f4919b8cd9aa23
+- qa_last_pass_at: 2026-04-03 18:46:15
+
+### PREVIEW_READY — 2026-04-03 18:46:16
+- source: qa_cycle
+- status: RUNNING
+- pid: -
+- frontend_url: http://localhost:3002/gant
+- backend_url: http://localhost:4000/api/health
+- backend_issue: -
+- log_path: -
+- prepared_sha: 73b874a3a1dafaa6616cd2c037f4919b8cd9aa23
+
+### USER_DECISION — 2026-04-03 18:46:43
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 73b874a3a1dafaa6616cd2c037f4919b8cd9aa23
+
+### QA_REUSE — 2026-04-03 18:46:43
+- status: PASS
+- head_sha: 73b874a3a1dafaa6616cd2c037f4919b8cd9aa23
+- qa_last_pass_at: 2026-04-03 18:46:15
+
+### COMMIT_PUSH — 2026-04-03 18:46:46
+- qa_status: PASS
+- commit_sha: c02a7c656953925d46218475a02e9083e9c7a0f9
+- commit_message: Ver. 4.01 fix: fix task implementation issues | билд прошел
+- changed_files: src/lib/history/moduleHistory.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-03 18:48:29
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260403-180754-509b-oshibki-perenosa-i-undo
+- merge_commit_sha: 377e2b79ca9e2fc71b961e52f1e9d1bb4ca4e0fa
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260403-180754-509b -->
+
+## Task 20260403-181536-182f — сегменты
+<!-- TASK:20260403-181536-182f -->
+- Task ID: `20260403-181536-182f`
+- Title: сегменты
+- Branch: `codex/20260403-181536-182f-segmenty`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260403-181536-182f/gantt-bb`
+- Created At: 2026-04-03 18:15:36
+- Base Ref: `origin/main`
+- Start SHA: `73b874a3a1dafaa6616cd2c037f4919b8cd9aa23`
+
+### START — 2026-04-03 18:15:36
+- task_id: 20260403-181536-182f
+- title: сегменты
+- branch: codex/20260403-181536-182f-segmenty
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260403-181536-182f/gantt-bb
+- base_ref: origin/main
+- start_sha: 73b874a3a1dafaa6616cd2c037f4919b8cd9aa23
+- seed_message_preview: Создай новый worktree "сегменты"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260403-181536-182f -->
+
+## Task 20260403-184649-c008 — ask|reuse|restart
+<!-- TASK:20260403-184649-c008 -->
+- Task ID: `20260403-184649-c008`
+- Title: ask|reuse|restart
+- Branch: `codex/20260403-184649-c008-ask-reuse-restart`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260403-184649-c008/gantt-bb`
+- Created At: 2026-04-03 18:46:49
+- Base Ref: `origin/main`
+- Start SHA: `73b874a3a1dafaa6616cd2c037f4919b8cd9aa23`
+
+### START — 2026-04-03 18:46:49
+- task_id: 20260403-184649-c008
+- title: ask|reuse|restart
+- branch: codex/20260403-184649-c008-ask-reuse-restart
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260403-184649-c008/gantt-bb
+- base_ref: origin/main
+- start_sha: 73b874a3a1dafaa6616cd2c037f4919b8cd9aa23
+- seed_message_preview: Создай новый worktree "ask|reuse|restart"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+
+<!-- /TASK:20260403-184649-c008 -->

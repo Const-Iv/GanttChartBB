@@ -75,6 +75,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 ## Learned Rules
 
+
 Template:
 - Date:
 - Context:
@@ -83,201 +84,247 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-04-03
+  - Context: Пользователь уточнил, что хочет нативное platform-specific поведение undo/redo, а не смешение macOS и Windows shortcut-paths.
+  - Root cause pattern: В cross-platform hotkey seam легко добавить “удобный” fallback и тем самым размыть привычную клавиатурную модель платформы, хотя пользователю важнее предсказуемое native-поведение, чем дополнительная совместимость.
+  - Prevention rule: Для глобальных history hotkeys держать нативную platform-matrix как product contract: macOS только `Cmd+Z` / `Cmd+Shift+Z`, Windows `Ctrl+Z` / `Ctrl+Y` с допустимым `Ctrl+Shift+Z`; любые cross-platform fallback shortcuts добавлять только по явному запросу.
+  - Verification check: `src/lib/history/moduleHistory.test.ts` явно фиксирует `mac Ctrl+Z -> null`, `mac Cmd+Z -> undo`, Windows `Ctrl+Z/Ctrl+Y/Ctrl+Shift+Z`, а после правки проходят targeted history test и полный `npm run qa:agent`.
+
 - 2026-04-01
   - Context: Повторяющиеся publish-конфликты в `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md` и `Docs/triz-usage-log.md` сочетались с тем, что `--publish-main retry` не умел безопасно завершать уже начатый merge локального `main`.
   - Root cause pattern: Когда shared operational snapshots живут как обычный tracked diff в каждой task-ветке, multi-worktree publish превращает append-only память/логи в merge-hotspot; если conveyor не различает “новый merge” и “тот же merge уже начат”, оператор снова вручную дожимает `MERGE_HEAD`.
   - Prevention rule: Для routine operational docs использовать runtime-artifacts-first flow: capture перед task commit, sync только на local `main`, а в publish/merge командах сначала определять существующий `MERGE_HEAD` и auto-finish только same-task docs-only/clean state, иначе падать с blocking file list.
   - Verification check: `scripts/worktree-operational-docs.test.ts`, `scripts/worktree-main-merge-state.test.ts`, conveyor suites, `npm run typecheck`, `npm run qa:agent`.
+
 - 2026-04-01
   - Context: `task:finish:core` после успешного task commit/push вошёл в реальный merge локального `main`, обнаружил конфликт только на стадии `git merge` и оставил основной worktree в незавершённом merge-state, который пришлось вручную abort/rescue.
   - Root cause pattern: Publish-конвейер, который ищет blocking conflicts только после mutating `git merge`, превращает прогнозируемый code/`CODEX_MEMORY` конфликт в рабочее повреждение локального `main` и смешивает “диагностику” с “применением”.
   - Prevention rule: Перед любым publish merge в local `main` сначала делать non-mutating `git merge-tree --write-tree --name-only --no-messages` preflight; реальные merge-разрешения запускать только если конфликтов нет или если конфликтует исключительно auto-resolvable docs set.
   - Verification check: `scripts/worktree-finish-core.test.ts` покрывает blocking code-conflict и docs-only preflight cases; после merge-rescue проходят `npm test -- --run scripts/worktree-finish-core.test.ts scripts/worktree-doc-conflicts.test.ts`, `npm run qa:agent`, а повторный publish не оставляет `main` в conflict state при forecast-blocked кейсе.
+
 - 2026-04-01
   - Context: После UI-правки project-page header/timeline задача была сначала закрыта без живого browser smoke, а затем isolated `qa:smoke:pr` вскрыл системные проблемы runner-а: общий `.next/dev/lock`, drift `tsconfig`, и brittle bootstrap для seeded project route.
   - Root cause pattern: Для project-page layout/collapse work легко переоценить `qa:agent + reachability`, хотя такие проверки не подтверждают итоговый DOM/render behavior и не ловят environment-leaking seams самого browser QA.
   - Prevention rule: Любую project-page UI правку, затрагивающую layout/visibility/navigation/collapse, закрывать только после live browser smoke; если isolated Playwright упирается в shared frontend artifacts или bootstrap-url drift, сначала чинить runner/test seam и только потом считать QA завершённым.
   - Verification check: В QA-логе есть isolated Playwright PASS по релевантному сценарию и отдельный `qa:smoke:pr PASS`; `tsconfig.json` не получает одноразовых port-specific include, а smoke поднимается без зависимости от общего `.next/dev/lock`.
+
 - 2026-04-01
   - Context: Пользователь показал, что Daily-отчет выводил задачу на старую дату из `plannedDailyHours`, хотя в Ганте задача уже была перенесена на другой день.
   - Root cause pattern: Report generators читали explicit `plannedDailyHours` как фиксированные calendar keys, тогда как scheduling/load seam уже трактовал их как movable per-day profile, который должен привязываться к текущему окну задачи.
   - Prevention rule: Для period/weekly/team report generation сначала переносить `plannedDailyHours` на текущие working dates задачи и только потом фильтровать по day/week/cycle; старые ключи описывают порядок профиля, а не авторитетные даты отчета.
   - Verification check: Общий helper-regression + report regressions должны покрывать `stale plannedDailyHours -> current task window` для `periodReports`, `weeklyReports` и backend `period-plans` API.
+
 - 2026-04-01
   - Context: GitHub `QA Nightly` on `main` repeatedly failed after schedule/core changes: `qa:coverage:critical` missed the new parent-rollup seam path, and `qa:perf:critical` compared Linux GitHub runners against a single local-style baseline.
   - Root cause pattern: Critical QA gates become false-red when they encode environment and seam assumptions implicitly: a hardcoded seed-test list stops following the real coverage surface, and a single perf baseline drifts across `darwin` vs `linux` runners.
   - Prevention rule: Keep critical QA gates profile-driven. Coverage must resolve required seed tests from a per-target manifest, and perf baselines must support environment-specific overrides (`platform-arch` plus `-gha` for GitHub Actions). Any change in a seam tracked by `qa:coverage:critical` or `qa:perf:critical` must rerun that dedicated gate explicitly; `qa:agent` alone is not enough evidence.
   - Verification check: `scripts/coverage-critical.test.ts` guards the schedule manifest, `src/lib/perf/perfBaseline.test.ts` guards environment resolution, and `npm run qa:coverage:critical`, `npm run qa:perf:critical`, `npm run qa:agent` all pass on `HEAD f297d006`.
+
 - 2026-03-31
   - Context: Пользователь попросил убрать красную подсветку всей строки задачи при перегрузке/нарушениях и полностью скрывать нарушения у задач со статусом `done`.
   - Root cause pattern: Когда один `hasCriticalViolations` одновременно управляет и row-level accent, и task-level affordances, UI начинает смешивать product semantics: шумит полной строкой там, где нужен только локальный сигнал на самой задаче, и легко забывает отдельную display-policy для `done`.
   - Prevention rule: Для Gantt violations держать отдельный shared display-policy seam, который решает что именно показывать (`taskViolations`, `title`, `flags`) по статусу задачи; красный акцент применять только к task bar и `?`, а для `done` возвращать пустой видимый набор нарушений.
   - Verification check: `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `todo blocking`, `todo overload`, `done hides all`, `in-progress unchanged`; `rg -n "bg-red-50 ring-2 ring-red-500/70 ring-inset|ring-2 ring-red-600 ring-offset-1|bg-red-400/40" src/app/page.tsx` подтверждает удаление row-level красного accent при сохранении bar-level; `npm run typecheck`, `npm run qa:agent`, preview frontend `http://localhost:3000/gant/`, backend health `http://localhost:4000/api/health`.
+
 - 2026-03-31
   - Context: Пользователь увидел ложное критическое нарушение `Начать точно` для задачи со стартом `31.03`, потому что constraint и actual start совпадали по календарному дню, но отличались по внутреннему времени после ISO/UTC hydrate.
   - Root cause pattern: В date-only scheduling flows опасно сравнивать constraint и task dates через raw `getTime()`; сериализация `YYYY-MM-DDT00:00:00.000Z` и локальная полуночь одного дня дают разные timestamp-ы и создают ложные `MSO/MFO` и соседние constraint violations.
   - Prevention rule: Для всех task date constraints сравнивать только локальный календарный день на shared helper-seam и переиспользовать этот helper и в live violations, и в move-preview validations; не дублировать inline switch-логику с raw timestamp comparison в `page.tsx`.
   - Verification check: `src/lib/gantt/taskConstraintViolation.test.ts` покрывает `MSO/MFO same local day with different timestamps` и соседний `SNLT` case; `npm test -- --run src/lib/gantt/taskConstraintViolation.test.ts src/lib/dateUtils.test.ts --pool=threads --poolOptions.threads.singleThread`, `npm run typecheck`, `npm run qa:agent`, preview frontend `http://localhost:3002/gant/`, backend health `http://localhost:4000/api/health`.
+
 - 2026-03-31
   - Context: Новый regression-test на хронологию `Таймлайна` сначала ложно падал, потому что дата `2026-03-01` попала на выходной и shared helper корректно выровнял её на следующий рабочий день.
   - Root cause pattern: Тесты, которые проверяют порядок или длительность через календарные даты, легко начинают утверждать “сырая дата из фикстуры”, хотя production seam работает с effective working dates после выравнивания.
   - Prevention rule: В schedule/timeline regression-тестах использовать явные рабочие даты, если цель не в проверке weekend-alignment; когда alignment как раз важен, явно проверять `effectiveStartDate/effectiveFinishDate`, а не исходный literal.
   - Verification check: `src/lib/gantt/timelineView.test.ts` использует рабочие даты в chronology-кейсах, а targeted `npm test -- --run src/lib/gantt/timelineView.test.ts --pool=threads --poolOptions.threads.singleThread` проходит без ложного weekend-shift fail.
+
 - 2026-03-31
   - Context: Пользователь уточнил, что порядок из `Ганта` нужен в `Таймлайне` только для задач с полностью совпадающими датами начала и конца; предыдущий фикс слишком широко перенёс Gantt sequence на весь default-order.
   - Root cause pattern: Для двух связанных представлений опасно не только держать независимые comparator-seam-ы, но и безусловно переносить tie-break одного view на весь comparator другого view; локальное правило для одинаковых задач превращается в глобальную регрессию хронологии.
   - Prevention rule: Default `Таймлайн` должен оставаться chronology-first (`effectiveStartDate -> effectiveFinishDate`), а shared Gantt order использовать только как tie-break для задач с полностью совпадающими effective start/finish; alternate sorts должны fallback-иться на тот же chronology helper.
   - Verification check: `src/lib/gantt/timelineView.test.ts` покрывает приоритет `start -> finish`, exact same-day Gantt tie-break, dependency/title fallback и chronology fallback внутри assignee-sort; `src/lib/projectViewState.test.ts` по-прежнему проверяет legacy `date_* -> gantt`, а targeted `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread` и `npm run typecheck` PASS.
+
 - 2026-03-31
   - Context: Пользователь заметил, что задачи на вкладке `Таймлайн` на текущем дне идут в ином порядке, чем на `Ганте`, потому что flat-view жил на отдельной сортировке по датам.
   - Root cause pattern: Для двух представлений одного task-list опасно держать независимые comparator-seam-ы; даже если рендер общий, отдельная сортировка в auxiliary view быстро ломает визуальную parity и делает один и тот же набор задач “разным” в глазах пользователя.
   - Prevention rule: Для упрощённых/плоских проекций `Ганта` использовать shared flat-order seam, производный от Gantt sequence, а не вводить второй “удобный” sort по датам; legacy persisted sort-моды мигрировать на новый shared mode, чтобы фикс применялся сразу без ручного reset view-state.
   - Verification check: `src/lib/gantt/timelineView.test.ts` покрывает flat Gantt order + dependency/title fallback, `src/lib/projectViewState.test.ts` проверяет legacy `date_* -> gantt`, targeted `npm test -- --run src/lib/gantt/timelineView.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread` и `npm run typecheck` PASS.
+
 - 2026-03-31
   - Context: Пользователь показал, что календарь выбора даты в popup карточки задачи открывается частично за самой карточкой и визуально “исчезает”.
   - Root cause pattern: Shared `CalendarPopover` рендерился через portal в `document.body`, но держал слой ниже host popup/dialog; portaling снял проблему `overflow`, но не снял stacking conflict.
   - Prevention rule: Для portaled date-picker overlays держать canonical shared layer выше task popup/modal dialog в `CalendarPopover` и фиксировать этот инвариант unit-тестом на shared class builder; не лечить регрессию локальными `z-index` патчами в `page.tsx`.
   - Verification check: `src/app/_components/CalendarPopover.test.ts`, `npm run task:qa:agent -- --preview-mode restart`, preview `http://localhost:3000/gant` и backend health `http://localhost:4000/api/health`.
+
 - 2026-03-23
   - Context: В больших проектах и после импорта из сценариев нижняя карта загрузки сотрудников могла показывать сплошные `0.0ч`, хотя сам Гант и назначенные ресурсы оставались корректными.
   - Root cause pattern: UI-level performance guard подменял shared planned allocation пустой картой по complexity threshold (`tasks × assignments > 8000`), то есть деградировал не способ вычисления, а саму продуктовую истину.
   - Prevention rule: Для employee load/heatmap нельзя использовать zero-fallback как perf-стратегию; при дорогом пересчете нужно выносить тот же shared planned-allocation seam в worker/off-main-thread, хранить last-good snapshot и явно показывать `stale/computing/error`.
   - Verification check: parity test `plannedResourceLoadWorker` vs direct snapshot calc, large-project regression выше старого threshold, `npm run qa:agent`, `npm run qa:smoke:pr`, локальный preview frontend `http://localhost:3001/gant/` + backend health `http://127.0.0.1:4000/api/health`.
+
 - 2026-03-23
   - Context: Пользователь задал группе сценария имя `Курс № 18`, но после переноса в проект эпики всё равно создавались как `1.1`, `1.2`, а дочерние задачи получали только локальный суффикс `1/2/...`.
   - Root cause pattern: Нумерация scenario-transfer была разорвана на два независимых seam-а: родительские эпики брали `index + 1` из порядка групп, а дочерние задачи строились по схеме `title + unitIndex`, игнорируя явный номер, уже введённый пользователем в имени группы.
   - Prevention rule: Для сценарного переноса выделять shared `transfer number / ordinal` helper: сначала извлекать явный числовой suffix из имени группы, затем fallback-иться на порядок группы, и тем же ordinal-ом именовать и parent epic, и child task.
   - Verification check: `src/lib/scenarios/scenarioEpicTransfer.test.ts` покрывает ручной номер группы и child-task prefix, `npm run task:qa:agent -- --preview-mode reuse` PASS, `npm run dev:all` поднимает preview на `3000/4000`.
+
 - 2026-03-23
   - Context: Изолированный Playwright smoke для Time Doctor import сначала упал после успешного импорта, потому что проверка искала текст в строке таблицы, а имя задачи рендерится в editable `input`.
   - Root cause pattern: Для project-task grids текст ячейки может жить не в text node строки, а в form control value, поэтому row-level `hasText(...)` даёт ложный QA-fail даже когда пользовательский результат уже достигнут.
   - Prevention rule: В browser QA для editable task tables использовать role-based row selectors или точечные `input[value=...]`/control selectors по фактическому DOM seam; не считать `hasText` на строке универсальной проверкой для editable-name колонок.
   - Verification check: `tests/e2e/pr-smoke.spec.ts` проверяет импортированную задачу через `input[type='text'][value='...']`, а `npm run qa:smoke:pr -- --grep "PR smoke: time doctor import normalizes structured unknown title and applies import"` проходит на изолированной SQLite.
+
 - 2026-03-20
   - Context: GitHub `QA Nightly` стабильно падал на `better_sqlite3.node: invalid ELF header`, хотя `backend/node_modules/better-sqlite3/package.json` физически присутствовал в checkout.
   - Root cause pattern: Для backend native dependencies недостаточно проверять только существование файлов в `backend/node_modules`; tracked/vendored build-артефакт из другой ОС может пройти file-presence preflight и упасть только в runtime при `require("better-sqlite3")`.
   - Prevention rule: Для QA/preview backend preflight валидировать фактическую загрузку native addon (`require("better-sqlite3")`) и при fail выполнять `npm --prefix backend ci`; `backend/node_modules/` держать в `.gitignore` и не считать его каноническим источником зависимостей.
   - Verification check: `scripts/dependency-preflight.test.ts` покрывает invalid-runtime и validation-only ветки, `scripts/qa-e2e-isolated.mjs`/`scripts/worktree-finish-core.mjs` используют runtime validator, `npm run qa:nightly` проходит локально.
+
 - 2026-03-16
   - Context: Пользователь сообщил, что после ручного пересчета дедлайна кнопка на мгновение становилась `Расчет актуален`, а затем сама возвращалась в `Пересчитать`.
   - Root cause pattern: Timer-based suppression (`setTimeout(0)`) для self-authored React state sync race-condition prone; passive effect, который ставит dirty/stale flag, может выполниться позже таймера и повторно открыть только что закрытое состояние.
   - Prevention rule: Для derived freshness/dirty indicators не снимать suppression таймером; queue/consume suppression прямо в том эффекте, который маркирует состояние stale, чтобы внутренний sync-write не считался внешним пользовательским изменением.
   - Verification check: Есть shared helper на suppression queue/consume и regression-test, который подтверждает: queued suppressions расходуются по одной, после чего stale-marking снова разрешается.
+
 - 2026-03-16
   - Context: Пользователь не мог изменить часы в левом столбце Ганта у задачи с явным сегментом: после ввода число сразу откатывалось назад.
   - Root cause pattern: Scheduler и allocation уже считали explicit `segments.loadHours` / `segments.unitCount` каноническим профилем, но manual task-level edit path менял только `task.work` / `task.workUnits`, поэтому следующий derived recalculation возвращал старую сумму сегментов и делал UI no-op.
   - Prevention rule: При ручном редактировании task-level total для сегментированной задачи синхронно ребалансировать explicit segment metrics на общем helper-seam до любого `recalculateProject`/autosave; не полагаться на изменение `task.work` в одиночку.
   - Verification check: `src/lib/gantt/segments.test.ts` держит proportional rebalance + zero-profile fallback + clear-on-zero, isolated Playwright smoke на temp SQLite подтверждает `8 -> 4` и сохранение после reload, `npm run qa:agent` PASS.
+
 - 2026-03-16
   - Context: Пользователь показал, что после переноса задачи на выходной бар Ганта корректно занимает weekend day, но нижний блок загрузки оставляет на этом дне `0.0ч`.
   - Root cause pattern: Shared planned allocation helper считал календарную недоступность ресурса более сильным источником, чем канонический `task.manualWorkingDates`, поэтому ручной weekend move жил в окне задачи, но выпадал из `resourceLoadMap`.
   - Prevention rule: В planned allocation трактовать `manualWorkingDates` как authoritative scheduled dates для load-map accounting; на таких датах нельзя обнулять planned hours из-за non-working calendar, иначе ломается parity между Гантом и heatmap.
   - Verification check: `src/lib/schedule/resourceAllocation.test.ts` покрывает manual weekend cases и для `plannedDailyHours`, и для обычного `task.work`, а non-manual unavailable day остается в spillover; `npm run qa:agent` PASS.
+
 - 2026-03-15
   - Context: Пользователь показал, что после переноса задачи на выходной `Гант` дорисовывает дополнительный будний сегмент, хотя во вкладке `Задачи` у этой задачи остается один явный сегмент.
   - Root cause pattern: После рефактора `recalculateProject` сохранилась проверка только на `plannedDailyHours`, а shared helper для explicit `segments.loadHours` потерялся; auto-duration и spillover-leveling снова начали растягивать задачи с фиксированным сегментным профилем.
   - Prevention rule: В scheduling recalculation считать explicit `segments.loadHours` таким же fixed daily profile, как `plannedDailyHours`, и пропускать через это правило и auto-duration, и spillover-leveling.
   - Verification check: `src/lib/schedule/recalculateProject.test.ts` держит кейс `MSO weekend + one explicit load segment`, где после `recalculateProject()` задача остается `1 day / 1 segment`, а `npm run qa:agent` проходит.
+
 - 2026-03-15
   - Context: Первый `task:qa:agent -- --preview-mode restart` для этой задачи упал на `qa:smoke:pr`, потому что в worktree уже работал ручной `dev:all`, и новый `next dev` не смог взять `.next/dev/lock`.
   - Root cause pattern: Preview-backed QA в одном и том же worktree конфликтует сам с собой, если старый owner `next dev`/`dev:all` не остановлен до нового restart-цикла.
   - Prevention rule: Перед повторным `task:qa:agent --preview-mode restart` в том же worktree сначала останавливать существующий `dev:all/next dev` процесс или явно выбирать `--preview-mode reuse`; не допускать параллельных владельцев `.next/dev/lock`.
   - Verification check: После остановки старого preview `task:qa:agent -- --preview-mode restart` доходит до `qa:smoke:pr`, пишет `PREVIEW_READY` и сохраняет QA-checkpoint без lock-ошибки.
+
 - 2026-03-15
   - Context: Пользователь заметил, что пунктирный shadow при переносе задачи на `Ганте/Таймлайне` больше не показывает полный сдвиг задачи и разрывы между сегментами.
   - Root cause pattern: Drag-preview path может обновить только окно задачи (`startDate/duration/breakDates`) и забыть про segment geometry, из-за чего WYSIWYG-preview и фактический move расходятся именно на split/gapped задачах.
   - Prevention rule: Для whole-task drag строить и хранить preview через общий segment-aware seam; если задача уже имеет explicit segments, после успешного move-gate применять те же moved segments к задаче, а не оставлять только window-only update.
   - Verification check: `src/lib/gantt/dragPreview.test.ts` покрывает сборку preview из explicit segments и clone/drop-path, а `npm run qa:agent` проходит после правки.
+
 - 2026-03-15
   - Context: При открытии любого проекта локальный preview несколько раз в секунду возвращал экран к логотипу-заглушке и спамил `/api/state` на том же `projectId`.
   - Root cause pattern: Bootstrap `useEffect` был связан с callback-ами, чья identity менялась от mutable workspace state (`projectStartDate` / apply-view-state path), поэтому обычные state updates внутри проекта ошибочно выглядели как смена route-target.
   - Prevention rule: Для project/workspace bootstrap в React использовать явный route identity key и ref-based state applier; initial load-effect не должен зависеть от callback-ов, которые пересоздаются при изменении live workspace state.
   - Verification check: Headless repro на `/gant/p/:projectId` показывает только начальный burst `/api/state`, `project-app-loading` исчезает один раз и не возвращается, а seam-level test на load key проходит.
+
 - 2026-03-15
   - Context: Пользователь сообщил, что Time Doctor import помечает нужные строки как `Другой проект`, а поле `Поиск задачи` не находит вручную выбранные merge-targets.
   - Root cause pattern: В import decision-flow легко смешать hard validation и soft heuristics: project mismatch уходит в `blocked`, а search-input фильтрует только precomputed resource-scoped suggestions, из-за чего manual override формально есть в UI, но фактически недоступен.
   - Prevention rule: Для import/manual-merge flow держать `blocked` только для структурно невалидных строк, а все override-able причины пропускать через decision model; ручной search для merge-targets должен искать project-wide и отдельно сохранять выбранный target вне текущей фильтрации.
   - Verification check: Focused planner tests подтверждают, что valid `other-project` rows становятся decisions, query находит project-wide target, а выбранный target не исчезает после смены search string.
+
 - 2026-03-15
   - Context: Smoke по add-segment flow показал расхождение между raw `tasksData` и derived `schedulePreview.scheduledTasks`: вкладка `Задачи` держала два сегмента, а `Гант/Таймлайн` схлопывали их в один бар после `recalculateProject()`.
   - Root cause pattern: В scheduler pipeline легко сдвинуть `task.startDate` и забыть синхронно сдвинуть explicit `task.segments`, после чего canonical sync перестраивает окно задачи как один непрерывный сегмент.
   - Prevention rule: При изменениях в scheduling/recalc path для задач с explicit segments проверять не только raw state, но и derived `schedulePreview.scheduledTasks`; если scheduler двигает старт задачи, он должен двигать и `task.segments` до canonical sync.
   - Verification check: Перед завершением bugfix прогонять либо focused unit-test на `recalculateProject`, либо browser smoke, который подтверждает одинаковое число сегментов в `Tasks` и в `Gantt/Timeline`.
+
 - 2026-03-15
   - Context: После выравнивания legacy `Автоотчета периода` пользователь отдельно уточнил, что базовый режим панели должен открываться сразу в `Daily`, а не в `Cycle`.
   - Root cause pattern: В больших UI-модулях легко исправить основной flow и пропустить дефолтный `useState`, из-за чего формально работающий экран всё равно стартует не в ожидаемом режиме.
   - Prevention rule: Для multi-mode панелей после behavior/UI правок отдельно проверять initial state (`useState` defaults) и подтверждать его живым DOM-считыванием в preview, а не только чтением кода.
   - Verification check: В preview первый `select` панели `Автоотчет периода` имеет `value="day"` без ручного переключения.
+
 - 2026-03-15
   - Context: PR smoke repeatedly fell on project-page tab/add-group controls in headless dev runtime even after stable selectors were added; Playwright kept seeing detached header nodes and fresh QA projects often had no prerequisite structure for scroll/segment scenarios.
   - Root cause pattern: In dev smoke, project-page header controls are not a reliable setup seam: tabs/remount-heavy header DOM can invalidate click actionability, and fresh isolated QA projects may legitimately lack groups/segments/overflow required by deeper UI cases.
   - Prevention rule: For project-page smoke use canonical route/state seams for navigation (`?tab=...`) and treat missing seed prerequisites as explicit `skip`; do not couple smoke setup to unstable header controls when the scenario being verified is not header-control CRUD itself.
   - Verification check: `qa:smoke:pr` passes with project tab navigation through `?tab=...`, skipped cases cite missing seed prerequisites, and no QA fixture leaks remain after the run.
+
 - 2026-03-15
   - Context: После cleanup orphan QA-проектов пользователь все еще видел `Codex QA ...` в уже открытом списке проектов, хотя backend API и SQLite были чистыми.
   - Root cause pattern: List view делал одноразовый fetch на mount и не перевалидировал данные, если сущности изменились внешним процессом (cleanup script, другая вкладка, QA runner).
   - Prevention rule: Для списков, чьи данные могут мутировать вне текущего компонента, добавлять revalidation seam на `focus/pageshow/visibilitychange` и включать post-cleanup UI refresh-check в QA.
   - Verification check: `projectListAutoRefresh` tests PASS, список проектов перечитывается после возврата фокуса/видимости, headless UI после cleanup показывает только актуальные записи.
+
 - 2026-03-15
   - Context: Локальная рабочая SQLite накопила `QA project` / `QA debug` записи, хотя cleanup по правилам считался обязательным после e2e QA.
   - Root cause pattern: Формальное правило cleanup без runtime fail-fast guard легко обходится ad-hoc/local Playwright прогоном; один `finally` в happy-path helper не закрывает осиротевшие сущности после ручного/debug-сценария.
   - Prevention rule: Любой local browser QA, который создает тестовые сущности, должен либо идти через isolated DB (`QA_E2E_DB_PATH`), либо аварийно завершаться до создания данных; для recovery должен существовать отдельный sweep-command, удаляющий orphan QA-проекты по каноническому prefix.
   - Verification check: helper блокирует localhost QA без `QA_E2E_DB_PATH`, тесты покрывают policy/cleanup seam, а `npm run qa:cleanup -- --include-legacy --dry-run` показывает `0` после cleanup.
+
 - 2026-03-15
   - Context: Повторяющиеся CSV/table bugs в Budget и Time Doctor раньше лечились локальными header/index поправками в UI, из-за чего одно исправление не переносилось на соседние формы входных данных.
   - Root cause pattern: Для табличного/CSV flow легко сделать точечный patch на один набор колонок или один порядок `row[n]`, оставив дублированную schema-логику в feature-layer и не сформулировав общий инвариант.
   - Prevention rule: Для любых bugs в parser/import/table mapping сначала выделять общий resolver/validator seam с canonical roles, confidence и ambiguity diagnostics; feature code должен потреблять semantic column map и не читать raw indices напрямую. Если общий seam в текущем scope невозможен, фикс обязан быть оформлен как `Exception` с причиной, риском, rollback и планом снятия долга.
   - Verification check: В diff есть shared resolver + минимум два consumer-а, QA matrix покрывает source case + 2 adjacent cases + 1 same-class different input shape, а финальные артефакты содержат либо `Systemic fix`, либо явный `Exception`.
+
 - 2026-03-15
   - Context: Пользователь указал, что календарь выбора дат визуально совпадает только в сценариях, а в остальных экранах UI разъехался между дублированными popup-блоками и нативными `type="date"`.
   - Root cause pattern: Когда один и тот же date-picking flow реализован и как custom portal, и как browser-native input, визуал и поведение неизбежно расходятся, а точечный restyle не закрывает соседние сценарии.
   - Prevention rule: Для user-facing выбора дат держать единый shared seam (`CalendarPopover` / `InlineDatePicker`) и подключать все новые/исправляемые сценарии через него; не копировать календарную разметку инлайн и не возвращать `type="date"` в `src` без явного product-исключения.
   - Verification check: В `src` нет `type="date"`, popup-календари рендерятся через shared component, а минимальный unit test покрывает общую сетку/формат даты.
+
 - 2026-03-13
   - Context: Пользователь повторно уточнил, что нужный формат относится не к новому блоку `Планы команды`, а к legacy `Аналитика -> Автоотчет периода`, где markdown по-прежнему выходил со старой шапкой и бюджетами.
   - Root cause pattern: В репозитории одновременно живут похожие reporting flows (`team plans`, `period auto-report`), и по названию "план" легко исправить соседний контур, не затронув реальный источник пользовательского файла.
   - Prevention rule: Если пользователь присылает фактический markdown/скрин из `Аналитики`, сначала трассировать точный generator path до функции рендера (`periodReports` vs `periodPlans`) и только потом менять формат.
   - Verification check: Перед финальным ответом либо unit-test, либо preview smoke должен подтвердить первые строки реального markdown (`# Daily/Weekly ...`) именно для нужного UI-контура.
+
 - 2026-03-13
   - Context: Новый backend round-trip test на workspace persistence сначала показал, что `saveNamedState` теряет `viewState`, хотя live project already stored it in `projects.view_state`.
   - Root cause pattern: При export helper с override-объектом опасно передавать optional ключи со значением `undefined`, если downstream logic различает `hasOwnProperty(key)` и `key absent` и трактует наличие ключа как явный override.
   - Prevention rule: Для export/restore override-объектов собирать payload sparsely: добавлять optional keys только когда override действительно задан, и покрывать round-trip test-ом путь `persist live state -> named snapshot -> restore`.
   - Verification check: В tests есть regression на `saveNamedState(...undefined...)`/`restoreProjectWorkspace(...)`, а saved workspace `v2` сохраняет и возвращает `viewState` без потери.
+
 - 2026-03-13
   - Context: Первый `qa:agent` на weekly feature упал на `react-hooks/set-state-in-effect` в новом `WeeklyReportPanel`, потому что default selected week синхронизировался через `useEffect`.
   - Root cause pattern: Для derived UI-selection state в React легко по привычке добавить синхронный `setState` в эффект, хотя состояние целиком выводимо из текущего props/state и должно считаться без эффекта.
   - Prevention rule: Если значение можно полностью вывести из `props + local state` (selected id, fallback option, resolved tab/week), использовать derived `useMemo`/local expression и не синхронизировать его через `useEffect -> setState`.
   - Verification check: Перед финальным QA гонять `eslint` по новым React-компонентам и отдельно проверять отсутствие `react-hooks/set-state-in-effect`.
+
 - 2026-03-13
   - Context: Во время hardening-батча новые tests для legacy scenario migration сначала сломали `typecheck`, потому что legacy-shaped fixture был приведён напрямую к строгому `ScenarioLine`.
   - Root cause pattern: В compatibility-тестах прямой cast object literal к строгому runtime-типу может падать на этапе компиляции раньше, чем будет проверен реальный migration/fallback path.
   - Prevention rule: Для legacy-shaped fixtures в TypeScript tests использовать helper/type guard или `unknown` bridge вместо прямого приведения literal-объекта к строгому приложенческому интерфейсу.
   - Verification check: После добавления compatibility tests запускать `npm run typecheck` и проверять, что fixture-компиляция обходится без `as any`.
+
 - 2026-03-12
   - Context: После доработки scenario comparison/optimizer `qa:agent` упал не на изменённых модулях, а на baseline perf guard `calculateScenarioMetrics`, хотя targeted tests и standalone build прошли.
   - Root cause pattern: При крупных изменениях вокруг сценарной аналитики репозиторный perf-baseline может выглядеть как регрессия фичи, даже если изменён только потребитель метрик, а не сам hot path.
   - Prevention rule: Для изменений в `src/lib/scenarios/*`, которые не модифицируют `calculateScenarioMetrics`, после targeted tests отдельно запускать `npm run typecheck`, профильные scenario-regression tests и фиксировать baseline perf-test как separate QA debt, если падает только `src/lib/perf/perf-critical.test.ts`.
   - Verification check: В `Docs/qa-implementation-log.md` есть отдельные стадии `targeted unit coverage`, `scenario regression tests`, `qa:agent` с явной классификацией perf-fail как baseline вне task-scope.
+
 - 2026-03-12
   - Context: Finish-конвейер многократно упирался в `src/lib/perf/perf-critical.test.ts`, потому что perf guard выполнялся внутри обычного `npm test` и тем самым нарушал контракт `qa:agent` как детерминированного базового gate.
   - Root cause pattern: Критичный perf-guard, предназначенный для отдельного профиля `qa:perf:critical`, может случайно оказаться в общем test-suite и блокировать unrelated feature/doc tasks ложными baseline-fails.
   - Prevention rule: Perf baseline tests должны запускаться только при явном флаге/команде (`qa:perf:critical`) и не должны входить в базовый `npm test`, который используется внутри `qa:agent` и finish-conveyor.
   - Verification check: `npm run qa:agent` не исполняет `critical performance baseline`, а `npm run qa:perf:critical` по-прежнему запускает `src/lib/perf/perf-critical.test.ts`.
+
 - 2026-03-12
   - Context: После добавления GitHub-native security checks локальный `zizmor` сразу поднял high-priority finding на workflow `uses:` references, закреплённые только на тегах.
   - Root cause pattern: При hardening GitHub Actions легко добавить новые security jobs, но оставить существующие action references на mutable tags, что создаёт supply-chain риск и мгновенно бьёт по `actions-security`.
   - Prevention rule: Любое изменение `.github/workflows/*` завершать локальным `actionlint` + `zizmor`; все `uses:` в затронутых workflow пиновать на commit SHA с комментарием версии тега.
   - Verification check: `actionlint` проходит, `zizmor` возвращает `No findings to report`, а все `uses:` в изменённых workflow имеют формат `owner/action@<sha> # vX`.
+
 - 2026-03-13
   - Context: После feature-правки `reconciliation/page` finish-conveyor повторно падал на `perf-critical`, потому что `calculateScenarioMetrics` для простого scenario-forecast использовал полный CPM scheduler с backward-pass.
   - Root cause pattern: Общий helper может тянуть существенно более тяжелый алгоритм, чем нужен конкретному consumer-у, и baseline perf-gate проявляет это только на финальном детерминированном прогоне.
   - Prevention rule: Если consumerу нужны только `forecast start/finish/duration`, сначала проектировать отдельный lightweight forward-only расчет и лишь затем подключать общий CPM; при любом perf-fail обязательно прогонять и regression-тест модуля, и `perf-critical`.
   - Verification check: В diff есть явное отделение lightweight forecast от общего scheduler-пути, а QA содержит `npm test -- src/lib/scenarios/calculateScenarioMetrics.test.ts` и `npm test -- src/lib/perf/perf-critical.test.ts`.
+
 - 2026-03-12
   - Context: Во время feature-задачи по `plan/fact` полный `qa:agent` упал на `perf-critical` для `calculateScenarioMetrics`, хотя затронуты были только `reconciliation` и analytics UI.
   - Root cause pattern: Общий deterministic gate может сигнализировать FAIL из-за baseline perf-долга вне changed scope, и без отдельной классификации это выглядит как регрессия текущего diff.
   - Prevention rule: Если `qa:agent` падает на perf/security baseline вне измененных модулей, обязательно сделать узкий re-run упавшего теста, отдельно прогнать `typecheck/build` по текущему diff и зафиксировать scope rationale в `Docs/qa-implementation-log.md` вместо безадресного FAIL.
   - Verification check: В QA-логе есть отдельные записи для `qa:agent`, узкого re-run baseline-теста, `typecheck/build`, и явно указано, что fail находится вне измененных файлов.
+
 - 2026-03-31
   - Context: Deploy conveyor failed at step 1 because the default SSH key path still pointed to an old local `Vibe/...` location after the operator moved the key into `Yandex.Disk`.
   - Root cause pattern: Hardcoded local infrastructure paths in shared deploy defaults silently drift from the operator workstation layout and only fail at rollout time.
@@ -287,111 +334,133 @@ Entries:
   - Root cause pattern: Агрегационный publish может наследовать unrelated smoke-failure из общего bootstrap-флоу, и без явной классификации такой FAIL выглядит как регрессия текущего merge-набора.
   - Prevention rule: Для conveyor-publish по агрегированной ветке сначала классифицировать первый упавший smoke-spec по области; если он вне changed feature surfaces, фиксировать spec/artifacts/scope note в QA-логе и отдельно подтверждать task-scoped coverage, а не помечать FAIL как безымянную регрессию merge-набора.
   - Verification check: В `Docs/qa-implementation-log.md` для интеграционного publish есть явные поля `failing spec`, `artifact path`, `scope rationale`, `preview URLs` и отдельный статус task-scoped tests.
+
 - 2026-03-10
   - Context: В UI-задаче точечная правка прошла, но `npm run task:qa:agent` упал до старта checkpoint-а из-за `SyntaxError: Duplicate export`, а фолбэк `npm run qa:agent` затем уперся в baseline perf-test вне зоны изменений.
   - Root cause pattern: Конвейерная QA-обертка может ломаться на инфраструктурной ошибке скрипта раньше task-level проверки, и без явного фолбэка это скрывает реальный статус изменения.
   - Prevention rule: Если `task:qa:agent` падает до выполнения стадий, сразу запускать фолбэк `npm run qa:agent` и `npm run dev:all`, а в QA-логе отдельно классифицировать `wrapper failure` и `baseline failure` относительно task scope.
   - Verification check: В `Docs/qa-implementation-log.md` есть отдельные стадии для `task:qa:agent`, `qa:agent` и `dev:all` с явной причиной падения и runtime-URL preview.
+
 - 2026-03-10
   - Context: Во время ручного fallback для `qa:smoke:pr` попытка заменить runtime статическим export-сервером дала ложный bootstrap и 404 на маршрутах `/gant/p/<projectId>` после создания проекта.
   - Root cause pattern: Static export может отдать `/gant/`, но не воспроизводит динамический project-route/runtime, который нужен smoke-тестам CRUD/Tasks/Gantt flows.
   - Prevention rule: Для ручного fallback `qa:smoke:pr` не подменять Next runtime статической раздачей `out`; если штатный isolated webServer заблокирован по портам, запускать smoke только на живом Next runtime или явно фиксировать QA как blocked-by-environment.
   - Verification check: Перед ручным smoke проверить, что после `Создать проект` маршрут `/gant/p/<projectId>` реально открывается и видна кнопка `Гант`; иначе не считать запуск валидным smoke.
+
 - 2026-03-15
   - Context: После фикса segment parity dependency-тесты упали на `FS lag`/`FF behavior`, а `qa:smoke:pr` продолжал краснеть только потому, что старый preview уже занимал `3000/4000`.
   - Root cause pattern: Helper вокруг optional `task.segments` может незаметно вернуть stale task и откатить dependency-shifted `startDate`; параллельно локальный isolated smoke не должен предполагать, что общие dev-порты свободны.
   - Prevention rule: В scheduling helper-ветках без сегментов всегда сохранять уже пересчитанный `startDate`; для локального Playwright QA выделять отдельные frontend/backend порты на каждый прогон и передавать backend origin через `NEXT_PUBLIC_API_URL`.
   - Verification check: `src/lib/schedule/calculateSchedule.dependency.test.ts` PASS, `npm run qa:smoke:pr` PASS при занятом `localhost:3000/4000`, `npm run task:qa:agent -- --preview-mode restart` PASS.
+
 - 2026-03-04
   - Context: Пользователь повторно указал на регрессию качества ответа при блокировке deploy по pending migration: был выдан только общий совет `запусти db:prod:migrate` без запрошенной конкретики.
   - Root cause pattern: Правило детального migration triage оставалось частично в оперативной памяти/QA-разделе и не было закреплено единым обязательным форматом во всех каноничных governance-источниках.
   - Prevention rule: При каждом `deploy`-блокере `pending migrations` обязательно выдавать 5-блочный triage: `id`, `дата+commit`, `что меняет`, `на что влияет`, `рекомендация + следующая команда`; после решения всегда показывать повторный `db:prod:status`.
   - Verification check: В ответе на deploy-blocker присутствуют все 5 блоков и отдельная строка со статусом `pendingCount` после действия (`migrate`/`skip`).
+
 - 2026-03-02
   - Context: Пользователь потребовал исключить проверки на рабочих проектах/БД и добавить UI gate, потому что без UI можно получить ложный PASS для project create/archive/delete/status.
   - Root cause pattern: QA контур мог проходить без изоляции данных и без обязательной UI-валидации CRUD-потока проекта, что скрывает реальные регрессии и оставляет следы в рабочей базе.
   - Prevention rule: Локальные UI smoke/nightly запускать только на временной копии SQLite, каждый тест выполнять на fresh QA-проекте с обязательным cleanup; падение cleanup или UI smoke считать блокирующим FAIL.
   - Verification check: `qa:smoke:pr`/`qa:e2e:nightly` идут через `scripts/qa-e2e-isolated.mjs`, есть тест `tests/e2e/project-crud-status.spec.ts`, `task:qa:agent` условно запускает `qa:smoke:pr` и не пишет checkpoint при FAIL.
+
 - 2026-03-02
   - Context: Пользователь указал, что отчёт `preview partial` из-за `.next/dev/lock` неприемлем и ожидал либо controlled restart, либо явный выбор reuse/restart перед продолжением.
   - Root cause pattern: Preview-automation пыталась стартовать `dev:all` поверх уже активного runtime, что давало полу-валидный результат вместо управляемого операционного решения.
   - Prevention rule: При конфликте preview-процессов вводить явный mode gate `ask|reuse|restart` (по умолчанию `ask`), и блокировать продолжение до явного выбора оператора.
   - Verification check: Скрипты `worktree-qa-agent` и `worktree-finish-core` поддерживают `--preview-mode`; тесты `scripts/worktree-preview-utils.test.ts`, `scripts/worktree-qa-agent.test.ts`, `scripts/worktree-finish-core.test.ts` проходят, `qa:agent` PASS.
+
 - 2026-03-02
   - Context: Пользователь сообщил, что на проде новый проект не сохраняется в списке, а archive/delete в списке проектов стабильно возвращают ошибку.
   - Root cause pattern: Клиент и сервер жёстко зависели от `PATCH/PUT/DELETE`; при ограничениях reverse-proxy на mutating methods операции silently/явно падали без совместимого fallback пути.
   - Prevention rule: Для критичных mutating API (`state save`, `project archive/delete`) поддерживать fallback `POST + method override` на клиенте и middleware-переопределение метода на backend.
   - Verification check: Регрессии в `src/lib/api.httpMethodFallback.test.ts` (block `405` -> fallback `POST`), плюс `npm run qa:agent` PASS.
+
 - 2026-03-02
   - Context: Пользователь сообщил, что после работы в нескольких worktree и деплоя на прод попала только часть изменений.
   - Root cause pattern: Deploy-конвейер обновлял backend из удалённого `origin/main`, но frontend собирал из локального дерева без preflight на чистоту/синхронизацию `main`, что позволяло выкатывать разные ревизии.
   - Prevention rule: Перед `deploy:agent` всегда блокировать rollout, если локальный `main` грязный или `HEAD != origin/main`; продолжать только после синхронизации (`git pull --ff-only origin main`) и чистого дерева.
   - Verification check: Регрессионные тесты `scripts/deploy-agent.test.ts` покрывают оба кейса (`main not synced`, `dirty tree`) и проходят вместе с happy-path.
+
 - 2026-03-02
   - Context: Пользователь потребовал, чтобы при блокировке деплоя по pending DB migration агент не ограничивался командой `db:prod:migrate`, а сразу давал forensic-разбор (даты, содержимое, происхождение по задачам) и практический совет.
   - Root cause pattern: Операционный ответ на deploy preflight часто был бинарным (`есть pending -> мигрируй`) без достаточного контекста для безопасного решения на проде.
   - Prevention rule: При `deploy:agent` fail-fast из-за pending migrations всегда выполнять и показывать migration triage: список pending id, commit/дата добавления migration id, фактическое содержимое миграции (DDL/DML), ссылки на связанные task/QA записи и явную рекомендацию `применять/не применять` с оценкой риска.
   - Verification check: В ответе перед/вместо запуска `db:prod:migrate` присутствуют 4 блока: `pending ids`, `created at + commit`, `what changes`, `recommendation`; после этого фиксируется выбранное действие (migrate/skip) и итоговый `db:prod:status`.
+
 - 2026-03-02
   - Context: После первого фикса пользователь сообщил, что drag всё ещё не работает (normal и Alt) на конкретном URL проекта с дальним горизонтальным скроллом.
   - Root cause pattern: Pointer math использовала `timelineStart.getBoundingClientRect().left` (уже с учётом scroll) и дополнительно прибавляла `scrollLeft`, из-за чего индекс дня зажимался в край и `offsetDays` становился `0`.
   - Prevention rule: Для расчёта дня указателя в скролл-контейнерах использовать одну систему координат: базовый `left` от контейнера + отдельный `scrollLeft`; не смешивать viewport-left потомков (которые уже включают scroll) с добавлением scroll повторно.
   - Verification check: Repro на `http://localhost:3000/gant/p/project-1771832570089-doqac/` проходит (normal drag меняет `startDate`), `npm run qa:agent` PASS.
+
 - 2026-03-02
   - Context: При `Alt`-перетаскивании задача визуально попадала на выходной, но после `mouseup` откатывалась на рабочий день.
   - Root cause pattern: Drop-логика повторно пересчитывала preview по `event.altKey`; modifier-state в `mouseup` может не совпадать с последним отрисованным preview.
   - Prevention rule: Для drag с модификаторами применять на drop последний отображенный preview (WYSIWYG), а состояние `Alt` определять устойчиво (`event.altKey || keyboardState`), чтобы исключить рассинхрон между preview и commit.
   - Verification check: Регрессия покрыта `src/lib/gantt/dragPreview.test.ts` (`selectDropPreview`) + полный `npm run qa:agent` PASS.
+
 - 2026-03-02
   - Context: Пользователь сообщил, что Undo/Redo работает нестабильно и потребовал отдельную логику для macOS/Windows только в активном окне.
   - Root cause pattern: Keyboard handler использовал общий `Ctrl|Cmd+Z` путь без platform-specific маппинга (`Ctrl+Y` на Windows) и без явного focus/visibility gate для окна.
   - Prevention rule: Для глобальных hotkeys всегда выделять platform-aware resolver (`mac/windows/other`) и пропускать обработку, если окно не в фокусе или не видно (`document.hasFocus()`, `visibilityState === "visible"`).
   - Verification check: Добавить unit-тесты на platform shortcut matrix и прогонять `qa:agent` после интеграции хэндлера в UI.
+
 - 2026-02-25
   - Context: После фикса `plannedDailyHours` пользователь продолжал видеть старое поведение (`не изменилось`), а в локальной БД отсутствовала колонка `tasks.planned_daily_hours`.
   - Root cause pattern: Логика была добавлена в уже существующую миграцию `20260226_legacy_schema_bootstrap`; для БД, где эта миграция уже помечена `applied`, новый DDL больше никогда не запускался.
   - Prevention rule: Любое изменение схемы после релиза оформлять только новой миграцией с новым id; не дописывать DDL в тело уже applied-миграции.
   - Verification check: Добавлен backend регрессионный тест `backend/tests/contracts/db-migrations.test.mjs`, который воспроизводит «legacy applied + missing column» и проверяет, что `initDb()` добавляет `planned_daily_hours`.
+
 - 2026-02-25
   - Context: Появился риск неявных изменений production SQLite при деплое и старте backend, что конфликтует с требованием ручного контроля рабочей структуры БД.
   - Root cause pattern: Автоматический schema-bootstrap в runtime и отсутствие явного DB preflight в deploy-конвейере смешивают rollout кода и lifecycle миграций.
   - Prevention rule: Для production запускать миграции только вручную через `db:prod:*`; в deploy добавлять fail-fast preflight на pending migrations, а backend startup в strict режиме должен завершаться ошибкой до запуска API.
   - Verification check: `deploy:agent` останавливается при `pendingCount > 0` с командой `db:prod:migrate`; `db-cli status/migrate` и startup strict-mode не выполняют автомиграции.
+
 - 2026-02-25
   - Context: Пользователь сообщил о расхождении часов между сценарием и проектом (`unitCount=10`, `minutesPerUnit=2`, `5 эпиков`) и о ложной загрузке `10ч` в день после переноса.
   - Root cause pattern: Разные контуры использовали разные источники истины (в сценарии формула без `unitCount`, в проекте fallback от округлённых сегментов `duration × capacity`, в переносе — дата проекта вместо даты сценария).
   - Prevention rule: Для сценарных строк и переноса использовать единый helper часов (`unitCount × minutesPerUnit / 60`) и считать перенос от `scenario.startDate`; сегментные часы учитывать только при явно заданных `segments.loadHours`, иначе брать `task.work`/норматив.
   - Verification check: Регрессии в `calculateScenarioMetrics.test.ts`, `calculateResourceBasedSchedule.test.ts`, `resourceAllocation.test.ts` + `qa:agent` PASS.
+
 - 2026-02-25
   - Context: Пользователь сообщил, что при создании нового worktree локальная БД пустая и для проверки каждый раз приходится создавать данные заново.
   - Root cause pattern: `backend/data/gantt-bb.sqlite` хранится отдельно в каждом worktree, а `task:start` не переносил рабочий snapshot из `main`.
   - Prevention rule: В `task:start` после `git worktree add` автоматически копировать SQLite-файл из локального `main`-worktree в новый worktree (с fallback на текущий repo-root и флагом opt-out `--no-copy-main-db`).
   - Verification check: В новом state/task-history фиксируются `dbBootstrap*` поля и при старте нового worktree создается непустой `backend/data/gantt-bb.sqlite` без ручного seed.
+
 - 2026-02-25
   - Context: Пользователь потребовал, чтобы локальный preview поднимался до команды `Заверши задачу`, а после merge/publish в `main` дерево оставалось чистым за счет автокоммита.
   - Root cause pattern: Preview-gate был привязан только к `task:finish:core`, что вынуждало подтверждать проверку в конце; publish-пайплайн в `main` не имел встроенного автокоммита tracked-изменений.
   - Prevention rule: Поднимать preview в `task:qa:agent` и сохранять `previewPreparedSha`; в `task:finish:core` при совпадении `HEAD` и `previewPreparedSha` пропускать повторный preview-prompt. В publish-стадиях `main` (`task:finish:core` и `task:merge:main`) перед push автокоммитить tracked-изменения и валидировать чистое дерево после push.
   - Verification check: `task:qa:agent` пишет `PREVIEW_READY (source=qa_cycle)` и `previewPreparedSha`; `task:finish:core` пишет `preview_ok_auto` без запроса `--preview ok|skip` при том же `HEAD`; `PUSH_MAIN` содержит `autocommit_applied/autocommit_sha`, а `git status --porcelain` в `main` пустой после publish.
+
 - 2026-02-25
   - Context: Пользователь зафиксировал, что агент завершал задачи без поднятого preview (frontend/backend URL не сообщались), а QA падал на отсутствующих зависимостях, хотя достаточно было установить пакеты.
   - Root cause pattern: Runtime preview и dependency preflight не были универсальным обязательным шагом для каждого completion/QA запуска.
   - Prevention rule: Перед финальным отчетом implementation/bugfix всегда запускать `npm run dev:all` и публиковать фактические URL; в `qa:agent` автоматически выполнять `npm ci` при отсутствии обязательных `node_modules/*` файлов.
   - Verification check: Финальный отчет содержит frontend/backend URL или `не поднят` с причиной; `qa:agent` перед stage loop выполняет dependency preflight и не падает на `MODULE_NOT_FOUND`, если установка зависимостей успешна.
+
 - 2026-02-25
   - Context: Пользователь сообщил, что после CSV-импорта (Budget/Time Doctor) все задачи получают старт проекта и пустые часы в карточке.
   - Root cause pattern: Импорт создавал/обновлял задачи с `constraintType: ASAP` без `constraintDate` и без заполненного `task.work`, поэтому forward-pass перезаписывал старт, а UI не показывал часы.
   - Prevention rule: Для задач, создаваемых/обновляемых из CSV, всегда синхронизировать тройку полей: `startDate` + `constraintDate` (для `ASAP`) + `work` (сумма импортных часов).
   - Verification check: В коде импорта `Budget CSV` и `Time Doctor` проверять, что у новых/follow-up задач есть `constraintDate = schedule.startDate` и `work > 0`; для обновления `ASAP`-задач обновлять `constraintDate` при пересчёте расписания.
+
 - 2026-02-24
   - Context: Пользователь уточнил, что TRIZ-вклад не нужно повторять в коммитах, и потребовал обязательную подчистку тестовых сущностей после QA.
   - Root cause pattern: QA/отчётный процесс допускал информационный шум (дубли TRIZ в commit-контексте) и накопление временных данных (QA-проекты/задачи) в БД.
   - Prevention rule: Фиксировать `TRIZ-вклад` только один раз в финальном ответе по завершению задачи; при QA с созданием временных сущностей всегда выполнять cleanup и логировать результат.
   - Verification check: В правилах нет требования дублировать TRIZ в commit message; e2e QA-хелпер удаляет созданный QA-проект через API после теста и падение cleanup становится видимым в прогоне.
+
 - 2026-02-24
   - Context: `task:finish:core` падал на auto-merge/publish, потому что `Docs/task-history.md` постоянно оставался dirty в `main`.
   - Root cause pattern: Журнал событий конвейера велся в git-tracked docs-файле, что создавало системный конфликт между runtime-логированием и merge/pull стадиями.
   - Prevention rule: Хранить каноническую историю в runtime (`.git/codex-task-pipeline/history/events.ndjson`), обновлять `Docs/task-history.md` только через `task:history sync`, а в `main` при legacy dirty `Docs/task-history.md` автоматически архивировать копию и восстанавливать файл из `HEAD` перед pull.
   - Verification check: `task:finish:core` и `task:merge:main` проходят `pull/merge` без stash/pop; integration test подтверждает очистку dirty-state и наличие архива legacy-копии.
+
 - 2026-02-24
   - Context: Пользователь потребовал обязательную эскалацию TRIZ при нахождении релевантных прошлых фиксов/планов, даже до повторного QA-падения.
   - Root cause pattern: Исторический контекст часто проверялся вручную и не переводился в детерминированный trigger, из-за чего повторные/рецидивные проблемы решались без TRIZ-разбора.
@@ -401,146 +470,175 @@ Entries:
   - Root cause pattern: Проверка перегруза была привязана к частному dependency-сценарию (`FS+lag=0`), а расчет доступности считал собственные часы задачи как внешнюю занятость; параллельно плановая аллокация обрезала часы по дневной емкости.
   - Prevention rule: Для move/resize-start проверять перегруз ресурса независимо от типа зависимости и считать доступность как `capacity - (totalLoad - ownTaskLoad)`; в planned allocation не обрезать часы по capacity, перегруз отражать предупреждением/индикатором.
   - Verification check: `resourceAllocation.test.ts` содержит регрессию на сохранение `3ч` при overlap (`2ч + 1ч`), `taskCanonical/resourceAllocation` tests PASS, `npm run qa:agent` PASS.
+
 - 2026-02-24
   - Context: Headless browser QA по кейсу `25/26/27` падал на финальной проверке при визуально корректном состоянии (`1.0ч` и корректные бары).
   - Root cause pattern: Диагностический селектор строки ресурса цеплялся за popup назначения (`Остальные`) вместо heatmap-строки, а открытый popup вносил дополнительную неоднозначность.
   - Prevention rule: Для UI-инвариантов heatmap в e2e использовать селекторы, привязанные к структуре heatmap (`sticky left-0` ячейка строки), и перед финальными замерами принудительно закрывать popup/overlay (`Escape`).
   - Verification check: Browser-check сохраняет `task1Covers26=true`, `task2Covers27=true`, `heatmap25/26/27=1.0ч` в `/tmp/gantt-load-sync-check.json`.
+
 - 2026-02-24
   - Context: Периодический рассинхрон между heatmap загрузки и визуалом бара Ганта в сценарии `2ч + 1ч` при ресурсе `1ч/день` (`25.02/26.02/27.02`).
   - Root cause pattern: Расчет окна/рабочих дат задачи и расчет resource allocation выполнялись разными путями; при legacy-конфликте `segments` и канонического окна данные в UI расходились.
   - Prevention rule: Для любой операции, меняющей тайминг задачи (`startDate/duration/breakDates/manualWorkingDates`), обязательно завершать изменение через единый sync-helper (`syncTaskToCanonicalSchedule`); heatmap/spillover считать только через единый модуль allocation.
   - Verification check: `taskCanonical.test.ts` и `resourceAllocation.test.ts` проходят на регрессии `25.02/26.02/27.02`; `qa:agent` PASS; dev-инвариант `isTaskCanonicalScheduleConsistent` не сигнализирует рассинхрон после пересчета.
+
 - 2026-02-24
   - Context: В preview-gate пользователю выдавались статические `localhost:3000/4000`, хотя реальный порт frontend/backend в worktree отличался или backend не поднимался.
   - Root cause pattern: URL предпросмотра сохранялись как defaults и не переопределялись по фактическому запуску `dev:all`; параллельно `git status --porcelain` обрабатывался через `.trim()`, что ломало allowlist `Docs/task-history.md`.
   - Prevention rule: В finish preview-gate всегда резолвить URL из runtime-лога `dev:all` и выводить backend как `не поднят` с причиной, если старт неуспешен; для porcelain-статуса использовать только trim trailing whitespace (никогда не убирать ведущие пробелы статус-маркера).
   - Verification check: `task:finish:core` печатает фактический frontend URL и корректный backend status; allowlist для `Docs/task-history.md` срабатывает без искажения пути на первой строке.
+
 - 2026-02-24
   - Context: Первый запуск `npm run qa:agent` в свежем worktree упал на `MODULE_NOT_FOUND` для `node_modules/eslint/bin/eslint.js`.
   - Root cause pattern: QA gate запускается до bootstrap зависимостей, и ошибка окружения маскирует фактический статус изменения.
   - Prevention rule: В новом worktree перед первым `qa:agent` выполнять preflight зависимости (`npm ci`, если `node_modules` отсутствует).
   - Verification check: `qa:agent` проходит стадию `lint (initial)` без `MODULE_NOT_FOUND` и продолжает typecheck/tests/build.
+
 - 2026-02-24
   - Context: `qa:agent` упал на `typecheck` в `scripts/worktree-task-utils.test.ts` с `Type 'string' is not assignable to type 'never'` после добавления allowlist helper.
   - Root cause pattern: JavaScript helper с default `[]` без JSDoc при импорте в TypeScript может быть выведен как `never[]`, ломая типизацию вызовов.
   - Prevention rule: Для JS-export функций, которые используются в TypeScript, всегда добавлять JSDoc-типы параметров/returns, особенно для default empty arrays/objects.
   - Verification check: `npm run qa:agent` проходит `typecheck` после добавления JSDoc; в `splitDirtyFilesByAllowlist` `allowedFiles` выводится как `string[]`.
+
 - 2026-02-24
   - Context: После разрешения `Docs/task-history.md` как non-blocking выяснилось, что `pull --ff-only origin main` все равно может падать на этом локальном изменении.
   - Root cause pattern: Условие preflight было ослаблено, но синхронизация с удаленным `main` не изолировала локальную правку системного лога от pull-обновления того же файла.
   - Prevention rule: Для merge/publish стадий в `main` перед `pull --ff-only origin main` автоматически stash-ить только `Docs/task-history.md` и после pull выполнять pop; при ошибке pop завершать с явной командой ручного восстановления.
   - Verification check: При dirty-only `Docs/task-history.md` конвейер проходит стадию pull, а локальные изменения в журнале возвращаются автоматически или выдается явный restore-command.
+
 - 2026-02-24
   - Context: Пользователь сообщил, что `Docs/task-history.md` часто остается измененным и прерывает `task:merge:main`/publish preflight по dirty-check.
   - Root cause pattern: Строгая проверка чистоты дерева не различала системный журнал конвейера и реальные рабочие изменения.
   - Prevention rule: В preflight merge/publish разрешать незакоммиченный dirty-state только для `Docs/task-history.md`, но блокировать любой другой измененный файл с явным списком блокеров.
   - Verification check: `task:merge:main` и `task:finish:core` продолжают работу при единственном dirty-файле `Docs/task-history.md` и завершаются ошибкой при наличии иных файлов.
+
 - 2026-02-24
   - Context: Пользователь изменил целевой поток на `worktree -> local main -> origin/main` и попросил перенести git-publish из deploy в conveyor работы с worktree.
   - Root cause pattern: Разделение merge и publish по разным конвейерам усложняет параллельную работу: merge происходит в finish, а публикация откладывается до deploy, что создает разрыв в трассировке.
   - Prevention rule: В `task:finish:core` после commit/push task-ветки обязательно выполнять lock-секцию `merge local main -> qa:agent(main) -> push origin/main`; при падении publish требовать `--publish-main retry` и блокировать cleanup.
   - Verification check: State содержит `mainPublish*` поля; история фиксирует `PUSH_MAIN`; `deploy:agent` запускается в диапазоне шагов `1 -> 2` без git push.
+
 - 2026-02-24
   - Context: Пользователь попросил, чтобы команда `Заверши задачу` автоматически сливала task worktree в локальный `main`.
   - Root cause pattern: Finish-конвейер завершался на commit/push и cleanup, из-за чего локальный merge оставался отдельным ручным этапом.
   - Prevention rule: В `task:finish:core` после успешного commit/push обязательно выполнять auto-merge `codex/* -> local main` и логировать событие `MERGE_MAIN` с режимом `auto-local`.
   - Verification check: При запуске `npm run task:finish:core` state получает `localMainMergeStatus=done`, а в `Docs/task-history.md` появляется `MERGE_MAIN` с `mode: auto-local`.
+
 - 2026-02-24
   - Context: User corrected start-conveyor expectation to avoid extra confirmation on dirty working tree.
   - Root cause pattern: Mandatory confirmation gate before `task:start` slows down the command flow for routine dirty-state starts.
   - Prevention rule: In Default-mode start command, auto-append `--allow-dirty` when uncommitted changes are detected and continue without additional approval prompts.
   - Verification check: Start flow reports dirty-state warning and successfully executes `npm run task:start ... --allow-dirty` in one pass.
+
 - 2026-02-24
   - Context: User reported that Gantt header buttons (`Добавить группу` / `Фильтр`) regressed and no longer fit the sticky left block.
   - Root cause pattern: Large-file merge/consolidation (`src/app/page.tsx`) reintroduced pre-fix UI markup (long filter summary text inside compact control) after an earlier layout fix had already shipped.
   - Prevention rule: For UI regressions restored from history, verify the exact block with `git log -L` against known-good commit and remove now-dead helper state/labels tied only to reverted markup.
   - Verification check: In `src/app/page.tsx`, header controls keep compact classes (`h-10`, `w-[120px]`) and there is no runtime reference to `ganttFilterLabel`.
+
 - 2026-02-24
   - Context: User corrected conveyor scope (`bugfix + feature`) and flagged duplicate QA concern between implementation and finish.
   - Root cause pattern: Finish gate re-runs `qa:agent` blindly even when the same `HEAD` already has a successful QA result.
   - Prevention rule: Persist QA checkpoint in task state (`qaLastPassSha`/`qaLastPassAt`) and reuse it in `task:finish:core`; run QA again only when `HEAD` changed or checkpoint is missing.
   - Verification check: `task:finish:core` logs `QA_REUSE` when `HEAD == qaLastPassSha`, otherwise performs 3-attempt QA chunk flow.
+
 - 2026-02-19
   - Context: Initialize project memory workflow for Codex.
   - Root cause pattern: Rules were session-bound and not accumulated.
   - Prevention rule: Store recurring constraints and lessons in this file and update after each bug/QA failure.
   - Verification check: Each bugfix plan includes a memory update step and resulting entry.
+
 - 2026-02-19
   - Context: User switched to Codex (macOS) and requested Codex-first rule handling.
   - Root cause pattern: Mandatory process rules were captured only in `.cursorrules` (Cursor-specific), so Codex behavior could drift.
   - Prevention rule: Any new or changed mandatory workflow/git/QA rule must be written in `AGENTS.md` or `.memory-bank/*` in the same task.
   - Verification check: Plan QA must explicitly confirm no mandatory rule remains only in `.cursorrules`.
+
 - 2026-02-19
   - Context: QA gate auto-fix stage changed unrelated files during lint remediation.
   - Root cause pattern: Global `eslint --fix` in mixed/dirty worktree applies broad edits outside task scope.
   - Prevention rule: In agent QA gate, run auto-fix only on changed lintable files and always re-run lint deterministically.
   - Verification check: `qa:agent` output must show one `lint:fix` stage and one `lint` re-check stage; git diff must be reviewed after gate run.
+
 - 2026-02-20
   - Context: Deterministic QA gate failed first due missing dependencies and then failed on baseline lint debt unrelated to current docs/process changes.
   - Root cause pattern: QA gate may fail for environment/bootstrap reasons before task-level validation starts.
   - Prevention rule: Before final QA gate in fresh worktree, run dependency bootstrap (`npm ci`) and explicitly separate baseline failures from task regressions in QA evidence.
   - Verification check: QA log includes both bootstrap command result and a classified failure summary (`baseline` vs `task-introduced`).
+
 - 2026-02-20
   - Context: New and updated Vitest specs passed, but typed fixtures initially violated strict TS interfaces.
   - Root cause pattern: Test runtime execution does not guarantee TypeScript contract compliance for fixture objects.
   - Prevention rule: For tasks that add or modify TypeScript tests, always run `npm run typecheck` before final QA gate and fix fixture contracts (`id`, calendar fields, etc.).
   - Verification check: QA log contains an explicit `typecheck` stage with PASS before final completion.
+
 - 2026-02-20
   - Context: Feature task for segment drag/status completed, but `qa:agent` stopped on repository-wide lint baseline before later stages.
   - Root cause pattern: Deterministic gate can be blocked by historical lint baseline even when task-scoped tests/typecheck pass.
   - Prevention rule: For feature tasks, always run `npm test` + `npm run typecheck` before `qa:agent` to isolate task regressions from baseline lint blockers.
   - Verification check: QA log must include separate stage results for `test`, `typecheck`, and `qa:agent`, with explicit baseline/task classification.
+
 - 2026-02-20
   - Context: Headless smoke initially failed because checks were run on `/` while app is served under basePath `/gant`.
   - Root cause pattern: Browser smoke scripts may hit framework 404 shell even when app itself is healthy under configured basePath.
   - Prevention rule: For UI smoke in this repo, always start from `/gant`, then open a project before asserting task-level UI elements.
   - Verification check: Smoke log includes explicit `projects-list:ok` and `open-project:*` steps before `tasks-view` assertions.
+
 - 2026-02-20
   - Context: `qa:agent` failed first due missing dependencies and then on pre-existing repository-wide lint debt outside task scope.
   - Root cause pattern: QA run starts without dependency preflight and failure triage may conflate baseline debt with task regression.
   - Prevention rule: Before `qa:agent`, ensure dependencies are installed (`npm ci` if `node_modules` is absent); when failures are outside task scope, record baseline debt explicitly instead of broadening the fix scope.
   - Verification check: Confirm `node_modules/eslint/bin/eslint.js` exists before gate run and attach scope-based failure summary in `Docs/qa-implementation-log.md`.
+
 - 2026-02-20
   - Context: User corrected governance expectation that mandatory plan creation should be tied to Codex mode, not inferred for all non-bugfix tasks.
   - Root cause pattern: Workflow rules were scoped by task type only, which forced plan overhead in `Default` mode.
   - Prevention rule: When governance references planning, always bind mandatory behavior to explicit collaboration mode (`Plan` vs `Default`) and keep `Default` plan-less unless user requests otherwise.
   - Verification check: `AGENTS.md`, `.memory-bank/code-rules.md`, and `CODEX_MEMORY.md` all contain aligned mode-based wording; no conflicting mandatory wording remains.
+
 - 2026-03-13
   - Context: Multi-worktree finish repeatedly re-entered task-QA after failed publish and previously allowed `skip`-style continuation toward `| билд не прошел`, which user explicitly rejected.
   - Root cause pattern: Finish state machine mixed uncommitted task validation and committed publish recovery, while generated docs (`Docs/task-history.md`) were still treated like task-branch artifacts.
   - Prevention rule: After `commitSha` appears, treat task-QA as closed and allow only publish-stage resume; for uncommitted task branch classify the first QA failure and stop before commit for anything except `retryable_flake`. Generated history/docs snapshots must be single-writer on `main`, with auto-merge only for append-only docs.
   - Verification check: `shouldRunTaskQaPhase({ commitSha })` is `false`, `classifyQaFailure()` maps known baseline registry entries to `baseline_debt`, `task:finish:core` never offers `skip`, and publish-stage regenerates `Docs/task-history.md` only on `main`.
+
 - 2026-02-20
   - Context: Worktree was created, but implementation still continued in original chat because workspace open does not implicitly migrate active thread context.
   - Root cause pattern: Automation opened target workspace but omitted explicit new-chat trigger and fallback notice.
   - Prevention rule: On `task:start`, trigger best-effort new chat (`Cmd+N`) after opening workspace and always return open-state diagnostics with manual fallback instruction.
   - Verification check: `task:start` output includes `openInfo` with `newChatRequested/newChatTriggered` and warning text when chat trigger fails.
+
 - 2026-02-20
   - Context: User requested no manual repeat/search of the original request after worktree creation.
   - Root cause pattern: New chat creation alone does not transfer task intent context unless seed message is delivered automatically.
   - Prevention rule: `task:start` must accept `--seed-message` and attempt to auto-send it into the new chat (paste + Enter), with fallback warning when OS automation is blocked.
   - Verification check: `task:start` output includes `seedMessageRequested/seedMessageSent`; START history contains `seed_message_preview`.
+
 - 2026-02-23
   - Context: Feature implementation for segment load/unit fields passed task-scoped tests and typecheck, but failed on repository-wide gates (`npm test`, `qa:agent`) due pre-existing baseline issues outside changed modules.
   - Root cause pattern: Running only one verification layer hides baseline blockers until final gate, complicating completion signals.
   - Prevention rule: For feature tasks, always run task-scoped tests + `typecheck` first, then run full `npm test` and `qa:agent` and classify failures as `baseline` vs `task-introduced` in QA log.
   - Verification check: `Docs/qa-implementation-log.md` must include separate stage entries for task-scoped tests, full tests, and deterministic gate with explicit scope classification.
+
 - 2026-02-23
   - Context: User reported runtime crash `Cannot access 'getTaskSegments' before initialization` after segment-metrics feature merge.
   - Root cause pattern: `const` helper referenced before initialization inside hot render path (`TDZ`), caused by declaration-order coupling in large module.
   - Prevention rule: In large files, avoid cross-calling later `const` helpers from early hot-path functions; either use hoisted function declarations or local non-TDZ helpers.
   - Verification check: Repro stack trace no longer appears; `npm run typecheck` passes and bugfix entry is recorded in `Docs/qa-implementation-log.md`.
+
 - 2026-02-23
   - Context: User explicitly corrected QA reporting expectation for browser checks (“если ручные проверки не запускались — это должно быть явно зафиксировано”).
   - Root cause pattern: QA summary mixed manual and headless validation without explicit status boundary, creating ambiguity.
   - Prevention rule: In every QA report, always separate `interactive manual` and `headless automation`; if manual was not run, state it explicitly with reason and list compensating checks.
   - Verification check: Plan file and `Docs/qa-implementation-log.md` contain separate bullets for manual vs headless checks with explicit PASS/SKIP status.
+
 - 2026-02-23
   - Context: Scenario metrics tests started returning `forecastDurationDays=1` after FS same-day semantics rollout.
   - Root cause pattern: Synthetic decomposition chains that rely on sequential FS edges can collapse when global FS rule changes to same-day start.
   - Prevention rule: For synthetic preview tasks (not user-authored schedule), explicitly encode intended serialization (`lag=1` or equivalent) instead of inheriting global FS defaults.
   - Verification check: `src/lib/scenarios/calculateScenarioMetrics.test.ts` passes all duration/finish assertions (10/20/5/4/calendar cases).
+
 - 2026-02-23
   - Context: После включения worker-типов в QA-контур `qa:agent` упал на `Cannot find name 'DedicatedWorkerGlobalScope'`.
   - Root cause pattern: Использование окружения-специфичных TS-типов без гарантии, что соответствующий lib включен в `tsconfig`.
@@ -556,76 +654,91 @@ Entries:
   - Root cause pattern: Deterministic gate can stop at shared baseline lint and hide whether task-specific regressions are controlled.
   - Prevention rule: For each frontend feature, run focused tests + `typecheck` before `qa:agent` and always log baseline-vs-scope classification when gate fails.
   - Verification check: `Docs/qa-implementation-log.md` includes separate stages for focused tests, `typecheck`, and `qa:agent` with explicit baseline attribution.
+
 - 2026-02-23
   - Context: User corrected completion criteria after seeing `SKIP` for UI QA and requested to add real QA evidence.
   - Root cause pattern: Initial completion may rely only on code-level checks when feature acceptance requires user-visible UI scenarios.
   - Prevention rule: If UI checks are marked `SKIP` and user requests QA completion, run browser scenario validation in the same task and update plan + QA log with concrete artifacts.
   - Verification check: Current task stores headless UI report `/tmp/gantt-group-filter-qa.json` and PASS entry in `Docs/qa-implementation-log.md`.
+
 - 2026-02-23
   - Context: In Gantt filter popup, “empty selection means all” was technically correct but visually ambiguous (unchecked list while all rows visible).
   - Root cause pattern: Implicit “all selected” state without explicit checkbox feedback causes UX confusion and false bug reports.
   - Prevention rule: For every filter that uses implicit-all semantics, render checkboxes as checked by default and ensure toggle handlers preserve intuitive deselection from that state.
   - Verification check: Headless UI check confirms side-by-side columns and default checked state for groups/resources/unassigned in popup.
+
 - 2026-02-23
   - Context: User follow-up required mass actions in filter columns (“Сбросить все/Выбрать все”) after default checked-state rollout.
   - Root cause pattern: Multi-select filters without explicit bulk actions create high-friction reselection and perceived inconsistency.
   - Prevention rule: For each multi-select popup filter, provide both bulk actions (`Сбросить все`, `Выбрать все`) and verify both transitions in UI QA.
   - Verification check: Headless report `/tmp/gantt-filter-popup-check.json` must include PASS steps for default checked state, reset-all, and select-all in every filter column.
+
 - 2026-02-23
   - Context: PR smoke gate (`qa:smoke:pr`) стабильно падал на ожидании фиксированного числового значения (`7.5`) и получал `NaN` в `tests/e2e/pr-smoke.spec.ts`.
   - Root cause pattern: UI smoke-сценарий опирается на жесткое числовое ожидание без предварительной валидации, что поле уже содержит валидное число (не `""`/`NaN`) в текущем seed/runtime состоянии.
   - Prevention rule: Для Playwright smoke, где проверяется числовое поле, сначала валидировать `Number.isFinite(parsedValue)` и readiness состояния, затем применять `toBeCloseTo` к бизнес-ожиданию.
   - Verification check: `qa:smoke:pr` должен проходить после добавления readiness-check (или явно классифицироваться как baseline debt в `Docs/qa-implementation-log.md` до стабилизации теста).
+
 - 2026-02-23
   - Context: Пользователь зафиксировал требование к деплой-процессу через семантические команды и пошаговый конвейер с авто-переходом.
   - Root cause pattern: Ручной деплой без формализованной step-machine приводит к разнобою в порядке действий и неявной обработке ошибок.
   - Prevention rule: Для деплоя использовать единый скрипт `deploy:agent` с шагами rollout `1 -> 2`, явным `FAILED_STEP` и командой возобновления `--from-step`.
   - Verification check: `scripts/deploy-agent.test.ts` покрывает порядок шагов, stop-on-error и resume-поведение; docs/governance содержат семантический deploy-trigger.
+
 - 2026-02-23
   - Context: Пользователь уточнил, что deploy-инструкция должна оставаться только локальной и не попадать на GitHub.
   - Root cause pattern: Принудительное добавление ignored-файла (`git add -f`) может случайно утечь локальные операционные инструкции в удаленную историю.
   - Prevention rule: Для локально-чувствительных инструкций использовать только git-ignored хранение; при коммитах никогда не применять `git add -f` к таким файлам.
   - Verification check: `git status --ignored=matching -- Docs/Инструкция по деплою проекта _Gantt-bb_.md` показывает `!!`, а в `git diff --name-only --cached` файл отсутствует.
+
 - 2026-02-23
   - Context: Feature for module-scoped undo/redo passed scoped tests and typecheck, but deterministic gate failed immediately on repository lint baseline.
   - Root cause pattern: Single full-gate execution without scoped lint evidence can hide whether newly added files are clean when baseline debt is large.
   - Prevention rule: For feature tasks with new modules, run scoped eslint on changed/new files before `qa:agent` and record the result separately from repository baseline.
   - Verification check: QA log contains a dedicated stage with explicit command against changed files and PASS/FAIL status plus baseline classification for `qa:agent`.
+
 - 2026-02-23
   - Context: QA-контур (`qa:agent`/`qa:coverage:critical`/`qa:perf:critical`) падал не из-за изменения кода, а из-за отсутствующего baseline-файла `Docs/qa-perf-baseline.json` в текущем worktree.
   - Root cause pattern: Infrastructure baseline artifacts могут отсутствовать в локальном дереве и маскировать task-level QA статус.
   - Prevention rule: Перед запуском full QA-контуров всегда делать preflight-check обязательных baseline-артефактов (`Docs/qa-perf-baseline.json` и аналогов) и отдельно маркировать такие падения как `baseline/environment`, не как task-regression.
   - Verification check: QA log содержит отдельную запись preflight/baseline-failure classification и не смешивает ее с функциональной регрессией измененных файлов.
+
 - 2026-02-24
   - Context: В heatmap загрузки сотрудника день с планом показывался как `0ч`, если у сотрудника был факт на других датах.
   - Root cause pattern: Выбор источника часов (actual/planned) выполнялся по признаку непустого `actual`-map ресурса, а не по наличию значения на конкретную дату.
   - Prevention rule: Для daily load fallback выбирать источник строго per-date (`hasOwnProperty(dateKey)`): `actual` только при наличии записи на эту дату, иначе `planned`.
   - Verification check: `src/lib/schedule/plannedLoad.test.ts` содержит регрессию “actual only on other date -> use planned for target date”.
+
 - 2026-02-24
   - Context: После добавления mini jump-кнопки в строку задачи `qa:smoke:pr` упал на неоднозначном `getByRole("button", { name: "Гант" })`.
   - Root cause pattern: Новый `aria-label` содержал токен существующей навигации (`Гант`), из-за чего broad role/name locator начал матчить новый control.
   - Prevention rule: Для новых icon-only кнопок использовать `aria-label`, который не дублирует generic названия табов/глобальной навигации, и обязательно прогонять smoke после изменения доступных имен.
   - Verification check: `npm run qa:smoke:pr` проходит после нейтрального `aria-label` без токена `Гант`.
+
 - 2026-02-24
   - Context: В задаче по sticky-фиксам `qa:smoke:pr` упал с `Не найдена задача с сегментами для раскрытия` на части seed-наборов.
   - Root cause pattern: PR smoke зависит от опционального состояния данных (наличия задачи с сегментами) без гарантированного шага подготовки.
   - Prevention rule: Для smoke-сценариев с сегментами сначала создавать/подготавливать детерминированную задачу с сегментами (или использовать фиксированный fixture), а не полагаться на случайный seed проекта.
   - Verification check: `qa:smoke:pr` стабильно проходит на чистом проекте, созданном в рантайме теста.
+
 - 2026-02-24
   - Context: Даже после перехода на новый проект smoke мог падать, потому что новый проект стартует пустым (без задач).
   - Root cause pattern: E2E helper опирался на предположение “в проекте уже есть задачи”, но это неверно для fresh project flow.
   - Prevention rule: Для UI smoke с задачами добавлять явный bootstrap данных в helper (создать группу/задачу при пустом проекте) перед проверками сегментов.
   - Verification check: `qa:smoke:pr` проходит в сценарии fresh project без предварительно сохраненных данных.
+
 - 2026-02-24
   - Context: Пользователь уточнил семантику команды «слей в мейн»: требуется локальное вливание в `main`-worktree, а не push в `origin/main`.
   - Root cause pattern: Фраза «слей в мейн» была интерпретирована как публикация в удаленный `main` без отдельного подтверждения.
   - Prevention rule: Если пользователь пишет «слей в мейн» без явного указания на push/remote, выполнять merge/cherry-pick только в локальный `main` worktree; push делать только по отдельной команде.
   - Verification check: Перед завершением операции проверять, что локальный `main` содержит нужный commit, а `origin/main` не изменялся, если push не запрашивался.
+
 - 2026-02-24
   - Context: После крупного рефакторинга `src/app/page.tsx` пропали критичные контролы строки задачи (inline дата старта и jump-кнопка на таймлайн).
   - Root cause pattern: Поведенческий UI-регресс в плотном монолитном файле не был зафиксирован контрактной проверкой на наличие ключевых task-card контролов.
   - Prevention rule: При любом рефакторинге task-card секции явно проверять сохранность контролов `gantt-task-start-date-input` и `gantt-task-jump-button` (или эквивалентных) до завершения задачи.
   - Verification check: В коде присутствуют оба data-testid, а `task:qa:agent` проходит после изменений.
+
 - 2026-02-25
   - Context: В новом worktree первый запуск `qa:agent` упал на `MODULE_NOT_FOUND` (`node_modules/eslint/bin/eslint.js`), хотя кодовые изменения были корректными.
   - Root cause pattern: QA запускался до preflight-проверки зависимостей, и сбой окружения маскировал фактический статус задачи.
@@ -637,116 +750,139 @@ Entries:
   - Root cause pattern: Микро-бенчмарк в составе полного test-run чувствителен к шуму окружения и может давать ложный FAIL без функциональной регрессии в измененных модулях.
   - Prevention rule: При падении `qa:agent` только на `perf-critical` обязательно запускать isolated perf test и классифицировать результат как `baseline/environment` до принятия решения о кодовом rollback.
   - Verification check: В QA-отчете должны быть обе записи: `qa:agent FAIL (perf-critical)` и `isolated perf PASS/FAIL` с явной классификацией причины.
+
 - 2026-02-25
   - Context: При переносе сценария в проект задачи получали assignment `100%`, из-за чего стартовый день перегружался и появлялся красный `resource_overload`, хотя слот сценария уже был валиден.
   - Root cause pattern: Конвертация игнорировала дневной профиль `slot.hoursPerDay` и применяла фиксированную загрузку, что приводило к фронтлоаду часов в первый день в проектном planned-allocation.
   - Prevention rule: Для задач, созданных из рассчитанных слотов сценария, выводить `assignment.units` из часов первого дня слота относительно дневной емкости ресурса; fallback на `100%` использовать только при отсутствии валидного слота.
   - Verification check: Unit test на helper `resolveScenarioTransferAssignmentUnits` + `qa:agent PASS`; в кейсе `0.5ч` на первом дне и `4ч/день` емкости assignment должен быть `12.5%`.
+
 - 2026-02-25
   - Context: Turbopack падал с паникой `Expected file content for file`, потому что Next воспринимал `.../src/app` как `project directory` и не находил `next/package.json`.
   - Root cause pattern: CLI `next dev/build/start` запускался без явного project dir и мог брать неверный корень при нестандартном контексте запуска.
   - Prevention rule: Для всех Next-команд в npm-скриптах всегда передавать явный корень проекта (`next <cmd> .`), чтобы исключить ошибочную root inference.
   - Verification check: В `package.json` скрипты `dev`, `build`, `start` содержат явный аргумент `.`; запуск `npm run dev` больше не зависит от контекста вызова.
+
 - 2026-02-25
   - Context: После переноса сценария часть задач снова получала `resource_overload`, хотя сценарный `hoursPerDay` был рассчитан и валиден.
   - Root cause pattern: При конвертации сценария терялся явный дневной профиль слота, а проектная planned-allocation fallback-логика фронтлоадила часы в стартовый день.
   - Prevention rule: Для задач из scenario slots переносить `hoursPerDay` в явные `segments.loadHours` и в allocation-контуре приоритетно использовать explicit segment profile вместо fallback front-loading; в проверке перегруза брать `required` из `ownHoursForDate`, если он уже рассчитан.
   - Verification check: Регрессии в `transferUnits.test.ts` и `resourceAllocation.test.ts` + `npm run qa:agent` PASS.
+
 - 2026-02-25
   - Context: Пользователь сообщил, что после переноса сценария календарные дни проекта расходятся со сценарием (`23/16` в сценарии против `30` в проекте), а перегруз остаётся в старом проекте.
   - Root cause pattern: При конвертации задач не обновлялся `projectStartDate`, поэтому метрики проекта считались от старого старта; дополнительно часть day-span расчётов использовала миллисекунды и была чувствительна к DST.
   - Prevention rule: В `convertScenarioToProject` всегда выставлять `projectStartDate` из `conversionSchedule.forecastStart`, а календарные day-span считать через UTC-day helper (без ms/DST дрейфа) в сценарном и проектном summary-контуре.
   - Verification check: После конвертации `Старт` проекта совпадает с `forecastStart`, `CP` дни не включают исторический «хвост», headless-проверка показывает `overloadCount = 0` для свежего переноса `MBA Rus test 5`.
+
 - 2026-03-02
   - Context: Новый проект «пропадал» из списка, хотя UI открывал страницу проекта без ошибки.
   - Root cause pattern: Состояние БД могло быть `migration marker applied + missing physical column` (`tasks.planned_daily_hours`), из-за чего `PATCH /api/state` падал в транзакции, а фронт save-path не проверял `response.ok` и скрывал 500.
   - Prevention rule: Для schema-drift кейсов добавлять отдельную repair-миграцию с новым id (не менять уже applied id) и в API save-клиенте всегда считать non-2xx ошибкой с диагностикой.
   - Verification check: Контрактный тест `backend/tests/contracts/db-migrations.test.mjs` покрывает сценарий `applied marker + missing column`, а `npm run qa:agent` и `npm run dev:all` проходят после фикса.
+
 - 2026-03-02
   - Context: После реализации расширенного импорта Time Doctor пользователь запросил повторную TRIZ-проверку и подтвердился риск скрытых противоречий.
   - Root cause pattern: В decision-driven импорте UI-gate считался по статичному snapshot, а apply выполнялся последовательно; дополнительно remap сотрудника в `staff` не пересчитывал scope кандидатов склейки для уже созданных решений.
   - Prevention rule: Для любого multi-step импорта с ручными решениями блокирующие проверки (`can confirm`) должны считаться тем же cumulative-контекстом, что и финальное применение, а изменения upstream-маппинга (staff/resource remap) обязаны триггерить пересчёт зависимых decision-кандидатов и эвристик.
   - Verification check: В planner есть регрессионные тесты на cumulative collision-policy gate и на recompute candidates после remap; финальный `qa:agent` PASS.
+
 - 2026-03-02
   - Context: Пользователь сообщил, что новый проект не появляется в списке и изменения внутри проекта иногда не сохраняются при быстром уходе на список.
   - Root cause pattern: Создание проекта зависело от отложенного autosave после открытия `/p/<id>`, а flush дифф-очереди мог не успеть до навигации (особенно без промежуточной задержки), что оставляло проект/правки неперсистентными.
   - Prevention rule: Для сущностей, открываемых по route-first flow, всегда выполнять явный server-side create до перехода в workspace; autosave оставлять для последующих правок и добавлять teardown persist (`pagehide/visibilitychange` + unmount flush) как safety net.
   - Verification check: Headless regression `create -> instant nav to list` подтверждает `visibleInList=true` и `state exists`; сценарий `edit -> instant nav` подтверждает сохранение (`groupsCount=1`), `qa:agent` PASS.
+
 - 2026-03-02
   - Context: На проде через домен `https://vibe.bbooster.io/gant/` операции `create/archive/delete` из списка проектов падали, хотя локально и direct API-path могли работать.
   - Root cause pattern: CORS-проверка сравнивала `Origin` с неканоничным `FRONTEND_ORIGIN` из env (IP-only или URL с path), из-за чего browser-requests с домена блокировались (`Origin not allowed by CORS`).
   - Prevention rule: Для production CORS нормализовать и дедуплицировать origin entries (`scheme://host[:port]`, без path/trailing slash, host-only -> `http+https`) и в env явно перечислять фактические domain origins, через которые реально открывается UI.
   - Verification check: `backend/tests/contracts/cors-origin-normalization.test.mjs` PASS, `npm run qa:agent` PASS, headless-prod flow `create -> edit -> archive -> delete` через домен проходит успешно.
+
 - 2026-03-13
   - Context: Пользователь сообщил, что в `Аналитика -> Автоотчет периода` кнопки генерации и открытия текста визуально «ничего не делают», особенно в day-mode.
   - Root cause pattern: Inline day-date parsing внутри `page.tsx` легко ломается из-за over-escaped regex, после чего `selectedPeriodReportRange` становится `null` и CTA тихо остаются disabled без явного backend-fail.
   - Prevention rule: Для report/date input, который управляет availability CTA, использовать shared parser helper в core-модуле и закрывать его unit-тестом; не держать такие regex inline в UI-state derivation.
   - Verification check: `src/lib/reports/periodReports.test.ts` покрывает `parsePeriodReportDayValue("2025-04-02")`, а browser-check подтверждает `planDisabled=false`, `factDisabled=false` и открытие markdown modal в `Daily`.
+
 - 2026-03-13
   - Context: Пользователь показал сформированный day-plan с `Плановые часы: 0.0 ч` для будущей даты `27.03.2026`, хотя на Ганте того же проекта уже были видны плановые бары и сегменты.
   - Root cause pattern: Плановая ветка auto-report использовала assignment `actualDaily/actualHours` как прокси для плана, поэтому будущие даты без факта обнулялись даже при наличии `plannedDailyHours` и `segments.loadHours`.
   - Prevention rule: Для period plan/report path считать план только из канонического task schedule в порядке `plannedDailyHours -> segments.loadHours -> task.work по working dates`; assignment actuals использовать только для fact-side расчета.
   - Verification check: `src/lib/reports/periodReports.test.ts` содержит регрессию на future day with zero actuals, а read-only проверка проекта `project-1771832570089-doqac` для `27.03.2026` возвращает ненулевой `plannedHours`.
+
 - 2026-03-13
   - Context: Пользователь уточнил, что `Планы команды` расшариваются сотрудникам, поэтому заголовок и weekly-range должны строиться от выбранной даты, а финансовые данные в markdown и preview недопустимы.
   - Root cause pattern: Общий PM-oriented format team plans тянул в employee-facing документ лишние cost-метрики и опирался на reporting-period labels вместо явного user-selected start date.
   - Prevention rule: Для shareable team plans строить range/header от explicit selected date (`day = 1 day`, `week = start + 6 calendar days`), скрывать любые финансовые поля в markdown/preview и выводить employee sections как `full name + telegramTag` из `Resource`.
   - Verification check: `src/lib/periodPlans.test.ts` покрывает daily/weekly labels, а `backend/tests/contracts/period-plans.test.mjs` подтверждает weekly-from-date, `Telegram: @...` и отсутствие budget lines в markdown.
+
 - 2026-03-15
   - Context: Пользователь сообщил, что Time Doctor import не автосклеивает задачу `task title + ФИО` и не находит target поиском по полному импортному названию.
   - Root cause pattern: Merge/search seam опирался на raw task labels и resource-scoped suggestions, из-за чего canonical equivalence между `task` и `task + imported resource suffix` терялась именно в auto-pick и full-query search.
   - Prevention rule: Для Time Doctor merge/search сначала строить canonical task-title keys (нормализовать punctuation и убирать хвост с ФИО, если он дублирует imported resource name), затем применять project-wide auto-pick только как fallback после resource-scoped unique match.
   - Verification check: `src/lib/import/timeDoctorImportPlanner.test.ts` покрывает кейс `BB6 ... — Константин Ившин -> BB6 ...`, а `npm run task:qa:agent -- --preview-mode reuse` сохраняет PASS checkpoint.
+
 - 2026-03-16
   - Context: GitHub `QA Nightly` и `QA PR Gate` падали на isolated Playwright, потому что shared runner ожидал локальную `backend/data/gantt-bb.sqlite`, которой нет в чистом CI checkout.
   - Root cause pattern: QA runner, завязанный на локально игнорируемый seed-артефакт, превращает clean CI environment в ложный FAIL и маскирует реальный продуктовый сигнал.
   - Prevention rule: Для CI/browser QA shared isolated-DB runner должен уметь bootstrap fresh schema через штатный DB seam (`backend/src/db-cli.js migrate`) и не полагаться на committed/local-only SQLite snapshot.
   - Verification check: `scripts/qa-e2e-isolated.test.ts` покрывает path `missing source sqlite -> bootstrap`, а workflow YAML проходит локальный parse-check без syntax drift.
+
 - 2026-03-16
   - Context: Пользователь сообщил, что в импорте Time Doctor поле `Поиск задачи` не находит short target, если вводить только префикс импортного названия (`ДРП` для строки `ДРП - админ`).
   - Root cause pattern: Manual search seam фильтровал кандидаты только по literal query, поэтому query-фрагмент, который явно указывает на imported source task, терял semantic context и скрывал короткие canonical target titles.
   - Prevention rule: Для Time Doctor manual search, если query является meaningful-фрагментом imported source task, сначала расширять search keys canonical source-task key-ами и только потом фильтровать candidates; иначе short target (`Админ`) не находится по source-prefix (`ДРП`).
   - Verification check: `src/lib/import/timeDoctorImportPlanner.test.ts` покрывает кейс `ДРП - админ -> Админ` для query `ДРП`, а `npm run qa:agent` сохраняет PASS.
+
 - 2026-03-16
   - Context: После core-fix пользователь уточнил, что в модалке импорта при вводе в `Поиск задачи` визуально «ничего не происходит`, потому что filtered candidates жили только внутри закрытого native select.
   - Root cause pattern: UX полагался на скрытое изменение набора `option` в `<select>`, но не давал наблюдаемой feedback-loop вне закрытого control.
   - Prevention rule: Для searchable `input + native select` всегда показывать внешнюю feedback-loop (`Найдено: N`, `Ничего не найдено`, quick-pick chips/buttons`); hidden option filtering не считается достаточной индикацией.
   - Verification check: Headless browser repro на `http://127.0.0.1:3001/gant/p/project-1771832570089-doqac/?tab=budget` после ввода `дрп` показывает видимый empty-state `Ничего не найдено`, а `npm run qa:agent` остаётся PASS.
+
 - 2026-03-16
   - Context: Пользователь сообщил, что в `Load` popup кнопка `Продолжить` выглядит мертвой и не даёт понятного результата.
   - Root cause pattern: Shared restore helper возвращал bare boolean, а confirm-modal не имел busy/error surface, поэтому любой backend/transport fail выглядел как no-op.
   - Prevention rule: Для destructive restore/import/replace flows shared API seam должен возвращать структурированный результат (`{ ok, error }`), а confirm UI обязан показывать busy + видимую ошибку; non-2xx restore нельзя схлопывать в silent `false`.
   - Verification check: `src/lib/api.httpMethodFallback.test.ts` покрывает success + backend `400` + transport throw для `restoreProjectWorkspace`, плюс `npm run qa:agent` PASS.
+
 - 2026-03-16
   - Context: После включения явной ошибки в load-popup всплыла SQL-поломка `table resources has no column named telegram_tag` на локальной legacy SQLite.
   - Root cause pattern: Новая колонка была добавлена в уже released compatibility/bootstrap migration, поэтому старые БД с applied marker не получили физическое поле и ломались только в runtime write-path.
   - Prevention rule: Если released bootstrap/compat migration расширяется новой колонкой, обязательно выпускать отдельную repair migration и добавлять regression test на сценарий `applied marker + missing physical column` для конкретной таблицы.
   - Verification check: `backend/tests/contracts/db-migrations.test.mjs` проверяет восстановление `resources.telegram_tag`, а локальная `backend/data/gantt-bb.sqlite` после restart backend содержит эту колонку.
+
 - 2026-03-23
   - Context: Во время рефактора Time Doctor decision model с `source/effective title` targeted test и `typecheck` сначала упали, потому что ручные preview-фикстуры и UI consumer всё ещё ссылались на удалённое поле `decision.taskName`.
   - Root cause pattern: При изменении shared import decision-shape planner часто обновляется первым, а вручную собранные test fixtures и `page.tsx` consumer-поля остаются на старом контракте и ломаются только на следующем deterministic check.
   - Prevention rule: После любого изменения shared import decision-model сразу искать и обновлять все ручные `preview.decisions` fixtures и UI consumer refs в том же change batch, до повторного `typecheck`.
   - Verification check: `rg "decision\\.taskName|taskName:" src/lib/import/timeDoctorImportPlanner.test.ts src/app/page.tsx` не возвращает stale decision-field usage, а `npm run typecheck` и `npm test -- --run src/lib/import/timeDoctorTitleRules.test.ts src/lib/import/timeDoctorImportPlanner.test.ts` проходят.
+
 - 2026-03-24
   - Context: Пользователь не мог загрузить проект из сохраненного файла: restore падал с `UNIQUE constraint failed: plan_baselines.id`.
   - Root cause pattern: Workspace artifact table (`plan_baselines`) исторически жила с глобальным `PRIMARY KEY(id)`, а после перехода на project-scoped restore seam не получила отдельный repair migration и cross-project regression guard, поэтому легаси SQLite ломалась именно на импортируемых baseline IDs.
   - Prevention rule: Если workspace artifacts должны восстанавливаться в другой проект, их таблицы обязаны иметь project-scoped PK в физической схеме; при любом legacy `PRIMARY KEY(id)` сразу выпускать repair migration и regression test на cross-project restore с сохранением связей вроде `period_plan_versions.baseline_id`.
   - Verification check: `backend/tests/contracts/db-migrations.test.mjs` воспроизводит legacy `plan_baselines(id PRIMARY KEY)` и подтверждает repair до `(project_id, id)`, `backend/tests/contracts/db-json-safety.test.mjs` покрывает cross-project workspace restore, `npm run qa:agent` PASS.
+
 - 2026-03-31
   - Context: Пользователь показал регрессию в Ганте: при переносе задачи влево сначала появлялось мягкое предупреждение о перегрузке, но после `Всё равно переместить` модал выбора `Переместить всю цепочку` уже не открывался и двигалась только одна задача.
   - Root cause pattern: Многошаговый confirmation-flow в UI был разрезан на независимые inline-ветки, и intermediate CTA (`resource_overload`) применял `updateTaskTiming` напрямую, минуя следующий обязательный выбор на том же mutation path.
   - Prevention rule: Для task-timing mutations с несколькими confirmation steps выносить порядок решений в shared helper и хранить явный `followUp` после мягкого предупреждения; intermediate confirm не должен напрямую мутировать задачу, если дальше по потоку есть ещё пользовательский выбор.
   - Verification check: `src/lib/gantt/taskTimingChangeFlow.test.ts` покрывает кейсы `hard block`, `overload -> whole-chain confirm`, `overload without successors`, `plain chain confirm`, `forward move`, а `npm run qa:agent` остаётся PASS.
+
 - 2026-03-31
   - Context: Обязательный `qa:agent` сначала падал не на коде задачи, а на lint сканировании `.claude/worktrees/*`, плюс `spawnSync` ловил `ENOBUFS` из-за гигантского вывода по вложенным копиям репозитория.
   - Root cause pattern: QA config не зеркалила локальные nested-worktree ignore paths из `.gitignore`, поэтому deterministic gate анализировал чужие артефакты вне активного workspace.
   - Prevention rule: Все local-only nested worktree directories и аналогичные артефакты, исключённые из git (`.claude/worktrees/**` и связанные local-only файлы), нужно сразу зеркалить в ESLint/global QA ignores; иначе `qa:agent` может краснеть на внешних копиях вместо текущего дерева.
   - Verification check: После добавления `.claude/settings.json` и `.claude/worktrees/**` в `eslint.config.mjs` команды `npm run lint` и `npm run qa:agent` проходят без lint errors.
+
 - 2026-03-31
   - Context: Пользователь показал, что эпик в Ганте держит `Работа в выходной` и неверный range, хотя дочерние задачи уже назначены на другие дни.
   - Root cause pattern: Parent-rollup обновлял summary-окно только частично и оставлял у эпика старые `manualWorkingDates`/`breakDates`, поэтому derived UI смешивал child-derived range со stale parent calendar overrides.
   - Prevention rule: Для parent/epic summary-task пересчитывать полный canonical window (`startDate`, `duration`, `breakDates`, `manualWorkingDates`, без stale `segments`) из union child working dates на shared scheduling seam; нельзя комбинировать child-derived range с сохранёнными parent overrides.
   - Verification check: `src/lib/schedule/recalculateProject.test.ts` покрывает и removal ложного stale-weekend, и propagation legitimate child-weekend, а `npm run task:qa:agent -- --preview-mode reuse` проходит.
+
 - 2026-03-31
   - Context: Пользователь показал, что эпик в Ганте всё ещё проходил через task-level violation UI и рендерился разорванными кусками по child gaps, из-за чего summary-bar дробился, а popup нарушений визуально замирал при scroll/pan.
   - Root cause pattern: Когда parent/epic использует тот же render/display seam, что и leaf task, UI теряет distinction между summary-surface и actionable task-surface: эпик наследует `?`/critical affordances и split segment geometry, которые корректны только для конкретных задач.
@@ -754,6 +890,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 Template:
 - Date:
@@ -763,281 +900,343 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-03
+  - Task: Restore native platform-specific undo/redo shortcuts after user clarification.
+  - Decision: Reverted the temporary macOS `Ctrl+Z` fallback in `src/lib/history/moduleHistory.ts`, kept canonical `Cmd+Z` / `Cmd+Shift+Z` for macOS and `Ctrl+Z` / `Ctrl+Y` with compatible `Ctrl+Shift+Z` for Windows, and locked the matrix in `src/lib/history/moduleHistory.test.ts`.
+  - Impact: Undo/redo снова соответствует привычной клавиатурной модели платформы: Mac и Windows ведут себя по-разному, но предсказуемо.
+  - Follow-up: Если потребуется визуальная подсказка shortcut-ов в UI, лучше брать подпись из этого shared resolver/platform seam, а не дублировать строки руками в компонентах.
+
 - 2026-04-01
   - Task: Системно убрать publish-hotspot для shared operational docs и сделать resume publish/merge идемпотентным.
   - Decision: Добавлен runtime artifact store `codex-task-pipeline/artifacts/<taskId>`, helper `scripts/worktree-operational-docs.mjs`, detect/resume helper для `MERGE_HEAD`, а `task:finish:core`/`task:merge:main` теперь синхронизируют `qa/triz/memory` snapshots только на local `main`.
   - Impact: Обычные task-ветки больше не несут tracked diff по `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md` и append-only секциям `CODEX_MEMORY.md` в publish merge-path; `--publish-main retry` и fallback merge умеют продолжать уже начатый merge того же task-branch без ручного rescue.
   - Follow-up: Расширить sandbox/e2e покрытие полным publish path через временный git-репозиторий с реальным `finish -> merge -> sync artifacts -> push` сценарием.
+
 - 2026-03-31
   - Task: Remove full-row violation highlight and hide all violations for done tasks.
   - Decision: Added shared `getTaskViolationVisibility` in `src/lib/gantt/taskViolationVisibility.ts`, rewired `src/app/page.tsx` to consume that display-policy instead of inline merged flags, removed the row-level red accent, and kept alert styling only on the task bar and `?` icon for active tasks.
   - Impact: Активные задачи по-прежнему показывают локальный red-alert на самом баре и `?`, но весь ряд больше не красится целиком; у `done` задач исчезают все violation affordances, включая popup и inline-блок в карточке.
   - Follow-up: Если позже появится отдельный список/панель нарушений вне Ганта, её нужно сразу подключать к `getTaskViolationVisibility`, а не дублировать status-aware политику в новом UI-контуре.
+
 - 2026-03-31
   - Task: Remove false `Начать точно` critical violations caused by timestamp drift inside one local day.
   - Decision: Extracted shared `getTaskConstraintViolation` in `src/lib/gantt/taskConstraintViolation.ts`, rewired `src/app/page.tsx` to reuse it for both live and move-preview checks, and locked the seam with unit tests for same-day/different-time constraints.
   - Impact: Если `constraintDate` и фактический старт/финиш попадают на один локальный календарный день, UI больше не показывает ложное красное нарушение только из-за разницы `00:00` vs `03:00` после ISO hydration.
   - Follow-up: Если constraint-валидация будет использоваться вне `page.tsx`, следующим шагом стоит перевести и другие consumers на тот же shared helper, а не копировать switch по типам ограничений.
+
 - 2026-03-31
   - Task: Restore whole-chain confirmation after overload acknowledgment during backward task move.
   - Decision: Added shared `resolveTaskTimingChangeFlow` seam with regression tests, rewired `src/app/page.tsx` to preserve follow-up chain confirmation after `resource_overload`, and mirrored `.claude/worktrees/**` into ESLint ignores so mandatory QA no longer lints nested local copies.
   - Impact: При переносе задачи влево через перегрузку пользователь снова получает второй выбор `только эта задача / вся цепочка`, а обязательный `qa:agent` теперь проверяет только активный workspace и проходит детерминированно.
   - Follow-up: Когда появится стабильный browser smoke для whole-task drag, добавить UI-проверку сценария `overload warning -> confirm -> whole-chain modal -> move chain`, чтобы не полагаться только на helper/unit seam.
+
 - 2026-03-31
   - Task: Make parent epic range derive from child working dates instead of stale weekend overrides.
   - Decision: Added `buildParentWindowFromChildren` in `src/lib/schedule/calculateSchedule.ts`, rewired parent rollup to derive `startDate/duration/breakDates/manualWorkingDates` from child working dates, cleared stale parent `segments`, and added regression tests for both false and legitimate weekend cases.
   - Impact: Эпики в Ганте снова показывают корректный derived range и не подсвечивают `Работа в выходной`, если weekend-date не подтверждается ни одной дочерней задачей.
   - Follow-up: Когда появится отдельный browser smoke для parent-epic geometry/popup, добавить UI-проверку `?` popup + summary-bar range на seeded multi-day epic, чтобы не опираться только на core regression suite.
+
 - 2026-03-31
   - Task: Align Timeline task order with the flat Gantt sequence.
   - Decision: Reworked `src/lib/gantt/timelineView.ts` so the default Timeline order is derived from the shared flat Gantt sequence (`group.order -> task.order`) with dependency/title fallback for ambiguous siblings, switched persisted/default `timelineSortMode` to `gantt`, and migrated legacy `date_*` view-state to the new mode.
   - Impact: `Таймлайн` теперь показывает leaf-задачи в том же порядке, что и `Гант` без строк групп/эпиков, а сохранённые старые view-state не требуют ручного сброса, чтобы получить новый порядок.
   - Follow-up: Полный `qa:agent` по-прежнему блокируется внешним lint/env debt (`QAB-001` + `.claude/worktrees/*` noise); если нужен зелёный общий gate, следующая отдельная задача должна изолировать lint scope от этих локальных worktree-артефактов и не раздувать лог до `ENOBUFS`.
+
 - 2026-03-31
   - Task: Restore chronology-first Timeline ordering with Gantt tie-break only for exact matches.
   - Decision: Replaced the flat-Gantt default comparator in `src/lib/gantt/timelineView.ts` with shared chronology-first ordering (`effectiveStartDate -> effectiveFinishDate -> ganttOrderIndex`), reused the same helper as the assignee-sort fallback, added regression coverage, and renamed the user-facing sort label in `src/app/page.tsx`.
   - Impact: `Таймлайн` снова читается как хронология задач, а задачи с одинаковыми exact start/finish датами больше не перемешиваются случайно и получают стабильный tie-break как в `Ганте`.
   - Follow-up: Internal persisted mode name `gantt` сохранён ради совместимости view-state; если позже будут менять persisted sorting enum, стоит отдельно синхронизировать имя режима с его product-смыслом.
+
 - 2026-03-24
   - Task: Repair legacy `plan_baselines` primary key drift that blocked loading a project from a saved file.
   - Decision: Added shared `ensurePlanBaselinesTableSchema` in `backend/src/db.js`, shipped migration `20260324_plan_baselines_project_scope_repair`, and locked the seam with migration + cross-project workspace restore regression tests.
   - Impact: Existing local databases now auto-repair `plan_baselines` on backend restart, so saved workspace files with plan baselines and period plans can load into another project without `UNIQUE constraint failed`.
   - Follow-up: If any future workspace artifact table changes from global IDs to project-scoped IDs, add the repair migration and cross-project restore test in the same task instead of extending an old bootstrap path.
+
 - 2026-03-23
   - Task: Make employee load heatmap always recalculate without zero-fallback on large projects.
   - Decision: Extracted planned-load math into shared snapshot/worker seams, moved employee load recompute off the main thread, removed the empty-map perf bypass from `src/app/page.tsx`, added last-good `fresh/stale/computing/error` state, and wired header `Пересчитать` into force-refresh for the load map too.
   - Impact: После импорта из сценариев и других крупных изменений карта загрузки больше не обнуляется из-за threshold guard; UI сохраняет последнюю валидную карту, явно показывает статус пересчета и использует ту же математику в worker и direct fallback.
   - Follow-up: Если похожие тяжелые derived-map расчеты появятся в других панелях, переносить их на тот же snapshot+worker pattern вместо новых UI bypass-ов.
+
 - 2026-03-23
   - Task: Make scenario-to-project transfer respect manual group numbers in epic and task naming.
   - Decision: Added shared `transferNumber/ordinal` helpers in `src/lib/scenarios/scenarioEpicTransfer.ts`, taught `src/app/page.tsx` to reuse them for both parent epics and child tasks, and added regression tests for manual group suffixes like `Курс № 18`.
   - Impact: При переносе сценария группа с именем `Курс № 18` теперь создаёт `Урок № 18.1`, `Урок № 18.2` и дочерние задачи вида `18.1 ТЗ на слайды`, вместо сброса к `1.x`.
   - Follow-up: Когда появится стабильный browser smoke для сценарного переноса, добавить UI-проверку полного флоу `редактирование имени группы -> перенос -> проверка имён в проекте`, чтобы не опираться только на helper/unit seam.
+
 - 2026-03-16
   - Task: Make Time Doctor task search visibly responsive in the modal.
   - Decision: Kept the planner search seam intact and added visible search feedback in `src/app/page.tsx`: result count, empty state, and quick-pick buttons under the input so users can observe and select matches without opening the native select first.
   - Impact: В `Импорт Time Doctor` ввод в `Поиск задачи` больше не выглядит «мертвым»: пользователь сразу видит, что найдено, ничего не найдено, или может кликнуть по quick-pick задаче.
   - Follow-up: Если этот pattern останется продуктовым стандартом, стоит вынести searchable-select feedback в shared UI seam вместо повторения инлайном в `page.tsx`.
+
 - 2026-03-16
   - Task: Restore Time Doctor task search for source-task prefix queries.
   - Decision: Added `buildTimeDoctorSearchKeys` to `timeDoctorImportPlanner`, so manual search augments literal query with canonical source-task keys when the input matches a meaningful fragment of the imported title; added regression coverage for `ДРП - админ -> Админ`.
   - Impact: В модалке импорта Time Doctor short target-задачи снова находятся даже по префиксу импортного source-task, без расширения dropdown до неуправляемого fuzzy-search.
   - Follow-up: Добавить browser smoke на модалку Time Doctor, чтобы проверить реальный input/select flow, а не только planner seam.
+
 - 2026-03-16
   - Task: Preserve manual weekend load in the Gantt heatmap.
   - Decision: Updated `calculatePlannedResourceAllocation` to honor `manualWorkingDates` in load-map accounting and added regression coverage for both explicit `plannedDailyHours` and regular `task.work` weekend moves.
   - Impact: Нижний блок загрузки больше не показывает `0.0ч` на вручную разрешенном выходном дне, а обычные недоступные дни без manual override сохраняют прежнюю spillover-семантику.
   - Follow-up: Если продукт захочет показывать в heatmap и план на non-manual calendar exceptions, следующим шагом нужно разделить `intent load` и `leveling spillover` в отдельные outputs, а не усложнять текущий helper.
+
 - 2026-03-15
   - Task: Fix weekend move parity for explicit segment load profiles.
   - Decision: Restored `hasExplicitSegmentLoadProfile`, wired it into `recalculateProject` auto-duration and spillover-leveling, and added regression coverage for the MSO weekend case plus helper detection.
   - Impact: `schedulePreview` больше не добавляет будние сегменты поверх ручного weekend-сегмента с `loadHours`; Гант и список сегментов снова используют одну и ту же геометрию.
   - Follow-up: Если всплывет похожий кейс для explicit segments без `loadHours`, нужно отдельно решить, считать ли саму segment geometry фиксированным профилем или по-прежнему разрешать авто-растягивание по `task.work`.
+
 - 2026-03-15
   - Task: Restore segment-aware move shadow on Gantt and Timeline.
   - Decision: Expanded `src/lib/gantt/dragPreview.ts` to carry segments/build schedule from them, rendered preview as dashed segment blocks in `src/app/page.tsx`, and reapplied moved explicit segments after a successful whole-task move gate.
   - Impact: При переносе задачи пунктир снова показывает полный будущий shape, включая gaps, а committed move не теряет explicit split-структуру.
   - Follow-up: Если move/resize logic будет выноситься из `src/app/page.tsx`, первым кандидатом на extraction остаётся общий drag-preview/controller seam, чтобы не дублировать pointer+segment rules.
+
 - 2026-03-15
   - Task: Stop project-page loading flicker caused by bootstrap reload loop.
   - Decision: Added `buildProjectWorkspaceLoadKey` and switched `src/app/page.tsx` bootstrap/reload flow to route-key + ref-based `applyWorkspaceState` instead of mutable callback dependencies.
   - Impact: Открытие проекта больше не возвращает UI к loading-logo на обычных state updates, а локальная repro-проверка сократила `/api/state` трафик с repeated bursts до initial one-shot load.
   - Follow-up: При следующей декомпозиции `src/app/page.tsx` вынести bootstrap/persistence orchestration в отдельный hook, чтобы route identity и workspace mutation concerns оставались разделены.
+
 - 2026-03-15
   - Task: Restore manual project start date editing in the header for existing projects.
   - Decision: Re-enabled the project start calendar trigger with a confirmation popup, introduced `projectStartDateSync` to move only default-like dependent fields, and stopped page-level recalculation from overwriting `projectStartDate` with `projectRollup.startDate`.
   - Impact: Пользователь снова может вручную менять старт проекта без потери этого значения после пересчета; analytics/team/weekly defaults двигаются только пока остаются в default-like состоянии.
   - Follow-up: Добавить интерактивный browser smoke на кейс `смена старта -> cancel/confirm -> сохранение в шапке -> кастомный интервал не затирается`, чтобы закрыть UI-подтверждение не только unit-покрытием.
+
 - 2026-03-15
   - Task: Preserve explicit task segments in `schedulePreview` after add-segment flow.
   - Decision: Shifted `task.segments` together with scheduler-driven `startDate` changes inside `src/lib/schedule/calculateSchedule.ts` and added regression coverage in `src/lib/schedule/recalculateProject.test.ts`.
   - Impact: После `Добавить сегмент` raw `tasksData` и derived `schedulePreview.scheduledTasks` снова совпадают по split-структуре, поэтому `Гант/Таймлайн` не схлопывают сегменты в один бар.
   - Follow-up: Conveyor finish все еще блокируется существующим baseline debt в `src/lib/schedule/calculateSchedule.dependency.test.ts`; publish можно продолжить только после отдельного решения этого долга или обновления baseline-policy.
+
 - 2026-03-15
   - Task: Set `Daily` as the default mode for legacy `Автоотчет периода`.
   - Decision: Changed the initial `periodReportKind` state in `src/app/page.tsx` from `cycle` to `day` and verified the default via headless preview DOM check.
   - Impact: `Аналитика -> Автоотчет периода` now opens in the user’s primary `Daily` mode without manual switching.
   - Follow-up: If the panel gets extracted from `page.tsx`, keep the default mode explicit in the extracted component props/tests to avoid silent regressions.
+
 - 2026-03-15
   - Task: Stabilize PR smoke on project-page navigation and fresh QA seeds.
   - Decision: Added routable project-tab seam via `?tab=...`, rewired Playwright helpers to switch tabs through URL state, and converted fresh-project prerequisite assumptions into explicit seed-state skips instead of driving unstable header controls.
   - Impact: `qa:smoke:pr` no longer fails on detached project-page tab clicks in this task scope; isolated smoke now stays deterministic with honest skips for missing groups, segments, insert lines, or horizontal overflow.
   - Follow-up: If those skipped gantt/segment scenarios must become mandatory on fresh projects, add a stable API/state bootstrap seam instead of recreating setup through remount-heavy dev header buttons.
+
 - 2026-03-15
   - Task: Auto-refresh project list after external cleanup and make stale-list verification explicit in QA.
   - Decision: Added `projectListAutoRefresh` seam with `focus/pageshow/visibilitychange` revalidation, wired `ProjectsList` to it, and updated QA/code rules so backend cleanup is not considered complete until the visible list is rechecked.
   - Impact: Внешнее удаление QA-проектов больше не застревает в открытой вкладке как ложный пользовательский баг; список проектов подтягивает актуальное состояние после возврата к экрану.
   - Follow-up: Если появятся другие externally-mutated list views, перевести их на тот же lifecycle seam вместо одноразового mount-fetch.
+
 - 2026-03-15
   - Task: Prevent local QA DB pollution and add orphan cleanup sweep.
   - Decision: Added `qa-project-policy` fail-fast guard for localhost Playwright runs without `QA_E2E_DB_PATH`, switched temporary project naming to `Codex QA ...`, added `npm run qa:cleanup` sweep utility, and cleaned `33` legacy QA projects from the local DB after creating a rollback backup.
   - Impact: Working SQLite больше не должна тихо засоряться временными QA-проектами из стандартного e2e-контура, а старый мусор теперь удаляется отдельной поддерживаемой командой.
   - Follow-up: Если понадобятся ad-hoc debug browser scripts вне `withQaWorkspace`, не создавать свои произвольные QA-prefix; использовать текущий policy-seam или сразу запускать cleanup sweep после эксперимента.
+
 - 2026-03-15
   - Task: Build shared import-core and systemic bugfix governance for Budget / Time Doctor imports.
   - Decision: Added `columnResolver` with semantic roles and ambiguity diagnostics, split Budget import into a reusable planner, moved Time Doctor to the same resolved-column seam, surfaced manual column overrides in import previews, and synced governance/templates/memory so bug closure now requires `defect class + invariant + reusable guard`.
   - Impact: Перестановка колонок, синонимы заголовков, mixed labor/service CSV и headerless fallback теперь обрабатываются одним core-слоем вместо точечных UI-патчей; low-confidence mapping больше не применяется молча.
   - Follow-up: Стабилизировать Playwright workspace/tab navigation и снять `fixme` с новых import smoke tests, чтобы включить их в реальный PR gate.
+
 - 2026-03-13
   - Task: Reformat legacy `Автоотчет периода -> План периода` for employee sharing.
   - Decision: Updated `src/lib/reports/periodReports.ts` so legacy `plan` markdown now uses `Daily/Weekly/Cycle/Quarter План ...`, weekly is anchored by the selected date, financial metrics are removed, and employee rows are grouped into personal blocks with `telegramTag`; aligned the analytics preview in `src/app/page.tsx` and added regression coverage in `src/lib/reports/periodReports.test.ts`.
   - Impact: Legacy analytics report now matches the employee-facing shareable format instead of the old financial template, while analytical `plan-fact` output remains unchanged.
   - Follow-up: If product keeps both `Планы команды` and legacy `Автоотчет периода`, the next cleanup step is a shared formatter/range helper to remove duplicated presentation rules.
+
 - 2026-03-13
   - Task: Implement full DB-backed workspace persistence and exact Save/Load restore.
   - Decision: Added `PersistedProjectViewState` + `projects.view_state`, expanded `/api/state` and `/api/saves` to work with workspace `v2`, introduced transactional `restore-workspace`, and wired `src/app/page.tsx` autosave/reload flow to persist filters/toggles/tabs/checkmarks alongside core project data.
   - Impact: После reload восстанавливается не только `ProjectSnapshot`, но и persistable UI workspace state; named `Save` хранит полный workspace в БД без автоскачивания, а `Load`/JSON restore возвращают project state, `viewState`, scenarios, baselines и period plan versions одним round-trip.
   - Follow-up: Когда освободятся внешние preview-порты `3000/4000`, прогнать живой browser smoke по matrix `reload -> save -> load -> download v2` и при необходимости вынести workspace-restore orchestration из `src/app/page.tsx` в отдельный seam.
+
 - 2026-03-13
   - Task: Implement weekly report flow in Analytics with legacy markdown import and persisted history.
   - Decision: Added weekly state/persistence fields to `ProjectSnapshot`, stored weekly data in `projects` JSON columns with migration `20260313_projects_weekly_fields`, extracted `weeklyReports` engine for parser/rollup/recommendations/markdown, and integrated dedicated `WeeklyReportPanel` into `Analytics`.
   - Impact: Проект теперь хранит weekly profile/history/line config, может импортировать legacy archive, строить weekly по группам и milestone-задачам, предлагать narrative drafts и выгружать `weekly`/`archive` markdown.
   - Follow-up: Следующий этап должен закрыть живой browser smoke матрицу для `Analytics -> weekly` и при необходимости вынести weekly state/helpers из `src/app/page.tsx` в отдельный seam, чтобы не наращивать hotspot-монолит.
+
 - 2026-03-13
   - Task: Harden QA artifacts, SQLite JSON safety, and page seams.
   - Decision: Moved critical coverage output to OS temp with a clean-tree self-check, introduced context-aware JSON parsing in `backend/src/db.js`, and extracted typed scenario/resource/plan-fact helpers from `src/app/page.tsx` while syncing governance to `STAR + profile data + repo-RAG`.
   - Impact: Репозиторий больше не получает tracked QA-артефакты от coverage, битый SQLite JSON не теряется за fallback-ами без контекста, а hotspot-логика `page.tsx` частично сегментирована без изменения публичных контрактов.
   - Follow-up: Следующий этап должен продолжить декомпозицию `src/app/page.tsx` / `backend/src/db.js` и отдельно разобрать baseline/out-of-scope fail `tests/e2e/project-crud-status.spec.ts`.
+
 - 2026-03-13
   - Task: Harden governance rules for security warnings and safe file/refactor handling.
   - Decision: Synced `AGENTS.md`, `.memory-bank/code-rules.md`, and `.memory-bank/qa-playbook.md` so security findings now require `WARNING:` + safe alternative, real secret-bearing files are read-only, destructive whole-file operations require confirmation + rollback path, and refactors must reuse existing test baselines per logical change batch.
   - Impact: Agent behavior for security triage, credential-bearing files, and refactor QA is stricter and less ambiguous without adding new enforcement tooling.
   - Follow-up: If these standing orders drift in practice, promote them into automated lint/check tooling instead of widening prompt text further.
+
 - 2026-03-13
   - Task: Remove finish-conveyor perf blocker for the period plan/fact task.
   - Decision: Replaced scenario forecast scheduling in `src/lib/scenarios/calculateScenarioMetrics.ts` with a lightweight forward-only pass plus catalog-index caching, while keeping the period plan/fact table work unchanged.
   - Impact: `qa:agent` снова проходит без ослабления perf-baseline, а `task:finish:core` можно продолжать без `skip`.
   - Follow-up: Если в будущем для scenario metrics понадобятся late dates/float, добавлять это отдельным режимом, а не возвращать backward-pass в default forecast path.
+
 - 2026-03-13
   - Task: Stabilize multi-worktree finish/publish state machine and generated docs handling.
   - Decision: Split uncommitted task-QA from publish recovery, removed skip-based failed-QA commits from `task:finish:core`, moved `Docs/task-history.md` regeneration to `main` publish stage, and auto-resolve only append-only docs conflicts (`qa-implementation`, `triz-usage`, regenerated `task-history`).
   - Impact: `--publish-main retry` is now publish-only, failed task-QA blocks commit with structured analysis, and parallel worktrees no longer fight over generated history snapshots in task branches.
   - Follow-up: Add a higher-level sandbox test for full `task:finish:core` publish retry path across two real worktrees after current script-level coverage stabilizes.
+
 - 2026-03-12
   - Task: Strengthen period plan/fact analytics table in the reconciliation flow.
   - Decision: Extended `buildPlanFactByPeriods` with deterministic period ordering, stable labels for `resource/group/epic/task`, and `Итого по периоду` rows, then rewired the analytics table in `src/app/page.tsx` to sort/render those rows without duplicating calculations.
   - Impact: Пользователь получил управляемую period table с разрезами, закрепленными total-строками, понятным empty-state и отдельной сервисной таблицей без изменений backend/API/DB.
   - Follow-up: При следующем живом browser smoke прогнать матрицу `период × разрез × метрика` и решить, стоит ли переиспользовать тот же data-shape в `Автоотчете периода`.
+
 - 2026-03-11
   - Task: Add a critical-path visual toggle to the Gantt toolbar.
   - Decision: Added session-level `showCriticalPathVisuals` in `src/app/page.tsx` and routed CP badges, CP border/palette, and CP tooltip text through `showCriticalPathAccent` while leaving `hasCriticalViolations` styling independent.
   - Impact: Пользователь может убрать визуальный шум критического пути в `Гант` и `Таймлайн` без влияния на CPM calculations, header stats, analytics, и warning/highlight по нарушениям.
   - Follow-up: Если переключатель окажется востребованным, можно вынести его в persistable view settings и добавить отдельный browser smoke с seeded violation-сценарием.
+
 - 2026-03-10
   - Task: Consolidate open worktrees into one conveyor publish branch.
   - Decision: Collected diffs from the `today` color tweak, actionable overload visibility, shared Gantt/Timeline filters, and task-segment shared-base work into one integration worktree and prepared publish through the finish conveyor with a live preview gate.
   - Impact: Параллельные незакоммиченные worktree сведены в единое runtime-состояние для `main`; QA/logging теперь показывают отдельно task-scoped passes и baseline blockers.
   - Follow-up: После публикации проверить, нужны ли cleanup/архивация исходных source-worktree, чтобы не держать дубль незакоммиченной работы.
+
 - 2026-03-10
   - Task: Limit task-level overload highlighting to actionable future tasks only.
   - Decision: Added `taskLevelOverloadVisibility` helper + unit test and used it in the Gantt overload map so completed, started/past, milestone, and zero-work tasks no longer receive red task-level overload styling.
   - Impact: Перегруз на задаче стал планировочным сигналом только для будущих `todo` задач; analytics/resource overview и move-warning popup не менялись.
   - Follow-up: При следующем browser smoke цикле проверить UI-сценарий `toggle done -> пропадает ?/red highlight` и отдельный сценарий `manual move into overload -> warning popup`.
+
 - 2026-03-10
   - Task: Unify Gantt and Timeline filters and add hide-completed behavior.
   - Decision: Reused one shared task-view filter state in `src/app/page.tsx`, merged filter UI into one modal, added `showCompleted` to `filterTasksForGantt`, and extended `buildTimelineTaskRows` with group/completed filters.
   - Impact: `Гант` и `Таймлайн` теперь применяют одинаковые группы/сотрудников/`Без сотрудника`/`Показывать завершенные`; при скрытии завершенных пустые родительские ветки и завершенные группы исчезают без backend changes.
   - Follow-up: Провести живой browser smoke по чеклисту фильтров, потому что в текущей сессии preview поднялся только частично (`frontend ok`, `backend port 4000 occupied`).
+
 - 2026-03-04
   - Task: Harden deploy-blocker communication for pending DB migrations and promote it to canonical rules.
   - Decision: Synced mandatory migration triage format across `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, and `CODEX_MEMORY.md`.
   - Impact: При блокировке деплоя по миграциям агент обязан давать операционный разбор с датой/commit, влиянием и рекомендацией, а не только команду `db:prod:migrate`.
   - Follow-up: При следующем таком инциденте проверить, что в ответе есть полный triage и post-check `db:prod:status`.
+
 - 2026-03-04
   - Task: Add busy UX to the header recalculation button (`Пересчитать`).
   - Decision: Wrapped `recalculateProjectNow` with action-key busy helper and applied standard spinner + dim + local disable/`aria-busy` on the button.
   - Impact: Кнопка пересчета в header теперь визуально показывает выполнение и блокируется от повторного клика до завершения операции.
   - Follow-up: При ручной UI-проверке подтвердить, что busy-состояние корректно снимается при быстром повторном нажатии и при переключении stale/actual состояний.
+
 - 2026-03-04
   - Task: Add busy indicators for critical long-running UI actions in `page.tsx` and `ProjectsList.tsx`.
   - Decision: Introduced action-key-based busy wrappers (`runWithBusy`) with optional `yieldBeforeRun`, unified spinner/dim styles, local button locking (`disabled` + `aria-busy`), and kept original button labels unchanged.
   - Impact: Пользователь теперь видит явный статус выполнения на критичных кнопках (Save/Load, analytics, scenarios, optimizer, budget/time-doctor imports, project list confirmations) без изменения API-контрактов.
   - Follow-up: Выполнить ручной браузерный UX-прогон по чеклисту из плана и проверить, что все busy-состояния снимаются корректно на ошибках.
+
 - 2026-03-02
   - Task: Harden QA protocol with isolated SQLite e2e runner, strict per-test cleanup, and conditional conveyor UI smoke gate.
   - Decision: Added `scripts/qa-e2e-isolated.mjs` (+ unit tests), routed `qa:smoke:pr`/`qa:e2e:nightly` through isolated DB copies, added manual `qa:smoke:prod`, enforced fresh-project + fail-hard cleanup in `tests/e2e/helpers.ts`, added `project-crud-status` smoke, and integrated diff-based `qa:smoke:pr` in `task:qa:agent`.
   - Impact: UI QA no longer mutates working local DB, temporary projects are guaranteed to be cleaned or fail the run, and conveyor cannot report QA PASS for relevant changes without passing UI smoke.
   - Follow-up: Add integration test for `task:qa:agent` run path that simulates smoke FAIL and asserts checkpoint/preview are not written.
+
 - 2026-03-02
   - Task: Resolve production domain CORS mismatch that blocked project lifecycle operations.
   - Decision: Applied production env hotfix for `FRONTEND_ORIGIN` to include the real domain origin, then hardened backend parsing in `backend/src/index.js` (`normalizeCorsOriginEntry` + `parseCorsOrigins`) and added regression tests in `backend/tests/contracts/cors-origin-normalization.test.mjs`.
   - Impact: На проде через `https://vibe.bbooster.io/gant/` снова проходят создание проекта, сохранение изменений, архивирование и удаление; риск повторения из-за path/legacy CORS значений снижен.
   - Follow-up: Добавить в операционный deploy-check явную валидацию фактических domain origins в production `.env` перед backend restart.
+
 - 2026-03-02
   - Task: Add explicit preview conflict mode gate (`ask/reuse/restart`) for QA/finish workflows.
   - Decision: Implemented preview environment detection in `scripts/worktree-preview-utils.mjs` (`.next/dev/lock`, frontend/backend listen pids), added `normalizePreviewMode`, wired `--preview-mode` into `scripts/worktree-qa-agent.mjs` and `scripts/worktree-finish-core.mjs`, and added regression tests (`scripts/worktree-preview-utils.test.ts` + arg parser updates).
   - Impact: При активном локальном dev runtime конвейер больше не отдаёт неявный `PARTIAL`: по умолчанию запрашивается явный выбор (`reuse`/`restart`), а при выборе `restart` выполняется controlled restart перед preview-gate.
   - Follow-up: Добавить интеграционный тест `task:finish:core` на сценарий `lock exists + --preview-mode restart` с проверкой, что новые процессы реально подняты и конфликт снят.
+
 - 2026-03-02
   - Task: Stabilize project list mutating flows under HTTP method restrictions in production.
   - Decision: Added frontend `fetchWithMethodOverride` fallback (`PATCH/PUT/DELETE` -> `POST` with `X-HTTP-Method-Override` + `_method`) for `saveProjectChanges/saveProjectState/setProjectArchived/deleteProject`, and backend middleware in `backend/src/index.js` to apply method override before routing.
   - Impact: Если proxy блокирует `PATCH/PUT/DELETE`, проекты всё равно сохраняются, а archive/delete в списке продолжают работать через совместимый `POST`-канал.
   - Follow-up: Расширить тот же fallback на другие mutating endpoints (`plans/scenarios`) после отдельной проверки продовых access-логов.
+
 - 2026-03-02
   - Task: Prevent partial production rollout after multi-worktree delivery.
   - Decision: Added deploy source preflight in `scripts/deploy-agent.mjs` (branch `main`, clean working tree, `HEAD == origin/main` after fetch) and regression tests in `scripts/deploy-agent.test.ts`; synced governance in `AGENTS.md` and `.memory-bank/code-rules.md`.
   - Impact: Deploy now stops before any rollout when local source is stale/dirty, preventing backend/frontend release from different commits.
   - Follow-up: Optionally add deploy runtime-history event logging for easier forensic tracing of production rollouts.
+
 - 2026-03-02
   - Task: Fix Undo/Redo shortcut routing for active window with platform split (macOS/Windows).
   - Decision: Added `resolveHistoryHotkeyPlatform` + `resolveHistoryDirectionFromHotkey` in `src/lib/history/moduleHistory.ts`, covered them in unit tests, and switched `src/app/page.tsx` hotkey handler to use focus/visibility gate before applying undo/redo.
   - Impact: `Cmd+Z/Cmd+Shift+Z` (macOS) and `Ctrl+Z/Ctrl+Y` (Windows) now resolve deterministically, while undo/redo is blocked for non-active/non-visible windows.
   - Follow-up: Add browser-level smoke for dual-window scenario to confirm no background-window shortcut side effects in interactive run.
+
 - 2026-02-25
   - Task: Fix scenario transfer regression caused by migration id reuse (`planned_daily_hours` missing in existing DBs).
   - Decision: Added dedicated migration `20260225_tasks_planned_daily_hours`, added backend regression test for legacy-applied DBs, and revalidated transfer flow (`Scenarios -> В проект + план`) on `project-1772030272076-ax8as`.
   - Impact: На существующих локальных БД поле `planned_daily_hours` теперь появляется гарантированно; после повторного переноса сценария перегруз исчезает (`overloadCount=0`), задачи не дробятся визуально, старт проекта синхронизирован с `05.03.2026`.
   - Follow-up: Добавить стабильный e2e smoke для сценария подтверждения переноса (`checkbox + Подтвердить перенос`) с инвариантами `no overload` и `plannedDailyHours persisted`.
+
 - 2026-02-25
   - Task: Complete scenario-to-project transfer v2 without visual one-day splitting and with stable calendar metrics.
   - Decision: Replaced slot-to-segment transfer with `plannedDailyHours`, made allocation prioritize this profile with task-window remap, persisted the field in SQLite (`planned_daily_hours`), synced project start from `forecastStart`, and switched scenario/project calendar-day math to UTC-safe helper.
   - Impact: Новый перенос сценария даёт `overloadCount = 0`, не дробит задачи визуально на «служебные» однодневные куски и убирает раздувание длительности из-за старого `projectStartDate`/DST-ошибок.
   - Follow-up: Добавить e2e smoke «Scenarios -> В проект + план» с инвариантами: `no overload`, `projectStart == forecastStart`, `projectLengthDays` без DST-сдвига.
+
 - 2026-02-25
   - Task: Preserve scenario day-by-day slot profile during scenario-to-project conversion.
   - Decision: Added `buildScenarioTransferSegments` and attached slot-based segments (`loadHours`) in `convertScenarioToProject`; updated `calculatePlannedResourceAllocation` to honor explicit segment profiles and updated overload check to use `ownHoursForDate` when available.
   - Impact: Базовый перенос сценария больше не фронтлоадит часы по умолчанию; проектная загрузка следует рассчитанным слотам сценария и снижает ложные `resource_overload` предупреждения.
   - Follow-up: Добавить e2e сценарий «scenario -> project» с проверкой отсутствия `resource_overload` на стартовых датах и паритета `hoursPerDay` между scenario slots и project load-map.
+
 - 2026-02-25
   - Task: Separate local/prod DB lifecycle and enforce manual-only production migrations.
   - Decision: Added backend migration/status CLI (`db:status`, `db:migrate`, `db:integrity-check`, `db:backup`, `db:restore`), root DB agents (`db:prod:*`, `task:db:promote-local`), deploy preflight on pending migrations, and strict production startup policy (`DB_STRICT_SCHEMA=1`, `DB_AUTO_MIGRATE=0`, non-wildcard `FRONTEND_ORIGIN`).
   - Impact: Production DB schema cannot be changed implicitly by `task:*`, `deploy:agent`, or backend startup; local reverse-sync `worktree -> main` is explicit and protected by lock/backup/integrity-check/rollback.
   - Follow-up: Add integration test that simulates pending prod migrations in deploy preflight and validates explicit stop with remediation command.
+
 - 2026-02-25
   - Task: Fix Turbopack root inference crash in dev/build/start scripts.
   - Decision: Updated `package.json` to run Next with explicit project dir (`next dev .`, `next build .`, `next start .`) instead of implicit cwd-only resolution.
   - Impact: Ошибка `Expected file content for file` / `couldn't find next/package.json from .../src/app` больше не воспроизводится из-за неверного определения корня проекта.
   - Follow-up: При следующем обновлении Next проверить, что явный аргумент `.` сохранён во всех npm-скриптах и не перезаписан шаблонами.
+
 - 2026-02-25
   - Task: Remove overload spikes after scenario-to-project conversion.
   - Decision: Added helper `resolveScenarioTransferAssignmentUnits` and switched `convertScenarioToProject` to derive assignment `units` from first-day `slot.hoursPerDay` versus resource daily capacity instead of hardcoded `100%`.
   - Impact: После переноса сценария задачи больше не получают искусственный стартовый перегруз; при дефиците дневной емкости проект автоматически растягивает duration/переносит остаток на следующие рабочие дни.
   - Follow-up: Добавить интеграционный e2e сценарий конвертации с проверкой отсутствия `resource_overload` для стартовых дней импортированных задач.
+
 - 2026-02-25
   - Task: Implement auto period reports (Daily/Weekly/Cycle/Quarter) with one-click plan baseline and plan-fact comparison in Analytics.
   - Decision: Added dedicated report engine `src/lib/reports/periodReports.ts` (range resolver, plan/plan-fact aggregation, markdown builder, auto-baseline naming) and integrated new Analytics UI/actions in `src/app/page.tsx` (`Сформировать план периода`, `Сформировать план-факт`, markdown modal with copy/download).
   - Impact: Пользователь может фиксировать baseline выбранного периода одной кнопкой, затем строить план-факт по тому же периоду после импорта Time Doctor/ручного закрытия задач без изменения публичных API-контрактов.
   - Follow-up: Добавить узкий UI integration test на fallback baseline-selection (auto-prefix -> manual select) и smoke-проверку markdown export-кнопок.
+
 - 2026-02-25
   - Task: Move preview to QA cycle and add main auto-commit cleanliness gate in worktree conveyor.
   - Decision: Added shared preview helper (`scripts/worktree-preview-utils.mjs`), moved preview preparation to `task:qa:agent` (`previewPreparedSha`), updated `task:finish:core` to auto-accept prepared preview for same `HEAD`, and added tracked auto-commit + clean-tree enforcement in `task:finish:core`/`task:merge:main` before/after push to `origin/main`.
   - Impact: Пользователь проверяет frontend/backend до команды `Заверши задачу`, финализация не дублирует preview-подтверждение на неизменном `HEAD`, а локальный `main` после publish остается чистым с явной трассировкой автокоммита в runtime-history/state.
   - Follow-up: Добавить интеграционный тест `task:finish:core` на автопереход `previewPreparedSha==HEAD` без `--preview ok|skip` и отдельный sandbox-тест на автокоммит tracked-изменений в `main` перед push.
+
 - 2026-02-25
   - Task: Add dependency preflight and mandatory runtime preview reporting for task completion.
   - Decision: Added `scripts/dependency-preflight.mjs`, integrated dependency recovery into `scripts/deterministic-feedback-loop.mjs` and preview bootstrap in `scripts/worktree-finish-core.mjs`, and synced governance rules in `AGENTS.md` + `.memory-bank/*`.
   - Impact: QA now auto-recovers missing root dependencies via `npm ci`, and completion flow consistently provides actionable frontend/backend runtime URLs for manual validation.
   - Follow-up: Добавить integration-тест сценария preview-start при отсутствующих `backend/node_modules`, чтобы зафиксировать auto-recovery для backend зависимости.
+
 - 2026-02-25
   - Task: Fix CSV import schedule anchoring and task hours for Budget + Time Doctor flows.
   - Decision: Updated import builders in `src/app/page.tsx` to persist imported start via `constraintDate` (for `ASAP`) and populate `task.work` from aggregated CSV hours for created/follow-up tasks; for updated Time Doctor `ASAP` tasks, refresh `constraintDate` on recomputed schedule.
   - Impact: Импортированные задачи больше не схлопываются к дате старта проекта и показывают фактические часы в карточке, что выравнивает визуал Ганта с данными CSV.
   - Follow-up: Добавить узкий unit/integration check для импортов (Budget + Time Doctor) на инварианты `startDate/constraintDate/work`, чтобы регресс не возвращался при правках `page.tsx`.
+
 - 2026-02-24
   - Task: Align TRIZ reporting scope and enforce QA test-data cleanup.
   - Decision: Updated governance rules so `TRIZ-вклад` is emitted once per completed task, and added Playwright helper flow (`withQaWorkspace` + API cleanup) to remove temporary QA projects after e2e checks.
   - Impact: Финальные отчеты стали менее шумными (без дублирования TRIZ в commit-контексте), а smoke/nightly проверки перестают оставлять тестовый мусор в рабочей БД.
   - Follow-up: При расширении e2e-сценариев использовать `withQaWorkspace` как стандартный entrypoint для автоподчистки тестовых сущностей.
+
 - 2026-02-24
   - Task: Eliminate persistent `Docs/task-history.md` unstaged blocker in finish/merge conveyor.
   - Decision: Migrated conveyor history to runtime NDJSON (`.git/codex-task-pipeline/history/events.ndjson`), added `task:history sync` snapshot flow, wired pre-commit sync in `task:finish:core`, replaced main-stage stash/pop with legacy archive+restore normalization, and updated ledger to consume runtime history.
@@ -1047,131 +1246,157 @@ Entries:
   - Decision: Extended planned allocation with `taskResourceLoadMap`, removed capacity auto-trim in allocation, generalized overload detection for backward moves, and switched daily load fallback to per-date `actual/planned`.
   - Impact: Перенос на перегруженный день теперь стабильно попадает в предупреждение, а суммарные плановые часы не теряются и остаются согласованными между загрузкой и визуалом Ганта.
   - Follow-up: Прогнать интерактивную ручную проверку пользовательского сценария на UI (`24/25/26/27.02.2026`, ресурс `1ч/день`) и зафиксировать скрин-артефакт.
+
 - 2026-02-24
   - Task: Unify canonical task schedule and planned resource allocation for heatmap/Gantt consistency.
   - Decision: Added `src/lib/schedule/taskCanonical.ts` (single canonical sync for task window + segments), added `src/lib/schedule/resourceAllocation.ts` (single planned allocation engine), and integrated both into `src/app/page.tsx` for snapshot normalization, timing updates, auto-duration leveling, and planned load calculation.
   - Impact: Gantt bar dates and load heatmap are now derived from one scheduling basis; legacy conflicts are auto-healed on load/update without API/DB contract changes.
   - Follow-up: Добавить браузерный e2e smoke на кейс `25.02/26.02/27.02` (ресурс `1ч/день`, задачи `2ч` + `1ч`) для визуальной фиксации регрессии.
+
 - 2026-02-24
   - Task: Remove visual dependency arrows from Gantt timeline.
   - Decision: Deleted dependency path calculation and SVG dependency overlay in `src/app/page.tsx`, preserving dependency data/edit flows.
   - Impact: На таймлайне больше не рисуются линии/стрелки связей между задачами; логика зависимостей для планирования и валидации сохранена.
   - Follow-up: Если понадобится обратимый флаг, вынести рендер стрелок в feature toggle вместо полного удаления JSX-блока.
+
 - 2026-02-24
   - Task: Add task-history auto-stash around pull in merge/publish conveyor.
   - Decision: Implemented temporary stash/pop for `Docs/task-history.md` before/after `pull --ff-only origin main` in `task:merge:main` and `task:finish:core`, preserving strict block for all other files.
   - Impact: Конвейер main-sync устойчив к «висящему» task-history и не требует ручного stashing в штатном сценарии.
   - Follow-up: Добавить интеграционный тест с эмуляцией конкурирующего обновления `Docs/task-history.md` между локальным и origin/main.
+
 - 2026-02-24
   - Task: Unblock merge/publish conveyor when only task history log is dirty.
   - Decision: Added allowlist-based dirty-file preflight (`Docs/task-history.md`) in `task:merge:main` and `task:finish:core`, plus shared porcelain parser tests.
   - Impact: Авто-конвейер больше не прерывается на системном логе, но сохраняет строгую блокировку для любых других локальных изменений.
   - Follow-up: Добавить интеграционный тест на preflight-поведение в git-sandbox для `task:merge:main` и `task:finish:core`.
+
 - 2026-02-24
   - Task: Move git publish from deploy conveyor into worktree finish conveyor.
   - Decision: Implemented `task:finish:core` locked section (`fetch/pull -> merge local main -> qa:agent(main) -> push origin/main`) with new resume flag `--publish-main retry`, and switched `deploy:agent` to rollout-only steps `1 -> 2`.
   - Impact: Parallel worktree flow now publishes from local `main` immediately after successful finish, while deploy remains infrastructure rollout only.
   - Follow-up: Add integration test with temporary git sandbox for lock contention (`main-publish.lock`) and publish retry scenario.
+
 - 2026-02-24
   - Task: Restrict `origin/main` push to deploy conveyor and add preview gate before finish.
   - Decision: Updated `task:merge:main` to local-only merge + `qa:agent`, moved guaranteed `origin/main` push to `deploy:agent` step `0`, and added `task:finish:core` preview gate with `npm run dev:all` + `--preview ok|skip`.
   - Impact: User gets deterministic local verification URLs before final QA/commit while remote publication is centralized in deploy conveyor.
   - Follow-up: Add dedicated helper command to stop/reuse preview server if long-running `dev:all` sessions become noisy across multiple tasks.
+
 - 2026-02-24
   - Task: Add auto local main merge to `task:finish:core`.
   - Decision: Extended finish flow with deterministic `codex/* -> local main` merge step, state fields (`localMainMergeStatus/localMainMergeCommitSha/localMainMergedAt`), and `MERGE_MAIN` history event (`mode=auto-local`).
   - Impact: Command `Заверши задачу` now completes local integration into `main` without separate manual merge command; cleanup remains explicitly confirmed.
   - Follow-up: Decide whether `task:merge:main` should be kept only for remote publication (`origin/main`) or simplified for already locally merged tasks.
+
 - 2026-02-24
   - Task: Restore task row controls for start date editing and jump-to-timeline.
   - Decision: Reintroduced `updateTaskStartDateInline` / `jumpToTaskStartDate` and restored inline date input + mini jump button between task title and delete control.
   - Impact: Возвращён прямой UX-поток управления стартом задачи из карточки и быстрый переход к дате задачи на таймлайне.
   - Follow-up: Добавить узкий UI smoke/assert на присутствие этих контролов в task-card, чтобы исключить повторный регресс при рефакторингах.
+
 - 2026-02-24
   - Task: Implement universal task conveyor updates (QA checkpoint wrapper + conditional finish QA + merge-to-main command).
   - Decision: Added `task:qa:agent` and `task:merge:main`, updated `task:start` state schema, and extended `task:finish:core` with SHA-based QA reuse.
   - Impact: Task execution for bugfix/feature/refactor/docs now needs fewer manual git steps and avoids duplicate QA on unchanged commits while preserving mandatory merged-state QA before `main` push.
   - Follow-up: Wire semantic chat command `Слей в main` directly in assistant runtime flow and optionally add integration tests with temporary git sandbox.
+
 - 2026-02-19
   - Task: Introduce project memory-bank architecture.
   - Decision: Add `.memory-bank/` with index-based retrieval and targeted knowledge files.
   - Impact: Codex can load only relevant project knowledge, reducing context usage and improving consistency.
   - Follow-up: Keep memory-bank files updated after stable architectural or QA process changes.
+
 - 2026-02-19
   - Task: Migrate governance rules to Codex-first sources.
   - Decision: Add Codex applicability and commit-format requirements to `AGENTS.md` and `.memory-bank/code-rules.md`; keep `.cursorrules` as secondary mirror.
   - Impact: Mandatory rules for workflow and commits now work consistently in Codex sessions.
   - Follow-up: During future governance edits, always update Codex-primary sources first and verify mirror consistency.
+
 - 2026-02-19
   - Task: Implement enterprise-grade agent QA contour.
   - Decision: Add deterministic `qa:agent` gate with self-audit, impact-based QA contract, and commit-stage QA log.
   - Impact: Agent changes now pass through a reproducible quality loop with explicit failure visibility and rollback traceability.
   - Follow-up: Incrementally reduce baseline lint/typecheck debt so `qa:agent` can become fully green by default.
+
 - 2026-02-20
   - Task: Adjust planning governance and plan template format.
   - Decision: Initial transition moved planning enforcement away from bugfix-only gate and converted plan templates to text-first status-checklist format (later superseded by mode-based rule).
   - Impact: Established checklist-based planning format and reduced bugfix overhead; final enforcement later moved to explicit `Plan` mode.
   - Follow-up: Keep only the latest mode-based planning rule in active governance sections.
+
 - 2026-02-20
   - Task: Implement FS same-day dependency behavior with lag-from-completion semantics.
   - Decision: Added shared FS dependency rules helper and applied it to manual move validation + CPM forward/backward passes; unified risk icon to `?` and expanded overload violation text with per-resource hours.
   - Impact: Successor tasks can start on predecessor completion day for `FS lag=0` while preserving soft overload warning and red risk highlighting; scenario semantics are regression-guarded by tests.
   - Follow-up: Run browser manual checks for drag/drop scenarios and reduce baseline lint debt so `qa:agent` can execute full chain beyond lint.
+
 - 2026-02-20
   - Task: Implement precise segment drag/drop, inline segment rows in Tasks UI, and first-class segment persistence.
   - Decision: Added `TaskSegment.status`, moved segment math into `src/lib/gantt/segments.ts`, synchronized task progress/status with segment statuses, and persisted `tasks.segments` in SQLite with legacy auto-conversion.
   - Impact: Segment behavior is now deterministic across Gantt and Tasks views, including split/merge rules and overlap handling; data model supports multi-segment lifecycle explicitly.
   - Follow-up: Complete manual browser verification matrix and reduce repository lint baseline so full `qa:agent` can pass end-to-end.
+
 - 2026-02-20
   - Task: Run headless smoke verification for segment UI after implementation.
   - Decision: Smoke executed via `next dev` on `/gant` with Playwright Chromium, including project-open flow, tasks-tab navigation, segment expansion, and segment status toggle check.
   - Impact: Added automated evidence that inline segment rendering and status->progress synchronization work on real UI path.
   - Follow-up: Move this smoke path into a committed script/test target to avoid ad-hoc command assembly.
+
 - 2026-02-20
   - Task: Enable default “Загрузка” checkbox state in Gantt module.
   - Decision: Set `showHeatmap` initial React state to `true` in `src/app/page.tsx`.
   - Impact: Gantt opens with load overlay enabled by default; no API/backend contract changes.
   - Follow-up: Run browser-level smoke check in an environment with interactive UI access.
+
 - 2026-02-20
   - Task: Re-scope planning governance to Plan-mode-only enforcement.
   - Decision: Updated mandatory planning rule in `AGENTS.md`, `.memory-bank/code-rules.md`, and `CODEX_MEMORY.md` so `plan -> approval -> implementation` is required only in collaboration mode `Plan`.
   - Impact: In `Default` mode, Codex can execute directly unless the user explicitly requests a plan, reducing overhead for quick/parallel worktree tasks.
   - Follow-up: Keep workflow docs consistent when adding automation/conveyor flows triggered from chat requests.
+
 - 2026-02-20
   - Task: Implement chat conveyor for automatic worktree start/finish in Default mode.
   - Decision: Added `task:start` and `task:finish:core` scripts with git-common-dir state, QA chunk retries, explicit `retry/skip` gate, and local cleanup confirmation.
   - Impact: User can drive parallel worktree execution through short chat commands while preserving MVP commit format and QA traceability.
   - Follow-up: Add optional integration tests for finish lifecycle in a temporary git sandbox repository.
+
 - 2026-02-20
   - Task: Ensure start conveyor opens a new chat context for created worktree.
   - Decision: Extended `task:start` with best-effort Codex new-chat trigger via macOS automation and added explicit fallback warning path.
   - Impact: Reduces chance of continuing work in original chat after worktree creation while remaining resilient when OS automation permissions are unavailable.
   - Follow-up: Consider app-native deep-link support for deterministic thread creation when such API becomes available.
+
 - 2026-02-20
   - Task: Auto-transfer request text into new worktree chat.
   - Decision: Added `--seed-message` support to `task:start` and macOS automation flow to create new chat and auto-send message via paste + Enter.
   - Impact: User can continue immediately in new chat without manually repeating the original request.
   - Follow-up: Validate reliability under stricter macOS Accessibility/Automation permissions and document required grants.
+
 - 2026-02-23
   - Task: Add segment-level manual load/unit fields and in-Gantt segment popup editor.
   - Decision: Extended `TaskSegment` with `loadHours/unitCount`, updated frontend/backend normalization, synchronized task-level `work/workUnits` from segments, and added single-click segment popup editing in Gantt with drag-safe click detection.
   - Impact: Segment data now carries operational hours/units consistently across Tasks and Gantt, and segment edits are possible directly from timeline bars without breaking drag/split behavior.
   - Follow-up: Execute manual browser matrix for popup UX and drag interactions; reduce repository lint/test baseline debt so `qa:agent` and full `npm test` can pass end-to-end.
+
 - 2026-02-23
   - Task: Fix runtime TDZ crash in `getTaskWorkHours`.
   - Decision: Replaced early call to late-initialized `getTaskSegments` with task-local helper `getTaskSegmentHours`, removing declaration-order dependency.
   - Impact: Gantt/task schedule path no longer crashes on render due `ReferenceError`.
   - Follow-up: Keep UI smoke coverage available in repo tooling (install/add browser automation dependency or scripted manual checklist).
+
 - 2026-02-23
   - Task: Close QA gap for segment popup after user correction.
   - Decision: Installed `playwright` + Chromium locally and executed headless smoke for popup edit/sync/drag plus TDZ runtime check.
   - Impact: Added concrete browser-level evidence for new segment fields and click-vs-drag behavior while preserving explicit note that interactive manual checks were not run in this session.
   - Follow-up: Move inline smoke snippets into committed script target and add explicit ALT-split scenario.
+
 - 2026-02-23
   - Task: Fix collapsed scenario forecast duration after FS same-day behavior.
   - Decision: For synthetic unit-task chain in scenario preview, switched internal dependency lag from `0` to `1` to preserve day-by-day serialization.
   - Impact: Scenario forecast duration/finish metrics again reflect workload and weekly capacity; full unit suite restored to green.
   - Follow-up: Add explicit regression coverage for synthetic-chain semantics if preview model changes again.
+
 - 2026-02-23
   - Task: Implement Zero Regression v1 QA contour.
   - Decision: Разблокирован `qa:agent` (scoped lint overrides + hard-error fixes), добавлены PR/nightly Playwright тесты, contract/security/coverage/perf гейты, baseline реестр и CI workflows.
@@ -1181,146 +1406,175 @@ Entries:
   - Decision: Added `Сумма`/`amount` column detection and switched service import path to use amount value (with fallback to `Ставка` for legacy files).
   - Impact: Service fact costs imported into budget now match CSV factual amounts instead of hourly-rate column semantics.
   - Follow-up: Add isolated parser-level tests for budget CSV mapping to lock behavior without relying on large `page.tsx` integration context.
+
 - 2026-02-23
   - Task: Add group filter into Gantt shared filter popup and apply group/resource intersection in rendering pipeline.
   - Decision: Introduced `filterTasksForGantt` helper, extended popup with group draft/apply states, and aligned dependencies/Y-positions with `visibleTasks` + `ganttRenderableGroups`.
   - Impact: Gantt now supports selective group rendering without touching API contracts or heatmap behavior; hidden-group dependency lines are no longer drawn.
   - Follow-up: Run interactive manual browser checks for filter UX scenarios (group-only, group+resource, reset behavior, hidden-empty groups).
+
 - 2026-02-23
   - Task: Refine Gantt filter popup UX after user feedback.
   - Decision: Reworked popup layout to side-by-side columns (groups/resources) and implemented explicit default checked state for implicit “all selected” mode.
   - Impact: Filter behavior is now visually transparent; users see that all groups/employees are selected by default and can deselect directly.
   - Follow-up: If baseline lint debt is reduced, re-run full `qa:agent` to get green deterministic gate.
+
 - 2026-02-23
   - Task: Add bulk action buttons in Gantt filter popup columns.
   - Decision: Added `Сбросить все` and `Выбрать все` for both group and resource columns, with explicit draft-mode handling for `all selected` vs `fully cleared`.
   - Impact: Users can quickly clear and restore large filter sets without repetitive clicks; popup state is now predictable and test-covered in headless QA.
   - Follow-up: Re-run full deterministic gate after repository lint baseline is remediated.
+
 - 2026-02-23
   - Task: Implement unified change ledger for plans/tasks/commits/stable versions across multiple worktrees.
   - Decision: Added `task:ledger` CLI (`rebuild/list/stable/show`) with machine index in `.git/codex-task-pipeline/ledger/index.json` and generated snapshot `Docs/change-ledger.md`.
   - Impact: История внедрений, стабильные версии (`main + билд прошел`) и WIP-состояния worktree стали доступны через единый поисковый интерфейс.
   - Follow-up: Stabilize failing `qa:smoke:pr` assertion (`NaN` vs expected load value) and improve deterministic plan↔commit linking for legacy history.
+
 - 2026-02-23
   - Task: Implement deploy conveyor `deploy:agent` with strict rollout steps `1 -> 2`.
   - Decision: Added `scripts/deploy-agent.mjs` and `scripts/deploy-agent.test.ts`, npm command `deploy:agent`, stepwise error handling with resume command, and updated deploy/governance docs.
   - Impact: Деплой переведен в единый управляемый сценарий с авто-переходом по шагам и остановкой на первой ошибке.
   - Follow-up: При следующем прод-деплое подтвердить операционный path на боевом окружении и скорректировать defaults через env при необходимости.
+
 - 2026-02-23
   - Task: Implement module-scoped Undo/Redo with per-tab history isolation.
   - Decision: Added `src/lib/history/moduleHistory.ts` with scope mapping, section-level diff/apply, conflict-safe skip policy, and integrated it in `src/app/page.tsx` with scope-specific stacks, keyboard guard for editable fields, and history reset on project/snapshot load.
   - Impact: `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z` now work within the active module context (`gantt/tasks/catalog/budget/analytics/scenarios`) without cross-module rollback leakage.
   - Follow-up: Run interactive browser matrix for cross-tab and conflict scenarios; keep deterministic gate tracking separate from baseline lint debt.
+
 - 2026-02-23
   - Task: Bugfix visual layers and dependency arrows in Gantt.
   - Decision: Introduced deterministic Gantt layer constants, moved insert `+` to sticky boundary behavior, added dependency-render helper with `last-segment -> first-segment` anchors and cross-group visual filtering, plus smoke/unit coverage updates.
   - Impact: Sticky header/left-column overlap risk reduced, left column interactions preserved during horizontal scroll, dependency arrows constrained to in-group rendering.
   - Follow-up: Provide stable smoke seed with guaranteed segments/insert-lines and restore missing perf baseline file to unblock full green QA contour.
+
 - 2026-02-23
   - Task: Restore and ship c619 package for planned-load/Gantt synchronization on dependent-task moves.
   - Decision: Brought back `plannedLoad` helper + tests + related UI/e2e updates from stash into `main`, preserving newer deploy-governance rules.
   - Impact: Heatmap/load calculations now use the same planned-allocation model as Gantt move flow; PR smoke and deterministic gate are green.
   - Follow-up: After production confirmation, safely drop stale c619 stash entry to avoid reapplying obsolete snapshots.
+
 - 2026-02-24
   - Task: Fix employee load display when task overlaps exist and actual data is present on other days.
   - Decision: Added `resolveResourceLoadHoursForDate` and switched page load lookup to date-level fallback (`actual` for same day, otherwise `planned`), plus regression tests.
   - Impact: Пересечение задач (например 2ч + 2ч) снова корректно отображается в блоке загрузки, даже если у сотрудника есть fact-данные в истории.
   - Follow-up: При следующем UI smoke добавить явный кейс “actual on D1 + planned on D2” в e2e-путь heatmap.
+
 - 2026-02-24
   - Task: Add inline start-date field and jump-to-start control in Gantt task row.
   - Decision: Added non-parent task controls (`type=date` + mini jump button), wired inline update through `manual-start` semantics, and stabilized e2e via `data-testid` for row controls and scroll container.
   - Impact: В длинных таймлайнах теперь можно быстро редактировать дату старта и перейти к задаче в календарной сетке без ручной прокрутки.
   - Follow-up: При будущей декомпозиции `src/app/page.tsx` вынести row-controls в отдельный компонент и закрыть visual regression snapshot для top-row плотности.
+
 - 2026-02-24
   - Task: Fix Gantt sticky left column and header overlap artifacts.
   - Decision: Introduced unified sticky z-index constants, moved insert-line `+` button into sticky left zone, and converted heatmap headers/empty states to sticky rows.
   - Impact: Ключевые элементы левого столбца больше не уезжают при горизонтальном скролле, а шапка Ганта остаётся поверх sticky-строк без наездов.
   - Follow-up: baseline debt `QAB-004` закрыт в последующем bugfix по стабилизации `qa:smoke:pr`.
+
 - 2026-02-24
   - Task: Stabilize PR smoke on empty-project seed.
   - Decision: Updated e2e helper to bootstrap minimal task data (group + task) when Tasks table is empty before segment checks.
   - Impact: `qa:smoke:pr` больше не зависит от случайного состояния существующих проектов и стабильно проходит на fresh project.
   - Follow-up: При дальнейшем рефакторинге вынести bootstrap-шаг в отдельный reusable helper для nightly/PR smoke.
+
 - 2026-02-24
   - Task: Validate report about manual drag lock after moving task start date via calendar/date input.
   - Decision: Ran targeted headless reproduction matrix on fresh route-based project snapshots (`/gant/p/<id>`); no functional lock found.
   - Impact: Confirmed expected behavior: normal drag works after calendar/date edits; backward drag on predecessor tasks opens chain-move guard (`Есть зависимые задачи`) and requires explicit confirmation.
   - Follow-up: If user still sees lock, collect exact task id + direction (+/-) + modal/screenshot to isolate non-standard dataset conditions.
+
 - 2026-02-24
   - Task: Restore dependency dropdown ordering priority for task links.
   - Decision: Reapplied dependency candidate ordering in task popup: same epic first, then same group, then all others alphabetically (`ru` locale).
   - Impact: При выборе зависимостей сначала показываются наиболее релевантные задачи из контекста текущей задачи, что уменьшает время поиска.
   - Follow-up: При следующем UI smoke добавить явную проверку порядка элементов в dependency dropdown.
+
 - 2026-02-24
   - Task: Unify local and remote `main` with pending worktree changes.
   - Decision: Consolidated staged changes from `c619` and active `main`, resolved merge conflicts in QA/memory/e2e helpers, restored required perf baseline artifact, and validated with `qa:agent`.
   - Impact: `main` and `origin/main` are synchronized at one commit (`MVP 2.51`) with green deterministic gate.
   - Follow-up: Optionally clean stale side branches/worktrees after final manual review of Gantt UX changes.
+
 - 2026-02-24
   - Task: Restore compact Gantt header buttons for add-group/filter.
   - Decision: Reapplied known-good layout from `73b64d1c` (`h-10` add button + `h-10 w-[120px]` filter button) and removed long inline summary label from the filter button.
   - Impact: Buttons again fit the sticky left header block and no longer push layout width.
   - Follow-up: Add a UI smoke assertion for header button layout (compact widths/no inline summary text) to catch future merge regressions.
+
 - 2026-02-24
   - Task: Stabilize finish preview URLs and task-history allowlist in worktree conveyor.
   - Decision: Updated `task:finish:core` to resolve frontend/backend URLs from live `dev:all` log, report backend startup failures explicitly, and normalized porcelain handling to preserve leading status markers in `task:finish:core`/`task:merge:main`.
   - Impact: Пользователь теперь видит актуальные адреса предпросмотра, а `Docs/task-history.md` больше не становится ложным блокером publish из-за обрезки пути.
   - Follow-up: Добавить интеграционный e2e тест конвейера с эмуляцией `EADDRINUSE` для backend и dirty-only `Docs/task-history.md`.
+
 - 2026-02-24
   - Task: Integrate mandatory TRIZ layer into conveyor and governance.
   - Decision: Added TRIZ knowledge-pack (`research/triz/*`), conveyor trigger engine (`scripts/triz-trigger.mjs`), state fields/events (`TRIZ_TRIGGER`/`TRIZ_APPLIED`), and synchronized mandatory rules in AGENTS/memory/mirror docs.
   - Impact: Repeated and cross-module issues now auto-escalate to TRIZ with traceable evidence in `Docs/task-history.md` and `Docs/triz-usage-log.md`.
   - Follow-up: Add integration test that simulates historical recurrence detection from real ledger/QA-log dataset.
+
 - 2026-02-25
   - Task: Add epic-level bulk units input in scenario editor.
   - Decision: Added `updateScenarioEpicUnits` and a new control `Единиц всем` in epic header, with propagation of entered value to every task line within the selected epic.
   - Impact: Пользователь задает количество единиц один раз на уровне эпика вместо ручного редактирования каждой строки задачи.
   - Follow-up: Добавить UI smoke/e2e-проверку массового обновления units по эпику (включая mixed-state placeholder `разные`).
+
 - 2026-02-25
   - Task: Auto-fill scenario line units from catalog norms.
   - Decision: Added `getScenarioDefaultUnitsForTaskType` in `src/app/page.tsx` (priority: `workNorm.unitCount` -> `taskType.defaultUnits`) and applied it when matching task type by title and when adding tasks from epic templates.
   - Impact: Новые строки сценария сразу получают `кол-во единиц` из норматива, и итоговые часы/стоимость считаются сразу без ручного ввода units.
   - Follow-up: При необходимости отдельно мигрировать legacy-сценарии с `units=0`, чтобы они подхватывали актуальные нормы автоматически.
+
 - 2026-02-25
   - Task: Move catalog norms into task type cards and rename quick epic creation block.
   - Decision: Removed standalone `Нормативы` tab from dictionary navigation and embedded norm fields (`кол-во`, `единица`, `мин/ед`) directly into each task type card in `src/app/page.tsx`; renamed heading to `Быстрое создание эпика в проект`.
   - Impact: Редактирование норматива стало контекстным рядом с конкретным типом задачи, без переключения между вкладками.
   - Follow-up: При следующем UI-smoke проверить удобство ввода нормативов на узкой ширине экрана.
+
 - 2026-02-25
   - Task: Fix scenario-to-project hour mismatch and packing for low-capacity resources.
   - Decision: Unified scenario math through `getScenarioNormHoursPerTask`, switched conversion base date to `scenario.startDate` (fallback `projectStartDate`), preserved slot start dates without global weekend forcing, and prevented implicit segment hydration from overriding tiny `task.work` values.
   - Impact: Сценарий и проект теперь используют одинаковую базу расчёта часов; малые часы не превращаются в искусственные `duration × capacity`, а перенос остаётся плотным в рамках календаря ресурса.
   - Follow-up: Добавить целевой headless UI-сценарий с кейсом `unitCount=10/minutes=2/5 эпиков/10ч-нед`, чтобы автоматически проверять совпадение сумм между вкладкой сценариев и Гантом проекта.
+
 - 2026-02-25
   - Task: Bootstrap DB from `main` when creating new worktree.
   - Decision: Extended `scripts/worktree-start.mjs` with automatic DB copy (`backend/data/gantt-bb.sqlite`) from local `main` worktree to the new worktree, with fallback resolution and opt-out flag `--no-copy-main-db`; added helper tests in `scripts/worktree-start.test.ts`.
   - Impact: Новые worktree по умолчанию стартуют с рабочими данными для локальной проверки, без ручного пересоздания БД.
   - Follow-up: При необходимости добавить интеграционный тест `task:start` с реальным `git worktree` sandbox для проверки end-to-end копирования.
+
 - 2026-02-25
   - Task: Implement side-by-side scenario comparison extension with team optimizer.
   - Decision: Added dedicated scenario analysis modules (`comparisonAnalysis`, `optimizer`), integrated baseline deltas + recurring service cash-flow + top-2 charts into `src/app/page.tsx`, and implemented optimizer popup with safe apply patch to project catalog + scenario assignments.
   - Impact: Сравнение сценариев теперь показывает командный срез (роли/headcount/weekly load), стоимость 1% и помесячный cash flow; оптимизатор в 3 режимах дает детерминированные рекомендации и применяет их в текущую модель без изменения scope (`lines/units/dependencies`).
   - Follow-up: Добавить интерактивный headed e2e-сценарий для проверки popup `Оптимизировать -> Применить` и зафиксировать UX-поведение на 3+ сценариях с baseline-переключением.
+
 - 2026-02-25
   - Task: Add dual-mode Bottleneck analysis block in Analytics (`past_fact` and `hybrid_forecast`).
   - Decision: Added `src/lib/analytics/bottleneck.ts` with pure calculations for CP load %, backlog days, deadline-impact Top-3 (+1 day simulation), and weekly resource heatmap; integrated controls and result tables in `src/app/page.tsx` Analytics tab.
   - Impact: Пользователь получает автоматический анализ узких мест по ресурсам и задачам с переключением «история vs прогноз» без изменений backend/API контрактов.
   - Follow-up: При следующем цикле добавить headless UI smoke для переключения режимов bottleneck и валидации weekly heatmap tooltip-данных.
+
 - 2026-02-25
   - Task: Integrate Vibe UX/Safety standing orders into Codex-primary governance.
   - Decision: Added mandatory Vibe UX/Safety rules to `AGENTS.md` and `.memory-bank/code-rules.md`, added soft compliance capture in `.memory-bank/qa-playbook.md` and both plan templates, and kept `.cursorrules` as mirror-only.
   - Impact: Agent communication became more predictable (`diff-first`, no placeholders, brief pre-change explanation) with stronger safety against secret leakage and unintended data/function deletion.
   - Follow-up: Periodically audit plan/QA artifacts for `Standing Orders compliance (soft)` drift and tighten automation only if repeated non-compliance appears.
+
 - 2026-03-02
   - Task: Fix project creation persistence failure in projects list.
   - Decision: Added repair migration `20260302_legacy_schema_repair_pass` to restore `tasks.planned_daily_hours` in drifted DBs and extended `backend/tests/contracts/db-migrations.test.mjs` with `applied-marker + missing-column` regression; updated `src/lib/api.ts` save methods to fail explicitly on non-2xx responses with short error body diagnostics.
   - Impact: Новый проект больше не «теряется» из-за скрытого DB migration drift, а фронт больше не скрывает серверные save-ошибки.
   - Follow-up: Add an end-to-end UI smoke for `ProjectsList -> Новый проект -> return to list` that validates project row persistence after first autosave.
+
 - 2026-03-02
   - Task: Fix Alt weekend drag/drop regression in Gantt move flow.
   - Decision: Added stable weekend-modifier fallback (`event.altKey || isAltPressed`) and `selectDropPreview` helper to commit the exact live preview shown to user at drop time.
   - Impact: Перенос задачи на выходной по `Alt` больше не откатывается на рабочий день при отпускании мыши; поведение preview и итоговой фиксации синхронизировано.
   - Follow-up: Добавить browser e2e-кейс с явной проверкой weekend-drop по `Alt` для не-unit покрытия UI-событийных нюансов.
+
 - 2026-03-02
   - Task: Restore drag on deep horizontal scroll and Alt fallback when split is inapplicable.
   - Decision: Reworked timeline pointer origin (`container left + TASK_NAME_WIDTH`), removed scroll double-counting for day index, and added Alt fallback to move when segment split cannot be created (`duration=1` / edge splitOffset).
@@ -1356,176 +1610,211 @@ Entries:
   - Decision: Reworked scenarios table to show all groups in order with inline group controls (`template + base name + count + add epic`) and removed global group-switch block.
   - Impact: Редактирование и добавление эпиков выполняется в одном окне без переключений контекста; структура `группа -> эпики -> строки` читается последовательно.
   - Follow-up: Добавить targeted UI smoke для проверки сценария `5 групп + 3 эпика в группе 1` (видимость всех групп и inline add-flow).
+
 - 2026-03-02
   - Task: Fix project create/list persistence and teardown autosave losses on fast navigation.
   - Decision: Added explicit `POST /api/projects` (backend route + db function + frontend API call from `ProjectsList`) and hardened project autosave teardown in `src/app/page.tsx` (`projectId`-bound pending queue + flush/snapshot persist on unmount/pagehide/visibilitychange).
   - Impact: Проект появляется в списке сразу после создания (даже без ручных правок), а изменения внутри проекта не теряются при быстром переходе обратно в список.
   - Follow-up: Добавить dedicated Playwright smoke в `qa:smoke:pr` на сценарии `create->instant list` и `edit->instant list`.
+
 - 2026-03-04
   - Task: Add dedicated Timeline tab with task-level parity to Gantt.
   - Decision: Implemented `timeline` tab state/history mapping (`timeline -> gantt` scope), extracted/used `buildTimelineTaskRows` for flat leaf ordering (`date_*`/`assignee_*` + employee filters), reused shared `renderTask` with `viewMode` switch to disable group/epic/hierarchy UI and vertical reorder in timeline, and added timeline-only `+ Задача` modal with mandatory group selection.
   - Impact: Пользователь получил отдельный упрощенный плоский таймлайн по датам/сотрудникам с теми же task-level edit/drag/resize/split handlers, без визуализации групп и эпиков.
   - Follow-up: Провести ручную parity-матрицу в браузере (date/duration/progress, assignee/units, dependencies, drag/resize/split, create/delete) и зафиксировать результат smoke.
+
 - 2026-03-10
   - Task: Adjust Gantt `today` highlight to light green.
   - Decision: Replaced timeline `today` background classes in `src/app/page.tsx` from blue to light green while preserving the existing milestone/deadline priority logic.
   - Impact: Текущий день в шапке и сетке Ганта теперь визуально выделяется светло-зеленым, без изменения поведения таймлайна.
   - Follow-up: Если понадобится более точное попадание в бренд-палитру, вынести цвет `today` в общую UI-константу/токен, чтобы не держать Tailwind-класс инлайн.
+
 - 2026-03-10
   - Task: Add segment creation in Tasks tab with shared base for Gantt and Timeline.
   - Decision: Added shared helper `appendTaskSegment`, wired Tasks-tab `Добавить сегмент` into existing canonical segment update pipeline, added explicit segment column labels, and extended unit/e2e coverage for shared-base behavior.
   - Impact: Сегменты, созданные из вкладки `Задачи`, теперь сразу живут в общей `task.segments` модели и отображаются тем же способом в `Ганте` и `Таймлайне`.
   - Follow-up: После освобождения preview/smoke runtime повторно прогнать полноценный browser smoke на живом Next runtime, чтобы закрыть environment-blocked часть QA.
+
 - 2026-03-12
   - Task: Harden Codex review policy and GitHub-native PR checks.
   - Decision: Added Codex code review severity rules to `AGENTS.md` and `.memory-bank/qa-playbook.md`, created `Docs/codex-code-review.md`, and extended PR/nightly workflows with `workflow-lint`, `dependency-review`, `codeql`, `actions-security`, plus SHA-pinned action references.
   - Impact: PR pipeline now has repository-level review/security policy and GitHub-native checks for workflow syntax, dependency drift, code scanning, and Actions supply-chain risks.
   - Follow-up: When the existing perf baseline debt is stabilized, rerun the full PR gate on a clean branch and enable the new checks in GitHub branch protection.
+
 - 2026-03-12
   - Task: Implement team period plans (`Daily / Weekly / Cycle`) with draft/publish/markdown flow.
   - Decision: Added dedicated `period_plan_versions` persistence/API/generator layer and a separate `Планы команды` UI block, while keeping existing period analytics intact.
   - Impact: PM теперь может сгенерировать, опубликовать и скопировать Markdown-версию командного плана из проекта, а команда видит опубликованный срез в одном месте без изменения самих задач.
   - Follow-up: Если продукт подтвердит сценарий, перевести legacy-блок `Автоотчет периода` на thin-wrapper над новым слоем, чтобы убрать двойной UX и двойную вычислительную логику.
+
 - 2026-03-12
   - Task: Refresh scenario comparison with role-level team mix analytics and Pareto optimizer.
   - Decision: Rebuilt `comparisonAnalysis` around role demand/capacity/utilization/shortage insights, replaced single-result optimizer with Pareto candidate frontier, and updated scenario popup/apply flow to use the selected candidate.
   - Impact: Пользователь видит bottleneck-роли прямо в сравнении сценариев и получает несколько trade-off вариантов (`дешевле / быстрее / баланс`) вместо одного эвристического ответа.
   - Follow-up: Добавить headed browser smoke на popup `Оптимизировать` с выбором кандидата и проверкой фактического пересчёта сравнения после `Применить`.
+
 - 2026-03-13
   - Task: Fix `Автоотчет периода` day-mode and move the panel to the top of Analytics.
   - Decision: Added shared `parsePeriodReportDayValue` in `src/lib/reports/periodReports.ts`, switched `src/app/page.tsx` to use it for day-range resolution, and extracted the panel into `renderPeriodAutoReportPanel()` so it renders first in Analytics.
   - Impact: В `Daily` режиме отчёт снова генерируется, markdown modal открывается штатно, а пользователь видит блок `Автоотчет периода` сразу вверху аналитики.
   - Follow-up: Если legacy `Автоотчет периода` останется в продукте, следующий логичный шаг — перевести его на thin-wrapper над новым слоем командных планов, чтобы убрать дублирование UX/логики.
+
 - 2026-03-13
   - Task: Align future day auto-report plan with planned task schedule instead of assignment fact fallback.
   - Decision: Split planned and actual collectors in `src/lib/reports/periodReports.ts`, derived planned daily hours from `plannedDailyHours/segments/work`, and kept `plan-fact` actuals on assignment fact data.
   - Impact: `Daily` auto-report for будущих дат теперь совпадает с видимыми барами Ганта и больше не показывает ложные `0.0 ч`, когда факт еще не начался.
   - Follow-up: Если legacy `Автоотчет периода` остается, стоит вынести общий task-schedule rollup helper для reuse между `daily/weekly/team plan` потоками и не дублировать fallback-порядок источников.
+
 - 2026-03-13
   - Task: Reformat team plans for employee sharing and add Telegram identity to resources.
   - Decision: Added `resolveTeamPlanRange` for explicit `Daily/Weekly` labels from selected date, switched `TeamPlansPanel` preview to employee blocks without money, and extended `Resource`/SQLite with `telegramTag` reused by backend markdown generation.
   - Impact: Сотрудники получают shareable daily/weekly markdown с понятной шапкой и личным блоком `ФИО + Telegram`, а weekly больше не зависит от заранее заведенных reporting periods.
   - Follow-up: Если потребуется публикация team plans наружу, следующим шагом стоит вынести markdown-layout в отдельный shared formatter, чтобы не держать presentation-правила частично в UI и частично в backend.
+
 - 2026-03-15
   - Task: Restore dependency semantics after segment-shift fix and isolate smoke runtime from preview ports.
   - Decision: Fixed the no-segments branch in `calculateSchedule.ts`, allowed dev API calls to honor `NEXT_PUBLIC_API_URL`, and moved local smoke to dedicated frontend/backend ports with a stable QA webServer wrapper.
   - Impact: Core dependency scheduling is back to its original behavior, while `qa:smoke:pr` and `task:qa:agent` no longer fail just because another preview already occupies `3000/4000`.
   - Follow-up: Если захотите дожать это до конца конвейера, следующим шагом можно повторно вызвать `Заверши задачу`: checkpoint уже готов.
+
 - 2026-03-15
   - Task: Unify all user-facing date pickers to the scenario-style calendar.
   - Decision: Added shared `calendarDatePicker` helpers plus `CalendarPopover` / `InlineDatePicker`, then rewired every user-facing date selection in `src/app/page.tsx`, `TeamPlansPanel`, and `WeeklyReportPanel` to the same seam.
   - Impact: Календарь теперь выглядит и ведет себя единообразно во всех пользовательских сценариях выбора дат, без смеси browser-native picker и нескольких копий portal-разметки.
   - Follow-up: Следующий безопасный шаг — постепенно вынести оставшиеся date-related row editors из `page.tsx` в более мелкие экранные компоненты, но без смены shared seam.
+
 - 2026-03-15
   - Task: Restore manual override for Time Doctor `other-project` rows and make merge-target search work project-wide.
   - Decision: Reworked `timeDoctorImportPlanner` so valid foreign-project rows enter the decision flow with `sourceProjectName`, normalized project matching, and project-wide target search that preserves manually chosen tasks outside the current filter.
   - Impact: Пользователь снова может вручную включать нужные строки из других TD-проектов и реально находить задачу для склейки по части имени, без ослабления hard-block для битых CSV-строк.
   - Follow-up: Добавить отдельный browser smoke на Time Doctor modal, когда текущий PR smoke baseline позволит проверять не только fallback-column override, но и manual merge search.
+
 - 2026-03-15
   - Task: Fix Time Doctor merge for canonical task titles with trailing assignee suffix.
   - Decision: Added canonical task-title helpers to `timeDoctorImportPlanner`, taught auto-pick/search to ignore trailing imported assignee suffixes, and allowed project-wide auto-select only as a fallback after resource-scoped matches.
   - Impact: Импорт Time Doctor снова автосклеивает существующую задачу, даже если CSV приносит `название + ФИО`, и manual search по полному импортному title находит тот же target.
   - Follow-up: Добавить browser smoke на модалку Time Doctor для suffix-case, когда PR smoke baseline сможет стабильно проверять modal search.
+
 - 2026-03-16
   - Task: Stabilize GitHub PR/nightly QA around isolated DB bootstrap and workflow security scope.
   - Decision: Updated `scripts/qa-e2e-isolated.mjs` to `copy-or-bootstrap` a fresh QA SQLite via backend `db-cli`, added regression coverage in `scripts/qa-e2e-isolated.test.ts`, narrowed `zizmor` to `.github/workflows`, and removed `codeql` from active PR/nightly workflows until repository code scanning is enabled.
   - Impact: GitHub Actions no longer depends on ignored local SQLite for browser QA and should stop producing permanent false-red security failures from vendored workflows or disabled repo features.
   - Follow-up: Remove tracked `backend/node_modules` from git and reintroduce `codeql` only after GitHub code scanning is explicitly enabled for the repository.
+
 - 2026-03-16
   - Task: Fix silent no-op in workspace load confirmation.
   - Decision: Changed `restoreProjectWorkspace` to return structured success/error results, surfaced pending-load modal busy/error feedback in `src/app/page.tsx`, and added restore regression tests.
   - Impact: `Load -> Продолжить` now either restores workspace or tells the user why it cannot proceed, instead of looking dead.
   - Follow-up: When isolated browser smoke for workspace navigation is stable, add a headed scenario for `load saved state/file -> confirm -> success/error feedback`.
+
 - 2026-03-16
   - Task: Repair legacy SQLite drift for `resources.telegram_tag`.
   - Decision: Added migration `20260316_resources_telegram_tag_repair` in `backend/src/db.js` and extended `backend/tests/contracts/db-migrations.test.mjs` to reproduce `legacy resources table without telegram_tag`.
   - Impact: Existing local databases now gain the missing column on backend restart, so workspace restore no longer dies on resource inserts.
   - Follow-up: If another resource/catalog column is added through compatibility code, mirror it immediately with the same repair-migration pattern instead of relying on the old bootstrap body.
+
 - 2026-03-16
   - Task: Fix stale-state race for the Gantt deadline recalculation button.
   - Decision: Replaced timer-based rollup stale suppression in `src/app/page.tsx` with deterministic queue/consume helpers in `src/lib/schedule/projectRollupStaleness.ts` and added regression coverage.
   - Impact: Manual project recalculation now keeps the button in `Расчет актуален` until the next real schedule edit instead of flipping back due to a React effect race.
   - Follow-up: If similar fresh/dirty indicators appear in other panels, reuse the same consume-on-effect seam instead of introducing new timer-based suppressors.
+
 - 2026-03-16
   - Task: Fix left-column manual hours edit for segmented Gantt tasks.
   - Decision: Added shared `rebalanceSegmentMetricTotal` in `src/lib/gantt/segments.ts` and wired task-level `work/workUnits` edits in `src/app/page.tsx` through that seam so explicit segment metrics rescale with the edited total.
   - Impact: Часы в левом столбце Ганта больше не отскакивают назад на задачах с explicit segment profile; сохранённое состояние и reload теперь держат одно и то же значение.
   - Follow-up: Добавить отдельный PR/browser smoke на seeded segmented task для left-column hours edit, чтобы не опираться только на focused unit tests + ad hoc isolated smoke.
+
 - 2026-03-20
   - Task: Restore GitHub nightly/PR QA after backend native dependency drift.
   - Decision: Added runtime validation for backend native deps in `scripts/dependency-preflight.mjs`, routed `qa-e2e-isolated` and preview preflight through that guard, added explicit backend install/cache steps to PR/nightly workflows, and ignored `backend/node_modules/` for future commits.
   - Impact: Nightly/PR QA no longer trusts vendored `backend/node_modules` blindly and can recover by reinstalling backend deps for the current runner before isolated DB bootstrap.
   - Follow-up: Получить отдельное подтверждение на destructive cleanup и удалить уже tracked `backend/node_modules/**` из git tree, чтобы убрать оставшийся repo-bloat/env-leak debt.
+
 - 2026-03-16
   - Task: Strengthen deterministic feedback loop governance across Codex rule sources.
   - Decision: Synced `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, and `CODEX_MEMORY.md` so deterministic checks are the only correctness evidence, logical batch reruns are mandatory for all code mutations, and preview/manual smoke never replace `qa:agent`.
   - Impact: The repository now states a no-trust-to-model policy explicitly without changing runtime scripts or public interfaces.
   - Follow-up: If the team later wants a stricter lint policy, evaluate whether warnings should remain non-blocking or move into a separate debt-burndown gate.
+
 - 2026-03-23
   - Task: Apply rule-driven Time Doctor title normalization with legacy merge compatibility.
   - Decision: Added shared `timeDoctorTitleRules` helper, extended Time Doctor decisions with `sourceTaskName/effectiveTaskName/taskRuleMatch`, and switched planner/UI finalize flow to canonical task names while matching legacy titles through shared alias keys.
   - Impact: Импорт Time Doctor теперь показывает и создаёт задачи по новому naming format (`17.6 тезисы`, `Курс 17.6 Слайды` и т.д.), но merge/search продолжает находить legacy-задачи вроде `Ст. 1 К17.6 ТЕЗИСЫ`.
   - Follow-up: Когда browser smoke для import modal станет стабильным, добавить headed-проверку `source title -> effective title` preview и finalize на реальных TD-примерах.
+
 - 2026-03-23
   - Task: Remove raw fallback for structured unknown Time Doctor titles and lock it with isolated smoke.
   - Decision: Extended `timeDoctorTitleRules` with generic `course.lesson + tail` normalization, reused the same alias seam for legacy merge/search, and added isolated Playwright smoke for `TD -> Импорт` preview plus finalize.
   - Impact: Даже незнакомые TD-типы с распознаваемой структурой больше не создаются как сырые `ст 1 К...`; импорт переводит их в канонический `Курс {course}.{lesson} {tail}`, подбирает legacy target и имеет browser guard на изолированной БД.
   - Follow-up: Если появятся реально бесструктурные новые TD-типы без `course.lesson`, следующий безопасный шаг — отдельный explicit UX-policy для них, а не угадывание группы/имени по свободному тексту.
+
 - 2026-03-31
   - Task: Fix calendar popover hidden behind the task popup.
   - Decision: Raised the shared `CalendarPopover` layer to `z-[2100]`, extracted a reusable class builder, and added a regression test for the shared overlay seam.
   - Impact: Date pickers inside the Gantt task popup and high-layer dialogs now render above their host overlays instead of slipping behind them.
   - Follow-up: Если overlay taxonomy продолжит расти, следующий безопасный шаг — вынести popup/dialog layer numbers в единый shared map/constants seam.
+
 - 2026-03-31
   - Task: Update the default deploy SSH key path after the local key moved into Yandex.Disk.
   - Decision: Changed `scripts/deploy-agent.mjs` `DEFAULT_CONFIG.sshKey` to the current Yandex.Disk absolute path so both deploy and prod DB helpers resolve the same canonical key via `resolveConfig`.
   - Impact: `deploy:agent` and `db:prod:*` no longer fail immediately on the stale `Vibe/...` key location when no `DEPLOY_SSH_KEY` override is provided.
   - Follow-up: If the key location changes again, prefer setting `DEPLOY_SSH_KEY` in the local environment instead of editing tracked rollout defaults.
+
 - 2026-03-31
   - Task: Hide epic violations and render epic bars as continuous summary spans in Gantt.
   - Decision: Added shared `buildTaskRenderSegments` in `src/lib/gantt/renderSegments.ts`, made `getTaskViolationVisibility` parent-aware, rewired `src/app/page.tsx` to consume the new summary seam, and closed the violations popup on scroll/pan/resize.
   - Impact: Эпики больше не показывают task-level `?`/critical popup, их бар заполняет весь диапазон между первой и последней дочерней датой, а floating popup нарушений не должен зависать при перемотке Ганта.
   - Follow-up: Когда будет доступен стабильный headed/browser smoke для пользовательского проекта, добавить ручной или e2e сценарий `open epic -> open violations popup on child -> pan/scroll -> popup closes`, чтобы закрыть последний purely-visual риск не только unit/regression guard’ами.
+
 - 2026-04-01
   - Task: Stabilize nightly critical coverage/perf gates for the shared schedule seam.
   - Decision: Switched `scripts/coverage-critical.mjs` to a per-target manifest, added regression tests for coverage target composition, introduced `src/lib/perf/perfBaseline.ts` with environment-aware baseline resolution, and calibrated `Docs/qa-perf-baseline.json` for `linux-x64-gha`.
   - Impact: Nightly failures on `main` are no longer expected from stale schedule coverage seeds or from comparing GitHub Linux runners against a single local baseline; the remaining local nightly blocker is now a separate Turbopack panic in isolated e2e runtime.
   - Follow-up: Investigate the `qa:e2e:nightly` Turbopack panic (`Failed to write app endpoint /page`) as an isolated infra issue without mixing it back into coverage/perf governance.
+
 - 2026-04-01
   - Task: Prevent publish-stage merge conflicts from dirtying local `main` during task finish.
   - Decision: Added `git merge-tree` preflight with blocking/auto-resolvable conflict classification in `scripts/worktree-finish-core.mjs`, locked it with temp-repo regression tests, and documented the rule in `AGENTS.md` plus `.memory-bank/project-context.md`.
   - Impact: Finish/publish now stops on forecasted code or `CODEX_MEMORY` conflicts before entering a real merge, so local `main` no longer needs manual `merge --abort` just to report blocking files.
   - Follow-up: If the team later wants even less manual rescue, the next safe step is a dedicated operator flow for conflict-resolution hints or branch rebase guidance, not code auto-merge beyond the append-only docs set.
+
 - 2026-04-01
   - Task: Move flat leaf-view into Gantt, add dependency arrows overlay, and turn Timeline into helicopter view.
   - Decision: Added persisted `ganttPresentationMode/showDependencyArrows`, introduced shared `helicopterView` and dependency-overlay helpers, and rewired `src/app/page.tsx` into `gantt/grouped`, `gantt/flat`, and `timeline/helicopter` render branches.
   - Impact: Плоский task-by-task режим больше не привязан к отдельной вкладке, `Таймлайн` стал executive summary по группам и эпикам, а зависимости теперь можно включать отдельным Gantt toggle без изменения schedule contracts.
   - Follow-up: Когда появится интерактивный browser smoke для project page, стоит добавить живую проверку `grouped -> flat -> timeline` plus dependency overlay toggle, потому что сейчас этот слой закрыт focused unit tests + deterministic gate + HTTP preview reachability.
+
 - 2026-04-01
   - Task: Add per-group collapse to helicopter timeline and split the gantt/timeline toolbar into two lines.
   - Decision: Reused shared `groups.isCollapsed` inside `src/lib/gantt/helicopterView.ts` and `src/app/page.tsx`, then added batch `collapse/expand groups` actions that touch only group state and leave epic collapse untouched.
   - Impact: `Таймлайн` теперь повторяет group-collapse поведение Ганта, а temporal/group controls в верхней панели разделены на две линии и меньше конфликтуют друг с другом по ширине.
   - Follow-up: Когда появится живой browser smoke для responsive toolbar, добавить проверку layout и wrap-сценариев хотя бы для `1280px` и `mobile`, потому что сейчас визуальный слой закрыт deterministic gate + runtime reachability, но не автоматическим viewport-smoke.
+
 - 2026-04-01
   - Task: Harden isolated browser QA for project-page toolbar/collapse changes.
   - Decision: Moved local Playwright frontend runtime to stable QA-specific `distDir`, added seeded PR smoke for `gantt/timeline` two-row toolbar and helicopter group collapse, and tightened repo QA rules so project-page layout/collapse work cannot ship without live browser evidence.
   - Impact: `qa:smoke:pr` больше не зависит от общего `.next/dev/lock`, новый toolbar/collapse flow имеет реальный browser guard, а process-level QA now rejects reachability-only evidence for this UI class.
   - Follow-up: Следующий безопасный шаг — при желании убрать warning про `allowedDevOrigins` в isolated Next runtime, но это уже отдельный infra-polish, а не blocker текущего smoke.
+
 - 2026-04-01
   - Task: Repack Gantt sticky task header so mode switch lives inside the left pane and task actions move to the top toolbar.
   - Decision: Replaced the sticky left header contents in `src/app/page.tsx` with a full-width `Иерархия / Плоский` segmented switch and moved grouped/flat task actions into the top Gantt toolbar; extended isolated PR smoke to assert the new placement and mode switching.
   - Impact: Левая фиксированная колонка больше не тащит на себе `Добавить группу` / `Фильтр`, поэтому header лучше укладывается в `TASK_NAME_WIDTH` и перестаёт конфликтовать с календарной частью.
   - Follow-up: Если захочется дальше дожать responsive слой, следующий безопасный шаг — добавить viewport-specific smoke на узкие ширины, чтобы ловить wrap/overflow раньше пользователя.
+
 - 2026-04-01
   - Task: Move the Gantt checkbox/toggle block into the second toolbar row.
   - Decision: Shifted `Загрузка / Зависимости / Критический путь` from the first Gantt toolbar row into a dedicated right-aligned secondary-row container and updated the isolated toolbar smoke to assert that placement.
   - Impact: Первая строка шапки Ганта стала легче по ширине, а overlay toggles теперь живут в более устойчивом месте рядом с secondary controls.
   - Follow-up: Если понадобятся дальнейшие layout-правки, имеет смысл довести smoke до viewport assertions по x/y box positions, а не только по наличию нужных контролов.
+
 - 2026-04-01
   - Task: Restore Gantt dependency arrows with Asana-like routing.
   - Decision: Reconnected the dormant dependency overlay in `src/app/page.tsx`, rebuilt the geometry seam in `src/lib/gantt/dependency-render.ts` around explicit `last-segment -> first-segment` anchors with rounded elbows/detours, and keyed arrow colors off exact dependency violations instead of generic row/task status.
   - Impact: Вкладка `Гант` снова показывает intra-group dependency-стрелки между видимыми задачами; обычные связи серые, нарушенные конкретные связи розово-красные, а sticky-left/task-bar layering остаётся кликабельным.
   - Follow-up: When a stable headed preview pass is available, add a visual smoke for `forward`, `backward detour`, and `split segments` dependency arrows so the seam is guarded not only by unit geometry tests.
+
 - 2026-04-01
   - Task: Fix stale plannedDailyHours drift in daily and related report generators.
   - Decision: Added shared `buildTaskWindowMappedPlannedDailyHours` for frontend report generators, switched `periodReports` and `weeklyReports` to it, mirrored the same window-remap logic in backend `periodPlans`, and locked the behavior with regression tests.
