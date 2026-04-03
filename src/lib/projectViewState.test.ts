@@ -83,4 +83,12 @@ describe("projectViewState", () => {
     expect(normalized.ganttPresentationMode).toBe("grouped");
     expect(normalized.showDependencyArrows).toBe(false);
   });
+
+  it("normalizes legacy tasks tab to gantt", () => {
+    const normalized = normalizePersistedProjectViewState({
+      activeTab: "tasks",
+    });
+
+    expect(normalized.activeTab).toBe("gantt");
+  });
 });

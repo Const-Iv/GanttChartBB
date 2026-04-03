@@ -294,6 +294,46 @@ export const rebalanceSegmentMetricTotal = (
   });
 };
 
+export const distributeSegmentMetricTotalByDuration = (
+  segments: TaskSegment[],
+  field: "loadHours" | "unitCount",
+  totalValue: unknown
+) => {
+  const normalizedSegments = segments.map((segment) => {
+    const loadHours = normalizeSegmentMetricValue(segment.loadHours);
+    const unitCount = normalizeSegmentMetricValue(segment.unitCount);
+    return {
+      ...segment,
+      startDate: new Date(segment.startDate),
+      duration: normalizeSegmentDuration(segment.duration),
+      status: normalizeSegmentStatus(segment.status),
+      loadHours,
+      unitCount,
+    };
+  });
+
+  const normalizedTotal = normalizeSegmentMetricValue(totalValue);
+  if (normalizedTotal === undefined || normalizedTotal <= 0) {
+    return normalizedSegments.map((segment) => setSegmentMetric(segment, field, undefined));
+  }
+
+  const totalDuration = normalizedSegments.reduce((sum, segment) => sum + segment.duration, 0);
+  if (totalDuration <= 0) {
+    return normalizedSegments;
+  }
+
+  let allocated = 0;
+  return normalizedSegments.map((segment, index) => {
+    const rawValue =
+      index === normalizedSegments.length - 1
+        ? normalizedTotal - allocated
+        : (normalizedTotal * segment.duration) / totalDuration;
+    const value = roundSegmentMetric(Math.max(0, rawValue));
+    allocated = roundSegmentMetric(allocated + value);
+    return setSegmentMetric(segment, field, value > 0 ? value : undefined);
+  });
+};
+
 export const appendTaskSegment = (params: {
   taskId: string;
   segments: TaskSegment[];
@@ -342,6 +382,34 @@ export const appendTaskSegment = (params: {
       unitCount: undefined,
     },
   ];
+};
+
+export const removeTaskSegment = (
+  segments: TaskSegment[],
+  segmentIndex: number
+) => {
+  const normalizedSegments = segments.map((segment) => {
+    const loadHours = normalizeSegmentMetricValue(segment.loadHours);
+    const unitCount = normalizeSegmentMetricValue(segment.unitCount);
+    return {
+      ...segment,
+      startDate: new Date(segment.startDate),
+      duration: normalizeSegmentDuration(segment.duration),
+      status: normalizeSegmentStatus(segment.status),
+      loadHours,
+      unitCount,
+    };
+  });
+
+  if (
+    segmentIndex < 0 ||
+    segmentIndex >= normalizedSegments.length ||
+    normalizedSegments.length <= 1
+  ) {
+    return normalizedSegments;
+  }
+
+  return normalizedSegments.filter((_, index) => index !== segmentIndex);
 };
 
 export const shiftSegmentsByDays = (segments: TaskSegment[], deltaDays: number) =>
@@ -478,6 +546,67 @@ export const buildSegmentsAfterMove = (params: {
 
   const deltaDays = getCalendarDayDiff(adjustedStartDate, segments[movedIndex].startDate);
   return { segments: nextSegments, overlapsNext, deltaDays };
+};
+
+export const buildSegmentsAfterDurationChange = (params: {
+  manualWorkingDates: string[];
+  segments: TaskSegment[];
+  segmentIndex: number;
+  proposedDuration: number;
+}) => {
+  const { manualWorkingDates, segments, segmentIndex, proposedDuration } = params;
+  if (segmentIndex < 0 || segmentIndex >= segments.length) {
+    return segments;
+  }
+
+  const manualSet = new Set(manualWorkingDates);
+  const nextSegments = segments.map((segment, index) => {
+    const loadHours = normalizeSegmentMetricValue(segment.loadHours);
+    const unitCount = normalizeSegmentMetricValue(segment.unitCount);
+    return {
+      ...segment,
+      startDate: new Date(segment.startDate),
+      duration:
+        index === segmentIndex
+          ? normalizeSegmentDuration(proposedDuration)
+          : normalizeSegmentDuration(segment.duration),
+      status: normalizeSegmentStatus(segment.status),
+      loadHours,
+      unitCount,
+    };
+  });
+
+  if (segmentIndex === nextSegments.length - 1) {
+    return nextSegments;
+  }
+
+  let previousEnd = getSegmentEndDate(
+    nextSegments[segmentIndex],
+    manualWorkingDates,
+    !isWorkingDay(nextSegments[segmentIndex].startDate)
+  );
+
+  for (let index = segmentIndex + 1; index < nextSegments.length; index += 1) {
+    const segment = nextSegments[index];
+    if (segment.startDate.getTime() > previousEnd.getTime()) {
+      previousEnd = getSegmentEndDate(segment, manualWorkingDates, !isWorkingDay(segment.startDate));
+      continue;
+    }
+
+    const candidateStart = addCalendarDays(previousEnd, 1);
+    const allowWeekend = !isWorkingDay(segment.startDate);
+    const adjustedStart = allowWeekend
+      ? candidateStart
+      : alignToTaskWorkingDayForward(candidateStart, new Set(), manualSet);
+
+    nextSegments[index] = {
+      ...segment,
+      startDate: adjustedStart,
+    };
+    previousEnd = getSegmentEndDate(nextSegments[index], manualWorkingDates, allowWeekend);
+  }
+
+  return nextSegments;
 };
 
 export const buildSegmentsAfterSplitShift = (params: {

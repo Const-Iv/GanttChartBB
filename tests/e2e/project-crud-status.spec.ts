@@ -14,7 +14,7 @@ test("Project CRUD/status smoke: create -> edit -> archive -> delete", async ({ 
 
     await expect(page.getByRole("button", { name: "Гант", exact: true })).toBeVisible({ timeout: 60_000 });
     await openTasksTab(page);
-    await expect(page.getByTestId("project-panel-tasks")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("project-panel-gantt")).toBeVisible({ timeout: 30_000 });
 
     await page.goto("/gant/", { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();

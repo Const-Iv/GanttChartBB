@@ -399,7 +399,7 @@ export const withQaWorkspaceViaApi = async <T>(
 };
 
 export const openTasksTab = async (page: Page) => {
-  await openProjectTab(page, "tasks");
+  await openGanttTab(page);
 };
 
 export const openGanttTab = async (page: Page) => {
@@ -549,35 +549,47 @@ export const seedTimelineHelicopterQaState = async (
   expect(saveResponse.ok()).toBe(true);
 };
 
-const ensureTasksForSegmentSmoke = async (page: Page) => {
-  const rows = getTaskRowsWithSegments(page);
-  if ((await rows.count()) > 0) return;
+const openTaskDrawerForRow = async (page: Page, row: Locator) => {
+  const taskId = await row.getAttribute("data-task-row-id");
+  if (!taskId) {
+    throw new Error("Не удалось определить taskId для строки Ганта.");
+  }
+  const drawer = page.getByTestId("task-drawer");
+  const isAlreadyOpen =
+    (await drawer.isVisible().catch(() => false)) &&
+    (await drawer.getAttribute("data-task-id").catch(() => null)) === taskId;
+  if (isAlreadyOpen) {
+    return taskId;
+  }
+  await row.hover({ force: true });
+  const settingsButton = row.locator("[data-task-settings-button='true']").first();
+  await expect(settingsButton).toBeVisible({ timeout: 30_000 });
+  await settingsButton.click({ force: true });
+  await expect(drawer).toBeVisible({ timeout: 30_000 });
+  await expect(drawer).toHaveAttribute("data-task-id", taskId);
+  return taskId;
+};
 
+const ensureTasksForSegmentSmoke = async (page: Page) => {
   await openGanttTab(page);
 
-  const groupColorInputs = page.locator('input[title="Изменить цвет группы"]');
-  if ((await groupColorInputs.count()) === 0) {
-    throw new Error("No groups are available in current smoke seed.");
+  const rows = page.locator("[data-task-row-id]");
+  const count = await rows.count();
+  if (count === 0) {
+    throw new Error("No gantt task rows are available in current smoke seed.");
   }
 
-  await page.evaluate(() => {
-    const selectors = [
-      'button[title="Добавить задачу (Alt — эпик)"]',
-      'button[title="Вставить (Alt — эпик)"]',
-    ];
-    for (const selector of selectors) {
-      const button = document.querySelector(selector);
-      if (button instanceof HTMLButtonElement) {
-        button.click();
-        return;
-      }
+  for (let index = 0; index < count; index += 1) {
+    const row = rows.nth(index);
+    await openTaskDrawerForRow(page, row);
+    const segmentRows = page.getByTestId("task-drawer").locator("[data-task-drawer-segment-row='true']");
+    if ((await segmentRows.count()) > 0) {
+      await expect(segmentRows.first()).toBeVisible({ timeout: 15_000 });
+      return;
     }
-  });
+  }
 
-  await openTasksTab(page);
-  await expect
-    .poll(async () => getTaskRowsWithSegments(page).count(), { timeout: 15_000 })
-    .toBeGreaterThan(0);
+  throw new Error("No segment-enabled tasks are available in current smoke seed.");
 };
 
 export const expandFirstTaskSegments = async (page: Page) => {
@@ -586,56 +598,45 @@ export const expandFirstTaskSegments = async (page: Page) => {
   } catch {
     return false;
   }
-  const rows = getTaskRowsWithSegments(page);
-  const count = await rows.count();
-  for (let index = 0; index < count; index += 1) {
-    const row = rows.nth(index);
-    const toggle = await firstVisible(row.getByRole("button", { name: SEGMENT_TOGGLE_LABEL }));
-    if (!toggle) continue;
-    const label = await toggle.innerText();
-    if (extractSegmentsCount(label) <= 0) continue;
-    await ensureTaskSegmentsExpandedForRow(row);
-    return true;
-  }
-  return false;
+  return true;
 };
 
 export const getFirstTaskWithExpandedSegments = async (page: Page) => {
   await ensureTasksForSegmentSmoke(page);
-  const rows = getTaskRowsWithSegments(page);
-  const count = await rows.count();
-  for (let index = 0; index < count; index += 1) {
-    const row = rows.nth(index);
-    const toggle = await firstVisible(row.getByRole("button", { name: SEGMENT_TOGGLE_LABEL }));
-    if (!toggle) continue;
-    const label = await toggle.innerText();
-    if (extractSegmentsCount(label) <= 0) continue;
-    await ensureTaskSegmentsExpandedForRow(row);
-    const taskId = await getTaskId(row);
-    if (!taskId) continue;
-    const taskName = await getTaskNameInput(row).inputValue();
-    return { taskId, taskName: taskName.trim() };
+  const drawer = page.getByTestId("task-drawer");
+  const taskId = await drawer.getAttribute("data-task-id");
+  if (!taskId) {
+    throw new Error("Не найден taskId в drawer задачи.");
   }
-  throw new Error("Не найдена задача с сегментами");
+  const taskName = (await drawer.locator("div.border-b input[type='text']").first().inputValue()).trim();
+  return { taskId, taskName };
 };
 
 export const getSegmentMetricInputsForTask = async (page: Page, taskId: string) => {
-  const row = await findTaskRowById(page, taskId);
-  await ensureTaskSegmentsExpandedForRow(row);
-  const detailsRow = getTaskSegmentsDetailsRow(row);
-  const loadInput = detailsRow.locator("input[title='Ручные часы сегмента']").first();
-  const unitInput = detailsRow.locator("input[title='Ручные единицы сегмента']").first();
+  await openGanttTab(page);
+  const row = page.locator(`[data-task-row-id='${taskId}']`).first();
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await openTaskDrawerForRow(page, row);
+  const drawer = page.getByTestId("task-drawer");
+  const loadInput = drawer.locator("input[title='Ручные часы сегмента']").first();
+  const unitInput = drawer.locator("input[title='Ручные единицы сегмента']").first();
   await expect(loadInput).toBeVisible();
   await expect(unitInput).toBeVisible();
   return { loadInput, unitInput };
 };
 
 export const getSegmentMetricInputsForTaskName = async (page: Page, taskName: string) => {
-  const row = await findTaskRowByName(page, taskName);
-  await ensureTaskSegmentsExpandedForRow(row);
-  const detailsRow = getTaskSegmentsDetailsRow(row);
-  const loadInputs = detailsRow.locator("input[title='Ручные часы сегмента']");
-  const unitInputs = detailsRow.locator("input[title='Ручные единицы сегмента']");
+  await openGanttTab(page);
+  const nameTrigger = page
+    .locator("[data-gantt-task-name-trigger='true']")
+    .filter({ hasText: taskName })
+    .first();
+  await expect(nameTrigger).toBeVisible({ timeout: 30_000 });
+  const row = nameTrigger.locator("xpath=ancestor::*[@data-task-row-id][1]");
+  await openTaskDrawerForRow(page, row);
+  const drawer = page.getByTestId("task-drawer");
+  const loadInputs = drawer.locator("input[title='Ручные часы сегмента']");
+  const unitInputs = drawer.locator("input[title='Ручные единицы сегмента']");
   await expect(loadInputs.first()).toBeVisible();
   await expect(unitInputs.first()).toBeVisible();
   return { loadInputs, unitInputs };
