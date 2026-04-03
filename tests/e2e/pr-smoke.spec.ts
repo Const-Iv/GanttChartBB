@@ -4,6 +4,7 @@ import {
   openQaWorkspaceRoute,
   expandFirstTaskSegments,
   getFirstTaskWithExpandedSegments,
+  getSegmentMetricInputsForTask,
   openGanttTab,
   openTasksTab,
   openTimelineTab,
@@ -36,31 +37,29 @@ const getNextWorkingDateValue = (value: string) => {
   return formatDateInputValue(next);
 };
 
-test("PR smoke: tasks segments, popup edit, sync check", async ({ page }) => {
+test("PR smoke: task drawer segments and quick editor stay in sync", async ({ page }) => {
   await withQaWorkspace(page, async () => {
     await openTasksTab(page);
-    const hasSegments = await expandFirstTaskSegments(page);
-    if (!hasSegments) {
+    const taskInfo = await getFirstTaskWithExpandedSegments(page).catch(() => null);
+    if (!taskInfo) {
       test.skip(true, "No segment-enabled tasks are available in current smoke seed.");
+      return;
     }
+    const activeTaskInfo = taskInfo;
 
-    const progressInput = page
-      .locator("tbody tr input[type='number'][min='0'][max='100']")
-      .first();
-    await expect(progressInput).toBeVisible();
-    const progressBefore = await progressInput.inputValue();
-
-    const segmentStatusToggle = page.locator("[role='checkbox'][aria-checked]").first();
-    await expect(segmentStatusToggle).toBeVisible();
-    const statusBefore = await segmentStatusToggle.getAttribute("aria-checked");
-    await segmentStatusToggle.click();
-    await expect
-      .poll(async () => segmentStatusToggle.getAttribute("aria-checked"))
-      .not.toBe(statusBefore);
-    await expect.poll(async () => progressInput.inputValue()).not.toBe(progressBefore);
+    const drawer = page.getByTestId("task-drawer");
+    const segmentStatusSelect = drawer.locator("[data-task-drawer-segment-row='true'] select").first();
+    await expect(segmentStatusSelect).toBeVisible();
+    const statusBefore = await segmentStatusSelect.inputValue();
+    const statusAfter =
+      statusBefore === "todo" ? "in-progress" : statusBefore === "in-progress" ? "done" : "todo";
+    await segmentStatusSelect.selectOption(statusAfter);
+    await expect.poll(async () => segmentStatusSelect.inputValue()).toBe(statusAfter);
 
     await openGanttTab(page);
-    const ganttBar = page.locator("[data-gantt-bar='true']:visible").first();
+    const ganttBar = page
+      .locator(`[data-task-row-id='${activeTaskInfo.taskId}'] [data-gantt-bar='true']:visible`)
+      .first();
     await expect(ganttBar).toBeVisible({ timeout: 60_000 });
     await ganttBar.click();
 
@@ -70,15 +69,10 @@ test("PR smoke: tasks segments, popup edit, sync check", async ({ page }) => {
     await page.getByRole("button", { name: "Сохранить" }).click();
     await expect(page.getByText("Редактирование сегмента")).toBeHidden();
 
-    await openTasksTab(page);
-    const firstLoadInput = page.locator("input[title='Ручные часы сегмента']").first();
-    const firstUnitInput = page.locator("input[title='Ручные единицы сегмента']").first();
-    if ((await firstLoadInput.count()) === 0 || (await firstUnitInput.count()) === 0) {
-      test.skip(true, "Segment rows are unavailable in current smoke seed after gantt step.");
-    }
-    await expect(firstLoadInput).toBeVisible();
-    await expect(firstUnitInput).toBeVisible();
-
+    const { loadInput: firstLoadInput, unitInput: firstUnitInput } = await getSegmentMetricInputsForTask(
+      page,
+      activeTaskInfo.taskId
+    );
     await expect.poll(async () => toNumber(await firstLoadInput.inputValue())).toBeCloseTo(7.5, 1);
     await expect.poll(async () => toNumber(await firstUnitInput.inputValue())).toBeCloseTo(1.5, 1);
   });
@@ -133,7 +127,6 @@ test("PR smoke: gantt sticky insert and left column remain clickable after horiz
 
     let firstTaskNameTrigger = page.locator("[data-gantt-task-name-trigger='true']").first();
     if ((await firstTaskNameTrigger.count()) === 0) {
-      await openTasksTab(page);
       await expandFirstTaskSegments(page);
       await openGanttTab(page);
       firstTaskNameTrigger = page.locator("[data-gantt-task-name-trigger='true']").first();
@@ -144,7 +137,7 @@ test("PR smoke: gantt sticky insert and left column remain clickable after horiz
   });
 });
 
-test("PR smoke: tasks add segment keeps shared base for gantt and timeline", async ({ page }) => {
+test("PR smoke: task drawer add/delete segment keeps shared base for gantt and timeline", async ({ page }) => {
   await withQaWorkspace(page, async () => {
     await openTasksTab(page);
     const taskInfo = await getFirstTaskWithExpandedSegments(page).catch(() => null);
@@ -152,8 +145,6 @@ test("PR smoke: tasks add segment keeps shared base for gantt and timeline", asy
       test.skip(true, "No segment-enabled tasks are available in current smoke seed.");
     }
 
-    const getTaskRow = () => page.locator(`tbody tr[data-task-id='${taskInfo!.taskId}']`).first();
-    const getDetailsRow = () => getTaskRow().locator("xpath=following-sibling::tr[1]");
     const getLogicalSegmentCount = async (rowSelector: string) =>
       page.locator(rowSelector).first().locator("[data-task-segment-id]").evaluateAll((elements) => {
         const ids = elements
@@ -162,21 +153,16 @@ test("PR smoke: tasks add segment keeps shared base for gantt and timeline", asy
         return new Set(ids).size;
       });
 
-    const detailsRow = getDetailsRow();
-    await expect(detailsRow.locator("[data-task-segment-headers='true']")).toBeVisible();
-    await expect(detailsRow.getByText("Часы", { exact: true })).toBeVisible();
-    await expect(detailsRow.getByText("Единицы", { exact: true })).toBeVisible();
-    await expect(detailsRow.getByText("Старт", { exact: true })).toBeVisible();
-
-    const segmentRows = detailsRow.locator("[data-task-segment-row='true']");
+    const drawer = page.getByTestId("task-drawer");
+    const segmentRows = drawer.locator("[data-task-drawer-segment-row='true']");
     const segmentCountBefore = await segmentRows.count();
-    await detailsRow.getByRole("button", { name: "Добавить сегмент" }).click();
+    await drawer.getByRole("button", { name: "Добавить сегмент" }).click();
     const segmentCountAfter = segmentCountBefore + 1;
-    await expect.poll(async () => detailsRow.locator("[data-task-segment-row='true']").count()).toBe(segmentCountAfter);
+    await expect.poll(async () => drawer.locator("[data-task-drawer-segment-row='true']").count()).toBe(segmentCountAfter);
 
-    const loadInput = detailsRow.locator("input[title='Ручные часы сегмента']").last();
-    const unitInput = detailsRow.locator("input[title='Ручные единицы сегмента']").last();
-    const startInput = detailsRow.locator("input[type='date']").last();
+    const loadInput = drawer.locator("input[title='Ручные часы сегмента']").last();
+    const unitInput = drawer.locator("input[title='Ручные единицы сегмента']").last();
+    const startInput = drawer.locator("input[title='Старт сегмента']").last();
     await expect(loadInput).toBeVisible();
     await expect(unitInput).toBeVisible();
     await expect(startInput).toBeVisible();
@@ -201,21 +187,28 @@ test("PR smoke: tasks add segment keeps shared base for gantt and timeline", asy
     await expect(page.locator(timelineRowSelector).first()).toBeVisible({ timeout: 60_000 });
     await expect.poll(async () => getLogicalSegmentCount(timelineRowSelector)).toBe(segmentCountAfter);
 
-    await openTasksTab(page);
-    const detailsRowBack = getDetailsRow();
-    if (!(await detailsRowBack.isVisible().catch(() => false))) {
-      await getTaskRow().getByRole("button", { name: /(?:Сегменты|Скрыть) \(\d+\)/ }).first().click();
-    }
-
-    const segmentRowsBack = detailsRowBack.locator("[data-task-segment-row='true']");
-    const loadInputBack = detailsRowBack.locator("input[title='Ручные часы сегмента']").last();
-    const unitInputBack = detailsRowBack.locator("input[title='Ручные единицы сегмента']").last();
-    const startInputBack = detailsRowBack.locator("input[type='date']").last();
+    const loadInputBack = (await getSegmentMetricInputsForTask(page, taskInfo!.taskId)).loadInput;
+    const unitInputBack = (await getSegmentMetricInputsForTask(page, taskInfo!.taskId)).unitInput;
+    const drawerBack = page.getByTestId("task-drawer");
+    const segmentRowsBack = drawerBack.locator("[data-task-drawer-segment-row='true']");
+    const startInputBack = drawerBack.locator("input[title='Старт сегмента']").last();
 
     await expect.poll(async () => segmentRowsBack.count()).toBe(segmentCountAfter);
     await expect.poll(async () => toNumber(await loadInputBack.inputValue())).toBeCloseTo(7.5, 1);
     await expect.poll(async () => toNumber(await unitInputBack.inputValue())).toBeCloseTo(1.5, 1);
     await expect.poll(async () => startInputBack.inputValue()).toBe(targetStartDate);
+
+    await drawerBack.locator("[data-task-drawer-remove-segment='true']").last().click();
+
+    await expect.poll(async () => drawerBack.locator("[data-task-drawer-segment-row='true']").count()).toBe(
+      segmentCountBefore
+    );
+
+    await openGanttTab(page);
+    await expect.poll(async () => getLogicalSegmentCount(ganttRowSelector)).toBe(segmentCountBefore);
+
+    await openTimelineTab(page);
+    await expect.poll(async () => getLogicalSegmentCount(timelineRowSelector)).toBe(segmentCountBefore);
   });
 });
 
@@ -326,7 +319,7 @@ test.fixme("PR smoke: budget import resolves shuffled columns and applies import
     await expect(page.getByRole("heading", { name: "Импорт бюджета CSV" })).toBeHidden({ timeout: 30_000 });
 
     await openTasksTab(page);
-    await expect(page.locator("tbody tr").filter({ hasText: "Подготовка ТЗ" }).first()).toBeVisible();
+    await expect(page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Подготовка ТЗ" }).first()).toBeVisible();
   });
 });
 
@@ -362,7 +355,7 @@ test.fixme("PR smoke: time doctor import blocks fallback mapping until manual ov
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
 
     await openTasksTab(page);
-    await expect(page.locator("tbody tr").filter({ hasText: "Проверка ТЗ" }).first()).toBeVisible();
+    await expect(page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Проверка ТЗ" }).first()).toBeVisible();
   });
 });
 
@@ -394,6 +387,8 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
 
     await openTasksTab(page);
-    await expect(page.locator("input[type='text'][value='Курс 17.6 Проверка ТЗ']").first()).toBeVisible();
+    await expect(
+      page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Курс 17.6 Проверка ТЗ" }).first()
+    ).toBeVisible();
   });
 });

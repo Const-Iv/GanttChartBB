@@ -22,6 +22,17 @@
 4. SQLite persists project state, saves, scenarios, and plan baselines.
 5. UI reloads snapshots/scenarios and rehydrates data types.
 
+## Workspace Store
+
+- Editable workspace entities must have one in-memory writable source: `workspaceStore` in `src/app/page.tsx` backed by `src/lib/workspace-store/*`.
+- Store split:
+  - `domain`: project snapshot entities (`tasks/groups/resources/assignments/calendars/...`).
+  - `view`: persisted project view state (`activeTab`, filters, analytics ranges, comparison toggles, etc.).
+  - `scenario`: scenario draft/editing state.
+- All multi-surface editors must read from reducer-backed selectors/wrappers and write through the same store mutation seam.
+- Derived models such as `schedulePreview.scheduledTasks`, `projectRollup`, planned allocation, and scenario metrics are read models only and must not be written back as a second editable source.
+- Legacy deep links or persisted state targeting removed task-editor surface (`activeTab/tasks`) must normalize to `gantt`.
+
 ## Schedule Canonical Layer
 
 - Canonical task schedule is defined by `startDate + duration + breakDates + manualWorkingDates`.

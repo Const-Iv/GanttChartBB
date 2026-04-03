@@ -3,15 +3,18 @@ import { describe, expect, it } from "vitest";
 import type { TaskSegment } from "@/lib/types";
 import {
   appendTaskSegment,
+  buildSegmentsAfterDurationChange,
   buildTaskScheduleFromSegments,
   buildSegmentsAfterMove,
   buildSegmentsAfterSplitShift,
   calculateTaskProgressFromSegments,
+  distributeSegmentMetricTotalByDuration,
   distributeSegmentStatusesByProgress,
   mergeOverlappingSegmentsFromIndex,
   mergeTwoSegments,
   rebalanceSegmentMetricTotal,
   normalizeTaskSegments,
+  removeTaskSegment,
 } from "@/lib/gantt/segments";
 
 const date = (value: string) => new Date(`${value}T00:00:00`);
@@ -96,6 +99,24 @@ describe("gantt/segments", () => {
 
     expect(dateKey(disallow.segments[0].startDate)).toBe("2026-02-23");
     expect(dateKey(allow.segments[0].startDate)).toBe("2026-02-21");
+  });
+
+  it("pushes following segments forward when duration grows into their start", () => {
+    const next = buildSegmentsAfterDurationChange({
+      manualWorkingDates: [],
+      segments: [
+        createSegment("s1", "2026-02-16", 2, "todo"),
+        createSegment("s2", "2026-02-18", 1, "todo"),
+        createSegment("s3", "2026-02-19", 1, "todo"),
+      ],
+      segmentIndex: 0,
+      proposedDuration: 4,
+    });
+
+    expect(dateKey(next[0].startDate)).toBe("2026-02-16");
+    expect(next[0].duration).toBe(4);
+    expect(dateKey(next[1].startDate)).toBe("2026-02-20");
+    expect(dateKey(next[2].startDate)).toBe("2026-02-23");
   });
 
   it("inherits status for left split part and sets right part to todo", () => {
@@ -259,5 +280,35 @@ describe("gantt/segments", () => {
     );
 
     expect(next.map((segment) => segment.unitCount)).toEqual([undefined, undefined]);
+  });
+
+  it("force-distributes a metric across all segments by duration", () => {
+    const next = distributeSegmentMetricTotalByDuration(
+      [
+        createSegment("s1", "2026-02-16", 1, "todo", { loadHours: 1.5 }),
+        createSegment("s2", "2026-02-17", 1, "todo", { loadHours: 1.5 }),
+        createSegment("s3", "2026-02-18", 1, "todo"),
+      ],
+      "loadHours",
+      3
+    );
+
+    expect(next.map((segment) => segment.loadHours)).toEqual([1, 1, 1]);
+  });
+
+  it("removes a segment by index but keeps at least one segment", () => {
+    const removed = removeTaskSegment(
+      [
+        createSegment("s1", "2026-02-16", 1, "todo"),
+        createSegment("s2", "2026-02-17", 1, "todo"),
+        createSegment("s3", "2026-02-18", 1, "todo"),
+      ],
+      1
+    );
+
+    expect(removed.map((segment) => segment.id)).toEqual(["s1", "s3"]);
+
+    const unchangedSingle = removeTaskSegment([createSegment("s1", "2026-02-16", 1, "todo")], 0);
+    expect(unchangedSingle).toHaveLength(1);
   });
 });

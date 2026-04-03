@@ -168,6 +168,18 @@ const normalizeTimelineSortMode = (value: unknown, fallback: TimelineSortMode): 
   return fallback;
 };
 
+const normalizeHistoryTab = (value: unknown, fallback: HistoryTab): HistoryTab => {
+  if (value === "tasks") {
+    return "gantt";
+  }
+
+  if (VALID_HISTORY_TABS.has(value as HistoryTab)) {
+    return value as HistoryTab;
+  }
+
+  return fallback;
+};
+
 const normalizeTableSortState = (
   value: unknown,
   fallback: ProjectViewTableSortState
@@ -299,9 +311,7 @@ export const normalizePersistedProjectViewState = (
       : null;
 
   return {
-    activeTab: VALID_HISTORY_TABS.has(record.activeTab as HistoryTab)
-      ? (record.activeTab as HistoryTab)
-      : fallback.activeTab,
+    activeTab: normalizeHistoryTab(record.activeTab, fallback.activeTab),
     dictTab: VALID_DICT_TABS.has(record.dictTab as ProjectViewDictTab)
       ? (record.dictTab as ProjectViewDictTab)
       : fallback.dictTab,

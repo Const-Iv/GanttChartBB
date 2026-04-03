@@ -14,7 +14,7 @@ import {
   GripVertical,
   Filter,
 } from "lucide-react";
-import { useState, useMemo, useRef, useEffect, useCallback, Suspense } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback, useReducer, Suspense } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import React from "react";
@@ -205,6 +205,18 @@ import {
   type GanttPresentationMode,
   type PersistedProjectViewState,
 } from "@/lib/projectViewState";
+import {
+  createDefaultWorkspaceScenarioState,
+  createDefaultWorkspaceViewState,
+  createWorkspaceStoreState,
+  hydrateWorkspaceViewState,
+  serializeWorkspaceViewState,
+  type WorkspaceDomainState,
+  type WorkspaceScenarioState,
+  type WorkspaceStoreState,
+  type WorkspaceViewState,
+} from "@/lib/workspace-store/model";
+import { workspaceStoreReducer } from "@/lib/workspace-store/reducer";
 import { buildProjectWorkspaceLoadKey } from "@/lib/projectWorkspaceLoadKey";
 import { syncProjectStartDateDefaults } from "@/lib/projectStartDateSync";
 import {
@@ -251,11 +263,13 @@ import {
 } from "@/lib/gantt/helicopterView";
 import {
   appendTaskSegment as appendTaskSegmentModel,
+  buildSegmentsAfterDurationChange as buildSegmentsAfterDurationChangeModel,
   buildSegmentsAfterMove as buildSegmentsAfterMoveModel,
   buildSegmentsAfterSplitShift as buildSegmentsAfterSplitShiftModel,
   buildSegmentsFromWorkingDates as buildSegmentsFromWorkingDatesModel,
   buildTaskScheduleFromSegments as buildTaskScheduleFromSegmentsModel,
   calculateTaskProgressFromSegments,
+  distributeSegmentMetricTotalByDuration as distributeSegmentMetricTotalByDurationModel,
   deriveTaskStatusFromProgress,
   distributeSegmentStatusesByProgress,
   mergeOverlappingSegmentsFromIndex as mergeOverlappingSegmentsFromIndexModel,
@@ -265,6 +279,7 @@ import {
   normalizeSegmentStatus,
   normalizeTaskSegments as normalizeTaskSegmentsModel,
   rebalanceSegmentMetricTotal,
+  removeTaskSegment as removeTaskSegmentModel,
   shiftSegmentsByDays as shiftSegmentsByDaysModel,
   getSegmentEndDate as getSegmentEndDateModel,
 } from "@/lib/gantt/segments";
@@ -427,7 +442,7 @@ type CrewHistoryKind = "load" | "rate" | "payment";
 
 type AppTab = HistoryTab;
 
-const ROUTABLE_PROJECT_TABS = new Set<AppTab>(["gantt", "timeline", "tasks", "budget"]);
+const ROUTABLE_PROJECT_TABS = new Set<AppTab>(["gantt", "timeline", "budget"]);
 
 type DictTab = "roles" | "team" | "taskTypes" | "epicTypes" | "services";
 
@@ -668,92 +683,216 @@ function ProjectApp() {
   const requestedProjectTab = useMemo(() => {
     const rawTab = searchParams.get("tab");
     if (!rawTab) return null;
+    if (rawTab === "tasks") return "gantt";
     return ROUTABLE_PROJECT_TABS.has(rawTab as AppTab) ? (rawTab as AppTab) : null;
   }, [searchParams]);
 
-  // Группы по умолчанию
-  const [groups, setGroups] = useState<Group[]>(initialSnapshot.groups);
-
-  // Справочники ролей, типов задач и нормативов
-  const [roles, setRoles] = useState<Role[]>(initialSnapshot.roles);
-
-  const [taskTypes, setTaskTypes] = useState<TaskType[]>(initialSnapshot.taskTypes);
-
-  const [workNorms, setWorkNorms] = useState<WorkNorm[]>(initialSnapshot.workNorms);
-
-  const [epicTemplates, setEpicTemplates] = useState<EpicTemplate[]>(
-    initialSnapshot.epicTemplates ?? []
+  const [workspaceStore, dispatchWorkspaceCommand] = useReducer(
+    workspaceStoreReducer,
+    undefined,
+    (): WorkspaceStoreState =>
+      createWorkspaceStoreState({
+        domain: initialSnapshot,
+        view: createDefaultWorkspaceViewState(initialSnapshot.projectStartDate),
+        scenario: createDefaultWorkspaceScenarioState(initialSnapshot.projectStartDate),
+      })
   );
 
-  // Сотрудники и назначения
-  const [resources, setResources] = useState<Resource[]>(initialSnapshot.resources);
+  const updateWorkspaceDomain = useCallback((updater: (previous: WorkspaceDomainState) => WorkspaceDomainState) => {
+    dispatchWorkspaceCommand({ type: "update-domain", updater });
+  }, []);
 
-  const [resourceRates, setResourceRates] = useState<ResourceRateEntry[]>(initialSnapshot.resourceRates);
-  const [resourceLoads, setResourceLoads] = useState<ResourceLoadEntry[]>(
-    initialSnapshot.resourceLoads || []
-  );
-  const [resourcePayments, setResourcePayments] = useState<ResourcePayment[]>(initialSnapshot.resourcePayments);
-  const [serviceExpenses, setServiceExpenses] = useState<ServiceExpense[]>(
-    initialSnapshot.serviceExpenses || []
+  const updateWorkspaceView = useCallback((updater: (previous: WorkspaceViewState) => WorkspaceViewState) => {
+    dispatchWorkspaceCommand({ type: "update-view", updater });
+  }, []);
+
+  const updateWorkspaceScenario = useCallback(
+    (updater: (previous: WorkspaceScenarioState) => WorkspaceScenarioState) => {
+      dispatchWorkspaceCommand({ type: "update-scenario", updater });
+    },
+    []
   );
 
-  const [assignments, setAssignments] = useState<TaskAssignment[]>(initialSnapshot.assignments);
+  const resolveStateAction = useCallback(function resolveStateAction<T>(
+    value: React.SetStateAction<T>,
+    previous: T
+  ): T {
+    return typeof value === "function" ? (value as (current: T) => T)(previous) : value;
+  }, []);
 
-  const [resourceCalendars, setResourceCalendars] = useState<ResourceCalendar[]>(initialSnapshot.resourceCalendars);
+  const updateWorkspaceDomainField = useCallback(
+    function updateWorkspaceDomainField<K extends keyof WorkspaceDomainState>(
+      key: K,
+      value: React.SetStateAction<WorkspaceDomainState[K]>
+    ) {
+      updateWorkspaceDomain((previous) => ({
+        ...previous,
+        [key]: resolveStateAction(value, previous[key]),
+      }));
+    },
+    [resolveStateAction, updateWorkspaceDomain]
+  );
 
-  const [reportingPeriods, setReportingPeriods] = useState<ReportingPeriod[]>(
-    initialSnapshot.reportingPeriods?.length ? initialSnapshot.reportingPeriods : createReportingPeriods()
+  const updateWorkspaceViewField = useCallback(
+    function updateWorkspaceViewField<K extends keyof WorkspaceViewState>(
+      key: K,
+      value: React.SetStateAction<WorkspaceViewState[K]>
+    ) {
+      updateWorkspaceView((previous) => ({
+        ...previous,
+        [key]: resolveStateAction(value, previous[key]),
+      }));
+    },
+    [resolveStateAction, updateWorkspaceView]
   );
-  const [weeklyProfile, setWeeklyProfile] = useState<WeeklyReportProfile | null>(
-    initialSnapshot.weeklyProfile
-      ? {
-          ...initialSnapshot.weeklyProfile,
-          kickoffDate: initialSnapshot.weeklyProfile.kickoffDate
-            ? new Date(initialSnapshot.weeklyProfile.kickoffDate)
-            : null,
-          deadlineDate: initialSnapshot.weeklyProfile.deadlineDate
-            ? new Date(initialSnapshot.weeklyProfile.deadlineDate)
-            : null,
-        }
-      : createDefaultWeeklyProfile(initialSnapshot.projectStartDate)
+
+  const updateWorkspaceScenarioField = useCallback(
+    function updateWorkspaceScenarioField<K extends keyof WorkspaceScenarioState>(
+      key: K,
+      value: React.SetStateAction<WorkspaceScenarioState[K]>
+    ) {
+      updateWorkspaceScenario((previous) => ({
+        ...previous,
+        [key]: resolveStateAction(value, previous[key]),
+      }));
+    },
+    [resolveStateAction, updateWorkspaceScenario]
   );
-  const [weeklyReportHistory, setWeeklyReportHistory] = useState<WeeklyReportHistoryEntry[]>(
-    (initialSnapshot.weeklyReportHistory || []).map((entry) => ({
-      ...entry,
-      rangeStartDate: new Date(entry.rangeStartDate),
-      rangeEndDate: new Date(entry.rangeEndDate),
-      generatedAt: new Date(entry.generatedAt),
-      updatedAt: new Date(entry.updatedAt),
-      snapshot: entry.snapshot
-        ? {
-            ...entry.snapshot,
-            rangeStartDate: new Date(entry.snapshot.rangeStartDate),
-            rangeEndDate: new Date(entry.snapshot.rangeEndDate),
-            kickoffDate: entry.snapshot.kickoffDate ? new Date(entry.snapshot.kickoffDate) : null,
-            deadlineDate: entry.snapshot.deadlineDate ? new Date(entry.snapshot.deadlineDate) : null,
-            groupRollups: entry.snapshot.groupRollups.map((rollup) => ({ ...rollup })),
-            milestoneRollups: entry.snapshot.milestoneRollups.map((rollup) => ({ ...rollup })),
-            lineSnapshots: entry.snapshot.lineSnapshots.map((line) => ({ ...line })),
-          }
-        : null,
-      recommendations: { ...entry.recommendations },
-      narrative: { ...entry.narrative },
-    }))
+
+  const {
+    groups,
+    roles,
+    taskTypes,
+    workNorms,
+    epicTemplates,
+    resources,
+    resourceRates,
+    resourceLoads,
+    resourcePayments,
+    serviceExpenses,
+    assignments,
+    resourceCalendars,
+    reportingPeriods,
+    weeklyProfile,
+    weeklyReportHistory,
+    weeklyReportLineConfig,
+    tasksData,
+    projectStartDate,
+    projectName,
+  } = workspaceStore.domain;
+
+  const {
+    editingScenario,
+    scenarioNameDraft,
+    scenarioLines,
+    scenarioEpics,
+    scenarioEpicGroups,
+    scenarioStartDateDraft,
+    scenarioGroupBaseNameDraft,
+    scenarioGroupCountDraft,
+    scenarioGroupEpicBuilderDrafts,
+    scenarioCalculatedSchedule,
+  } = workspaceStore.scenario;
+
+  const setGroups = useCallback((value: React.SetStateAction<Group[]>) => {
+    updateWorkspaceDomainField("groups", value);
+  }, [updateWorkspaceDomainField]);
+  const setRoles = useCallback((value: React.SetStateAction<Role[]>) => {
+    updateWorkspaceDomainField("roles", value);
+  }, [updateWorkspaceDomainField]);
+  const setTaskTypes = useCallback((value: React.SetStateAction<TaskType[]>) => {
+    updateWorkspaceDomainField("taskTypes", value);
+  }, [updateWorkspaceDomainField]);
+  const setWorkNorms = useCallback((value: React.SetStateAction<WorkNorm[]>) => {
+    updateWorkspaceDomainField("workNorms", value);
+  }, [updateWorkspaceDomainField]);
+  const setEpicTemplates = useCallback((value: React.SetStateAction<EpicTemplate[]>) => {
+    updateWorkspaceDomainField("epicTemplates", value);
+  }, [updateWorkspaceDomainField]);
+  const setResources = useCallback((value: React.SetStateAction<Resource[]>) => {
+    updateWorkspaceDomainField("resources", value);
+  }, [updateWorkspaceDomainField]);
+  const setResourceRates = useCallback((value: React.SetStateAction<ResourceRateEntry[]>) => {
+    updateWorkspaceDomainField("resourceRates", value);
+  }, [updateWorkspaceDomainField]);
+  const setResourceLoads = useCallback((value: React.SetStateAction<ResourceLoadEntry[]>) => {
+    updateWorkspaceDomainField("resourceLoads", value);
+  }, [updateWorkspaceDomainField]);
+  const setResourcePayments = useCallback((value: React.SetStateAction<ResourcePayment[]>) => {
+    updateWorkspaceDomainField("resourcePayments", value);
+  }, [updateWorkspaceDomainField]);
+  const setServiceExpenses = useCallback((value: React.SetStateAction<ServiceExpense[]>) => {
+    updateWorkspaceDomainField("serviceExpenses", value);
+  }, [updateWorkspaceDomainField]);
+  const setAssignments = useCallback((value: React.SetStateAction<TaskAssignment[]>) => {
+    updateWorkspaceDomainField("assignments", value);
+  }, [updateWorkspaceDomainField]);
+  const setResourceCalendars = useCallback((value: React.SetStateAction<ResourceCalendar[]>) => {
+    updateWorkspaceDomainField("resourceCalendars", value);
+  }, [updateWorkspaceDomainField]);
+  const setReportingPeriods = useCallback((value: React.SetStateAction<ReportingPeriod[]>) => {
+    updateWorkspaceDomainField("reportingPeriods", value);
+  }, [updateWorkspaceDomainField]);
+  const setWeeklyProfile = useCallback((value: React.SetStateAction<WeeklyReportProfile | null>) => {
+    updateWorkspaceDomainField("weeklyProfile", value);
+  }, [updateWorkspaceDomainField]);
+  const setWeeklyReportHistory = useCallback((value: React.SetStateAction<WeeklyReportHistoryEntry[]>) => {
+    updateWorkspaceDomainField("weeklyReportHistory", value);
+  }, [updateWorkspaceDomainField]);
+  const setWeeklyReportLineConfig = useCallback((value: React.SetStateAction<WeeklyReportLineConfig[]>) => {
+    updateWorkspaceDomainField("weeklyReportLineConfig", value);
+  }, [updateWorkspaceDomainField]);
+  const setTasksData = useCallback((value: React.SetStateAction<Task[]>) => {
+    updateWorkspaceDomainField("tasksData", value);
+  }, [updateWorkspaceDomainField]);
+  const setProjectStartDate = useCallback((value: React.SetStateAction<Date>) => {
+    updateWorkspaceDomainField("projectStartDate", value);
+  }, [updateWorkspaceDomainField]);
+  const setProjectName = useCallback((value: React.SetStateAction<string>) => {
+    updateWorkspaceDomainField("projectName", value);
+  }, [updateWorkspaceDomainField]);
+
+  const setEditingScenario = useCallback((value: React.SetStateAction<Scenario | null>) => {
+    updateWorkspaceScenarioField("editingScenario", value);
+  }, [updateWorkspaceScenarioField]);
+  const setScenarioNameDraft = useCallback((value: React.SetStateAction<string>) => {
+    updateWorkspaceScenarioField("scenarioNameDraft", value);
+  }, [updateWorkspaceScenarioField]);
+  const setScenarioLines = useCallback((value: React.SetStateAction<ScenarioLine[]>) => {
+    updateWorkspaceScenarioField("scenarioLines", value);
+  }, [updateWorkspaceScenarioField]);
+  const setScenarioEpics = useCallback((value: React.SetStateAction<ScenarioEpic[]>) => {
+    updateWorkspaceScenarioField("scenarioEpics", value);
+  }, [updateWorkspaceScenarioField]);
+  const setScenarioEpicGroups = useCallback((value: React.SetStateAction<ScenarioEpicGroupMeta[]>) => {
+    updateWorkspaceScenarioField("scenarioEpicGroups", value);
+  }, [updateWorkspaceScenarioField]);
+  const setScenarioStartDateDraft = useCallback((value: React.SetStateAction<Date>) => {
+    updateWorkspaceScenarioField("scenarioStartDateDraft", value);
+  }, [updateWorkspaceScenarioField]);
+  const setScenarioGroupBaseNameDraft = useCallback((value: React.SetStateAction<string>) => {
+    updateWorkspaceScenarioField("scenarioGroupBaseNameDraft", value);
+  }, [updateWorkspaceScenarioField]);
+  const setScenarioGroupCountDraft = useCallback((value: React.SetStateAction<string>) => {
+    updateWorkspaceScenarioField("scenarioGroupCountDraft", value);
+  }, [updateWorkspaceScenarioField]);
+  const setScenarioGroupEpicBuilderDrafts = useCallback(
+    (value: React.SetStateAction<Record<string, ScenarioGroupEpicBuilderDraft>>) => {
+      updateWorkspaceScenarioField("scenarioGroupEpicBuilderDrafts", value);
+    },
+    [updateWorkspaceScenarioField]
   );
-  const [weeklyReportLineConfig, setWeeklyReportLineConfig] = useState<WeeklyReportLineConfig[]>(
-    (initialSnapshot.weeklyReportLineConfig || []).map((line) => ({ ...line }))
+  const setScenarioCalculatedSchedule = useCallback(
+    (value: React.SetStateAction<import("@/lib/types").ScenarioCalculatedSchedule | null>) => {
+      updateWorkspaceScenarioField("scenarioCalculatedSchedule", value);
+    },
+    [updateWorkspaceScenarioField]
   );
 
   const activeResources = useMemo(
     () => resources.filter(resource => resource.isActive !== false),
     [resources]
   );
-
-  // Начальные данные задач (без вычисленных дат)
-  const [tasksData, setTasksData] = useState<Task[]>(initialSnapshot.tasksData);
-
-  // Дата начала проекта (пользовательская точка отсчета)
-  const [projectStartDate, setProjectStartDate] = useState<Date>(initialSnapshot.projectStartDate);
 
   const [projectRollup, setProjectRollup] = useState<ProjectRollup>({
     startDate: null,
@@ -770,8 +909,6 @@ function ProjectApp() {
   );
   const [plannedResourceLoadRefreshNonce, setPlannedResourceLoadRefreshNonce] = useState(0);
 
-  // Название проекта (редактируемое)
-  const [projectName, setProjectName] = useState<string>(initialSnapshot.projectName);
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [isStateReady, setIsStateReady] = useState(false);
   const [isProjectArchived, setIsProjectArchived] = useState(false);
@@ -829,29 +966,194 @@ function ProjectApp() {
   const [savedStateDateFilter, setSavedStateDateFilter] = useState("");
   // Plan baselines (Plan-vs-Fact)
   const [planBaselines, setPlanBaselines] = useState<PlanBaselineSummary[]>([]);
-  const [selectedPlanBaselineId, setSelectedPlanBaselineId] = useState<string>("");
   const [selectedPlanBaseline, setSelectedPlanBaseline] = useState<ProjectSnapshot | null>(null);
   const [planBaselineError, setPlanBaselineError] = useState<string | null>(null);
   const [planBaselineLoading, setPlanBaselineLoading] = useState(false);
+
+  const {
+    activeTab,
+    dictTab,
+    taskFilters,
+    ganttGroupFilterIds,
+    ganttGroupFilterImplicitAll,
+    ganttResourceFilterIds,
+    ganttResourceFilterImplicitAll,
+    ganttIncludeUnassigned,
+    taskViewShowCompleted,
+    timelineSortMode,
+    ganttPresentationMode,
+    showHeatmap,
+    showCriticalPathVisuals,
+    showDependencyArrows,
+    inactiveHeatmapExpanded,
+    expandedTaskSegments,
+    expandedResourceId,
+    teamIntervalStart,
+    teamIntervalEnd,
+    selectedPlanBaselineId,
+    analyticsRoleIds,
+    analyticsResourceIds,
+    analyticsIntervalStart,
+    analyticsIntervalEnd,
+    analyticsIntervalIsDefault,
+    tableSorts,
+    tableFilters,
+    planFactPeriodKind,
+    planFactDimension,
+    planFactMetric,
+    planFactPeriodSort,
+    bottleneckMode,
+    bottleneckPastPeriodKind,
+    bottleneckPastPeriodId,
+    periodReportKind,
+    periodReportDay,
+    periodReportPeriodId,
+    selectedScenarioIds,
+    comparisonBaselineScenarioId,
+    comparisonTopMetric,
+    comparisonExpandedRoleRows,
+  } = workspaceStore.view;
+
+  const setActiveTab = useCallback((value: React.SetStateAction<AppTab>) => {
+    updateWorkspaceViewField("activeTab", value);
+  }, [updateWorkspaceViewField]);
+  const setDictTab = useCallback((value: React.SetStateAction<DictTab>) => {
+    updateWorkspaceViewField("dictTab", value);
+  }, [updateWorkspaceViewField]);
+  const setTaskFilters = useCallback((
+    value: React.SetStateAction<{
+      name: string;
+      groupId: string;
+      status: string;
+      taskTypeId: string;
+    }>
+  ) => {
+    updateWorkspaceViewField("taskFilters", value);
+  }, [updateWorkspaceViewField]);
+  const setGanttGroupFilterIds = useCallback((value: React.SetStateAction<string[]>) => {
+    updateWorkspaceViewField("ganttGroupFilterIds", value);
+  }, [updateWorkspaceViewField]);
+  const setGanttGroupFilterImplicitAll = useCallback((value: React.SetStateAction<boolean>) => {
+    updateWorkspaceViewField("ganttGroupFilterImplicitAll", value);
+  }, [updateWorkspaceViewField]);
+  const setGanttResourceFilterIds = useCallback((value: React.SetStateAction<string[]>) => {
+    updateWorkspaceViewField("ganttResourceFilterIds", value);
+  }, [updateWorkspaceViewField]);
+  const setGanttResourceFilterImplicitAll = useCallback((value: React.SetStateAction<boolean>) => {
+    updateWorkspaceViewField("ganttResourceFilterImplicitAll", value);
+  }, [updateWorkspaceViewField]);
+  const setGanttIncludeUnassigned = useCallback((value: React.SetStateAction<boolean>) => {
+    updateWorkspaceViewField("ganttIncludeUnassigned", value);
+  }, [updateWorkspaceViewField]);
+  const setTaskViewShowCompleted = useCallback((value: React.SetStateAction<boolean>) => {
+    updateWorkspaceViewField("taskViewShowCompleted", value);
+  }, [updateWorkspaceViewField]);
+  const setTimelineSortMode = useCallback((value: React.SetStateAction<TimelineSortMode>) => {
+    updateWorkspaceViewField("timelineSortMode", value);
+  }, [updateWorkspaceViewField]);
+  const setGanttPresentationMode = useCallback((value: React.SetStateAction<GanttPresentationMode>) => {
+    updateWorkspaceViewField("ganttPresentationMode", value);
+  }, [updateWorkspaceViewField]);
+  const setShowHeatmap = useCallback((value: React.SetStateAction<boolean>) => {
+    updateWorkspaceViewField("showHeatmap", value);
+  }, [updateWorkspaceViewField]);
+  const setShowCriticalPathVisuals = useCallback((value: React.SetStateAction<boolean>) => {
+    updateWorkspaceViewField("showCriticalPathVisuals", value);
+  }, [updateWorkspaceViewField]);
+  const setShowDependencyArrows = useCallback((value: React.SetStateAction<boolean>) => {
+    updateWorkspaceViewField("showDependencyArrows", value);
+  }, [updateWorkspaceViewField]);
+  const setInactiveHeatmapExpanded = useCallback((value: React.SetStateAction<boolean>) => {
+    updateWorkspaceViewField("inactiveHeatmapExpanded", value);
+  }, [updateWorkspaceViewField]);
+  const setExpandedTaskSegments = useCallback((value: React.SetStateAction<string[]>) => {
+    updateWorkspaceViewField("expandedTaskSegments", value);
+  }, [updateWorkspaceViewField]);
+  const setExpandedResourceId = useCallback((value: React.SetStateAction<string | null>) => {
+    updateWorkspaceViewField("expandedResourceId", value);
+  }, [updateWorkspaceViewField]);
+  const setTeamIntervalStart = useCallback((value: React.SetStateAction<Date | null>) => {
+    updateWorkspaceViewField("teamIntervalStart", value);
+  }, [updateWorkspaceViewField]);
+  const setTeamIntervalEnd = useCallback((value: React.SetStateAction<Date | null>) => {
+    updateWorkspaceViewField("teamIntervalEnd", value);
+  }, [updateWorkspaceViewField]);
+  const setSelectedPlanBaselineId = useCallback((value: React.SetStateAction<string>) => {
+    updateWorkspaceViewField("selectedPlanBaselineId", value);
+  }, [updateWorkspaceViewField]);
+  const setAnalyticsRoleIds = useCallback((value: React.SetStateAction<string[]>) => {
+    updateWorkspaceViewField("analyticsRoleIds", value);
+  }, [updateWorkspaceViewField]);
+  const setAnalyticsResourceIds = useCallback((value: React.SetStateAction<string[]>) => {
+    updateWorkspaceViewField("analyticsResourceIds", value);
+  }, [updateWorkspaceViewField]);
+  const setAnalyticsIntervalStart = useCallback((value: React.SetStateAction<Date | null>) => {
+    updateWorkspaceViewField("analyticsIntervalStart", value);
+  }, [updateWorkspaceViewField]);
+  const setAnalyticsIntervalEnd = useCallback((value: React.SetStateAction<Date | null>) => {
+    updateWorkspaceViewField("analyticsIntervalEnd", value);
+  }, [updateWorkspaceViewField]);
+  const setAnalyticsIntervalIsDefault = useCallback((value: React.SetStateAction<boolean>) => {
+    updateWorkspaceViewField("analyticsIntervalIsDefault", value);
+  }, [updateWorkspaceViewField]);
+  const setTableSorts = useCallback((value: React.SetStateAction<Record<string, TableSortState>>) => {
+    updateWorkspaceViewField("tableSorts", value);
+  }, [updateWorkspaceViewField]);
+  const setTableFilters = useCallback((value: React.SetStateAction<Record<string, TableFiltersState>>) => {
+    updateWorkspaceViewField("tableFilters", value);
+  }, [updateWorkspaceViewField]);
+  const setPlanFactPeriodKind = useCallback((value: React.SetStateAction<PlanFactPeriodKind>) => {
+    updateWorkspaceViewField("planFactPeriodKind", value);
+  }, [updateWorkspaceViewField]);
+  const setPlanFactDimension = useCallback((value: React.SetStateAction<PlanFactDimension>) => {
+    updateWorkspaceViewField("planFactDimension", value);
+  }, [updateWorkspaceViewField]);
+  const setPlanFactMetric = useCallback((value: React.SetStateAction<PlanFactMetric>) => {
+    updateWorkspaceViewField("planFactMetric", value);
+  }, [updateWorkspaceViewField]);
+  const setPlanFactPeriodSort = useCallback((value: React.SetStateAction<TableSortState>) => {
+    updateWorkspaceViewField("planFactPeriodSort", value);
+  }, [updateWorkspaceViewField]);
+  const setBottleneckMode = useCallback((value: React.SetStateAction<BottleneckMode>) => {
+    updateWorkspaceViewField("bottleneckMode", value);
+  }, [updateWorkspaceViewField]);
+  const setBottleneckPastPeriodKind = useCallback((value: React.SetStateAction<BottleneckPastPeriodKind>) => {
+    updateWorkspaceViewField("bottleneckPastPeriodKind", value);
+  }, [updateWorkspaceViewField]);
+  const setBottleneckPastPeriodId = useCallback((value: React.SetStateAction<string>) => {
+    updateWorkspaceViewField("bottleneckPastPeriodId", value);
+  }, [updateWorkspaceViewField]);
+  const setPeriodReportKind = useCallback((value: React.SetStateAction<PeriodReportKind>) => {
+    updateWorkspaceViewField("periodReportKind", value);
+  }, [updateWorkspaceViewField]);
+  const setPeriodReportDay = useCallback((value: React.SetStateAction<string>) => {
+    updateWorkspaceViewField("periodReportDay", value);
+  }, [updateWorkspaceViewField]);
+  const setPeriodReportPeriodId = useCallback((value: React.SetStateAction<string>) => {
+    updateWorkspaceViewField("periodReportPeriodId", value);
+  }, [updateWorkspaceViewField]);
+  const setSelectedScenarioIds = useCallback((value: React.SetStateAction<string[]>) => {
+    updateWorkspaceViewField("selectedScenarioIds", value);
+  }, [updateWorkspaceViewField]);
+  const setComparisonBaselineScenarioId = useCallback((value: React.SetStateAction<string>) => {
+    updateWorkspaceViewField("comparisonBaselineScenarioId", value);
+  }, [updateWorkspaceViewField]);
+  const setComparisonTopMetric = useCallback((value: React.SetStateAction<TopMetric>) => {
+    updateWorkspaceViewField("comparisonTopMetric", value);
+  }, [updateWorkspaceViewField]);
+  const setComparisonExpandedRoleRows = useCallback(
+    (value: React.SetStateAction<Record<string, boolean>>) => {
+      updateWorkspaceViewField("comparisonExpandedRoleRows", value);
+    },
+    [updateWorkspaceViewField]
+  );
+
   // Scenarios state
   const [scenarios, setScenarios] = useState<ScenarioSummary[]>([]);
-  const [editingScenario, setEditingScenario] = useState<Scenario | null>(null);
-  const [scenarioNameDraft, setScenarioNameDraft] = useState("");
-  const [scenarioLines, setScenarioLines] = useState<ScenarioLine[]>([]);
-  const [scenarioEpics, setScenarioEpics] = useState<ScenarioEpic[]>([]);
-  const [scenarioEpicGroups, setScenarioEpicGroups] = useState<ScenarioEpicGroupMeta[]>([]);
-  const [scenarioStartDateDraft, setScenarioStartDateDraft] = useState<Date>(initialSnapshot.projectStartDate);
-  const [selectedScenarioIds, setSelectedScenarioIds] = useState<string[]>([]);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
   const [scenarioUnfixableErrors, setScenarioUnfixableErrors] = useState<ScheduleValidationError[]>([]);
   const [scenarioGroupBuilderError, setScenarioGroupBuilderError] = useState<string | null>(null);
   const [scenarioEpicBuilderError, setScenarioEpicBuilderError] = useState<string | null>(null);
-  const [scenarioGroupBaseNameDraft, setScenarioGroupBaseNameDraft] = useState("Курс №");
-  const [scenarioGroupCountDraft, setScenarioGroupCountDraft] = useState("5");
-  const [scenarioGroupEpicBuilderDrafts, setScenarioGroupEpicBuilderDrafts] = useState<
-    Record<string, ScenarioGroupEpicBuilderDraft>
-  >({});
-  const [scenarioCalculatedSchedule, setScenarioCalculatedSchedule] = useState<import("@/lib/types").ScenarioCalculatedSchedule | null>(null);
   const [scenarioDraftMetrics, setScenarioDraftMetrics] = useState<ScenarioMetrics>(() => ({
     totalHours: 0,
     totalCost: 0,
@@ -865,9 +1167,6 @@ function ProjectApp() {
   const [scenarioMetricsLoading, setScenarioMetricsLoading] = useState(false);
   const [comparisonLoading, setComparisonLoading] = useState(false);
   const [comparisonData, setComparisonData] = useState<Array<{ scenario: Scenario; metrics: ScenarioMetrics }>>([]);
-  const [comparisonBaselineScenarioId, setComparisonBaselineScenarioId] = useState<string>("");
-  const [comparisonTopMetric, setComparisonTopMetric] = useState<TopMetric>("balance");
-  const [comparisonExpandedRoleRows, setComparisonExpandedRoleRows] = useState<Record<string, boolean>>({});
   const [scenarioOptimizerDialog, setScenarioOptimizerDialog] = useState<ScenarioOptimizerDialogState | null>(null);
   const [scenarioOptimizerLoading, setScenarioOptimizerLoading] = useState(false);
   const busyLocksRef = useRef(new Set<string>());
@@ -1151,8 +1450,6 @@ function ProjectApp() {
   const taskDatePickerRef = useRef<HTMLDivElement>(null);
   const taskDateTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
-  const [teamIntervalStart, setTeamIntervalStart] = useState<Date | null>(initialSnapshot.projectStartDate);
-  const [teamIntervalEnd, setTeamIntervalEnd] = useState<Date | null>(new Date());
   const [teamDatePickerOpen, setTeamDatePickerOpen] = useState<"start" | "end" | null>(null);
   const teamDatePickerRef = useRef<HTMLDivElement>(null);
   const teamDateTriggerRefs = useRef(new Map<"start" | "end", HTMLButtonElement | null>());
@@ -1311,7 +1608,6 @@ function ProjectApp() {
     draftUnitCount: string;
     error: string | null;
   } | null>(null);
-  const [expandedTaskSegments, setExpandedTaskSegments] = useState<string[]>([]);
   const ganttScrollRef = useRef<HTMLDivElement>(null);
   const ganttTimelineStartRef = useRef<HTMLDivElement>(null);
   const segmentEditorRef = useRef<HTMLDivElement>(null);
@@ -1355,40 +1651,21 @@ function ProjectApp() {
   const assigneeTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   const [taskViewFilterOpen, setTaskViewFilterOpen] = useState(false);
-  const [ganttGroupFilterIds, setGanttGroupFilterIds] = useState<string[]>([]);
   const [ganttGroupFilterDraftIds, setGanttGroupFilterDraftIds] = useState<string[]>([]);
-  const [ganttGroupFilterImplicitAll, setGanttGroupFilterImplicitAll] = useState(true);
   const [ganttGroupFilterDraftImplicitAll, setGanttGroupFilterDraftImplicitAll] = useState(true);
-  const [ganttResourceFilterIds, setGanttResourceFilterIds] = useState<string[]>([]);
   const [ganttResourceFilterDraftIds, setGanttResourceFilterDraftIds] = useState<string[]>([]);
-  const [ganttResourceFilterImplicitAll, setGanttResourceFilterImplicitAll] = useState(true);
   const [ganttResourceFilterDraftImplicitAll, setGanttResourceFilterDraftImplicitAll] = useState(true);
-  const [ganttIncludeUnassigned, setGanttIncludeUnassigned] = useState(false);
   const [ganttIncludeUnassignedDraft, setGanttIncludeUnassignedDraft] = useState(false);
-  const [taskViewShowCompleted, setTaskViewShowCompleted] = useState(true);
   const [taskViewShowCompletedDraft, setTaskViewShowCompletedDraft] = useState(true);
-  const [timelineSortMode, setTimelineSortMode] = useState<TimelineSortMode>("gantt");
-  const [ganttPresentationMode, setGanttPresentationMode] = useState<GanttPresentationMode>("grouped");
   const [timelineCreateTaskOpen, setTimelineCreateTaskOpen] = useState(false);
   const [timelineCreateTaskGroupId, setTimelineCreateTaskGroupId] = useState("");
   const [timelineCreateTaskError, setTimelineCreateTaskError] = useState<string | null>(null);
 
-  // Панели управления
-  const [activeTab, setActiveTab] = useState<AppTab>("gantt");
-  const [dictTab, setDictTab] = useState<DictTab>("roles");
-  // Фильтры для вкладки "Задачи"
-  const [taskFilters, setTaskFilters] = useState<{
-    name: string;
-    groupId: string;
-    status: string;
-    taskTypeId: string;
-  }>({ name: "", groupId: "", status: "", taskTypeId: "" });
   const [epicTemplateToCreateId, setEpicTemplateToCreateId] = useState<string>(
     initialSnapshot.epicTemplates?.[0]?.id ?? ""
   );
   const [epicLessonNumberDraft, setEpicLessonNumberDraft] = useState<string>("");
   const [epicCreateError, setEpicCreateError] = useState<string | null>(null);
-  const [expandedResourceId, setExpandedResourceId] = useState<string | null>(null);
   const [resourceHistoryOpen, setResourceHistoryOpen] = useState<{
     resourceId: string;
     type: "load" | "rate" | "payment";
@@ -1397,19 +1674,6 @@ function ProjectApp() {
     resourceId: string;
     type: CrewHistoryKind;
   } | null>(null);
-  const [showHeatmap, setShowHeatmap] = useState(true);
-  const [showCriticalPathVisuals, setShowCriticalPathVisuals] = useState(true);
-  const [showDependencyArrows, setShowDependencyArrows] = useState(false);
-  const [inactiveHeatmapExpanded, setInactiveHeatmapExpanded] = useState(false);
-  const [analyticsRoleIds, setAnalyticsRoleIds] = useState<string[]>([]);
-  const [analyticsResourceIds, setAnalyticsResourceIds] = useState<string[]>([]);
-  const [analyticsIntervalStart, setAnalyticsIntervalStart] = useState<Date | null>(
-    initialSnapshot.projectStartDate
-  );
-  const [analyticsIntervalEnd, setAnalyticsIntervalEnd] = useState<Date | null>(
-    initialSnapshot.projectStartDate
-  );
-  const [analyticsIntervalIsDefault, setAnalyticsIntervalIsDefault] = useState(true);
   const [analyticsDatePickerOpen, setAnalyticsDatePickerOpen] = useState<"start" | "end" | null>(null);
   const [analyticsDatePickerAnchor, setAnalyticsDatePickerAnchor] = useState<HTMLElement | null>(null);
   const analyticsDatePickerRef = useRef<HTMLDivElement>(null);
@@ -1417,41 +1681,6 @@ function ProjectApp() {
   const [analyticsRoleDraftIds, setAnalyticsRoleDraftIds] = useState<string[]>([]);
   const [analyticsResourcePopupOpen, setAnalyticsResourcePopupOpen] = useState(false);
   const [analyticsResourceDraftIds, setAnalyticsResourceDraftIds] = useState<string[]>([]);
-  const [tableSorts, setTableSorts] = useState<Record<string, TableSortState>>({
-    analyticsCycles: null,
-    analyticsWeeks: null,
-    analyticsRoleCycles: null,
-    analyticsRoleWeeks: null,
-    analyticsResourceCycles: null,
-    analyticsResourceWeeks: null,
-    budgetAssignments: { key: "date", direction: "desc" },
-  });
-  const [tableFilters, setTableFilters] = useState<Record<string, TableFiltersState>>({
-    analyticsCycles: {},
-    analyticsWeeks: {},
-    analyticsRoleCycles: {},
-    analyticsRoleWeeks: {},
-    analyticsResourceCycles: {},
-    analyticsResourceWeeks: {},
-    budgetAssignments: {},
-  });
-
-  const [planFactPeriodKind, setPlanFactPeriodKind] = useState<PlanFactPeriodKind>("cycle");
-  const [planFactDimension, setPlanFactDimension] = useState<PlanFactDimension>("resource");
-  const [planFactMetric, setPlanFactMetric] = useState<PlanFactMetric>("budget");
-  const [planFactPeriodSort, setPlanFactPeriodSort] = useState<TableSortState>({ key: "period", direction: "asc" });
-  const [bottleneckMode, setBottleneckMode] = useState<BottleneckMode>("hybrid_forecast");
-  const [bottleneckPastPeriodKind, setBottleneckPastPeriodKind] = useState<BottleneckPastPeriodKind>("cycle");
-  const [bottleneckPastPeriodId, setBottleneckPastPeriodId] = useState<string>("");
-  const [periodReportKind, setPeriodReportKind] = useState<PeriodReportKind>("day");
-  const [periodReportDay, setPeriodReportDay] = useState(() => {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, "0");
-    const day = String(today.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  });
-  const [periodReportPeriodId, setPeriodReportPeriodId] = useState<string>("");
   const [periodPlanReport, setPeriodPlanReport] = useState<PeriodPlanReport | null>(null);
   const [periodPlanFactReport, setPeriodPlanFactReport] = useState<PeriodPlanFactReport | null>(null);
   const [periodReportMarkdown, setPeriodReportMarkdown] = useState("");
@@ -1464,7 +1693,6 @@ function ProjectApp() {
   const mainTabs = [
     { id: "gantt", label: "Гант" },
     { id: "timeline", label: "Таймлайн" },
-    { id: "tasks", label: "Задачи" },
     { id: "dict", label: "Каталог" },
     { id: "budget", label: "Бюджет" },
     { id: "analytics", label: "Аналитика" },
@@ -1605,158 +1833,35 @@ function ProjectApp() {
   const cloneWeeklyReportLineConfig = (config: WeeklyReportLineConfig[]) =>
     config.map((line) => ({ ...line }));
 
-  const parsePersistedDate = (value: string | null) => (value ? new Date(value) : null);
-
   const applyPersistedViewState = useCallback(
     (value: PersistedProjectViewState | null, snapshotProjectStartDate?: Date | null) => {
-      const normalized =
-        value !== null
-          ? normalizePersistedProjectViewState(value, snapshotProjectStartDate ?? projectStartDate)
-          : createDefaultPersistedProjectViewState(snapshotProjectStartDate ?? projectStartDate);
+      const nextViewState = hydrateWorkspaceViewState(
+        value,
+        snapshotProjectStartDate ?? projectStartDate
+      );
+      const activeTabNext = requestedProjectTab ?? (nextViewState.activeTab as AppTab);
 
-      setActiveTab(requestedProjectTab ?? (normalized.activeTab as AppTab));
-      setDictTab(normalized.dictTab as DictTab);
-      setTaskFilters({ ...normalized.taskFilters });
-      setGanttGroupFilterIds([...normalized.ganttGroupFilterIds]);
-      setGanttGroupFilterDraftIds([...normalized.ganttGroupFilterIds]);
-      setGanttGroupFilterImplicitAll(normalized.ganttGroupFilterImplicitAll);
-      setGanttGroupFilterDraftImplicitAll(normalized.ganttGroupFilterImplicitAll);
-      setGanttResourceFilterIds([...normalized.ganttResourceFilterIds]);
-      setGanttResourceFilterDraftIds([...normalized.ganttResourceFilterIds]);
-      setGanttResourceFilterImplicitAll(normalized.ganttResourceFilterImplicitAll);
-      setGanttResourceFilterDraftImplicitAll(normalized.ganttResourceFilterImplicitAll);
-      setGanttIncludeUnassigned(normalized.ganttIncludeUnassigned);
-      setGanttIncludeUnassignedDraft(normalized.ganttIncludeUnassigned);
-      setTaskViewShowCompleted(normalized.taskViewShowCompleted);
-      setTaskViewShowCompletedDraft(normalized.taskViewShowCompleted);
-      setTimelineSortMode(normalized.timelineSortMode);
-      setGanttPresentationMode(normalized.ganttPresentationMode);
-      setShowHeatmap(normalized.showHeatmap);
-      setShowCriticalPathVisuals(normalized.showCriticalPathVisuals);
-      setShowDependencyArrows(normalized.showDependencyArrows);
-      setInactiveHeatmapExpanded(normalized.inactiveHeatmapExpanded);
-      setExpandedTaskSegments([...normalized.expandedTaskSegments]);
-      setExpandedResourceId(normalized.expandedResourceId);
-      setTeamIntervalStart(parsePersistedDate(normalized.teamIntervalStart));
-      setTeamIntervalEnd(parsePersistedDate(normalized.teamIntervalEnd));
-      setSelectedPlanBaselineId(normalized.selectedPlanBaselineId);
-      setAnalyticsRoleIds([...normalized.analyticsRoleIds]);
-      setAnalyticsResourceIds([...normalized.analyticsResourceIds]);
-      setAnalyticsIntervalStart(parsePersistedDate(normalized.analyticsIntervalStart));
-      setAnalyticsIntervalEnd(parsePersistedDate(normalized.analyticsIntervalEnd));
-      setAnalyticsIntervalIsDefault(normalized.analyticsIntervalIsDefault);
-      setTableSorts(normalized.tableSorts as Record<string, TableSortState>);
-      setTableFilters(normalized.tableFilters as Record<string, TableFiltersState>);
-      setPlanFactPeriodKind(normalized.planFactPeriodKind);
-      setPlanFactDimension(normalized.planFactDimension);
-      setPlanFactMetric(normalized.planFactMetric);
-      setPlanFactPeriodSort(normalized.planFactPeriodSort as TableSortState);
-      setBottleneckMode(normalized.bottleneckMode);
-      setBottleneckPastPeriodKind(normalized.bottleneckPastPeriodKind);
-      setBottleneckPastPeriodId(normalized.bottleneckPastPeriodId);
-      setPeriodReportKind(normalized.periodReportKind);
-      setPeriodReportDay(normalized.periodReportDay);
-      setPeriodReportPeriodId(normalized.periodReportPeriodId);
-      setSelectedScenarioIds([...normalized.selectedScenarioIds]);
-      setComparisonBaselineScenarioId(normalized.comparisonBaselineScenarioId);
-      setComparisonTopMetric(normalized.comparisonTopMetric);
-      setComparisonExpandedRoleRows({ ...normalized.comparisonExpandedRoleRows });
+      dispatchWorkspaceCommand({
+        type: "update-view",
+        updater: () => ({
+          ...nextViewState,
+          activeTab: activeTabNext,
+        }),
+      });
+
+      setGanttGroupFilterDraftIds([...nextViewState.ganttGroupFilterIds]);
+      setGanttGroupFilterDraftImplicitAll(nextViewState.ganttGroupFilterImplicitAll);
+      setGanttResourceFilterDraftIds([...nextViewState.ganttResourceFilterIds]);
+      setGanttResourceFilterDraftImplicitAll(nextViewState.ganttResourceFilterImplicitAll);
+      setGanttIncludeUnassignedDraft(nextViewState.ganttIncludeUnassigned);
+      setTaskViewShowCompletedDraft(nextViewState.taskViewShowCompleted);
     },
     [projectStartDate, requestedProjectTab]
   );
 
   const currentPersistedViewState = useMemo<PersistedProjectViewState>(
-    () =>
-      normalizePersistedProjectViewState(
-        {
-          activeTab,
-          dictTab,
-          taskFilters,
-          ganttGroupFilterIds,
-          ganttGroupFilterImplicitAll,
-          ganttResourceFilterIds,
-          ganttResourceFilterImplicitAll,
-          ganttIncludeUnassigned,
-          taskViewShowCompleted,
-          timelineSortMode,
-          ganttPresentationMode,
-          showHeatmap,
-          showCriticalPathVisuals,
-          showDependencyArrows,
-          inactiveHeatmapExpanded,
-          expandedTaskSegments,
-          expandedResourceId,
-          teamIntervalStart: teamIntervalStart?.toISOString() ?? null,
-          teamIntervalEnd: teamIntervalEnd?.toISOString() ?? null,
-          selectedPlanBaselineId,
-          analyticsRoleIds,
-          analyticsResourceIds,
-          analyticsIntervalStart: analyticsIntervalStart?.toISOString() ?? null,
-          analyticsIntervalEnd: analyticsIntervalEnd?.toISOString() ?? null,
-          analyticsIntervalIsDefault,
-          tableSorts,
-          tableFilters,
-          planFactPeriodKind,
-          planFactDimension,
-          planFactMetric,
-          planFactPeriodSort,
-          bottleneckMode,
-          bottleneckPastPeriodKind,
-          bottleneckPastPeriodId,
-          periodReportKind,
-          periodReportDay,
-          periodReportPeriodId,
-          selectedScenarioIds,
-          comparisonBaselineScenarioId,
-          comparisonTopMetric,
-          comparisonExpandedRoleRows,
-        },
-        projectStartDate
-      ),
-    [
-      activeTab,
-      analyticsIntervalEnd,
-      analyticsIntervalIsDefault,
-      analyticsIntervalStart,
-      analyticsResourceIds,
-      analyticsRoleIds,
-      bottleneckMode,
-      bottleneckPastPeriodId,
-      bottleneckPastPeriodKind,
-      comparisonBaselineScenarioId,
-      comparisonExpandedRoleRows,
-      comparisonTopMetric,
-      dictTab,
-      expandedResourceId,
-      expandedTaskSegments,
-      ganttPresentationMode,
-      ganttGroupFilterIds,
-      ganttGroupFilterImplicitAll,
-      ganttIncludeUnassigned,
-      ganttResourceFilterIds,
-      ganttResourceFilterImplicitAll,
-      inactiveHeatmapExpanded,
-      periodReportDay,
-      periodReportKind,
-      periodReportPeriodId,
-      planFactDimension,
-      planFactMetric,
-      planFactPeriodKind,
-      planFactPeriodSort,
-      projectStartDate,
-      selectedPlanBaselineId,
-      selectedScenarioIds,
-      showCriticalPathVisuals,
-      showDependencyArrows,
-      showHeatmap,
-      tableFilters,
-      tableSorts,
-      taskFilters,
-      taskViewShowCompleted,
-      teamIntervalEnd,
-      teamIntervalStart,
-      timelineSortMode,
-    ]
+    () => serializeWorkspaceViewState(workspaceStore.view, projectStartDate),
+    [projectStartDate, workspaceStore.view]
   );
   const serializedPersistedViewState = useMemo(
     () => JSON.stringify(currentPersistedViewState),
@@ -2190,26 +2295,8 @@ function ProjectApp() {
     mergeWorkNorms,
   ]);
 
-  const applySnapshot = useCallback((snapshot: ProjectSnapshot) => {
+  const hydrateWorkspaceDomainSnapshot = useCallback((snapshot: ProjectSnapshot): WorkspaceDomainState => {
     const normalizedSnapshot = normalizeSnapshot(snapshot);
-    setTasksData(normalizedSnapshot.tasksData.map(cloneTask));
-    setGroups(normalizedSnapshot.groups.map(group => ({ ...group })));
-    setRoles(normalizedSnapshot.roles.map(role => ({ ...role })));
-    setTaskTypes(
-      normalizedSnapshot.taskTypes.map(taskType => ({
-        ...taskType,
-        preferredRoleIds: [...taskType.preferredRoleIds],
-      }))
-    );
-    setWorkNorms(normalizedSnapshot.workNorms.map(norm => ({ ...norm })));
-    setEpicTemplates(cloneEpicTemplates(normalizedSnapshot.epicTemplates ?? []));
-    setResources(
-      normalizedSnapshot.resources.map(resource => ({
-        ...resource,
-        hourlyRate: resource.hourlyRate ?? 0,
-        isActive: resource.isActive ?? true,
-      }))
-    );
     const fallbackRateEntries: ResourceRateEntry[] = normalizedSnapshot.resources.map(resource => ({
       id: `rate-${resource.id}-fallback`,
       resourceId: resource.id,
@@ -2222,18 +2309,6 @@ function ProjectApp() {
       effectiveDate: new Date(normalizedSnapshot.projectStartDate),
       maxUnits: resource.maxUnits ?? HOURS_PER_DAY * 5,
     }));
-    setResourceRates(
-      cloneResourceRates(
-        normalizedSnapshot.resourceRates?.length ? normalizedSnapshot.resourceRates : fallbackRateEntries
-      )
-    );
-    setResourceLoads(
-      cloneResourceLoads(
-        normalizedSnapshot.resourceLoads?.length ? normalizedSnapshot.resourceLoads : fallbackLoadEntries
-      )
-    );
-    setResourcePayments(cloneResourcePayments(normalizedSnapshot.resourcePayments || []));
-    setServiceExpenses(cloneServiceExpenses(normalizedSnapshot.serviceExpenses || []));
     const normalizedAssignments = normalizeSingleAssignments(
       normalizedSnapshot.assignments.map(assignment => ({
         ...assignment,
@@ -2241,16 +2316,47 @@ function ProjectApp() {
         actualDaily: assignment.actualDaily ? { ...assignment.actualDaily } : undefined,
       }))
     );
-    setAssignments(normalizedAssignments);
-    setResourceCalendars(cloneResourceCalendars(normalizedSnapshot.resourceCalendars));
     const nextReportingPeriods = normalizedSnapshot.reportingPeriods?.length
       ? normalizedSnapshot.reportingPeriods
       : createReportingPeriods();
-    setReportingPeriods(cloneReportingPeriods(nextReportingPeriods));
-    setWeeklyProfile(cloneWeeklyProfile(normalizedSnapshot.weeklyProfile));
-    setWeeklyReportHistory(cloneWeeklyReportHistory(normalizedSnapshot.weeklyReportHistory || []));
-    setWeeklyReportLineConfig(cloneWeeklyReportLineConfig(normalizedSnapshot.weeklyReportLineConfig || []));
-    setProjectStartDate(new Date(normalizedSnapshot.projectStartDate));
+
+    return {
+      tasksData: normalizedSnapshot.tasksData.map(cloneTask),
+      groups: normalizedSnapshot.groups.map(group => ({ ...group })),
+      roles: normalizedSnapshot.roles.map(role => ({ ...role })),
+      taskTypes: normalizedSnapshot.taskTypes.map(taskType => ({
+        ...taskType,
+        preferredRoleIds: [...taskType.preferredRoleIds],
+      })),
+      workNorms: normalizedSnapshot.workNorms.map(norm => ({ ...norm })),
+      epicTemplates: cloneEpicTemplates(normalizedSnapshot.epicTemplates ?? []),
+      resources: normalizedSnapshot.resources.map(resource => ({
+        ...resource,
+        hourlyRate: resource.hourlyRate ?? 0,
+        isActive: resource.isActive ?? true,
+      })),
+      resourceRates: cloneResourceRates(
+        normalizedSnapshot.resourceRates?.length ? normalizedSnapshot.resourceRates : fallbackRateEntries
+      ),
+      resourceLoads: cloneResourceLoads(
+        normalizedSnapshot.resourceLoads?.length ? normalizedSnapshot.resourceLoads : fallbackLoadEntries
+      ),
+      resourcePayments: cloneResourcePayments(normalizedSnapshot.resourcePayments || []),
+      serviceExpenses: cloneServiceExpenses(normalizedSnapshot.serviceExpenses || []),
+      assignments: normalizedAssignments,
+      resourceCalendars: cloneResourceCalendars(normalizedSnapshot.resourceCalendars),
+      reportingPeriods: cloneReportingPeriods(nextReportingPeriods),
+      weeklyProfile: cloneWeeklyProfile(normalizedSnapshot.weeklyProfile),
+      weeklyReportHistory: cloneWeeklyReportHistory(normalizedSnapshot.weeklyReportHistory || []),
+      weeklyReportLineConfig: cloneWeeklyReportLineConfig(normalizedSnapshot.weeklyReportLineConfig || []),
+      projectStartDate: new Date(normalizedSnapshot.projectStartDate),
+      projectName: normalizedSnapshot.projectName,
+    };
+  }, [cloneEpicTemplates, cloneReportingPeriods, cloneResourceCalendars, cloneResourceLoads, cloneResourcePayments, cloneResourceRates, cloneServiceExpenses, cloneWeeklyProfile, cloneWeeklyReportHistory, cloneWeeklyReportLineConfig, normalizeSnapshot]);
+
+  const applySnapshot = useCallback((snapshot: ProjectSnapshot) => {
+    const hydratedDomain = hydrateWorkspaceDomainSnapshot(snapshot);
+    updateWorkspaceDomain(() => hydratedDomain);
     setProjectRollup({
       startDate: null,
       deadlineDate: null,
@@ -2261,17 +2367,44 @@ function ProjectApp() {
       calculatedAt: new Date(),
       isStale: true,
     });
-    setProjectName(normalizedSnapshot.projectName);
     setSnapshotRevision(previous => previous + 1);
-  }, [normalizeSnapshot]);
+  }, [hydrateWorkspaceDomainSnapshot, updateWorkspaceDomain]);
 
   const applyWorkspaceState = useCallback(
     (snapshot: ProjectSnapshot, viewState: PersistedProjectViewState | null) => {
       resetModuleHistory();
-      applySnapshot(snapshot);
-      applyPersistedViewState(viewState, snapshot.projectStartDate);
+      const hydratedDomain = hydrateWorkspaceDomainSnapshot(snapshot);
+      const hydratedView = hydrateWorkspaceViewState(viewState, hydratedDomain.projectStartDate);
+      dispatchWorkspaceCommand({
+        type: "hydrate",
+        state: createWorkspaceStoreState({
+          domain: hydratedDomain,
+          view: {
+            ...hydratedView,
+            activeTab: requestedProjectTab ?? (hydratedView.activeTab as AppTab),
+          },
+          scenario: createDefaultWorkspaceScenarioState(hydratedDomain.projectStartDate),
+        }),
+      });
+      setGanttGroupFilterDraftIds([...hydratedView.ganttGroupFilterIds]);
+      setGanttGroupFilterDraftImplicitAll(hydratedView.ganttGroupFilterImplicitAll);
+      setGanttResourceFilterDraftIds([...hydratedView.ganttResourceFilterIds]);
+      setGanttResourceFilterDraftImplicitAll(hydratedView.ganttResourceFilterImplicitAll);
+      setGanttIncludeUnassignedDraft(hydratedView.ganttIncludeUnassigned);
+      setTaskViewShowCompletedDraft(hydratedView.taskViewShowCompleted);
+      setProjectRollup({
+        startDate: null,
+        deadlineDate: null,
+        taskCountLeaf: 0,
+        projectDaysCalendar: null,
+        criticalCountLeaf: 0,
+        criticalPercentLeaf: 0,
+        calculatedAt: new Date(),
+        isStale: true,
+      });
+      setSnapshotRevision(previous => previous + 1);
     },
-    [applyPersistedViewState, applySnapshot, resetModuleHistory]
+    [hydrateWorkspaceDomainSnapshot, requestedProjectTab, resetModuleHistory]
   );
 
   const buildEmptySnapshot = useCallback(
@@ -2474,251 +2607,188 @@ function ProjectApp() {
     }
   }, [isStateReady, queueProjectMetaSave, serializedPersistedViewState]);
 
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      tasksData,
-      previousEntitiesRef.current.tasks,
-      task => task.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("tasks", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, tasksData]);
+  const enqueueAutosaveEntityDiff = useCallback(
+    function enqueueAutosaveEntityDiff<T, D>(
+      key: keyof ProjectChangesInput["changes"],
+      items: T[],
+      previousMap: Map<string, string>,
+      getKey: (item: T) => string,
+      mapDeleteKey: (key: string) => D
+    ) {
+      const { upsert, deletions } = computeDiff(items, previousMap, getKey, mapDeleteKey, serializeForDiff);
+      if (upsert.length || deletions.length) {
+        appendEntityChanges(key, { upsert, delete: deletions });
+      }
+    },
+    [appendEntityChanges, computeDiff, serializeForDiff]
+  );
 
   useEffect(() => {
     if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      groups,
-      previousEntitiesRef.current.groups,
-      group => group.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("groups", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, groups, isStateReady, serializeForDiff]);
 
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      rolesWithSortOrder,
-      previousEntitiesRef.current.roles,
-      role => role.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("roles", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, rolesWithSortOrder, serializeForDiff]);
+    const registry = [
+      () =>
+        enqueueAutosaveEntityDiff(
+          "tasks",
+          tasksData,
+          previousEntitiesRef.current.tasks,
+          task => task.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "groups",
+          groups,
+          previousEntitiesRef.current.groups,
+          group => group.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "roles",
+          rolesWithSortOrder,
+          previousEntitiesRef.current.roles,
+          role => role.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "taskTypes",
+          taskTypes,
+          previousEntitiesRef.current.taskTypes,
+          taskType => taskType.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "workNorms",
+          workNorms,
+          previousEntitiesRef.current.workNorms,
+          norm => norm.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "resources",
+          resources,
+          previousEntitiesRef.current.resources,
+          resource => resource.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "resourceRates",
+          resourceRates,
+          previousEntitiesRef.current.resourceRates,
+          entry => entry.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "resourceLoads",
+          resourceLoads,
+          previousEntitiesRef.current.resourceLoads,
+          entry => entry.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "resourcePayments",
+          resourcePayments,
+          previousEntitiesRef.current.resourcePayments,
+          payment => payment.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "serviceExpenses",
+          serviceExpenses,
+          previousEntitiesRef.current.serviceExpenses,
+          expense => expense.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "assignments",
+          assignments,
+          previousEntitiesRef.current.assignments,
+          buildAssignmentKey,
+          parseAssignmentKey
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "resourceCalendars",
+          resourceCalendars,
+          previousEntitiesRef.current.resourceCalendars,
+          calendar => calendar.resourceId,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "reportingPeriods",
+          reportingPeriods,
+          previousEntitiesRef.current.reportingPeriods,
+          period => period.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "epicTemplates",
+          epicTemplates,
+          previousEntitiesRef.current.epicTemplates,
+          template => template.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "weeklyProfile",
+          weeklyProfile ? [weeklyProfile] : [],
+          previousEntitiesRef.current.weeklyProfile,
+          profile => profile.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "weeklyReportHistory",
+          weeklyReportHistory,
+          previousEntitiesRef.current.weeklyReportHistory,
+          entry => entry.id,
+          key => key
+        ),
+      () =>
+        enqueueAutosaveEntityDiff(
+          "weeklyReportLineConfig",
+          weeklyReportLineConfig,
+          previousEntitiesRef.current.weeklyReportLineConfig,
+          line => line.id,
+          key => key
+        ),
+    ];
 
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      taskTypes,
-      previousEntitiesRef.current.taskTypes,
-      taskType => taskType.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("taskTypes", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, taskTypes]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      workNorms,
-      previousEntitiesRef.current.workNorms,
-      norm => norm.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("workNorms", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, workNorms]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      resources,
-      previousEntitiesRef.current.resources,
-      resource => resource.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("resources", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, resources, serializeForDiff]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      resourceRates,
-      previousEntitiesRef.current.resourceRates,
-      entry => entry.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("resourceRates", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, resourceRates, serializeForDiff]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      resourceLoads,
-      previousEntitiesRef.current.resourceLoads,
-      entry => entry.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("resourceLoads", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, resourceLoads, serializeForDiff]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      resourcePayments,
-      previousEntitiesRef.current.resourcePayments,
-      payment => payment.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("resourcePayments", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, resourcePayments, serializeForDiff]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      serviceExpenses,
-      previousEntitiesRef.current.serviceExpenses,
-      expense => expense.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("serviceExpenses", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, serviceExpenses]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      assignments,
-      previousEntitiesRef.current.assignments,
-      buildAssignmentKey,
-      parseAssignmentKey,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("assignments", { upsert, delete: deletions });
-    }
+    registry.forEach((runDiff) => runDiff());
   }, [
-    appendEntityChanges,
     assignments,
     buildAssignmentKey,
-    computeDiff,
+    enqueueAutosaveEntityDiff,
+    epicTemplates,
+    groups,
     isStateReady,
     parseAssignmentKey,
-    serializeForDiff,
+    reportingPeriods,
+    resourceCalendars,
+    resourceLoads,
+    resourcePayments,
+    resourceRates,
+    resources,
+    rolesWithSortOrder,
+    serviceExpenses,
+    taskTypes,
+    tasksData,
+    weeklyProfile,
+    weeklyReportHistory,
+    weeklyReportLineConfig,
+    workNorms,
   ]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      resourceCalendars,
-      previousEntitiesRef.current.resourceCalendars,
-      calendar => calendar.resourceId,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("resourceCalendars", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, resourceCalendars, serializeForDiff]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      reportingPeriods,
-      previousEntitiesRef.current.reportingPeriods,
-      period => period.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("reportingPeriods", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, reportingPeriods, serializeForDiff]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      epicTemplates,
-      previousEntitiesRef.current.epicTemplates,
-      template => template.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("epicTemplates", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, epicTemplates, isStateReady, serializeForDiff]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      weeklyProfile ? [weeklyProfile] : [],
-      previousEntitiesRef.current.weeklyProfile,
-      profile => profile.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("weeklyProfile", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, weeklyProfile]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      weeklyReportHistory,
-      previousEntitiesRef.current.weeklyReportHistory,
-      entry => entry.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("weeklyReportHistory", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, weeklyReportHistory]);
-
-  useEffect(() => {
-    if (!isStateReady || !autosaveEnabledRef.current) return;
-    const { upsert, deletions } = computeDiff(
-      weeklyReportLineConfig,
-      previousEntitiesRef.current.weeklyReportLineConfig,
-      line => line.id,
-      key => key,
-      serializeForDiff
-    );
-    if (upsert.length || deletions.length) {
-      appendEntityChanges("weeklyReportLineConfig", { upsert, delete: deletions });
-    }
-  }, [appendEntityChanges, computeDiff, isStateReady, serializeForDiff, weeklyReportLineConfig]);
 
   useEffect(() => {
     if (roles.length === 0) {
@@ -6518,6 +6588,151 @@ function ProjectApp() {
     return distributeSegmentMetricByDuration(withLoadHours, task.workUnits, "unitCount");
   };
 
+  const distributeSegmentMetricAcrossAllSegments = (
+    segments: TaskSegment[],
+    totalValue: number | undefined,
+    field: "loadHours" | "unitCount"
+  ) => distributeSegmentMetricTotalByDurationModel(segments, field, totalValue);
+
+  const getTaskNormDerivedHours = (
+    taskTypeId: string | null | undefined,
+    workUnits: number | undefined,
+    fallbackWork?: number
+  ) => {
+    const norm = getWorkNormForTaskType(taskTypeId ?? null);
+    const hours = calculateTaskWorkHoursFromNormModel(
+      { workUnits, work: fallbackWork },
+      norm
+    );
+    return roundTo(Math.max(0, hours), 1);
+  };
+
+  const getNormHoursForUnits = (unitCount: number | undefined, norm: WorkNorm | null) => {
+    if (!norm) return undefined;
+    const normalizedUnits = normalizeSegmentMetricInput(unitCount);
+    if (normalizedUnits === undefined) return undefined;
+    return roundTo(
+      calculateTaskWorkHoursFromNormModel(
+        { workUnits: normalizedUnits, work: undefined },
+        norm
+      ),
+      1
+    );
+  };
+
+  const getNormUnitsForHours = (loadHours: number | undefined, norm: WorkNorm | null) => {
+    if (!norm || norm.minutesPerUnit <= 0) return undefined;
+    const normalizedHours = normalizeSegmentMetricInput(loadHours);
+    if (normalizedHours === undefined) return undefined;
+    return roundTo((normalizedHours * 60) / norm.minutesPerUnit, 1);
+  };
+
+  const syncSegmentMetricsWithTask = (
+    task: Task,
+    segments: TaskSegment[],
+    metricMode: "preserve" | "redistribute" = "preserve"
+  ) => {
+    const normalizedSegments = segments.map((segment) => ({
+      ...segment,
+      loadHours: normalizeSegmentMetricInput(segment.loadHours),
+      unitCount: normalizeSegmentMetricInput(segment.unitCount),
+    }));
+    const norm = getWorkNormForTaskType(task.taskTypeId ?? null);
+
+    if (!norm) {
+      const hasPartialLoadHours =
+        hasSegmentMetric(normalizedSegments, "loadHours") &&
+        normalizedSegments.some(
+          (segment) => normalizeSegmentMetricInput(segment.loadHours) === undefined
+        ) &&
+        normalizeSegmentMetricInput(task.work) !== undefined;
+      const hasPartialUnitCount =
+        hasSegmentMetric(normalizedSegments, "unitCount") &&
+        normalizedSegments.some(
+          (segment) => normalizeSegmentMetricInput(segment.unitCount) === undefined
+        ) &&
+        normalizeSegmentMetricInput(task.workUnits) !== undefined;
+
+      if (metricMode === "redistribute") {
+        let next = distributeSegmentMetricAcrossAllSegments(normalizedSegments, task.work, "loadHours");
+        const taskUnits = normalizeSegmentMetricInput(task.workUnits);
+        if (taskUnits !== undefined) {
+          next = distributeSegmentMetricAcrossAllSegments(next, taskUnits, "unitCount");
+        }
+        return next;
+      }
+      if (hasPartialLoadHours || hasPartialUnitCount) {
+        let next: TaskSegment[] = normalizedSegments;
+        if (normalizeSegmentMetricInput(task.work) !== undefined) {
+          next = distributeSegmentMetricAcrossAllSegments(next, task.work, "loadHours");
+        }
+        if (normalizeSegmentMetricInput(task.workUnits) !== undefined) {
+          next = distributeSegmentMetricAcrossAllSegments(next, task.workUnits, "unitCount");
+        }
+        return next;
+      }
+      return hydrateSegmentMetricsFromTask(task, normalizedSegments);
+    }
+
+    if (metricMode === "redistribute") {
+      const redistributedUnits = distributeSegmentMetricAcrossAllSegments(
+        normalizedSegments,
+        task.workUnits,
+        "unitCount"
+      );
+      return redistributedUnits.map((segment) => ({
+        ...segment,
+        loadHours: getNormHoursForUnits(segment.unitCount, norm),
+      }));
+    }
+
+    const hasExplicitUnits = normalizedSegments.some(
+      (segment) => normalizeSegmentMetricInput(segment.unitCount) !== undefined
+    );
+    const hasExplicitHours = normalizedSegments.some(
+      (segment) => normalizeSegmentMetricInput(segment.loadHours) !== undefined
+    );
+    const hasMissingUnits = normalizedSegments.some(
+      (segment) => normalizeSegmentMetricInput(segment.unitCount) === undefined
+    );
+
+    if (!hasExplicitUnits && !hasExplicitHours) {
+      const hydratedUnits = distributeSegmentMetricAcrossAllSegments(
+        normalizedSegments,
+        task.workUnits,
+        "unitCount"
+      );
+      return hydratedUnits.map((segment) => ({
+        ...segment,
+        loadHours: getNormHoursForUnits(segment.unitCount, norm),
+      }));
+    }
+
+    if (!hasExplicitUnits && hasExplicitHours) {
+      return normalizedSegments.map((segment) => ({
+        ...segment,
+        unitCount: getNormUnitsForHours(segment.loadHours, norm),
+      }));
+    }
+
+    if (hasMissingUnits && normalizeSegmentMetricInput(task.workUnits) !== undefined) {
+      const redistributedUnits = distributeSegmentMetricAcrossAllSegments(
+        normalizedSegments,
+        task.workUnits,
+        "unitCount"
+      );
+      return redistributedUnits.map((segment) => ({
+        ...segment,
+        loadHours: getNormHoursForUnits(segment.unitCount, norm),
+      }));
+    }
+
+    return normalizedSegments.map((segment) => ({
+      ...segment,
+      loadHours: getNormHoursForUnits(segment.unitCount, norm),
+    }));
+  };
+
   const applyTaskMetricTotals = (
     task: Task,
     changes: Partial<Pick<Task, "work" | "workUnits">>
@@ -6575,17 +6790,14 @@ function ProjectApp() {
     return { top, left };
   };
 
-  const openTaskPopup = (taskId: string, triggerElement: HTMLElement) => {
+  const openTaskPopup = (taskId: string, _triggerElement: HTMLElement) => {
     if (taskPopupOpenId === taskId) {
       setTaskPopupOpenId(null);
       setTaskPopupPosition(null);
       return;
     }
-    const pos = getTaskPopupPosition(triggerElement);
-    if (pos) {
-      setTaskPopupOpenId(taskId);
-      setTaskPopupPosition(pos);
-    }
+    setTaskPopupOpenId(taskId);
+    setTaskPopupPosition(null);
   };
 
   const closeTaskPopup = () => {
@@ -6815,8 +7027,7 @@ function ProjectApp() {
       calculatedAt: new Date(),
       isStale: false,
     });
-    setTasksData(result.scheduledTasks.map(cloneTask));
-  }, [cloneTask]);
+  }, []);
 
   const recalculateProjectNow = useCallback(() => {
     if (isProjectArchived) return;
@@ -7844,15 +8055,24 @@ function ProjectApp() {
     applyTaskTimingChange(taskId, { duration: validDuration }, "manual-duration");
   };
 
-  // Функция для обновления названия задачи
-  const updateTaskName = (taskId: string, newName: string) => {
-    const validName = newName.trim();
-    if (validName.length === 0) return; // Предотвращаем пустые названия
-    
+  const setTaskNameDraft = (taskId: string, newName: string) => {
     setTasksData(prevTasks =>
       prevTasks.map(task =>
         task.id === taskId
-          ? { ...task, name: validName }
+          ? { ...task, name: newName }
+          : task
+      )
+    );
+  };
+
+  const commitTaskName = (taskId: string, newName: string) => {
+    const validName = newName.trim();
+    const nextName = validName.length > 0 ? validName : "Без названия";
+
+    setTasksData(prevTasks =>
+      prevTasks.map(task =>
+        task.id === taskId
+          ? { ...task, name: nextName }
           : task
       )
     );
@@ -7903,6 +8123,7 @@ function ProjectApp() {
     const segments = getTaskSegments(task);
     const targetSegment = segments[segmentIndex];
     if (!targetSegment) return;
+    const norm = getWorkNormForTaskType(task.taskTypeId ?? null);
 
     const applySegmentValueUpdates = (items: TaskSegment[]) =>
       items.map((segment, index) => {
@@ -7913,6 +8134,12 @@ function ProjectApp() {
         }
         if (updates.applyUnitCount) {
           nextSegment.unitCount = normalizeSegmentMetricInput(updates.unitCount);
+        }
+        if (norm && updates.applyLoadHours) {
+          nextSegment.unitCount = getNormUnitsForHours(nextSegment.loadHours, norm);
+        }
+        if (norm && updates.applyUnitCount) {
+          nextSegment.loadHours = getNormHoursForUnits(nextSegment.unitCount, norm);
         }
         return nextSegment;
       });
@@ -7973,6 +8200,38 @@ function ProjectApp() {
       manualWorkingDates: task.manualWorkingDates,
       createSegmentUid,
     });
+    updateTaskSegments(taskId, nextSegments, { metricMode: "redistribute" });
+  };
+
+  const removeTaskSegment = (taskId: string, segmentIndex: number) => {
+    const task = tasksData.find(item => item.id === taskId);
+    if (!task) return;
+    const nextSegments = removeTaskSegmentModel(getTaskSegments(task), segmentIndex);
+    updateTaskSegments(taskId, nextSegments, { metricMode: "redistribute" });
+  };
+
+  const updateTaskSegmentDuration = (taskId: string, segmentIndex: number, duration: number) => {
+    const task = tasksData.find(item => item.id === taskId);
+    if (!task) return;
+    const nextSegments = buildSegmentsAfterDurationChangeModel({
+      manualWorkingDates: task.manualWorkingDates ?? [],
+      segments: getTaskSegments(task),
+      segmentIndex,
+      proposedDuration: duration,
+    });
+    updateTaskSegments(taskId, nextSegments, { metricMode: "redistribute" });
+  };
+
+  const updateTaskSegmentStatus = (
+    taskId: string,
+    segmentIndex: number,
+    status: TaskSegmentStatus
+  ) => {
+    const task = tasksData.find(item => item.id === taskId);
+    if (!task) return;
+    const nextSegments = getTaskSegments(task).map((segment, index) =>
+      index === segmentIndex ? { ...segment, status: normalizeSegmentStatus(status) } : segment
+    );
     updateTaskSegments(taskId, nextSegments);
   };
 
@@ -8086,13 +8345,13 @@ function ProjectApp() {
   const getTaskSegments = (task: Task) => {
     if (task.segments && task.segments.length > 0) {
       const normalized = normalizeTaskSegments(task.id, task.segments);
-      return hydrateSegmentMetricsFromTask(task, normalized);
+      return syncSegmentMetricsWithTask(task, normalized);
     }
     if (task.breakDates && task.breakDates.length > 0) {
       const workingDates = getTaskWorkingDates(task);
       const built = buildSegmentsFromWorkingDates(task.id, workingDates);
       const byProgress = distributeSegmentStatusesByProgress(built, task.progress ?? 0);
-      return hydrateSegmentMetricsFromTask(task, byProgress);
+      return syncSegmentMetricsWithTask(task, byProgress);
     }
     const fallback: TaskSegment[] = [
       {
@@ -8103,7 +8362,7 @@ function ProjectApp() {
       },
     ];
     const byProgress = distributeSegmentStatusesByProgress(fallback, task.progress ?? 0);
-    return hydrateSegmentMetricsFromTask(task, byProgress);
+    return syncSegmentMetricsWithTask(task, byProgress);
   };
 
   const getSegmentEndDate = (
@@ -8229,12 +8488,20 @@ function ProjectApp() {
     );
   };
 
-  const updateTaskSegments = (taskId: string, segments: TaskSegment[]) => {
+  const updateTaskSegments = (
+    taskId: string,
+    segments: TaskSegment[],
+    options?: { metricMode?: "preserve" | "redistribute" }
+  ) => {
     setTasksData(prevTasks =>
       prevTasks.map(task => {
         if (task.id !== taskId) return task;
         const normalizedSegments = normalizeTaskSegments(task.id, segments);
-        const hydratedSegments = hydrateSegmentMetricsFromTask(task, normalizedSegments);
+        const hydratedSegments = syncSegmentMetricsWithTask(
+          task,
+          normalizedSegments,
+          options?.metricMode ?? "preserve"
+        );
         const schedule = buildTaskScheduleFromSegments(
           hydratedSegments,
           task.manualWorkingDates
@@ -8242,9 +8509,15 @@ function ProjectApp() {
         let nextProgress = calculateTaskProgressFromSegments(schedule.segments);
         const nextWork = getSegmentMetricSum(schedule.segments, "loadHours");
         const nextWorkUnits = getSegmentMetricSum(schedule.segments, "unitCount");
+        const nextTaskDraft: Task = {
+          ...task,
+          segments: schedule.segments,
+          work: nextWork,
+          workUnits: nextWorkUnits,
+        };
 
         // Hours priority: if task has actual hours, compute progress from hours
-        const planHrs = getTaskWorkHours(task);
+        const planHrs = getTaskWorkHours(nextTaskDraft);
         const actualHrs = planHrs > 0 ? getTaskActualHours(task.id) : 0;
         if (actualHrs > 0 && planHrs > 0) {
           nextProgress = normalizeProgressValue((actualHrs / planHrs) * 100);
@@ -8587,17 +8860,24 @@ function ProjectApp() {
         if (task.id !== taskId) return task;
         const norm = getWorkNormForTaskType(taskTypeId);
         const taskType = getTaskTypeById(taskTypeId);
+        const nextWorkUnits = norm ? (taskType?.defaultUnits ?? task.workUnits ?? 1) : undefined;
+        const nextWork = norm
+          ? getTaskNormDerivedHours(taskTypeId, nextWorkUnits, task.work)
+          : getTaskWorkHours(task);
         const shouldAutoAssign =
           !task.isParent &&
           (!task.assignedResources || task.assignedResources.length === 0) &&
           defaultResource;
-        return {
+        const nextTask: Task = {
           ...task,
           taskTypeId,
-          workUnits: norm ? (taskType?.defaultUnits ?? task.workUnits ?? 1) : undefined,
-          work: norm ? undefined : task.work,
+          workUnits: nextWorkUnits,
+          work: nextWork,
           assignedResources: shouldAutoAssign ? [defaultResource.id] : task.assignedResources,
         };
+        return norm
+          ? applyTaskMetricTotals(nextTask, { workUnits: nextWorkUnits, work: nextWork })
+          : applyTaskMetricTotals(nextTask, { work: nextWork });
       })
     );
     if (defaultResource) {
@@ -8617,7 +8897,16 @@ function ProjectApp() {
     setTasksData(prevTasks =>
       prevTasks.map(task =>
         task.id === taskId
-          ? applyTaskMetricTotals(task, { workUnits: units })
+          ? (() => {
+              const norm = getWorkNormForTaskType(task.taskTypeId ?? null);
+              const nextWork = norm
+                ? getTaskNormDerivedHours(task.taskTypeId ?? null, units, task.work)
+                : task.work;
+              return applyTaskMetricTotals(
+                task,
+                norm ? { workUnits: units, work: nextWork } : { workUnits: units }
+              );
+            })()
           : task
       )
     );
@@ -14561,20 +14850,15 @@ function ProjectApp() {
                   type="text"
                   value={task.name}
                   onChange={(e) => {
-                    const newName = e.target.value;
-                    setTasksData(prevTasks =>
-                      prevTasks.map(t =>
-                        t.id === task.id ? { ...t, name: newName } : t
-                      )
-                    );
+                    setTaskNameDraft(task.id, e.target.value);
                   }}
                   onBlur={() => {
-                    updateTaskName(task.id, task.name);
+                    commitTaskName(task.id, task.name);
                     setEditingNameId(null);
                   }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      updateTaskName(task.id, task.name);
+                    if (e.key === "Enter") {
+                      commitTaskName(task.id, task.name);
                       setEditingNameId(null);
                     }
                   }}
@@ -14596,6 +14880,7 @@ function ProjectApp() {
               )}
               <button
                 type="button"
+                data-task-settings-button="true"
                 onMouseDown={stopMouseDown}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -14667,26 +14952,48 @@ function ProjectApp() {
               </div>
             )}
 
-            {/* Task Popup */}
-            {taskPopupOpenId === task.id && taskPopupPosition && createPortal(
+            {/* Task Drawer */}
+            {taskPopupOpenId === task.id && createPortal(
+                <div
+                  className="fixed inset-0 z-[1100] flex justify-end bg-brand-black/15"
+                  onMouseDown={(event) => {
+                    if (event.target === event.currentTarget) {
+                      closeTaskPopup();
+                    }
+                  }}
+                >
                 <div
                   ref={taskPopupRef}
+                  data-testid="task-drawer"
+                  data-task-id={task.id}
                   onMouseDown={stopMouseDown}
-                  className="fixed z-[1100] w-[380px] bg-white rounded-lg shadow-xl border border-brand-gray"
-                  style={{ top: taskPopupPosition.top, left: taskPopupPosition.left }}
+                  className="flex h-full w-[520px] max-w-[92vw] flex-col border-l border-brand-gray bg-white shadow-2xl"
                 >
                   {/* Header */}
-                  <div className="flex items-center justify-between px-3 py-2 border-b border-brand-gray">
-                    <span className="text-sm font-semibold truncate flex-1">{task.name}</span>
+                  <div className="flex items-center justify-between gap-3 border-b border-brand-gray px-4 py-3">
+                    <input
+                      type="text"
+                      value={task.name}
+                      onChange={(event) => setTaskNameDraft(task.id, event.target.value)}
+                      onBlur={(event) => commitTaskName(task.id, event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          commitTaskName(task.id, event.currentTarget.value);
+                          event.currentTarget.blur();
+                        }
+                      }}
+                      placeholder="Название задачи"
+                      className="h-9 flex-1 min-w-0 rounded-md border border-brand-gray bg-white px-3 text-[16px] font-semibold text-brand-black focus:outline-none focus:border-brand-yellow"
+                    />
                     <button
                       onClick={() => closeTaskPopup()}
                       onMouseDown={stopMouseDown}
-                      className="w-5 h-5 flex items-center justify-center rounded hover:bg-surface-muted text-brand-black/40 hover:text-brand-black"
+                      className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-surface-muted text-brand-black/40 hover:text-brand-black"
                     >
                       ✕
                     </button>
                   </div>
-                  <div className="p-3 space-y-3 max-h-[60vh] overflow-y-auto text-[10px]">
+                  <div className="flex-1 overflow-y-auto p-4 space-y-4 text-[10px]">
                   {task.isParent ? (
                     <>
                     {/* Epic: Duration */}
@@ -14773,6 +15080,11 @@ function ProjectApp() {
                         <span className="inline-flex items-center h-6 px-1.5 rounded-md bg-surface-muted text-[9px] text-brand-black/60">
                           {taskWorkHours > 0 ? `${taskWorkHours.toFixed(1)}ч` : "0ч"}
                         </span>
+                      </div>
+                      <div className="text-[9px] leading-relaxed text-brand-black/45">
+                        {taskNorm
+                          ? `Справа от типа: количество в ${taskNorm.unitName || "единицах"} по нормативу и расчетные часы задачи.`
+                          : "Справа от типа: ручной ввод плановых часов задачи; серый бейдж показывает итоговые часы."}
                       </div>
                     </div>
 
@@ -14917,6 +15229,131 @@ function ProjectApp() {
                         />,
                         document.body
                       )}
+                    </div>
+
+                    {/* Segments */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">
+                          Сегменты
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => addTaskSegment(task.id)}
+                          onMouseDown={stopMouseDown}
+                          className="inline-flex items-center gap-1 rounded-md border border-brand-gray px-2 py-1 text-[10px] text-brand-black/70 hover:bg-surface-muted"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>Добавить сегмент</span>
+                        </button>
+                      </div>
+                      <div className="text-[9px] leading-relaxed text-brand-black/45">
+                        Справа в строке сегмента выбирается его статус. Поля ниже: старт это дата начала сегмента, длительность это число рабочих дней, часы это ручной объем часов сегмента, единицы это объем работ сегмента в единицах норматива.
+                      </div>
+                      <div className="space-y-2">
+                        {baseSegments.map((segment, index) => (
+                          <div
+                            key={`${task.id}-drawer-segment-${segment.id}`}
+                            data-task-drawer-segment-row="true"
+                            className="rounded-md border border-brand-gray/70 bg-surface-muted/30 p-2 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="text-[10px] font-semibold text-brand-black/70">
+                                Сегмент {index + 1}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  data-task-drawer-remove-segment="true"
+                                  onClick={() => removeTaskSegment(task.id, index)}
+                                  onMouseDown={stopMouseDown}
+                                  disabled={baseSegments.length <= 1}
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-brand-gray bg-white text-brand-black/50 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-30"
+                                  title={baseSegments.length <= 1 ? "Нельзя удалить единственный сегмент" : "Удалить сегмент"}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                                <select
+                                  value={normalizeSegmentStatus(segment.status)}
+                                  onChange={(event) =>
+                                    updateTaskSegmentStatus(
+                                      task.id,
+                                      index,
+                                      event.target.value as TaskSegmentStatus
+                                    )
+                                  }
+                                  title="Статус сегмента"
+                                  className="h-6 rounded-md border border-brand-gray bg-white px-2 text-[10px] text-brand-black/70"
+                                >
+                                  <option value="todo">To Do</option>
+                                  <option value="in-progress">In Progress</option>
+                                  <option value="done">Done</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className="space-y-1">
+                                <div className="text-[9px] uppercase tracking-wide text-brand-black/40">Старт</div>
+                                <input
+                                  type="date"
+                                  title="Старт сегмента"
+                                  value={formatDateKey(segment.startDate)}
+                                  onChange={(event) => {
+                                    if (!event.target.value) return;
+                                    updateTaskSegmentStartDate(task.id, index, parseDateKey(event.target.value));
+                                  }}
+                                  className="h-8 w-full rounded-md border border-brand-gray bg-white px-2 text-[10px] text-brand-black"
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <div className="text-[9px] uppercase tracking-wide text-brand-black/40">Длительность</div>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  title="Длительность сегмента"
+                                  value={segment.duration}
+                                  onChange={(event) => {
+                                    const parsed = Number.parseInt(event.target.value, 10);
+                                    updateTaskSegmentDuration(task.id, index, Number.isFinite(parsed) ? parsed : 1);
+                                  }}
+                                  className="h-8 w-full rounded-md border border-brand-gray bg-white px-2 text-[10px] text-brand-black"
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <div className="text-[9px] uppercase tracking-wide text-brand-black/40">Часы</div>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  title="Ручные часы сегмента"
+                                  value={formatDecimalInput(segment.loadHours ?? null, 1)}
+                                  onChange={(event) => {
+                                    const parsed = parseOptionalSegmentMetricInput(event.target.value);
+                                    if (parsed === null) return;
+                                    updateTaskSegmentLoadHours(task.id, index, parsed);
+                                  }}
+                                  className="h-8 w-full rounded-md border border-brand-gray bg-white px-2 text-[10px] text-brand-black"
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <div className="text-[9px] uppercase tracking-wide text-brand-black/40">Единицы</div>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  title="Ручные единицы сегмента"
+                                  value={formatDecimalInput(segment.unitCount ?? null, 1)}
+                                  onChange={(event) => {
+                                    const parsed = parseOptionalSegmentMetricInput(event.target.value);
+                                    if (parsed === null) return;
+                                    updateTaskSegmentUnitCount(task.id, index, parsed);
+                                  }}
+                                  className="h-8 w-full rounded-md border border-brand-gray bg-white px-2 text-[10px] text-brand-black"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
 
                     {/* Progress */}
@@ -15530,6 +15967,7 @@ function ProjectApp() {
                       <span>Удалить {task.isParent ? "эпик" : "задачу"}</span>
                     </button>
                   </div>
+                </div>
                 </div>,
                 document.body
               )}
@@ -18874,376 +19312,6 @@ function ProjectApp() {
                   <span>Применить импорт</span>
                 </button>
               )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {activeTab === "tasks" && (
-        <div
-          className="order-30 flex-1 overflow-auto bg-white"
-          data-testid="project-panel-tasks"
-          data-project-panel="tasks"
-        >
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-brand-black">Задачи</h3>
-              <button
-                type="button"
-                onClick={() => setActiveTab("gantt")}
-                className="text-xs text-brand-black hover:text-brand-yellow"
-                title="Открыть задачи в Ганте"
-              >
-                Открыть в Ганте
-              </button>
-            </div>
-
-            <div className="overflow-x-auto border border-brand-gray rounded-md">
-              <table className="min-w-[1200px] w-full text-xs">
-                <thead className="bg-surface-muted">
-                  <tr className="text-[10px] text-brand-black/60">
-                    <th className="px-2 py-1.5 text-left">Задача</th>
-                    <th className="px-2 py-1.5 text-left">Тип задачи</th>
-                    <th className="px-2 py-1.5 text-left">Группа</th>
-                    <th className="px-2 py-1.5 text-left">Старт</th>
-                    <th className="px-2 py-1.5 text-right">Дни</th>
-                    <th className="px-2 py-1.5 text-left">Статус</th>
-                    <th className="px-2 py-1.5 text-right">Прогресс, %</th>
-                    <th className="px-2 py-1.5 text-left">Действия</th>
-                  </tr>
-                  <tr className="bg-surface-muted border-t border-brand-gray/30">
-                    <th className="px-2 py-1">
-                      <input
-                        type="text"
-                        value={taskFilters.name}
-                        onChange={(e) => setTaskFilters(prev => ({ ...prev, name: e.target.value }))}
-                        placeholder="Фильтр по названию"
-                        className="w-full text-xs border border-brand-gray rounded px-2 py-0.5"
-                      />
-                    </th>
-                    <th className="px-2 py-1">
-                      <select
-                        value={taskFilters.taskTypeId}
-                        onChange={(e) => setTaskFilters(prev => ({ ...prev, taskTypeId: e.target.value }))}
-                        className="w-full text-xs border border-brand-gray rounded px-2 py-0.5 bg-white"
-                      >
-                        <option value="">Все типы</option>
-                        {taskTypes
-                          .slice()
-                          .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                          .map(tt => (
-                            <option key={tt.id} value={tt.id}>{tt.name}</option>
-                          ))}
-                      </select>
-                    </th>
-                    <th className="px-2 py-1">
-                      <select
-                        value={taskFilters.groupId}
-                        onChange={(e) => setTaskFilters(prev => ({ ...prev, groupId: e.target.value }))}
-                        className="w-full text-xs border border-brand-gray rounded px-2 py-0.5 bg-white"
-                      >
-                        <option value="">Все группы</option>
-                        {groups
-                          .slice()
-                          .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                          .map(group => (
-                            <option key={group.id} value={group.id}>{group.name}</option>
-                          ))}
-                      </select>
-                    </th>
-                    <th className="px-2 py-1"></th>
-                    <th className="px-2 py-1"></th>
-                    <th className="px-2 py-1">
-                      <select
-                        value={taskFilters.status}
-                        onChange={(e) => setTaskFilters(prev => ({ ...prev, status: e.target.value }))}
-                        className="w-full text-xs border border-brand-gray rounded px-2 py-0.5 bg-white"
-                      >
-                        <option value="">Все статусы</option>
-                        <option value="todo">To Do</option>
-                        <option value="in-progress">In Progress</option>
-                        <option value="done">Done</option>
-                      </select>
-                    </th>
-                    <th className="px-2 py-1"></th>
-                    <th className="px-2 py-1">
-                      <button
-                        type="button"
-                        onClick={() => setTaskFilters({ name: "", groupId: "", status: "", taskTypeId: "" })}
-                        className="text-[10px] text-brand-black/60 hover:text-brand-black"
-                      >
-                        Сбросить
-                      </button>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {tasksData
-                    .slice()
-                    .filter(task => {
-                      if (taskFilters.name && !task.name.toLowerCase().includes(taskFilters.name.toLowerCase())) return false;
-                      if (taskFilters.groupId && task.groupId !== taskFilters.groupId) return false;
-                      if (taskFilters.status && task.status !== taskFilters.status) return false;
-                      if (taskFilters.taskTypeId && task.taskTypeId !== taskFilters.taskTypeId) return false;
-                      return true;
-                    })
-                    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-                    .map(task => {
-                      const taskType = taskTypes.find(tt => tt.id === task.taskTypeId);
-                      const taskSegments = getTaskSegments(task);
-                      const hasMultipleSegments = taskSegments.length > 1;
-                      const isSegmentsExpanded = expandedTaskSegments.includes(task.id);
-                      return (
-                        <React.Fragment key={task.id}>
-                          <tr data-task-id={task.id} className="border-b border-brand-gray/60">
-                            <td className="px-2 py-1.5">
-                              <input
-                                type="text"
-                                value={task.name}
-                                onChange={(e) => updateTaskName(task.id, e.target.value)}
-                                className="w-full text-xs border border-brand-gray rounded px-2 py-1"
-                              />
-                            </td>
-                            <td className="px-2 py-1.5 text-xs text-brand-black/60">
-                              {taskType?.name ?? "—"}
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <select
-                                value={task.groupId}
-                                onChange={(e) => {
-                                  const nextGroupId = e.target.value;
-                                  setTasksData(prev =>
-                                    prev.map(t => (t.id === task.id ? { ...t, groupId: nextGroupId } : t))
-                                  );
-                                }}
-                                className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                              >
-                                {groups
-                                  .slice()
-                                  .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                                  .map(group => (
-                                    <option key={group.id} value={group.id}>
-                                      {group.name}
-                                    </option>
-                                  ))}
-                              </select>
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <InlineDatePicker
-                                value={task.startDate}
-                                onChange={(date) => {
-                                  if (!date) return;
-                                  updateTaskTiming(task.id, { startDate: date });
-                                }}
-                                disabled={hasMultipleSegments}
-                                title={hasMultipleSegments ? "Редактируйте старт сегментов" : ""}
-                                ariaLabel={`Дата старта задачи импорта «${task.name}»`}
-                                triggerClassName={`w-full justify-between rounded border border-brand-gray px-2 py-1 text-xs ${
-                                  hasMultipleSegments ? "cursor-not-allowed opacity-60" : "text-brand-black"
-                                }`}
-                                textClassName="text-xs text-brand-black"
-                                format="long"
-                                getRowLabel={getWeekCycleLabelByDate}
-                              />
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                              <input
-                                type="number"
-                                min="1"
-                                step="1"
-                                value={task.duration}
-                                onChange={(e) => {
-                                  const parsed = parseFloat(e.target.value);
-                                  updateTaskTiming(task.id, {
-                                    duration: Number.isFinite(parsed) ? Math.max(1, Math.floor(parsed)) : 1,
-                                  });
-                                }}
-                                disabled={hasMultipleSegments}
-                                title={hasMultipleSegments ? "Редактируйте длительность сегментов" : ""}
-                                className={`w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right ${
-                                  hasMultipleSegments ? "opacity-60 cursor-not-allowed" : ""
-                                }`}
-                              />
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <select
-                                value={task.status}
-                                onChange={(e) => {
-                                  const nextStatus = e.target.value as Task["status"];
-                                  if (nextStatus === "todo") {
-                                    updateProgress(task.id, 0);
-                                    return;
-                                  }
-                                  if (nextStatus === "done") {
-                                    updateProgress(task.id, 100);
-                                    return;
-                                  }
-                                  const fallbackProgress =
-                                    task.progress <= 0 || task.progress >= 100 ? 50 : task.progress;
-                                  updateProgress(task.id, fallbackProgress);
-                                }}
-                                className="w-32 text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                              >
-                                <option value="todo">To Do</option>
-                                <option value="in-progress">In Progress</option>
-                                <option value="done">Done</option>
-                              </select>
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                              <input
-                                type="number"
-                                min="0"
-                                max="100"
-                                step="1"
-                                value={task.progress}
-                                onChange={(e) => {
-                                  const parsed = parseFloat(e.target.value);
-                                  const safe = Number.isFinite(parsed) ? Math.max(0, Math.min(100, Math.round(parsed))) : 0;
-                                  updateProgress(task.id, safe);
-                                }}
-                                className="w-20 text-xs border border-brand-gray rounded px-2 py-1 text-right"
-                              />
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => toggleTaskSegments(task.id)}
-                                  className="text-[10px] text-brand-black/70 hover:text-brand-black"
-                                >
-                                  {isSegmentsExpanded ? "Скрыть" : "Сегменты"} ({taskSegments.length})
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => deleteTask(task.id, true)}
-                                  className="text-[10px] text-red-500 hover:text-red-600"
-                                >
-                                  Удалить
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                          {isSegmentsExpanded && (
-                            <tr data-task-id={task.id} className="border-b border-brand-gray/60">
-                              <td colSpan={8} className="px-3 py-2 bg-surface-muted/40">
-                                <div className="flex flex-col gap-2 py-1 pl-8">
-                                  <div className="flex items-center justify-between gap-3 pl-3 pr-2">
-                                    <div className="text-[10px] font-semibold text-brand-black/70">
-                                      Сегменты задачи
-                                    </div>
-                                    <button
-                                      type="button"
-                                      data-task-segment-add="true"
-                                      onClick={() => addTaskSegment(task.id)}
-                                      className="text-[10px] text-brand-black/70 hover:text-brand-black"
-                                    >
-                                      Добавить сегмент
-                                    </button>
-                                  </div>
-                                  <div
-                                    data-task-segment-headers="true"
-                                    className="grid grid-cols-[20px_minmax(0,1fr)_110px_110px_auto_auto_auto] items-center gap-2 pl-3 text-[10px] font-semibold text-brand-black/60"
-                                  >
-                                    <div aria-hidden="true" />
-                                    <div>Сегмент</div>
-                                    <div className="text-right">Часы</div>
-                                    <div className="text-right">Единицы</div>
-                                    <div>Статус</div>
-                                    <div>Старт</div>
-                                    <div className="text-right">Дни</div>
-                                  </div>
-                                  {taskSegments.map((segment, index) => {
-                                    const status = normalizeSegmentStatus(segment.status);
-                                    return (
-                                      <div
-                                        key={`${task.id}-seg-${segment.id}`}
-                                        data-task-segment-row="true"
-                                        className="grid grid-cols-[20px_minmax(0,1fr)_110px_110px_auto_auto_auto] items-center gap-2 pl-3"
-                                      >
-                                        <button
-                                          type="button"
-                                          role="checkbox"
-                                          aria-checked={status === "in-progress" ? "mixed" : status === "done"}
-                                          onClick={() => cycleTaskSegmentStatus(task.id, index)}
-                                          title={`Статус сегмента: ${getSegmentStatusLabel(status)} (клик: переключить)`}
-                                          className={`w-5 h-5 rounded border text-[11px] flex items-center justify-center transition-colors ${
-                                            status === "done"
-                                              ? "bg-brand-black text-white border-brand-black"
-                                              : status === "in-progress"
-                                              ? "bg-brand-yellow/20 text-brand-black border-brand-yellow/70"
-                                              : "bg-white text-brand-black border-brand-gray"
-                                          }`}
-                                        >
-                                          {getSegmentStatusMark(status)}
-                                        </button>
-                                        <div className="text-xs text-brand-black/90">
-                                          Сегмент {index + 1}
-                                        </div>
-                                        <input
-                                          type="text"
-                                          inputMode="decimal"
-                                          aria-label={`Часы сегмента ${index + 1}`}
-                                          value={formatDecimalInput(segment.loadHours ?? null, 1)}
-                                          onChange={(event) => {
-                                            const parsed = parseOptionalSegmentMetricInput(event.target.value);
-                                            if (parsed === null) return;
-                                            updateTaskSegmentLoadHours(task.id, index, parsed);
-                                          }}
-                                          placeholder="часы"
-                                          className="text-[10px] border border-brand-gray rounded px-2 py-0.5 bg-white text-right"
-                                          title="Ручные часы сегмента"
-                                        />
-                                        <input
-                                          type="text"
-                                          inputMode="decimal"
-                                          aria-label={`Единицы сегмента ${index + 1}`}
-                                          value={formatDecimalInput(segment.unitCount ?? null, 1)}
-                                          onChange={(event) => {
-                                            const parsed = parseOptionalSegmentMetricInput(event.target.value);
-                                            if (parsed === null) return;
-                                            updateTaskSegmentUnitCount(task.id, index, parsed);
-                                          }}
-                                          placeholder="единицы"
-                                          className="text-[10px] border border-brand-gray rounded px-2 py-0.5 bg-white text-right"
-                                          title="Ручные единицы сегмента"
-                                        />
-                                        <div className="text-[10px] text-brand-black/60">
-                                          {getSegmentStatusLabel(status)}
-                                        </div>
-                                        <InlineDatePicker
-                                          value={segment.startDate}
-                                          onChange={(date) => {
-                                            if (!date) return;
-                                            updateTaskSegmentStartDate(task.id, index, date);
-                                          }}
-                                          ariaLabel={`Старт сегмента ${index + 1}`}
-                                          triggerClassName="justify-between rounded border border-brand-gray bg-white px-2 py-0.5 text-[10px] text-brand-black"
-                                          textClassName="text-[10px] text-brand-black"
-                                          format="long"
-                                          getRowLabel={getWeekCycleLabelByDate}
-                                        />
-                                        <div className="text-[10px] text-right text-brand-black/60 min-w-[60px]">
-                                          {segment.duration} дн.
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </td>
-                            </tr>
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                  {tasksData.length === 0 && (
-                    <tr>
-                      <td colSpan={8} className="px-3 py-4 text-center text-brand-black/40">
-                        Нет задач
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
             </div>
           </div>
         </div>
