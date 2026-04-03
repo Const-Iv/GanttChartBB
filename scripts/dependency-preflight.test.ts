@@ -3,7 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  describeTaskWorktreeDependencyFailure,
   describeDependencyPreflightFailure,
+  ensureTaskWorktreeDependencies,
   ensureDependenciesInstalled,
   isDependencyPreflightSuccessful,
   resolveMissingDependencyFiles,
@@ -178,5 +180,71 @@ describe("dependency preflight", () => {
   it("validates backend runtime loadability against installed packages", () => {
     const result = validateBackendRuntimeDependencies({ repoRoot: process.cwd() });
     expect(result).toBeNull();
+  });
+
+  it("prepares task worktree dependencies through root and backend preflight", () => {
+    const rootPath = createTempRoot();
+    const rootRequiredFile = "node_modules/vitest/vitest.mjs";
+    const backendRequiredFile = "backend/node_modules/better-sqlite3/package.json";
+
+    const result = ensureTaskWorktreeDependencies({
+      repoRoot: rootPath,
+      stdio: "pipe",
+      logger: () => {},
+      rootRequiredFiles: [rootRequiredFile],
+      backendRequiredFiles: [backendRequiredFile],
+      rootRunInstall: () => {
+        createFile(rootPath, rootRequiredFile);
+        return { status: 0 };
+      },
+      backendRunInstall: () => {
+        createFile(rootPath, backendRequiredFile);
+        return { status: 0 };
+      },
+      backendValidateDependencies: () => null,
+    });
+
+    expect(result.status).toBe("ready");
+    expect(result.root.status).toBe("installed");
+    expect(result.backend?.status).toBe("installed");
+  });
+
+  it("reports root task-worktree dependency failure before backend stage", () => {
+    const rootPath = createTempRoot();
+    const backendRunInstall = vi.fn(() => ({ status: 0 }));
+
+    const result = ensureTaskWorktreeDependencies({
+      repoRoot: rootPath,
+      stdio: "pipe",
+      logger: () => {},
+      rootRequiredFiles: ["node_modules/vitest/vitest.mjs"],
+      backendRequiredFiles: ["backend/node_modules/better-sqlite3/package.json"],
+      rootRunInstall: () => ({ status: 1 }),
+      backendRunInstall,
+    });
+
+    expect(result.status).toBe("root_failed");
+    expect(result.backend).toBeNull();
+    expect(backendRunInstall).not.toHaveBeenCalled();
+    expect(describeTaskWorktreeDependencyFailure(result)).toContain("npm ci failed");
+  });
+
+  it("reports backend task-worktree dependency failure", () => {
+    const rootPath = createTempRoot();
+    const rootRequiredFile = "node_modules/vitest/vitest.mjs";
+    createFile(rootPath, rootRequiredFile);
+
+    const result = ensureTaskWorktreeDependencies({
+      repoRoot: rootPath,
+      stdio: "pipe",
+      logger: () => {},
+      rootRequiredFiles: [rootRequiredFile],
+      backendRequiredFiles: ["backend/node_modules/better-sqlite3/package.json"],
+      backendRunInstall: () => ({ status: 1 }),
+    });
+
+    expect(result.status).toBe("backend_failed");
+    expect(result.backend?.status).toBe("install_failed");
+    expect(describeTaskWorktreeDependencyFailure(result)).toContain("npm --prefix backend ci failed");
   });
 });

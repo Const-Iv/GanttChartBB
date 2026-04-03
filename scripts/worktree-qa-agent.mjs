@@ -53,7 +53,7 @@ const parseArgs = (argv) => {
 const printUsage = () => {
   console.log("Usage:");
   console.log("  node scripts/worktree-qa-agent.mjs");
-  console.log("  node scripts/worktree-qa-agent.mjs --preview-mode reuse|restart|ask");
+  console.log("  node scripts/worktree-qa-agent.mjs --preview-mode auto|restart");
 };
 
 const runCommand = (command, args, options = {}) => {
@@ -275,13 +275,6 @@ const preparePreviewAfterQaPass = ({
     state,
     previewMode,
   });
-  if (session.requiresModeDecision) {
-    throw new Error(
-      "Обнаружен активный локальный preview-процесс. " +
-      `Режим по умолчанию 'ask' требует явного выбора (${session.modeDecisionReason ?? "preview conflict"}). ` +
-      "Повторите команду с --preview-mode reuse или --preview-mode restart.",
-    );
-  }
 
   state.previewStatus = "prepared";
   state.pendingPreviewDecision = false;
@@ -296,6 +289,9 @@ const preparePreviewAfterQaPass = ({
   state.previewPreparedSha = headSha;
   state.previewPreparedAt = timestamp;
   state.previewPreparedBy = "task:qa:agent";
+  state.previewFrontendPort = session.frontendPort ?? null;
+  state.previewBackendPort = session.backendPort ?? null;
+  state.previewDistDir = session.distDir ?? null;
   saveState(statePath, state);
 
   appendPreviewReadyEvent({

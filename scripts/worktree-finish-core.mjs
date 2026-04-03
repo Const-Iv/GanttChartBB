@@ -54,8 +54,6 @@ const EXIT_QA_BLOCKED = 32;
 const EXIT_NEEDS_PREVIEW_DECISION = 35;
 const EXIT_NEEDS_CLEANUP_DECISION = 40;
 const EXIT_NEEDS_MAIN_PUBLISH_RETRY = 50;
-const EXIT_NEEDS_PREVIEW_MODE_DECISION = 55;
-
 const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
 const MAIN_PUBLISH_LOCK_POLL_MS = 500;
 const MAIN_PUBLISH_LOCK_STALE_MS = 30 * 60 * 1000;
@@ -165,7 +163,7 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs --decision retry");
   console.log("  node scripts/worktree-finish-core.mjs --preview ok");
   console.log("  node scripts/worktree-finish-core.mjs --preview skip");
-  console.log("  node scripts/worktree-finish-core.mjs --preview-mode reuse|restart|ask");
+  console.log("  node scripts/worktree-finish-core.mjs --preview-mode auto|restart");
   console.log("  node scripts/worktree-finish-core.mjs --publish-main retry");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup no");
@@ -707,15 +705,6 @@ const requestPreviewDecision = ({ state, statePath }) => {
   process.exit(EXIT_NEEDS_PREVIEW_DECISION);
 };
 
-const requestPreviewModeDecision = ({ reason }) => {
-  console.log("");
-  console.log("[worktree-finish-core] Обнаружен активный локальный preview-процесс.");
-  console.log(`- Причина: ${reason ?? "preview conflict"}`);
-  console.log("- Переиспользовать текущий сервер: npm run task:finish:core -- --preview-mode reuse");
-  console.log("- Перезапустить сервер:          npm run task:finish:core -- --preview-mode restart");
-  process.exit(EXIT_NEEDS_PREVIEW_MODE_DECISION);
-};
-
 const appendPreviewReadyEvent = ({ repoRoot, state, source }) => {
   appendTaskHistoryEvent({
     repoRoot,
@@ -737,6 +726,9 @@ const appendPreviewReadyEvent = ({ repoRoot, state, source }) => {
       backend_issue: state.previewBackendIssue ?? "-",
       log_path: state.previewLogPath ?? "-",
       prepared_sha: state.previewPreparedSha ?? "-",
+      frontend_port: state.previewFrontendPort ?? "-",
+      backend_port: state.previewBackendPort ?? "-",
+      dist_dir: state.previewDistDir ?? "-",
     },
   });
 };
@@ -800,11 +792,6 @@ const ensurePreviewServer = ({
       retriedWithDeps = true;
     }
   }
-  if (previewSession.requiresModeDecision) {
-    requestPreviewModeDecision({
-      reason: previewSession.modeDecisionReason,
-    });
-  }
 
   state.previewStatus = source === "qa_cycle" ? "prepared" : "running";
   state.pendingPreviewDecision = source === "finish_gate";
@@ -816,6 +803,9 @@ const ensurePreviewServer = ({
   state.previewBackendIssue = previewSession.backendIssue;
   state.previewResolvedAt = previewSession.resolvedAt;
   state.previewLogPath = previewSession.logPath;
+  state.previewFrontendPort = previewSession.frontendPort ?? null;
+  state.previewBackendPort = previewSession.backendPort ?? null;
+  state.previewDistDir = previewSession.distDir ?? null;
   saveState(statePath, state);
 
   appendPreviewReadyEvent({

@@ -11,14 +11,19 @@ import {
 
 const PREVIEW_DISCOVERY_WAIT_MS = 15_000;
 const PREVIEW_DISCOVERY_POLL_MS = 500;
-const PREVIEW_FORCE_STOP_TIMEOUT_MS = 3_000;
+const PREVIEW_FRONTEND_PORT_START = 3100;
+const PREVIEW_BACKEND_PORT_START = 4100;
+const PREVIEW_PORT_RANGE_SIZE = 400;
+const PREVIEW_DIST_ROOT = path.join("tmp", "qa-next-runs");
+const LEGACY_PREVIEW_MODE_ALIASES = new Map([
+  ["ask", "auto"],
+  ["reuse", "auto"],
+]);
 
 const FRONTEND_LOCAL_URL_PATTERN = /Local:\s*(https?:\/\/(?:localhost|127\.0\.0\.1):\d+)/i;
 const BACKEND_LOCAL_URL_PATTERN = /Backend listening on\s*(https?:\/\/(?:localhost|127\.0\.0\.1):\d+)/i;
 const PORT_IN_USE_PATTERN = /EADDRINUSE[\s\S]*?(?:port|:)\s*(\d{2,5})/i;
-const FRONTEND_PORT_CANDIDATES = [3000, 3001, 3002, 3003];
-const BACKEND_PORT = 4000;
-const PREVIEW_MODE_VALUES = new Set(["ask", "reuse", "restart"]);
+const PREVIEW_MODE_VALUES = new Set(["auto", "restart", ...LEGACY_PREVIEW_MODE_ALIASES.keys()]);
 
 export const DEFAULT_PREVIEW_FRONTEND_URL = "http://localhost:3000/gant";
 export const DEFAULT_PREVIEW_BACKEND_URL = "http://localhost:4000/api/health";
@@ -41,6 +46,32 @@ const normalizePidList = (raw) => {
 const uniqueNumbers = (values) => {
   return Array.from(new Set(values.filter((value) => Number.isInteger(value) && value > 0)));
 };
+
+const hashStringToPositiveInt = (value) => {
+  const normalized = String(value ?? "");
+  let hash = 0;
+  for (let index = 0; index < normalized.length; index += 1) {
+    hash = ((hash * 31) + normalized.charCodeAt(index)) >>> 0;
+  }
+  return hash;
+};
+
+const isPortInRange = (port, start) => Number.isInteger(port) && port >= start && port < start + PREVIEW_PORT_RANGE_SIZE;
+
+const resolvePreviewPairIndex = ({ frontendPort, backendPort }) => {
+  if (!isPortInRange(frontendPort, PREVIEW_FRONTEND_PORT_START)) {
+    return null;
+  }
+  if (!isPortInRange(backendPort, PREVIEW_BACKEND_PORT_START)) {
+    return null;
+  }
+  const frontendIndex = frontendPort - PREVIEW_FRONTEND_PORT_START;
+  const backendIndex = backendPort - PREVIEW_BACKEND_PORT_START;
+  return frontendIndex === backendIndex ? frontendIndex : null;
+};
+
+const buildPreviewQaMode = (branch) => `preview-${encodeBranchName(branch)}`;
+const buildPreviewDistDir = (branch) => path.join(PREVIEW_DIST_ROOT, buildPreviewQaMode(branch));
 
 const runSystemCommand = (command, args) => {
   const result = spawnSync(command, args, {
@@ -67,145 +98,10 @@ const getListeningPidsForPort = (port) => {
   return uniqueNumbers(normalizePidList(result.stdout));
 };
 
-const getLockOwnerPids = (lockPath) => {
-  if (process.platform === "win32" || !lockPath || !fs.existsSync(lockPath)) {
-    return [];
-  }
-  const result = runSystemCommand("lsof", ["-t", lockPath]);
-  if (!result) {
-    return [];
-  }
-  if (result.status !== 0 && result.status !== 1) {
-    return [];
-  }
-  return uniqueNumbers(normalizePidList(result.stdout));
-};
-
-const getListeningPortsForPid = (pid) => {
-  if (!Number.isInteger(pid) || pid <= 0 || process.platform === "win32") {
-    return [];
-  }
-  const result = runSystemCommand("lsof", ["-Pan", "-p", String(pid), "-iTCP", "-sTCP:LISTEN"]);
-  if (!result || result.status !== 0) {
-    return [];
-  }
-  return uniqueNumbers(
-    String(result.stdout)
-      .split("\n")
-      .map((line) => {
-        const match = line.match(/:(\d+)\s+\(LISTEN\)/);
-        return match ? Number.parseInt(match[1], 10) : null;
-      })
-      .filter((value) => Number.isInteger(value) && value > 0),
-  );
-};
-
-const detectFrontendPort = ({ lockOwnerPids, frontendPortPids }) => {
-  for (const pid of lockOwnerPids) {
-    const ports = getListeningPortsForPid(pid).filter((port) => FRONTEND_PORT_CANDIDATES.includes(port));
-    if (ports.length > 0) {
-      return ports[0];
-    }
-  }
-  for (const port of FRONTEND_PORT_CANDIDATES) {
-    if ((frontendPortPids[port] ?? []).length > 0) {
-      return port;
-    }
-  }
-  return null;
-};
-
-const inspectExistingPreviewEnvironment = (repoRoot) => {
-  const lockPath = path.join(repoRoot, ".next", "dev", "lock");
-  const lockExists = fs.existsSync(lockPath);
-  const lockOwnerPids = getLockOwnerPids(lockPath);
-  const frontendPortPids = Object.fromEntries(
-    FRONTEND_PORT_CANDIDATES.map((port) => [port, getListeningPidsForPort(port)]),
-  );
-  const backendPortPids = getListeningPidsForPort(BACKEND_PORT);
-  const frontendPort = detectFrontendPort({ lockOwnerPids, frontendPortPids });
-  const hasExternalSession = lockExists
-    || lockOwnerPids.length > 0
-    || backendPortPids.length > 0
-    || FRONTEND_PORT_CANDIDATES.some((port) => (frontendPortPids[port] ?? []).length > 0);
-
-  return {
-    lockPath,
-    lockExists,
-    lockOwnerPids,
-    frontendPortPids,
-    backendPortPids,
-    frontendPort,
-    hasExternalSession,
-  };
-};
-
-const formatModeDecisionReason = (environment) => {
-  const frontendPids = FRONTEND_PORT_CANDIDATES.flatMap((port) => environment.frontendPortPids[port] ?? []);
-  const details = [];
-  if (environment.lockExists) {
-    details.push(`.next/dev/lock=${environment.lockPath}`);
-  }
-  if (environment.lockOwnerPids.length > 0) {
-    details.push(`lock_owner_pid=${environment.lockOwnerPids.join(",")}`);
-  }
-  if (frontendPids.length > 0) {
-    details.push(`frontend_pids=${uniqueNumbers(frontendPids).join(",")}`);
-  }
-  if (environment.backendPortPids.length > 0) {
-    details.push(`backend_pids=${environment.backendPortPids.join(",")}`);
-  }
-  return details.length > 0 ? details.join("; ") : "external preview session detected";
-};
-
-const forceStopPid = (pid) => {
-  if (!Number.isInteger(pid) || pid <= 0 || !isProcessRunning(pid)) {
-    return;
-  }
-  try {
-    process.kill(pid, "SIGTERM");
-  } catch {
-    return;
-  }
-
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < PREVIEW_FORCE_STOP_TIMEOUT_MS) {
-    if (!isProcessRunning(pid)) {
-      return;
-    }
-    waitSync(150);
-  }
-
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {
-    // Ignore force-stop failures.
-  }
-};
-
-const stopExternalPreviewProcesses = (environment) => {
-  const frontendPids = FRONTEND_PORT_CANDIDATES.flatMap((port) => environment.frontendPortPids[port] ?? []);
-  const allPids = uniqueNumbers([
-    ...environment.lockOwnerPids,
-    ...frontendPids,
-    ...environment.backendPortPids,
-  ]);
-  allPids.forEach((pid) => {
-    forceStopPid(pid);
-  });
-
-  if (environment.lockExists && fs.existsSync(environment.lockPath)) {
-    const lockOwners = getLockOwnerPids(environment.lockPath);
-    if (lockOwners.length === 0) {
-      fs.rmSync(environment.lockPath, { force: true });
-    }
-  }
-};
-
-export const normalizePreviewMode = (value, fallback = "ask") => {
-  const normalizedFallback = PREVIEW_MODE_VALUES.has(fallback) ? fallback : "ask";
+export const normalizePreviewMode = (value, fallback = "auto") => {
+  const normalizedFallback = PREVIEW_MODE_VALUES.has(fallback) ? fallback : "auto";
   if (value === undefined || value === null || String(value).trim().length === 0) {
-    return normalizedFallback;
+    return LEGACY_PREVIEW_MODE_ALIASES.get(normalizedFallback) ?? normalizedFallback;
   }
   const normalized = String(value).trim().toLowerCase();
   if (!PREVIEW_MODE_VALUES.has(normalized)) {
@@ -213,7 +109,7 @@ export const normalizePreviewMode = (value, fallback = "ask") => {
       `Unsupported preview mode: ${value}. Expected one of: ${Array.from(PREVIEW_MODE_VALUES).join(", ")}.`,
     );
   }
-  return normalized;
+  return LEGACY_PREVIEW_MODE_ALIASES.get(normalized) ?? normalized;
 };
 
 export const ensurePreviewDefaults = (state) => {
@@ -258,8 +154,104 @@ export const ensurePreviewDefaults = (state) => {
   if (!Object.hasOwn(next, "previewPreparedBy")) {
     next.previewPreparedBy = null;
   }
+  if (!Object.hasOwn(next, "previewFrontendPort")) {
+    next.previewFrontendPort = null;
+  }
+  if (!Object.hasOwn(next, "previewBackendPort")) {
+    next.previewBackendPort = null;
+  }
+  if (!Object.hasOwn(next, "previewDistDir")) {
+    next.previewDistDir = null;
+  }
 
   return next;
+};
+
+const isPortAvailable = (port) => getListeningPidsForPort(port).length === 0;
+
+const resolveReservedPreviewPorts = ({ commonDir, branch }) => {
+  const taskStateDir = path.join(commonDir, "codex-task-pipeline", "tasks");
+  const reservedPorts = new Set();
+  if (!fs.existsSync(taskStateDir)) {
+    return reservedPorts;
+  }
+
+  for (const entry of fs.readdirSync(taskStateDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) {
+      continue;
+    }
+    const taskStatePath = path.join(taskStateDir, entry.name);
+    let taskState = null;
+    try {
+      taskState = JSON.parse(fs.readFileSync(taskStatePath, "utf8"));
+    } catch {
+      taskState = null;
+    }
+    if (!taskState || taskState.branch === branch) {
+      continue;
+    }
+    if (taskState.previewManagedByTask === false || !isProcessRunning(taskState.previewPid)) {
+      continue;
+    }
+    if (Number.isInteger(taskState.previewFrontendPort) && taskState.previewFrontendPort > 0) {
+      reservedPorts.add(taskState.previewFrontendPort);
+    }
+    if (Number.isInteger(taskState.previewBackendPort) && taskState.previewBackendPort > 0) {
+      reservedPorts.add(taskState.previewBackendPort);
+    }
+  }
+
+  return reservedPorts;
+};
+
+/**
+ * @param {{
+ *   branch: string;
+ *   preferredFrontendPort?: number | null;
+ *   preferredBackendPort?: number | null;
+ *   reservedPorts?: Set<number>;
+ *   isPortFree?: (port: number) => boolean;
+ * }} options
+ * @returns {{ frontendPort: number; backendPort: number }}
+ */
+export const selectTaskScopedPreviewPorts = ({
+  branch,
+  preferredFrontendPort = null,
+  preferredBackendPort = null,
+  reservedPorts = new Set(),
+  isPortFree = isPortAvailable,
+}) => {
+  const preferredPairIndex = resolvePreviewPairIndex({
+    frontendPort: preferredFrontendPort,
+    backendPort: preferredBackendPort,
+  });
+  const startingPairIndex = preferredPairIndex ?? (hashStringToPositiveInt(branch) % PREVIEW_PORT_RANGE_SIZE);
+  const pairIndices = preferredPairIndex === null
+    ? Array.from({ length: PREVIEW_PORT_RANGE_SIZE }, (_, index) => (startingPairIndex + index) % PREVIEW_PORT_RANGE_SIZE)
+    : [
+      preferredPairIndex,
+      ...Array.from({ length: PREVIEW_PORT_RANGE_SIZE - 1 }, (_, index) =>
+        (preferredPairIndex + index + 1) % PREVIEW_PORT_RANGE_SIZE,
+      ),
+    ];
+
+  for (const pairIndex of pairIndices) {
+    const frontendPort = PREVIEW_FRONTEND_PORT_START + pairIndex;
+    const backendPort = PREVIEW_BACKEND_PORT_START + pairIndex;
+    const reservedPair = reservedPorts.has(frontendPort) || reservedPorts.has(backendPort);
+    if (reservedPair) {
+      continue;
+    }
+    if (!isPortFree(frontendPort) || !isPortFree(backendPort)) {
+      continue;
+    }
+    return {
+      frontendPort,
+      backendPort,
+    };
+  }
+
+  throw new Error("Не удалось выделить task-scoped preview порты в локальном диапазоне 3100-3499/4100-4499.");
 };
 
 export const isProcessRunning = (pid) => {
@@ -319,6 +311,8 @@ export const parsePreviewRuntimeInfoFromLog = (logOutput) => {
 
 export const resolvePreviewRuntimeInfo = ({
   logPath,
+  frontendPort = null,
+  backendPort = null,
   waitMs = PREVIEW_DISCOVERY_WAIT_MS,
   pollMs = PREVIEW_DISCOVERY_POLL_MS,
 }) => {
@@ -360,9 +354,18 @@ export const resolvePreviewRuntimeInfo = ({
     break;
   }
 
-  const frontendUrl = `${trimTrailingSlash(frontendBaseUrl ?? "http://localhost:3000")}/gant`;
-  const backendUrl = backendBaseUrl
-    ? `${trimTrailingSlash(backendBaseUrl)}/api/health`
+  const fallbackFrontendBaseUrl = Number.isInteger(frontendPort) && frontendPort > 0 && getListeningPidsForPort(frontendPort).length > 0
+    ? `http://127.0.0.1:${frontendPort}`
+    : null;
+  const fallbackBackendBaseUrl = Number.isInteger(backendPort) && backendPort > 0 && getListeningPidsForPort(backendPort).length > 0
+    ? `http://127.0.0.1:${backendPort}`
+    : null;
+
+  const resolvedFrontendBaseUrl = frontendBaseUrl ?? fallbackFrontendBaseUrl ?? "http://localhost:3000";
+  const resolvedBackendBaseUrl = backendBaseUrl ?? fallbackBackendBaseUrl ?? null;
+  const frontendUrl = `${trimTrailingSlash(resolvedFrontendBaseUrl)}/gant`;
+  const backendUrl = resolvedBackendBaseUrl
+    ? `${trimTrailingSlash(resolvedBackendBaseUrl)}/api/health`
     : null;
 
   return {
@@ -372,18 +375,24 @@ export const resolvePreviewRuntimeInfo = ({
   };
 };
 
-const launchPreviewProcess = ({ repoRoot, commonDir, branch }) => {
+const launchPreviewProcess = ({ repoRoot, commonDir, branch, frontendPort, backendPort }) => {
   const previewDir = path.join(commonDir, "codex-task-pipeline", "preview");
   fs.mkdirSync(previewDir, { recursive: true });
 
   const logPath = path.join(previewDir, `${encodeBranchName(branch)}-dev-all.log`);
   const logFd = fs.openSync(logPath, "a");
-  const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-  const child = spawn(npmCommand, ["run", "dev:all"], {
+  const child = spawn(process.execPath, [path.join(repoRoot, "scripts", "qa-dev-server.mjs")], {
     cwd: repoRoot,
     detached: true,
     stdio: ["ignore", logFd, logFd],
-    env: process.env,
+    env: {
+      ...process.env,
+      QA_E2E_MODE: buildPreviewQaMode(branch),
+      QA_FRONTEND_PORT: String(frontendPort),
+      QA_BACKEND_PORT: String(backendPort),
+      QA_BACKEND_ORIGIN: `http://127.0.0.1:${backendPort}`,
+      NEXT_PUBLIC_API_URL: `http://127.0.0.1:${backendPort}`,
+    },
   });
   fs.closeSync(logFd);
 
@@ -397,12 +406,15 @@ const launchPreviewProcess = ({ repoRoot, commonDir, branch }) => {
     pid: child.pid,
     logPath,
     startedAt: toIsoDateTime(new Date()),
+    frontendPort,
+    backendPort,
+    distDir: buildPreviewDistDir(branch),
   };
 };
 
 export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, previewMode }) => {
   ensurePreviewDefaults(state);
-  const mode = normalizePreviewMode(previewMode, "ask");
+  const mode = normalizePreviewMode(previewMode, "auto");
 
   let pid = state.previewPid;
   let logPath = state.previewLogPath;
@@ -414,24 +426,33 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, preview
     && typeof logPath === "string"
     && logPath.length > 0
     && state.previewManagedByTask !== false;
-
-  const environment = inspectExistingPreviewEnvironment(repoRoot);
+  let frontendPort = state.previewFrontendPort;
+  let backendPort = state.previewBackendPort;
+  let distDir = state.previewDistDir;
 
   if (mode === "restart") {
     stopPreviewServer(state);
-    if (environment.hasExternalSession) {
-      stopExternalPreviewProcesses(environment);
-    }
+    const ports = selectTaskScopedPreviewPorts({
+      branch: state.branch,
+      preferredFrontendPort: state.previewFrontendPort,
+      preferredBackendPort: state.previewBackendPort,
+      reservedPorts: resolveReservedPreviewPorts({ commonDir, branch: state.branch }),
+    });
     const launched = launchPreviewProcess({
       repoRoot,
       commonDir,
       branch: state.branch,
+      frontendPort: ports.frontendPort,
+      backendPort: ports.backendPort,
     });
     pid = launched.pid;
     logPath = launched.logPath;
     startedAt = launched.startedAt;
+    frontendPort = launched.frontendPort;
+    backendPort = launched.backendPort;
+    distDir = launched.distDir;
 
-    const runtimeInfo = resolvePreviewRuntimeInfo({ logPath });
+    const runtimeInfo = resolvePreviewRuntimeInfo({ logPath, frontendPort, backendPort });
 
     return {
       pid,
@@ -446,11 +467,14 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, preview
       mode,
       requiresModeDecision: false,
       modeDecisionReason: null,
+      frontendPort,
+      backendPort,
+      distDir,
     };
   }
 
   if (canReuse) {
-    const runtimeInfo = resolvePreviewRuntimeInfo({ logPath });
+    const runtimeInfo = resolvePreviewRuntimeInfo({ logPath, frontendPort, backendPort });
     return {
       pid,
       logPath,
@@ -464,55 +488,33 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, preview
       mode,
       requiresModeDecision: false,
       modeDecisionReason: null,
+      frontendPort,
+      backendPort,
+      distDir,
     };
   }
 
-  if (environment.hasExternalSession) {
-    if (mode === "ask") {
-      return {
-        pid: null,
-        logPath: state.previewLogPath ?? null,
-        startedAt: state.previewStartedAt ?? null,
-        resolvedAt: toIsoDateTime(new Date()),
-        frontendUrl: state.previewFrontendUrl ?? DEFAULT_PREVIEW_FRONTEND_URL,
-        backendUrl: state.previewBackendUrl ?? null,
-        backendIssue: state.previewBackendIssue ?? "preview_mode_decision_required",
-        reused: false,
-        managedByTask: false,
-        mode,
-        requiresModeDecision: true,
-        modeDecisionReason: formatModeDecisionReason(environment),
-      };
-    }
-
-    const frontendPort = environment.frontendPort ?? FRONTEND_PORT_CANDIDATES[0];
-    const backendDetected = environment.backendPortPids.length > 0;
-    return {
-      pid: null,
-      logPath: state.previewLogPath ?? null,
-      startedAt: state.previewStartedAt ?? toIsoDateTime(new Date()),
-      resolvedAt: toIsoDateTime(new Date()),
-      frontendUrl: `http://localhost:${frontendPort}/gant`,
-      backendUrl: backendDetected ? DEFAULT_PREVIEW_BACKEND_URL : null,
-      backendIssue: backendDetected ? null : "backend_url_not_detected",
-      reused: true,
-      managedByTask: false,
-      mode,
-      requiresModeDecision: false,
-      modeDecisionReason: null,
-    };
-  }
-
+  const ports = selectTaskScopedPreviewPorts({
+    branch: state.branch,
+    preferredFrontendPort: state.previewFrontendPort,
+    preferredBackendPort: state.previewBackendPort,
+    reservedPorts: resolveReservedPreviewPorts({ commonDir, branch: state.branch }),
+  });
   const launched = launchPreviewProcess({
     repoRoot,
     commonDir,
     branch: state.branch,
+    frontendPort: ports.frontendPort,
+    backendPort: ports.backendPort,
   });
   pid = launched.pid;
   logPath = launched.logPath;
   startedAt = launched.startedAt;
+  frontendPort = launched.frontendPort;
+  backendPort = launched.backendPort;
+  distDir = launched.distDir;
 
-  const runtimeInfo = resolvePreviewRuntimeInfo({ logPath });
+  const runtimeInfo = resolvePreviewRuntimeInfo({ logPath, frontendPort, backendPort });
 
   return {
     pid,
@@ -527,5 +529,8 @@ export const ensurePreviewServerSession = ({ repoRoot, commonDir, state, preview
     mode,
     requiresModeDecision: false,
     modeDecisionReason: null,
+    frontendPort,
+    backendPort,
+    distDir,
   };
 };

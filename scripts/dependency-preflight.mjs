@@ -28,6 +28,97 @@ export const PREVIEW_BACKEND_REQUIRED_FILES = [
 ];
 
 /**
+ * @param {{
+ *   repoRoot: string;
+ *   stdio?: import("node:child_process").StdioOptions;
+ *   logger?: (message: string) => void;
+ *   rootRequiredFiles?: string[];
+ *   backendRequiredFiles?: string[];
+ *   rootInstallArgs?: string[];
+ *   backendInstallArgs?: string[];
+ *   rootRunInstall?: (params: { repoRoot: string; installArgs: string[]; stdio: import("node:child_process").StdioOptions }) => { status: number | null; error?: Error | null };
+ *   backendRunInstall?: (params: { repoRoot: string; installArgs: string[]; stdio: import("node:child_process").StdioOptions }) => { status: number | null; error?: Error | null };
+ *   backendValidateDependencies?: (params: { repoRoot: string }) => string | null;
+ * }} params
+ * @returns {{
+ *   status: "ready" | "root_failed" | "backend_failed";
+ *   root: ReturnType<typeof ensureDependenciesInstalled>;
+ *   backend: ReturnType<typeof ensureDependenciesInstalled> | null;
+ * }}
+ */
+export const ensureTaskWorktreeDependencies = ({
+  repoRoot,
+  stdio = "inherit",
+  logger = console.log,
+  rootRequiredFiles = QA_REQUIRED_FILES,
+  backendRequiredFiles = PREVIEW_BACKEND_REQUIRED_FILES,
+  rootInstallArgs = ["ci"],
+  backendInstallArgs = ["--prefix", "backend", "ci"],
+  rootRunInstall = defaultRunInstall,
+  backendRunInstall = defaultRunInstall,
+  backendValidateDependencies = validateBackendRuntimeDependencies,
+}) => {
+  const root = ensureDependenciesInstalled({
+    repoRoot,
+    requiredFiles: rootRequiredFiles,
+    installArgs: rootInstallArgs,
+    label: "task-worktree/root",
+    stdio,
+    runInstall: rootRunInstall,
+    logger,
+  });
+  if (!isDependencyPreflightSuccessful(root.status)) {
+    return {
+      status: "root_failed",
+      root,
+      backend: null,
+    };
+  }
+
+  const backend = ensureDependenciesInstalled({
+    repoRoot,
+    requiredFiles: backendRequiredFiles,
+    installArgs: backendInstallArgs,
+    label: "task-worktree/backend",
+    stdio,
+    runInstall: backendRunInstall,
+    validateDependencies: backendValidateDependencies,
+    logger,
+  });
+  if (!isDependencyPreflightSuccessful(backend.status)) {
+    return {
+      status: "backend_failed",
+      root,
+      backend,
+    };
+  }
+
+  return {
+    status: "ready",
+    root,
+    backend,
+  };
+};
+
+/**
+ * @param {{
+ *   status: "ready" | "root_failed" | "backend_failed";
+ *   root: ReturnType<typeof ensureDependenciesInstalled>;
+ *   backend: ReturnType<typeof ensureDependenciesInstalled> | null;
+ * }} result
+ * @returns {string}
+ */
+export const describeTaskWorktreeDependencyFailure = (result) => {
+  if (result.status === "root_failed") {
+    return describeDependencyPreflightFailure(result.root);
+  }
+  if (result.status === "backend_failed" && result.backend) {
+    return describeDependencyPreflightFailure(result.backend);
+  }
+  return "";
+};
+
+/**
  * @param {{ repoRoot: string; requiredFiles: string[] }} params
  * @returns {string[]}
  */
