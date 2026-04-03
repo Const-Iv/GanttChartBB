@@ -7725,6 +7725,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-03 20:06:16
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 335b0780d38f96577b90752ad851de33c6eb3725
+- autocommit_applied: true
+- autocommit_sha: 335b0780d38f96577b90752ad851de33c6eb3725
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-03 20:07:14
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-03 20:07:14
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 48da57ed90e8ec51bb05f192623a6bcd476ce5dd
+- cleanup_status: done
+
 <!-- /TASK:20260403-181536-182f -->
 
 ## Task 20260403-184649-c008 — ask|reuse|restart
@@ -7895,3 +7917,86 @@
 - cleanup_status: done
 
 <!-- /TASK:20260403-184649-c008 -->
+
+## Task 20260403-201111-2c9a — проверка кода
+<!-- TASK:20260403-201111-2c9a -->
+- Task ID: `20260403-201111-2c9a`
+- Title: проверка кода
+- Branch: `codex/20260403-201111-2c9a-proverka-koda`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260403-201111-2c9a/gantt-bb`
+- Created At: 2026-04-03 20:11:11
+- Base Ref: `origin/main`
+- Start SHA: `335b0780d38f96577b90752ad851de33c6eb3725`
+
+### START — 2026-04-03 20:11:11
+- task_id: 20260403-201111-2c9a
+- title: проверка кода
+- branch: codex/20260403-201111-2c9a-proverka-koda
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260403-201111-2c9a/gantt-bb
+- base_ref: origin/main
+- start_sha: 335b0780d38f96577b90752ad851de33c6eb3725
+- seed_message_preview: Создай новый worktree "проверка кода"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-03 20:55:14
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-03 20:55:58
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, backend/src/periodPlans.js, backend/src/routes/crossWorkload.js, src/app/page.tsx, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.ts, src/lib/schedule/plannedResourceLoadSnapshot.ts, src/lib/schedule/resourceAllocation.ts, src/lib/schedule/segmentProfiles.ts, src/lib/schedule/taskWorkHours.test.ts, src/lib/schedule/taskWorkHours.ts, backend/tests/contracts/cross-workload-planned-load.test.mjs, backend/tests/contracts/db-task-load-canonicalization.test.mjs, src/lib/schedule/taskLoadModel.js, src/lib/schedule/taskLoadModel.test.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["проверка","periodplans","routes","crossworkload","reports","periodreports","weeklyreports","schedule","plannedresourceloadsnapshot","resourceallocation","segmentprofiles","taskworkhourstest","taskworkhours","contracts","crossworkloadplannedloadtest","dbtaskloadcanonicalizationtest","taskloadmodel","taskloadmodeltest"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"проверка"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверка"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проверка"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проверка"}]}}
+
+### QA_CHECKPOINT — 2026-04-03 20:55:58
+- status: PASS
+- head_sha: 335b0780d38f96577b90752ad851de33c6eb3725
+- qa_last_pass_at: 2026-04-03 20:55:58
+
+### PREVIEW_READY — 2026-04-03 20:55:59
+- source: qa_cycle
+- status: RUNNING
+- pid: 38058
+- frontend_url: http://localhost:3273/gant
+- backend_url: http://localhost:4273/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260403-201111-2c9a-proverka-koda-dev-all.log
+- prepared_sha: 335b0780d38f96577b90752ad851de33c6eb3725
+
+### USER_DECISION — 2026-04-03 21:16:30
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: 335b0780d38f96577b90752ad851de33c6eb3725
+
+### QA_REUSE — 2026-04-03 21:16:30
+- status: PASS
+- head_sha: 335b0780d38f96577b90752ad851de33c6eb3725
+- qa_last_pass_at: 2026-04-03 20:55:58
+
+### COMMIT_PUSH — 2026-04-03 21:16:32
+- qa_status: PASS
+- commit_sha: 1b08cd44c6394e7f3a84efd70f039dc041fc4bd7
+- commit_message: Ver. 4.03 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/db.js, backend/src/periodPlans.js, backend/src/routes/crossWorkload.js, backend/tests/contracts/cross-workload-planned-load.test.mjs, backend/tests/contracts/db-task-load-canonicalization.test.mjs, src/app/page.tsx, src/lib/reports/periodReports.ts, src/lib/reports/weeklyReports.ts, src/lib/schedule/plannedResourceLoadSnapshot.ts, src/lib/schedule/resourceAllocation.ts, src/lib/schedule/segmentProfiles.ts, src/lib/schedule/taskLoadModel.js, src/lib/schedule/taskLoadModel.test.ts, src/lib/schedule/taskWorkHours.test.ts, src/lib/schedule/taskWorkHours.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-03 21:16:38
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260403-201111-2c9a-proverka-koda
+- merge_commit_sha: 980a0c2ef4e0ad1309243cdf7c54f2ecbc01db06
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260403-201111-2c9a -->
