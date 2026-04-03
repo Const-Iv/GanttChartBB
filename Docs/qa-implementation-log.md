@@ -1,5 +1,222 @@
 # QA implementation log
 
+## 2026-04-03 19:19 MSK — Conveyor/Systemic fix: dependency bootstrap for fresh task worktrees and targeted task-local tests
+
+### Intake
+
+- Source: пользовательский запрос системно убрать ручной ritual с `npm ci` для каждого нового task worktree.
+- Environment: `codex/20260403-184649-c008-ask-reuse-restart`, fresh worktree/task conveyor seams.
+- Severity: `P1` (process regression: fresh worktree could fail before code execution because local deps were not guaranteed).
+
+### Reproduction
+
+- Steps:
+  - создать новый task worktree;
+  - запустить targeted baseline или ручной `npm test` до первого `qa:agent`;
+  - попасть в `MODULE_NOT_FOUND` по локальным `node_modules/*`.
+- Expected:
+  - worktree либо уже dependency-ready, либо явно помечен как bootstrap-failed до первого task-local QA/test run.
+- Actual:
+  - dependency recovery была завязана на `qa:agent`/preview seam и оставляла дыру для `task:start` и manual targeted tests.
+
+### Root cause
+
+- Shared dependency preflight существовал, но не был обязательным первым entrypoint для fresh worktree.
+- `scripts/worktree-start.mjs` создавал task/runtime state без гарантии, что root/backend deps подняты.
+- Manual targeted reruns в `codex/*` не имели canonical wrapper и могли трактовать environment bootstrap-fail как code regression.
+
+### Class-level analysis
+
+- Defect class: fresh-worktree dependency bootstrap gap.
+- Broken invariant: новый task worktree должен быть либо dependency-ready, либо иметь явный bootstrap-fail state/history до первого task-local test/QA запуска.
+- Shared seam: `scripts/dependency-preflight.mjs` + `scripts/worktree-start.mjs` + canonical targeted-test entrypoint.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - исторически missing `node_modules` уже несколько раз маскировал environment проблему под кодовый fail в новых worktree.
+- Task:
+  - убрать ручной `npm ci` как обязательный операторский шаг и сделать bootstrap автоматическим на shared seam.
+- Action:
+  - добавлен `ensureTaskWorktreeDependencies()` / `describeTaskWorktreeDependencyFailure()` в `scripts/dependency-preflight.mjs`;
+  - `scripts/worktree-start.mjs` теперь запускает root/backend bootstrap, пишет status в task state и `START` history event;
+  - добавлен `scripts/task-test.mjs` и `npm run task:test` как canonical targeted vitest wrapper с тем же preflight;
+  - rules/memory синхронизированы в `AGENTS.md`, `.memory-bank/*`, `CODEX_MEMORY.md`.
+- Result:
+  - fresh task worktree автоматически восстанавливает root/backend deps до первого запуска, а targeted tests больше не классифицируют missing deps как продуктовую регрессию.
+- profile data:
+  - changed seam: `scripts/dependency-preflight.mjs`, `scripts/worktree-start.mjs`, `scripts/task-test.mjs`;
+  - regression guards: `scripts/dependency-preflight.test.ts`, `scripts/task-test.test.ts`;
+  - environment leak signal: task-scoped preview временно добавил preview `types/**/*.ts` include в `tsconfig.json`; generated drift удалён из diff до финализации;
+  - contracts/security/perf/coverage отдельно не затрагивались; closure evidence = targeted script tests + full `task:qa:agent`.
+- repo-RAG:
+  - history scan: `plans/*`, `Docs/change-ledger.md`, `Docs/qa-implementation-log.md`, `.memory-bank/*`, `CODEX_MEMORY.md`;
+  - recurrence confirmed: repeated fresh-worktree dependency failures already recorded in plans/logs/memory, so fix выбран на shared seam, а не локальным `npm ci` note.
+
+### Stage history
+
+1. Stage: baseline and defect confirmation
+- Commands:
+  - `npm test -- --run scripts/dependency-preflight.test.ts scripts/worktree-start.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Expected:
+  - baseline confirms current seam coverage before changes.
+- Actual:
+  - `PASS`
+- Notes:
+  - issue classified as environment bootstrap gap, not product-code regression.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/dependency-preflight.mjs`: added shared task-worktree root/backend bootstrap helper.
+  - `scripts/dependency-preflight.test.ts`: added helper regression coverage for ready/root-fail/backend-fail paths.
+  - `scripts/worktree-start.mjs`: bootstraps deps after DB copy, persists bootstrap status/failure in task state and `START` history.
+  - `scripts/task-test.mjs`: new targeted vitest wrapper with shared dependency preflight.
+  - `scripts/task-test.test.ts`: added argument parser coverage.
+  - `package.json`: added `task:test`.
+  - `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`: documented the invariant and canonical entrypoints.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm test -- --run scripts/dependency-preflight.test.ts scripts/worktree-start.test.ts scripts/task-test.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+  - `npm run task:test -- --run scripts/task-test.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Expected:
+  - shared helper, `task:start` integration seam, and canonical test wrapper stay green.
+- Actual:
+  - `PASS`
+
+4. Stage: full gate + live preview
+- Commands:
+  - `npm run task:qa:agent`
+  - `curl -sf http://localhost:4477/api/health`
+  - `curl -I -s http://localhost:3477/gant | head -n 5`
+- Expected:
+  - full `qa:agent` passes and task-scoped preview starts on dedicated ports.
+- Actual:
+  - `PASS`
+- Notes:
+  - `qa:agent`: `lint PASS (warnings only)`, `typecheck PASS`, `tests PASS`, `build PASS`.
+  - live preview frontend: `http://localhost:3477/gant` (redirects to `/gant/`);
+  - backend health: `http://localhost:4477/api/health` -> `{"ok":true}`.
+
+### Temporary test data cleanup
+
+- No temporary QA projects/fixtures were created by this task-specific verification batch.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Codex applicability check
+
+- `AGENTS.md` updated: `PASS`
+- `.memory-bank/*` updated: `PASS`
+- mandatory rule left only in `.cursorrules`: `FAIL` not detected
+
+### Rollback notes
+
+- Safe rollback: revert `scripts/dependency-preflight.mjs`, `scripts/dependency-preflight.test.ts`, `scripts/worktree-start.mjs`, `scripts/task-test.mjs`, `scripts/task-test.test.ts`, `package.json`, `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, and `Docs/triz-usage-log.md`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-03 19:00:40 — task-scoped preview runtime
+
+### STAR
+
+- Situation:
+  - preview-конвейер жил на общих `3000/4000` и общем `.next/dev/lock`, из-за чего в multi-worktree среде появлялись `ask|reuse|restart`, `EADDRINUSE`, риск убийства чужих процессов и повторяющийся environment-leak.
+- Task:
+  - убрать shared-port arbitration из task preview flow и перевести `task:qa:agent`/`task:finish:core` на безопасный per-task runtime с автоостановкой.
+- Action:
+  - `scripts/worktree-preview-utils.mjs`: добавлен deterministic allocator task-scoped портов, сохранение `previewFrontendPort`/`previewBackendPort`/`previewDistDir` в state и запуск preview через существующий isolated runner `scripts/qa-dev-server.mjs` с отдельным Next `distDir`;
+  - `scripts/worktree-start.mjs`, `scripts/worktree-qa-agent.mjs`, `scripts/worktree-finish-core.mjs`: state/usage/events переведены на новый preview flow без default-gate `ask|reuse|restart`;
+  - `scripts/worktree-preview-utils.test.ts`, `scripts/worktree-qa-agent.test.ts`, `scripts/worktree-finish-core.test.ts`: добавлены/обновлены regression guards на allocator и новые state defaults;
+  - `AGENTS.md`, `.memory-bank/project-context.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`: обновлены process rules под auto-isolated task preview.
+- Result:
+  - task preview больше не требует ручного выбора между `ask|reuse|restart` в штатном flow;
+  - каждая задача получает собственную пару frontend/backend портов и собственный `distDir`, поэтому чужие runtime на `3000/4000` не блокируют conveyor;
+  - shutdown остаётся task-owned и не трогает чужие процессы.
+
+### profile data
+
+- hotspot seam touched:
+  - `scripts/worktree-preview-utils.mjs` — shared preview orchestration;
+  - `scripts/worktree-qa-agent.mjs`, `scripts/worktree-finish-core.mjs`, `scripts/worktree-start.mjs` — task conveyor integration.
+- regression guards:
+  - `scripts/worktree-preview-utils.test.ts`;
+  - `scripts/worktree-qa-agent.test.ts`;
+  - `scripts/worktree-finish-core.test.ts`.
+- dirty-tree/environment signals:
+  - baseline before code change initially failed on missing local `node_modules` in the fresh worktree (`MODULE_NOT_FOUND`), then recovered through `npm ci` + `npm --prefix backend ci`;
+  - no foreign-process kill was used during implementation.
+- perf/coverage/contracts/security:
+  - не запускались отдельно; изменение локализовано в conveyor/runtime seam и закрыто targeted helpers + full `qa:agent`.
+
+### repo-RAG
+
+- consulted:
+  - `plans/*` hits around preview/runtime conflicts;
+  - `Docs/qa-implementation-log.md`;
+  - `Docs/change-ledger.md`;
+  - `.memory-bank/project-context.md`;
+  - `.memory-bank/code-rules.md`;
+  - `.memory-bank/qa-playbook.md`;
+  - `CODEX_MEMORY.md`;
+  - `research/triz/knowledge-pack.md`.
+- historical recurrence:
+  - confirmed: repo already contained repeated preview incidents around shared `.next/dev/lock`, occupied `3000/4000`, and explicit `ask|reuse|restart` operator gate.
+
+### Stage history
+
+1. Stage: baseline + dependency recovery
+- Commands:
+  - `npm test -- --run scripts/worktree-preview-utils.test.ts scripts/worktree-qa-agent.test.ts scripts/worktree-finish-core.test.ts scripts/qa-dev-server.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm ci`
+  - `npm --prefix backend ci`
+- Expected:
+  - получить воспроизводимый preview/conveyor baseline перед рефактором.
+- Actual:
+  - initial baseline `FAIL` on missing local `node_modules`; after dependency recovery environment became reproducible.
+
+2. Stage: targeted regression after implementation
+- Commands:
+  - `npm test -- --run scripts/worktree-preview-utils.test.ts scripts/worktree-qa-agent.test.ts scripts/worktree-finish-core.test.ts scripts/qa-dev-server.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Expected:
+  - preview allocator/state changes проходят helper tests и TS contract checks.
+- Actual:
+  - `PASS`; intermediate `typecheck` caught missing JSDoc for optional preview port args, then rerun passed after shared seam typing fix.
+
+3. Stage: deterministic closing gate
+- Commands:
+  - `npm run qa:agent`
+- Expected:
+  - full repo gate stays green after preview-conveyor refactor.
+- Actual:
+  - `PASS`; lint warnings only, `typecheck/tests/build` all green.
+
+### Rollback notes
+
+- Safe rollback:
+  - revert `scripts/worktree-preview-utils.mjs`, `scripts/worktree-start.mjs`, `scripts/worktree-qa-agent.mjs`, `scripts/worktree-finish-core.mjs`;
+  - revert preview helper tests and governance/memory updates;
+  - if runtime behavior regresses, temporary fallback is explicit manual `npm run dev:all`, but only outside the task-managed preview flow.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-03 18:26 MSK — Bugfix P2: вернуть нативную platform-specific матрицу undo/redo
 
 - Plan: `N/A` (bugfix в режиме Default, без plan-файла)

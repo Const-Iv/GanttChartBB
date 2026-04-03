@@ -76,6 +76,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 ## Learned Rules
 
 
+
 Template:
 - Date:
 - Context:
@@ -84,6 +85,18 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-04-03
+  - Context: После исправления preview/QA seam первый ручной baseline в свежем task worktree всё ещё мог стартовать не через `qa:agent`, а напрямую через `npm test`, и снова падал на отсутствующих локальных зависимостях.
+  - Root cause pattern: Dependency recovery, привязанная только к `qa:agent`/preview, оставляет дыру в fresh-worktree bootstrap: первый ручной targeted run воспринимает отсутствующий `node_modules` как продуктовый FAIL, хотя это ещё стадия окружения.
+  - Prevention rule: Общий task-worktree dependency preflight должен жить на shared seam и вызываться из `task:start` и `task:test`, а не только из `qa:agent`; новый worktree считается готовым к работе только после root+backend bootstrap или явного bootstrap-fail state.
+  - Verification check: `scripts/dependency-preflight.test.ts`, `scripts/task-test.test.ts`, `npm run task:test -- --run scripts/task-test.test.ts --pool=threads --poolOptions.threads.singleThread`, `npm run qa:agent`.
+
+- 2026-04-03
+  - Context: В свежем task worktree baseline preview/conveyor tests сначала упали не по коду, а по `MODULE_NOT_FOUND` для локальных `node_modules`, потому что worktree не наследует гарантированно установленные зависимости.
+  - Root cause pattern: Изолированные worktree легко выглядят как "сломанный код", хотя причина в отсутствии локального dependency preflight перед таргетным QA/preview seam.
+  - Prevention rule: Перед task-scoped preview/conveyor baseline в свежем worktree сначала выполнять dependency preflight (`npm ci` и `npm --prefix backend ci`, если runtime-файлы отсутствуют), и только затем классифицировать тестовый FAIL как кодовую регрессию.
+  - Verification check: После dependency recovery rerun targeted preview/conveyor suite; только повторный FAIL считается признаком дефекта seam-а.
 
 - 2026-04-03
   - Context: Пользователь уточнил, что хочет нативное platform-specific поведение undo/redo, а не смешение macOS и Windows shortcut-paths.
@@ -892,6 +905,7 @@ Entries:
 ## Project Notes
 
 
+
 Template:
 - Date:
 - Task:
@@ -900,6 +914,18 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-03
+  - Task: Replace shared-port preview gate with task-scoped auto-isolated preview runtime.
+  - Decision: Reworked `worktree-preview-utils` so task conveyor preview allocates dedicated frontend/backend ports per task, launches through the existing isolated dev runner with its own Next `distDir`, stores ports/distDir in task state, and no longer asks `ask|reuse|restart` to deal with foreign `3000/4000` sessions.
+  - Impact: `task:qa:agent` and fallback preview in `task:finish:core` no longer block on shared `.next/dev/lock` or occupied default ports; each task gets its own local preview runtime that can be stopped safely without touching other worktrees.
+  - Follow-up: Add an integration test that boots two task previews in parallel and verifies distinct port pairs plus clean shutdown on finish.
+
+- 2026-04-03
+  - Task: Bootstrap dependencies automatically for fresh task worktrees and targeted task-local tests.
+  - Decision: Extended `scripts/dependency-preflight.mjs` with a shared root/backend task-worktree bootstrap helper, wired `scripts/worktree-start.mjs` to persist dependency bootstrap status in task state/history, and added `npm run task:test` as the canonical targeted vitest wrapper for fresh `codex/*` worktrees.
+  - Impact: Новый worktree теперь сам поднимает `node_modules` до первого запуска, а ручные таргетные тесты больше не путают environment bootstrap-fail с кодовой регрессией.
+  - Follow-up: Добавить end-to-end integration test для `task:start` на temp git worktree, чтобы отдельно зафиксировать state/history при bootstrap-fail и bootstrap-pass.
 
 - 2026-04-03
   - Task: Restore native platform-specific undo/redo shortcuts after user clarification.

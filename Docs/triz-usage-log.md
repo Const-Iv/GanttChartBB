@@ -2,6 +2,42 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-03 18:58:39 — TRIZ_TRIGGER
+- Task ID: 20260403-184649-c008
+- Branch: codex/20260403-184649-c008-ask-reuse-restart
+- Title: ask|reuse|restart
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["reuse","restart","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","worktreefinishcore","worktreefinishcoretest","worktreepreviewutils","worktreepreviewutilstest","worktreeqaagent","worktreeqaagenttest","worktreestart"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"build"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
+## 2026-04-03 18:58:49 — TRIZ_TRIGGER
+- Task ID: 20260403-184649-c008
+- Branch: codex/20260403-184649-c008-ask-reuse-restart
+- Title: ask|reuse|restart
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"qaRepeatStage":{"stage":"typecheck","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["reuse","restart","trizusagelog","nodemodules","bettersqlite3","build","makefile","release","ba23eeee118cd63e16015df367567cb043fed872intermediate","config","worktreefinishcore","worktreefinishcoretest","worktreepreviewutils","worktreepreviewutilstest","worktreeqaagent","worktreeqaagenttest","worktreestart"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"build"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"release"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"build"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"build"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"build"}]}}
+
+## 2026-04-03 19:19:00 — TRIZ_APPLIED
+- Task ID: 20260403-184649-c008
+- Branch: codex/20260403-184649-c008-ask-reuse-restart
+- Title: ask|reuse|restart
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Fresh-worktree dependency bootstrap moved from ad hoc manual recovery into shared `task:start`/`task:test` seams.
+- Details: {"contradiction":"нужно, чтобы каждый новый task worktree был сразу готов к проверкам без ручного `npm ci`, но нельзя считать отсутствующие local `node_modules` кодовой регрессией и ждать, что первым всегда будет `qa:agent`","principles":["10: предварительное действие (dependency bootstrap на `task:start` до первого ручного запуска)","24: посредник (shared `ensureTaskWorktreeDependencies()` reused by `task:start`, `qa:agent` and `task:test`)","1: сегментация (разделение environment bootstrap-fail и code-fail через state/history/test wrapper)"],"resolved":"`task:start` теперь поднимает root/backend deps и пишет bootstrap status в state/history; `task:test` переиспользует тот же preflight для targeted vitest runs","fallback":"следующий полезный guard — end-to-end integration test для реального `git worktree` start/fail path; raw `npm test` в fresh task worktree остаётся возможным вручную, но больше не считается каноническим entrypoint"}
+
+## 2026-04-03 19:00:40 — TRIZ_APPLIED
+- Task ID: 20260403-184649-c008
+- Branch: codex/20260403-184649-c008-ask-reuse-restart
+- Title: ask|reuse|restart
+- Status: applied
+- Reasons: historical_recurrence, qa_repeat_stage
+- Summary: Shared-port preview arbitration replaced with task-scoped runtime allocation, isolated Next artifacts, and task-owned restart/shutdown only.
+- Details: {"contradiction":"нужно автоматически готовить preview для каждой задачи и убирать ручной ask/reuse/restart, но нельзя занимать общий .next/dev/lock и нельзя убивать чужие процессы на 3000/4000","principles":["1: сегментация (отдельный runtime на задачу вместо общего preview)","10: предварительное действие (порты и distDir выделяются заранее до запуска preview)","24: посредник (existing isolated dev runner reused as preview host instead of direct shared npm run dev:all)"],"resolved":"task conveyor preview получил dedicated frontend/backend ports, isolated distDir и state-tracked ownership; finish/qa flow больше не зависит от shared-port conflicts и не трогает foreign runtimes","fallback":"legacy manual npm run dev:all остаётся только вне task-managed preview flow"}
+
 ## 2026-04-03 18:46:15 — TRIZ_TRIGGER
 - Task ID: 20260403-180754-509b
 - Branch: codex/20260403-180754-509b-oshibki-perenosa-i-undo
