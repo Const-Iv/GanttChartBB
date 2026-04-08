@@ -8152,6 +8152,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-08 13:03:41
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: e0c03b5ee1352ef7b4f85aca9bb5b7ae2c7d1360
+- autocommit_applied: true
+- autocommit_sha: e0c03b5ee1352ef7b4f85aca9bb5b7ae2c7d1360
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-08 13:07:24
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-08 13:07:24
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: c722481910bf990e9635096c60e218b4ee3f4c54
+- cleanup_status: done
+
 <!-- /TASK:20260403-224024-6348 -->
 
 ## Task 20260408-125609-25c0 — баг импорта дедлайн
@@ -8179,6 +8201,69 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-08 13:16:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-08 13:17:10
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorActualWindow.test.ts, src/lib/import/timeDoctorActualWindow.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","дедлайн","import","timedoctoractualwindowtest","timedoctoractualwindow"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"Docs/qa-implementation-log.md","token":"импорта"}]}}
+
+### QA_CHECKPOINT — 2026-04-08 13:17:10
+- status: PASS
+- head_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- qa_last_pass_at: 2026-04-08 13:17:10
+
+### PREVIEW_READY — 2026-04-08 13:17:11
+- source: qa_cycle
+- status: RUNNING
+- pid: 50495
+- frontend_url: http://localhost:3405/gant
+- backend_url: http://localhost:4405/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260408-125609-25c0-bag-importa-dedlayn-dev-all.log
+- prepared_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+
+### USER_DECISION — 2026-04-08 13:17:26
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+
+### QA_REUSE — 2026-04-08 13:17:26
+- status: PASS
+- head_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- qa_last_pass_at: 2026-04-08 13:17:10
+
+### COMMIT_PUSH — 2026-04-08 13:17:28
+- qa_status: PASS
+- commit_sha: 92498f681cd5c9991d586d39fe1d82200ae5ff2a
+- commit_message: Ver. 4.06 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/import/timeDoctorActualWindow.test.ts, src/lib/import/timeDoctorActualWindow.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-08 13:17:31
+- mode: auto-local
+- status: FAIL_PRECHECK
+- source_branch: codex/20260408-125609-25c0-bag-importa-dedlayn
+- merge_commit_sha: -
+- reason: Авто-merge codex/20260408-125609-25c0-bag-importa-dedlayn -> main остановлен до real merge: preflight нашел ручные конфликты в tsconfig.json.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+### MERGE_MAIN — 2026-04-08 13:21:46
+- mode: auto-local
+- status: SUCCESS_ALREADY
+- source_branch: codex/20260408-125609-25c0-bag-importa-dedlayn
+- merge_commit_sha: 81f42b3a5a6fcc4047bf7c51d341172482915cc5
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260408-125609-25c0 -->
 

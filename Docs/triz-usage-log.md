@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-08 13:17:10 — TRIZ_TRIGGER
+- Task ID: 20260408-125609-25c0
+- Branch: codex/20260408-125609-25c0-bag-importa-dedlayn
+- Title: баг импорта дедлайн
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорта","дедлайн","import","timedoctoractualwindowtest","timedoctoractualwindow"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"Docs/qa-implementation-log.md","token":"импорта"}]}}
+
 ## 2026-04-03 23:09:49 — TRIZ_TRIGGER
 - Task ID: 20260403-224024-6348
 - Branch: codex/20260403-224024-6348-vizual
