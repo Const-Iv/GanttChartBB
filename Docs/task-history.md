@@ -8431,6 +8431,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-08 14:30:44
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 19fac6f62e85659d80ddafcfe2ddb0f665533bbf
+- autocommit_applied: true
+- autocommit_sha: 19fac6f62e85659d80ddafcfe2ddb0f665533bbf
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-08 14:31:19
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-08 14:31:19
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 84efff05c351eeda7b3c441a1bd5ca2b2ab7d22a
+- cleanup_status: done
+
 <!-- /TASK:20260408-130102-69f6 -->
 
 ## Task 20260408-132504-10b3 — баги заверши задачу 
@@ -8488,5 +8510,35 @@
 - backend_issue: -
 - log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260408-132504-10b3-bagi-zavershi-zadachu-dev-all.log
 - prepared_sha: b04f7dcf34caa94d48dac50ee1c8c9a3ecb1fea4
+
+### QA_REUSE — 2026-04-08 14:31:37
+- status: PASS
+- head_sha: b04f7dcf34caa94d48dac50ee1c8c9a3ecb1fea4
+- qa_last_pass_at: 2026-04-08 14:08:54
+
+### QA_REUSE — 2026-04-08 14:32:27
+- status: PASS
+- head_sha: b04f7dcf34caa94d48dac50ee1c8c9a3ecb1fea4
+- qa_last_pass_at: 2026-04-08 14:08:54
+
+### QA_REUSE — 2026-04-08 14:32:59
+- status: PASS
+- head_sha: b04f7dcf34caa94d48dac50ee1c8c9a3ecb1fea4
+- qa_last_pass_at: 2026-04-08 14:08:54
+
+### COMMIT_PUSH — 2026-04-08 14:33:01
+- qa_status: PASS
+- commit_sha: 4a249404190d488877b859fc7c768eb716b5e74c
+- commit_message: Ver. 4.08 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, README.md, scripts/worktree-doc-conflicts.mjs, scripts/worktree-doc-conflicts.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-main-merge-state.mjs, scripts/worktree-main-merge-state.test.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-08 14:33:04
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260408-132504-10b3-bagi-zavershi-zadachu
+- merge_commit_sha: b9525795f8d1f6e03b31fb33017501e8d90b1981
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260408-132504-10b3 -->

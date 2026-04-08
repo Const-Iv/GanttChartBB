@@ -2,6 +2,51 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-08 13:34:00 — TRIZ_TRIGGER
+- Task ID: 20260408-132504-10b3
+- Branch: codex/20260408-132504-10b3-bagi-zavershi-zadachu
+- Title: stabilize finish conveyor legacy preview tsconfig merge path
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan confirmed a repeated finish/publish seam around preview artifacts and publish blockers; the new report is another instance of the same conveyor defect family.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"CODEX_MEMORY.md","token":"publish-stage merge conflicts from dirtying local `main`"},{"source":"CODEX_MEMORY.md","token":"tsconfig.json не получает одноразовых port-specific include"},{"source":"Docs/qa-implementation-log.md","token":"publish preflight stops blocking merge conflicts before local-main merge"}]}}
+
+## 2026-04-08 13:34:01 — TRIZ_APPLIED
+- Task ID: 20260408-132504-10b3
+- Branch: codex/20260408-132504-10b3-bagi-zavershi-zadachu
+- Title: stabilize finish conveyor legacy preview tsconfig merge path
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-принципы для превращения одноразовых preview-path конфликтов в общий канонический merge seam вместо ручного rescue локального `main`.
+- Details: {"contradiction":"конвейер должен строго блокировать реальные кодовые merge-конфликты, но не должен останавливать publish на безопасном legacy-шуме от task-specific preview include paths в tsconfig","principles":["1: сегментация (выделить отдельный класс auto-resolvable legacy preview tsconfig conflicts вместо смешивания их с обычным code conflict set)","10: предварительное действие (нормализовать task-specific preview paths в canonical `preview-*` wildcard до решения merge/block)","24: посредник (общий resolver/seam для preflight, merge-state resume и actual merge resolution)"],"resolved":"finish/merge conveyor теперь одинаково распознает и авторазрешает legacy `tsconfig.json` preview-path conflicts в preflight, MERGE_HEAD resume и real merge flow; ручное редактирование `tsconfig.json` для publish rescue больше не должно требоваться","fallback":"любое отличие `tsconfig.json` сверх preview include normalization по-прежнему считается blocking code conflict и требует явного ручного решения"}
+
+## 2026-04-08 14:05:00 — TRIZ_TRIGGER
+- Task ID: 20260408-132504-10b3
+- Branch: codex/20260408-132504-10b3-bagi-zavershi-zadachu
+- Title: move preview review before finish conveyor
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan confirmed repeated preview/finish friction around preview ownership and user-facing completion flow.
+- Details: {"historicalRecurrence":{"matched":true,"matches":[{"source":"CODEX_MEMORY.md","token":"task:finish:core preview gate"},{"source":"CODEX_MEMORY.md","token":"preview review must happen before `Заверши задачу`"},{"source":"README.md","token":"Preview готов:"}]}}
+
+## 2026-04-08 14:05:01 — TRIZ_APPLIED
+- Task ID: 20260408-132504-10b3
+- Branch: codex/20260408-132504-10b3-bagi-zavershi-zadachu
+- Title: move preview review before finish conveyor
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-принципы для отделения preview-review от finish conveyor и переноса его в стабильный pre-finish completion seam.
+- Details: {"contradiction":"пользователь должен стабильно видеть preview перед publish, но сам finish conveyor не должен иногда останавливаться на отдельном interactive gate и ломать ожидаемый ритм завершения","principles":["1: сегментация (вынести preview-review из finish conveyor в completion step до команды `Заверши задачу`)","10: предварительное действие (preview готовится заранее через `task:qa:agent` и показывается сразу после основной работы)","24: посредник (repo governance + finish-state normalization удерживают новый flow без старого preview gate)"],"resolved":"preview-review теперь закреплен как pre-finish completion step с точным форматом ответа, а `task:finish:core` больше не требует `--preview ok|skip` и не зависает на exit 35","fallback":"если preview checkpoint не был подготовлен заранее, finish все равно продолжает publish без интерактивного gate; ответственность за показ preview перенесена на completion reply до finish"}
+
+## 2026-04-08 14:08:54 — TRIZ_TRIGGER
+- Task ID: 20260408-132504-10b3
+- Branch: codex/20260408-132504-10b3-bagi-zavershi-zadachu
+- Title: баги заверши задачу
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["заверши","задачу","coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","readme","worktreedocconflicts","worktreedocconflictstest","worktreefinishcore","worktreefinishcoretest","worktreemainmergestate","worktreemainmergestatetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"заверши"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-04-08 13:40:06 — TRIZ_TRIGGER
 - Task ID: 20260408-130102-69f6
 - Branch: codex/20260408-130102-69f6-ploskyi-rezhim-bag-knopki

@@ -79,6 +79,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -934,6 +935,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -942,6 +944,18 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-08
+  - Task: Move preview review out of `task:finish:core` and into the pre-finish completion reply.
+  - Decision: Removed the interactive preview gate from `scripts/worktree-finish-core.mjs`, normalized legacy `pendingPreviewDecision` state for non-blocking finish, and updated repo governance so completion replies must show preview right after `TRIZ-вклад` using the exact `Preview готов:` snippet.
+  - Impact: `Заверши задачу` больше не останавливается на `preview ok/skip`, а preview становится предсказуемой частью completion flow до publish-команды.
+  - Follow-up: Если понадобится дополнительная автоматизация around completion replies, следующий безопасный шаг — отдельный helper/script для чтения current preview URLs из task state, а не возврат preview-gate внутрь finish conveyor.
+
+- 2026-04-08
+  - Task: Auto-resolve legacy preview-path `tsconfig.json` conflicts in the finish conveyor.
+  - Decision: Added a shared legacy preview `tsconfig` normalizer/resolver in `scripts/worktree-doc-conflicts.mjs`, reused it in publish preflight (`worktree-finish-core`), MERGE_HEAD resume detection, and actual merge conflict resolution, and locked the seam with temp-repo regression tests.
+  - Impact: Finish/publish no longer blocks on safe task-specific preview include-path drift between older task branches and current `main`; only real `tsconfig` changes outside that normalization remain manual blockers.
+  - Follow-up: If more generated preview artifacts ever need merge exceptions, add them only through the same shared classifier/resolver seam with explicit tests, not by broadening the generic “code conflicts are safe” rule.
 
 - 2026-04-03
   - Task: Consolidate grouped Gantt UI around the existing task drawer and remove duplicate task surfaces.

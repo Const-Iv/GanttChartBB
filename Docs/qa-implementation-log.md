@@ -1,5 +1,257 @@
 # QA implementation log
 
+## 2026-04-08 14:06 MSK — Conveyor/Pipeline: move preview review before finish and remove interactive finish preview gate
+
+### Intake
+
+- Source: пользовательский фидбек по `Заверши задачу`: preview-check должен жить до finish, а не внутри него.
+- Environment: codex task worktree, Default-mode completion replies + `task:finish:core`.
+- Severity: `P2` (workflow/process UX regression).
+
+### Reproduction
+
+- Steps:
+  - закончить основную работу в `codex/*` ветке;
+  - в одном сценарии увидеть preview в completion flow, а в другом — получить отдельный finish preview gate на `npm run task:finish:core`;
+  - сравнить ожидаемый UX с фактическим.
+- Expected:
+  - preview должен стабильно появляться до `Заверши задачу`, в completion reply после `TRIZ-вклад`, и только в формате `Preview готов:` + URL.
+- Actual:
+  - preview ownership была разделена между completion flow и `task:finish:core`, поэтому finish мог отдельно останавливаться на `--preview ok|skip`.
+
+### Root cause
+
+- Preview review historically оставался частью `task:finish:core`, а completion reply preview существовал только как слабая convention.
+- В результате система держала две competing модели одного и того же review-step.
+
+### Class-level analysis
+
+- Defect class: preview review ownership split between completion UX and finish conveyor.
+- Broken invariant: preview-review должен жить в одном месте и одном формате, иначе пользователь получает неустойчивый completion flow.
+- Shared seam: `scripts/worktree-finish-core.mjs` + Codex-primary governance (`AGENTS.md`, `.memory-bank/*`, `README.md`).
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь хочет сохранить preview-review, но перенести его до finish и убрать отдельный interactive gate из conveyor.
+- Task:
+  - сделать finish non-blocking относительно preview-review и закрепить preview как completion step до `Заверши задачу`.
+- Action:
+  - убран interactive preview gate из `scripts/worktree-finish-core.mjs`;
+  - добавлен helper-level guard для очистки legacy `pendingPreviewDecision`;
+  - обновлены `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/project-context.md`, `README.md`, `CODEX_MEMORY.md`;
+  - добавлен regression test на non-blocking finish preview-state.
+- Result:
+  - `task:finish:core` больше не требует `--preview ok|skip`;
+  - preview-review теперь канонически живет в completion reply перед finish и имеет один точный формат ответа.
+- profile data:
+  - hotspot seam touched: `scripts/worktree-finish-core.mjs` + repo governance files;
+  - regression guard added: `scripts/worktree-finish-core.test.ts`;
+  - user-facing process seam changed without touching product UI/API contracts;
+  - perf/coverage/contracts/security: отдельно не запускались, изменение локализовано в conveyor/governance seam и закрывается targeted tests + full `qa:agent`.
+- repo-RAG:
+  - просмотрены `AGENTS.md`, `.memory-bank/*`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `README.md`;
+  - historical recurrence confirmed around preview/finish ownership, so TRIZ pass was required.
+
+### Stage history
+
+1. Stage: targeted deterministic checks
+- Command:
+  - `npm run task:test -- --run scripts/worktree-finish-core.test.ts scripts/worktree-finish-core.integration.test.ts`
+- Result: `PASS`
+- Notes:
+  - finish seam remained green after removing the interactive preview gate;
+  - added helper-level guard for clearing legacy `pendingPreviewDecision`.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/worktree-finish-core.mjs`: removed interactive preview gate/exit `35`, added non-blocking preview-state normalization before finish.
+  - `scripts/worktree-finish-core.test.ts`: added regression test for non-blocking finish preview-state.
+  - `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/project-context.md`, `README.md`, `CODEX_MEMORY.md`: synced the new preview-review ownership and exact completion-reply format.
+
+3. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Expected:
+  - repo-wide deterministic gate remains green after finish-script and governance changes.
+- Actual:
+  - `PASS`
+- Notes:
+  - `lint PASS` with existing warning-only baseline;
+  - `typecheck PASS`;
+  - `tests PASS`;
+  - `build PASS`.
+
+4. Stage: completion preview preparation
+- Command:
+  - `npm run task:qa:agent`
+- Expected:
+  - preview is prepared before finish and completion reply can show only factual frontend/backend URLs.
+- Actual:
+  - `PASS`
+- Notes:
+  - preview prepared on frontend `http://localhost:3291/gant`;
+  - backend health `http://localhost:4291/api/health`.
+
+### QA matrix
+
+- Reported case: `PASS` — finish no longer needs `preview ok/skip`; preview ownership moved to the pre-finish completion reply.
+- Adjacent variant 1: `PASS` — legacy state with `pendingPreviewDecision=true` is normalized and no longer blocks finish.
+- Adjacent variant 2: `PASS` — existing main-normalization integration behavior stays green.
+- Same-class different shape: `PASS` — governance now requires the exact `Preview готов:` snippet after `TRIZ-вклад`, so the user-facing preview format is no longer split between two flows.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+### Codex applicability check
+
+- Result: `PASS`
+- Notes:
+  - process rule change recorded in `AGENTS.md` and `.memory-bank/*`;
+  - no mandatory rule was left only in `.cursorrules`;
+  - operational docs contain QA evidence and TRIZ result for repo-RAG reuse.
+
+## 2026-04-08 13:35 MSK — Conveyor/Pipeline: auto-resolve legacy preview `tsconfig.json` conflicts during finish publish
+
+### Intake
+
+- Source: пользовательский отчёт по `Заверши задачу` с зависанием publish-stage и ручным rescue `tsconfig.json`.
+- Environment: task worktree `codex/20260408-132504-10b3-bagi-zavershi-zadachu`, finish flow `task:qa:agent -> task:finish:core -> publish-main retry`.
+- Severity: `P1` (high-impact process regression: finish conveyor blocks on safe generated preview drift and forces manual publish intervention).
+
+### Reproduction
+
+- Steps:
+  - иметь старую task-ветку, в которой `tsconfig.json` содержит task-specific `tmp/qa-next-runs/preview-<task>/...` include-paths;
+  - обновить `main`, где есть другие task-specific preview include-paths или уже canonical wildcard;
+  - запустить `npm run task:finish:core` и дойти до publish-stage в локальный `main`.
+- Expected:
+  - conveyor должен распознать, что конфликт затрагивает только legacy preview include-path noise, нормализовать его к общему wildcard и продолжить publish без ручного редактирования `tsconfig.json`.
+- Actual:
+  - preflight/merge-path трактовал `tsconfig.json` как обычный code conflict и блокировал publish; дальше требовалось ручное редактирование и merge-rescue.
+
+### Root cause
+
+- Shared auto-resolve seam (`scripts/worktree-doc-conflicts.mjs`) умел работать только с append-only docs и не знал о безопасном legacy-классе конфликтов в `tsconfig.json`, где обе стороны отличаются только task-specific preview include-paths.
+- Из-за этого один и тот же безопасный конфликт классифицировался как blocking и в preflight, и в resume (`MERGE_HEAD`), и в actual merge resolution.
+
+### Class-level analysis
+
+- Defect class: generated preview artifact drift misclassified as blocking code conflict in finish/merge conveyor.
+- Broken invariant: publish pipeline должен блокировать реальные code/governance conflicts, но не должен требовать ручного merge для task-specific preview include paths, если обе стороны сводятся к одному canonical wildcard.
+- Shared seam: `scripts/worktree-doc-conflicts.mjs` + его потребители `scripts/worktree-finish-core.mjs` и `scripts/worktree-main-merge-state.mjs`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - finish занял непропорционально много времени из-за full QA + ручного publish-rescue, хотя конфликт оказался не продуктовым, а generated preview noise.
+- Task:
+  - убрать ручной blocker для legacy preview `tsconfig` conflicts и сделать поведение одинаковым во всех publish/merge ветках конвейера.
+- Action:
+  - добавлен shared normalizer для legacy preview `tsconfig` include-paths;
+  - preflight теперь различает blocking code conflicts и auto-resolvable legacy preview `tsconfig` conflicts;
+  - resume detector (`MERGE_HEAD`) и actual conflict resolver используют тот же seam;
+  - добавлены regression tests для normalizer, preflight, merge-state и real merge resolution;
+  - Codex-primary rules updated in `.memory-bank/code-rules.md` and `.memory-bank/project-context.md`.
+- Result:
+  - publish conveyor больше не должен останавливать ветки на безопасном `tsconfig.json` preview drift;
+  - если `tsconfig.json` отличается чем-то кроме preview-path normalization, конфликт остаётся blocking и не auto-merges silently.
+- profile data:
+  - hotspot seam touched: `scripts/worktree-doc-conflicts.mjs`, `scripts/worktree-finish-core.mjs`, `scripts/worktree-main-merge-state.mjs`;
+  - regression guards added: `scripts/worktree-doc-conflicts.test.ts`, `scripts/worktree-finish-core.test.ts`, `scripts/worktree-main-merge-state.test.ts`;
+  - environment-leak signal: symptom originated from preview runtime artifacts (`tmp/qa-next-runs/preview-*`) rather than product code;
+  - perf/coverage/contracts/security: отдельно не запускались, т.к. изменение локализовано в conveyor/git seam и закрывается targeted deterministic tests + full `qa:agent`.
+- repo-RAG:
+  - просмотрены `.memory-bank/*`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `Docs/triz-usage-log.md`;
+  - найден historical recurrence around finish/publish preview artifacts and merge blockers, поэтому был выполнен mandatory TRIZ pass.
+
+### Stage history
+
+1. Stage: baseline before edits
+- Command:
+  - `npm run task:test -- --run scripts/worktree-doc-conflicts.test.ts scripts/worktree-finish-core.test.ts`
+- Result: `PASS`
+- Notes:
+  - existing conveyor tests were green before the fix; the legacy `tsconfig` scenario was not covered at all.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/worktree-doc-conflicts.mjs`: added shared normalizer/classifier for legacy preview `tsconfig.json` conflicts and reused it in actual merge resolution.
+  - `scripts/worktree-finish-core.mjs`: preflight now classifies legacy preview `tsconfig` conflicts as auto-resolvable instead of blocking.
+  - `scripts/worktree-main-merge-state.mjs`: MERGE_HEAD resume detection now treats the same legacy `tsconfig` conflicts as auto-resolvable.
+  - `scripts/worktree-doc-conflicts.test.ts`, `scripts/worktree-finish-core.test.ts`, `scripts/worktree-main-merge-state.test.ts`: added temp-repo regression coverage.
+  - `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`: recorded the new conveyor invariant and TRIZ result.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm run task:test -- --run scripts/worktree-doc-conflicts.test.ts scripts/worktree-finish-core.test.ts scripts/worktree-main-merge-state.test.ts`
+- Expected:
+  - normalizer resolves only safe preview-path drift; preflight and merge-state classify `tsconfig.json` as auto-resolvable; unrelated behavior stays green.
+- Actual:
+  - `PASS`
+
+4. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Expected:
+  - repo-wide deterministic gate stays green after conveyor-script changes.
+- Actual:
+  - `PASS`
+- Notes:
+  - `lint PASS` with existing warning-only baseline;
+  - `typecheck PASS`;
+  - `tests PASS` including new regression coverage for legacy preview `tsconfig` conflicts;
+  - `build PASS`.
+
+### QA matrix
+
+- Reported case: `PASS` — temp-repo merge conflict in `tsconfig.json` with different task-specific preview paths now auto-resolves to canonical `preview-*` wildcard.
+- Adjacent variant 1: `PASS` — `forecastMergeConflicts()` no longer classifies this legacy `tsconfig` conflict as blocking.
+- Adjacent variant 2: `PASS` — existing append-only docs auto-resolve path stays green.
+- Same-class different shape: `PASS` — `detectExistingMainMergeState()` classifies the same legacy `tsconfig` conflict as auto-resolvable during merge-resume, not as blocking.
+
+### Rollout and rollback
+
+- Rollout:
+  - safe to land as script-level fix; active old task branches benefit immediately on next `task:finish:core` / `--publish-main retry`.
+- Rollback:
+  - revert `scripts/worktree-doc-conflicts.mjs`, `scripts/worktree-finish-core.mjs`, `scripts/worktree-main-merge-state.mjs` and the three regression tests if the classifier proves too permissive.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+### Codex applicability check
+
+- Result: `PASS`
+- Notes:
+  - new process rule recorded in `.memory-bank/code-rules.md` and `.memory-bank/project-context.md`;
+  - no mandatory rule was left only in `.cursorrules`;
+  - QA evidence and TRIZ result recorded in operational docs for repo-RAG reuse.
+
 ## 2026-04-08 13:49 MSK — Bugfix/UI: dependency overlay geometry for short hooks and stacked chains
 
 ### Intake
