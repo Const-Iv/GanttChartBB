@@ -7999,4 +7999,213 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-03 21:17:05
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: a81344b659df8eed319aebe5599224b556cbc899
+- autocommit_applied: true
+- autocommit_sha: a81344b659df8eed319aebe5599224b556cbc899
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-03 21:18:59
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-03 21:18:59
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 1b08cd44c6394e7f3a84efd70f039dc041fc4bd7
+- cleanup_status: done
+
 <!-- /TASK:20260403-201111-2c9a -->
+
+## Task 20260403-224024-6348 — визуал
+<!-- TASK:20260403-224024-6348 -->
+- Task ID: `20260403-224024-6348`
+- Title: визуал
+- Branch: `codex/20260403-224024-6348-vizual`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260403-224024-6348/gantt-bb`
+- Created At: 2026-04-03 22:40:24
+- Base Ref: `origin/main`
+- Start SHA: `a17a58c1fe92e29fd2e81e9d7caaaad072c43a69`
+
+### START — 2026-04-03 22:40:24
+- task_id: 20260403-224024-6348
+- title: визуал
+- branch: codex/20260403-224024-6348-vizual
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260403-224024-6348/gantt-bb
+- base_ref: origin/main
+- start_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- seed_message_preview: Создай новый worktree "визуал"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-03 23:09:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-03 23:09:49
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, plans/2026-04-03-2255-gantt-hierarchy-drawer-ui.md
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["визуал","helpers","prsmokespec","202604032255gantthierarchydrawerui"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+
+### QA_CHECKPOINT — 2026-04-03 23:09:49
+- status: PASS
+- head_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- qa_last_pass_at: 2026-04-03 23:09:49
+
+### PREVIEW_READY — 2026-04-03 23:09:49
+- source: qa_cycle
+- status: RUNNING
+- pid: 89907
+- frontend_url: http://localhost:3266/gant
+- backend_url: http://localhost:4266/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260403-224024-6348-vizual-dev-all.log
+- prepared_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+
+### QA_ATTEMPT #2 — 2026-04-03 23:23:59
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-03 23:24:53
+- status: PASS
+- head_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- qa_last_pass_at: 2026-04-03 23:24:53
+
+### PREVIEW_READY — 2026-04-03 23:24:53
+- source: qa_cycle
+- status: RUNNING
+- pid: 89907
+- frontend_url: http://localhost:3266/gant
+- backend_url: http://localhost:4266/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260403-224024-6348-vizual-dev-all.log
+- prepared_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+
+### QA_ATTEMPT #3 — 2026-04-08 13:01:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-08 13:02:31
+- status: PASS
+- head_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- qa_last_pass_at: 2026-04-08 13:02:31
+
+### PREVIEW_READY — 2026-04-08 13:02:32
+- source: qa_cycle
+- status: RUNNING
+- pid: 15713
+- frontend_url: http://localhost:3266/gant
+- backend_url: http://localhost:4266/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260403-224024-6348-vizual-dev-all.log
+- prepared_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+
+### USER_DECISION — 2026-04-08 13:03:11
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+
+### QA_REUSE — 2026-04-08 13:03:11
+- status: PASS
+- head_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- qa_last_pass_at: 2026-04-08 13:02:31
+
+### COMMIT_PUSH — 2026-04-08 13:03:13
+- qa_status: PASS
+- commit_sha: c722481910bf990e9635096c60e218b4ee3f4c54
+- commit_message: Ver. 4.06 feat: implement task scope changes | билд прошел
+- changed_files: plans/2026-04-03-2255-gantt-hierarchy-drawer-ui.md, src/app/page.tsx, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-08 13:03:16
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260403-224024-6348-vizual
+- merge_commit_sha: 6f45b9d8f53c16859693257df8bf4f8d2e4ecaf9
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260403-224024-6348 -->
+
+## Task 20260408-125609-25c0 — баг импорта дедлайн
+<!-- TASK:20260408-125609-25c0 -->
+- Task ID: `20260408-125609-25c0`
+- Title: баг импорта дедлайн
+- Branch: `codex/20260408-125609-25c0-bag-importa-dedlayn`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260408-125609-25c0/gantt-bb`
+- Created At: 2026-04-08 12:56:09
+- Base Ref: `origin/main`
+- Start SHA: `a17a58c1fe92e29fd2e81e9d7caaaad072c43a69`
+
+### START — 2026-04-08 12:56:09
+- task_id: 20260408-125609-25c0
+- title: баг импорта дедлайн
+- branch: codex/20260408-125609-25c0-bag-importa-dedlayn
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260408-125609-25c0/gantt-bb
+- base_ref: origin/main
+- start_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- seed_message_preview: Создай новый worktree "баг импорта дедлайн"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260408-125609-25c0 -->
+
+## Task 20260408-130102-69f6 — плоскйи режим баг кнопки
+<!-- TASK:20260408-130102-69f6 -->
+- Task ID: `20260408-130102-69f6`
+- Title: плоскйи режим баг кнопки
+- Branch: `codex/20260408-130102-69f6-ploskyi-rezhim-bag-knopki`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260408-130102-69f6/gantt-bb`
+- Created At: 2026-04-08 13:01:02
+- Base Ref: `origin/main`
+- Start SHA: `a17a58c1fe92e29fd2e81e9d7caaaad072c43a69`
+
+### START — 2026-04-08 13:01:02
+- task_id: 20260408-130102-69f6
+- title: плоскйи режим баг кнопки
+- branch: codex/20260408-130102-69f6-ploskyi-rezhim-bag-knopki
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260408-130102-69f6/gantt-bb
+- base_ref: origin/main
+- start_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- seed_message_preview: Создай новый worktree "плоскйи режим баг кнопки"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260408-130102-69f6 -->

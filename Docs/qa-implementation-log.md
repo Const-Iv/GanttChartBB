@@ -1,5 +1,126 @@
 # QA implementation log
 
+## 2026-04-03 23:10 MSK — Gantt UI consolidation: grouped header, drawer actions, segment click
+
+### Intake
+
+- Source: пользовательский запрос по `Ганту` и иерархической колонке.
+- Environment: task worktree `codex/20260403-224024-6348`, frontend `src/app/page.tsx`, isolated PR smoke runner.
+- Severity: `P1` (видимый project-page regression risk в основном UI планирования).
+
+### Reproduction
+
+- Steps:
+  - открыть `Гант` в grouped-режиме;
+  - кликнуть по leaf segment;
+  - навести мышь на root task row;
+  - посмотреть group header и leaf-row в левой колонке.
+- Expected:
+  - segment click открывает существующий right drawer;
+  - `+ Epic/Sub` не живёт отдельной hover-поверхностью;
+  - group header содержит только имя группы и стандартизированный цветовой trigger;
+  - grouped leaf row визуально согласован с flat-режимом.
+- Actual:
+  - segment click открывал отдельный popup `Редактирование сегмента`;
+  - `+ Epic/Sub` жил отдельной hover-кнопкой в строке;
+  - header группы показывал badges сотрудников и нестабильный native `input[type=color]`;
+  - grouped leaf row использовал отдельный subtask-визуал (`└`, меньший шрифт), отличный от flat.
+
+### Root cause
+
+- Один и тот же task UI seam был разнесён по нескольким поверхностям: segment popup, drawer, hover CTA и grouped-vs-flat row variant.
+- Из-за этого UX-поведение расходилось, а новые правки нельзя было безопасно провести через один канонический surface.
+
+### Class-level analysis
+
+- Defect class: duplicated UI editing surfaces for the same task entity.
+- Broken invariant: leaf task editing должен жить на одном surface и не расходиться между click-path, hover-path и view-mode specific variants.
+- Shared seam: `src/app/page.tsx` (`renderTask`, drawer opener, grouped header JSX, task action affordances).
+- Fix path: `Systemic fix`.
+
+### Stage history
+
+1. Stage: baseline
+- Commands:
+  - `npm run typecheck`
+  - `npm run qa:smoke:pr -- --grep "PR smoke: (task drawer segments and quick editor stay in sync|task drawer add/delete segment keeps shared base for gantt and timeline|grouped header is standardized and task actions live in drawer)"`
+- Result: `PASS`
+- Notes:
+  - `typecheck` был зелёным до основной реализации;
+  - targeted smoke стартовал на изолированном runtime и завершился `SKIP`, потому что текущий seed не содержал подходящих segment/group fixtures, что было зафиксировано как expected seed limitation, а не как кодовая регрессия.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: removed standalone segment popup/state/effects, rewired leaf-segment click to open existing right drawer, added explicit drawer actions for `promote leaf -> epic + child` / `add child to epic`, removed grouped header assignee badges, standardized group color swatch trigger, aligned grouped leaf-row typography/indent with flat, added stable QA selectors.
+  - `tests/e2e/helpers.ts`: added canonical drawer open/close helpers and switched stale segment helpers to timing-based inputs.
+  - `tests/e2e/pr-smoke.spec.ts`: rewired smoke away from popup assumptions and added grouped-header/drawer-action coverage.
+
+3. Stage: full deterministic QA + preview
+- Commands:
+  - `npm run task:qa:agent`
+- Result: `PASS`
+- Notes:
+  - deterministic loop: `lint PASS` (warning-only baseline), `typecheck PASS`, `tests PASS`, `build PASS`;
+  - final rerun on the latest `HEAD` triggered relevant `qa:smoke:pr`, which finished `5 passed / 6 skipped`;
+  - preview prepared on frontend `http://localhost:3266/gant`, backend health `http://localhost:4266/api/health`.
+
+4. Stage: targeted drawer-action regression guard
+- Commands:
+  - `npm run typecheck`
+  - `npm run qa:smoke:pr -- --grep "PR smoke: drawer actions promote root leaf to epic and add child for root epic"`
+- Result: `PASS`
+- Notes:
+  - added isolated smoke now covers both drawer action branches on a fresh QA project: `root leaf -> promote + child` and `root epic -> add child`;
+  - smoke finished `1 passed` on isolated frontend/backend/SQLite runtime.
+
+5. Stage: live preview smoke
+- Commands:
+  - ad-hoc headless Playwright against prepared preview `http://localhost:3266/gant` with temporary preview QA project created/cleaned via backend API
+- Result: `PASS`
+- Notes:
+  - checked `2` grouped headers and same-size `32x32` color triggers;
+  - verified group header did not leak seeded resource badge text;
+  - verified leaf segment click opens the existing right drawer for the root leaf task;
+  - verified drawer action text `Сделать эпиком и добавить подзадачу` for root leaf and `Добавить подзадачу` for root epic;
+  - verified child leaf row computed style is identical in hierarchy and flat (`14px`, `500`, `20px`);
+  - temporary preview QA project `preview-qa-1775247721266` removed after smoke.
+
+6. Stage: adjacent-variant regression closure
+- Commands:
+  - `npm run typecheck`
+  - `npm run qa:smoke:pr -- --grep "PR smoke: flat leaf click uses drawer while epic bars and nested subtasks stay leaf-safe"`
+- Result: `PASS`
+- Notes:
+  - isolated smoke explicitly closed the three previously open adjacent variants from the plan;
+  - verified `flat` leaf segment click opens the same right drawer;
+  - verified root epic summary bar does not open the drawer on click;
+  - verified nested subtask drawer does not expose `data-task-drawer-primary-action`;
+  - smoke finished `1 passed` on isolated frontend/backend/SQLite runtime.
+
+### Rollback notes
+
+- Safe rollback: revert `src/app/page.tsx`, `tests/e2e/helpers.ts`, `tests/e2e/pr-smoke.spec.ts`, this QA log entry, and the paired plan file.
+
+### Temporary test data cleanup
+
+- Isolated smoke used temporary QA workspace + isolated DB copy and cleaned them after run.
+- Live preview smoke created temporary preview QA project `preview-qa-1775247721266` via API and deleted it in the same verification cycle.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-03 21:29 MSK — Bugfix: deployable backend task load model boundary
 
 ### Intake

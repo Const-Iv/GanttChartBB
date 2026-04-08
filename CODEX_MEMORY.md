@@ -78,6 +78,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -932,6 +933,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -940,6 +942,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-03
+  - Task: Consolidate grouped Gantt UI around the existing task drawer and remove duplicate task surfaces.
+  - Decision: Removed the standalone segment popup, rewired leaf-segment click to open the right drawer, moved `Epic/Sub` creation into explicit drawer actions, standardized the group color trigger, and aligned grouped leaf-row typography/indent with the shared flat-row visual seam.
+  - Impact: В `Ганте` теперь меньше расходящихся UI-поверхностей: grouped header стал чище, leaf task click-path идёт через один drawer, а grouped leaf rows больше не живут на отдельном subtask-визуале.
+  - Follow-up: Следующий безопасный шаг — вынести left-column row styling и drawer action markup из монолитного `page.tsx` в отдельные shared subcomponents, чтобы следующий UI-цикл не требовал правок по огромному JSX-блоку.
 
 - 2026-04-03
   - Task: Restore deployable backend task load model boundary for production preflight and rollout.
