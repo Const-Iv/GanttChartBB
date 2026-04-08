@@ -10,6 +10,7 @@ import {
   determineQaAttemptBudget,
   ensureStateDefaults,
   forecastMergeConflicts,
+  normalizePreviewStateForFinish,
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
   shouldRunTaskQaPhase,
@@ -85,6 +86,22 @@ describe("worktree-finish-core helpers", () => {
 
   it("builds deterministic local merge resume command", () => {
     expect(buildLocalMergeResumeCommand()).toBe("npm run task:finish:core -- --publish-main retry");
+  });
+
+  it("clears legacy preview-gate state before non-blocking finish", () => {
+    const state = ensureStateDefaults({
+      taskId: "20260224-010101-abcd",
+      branch: "codex/20260224-010101-abcd-test",
+      qaAttempts: [],
+      pendingPreviewDecision: true,
+      previewStatus: "approved",
+      previewPreparedSha: "abc123",
+    });
+
+    normalizePreviewStateForFinish(state);
+
+    expect(state.pendingPreviewDecision).toBe(false);
+    expect(state.previewStatus).toBe("prepared");
   });
 
   it("parses preview runtime URLs from dev logs", () => {
@@ -275,5 +292,76 @@ describe("worktree-finish-core helpers", () => {
     expect(forecast.hasConflicts).toBe(true);
     expect(forecast.blockingConflictFiles).toEqual([]);
     expect(forecast.autoResolvableConflictFiles).toEqual(["Docs/qa-implementation-log.md"]);
+  });
+
+  it("treats legacy preview tsconfig conflicts as auto-resolvable in preflight", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-tsconfig-preflight-"));
+    tempRoots.push(repoRoot);
+
+    runCommand(repoRoot, "git", ["init"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+
+    fs.writeFileSync(
+      path.join(repoRoot, "tsconfig.json"),
+      [
+        "{",
+        "  \"include\": [",
+        "    \"next-env.d.ts\",",
+        "    \"tmp/qa-next-runs/preview-main/types/**/*.ts\",",
+        "    \"tmp/qa-next-runs/preview-main/dev/types/**/*.ts\"",
+        "  ]",
+        "}",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "init"]);
+
+    runCommand(repoRoot, "git", ["checkout", "-b", "codex/preview-conflict"]);
+    fs.writeFileSync(
+      path.join(repoRoot, "tsconfig.json"),
+      [
+        "{",
+        "  \"include\": [",
+        "    \"next-env.d.ts\",",
+        "    \"tmp/qa-next-runs/preview-branch/types/**/*.ts\",",
+        "    \"tmp/qa-next-runs/preview-branch/dev/types/**/*.ts\"",
+        "  ]",
+        "}",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    runCommand(repoRoot, "git", ["commit", "-am", "branch tsconfig"]);
+
+    runCommand(repoRoot, "git", ["checkout", "main"]);
+    fs.writeFileSync(
+      path.join(repoRoot, "tsconfig.json"),
+      [
+        "{",
+        "  \"include\": [",
+        "    \"next-env.d.ts\",",
+        "    \"tmp/qa-next-runs/preview-main-updated/types/**/*.ts\",",
+        "    \"tmp/qa-next-runs/preview-main-updated/dev/types/**/*.ts\"",
+        "  ]",
+        "}",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    runCommand(repoRoot, "git", ["commit", "-am", "main tsconfig"]);
+
+    const forecast = forecastMergeConflicts({
+      repoRoot,
+      targetRef: "main",
+      sourceRef: "codex/preview-conflict",
+    });
+
+    expect(forecast.hasConflicts).toBe(true);
+    expect(forecast.blockingConflictFiles).toEqual([]);
+    expect(forecast.autoResolvableConflictFiles).toEqual(["tsconfig.json"]);
   });
 });

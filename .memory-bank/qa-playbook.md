@@ -175,9 +175,15 @@ Mandatory order for nightly pipeline:
 
 - For chat command `Заверши задачу`, first compare current `HEAD` with QA checkpoint (`qaLastPassSha`) from task state.
 - Preview should be prepared in QA cycle via `npm run task:qa:agent` (`previewPreparedSha` + actual frontend/backend runtime URLs on dedicated task-scoped ports).
-- In `task:finish:core`, if `HEAD == previewPreparedSha` (prepared by `task:qa:agent`), skip repeated preview confirmation (`preview_ok_auto`); if checkpoint is missing/stale, run fallback preview gate on the same task-scoped preview runner, provide actual frontend/backend URLs for this session, report backend `не поднят` with reason on startup failure, and require explicit `--preview ok` or `--preview skip`.
+- Preview confirmation must happen before `Заверши задачу`, in the implementation/bugfix completion reply, not inside `task:finish:core`.
+- In that completion reply, after the single `TRIZ-вклад` block, print preview only as:
+  - `Preview готов:`
+  - blank line
+  - `Frontend: <url>`
+  - `Backend health: <url | не поднят (<reason>)>`
+- `task:finish:core` must not require explicit `--preview ok` / `--preview skip`; finish is non-blocking with respect to preview confirmation.
 - For conveyor preview, do not use shared-port conflict prompts as the default path: preview isolation must allocate dedicated ports and isolated Next artifacts per task so foreign runtimes on `3000/4000` do not block QA evidence. Manual `--preview-mode restart` is legacy-only and may restart only the current task-owned runtime.
-- For implementation/bugfix completion replies outside explicit conveyor commands, still run `npm run dev:all` and provide factual frontend/backend URLs from the current session (or explicit startup failure reason).
+- For implementation/bugfix completion replies outside explicit conveyor commands, prepare/reuse task-scoped preview and provide factual frontend/backend URLs from the current session (or explicit startup failure reason).
 - If task branch is already committed (`commitSha` exists), skip task-QA/task-commit and continue only with publish stage; `--publish-main retry` is publish-only resume.
 - If `HEAD == qaLastPassSha` for uncommitted task branch, skip repeated QA run and record `QA_REUSE` in runtime-history.
 - If checkpoint is missing or SHA differs for uncommitted task branch, run `npm run qa:agent` once, classify the failure via machine summary + `Docs/qa-baseline.md`, and apply:

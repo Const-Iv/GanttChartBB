@@ -58,15 +58,20 @@ UI-контуры QA:
 1. `npm run task:start -- --title "<задача>" --seed-message "<полный запрос>"`
    - По умолчанию `task:start` копирует `backend/data/gantt-bb.sqlite` из локального `main`-worktree в новый worktree (для чистого старта используйте `--no-copy-main-db`).
 2. В процессе реализации запускать `npm run task:qa:agent` для сохранения QA-checkpoint (`qaLastPassSha`) и подготовки preview-checkpoint (`previewPreparedSha` + runtime URL); при релевантном diff (`ui/api/projects/state`) скрипт автоматически запускает `qa:smoke:pr` и блокирует checkpoint при FAIL.
-3. `npm run task:finish:core` -> если `HEAD == previewPreparedSha`, finish идет без повторного preview-confirm; если checkpoint отсутствует/устарел, срабатывает fallback preview-gate (`--preview ok`/`--preview skip`)
-4. При сбое publish в finish: `npm run task:finish:core -- --publish-main retry`
-5. Для ручной синхронизации локальной БД `worktree -> local main`: `npm run task:db:promote-local -- --task-id <task-id> --yes` (или `--from-path <path>`)
-6. (опционально, fallback) `npm run task:merge:main -- --task-id <task-id>` (или `--branch <codex/*>`)
-7. Деплой в окружения: `npm run deploy:agent` (только шаги rollout `1 -> 2`, без DB auto-migrate)
+3. После основной работы показать пользователю preview до finish: в completion reply после блока `TRIZ-вклад` вывести только
+   - `Preview готов:`
+   - пустую строку
+   - `Frontend: <url>`
+   - `Backend health: <url | не поднят (<reason>)>`
+   Для этого использовать уже подготовленный checkpoint из `task:qa:agent` (или поднять preview заранее, а не внутри finish).
+4. `npm run task:finish:core`
+5. При сбое publish в finish: `npm run task:finish:core -- --publish-main retry`
+6. Для ручной синхронизации локальной БД `worktree -> local main`: `npm run task:db:promote-local -- --task-id <task-id> --yes` (или `--from-path <path>`)
+7. (опционально, fallback) `npm run task:merge:main -- --task-id <task-id>` (или `--branch <codex/*>`)
+8. Деплой в окружения: `npm run deploy:agent` (только шаги rollout `1 -> 2`, без DB auto-migrate)
 
 Поведение `task:finish:core`:
-- использует preview, подготовленный в `task:qa:agent`; при совпадении `HEAD == previewPreparedSha` не требует повторного `--preview ok/--preview skip`;
-- если preview-checkpoint отсутствует или не совпадает с текущим `HEAD`, запускает fallback preview-gate (`npm run dev:all` + `--preview ok|skip`);
+- не спрашивает `--preview ok|skip`; preview-review должен происходить до finish, в completion reply;
 - если `HEAD == qaLastPassSha`, повторный `qa:agent` не запускается (логируется `QA_REUSE`);
 - иначе запускается стандартный QA-цикл с решениями `retry/skip` после 3 неуспешных попыток;
 - перед `git add/commit` в `codex/*` автоматически синхронизирует snapshot истории `npm run task:history -- sync --task-id <task-id>`;

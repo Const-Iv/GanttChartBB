@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 
-import { AUTO_RESOLVABLE_DOC_PATHS } from "./worktree-doc-conflicts.mjs";
+import { splitAutoResolvableConflictFilesForMergeState } from "./worktree-doc-conflicts.mjs";
 
 const runGit = (repoRoot, args, options = {}) => {
   const result = spawnSync("git", args, {
@@ -71,8 +71,13 @@ export const detectExistingMainMergeState = ({ repoRoot, expectedSourceRefs = []
   }
 
   const unresolvedFiles = listUnmergedFiles(repoRoot);
-  const autoResolvableFiles = unresolvedFiles.filter((filePath) => AUTO_RESOLVABLE_DOC_PATHS.includes(filePath));
-  const blockingFiles = unresolvedFiles.filter((filePath) => !AUTO_RESOLVABLE_DOC_PATHS.includes(filePath));
+  const {
+    autoResolvableFiles,
+    blockingFiles,
+  } = splitAutoResolvableConflictFilesForMergeState({
+    repoRoot,
+    filePaths: unresolvedFiles,
+  });
 
   if (!matchingSourceRef) {
     return {
