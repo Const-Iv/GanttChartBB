@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-08 13:40:06 — TRIZ_TRIGGER
+- Task ID: 20260408-130102-69f6
+- Branch: codex/20260408-130102-69f6-ploskyi-rezhim-bag-knopki
+- Title: плоскйи режим баг кнопки
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["плоскйи","режим","кнопки","gantt","dependencyrendertest","dependencyrender","tsconfig","dependencyoverlaylayouttest","dependencyoverlaylayout"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"режим"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"режим"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"режим"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"режим"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"}]}}
+
+## 2026-04-08 13:49:53 — TRIZ_APPLIED
+- Task ID: 20260408-130102-69f6
+- Branch: codex/20260408-130102-69f6-ploskyi-rezhim-bag-knopki
+- Title: плоскйи режим баг кнопки
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Dependency overlay переведен на локально-адаптивную геометрию: leaf-row layout считает реальные Y-позиции, near-zero forward gap рендерится compact cubic hook, а плотные x-overlap stack-связи идут вертикальной цепочкой.
+- Details: {"contradiction":"Нужно показать короткие и плотные зависимости аккуратно в текущем стиле, не возвращая правый detour/bus и не ломая уже рабочие forward/backward маршруты.","principles":["3 Local quality","15 Dynamization"],"applied_at":"2026-04-08 13:49:53 MSK"}
+
 ## 2026-04-08 13:17:10 — TRIZ_TRIGGER
 - Task ID: 20260408-125609-25c0
 - Branch: codex/20260408-125609-25c0-bag-importa-dedlayn

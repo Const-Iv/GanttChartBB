@@ -1,5 +1,116 @@
 # QA implementation log
 
+## 2026-04-08 13:49 MSK — Bugfix/UI: dependency overlay geometry for short hooks and stacked chains
+
+### Intake
+
+- Source: пользовательский визуальный багрепорт по dependency arrows на live preview (`2.1 -> 2.3`, `3.1 -> 3.2`).
+- Environment: task worktree `codex/20260408-130102-69f6-ploskyi-rezhim-bag-knopki`, preview `http://localhost:3468/gant`.
+- Severity: `P1` (user-visible regression in core Gantt flow).
+
+### Reproduction
+
+- Steps:
+  - открыть grouped Gantt с включенным toggle `Зависимости`;
+  - использовать проект `project-1771832570089-doqac`;
+  - проверить короткую связь `19.2 ТЗ на слайды -> 19.2 Слайды` и плотную правую пачку `19.2 Доработка слайдов -> 19.2 Монтаж видео -> 19.2 Проверка видео -> 19.2 Доработка монтаж ...`.
+- Expected:
+  - near-zero forward gap рисуется коротким curved hook в текущем стиле;
+  - stacked overlap-связи идут вертикальной цепочкой между задачами, без правой bus-линии и возвратов влево.
+- Actual:
+  - short hook уходил в orthogonal `right -> down -> left` detour;
+  - stacked chain рендерилась через общий правый detour/bus вместо локальных вертикальных переходов.
+
+### Root cause
+
+- `src/lib/gantt/dependency-render.ts` определял compact curved hook только при `horizontalGap > 0`, поэтому случай `end.x === start.x` выпадал в общий orthogonal path-builder.
+- Overlay также нуждался в отдельном layout seam для реальных leaf-row Y-позиций, чтобы geometry принимала решения не по условной row-модели, а по фактическому grouped render.
+
+### Class-level analysis
+
+- Defect class: geometry routing regression in shared dependency-overlay seam.
+- Broken invariant: форма dependency-path должна зависеть от локальной геометрии пары задач, а не проваливаться в generic detour при near-zero gap или x-overlap stack.
+- Shared seam: `src/lib/gantt/dependency-render.ts` + grouped overlay layout feed from `src/lib/gantt/dependency-overlay-layout.ts`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - базовая отрисовка стрелок уже была возвращена 2026-04-01, но пользователь показал два остаточных визуальных дефекта именно в geometry-routing.
+- Task:
+  - сохранить текущий стиль dependency overlay и устранить класс ошибок для near-zero forward gaps и stacked overlaps.
+- Action:
+  - выделен shared helper `src/lib/gantt/dependency-overlay-layout.ts` для leaf-row Y layout;
+  - `src/lib/gantt/dependency-render.ts` расширен route-kind seam (`orthogonal` / `vertical`) и compact hook логикой для `horizontalGap >= 0`;
+  - добавлены regression tests на layout, compact zero-gap hook и vertical stacked route;
+  - bug подтвержден live preview smoke по SVG path data.
+- Result:
+  - short hook теперь рендерится cubic curve (`M 800 210C 812 241.2 795.8 262 800 262`) вместо orthogonal detour;
+  - плотная правая пачка на preview рендерит три вертикальных segment-path (`M 1450 378 L 1450 406`, `M 1450 430 L 1450 458`, `M 1450 482 L 1450 510`);
+  - full deterministic gate, isolated smoke и live preview smoke прошли.
+- profile data:
+  - touched seam size: `src/lib/gantt/dependency-render.ts` — shared geometry helper;
+  - guard coverage: `src/lib/gantt/dependency-render.test.ts`, `src/lib/gantt/dependency-overlay-layout.test.ts`;
+  - affected zones: `ui` + shared `core-like` gantt helper seam;
+  - contracts/security/perf: не затрагивались; риск локализован в geometry/render layer.
+- repo-RAG:
+  - проверены `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `CODEX_MEMORY.md`;
+  - найдено прямое историческое совпадение с dependency-overlay rollout от `2026-04-01`, поэтому выбран systemic seam-level fix вместо локального path-тюнинга в `page.tsx`.
+
+### Stage history
+
+1. Stage: focused geometry guard
+- Commands:
+  - `npm run task:test -- --run src/lib/gantt/dependency-render.test.ts src/lib/gantt/dependency-overlay-layout.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Expected:
+  - layout helper и route selection держат leaf-row Y positions, compact hook и vertical stacked route.
+- Actual:
+  - `PASS`
+
+2. Stage: deterministic gate + task preview
+- Commands:
+  - `npm run task:qa:agent`
+- Expected:
+  - `qa:agent` PASS, `qa:smoke:pr` PASS, preview обновлен на текущий `HEAD`.
+- Actual:
+  - `PASS`
+  - Preview: `http://localhost:3468/gant`
+  - Backend health: `http://localhost:4468/api/health`
+
+3. Stage: live browser smoke
+- Commands:
+  - manual Playwright smoke against `http://localhost:3468/gant/p/project-1771832570089-doqac/`
+- Expected:
+  - short pair uses curved hook; right stack uses vertical chain; no temporary QA projects remain because smoke works on existing preview project.
+- Actual:
+  - `PASS`
+  - SVG overlay after fix:
+    - short hook path: `M 800 210C 812 241.2 795.8 262 800 262`
+    - stacked chain paths: `M 1450 378 L 1450 406`, `M 1450 430 L 1450 458`, `M 1450 482 L 1450 510`
+
+### Changed files
+
+- `src/app/page.tsx`
+- `src/lib/gantt/dependency-overlay-layout.ts`
+- `src/lib/gantt/dependency-overlay-layout.test.ts`
+- `src/lib/gantt/dependency-render.ts`
+- `src/lib/gantt/dependency-render.test.ts`
+
+### Rollback notes
+
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/gantt/dependency-overlay-layout.ts`, `src/lib/gantt/dependency-overlay-layout.test.ts`, `src/lib/gantt/dependency-render.ts`, `src/lib/gantt/dependency-render.test.ts`, `Docs/qa-implementation-log.md`, and `Docs/triz-usage-log.md`.
+
+### Temporary test data cleanup
+
+- Isolated `qa:smoke:pr` used temporary QA workspaces + isolated DB copy and cleaned them after run.
+- Manual live preview smoke used existing project `project-1771832570089-doqac` and did not create extra QA entities.
+- Cleanup result: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-03 23:10 MSK — Gantt UI consolidation: grouped header, drawer actions, segment click
 
 ### Intake

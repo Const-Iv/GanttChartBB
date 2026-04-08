@@ -8265,6 +8265,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-08 13:22:11
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b04f7dcf34caa94d48dac50ee1c8c9a3ecb1fea4
+- autocommit_applied: true
+- autocommit_sha: b04f7dcf34caa94d48dac50ee1c8c9a3ecb1fea4
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-08 13:24:19
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-08 13:24:19
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 92498f681cd5c9991d586d39fe1d82200ae5ff2a
+- cleanup_status: done
+
 <!-- /TASK:20260408-125609-25c0 -->
 
 ## Task 20260408-130102-69f6 — плоскйи режим баг кнопки
@@ -8293,4 +8315,178 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### PREVIEW_READY — 2026-04-08 13:26:37
+- source: finish_gate
+- status: RUNNING
+- pid: 76340
+- frontend_url: http://localhost:3468/gant
+- backend_url: http://localhost:4468/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260408-130102-69f6-ploskyi-rezhim-bag-knopki-dev-all.log
+- prepared_sha: -
+- frontend_port: 3468
+- backend_port: 4468
+- dist_dir: tmp/qa-next-runs/preview-codex%2F20260408-130102-69f6-ploskyi-rezhim-bag-knopki
+
+### QA_ATTEMPT #1 — 2026-04-08 13:39:24
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-08 13:40:06
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/gantt/dependency-render.test.ts, src/lib/gantt/dependency-render.ts, tsconfig.json, src/lib/gantt/dependency-overlay-layout.test.ts, src/lib/gantt/dependency-overlay-layout.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["плоскйи","режим","кнопки","gantt","dependencyrendertest","dependencyrender","tsconfig","dependencyoverlaylayouttest","dependencyoverlaylayout"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"режим"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"режим"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"режим"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"режим"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"}]}}
+
+### QA_CHECKPOINT — 2026-04-08 13:40:06
+- status: PASS
+- head_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- qa_last_pass_at: 2026-04-08 13:40:06
+
+### PREVIEW_READY — 2026-04-08 13:40:06
+- source: qa_cycle
+- status: RUNNING
+- pid: 76340
+- frontend_url: http://localhost:3468/gant
+- backend_url: http://localhost:4468/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260408-130102-69f6-ploskyi-rezhim-bag-knopki-dev-all.log
+- prepared_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+
+### QA_ATTEMPT #2 — 2026-04-08 13:48:20
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-08 13:49:01
+- status: PASS
+- head_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- qa_last_pass_at: 2026-04-08 13:49:01
+
+### PREVIEW_READY — 2026-04-08 13:49:01
+- source: qa_cycle
+- status: RUNNING
+- pid: 76340
+- frontend_url: http://localhost:3468/gant
+- backend_url: http://localhost:4468/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260408-130102-69f6-ploskyi-rezhim-bag-knopki-dev-all.log
+- prepared_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+
+### QA_ATTEMPT #3 — 2026-04-08 14:25:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-08 14:25:49
+- status: PASS
+- head_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- qa_last_pass_at: 2026-04-08 14:25:49
+
+### PREVIEW_READY — 2026-04-08 14:25:49
+- source: qa_cycle
+- status: RUNNING
+- pid: 76340
+- frontend_url: http://localhost:3468/gant
+- backend_url: http://localhost:4468/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260408-130102-69f6-ploskyi-rezhim-bag-knopki-dev-all.log
+- prepared_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+
+### USER_DECISION — 2026-04-08 14:30:13
+- decision: preview_ok_auto
+- reason: preview_prepared_in_task_qa_agent
+- prepared_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+
+### QA_REUSE — 2026-04-08 14:30:13
+- status: PASS
+- head_sha: a17a58c1fe92e29fd2e81e9d7caaaad072c43a69
+- qa_last_pass_at: 2026-04-08 14:25:49
+
+### COMMIT_PUSH — 2026-04-08 14:30:15
+- qa_status: PASS
+- commit_sha: 84efff05c351eeda7b3c441a1bd5ca2b2ab7d22a
+- commit_message: Ver. 4.06 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/gantt/dependency-overlay-layout.test.ts, src/lib/gantt/dependency-overlay-layout.ts, src/lib/gantt/dependency-render.test.ts, src/lib/gantt/dependency-render.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-08 14:30:18
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260408-130102-69f6-ploskyi-rezhim-bag-knopki
+- merge_commit_sha: 64f2df2f7046c30ac25fd50d062fe7bd177092b9
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260408-130102-69f6 -->
+
+## Task 20260408-132504-10b3 — баги заверши задачу 
+<!-- TASK:20260408-132504-10b3 -->
+- Task ID: `20260408-132504-10b3`
+- Title: баги заверши задачу 
+- Branch: `codex/20260408-132504-10b3-bagi-zavershi-zadachu`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260408-132504-10b3/gantt-bb`
+- Created At: 2026-04-08 13:25:04
+- Base Ref: `origin/main`
+- Start SHA: `b04f7dcf34caa94d48dac50ee1c8c9a3ecb1fea4`
+
+### START — 2026-04-08 13:25:04
+- task_id: 20260408-132504-10b3
+- title: баги заверши задачу 
+- branch: codex/20260408-132504-10b3-bagi-zavershi-zadachu
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260408-132504-10b3/gantt-bb
+- base_ref: origin/main
+- start_sha: b04f7dcf34caa94d48dac50ee1c8c9a3ecb1fea4
+- seed_message_preview: Создай новый worktree "баги заверши задачу "
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-08 14:08:54
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-04-08 14:08:54
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, README.md, scripts/worktree-doc-conflicts.mjs, scripts/worktree-doc-conflicts.test.ts, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts, scripts/worktree-main-merge-state.mjs, scripts/worktree-main-merge-state.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["заверши","задачу","coderules","projectcontext","qaplaybook","agents","codexmemory","qaimplementationlog","trizusagelog","readme","worktreedocconflicts","worktreedocconflictstest","worktreefinishcore","worktreefinishcoretest","worktreemainmergestate","worktreemainmergestatetest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"заверши"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-04-08 14:08:54
+- status: PASS
+- head_sha: b04f7dcf34caa94d48dac50ee1c8c9a3ecb1fea4
+- qa_last_pass_at: 2026-04-08 14:08:54
+
+### PREVIEW_READY — 2026-04-08 14:08:55
+- source: qa_cycle
+- status: RUNNING
+- pid: 36100
+- frontend_url: http://localhost:3291/gant
+- backend_url: http://localhost:4291/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260408-132504-10b3-bagi-zavershi-zadachu-dev-all.log
+- prepared_sha: b04f7dcf34caa94d48dac50ee1c8c9a3ecb1fea4
+
+<!-- /TASK:20260408-132504-10b3 -->
