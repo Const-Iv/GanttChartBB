@@ -1524,7 +1524,6 @@ function ProjectApp() {
   const [violationsPopupOpenId, setViolationsPopupOpenId] = useState<string | null>(null);
   const violationsPopupRef = useRef<HTMLDivElement>(null);
   const [taskPopupOpenId, setTaskPopupOpenId] = useState<string | null>(null);
-  const [taskPopupPosition, setTaskPopupPosition] = useState<{ top: number; left: number } | null>(null);
   const taskPopupRef = useRef<HTMLDivElement>(null);
   const violationsTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
@@ -1605,17 +1604,8 @@ function ProjectApp() {
     movedIndex: number;
     deltaDays: number;
   } | null>(null);
-  const [segmentEditor, setSegmentEditor] = useState<{
-    taskId: string;
-    segmentIndex: number;
-    top: number;
-    left: number;
-    draftStartDate: string;
-    error: string | null;
-  } | null>(null);
   const ganttScrollRef = useRef<HTMLDivElement>(null);
   const ganttTimelineStartRef = useRef<HTMLDivElement>(null);
-  const segmentEditorRef = useRef<HTMLDivElement>(null);
   const segmentClickCandidateRef = useRef<{
     taskId: string;
     segmentIndex: number;
@@ -6785,37 +6775,16 @@ function ProjectApp() {
     };
   };
 
-  const getTaskPopupPosition = (trigger: HTMLElement | null) => {
-    if (!trigger) return null;
-    const rect = trigger.getBoundingClientRect();
-    const popupWidth = 380;
-    const popupMaxHeight = 500;
-    let top = rect.bottom + 4;
-    let left = rect.left;
-    if (left + popupWidth > window.innerWidth - 16) {
-      left = window.innerWidth - popupWidth - 16;
-    }
-    if (left < 8) left = 8;
-    if (top + popupMaxHeight > window.innerHeight - 16) {
-      top = rect.top - popupMaxHeight - 4;
-      if (top < 8) top = 8;
-    }
-    return { top, left };
+  const openTaskDrawer = (taskId: string) => {
+    setTaskPopupOpenId(taskId);
   };
 
-  const openTaskPopup = (taskId: string, _triggerElement: HTMLElement) => {
-    if (taskPopupOpenId === taskId) {
-      setTaskPopupOpenId(null);
-      setTaskPopupPosition(null);
-      return;
-    }
-    setTaskPopupOpenId(taskId);
-    setTaskPopupPosition(null);
+  const toggleTaskDrawer = (taskId: string) => {
+    setTaskPopupOpenId(prev => (prev === taskId ? null : taskId));
   };
 
   const closeTaskPopup = () => {
     setTaskPopupOpenId(null);
-    setTaskPopupPosition(null);
   };
 
   const stopMouseDown = (event: React.MouseEvent) => {
@@ -7391,9 +7360,6 @@ function ProjectApp() {
     [taskViewFilteredTasks]
   );
 
-  const getResourceInitial = (resource: Resource) =>
-    resource.firstName?.charAt(0) || resource.lastName?.charAt(0) || "?";
-
   const resourceById = useMemo(
     () => new Map(resources.map(resource => [resource.id, resource])),
     [resources]
@@ -7793,28 +7759,6 @@ function ProjectApp() {
 
   // Удалён useEffect для scenarioResources - сценарии теперь используют каталог проекта
 
-  const groupResourcesMap = useMemo(() => {
-    const resourceIdsByGroup = new Map<string, Set<string>>();
-    assignments.forEach(assignment => {
-      const task = tasksById.get(assignment.taskId);
-      if (!task || task.isParent) return;
-      if (!ganttFilteredTaskIds.has(task.id)) return;
-      if (!resourceIdsByGroup.has(task.groupId)) {
-        resourceIdsByGroup.set(task.groupId, new Set());
-      }
-      resourceIdsByGroup.get(task.groupId)!.add(assignment.resourceId);
-    });
-    const map = new Map<string, Resource[]>();
-    resourceIdsByGroup.forEach((resourceIds, groupId) => {
-      const items = Array.from(resourceIds)
-        .map(resourceId => resourceById.get(resourceId))
-        .filter((resource): resource is Resource => Boolean(resource))
-        .sort((a, b) => a.firstName.localeCompare(b.firstName, "ru"));
-      map.set(groupId, items);
-    });
-    return map;
-  }, [assignments, ganttFilteredTaskIds, resourceById, tasksById]);
-
   const epicResourcesMap = useMemo(() => {
     const resourceIdsByEpic = new Map<string, Set<string>>();
     assignments.forEach(assignment => {
@@ -7845,29 +7789,6 @@ function ProjectApp() {
     });
     return map;
   }, [assignments, ganttFilteredTaskIds, resourceById, tasksById]);
-
-  const renderResourceBadges = (resourceList: Resource[], maxVisible = 4) => {
-    if (!resourceList || resourceList.length === 0) return null;
-    const visible = resourceList.slice(0, maxVisible);
-    const extraCount = resourceList.length - visible.length;
-    return (
-      <div className="flex items-center gap-1">
-        {visible.map(resource => (
-          <div
-            key={resource.id}
-            className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] text-brand-black"
-            style={{ backgroundColor: resource.color }}
-            title={getResourceDisplayName(resource)}
-          >
-            {getResourceInitial(resource)}
-          </div>
-        ))}
-        {extraCount > 0 && (
-          <span className="text-[8px] text-brand-black/50">+{extraCount}</span>
-        )}
-      </div>
-    );
-  };
 
   const successorMap = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -8097,27 +8018,6 @@ function ProjectApp() {
     );
   };
 
-  const openSegmentEditor = (
-    taskId: string,
-    segmentIndex: number,
-    clientX: number,
-    clientY: number
-  ) => {
-    const task = tasksData.find(item => item.id === taskId);
-    if (!task) return;
-    const segments = getTaskSegments(task);
-    const segment = segments[segmentIndex];
-    if (!segment) return;
-    setSegmentEditor({
-      taskId,
-      segmentIndex,
-      top: clientY + window.scrollY + 8,
-      left: clientX + window.scrollX + 8,
-      draftStartDate: formatDateKey(segment.startDate),
-      error: null,
-    });
-  };
-
   const updateTaskSegmentFields = (
     taskId: string,
     segmentIndex: number,
@@ -8197,19 +8097,6 @@ function ProjectApp() {
       index === segmentIndex ? { ...segment, status: normalizeSegmentStatus(status) } : segment
     );
     updateTaskSegments(taskId, nextSegments);
-  };
-
-  const applySegmentEditorChanges = () => {
-    if (!segmentEditor) return;
-    const startDateKey = segmentEditor.draftStartDate.trim();
-    if (!startDateKey) {
-      setSegmentEditor(prev => (prev ? { ...prev, error: "Укажите дату старта сегмента." } : prev));
-      return;
-    }
-    updateTaskSegmentFields(segmentEditor.taskId, segmentEditor.segmentIndex, {
-      startDate: parseDateKey(startDateKey),
-    });
-    setSegmentEditor(null);
   };
 
   const normalizeBreakDates = (breakDates: string[]) =>
@@ -10877,9 +10764,9 @@ function ProjectApp() {
   };
 
   // Добавление подзадачи
-  const addSubtask = (parentId: string) => {
+  const createSubtaskForParent = (parentId: string) => {
     const parent = tasksData.find(t => t.id === parentId);
-    if (!parent) return;
+    if (!parent) return null;
     
     const siblingTasks = tasksData.filter(t => t.parentId === parentId);
     const maxOrder = siblingTasks.length > 0 ? Math.max(...siblingTasks.map(t => t.order)) + 1 : 0;
@@ -10916,7 +10803,23 @@ function ProjectApp() {
     );
     
     setTasksData([...updated, newSubtask]);
-    setTimeout(() => setEditingNameId(newSubtask.id), 0);
+    setTimeout(() => {
+      setEditingNameId(newSubtask.id);
+      openTaskDrawer(newSubtask.id);
+    }, 0);
+    return newSubtask.id;
+  };
+
+  const addChildToEpic = (taskId: string) => {
+    const task = tasksData.find(item => item.id === taskId);
+    if (!task || !task.isParent || task.level !== 0) return;
+    createSubtaskForParent(taskId);
+  };
+
+  const promoteTaskToEpicAndAddChild = (taskId: string) => {
+    const task = tasksData.find(item => item.id === taskId);
+    if (!task || task.isParent || task.level !== 0) return;
+    createSubtaskForParent(taskId);
   };
 
   // Переключение состояния collapse задачи
@@ -11606,30 +11509,6 @@ function ProjectApp() {
     };
   }, [epicInsertPrompt]);
 
-  useEffect(() => {
-    if (!segmentEditor) return;
-
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (segmentEditorRef.current && segmentEditorRef.current.contains(target)) return;
-      setSegmentEditor(null);
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setSegmentEditor(null);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [segmentEditor]);
-
   // Закрытие popup задачи при клике вне
   useEffect(() => {
     if (!taskPopupOpenId) return;
@@ -11723,12 +11602,7 @@ function ProjectApp() {
       if (ganttDragState.mode === "segment-move" && !ganttDragMovedRef.current) {
         const clickCandidate = segmentClickCandidateRef.current;
         if (clickCandidate && clickCandidate.taskId === task.id) {
-          openSegmentEditor(
-            clickCandidate.taskId,
-            clickCandidate.segmentIndex,
-            clickCandidate.clientX,
-            clickCandidate.clientY
-          );
+          openTaskDrawer(clickCandidate.taskId);
         }
         setGanttDragState(null);
         setSegmentDragPreview(null);
@@ -11847,7 +11721,7 @@ function ProjectApp() {
     ganttDragState,
     getPointerDayIndex,
     getDateFromDayIndex,
-    openSegmentEditor,
+    openTaskDrawer,
     tasks,
     updateTaskSegments,
   ]);
@@ -11892,12 +11766,7 @@ function ProjectApp() {
       if (ganttInteraction.mode === "move" && !ganttInteractionMovedRef.current) {
         const clickCandidate = segmentClickCandidateRef.current;
         if (clickCandidate && clickCandidate.taskId === task.id) {
-          openSegmentEditor(
-            clickCandidate.taskId,
-            clickCandidate.segmentIndex,
-            clickCandidate.clientX,
-            clickCandidate.clientY
-          );
+          openTaskDrawer(clickCandidate.taskId);
         }
         setGanttInteraction(null);
         setGanttPreview(null);
@@ -12007,7 +11876,7 @@ function ProjectApp() {
     getDragPreview,
     getPointerDayIndex,
     isAutoDurationTask,
-    openSegmentEditor,
+    openTaskDrawer,
     tasks,
     tasksData,
     updateTaskAutoDuration,
@@ -14529,6 +14398,8 @@ function ProjectApp() {
     // Определяем тип задачи для визуальных стилей
     const isEpic = !isTimelineView && task.isParent && task.level === 0;
     const isSubtask = !isTimelineView && task.level > 0;
+    const isGroupedLeafTask = !isTimelineView && !task.isParent;
+    const hierarchyIndentPx = isGroupedLeafTask ? task.level * 14 : 0;
     const isDone = task.status === "done";
     const isInProgress = task.status === "in-progress";
     
@@ -14556,6 +14427,20 @@ function ProjectApp() {
       .sort((a, b) => a.firstName.localeCompare(b.firstName, 'ru'));
     const hasAssignments = taskAssignments.length > 0;
     const isAutoDuration = !task.isParent && taskWorkHours > 0 && hasAssignments;
+    const canShowDrawerTaskAction = task.level === 0;
+    const drawerTaskActionLabel = !canShowDrawerTaskAction
+      ? null
+      : task.isParent
+      ? "Добавить подзадачу"
+      : "Сделать эпиком и добавить подзадачу";
+    const handleDrawerTaskAction = () => {
+      if (!canShowDrawerTaskAction) return;
+      if (task.isParent) {
+        addChildToEpic(task.id);
+        return;
+      }
+      promoteTaskToEpicAndAddChild(task.id);
+    };
     const manualStartValue =
       task.constraintType === 'MSO' && task.constraintDate
         ? formatDateInput(new Date(task.constraintDate))
@@ -14700,6 +14585,14 @@ function ProjectApp() {
                   <GripVertical className="w-3 h-3 text-brand-black/40" />
                 </div>
               )}
+
+              {!isTimelineView && hierarchyIndentPx > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="flex-shrink-0"
+                  style={{ width: `${hierarchyIndentPx}px` }}
+                />
+              )}
               
               {/* Toggle для родительской задачи */}
               {task.isParent && (
@@ -14721,11 +14614,6 @@ function ProjectApp() {
               {/* Иконка папки для эпиков */}
               {isEpic && (
                 <FolderOpen className="w-4 h-4 text-brand-black/50 flex-shrink-0" />
-              )}
-              
-              {/* Индикатор подзадачи */}
-              {isSubtask && (
-                <span className="text-brand-black/30 text-xs flex-shrink-0">└</span>
               )}
               
               <button
@@ -14823,15 +14711,15 @@ function ProjectApp() {
                   }}
                   autoFocus
                   className={`flex-1 min-w-0 text-brand-black bg-transparent border-b border-brand-yellow focus:outline-none ${
-                    isEpic ? 'text-base font-bold' : isSubtask ? 'text-xs font-medium' : 'text-sm font-medium'
+                    isEpic ? 'text-base font-bold' : 'text-sm font-medium'
                   }`}
                 />
               ) : (
                 <button
                   data-gantt-task-name-trigger="true"
                   onClick={() => setEditingNameId(task.id)}
-                  className={`flex-1 min-w-0 text-brand-black truncate text-left hover:text-brand-yellow transition-colors ${
-                    isEpic ? 'text-base font-bold' : isSubtask ? 'text-xs font-medium text-brand-black/80' : 'text-sm font-medium'
+                  className={`flex-1 min-w-0 truncate text-left hover:text-brand-yellow transition-colors ${
+                    isEpic ? 'text-base font-bold text-brand-black' : 'text-sm font-medium text-brand-black'
                   } ${isDone ? 'line-through text-brand-black/40' : ''}`}
                 >
                   {task.name || <span className="opacity-30 italic">Без названия</span>}
@@ -14843,7 +14731,7 @@ function ProjectApp() {
                 onMouseDown={stopMouseDown}
                 onClick={(e) => {
                   e.stopPropagation();
-                  openTaskPopup(task.id, e.currentTarget);
+                  toggleTaskDrawer(task.id);
                 }}
                 className="ml-auto flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center w-5 h-5 rounded hover:bg-surface-muted text-brand-black/40 hover:text-brand-black"
                 title="Настройки задачи"
@@ -14947,6 +14835,8 @@ function ProjectApp() {
                     <button
                       onClick={() => closeTaskPopup()}
                       onMouseDown={stopMouseDown}
+                      data-task-drawer-close="true"
+                      aria-label="Закрыть окно задачи"
                       className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-surface-muted text-brand-black/40 hover:text-brand-black"
                     >
                       ✕
@@ -15901,6 +15791,27 @@ function ProjectApp() {
                   {/* close non-parent content */}
                   </>
                   )}
+
+                  {drawerTaskActionLabel && (
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Действия</div>
+                      <button
+                        type="button"
+                        data-task-drawer-primary-action="true"
+                        onClick={handleDrawerTaskAction}
+                        onMouseDown={stopMouseDown}
+                        className="inline-flex min-h-8 w-full items-center justify-center gap-1.5 rounded-md border border-brand-yellow bg-brand-yellow/15 px-3 py-2 text-[11px] font-medium text-brand-black transition-colors hover:bg-brand-yellow/25"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>{drawerTaskActionLabel}</span>
+                      </button>
+                      <div className="text-[10px] text-brand-black/45">
+                        {task.isParent
+                          ? "Создаст новую подзадачу внутри текущего эпика."
+                          : "Преобразует текущую задачу в эпик и сразу создаст первую подзадачу."}
+                      </div>
+                    </div>
+                  )}
                   </div>
 
                   {/* Footer */}
@@ -15978,23 +15889,6 @@ function ProjectApp() {
               </div>
             )}
 
-              {/* Кнопка добавления подзадачи - ТОЛЬКО для корневых задач (уровень 0) */}
-              {/* Ограничение 2-уровневой иерархии: Epic -> Subtask */}
-              {allowVerticalReorder && task.level === 0 && (
-              <div className="flex items-center justify-end py-0">
-                <button
-                  onClick={() => addSubtask(task.id)}
-                  className={`opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] transition-opacity ${
-                    isEpic ? 'text-brand-black/60 hover:text-brand-black' : 'text-brand-yellow hover:text-brand-yellow/80'
-                  }`}
-                  title={task.isParent ? 'Добавить подзадачу' : 'Превратить в эпик'}
-                >
-                  <Plus className="w-2.5 h-2.5" />
-                  <span>{task.isParent ? 'Sub' : 'Epic'}</span>
-                </button>
-            </div>
-            )}
-            
           </div>
 
           {/* Timeline Part - Grid + Task Bar */}
@@ -16112,7 +16006,6 @@ function ProjectApp() {
                   title={`${task.progress || 0}% выполнено | ${taskRangeLabel} | ${task.duration}д${showCriticalPathAccent ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
                   onMouseDown={(event) => {
                     if (task.isParent || taskWorkingDates.length === 0) return;
-                    setSegmentEditor(null);
                     const target = event.target as HTMLElement;
                     if (target.closest('[data-gantt-resize]')) return;
                     if (event.altKey) {
@@ -17005,72 +16898,6 @@ function ProjectApp() {
                     Создать
                   </button>
                 </div>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {segmentEditor &&
-        createPortal(
-          <div
-            ref={segmentEditorRef}
-            onMouseDown={stopMouseDown}
-            className="absolute z-[1300] pointer-events-auto w-[300px] bg-white border border-brand-gray rounded-lg shadow-lg p-3"
-            style={{
-              top: segmentEditor.top,
-              left: segmentEditor.left,
-            }}
-          >
-            <div className="text-xs font-semibold text-brand-black mb-2">Редактирование сегмента</div>
-            <div className="space-y-2">
-              <label className="block">
-                <span className="text-[10px] text-brand-black/60">Старт</span>
-                <div className="mt-1">
-                  <InlineDatePicker
-                    value={segmentEditor.draftStartDate ? parseDateInput(segmentEditor.draftStartDate) : null}
-                    onChange={(date) =>
-                      setSegmentEditor(prev =>
-                        prev
-                          ? {
-                              ...prev,
-                              draftStartDate: date ? formatDateInput(date) : "",
-                              error: null,
-                            }
-                          : prev
-                      )
-                    }
-                    ariaLabel="Старт сегмента"
-                    triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
-                    textClassName="text-xs text-brand-black"
-                    format="long"
-                    getRowLabel={getWeekCycleLabelByDate}
-                  />
-                </div>
-              </label>
-              <label className="block">
-                <span className="text-[10px] text-brand-black/60">
-                  Часы и единицы сегмента теперь считаются от задачи и недоступны для ручного редактирования.
-                </span>
-              </label>
-              {segmentEditor.error && (
-                <div className="text-[10px] text-red-600">{segmentEditor.error}</div>
-              )}
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setSegmentEditor(null)}
-                  className="px-2 py-1 text-[11px] border border-brand-gray rounded text-brand-black hover:bg-surface-muted"
-                >
-                  Отмена
-                </button>
-                <button
-                  type="button"
-                  onClick={applySegmentEditorChanges}
-                  className="px-2 py-1 text-[11px] bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80"
-                >
-                  Сохранить
-                </button>
               </div>
             </div>
           </div>,
@@ -24850,13 +24677,14 @@ function ProjectApp() {
 
                 {/* Task Rows - Grouped by Groups */}
                 {ganttRenderableGroups.map(group => {
-                const groupResources = groupResourcesMap.get(group.id) || [];
                 const groupTintColor = mixHexWithWhite(group.color, GROUP_TINT_ALPHA);
                 
                 return (
                   <React.Fragment key={group.id}>
                     {/* Group Header */}
                     <div 
+                      data-gantt-group-header="true"
+                      data-group-id={group.id}
                       className={`flex border-b-2 border-brand-gray ${
                         dropTarget?.position === 'group' && dropTarget?.groupId === group.id 
                           ? 'ring-2 ring-brand-yellow/60 ring-inset' 
@@ -24912,14 +24740,26 @@ function ProjectApp() {
                           {group.isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         </button>
 
-                        {/* Color Picker */}
-                        <input
-                          type="color"
-                          value={group.color}
-                          onChange={(e) => updateGroupColor(group.id, e.target.value)}
-                          className="w-6 h-6 rounded cursor-pointer border border-brand-gray"
+                        <label
+                          className="relative inline-flex h-8 w-8 flex-shrink-0 cursor-pointer items-center justify-center rounded-lg border border-brand-gray bg-white shadow-sm transition-colors hover:bg-surface-muted focus-within:border-brand-yellow"
                           title="Изменить цвет группы"
-                        />
+                          aria-label={`Изменить цвет группы ${group.name}`}
+                          data-group-color-trigger="true"
+                          data-group-id={group.id}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-4 w-4 rounded-[4px] border border-brand-black/15"
+                            style={{ backgroundColor: group.color }}
+                          />
+                          <input
+                            type="color"
+                            value={group.color}
+                            onChange={(e) => updateGroupColor(group.id, e.target.value)}
+                            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                            aria-label={`Изменить цвет группы ${group.name}`}
+                          />
+                        </label>
 
                         {/* Editable Group Name */}
                         {editingGroupId === group.id ? (
@@ -24957,7 +24797,6 @@ function ProjectApp() {
                         )}
 
                         <div className="ml-auto flex items-center gap-2">
-                          {groupResources.length > 0 && renderResourceBadges(groupResources)}
                           <button
                             onClick={() => openGroupDeletePrompt(group)}
                             className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-red-100 rounded"
