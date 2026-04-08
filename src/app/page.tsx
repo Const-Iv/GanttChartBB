@@ -335,6 +335,7 @@ import {
   type TimeDoctorImportPreview,
   type TimeDoctorImportStep,
 } from "@/lib/import/timeDoctorImportPlanner";
+import { applyTimeDoctorActualWindow } from "@/lib/import/timeDoctorActualWindow";
 import type { ImportColumnRole } from "@/lib/import/columnResolver";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
@@ -5646,8 +5647,9 @@ function ProjectApp() {
       assignmentByKey.set(key, nextAssignment);
     };
 
-    const touchedTaskIds = new Set<string>();
+    const touchedActualWindowTaskIds = new Set<string>();
     const autoProgressSkipIds = new Set<string>();
+    const preserveNullActualFinishTaskIds = new Set<string>();
 
     preview.decisions
       .filter(decision => decision.include)
@@ -5720,7 +5722,7 @@ function ProjectApp() {
           };
           tasksNext.push(newTask);
           tasksByIdNext.set(newTask.id, newTask);
-          touchedTaskIds.add(newTask.id);
+          touchedActualWindowTaskIds.add(newTask.id);
           autoProgressSkipIds.add(newTask.id);
           upsertAssignment({
             taskId: newTask.id,
@@ -5754,9 +5756,6 @@ function ProjectApp() {
           actualDaily: mergedDaily,
         });
 
-        const dateKeyList = Object.keys(mergedDaily).sort();
-        const schedule = buildTaskScheduleFromDates(dateKeyList, { respectWorkingDays: false });
-        const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(targetTask.manualWorkingDates, dateKeyList);
         const assignedResources = new Set(targetTask.assignedResources || []);
         assignedResources.add(resolvedResourceId);
         const isMarkDone = decision.completionAction === "mark-done";
@@ -5772,27 +5771,17 @@ function ProjectApp() {
           : nextStatus !== "done" && planHours > 0
             ? (rawProg >= 97.5 ? 95 : normalizeProgressValue(rawProg))
             : targetTask.progress;
-        const updatedTask: Task = {
+        const updatedTask = applyTimeDoctorActualWindow({
           ...targetTask,
           status: nextStatus,
           progress: autoProgressSkipIds.has(targetTask.id) && !isMarkDone ? targetTask.progress : autoProgress,
-          startDate: schedule.startDate,
-          duration: schedule.duration,
-          breakDates: schedule.breakDates,
-          actualStart: schedule.actualStart,
-          actualFinish: schedule.actualFinish,
-          manualWorkingDates,
           assignedResources: Array.from(assignedResources),
-          constraintDate:
-            (targetTask.constraintType ?? "ASAP") === "ASAP"
-              ? new Date(schedule.startDate)
-              : targetTask.constraintDate,
           work: targetTask.work,
-        };
+        }, Object.keys(mergedDaily));
         const index = tasksNext.findIndex(task => task.id === targetTask.id);
         if (index >= 0) tasksNext[index] = updatedTask;
         tasksByIdNext.set(updatedTask.id, updatedTask);
-        touchedTaskIds.add(updatedTask.id);
+        touchedActualWindowTaskIds.add(updatedTask.id);
         // Skip auto-progress recalc for explicitly set tasks
         if (isMarkDone) autoProgressSkipIds.add(updatedTask.id);
       });
@@ -5814,7 +5803,6 @@ function ProjectApp() {
         actualHours: mergedHours,
         actualDaily: mergedDaily,
       });
-      touchedTaskIds.add(task.id);
 
       if (conflict.resolution === "reopen") {
         const planHours = getTaskWorkHours(task);
@@ -5846,54 +5834,54 @@ function ProjectApp() {
             status: deriveTaskStatusFromProgress(safeProgress),
           };
         }
+        updatedTask = applyTimeDoctorActualWindow(updatedTask, Object.keys(mergedDaily), {
+          preserveNullActualFinish: true,
+        });
         const taskIndex = tasksNext.findIndex(item => item.id === task.id);
         if (taskIndex >= 0) tasksNext[taskIndex] = updatedTask;
         tasksByIdNext.set(task.id, updatedTask);
+        touchedActualWindowTaskIds.add(task.id);
         autoProgressSkipIds.add(task.id);
+        preserveNullActualFinishTaskIds.add(task.id);
         return;
       }
 
       const assignedResources = new Set(task.assignedResources || []);
       assignedResources.add(resolvedResourceId);
-      const lockedTask: Task = {
+      const lockedTask = applyTimeDoctorActualWindow({
         ...task,
         status: "done",
         progress: 100,
         assignedResources: Array.from(assignedResources),
-      };
+      }, Object.keys(mergedDaily));
       const taskIndex = tasksNext.findIndex(item => item.id === task.id);
       if (taskIndex >= 0) tasksNext[taskIndex] = lockedTask;
       tasksByIdNext.set(task.id, lockedTask);
+      touchedActualWindowTaskIds.add(task.id);
     });
 
-    const taskDateKeys = new Map<string, Set<string>>();
+    const actualDateKeysByTaskId = new Map<string, Set<string>>();
     assignmentsNext.forEach(assignment => {
-      if (!touchedTaskIds.has(assignment.taskId)) return;
       if (!assignment.actualDaily) return;
-      const set = taskDateKeys.get(assignment.taskId) || new Set<string>();
-      Object.keys(assignment.actualDaily).forEach(key => set.add(key));
-      taskDateKeys.set(assignment.taskId, set);
+      const actualDateKeys = Object.keys(assignment.actualDaily);
+      if (actualDateKeys.length === 0) return;
+      const existing = actualDateKeysByTaskId.get(assignment.taskId) ?? new Set<string>();
+      actualDateKeys.forEach(dateKey => existing.add(dateKey));
+      actualDateKeysByTaskId.set(assignment.taskId, existing);
     });
 
-    const tasksWithSchedule = tasksNext.map(task => {
-      const dateSet = taskDateKeys.get(task.id);
-      if (!dateSet || dateSet.size === 0) return task;
-      const dateKeyList = Array.from(dateSet).sort();
-      const schedule = buildTaskScheduleFromDates(dateKeyList, { respectWorkingDays: false });
-      const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(task.manualWorkingDates, dateKeyList);
-      return {
-        ...task,
-        startDate: schedule.startDate,
-        duration: schedule.duration,
-        breakDates: schedule.breakDates,
-        actualStart: schedule.actualStart,
-        actualFinish: schedule.actualFinish,
-        manualWorkingDates,
-      };
+    const tasksFinal = tasksNext.map(task => {
+      if (!touchedActualWindowTaskIds.has(task.id)) {
+        return autoProgressSkipIds.has(task.id) ? task : applyAutoProgressFromActual(task, assignmentsNext);
+      }
+      const actualDateKeys = Array.from(actualDateKeysByTaskId.get(task.id) ?? []);
+      const taskWithActualWindow = preserveNullActualFinishTaskIds.has(task.id)
+        ? task
+        : applyTimeDoctorActualWindow(task, actualDateKeys);
+      return autoProgressSkipIds.has(task.id)
+        ? taskWithActualWindow
+        : applyAutoProgressFromActual(taskWithActualWindow, assignmentsNext);
     });
-    const tasksFinal = tasksWithSchedule.map(task =>
-      autoProgressSkipIds.has(task.id) ? task : applyAutoProgressFromActual(task, assignmentsNext)
-    );
 
     setResources(resourcesFinal);
     setResourceRates(resourceRatesNext);
