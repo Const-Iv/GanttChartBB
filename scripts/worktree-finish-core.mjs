@@ -16,12 +16,13 @@ import {
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
 import { appendTaskHistoryEvent, resolveRepoRoot, syncTaskHistorySnapshot } from "./worktree-history.mjs";
-import { AUTO_RESOLVABLE_DOC_PATHS, resolveAutoResolvableDocConflicts } from "./worktree-doc-conflicts.mjs";
+import {
+  resolveAutoResolvableDocConflicts,
+  splitAutoResolvableConflictFilesForRefs,
+} from "./worktree-doc-conflicts.mjs";
 import {
   ensurePreviewDefaults,
-  ensurePreviewServerSession,
   isProcessRunning,
-  normalizePreviewMode,
   parsePreviewRuntimeInfoFromLog,
   stopPreviewServer,
 } from "./worktree-preview-utils.mjs";
@@ -33,14 +34,6 @@ import {
   markTrizRequired,
 } from "./triz-trigger.mjs";
 import {
-  describeDependencyPreflightFailure,
-  ensureDependenciesInstalled,
-  isDependencyPreflightSuccessful,
-  PREVIEW_BACKEND_REQUIRED_FILES,
-  PREVIEW_ROOT_REQUIRED_FILES,
-  validateBackendRuntimeDependencies,
-} from "./dependency-preflight.mjs";
-import {
   captureOperationalDocs,
   ensureOperationalDocsStateDefaults,
   hasPendingOperationalArtifacts,
@@ -51,7 +44,6 @@ import { detectExistingMainMergeState } from "./worktree-main-merge-state.mjs";
 const EXIT_MISSING_STATE = 22;
 const EXIT_NEEDS_QA_DECISION = 30;
 const EXIT_QA_BLOCKED = 32;
-const EXIT_NEEDS_PREVIEW_DECISION = 35;
 const EXIT_NEEDS_CLEANUP_DECISION = 40;
 const EXIT_NEEDS_MAIN_PUBLISH_RETRY = 50;
 const MAIN_PUBLISH_LOCK_WAIT_MS = 30_000;
@@ -161,9 +153,6 @@ const printUsage = () => {
   console.log("Usage:");
   console.log("  node scripts/worktree-finish-core.mjs");
   console.log("  node scripts/worktree-finish-core.mjs --decision retry");
-  console.log("  node scripts/worktree-finish-core.mjs --preview ok");
-  console.log("  node scripts/worktree-finish-core.mjs --preview skip");
-  console.log("  node scripts/worktree-finish-core.mjs --preview-mode auto|restart");
   console.log("  node scripts/worktree-finish-core.mjs --publish-main retry");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup no");
@@ -326,12 +315,15 @@ const forecastMergeConflicts = ({ repoRoot, targetRef, sourceRef }) => {
   }
 
   if (mergeTree.status === 1 && parsed.filePaths.length > 0) {
-    const autoResolvableConflictFiles = parsed.filePaths.filter((filePath) =>
-      AUTO_RESOLVABLE_DOC_PATHS.includes(filePath),
-    );
-    const blockingConflictFiles = parsed.filePaths.filter(
-      (filePath) => !AUTO_RESOLVABLE_DOC_PATHS.includes(filePath),
-    );
+    const {
+      autoResolvableFiles: autoResolvableConflictFiles,
+      blockingFiles: blockingConflictFiles,
+    } = splitAutoResolvableConflictFilesForRefs({
+      repoRoot,
+      targetRef,
+      sourceRef,
+      filePaths: parsed.filePaths,
+    });
 
     return {
       hasConflicts: true,
@@ -684,237 +676,12 @@ const requestQaDecision = (state, statePath) => {
   process.exit(EXIT_NEEDS_QA_DECISION);
 };
 
-const requestPreviewDecision = ({ state, statePath }) => {
-  state.pendingPreviewDecision = true;
-  saveState(statePath, state);
-
-  console.log("");
-  console.log("[worktree-finish-core] Локальный предпросмотр запущен. Проверьте результат перед завершением:");
-  console.log(`- Frontend: ${state.previewFrontendUrl}`);
-  if (state.previewBackendUrl) {
-    console.log(`- Backend health: ${state.previewBackendUrl}`);
-  } else {
-    const issue = state.previewBackendIssue ?? "backend_url_not_detected";
-    console.log(`- Backend health: не поднят (${issue})`);
-  }
-  if (state.previewLogPath) {
-    console.log(`- Лог dev-сервера: ${state.previewLogPath}`);
-  }
-  console.log("- Продолжить finish: npm run task:finish:core -- --preview ok");
-  console.log("- Пропустить проверку: npm run task:finish:core -- --preview skip");
-  process.exit(EXIT_NEEDS_PREVIEW_DECISION);
-};
-
-const appendPreviewReadyEvent = ({ repoRoot, state, source }) => {
-  appendTaskHistoryEvent({
-    repoRoot,
-    taskId: state.taskId,
-    title: state.title,
-    branch: state.branch,
-    worktreePath: state.worktreePath,
-    createdAt: state.createdAt,
-    baseRef: state.baseRef,
-    startedSha: state.startedSha,
-    eventName: "PREVIEW_READY",
-    eventTimestamp: toIsoDateTime(new Date()),
-    fields: {
-      source,
-      status: "RUNNING",
-      pid: state.previewPid ?? "-",
-      frontend_url: state.previewFrontendUrl,
-      backend_url: state.previewBackendUrl ?? "-",
-      backend_issue: state.previewBackendIssue ?? "-",
-      log_path: state.previewLogPath ?? "-",
-      prepared_sha: state.previewPreparedSha ?? "-",
-      frontend_port: state.previewFrontendPort ?? "-",
-      backend_port: state.previewBackendPort ?? "-",
-      dist_dir: state.previewDistDir ?? "-",
-    },
-  });
-};
-
-const ensurePreviewDependencies = (repoRoot) => {
-  const frontendPreflight = ensureDependenciesInstalled({
-    repoRoot,
-    requiredFiles: PREVIEW_ROOT_REQUIRED_FILES,
-    installArgs: ["ci"],
-    label: "preview/frontend",
-    stdio: "inherit",
-  });
-  if (!isDependencyPreflightSuccessful(frontendPreflight.status)) {
-    const reason = describeDependencyPreflightFailure(frontendPreflight);
-    throw new Error(`Не удалось подготовить frontend-зависимости для preview: ${reason}`);
-  }
-
-  const backendPreflight = ensureDependenciesInstalled({
-    repoRoot,
-    requiredFiles: PREVIEW_BACKEND_REQUIRED_FILES,
-    installArgs: ["--prefix", "backend", "ci"],
-    label: "preview/backend",
-    stdio: "inherit",
-    validateDependencies: validateBackendRuntimeDependencies,
-  });
-  if (!isDependencyPreflightSuccessful(backendPreflight.status)) {
-    const reason = describeDependencyPreflightFailure(backendPreflight);
-    throw new Error(`Не удалось подготовить backend-зависимости для preview: ${reason}`);
-  }
-};
-
-const ensurePreviewServer = ({
-  repoRoot,
-  commonDir,
-  state,
-  statePath,
-  source,
-  previewMode,
-}) => {
-  const hasReusableSession = Number.isInteger(state.previewPid)
-    && state.previewPid > 0
-    && isProcessRunning(state.previewPid)
-    && typeof state.previewLogPath === "string"
-    && state.previewLogPath.length > 0
-    && state.previewManagedByTask !== false;
-  let previewSession;
-  let retriedWithDeps = false;
-  while (!previewSession) {
-    try {
-      previewSession = ensurePreviewServerSession({
-        repoRoot,
-        commonDir,
-        state,
-        previewMode,
-      });
-    } catch (error) {
-      if (hasReusableSession || retriedWithDeps) {
-        throw error;
-      }
-      ensurePreviewDependencies(repoRoot);
-      retriedWithDeps = true;
-    }
-  }
-
-  state.previewStatus = source === "qa_cycle" ? "prepared" : "running";
-  state.pendingPreviewDecision = source === "finish_gate";
-  state.previewPid = previewSession.pid;
-  state.previewManagedByTask = previewSession.managedByTask;
-  state.previewStartedAt = previewSession.startedAt;
-  state.previewFrontendUrl = previewSession.frontendUrl;
-  state.previewBackendUrl = previewSession.backendUrl;
-  state.previewBackendIssue = previewSession.backendIssue;
-  state.previewResolvedAt = previewSession.resolvedAt;
-  state.previewLogPath = previewSession.logPath;
-  state.previewFrontendPort = previewSession.frontendPort ?? null;
-  state.previewBackendPort = previewSession.backendPort ?? null;
-  state.previewDistDir = previewSession.distDir ?? null;
-  saveState(statePath, state);
-
-  appendPreviewReadyEvent({
-    repoRoot,
-    state,
-    source,
-  });
-};
-
-const applyPreviewDecision = ({ repoRoot, state, statePath, decision }) => {
-  if (decision !== "ok" && decision !== "skip") {
-    requestPreviewDecision({ state, statePath });
-  }
-
+const normalizePreviewStateForFinish = (state) => {
   state.pendingPreviewDecision = false;
-  state.previewStatus = decision === "ok" ? "approved" : "skipped";
-  stopPreviewServer(state);
-  saveState(statePath, state);
-
-  appendTaskHistoryEvent({
-    repoRoot,
-    taskId: state.taskId,
-    title: state.title,
-    branch: state.branch,
-    worktreePath: state.worktreePath,
-    createdAt: state.createdAt,
-    baseRef: state.baseRef,
-    startedSha: state.startedSha,
-    eventName: "USER_DECISION",
-    eventTimestamp: toIsoDateTime(new Date()),
-    fields: {
-      decision: decision === "ok" ? "preview_ok" : "preview_skip",
-      reason: "local_preview_gate",
-    },
-  });
-};
-
-const ensurePreviewGate = ({
-  repoRoot,
-  commonDir,
-  state,
-  statePath,
-  previewDecision,
-  previewMode,
-}) => {
-  if (state.commitSha) {
-    return;
-  }
-
-  const headSha = getHeadSha(repoRoot);
-  const qaPreparedForHead = state.previewPreparedBy === "task:qa:agent"
-    && state.previewPreparedSha === headSha;
-  if (
-    qaPreparedForHead
-    && !state.pendingPreviewDecision
-    && state.previewStatus !== "approved"
-    && state.previewStatus !== "skipped"
-  ) {
-    state.pendingPreviewDecision = false;
-    state.previewStatus = "approved";
-    stopPreviewServer(state);
-    saveState(statePath, state);
-
-    appendTaskHistoryEvent({
-      repoRoot,
-      taskId: state.taskId,
-      title: state.title,
-      branch: state.branch,
-      worktreePath: state.worktreePath,
-      createdAt: state.createdAt,
-      baseRef: state.baseRef,
-      startedSha: state.startedSha,
-      eventName: "USER_DECISION",
-      eventTimestamp: toIsoDateTime(new Date()),
-      fields: {
-        decision: "preview_ok_auto",
-        reason: "preview_prepared_in_task_qa_agent",
-        prepared_sha: state.previewPreparedSha ?? "-",
-      },
-    });
-    return;
-  }
-
-  if (state.pendingPreviewDecision) {
-    if (previewDecision === "ok" || previewDecision === "skip") {
-      applyPreviewDecision({
-        repoRoot,
-        state,
-        statePath,
-        decision: previewDecision,
-      });
-      return;
-    }
-    requestPreviewDecision({ state, statePath });
-  }
-
   if (state.previewStatus === "approved" || state.previewStatus === "skipped") {
-    return;
+    state.previewStatus = state.previewPreparedSha ? "prepared" : null;
   }
-
-  ensurePreviewServer({
-    repoRoot,
-    commonDir,
-    state,
-    statePath,
-    source: "finish_gate",
-    previewMode,
-  });
-  requestPreviewDecision({ state, statePath });
+  return state;
 };
 
 const requestCleanupDecision = (state, statePath) => {
@@ -2116,7 +1883,8 @@ const run = () => {
   if (args.publishMain && args.publishMain !== "retry") {
     throw new Error(`Неподдерживаемое значение --publish-main: ${args.publishMain}. Ожидается retry.`);
   }
-  const previewMode = normalizePreviewMode(args.previewMode, "ask");
+  void args.preview;
+  void args.previewMode;
 
   const repoRoot = resolveRepoRoot();
   const currentBranch = getCurrentBranch(repoRoot);
@@ -2135,6 +1903,7 @@ const run = () => {
     process.exit(EXIT_MISSING_STATE);
   }
   ensureStateDefaults(state);
+  normalizePreviewStateForFinish(state);
   const trizSummary = typeof args.trizSummary === "string" ? args.trizSummary.trim() : "";
   if (trizSummary.length > 0) {
     const appliedAt = toIsoDateTime(new Date());
@@ -2151,15 +1920,6 @@ const run = () => {
     });
   }
   saveState(statePath, state);
-
-  ensurePreviewGate({
-    repoRoot,
-    commonDir,
-    state,
-    statePath,
-    previewDecision: args.preview,
-    previewMode,
-  });
 
   if (state.mainPublishStatus === "fail" && args.publishMain !== "retry") {
     requestMainPublishRetry({ state, statePath });
@@ -2309,6 +2069,7 @@ export {
   determineQaAttemptBudget,
   ensureStateDefaults,
   forecastMergeConflicts,
+  normalizePreviewStateForFinish,
   normalizeLegacyTaskHistoryDirtyState,
   parsePreviewRuntimeInfoFromLog,
   parseArgs,

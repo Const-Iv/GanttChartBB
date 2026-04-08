@@ -13,6 +13,16 @@ export const AUTO_RESOLVABLE_DOC_PATHS = [
   TASK_HISTORY_PATH,
   ...APPEND_ONLY_DOC_PATHS,
 ];
+export const LEGACY_PREVIEW_TSCONFIG_PATH = "tsconfig.json";
+
+const PREVIEW_INCLUDE_CANONICAL_ENTRIES = {
+  types: "tmp/qa-next-runs/preview-*/types/**/*.ts",
+  devTypes: "tmp/qa-next-runs/preview-*/dev/types/**/*.ts",
+};
+const PREVIEW_INCLUDE_LEGACY_PATTERNS = {
+  types: /^tmp\/qa-next-runs\/preview-[^/]+\/types\/\*\*\/\*\.ts$/,
+  devTypes: /^tmp\/qa-next-runs\/preview-[^/]+\/dev\/types\/\*\*\/\*\.ts$/,
+};
 
 const runGit = (repoRoot, args, options = {}) => {
   const result = spawnSync("git", args, {
@@ -137,6 +147,159 @@ const readStageFile = (repoRoot, stage, filePath) => {
   return result.stdout;
 };
 
+const readRefFile = (repoRoot, ref, filePath) => {
+  const result = runGit(repoRoot, ["show", `${ref}:${filePath}`], {
+    allowFailure: true,
+  });
+  if (result.status !== 0) {
+    return null;
+  }
+  return result.stdout;
+};
+
+const normalizePreviewTsconfigObject = (parsed) => {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+
+  const includeEntries = Array.isArray(parsed.include) ? parsed.include : null;
+  if (!includeEntries) {
+    return null;
+  }
+
+  let sawLegacyTypes = false;
+  let sawLegacyDevTypes = false;
+  const nextInclude = [];
+  const seen = new Set();
+
+  for (const rawEntry of includeEntries) {
+    if (typeof rawEntry !== "string") {
+      return null;
+    }
+    if (PREVIEW_INCLUDE_LEGACY_PATTERNS.types.test(rawEntry)) {
+      sawLegacyTypes = true;
+      continue;
+    }
+    if (PREVIEW_INCLUDE_LEGACY_PATTERNS.devTypes.test(rawEntry)) {
+      sawLegacyDevTypes = true;
+      continue;
+    }
+    if (seen.has(rawEntry)) {
+      continue;
+    }
+    seen.add(rawEntry);
+    nextInclude.push(rawEntry);
+  }
+
+  const ensureCanonicalEntry = (entry) => {
+    if (seen.has(entry)) {
+      return;
+    }
+    seen.add(entry);
+    nextInclude.push(entry);
+  };
+
+  if (sawLegacyTypes) {
+    ensureCanonicalEntry(PREVIEW_INCLUDE_CANONICAL_ENTRIES.types);
+  }
+  if (sawLegacyDevTypes) {
+    ensureCanonicalEntry(PREVIEW_INCLUDE_CANONICAL_ENTRIES.devTypes);
+  }
+
+  return {
+    ...parsed,
+    include: nextInclude,
+  };
+};
+
+export const normalizeLegacyPreviewTsconfig = (content) => {
+  if (typeof content !== "string" || content.trim().length === 0) {
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  const normalized = normalizePreviewTsconfigObject(parsed);
+  if (!normalized) {
+    return null;
+  }
+  return `${JSON.stringify(normalized, null, 2)}\n`;
+};
+
+export const isAutoResolvableConflictByContents = ({ filePath, ours, theirs }) => {
+  if (AUTO_RESOLVABLE_DOC_PATHS.includes(filePath)) {
+    return true;
+  }
+  if (filePath !== LEGACY_PREVIEW_TSCONFIG_PATH) {
+    return false;
+  }
+  const normalizedOurs = normalizeLegacyPreviewTsconfig(ours);
+  const normalizedTheirs = normalizeLegacyPreviewTsconfig(theirs);
+  if (!normalizedOurs || !normalizedTheirs) {
+    return false;
+  }
+  return normalizedOurs === normalizedTheirs;
+};
+
+export const splitAutoResolvableConflictFilesForRefs = ({
+  repoRoot,
+  targetRef,
+  sourceRef,
+  filePaths,
+}) => {
+  const autoResolvableFiles = [];
+  const blockingFiles = [];
+
+  for (const filePath of filePaths) {
+    if (AUTO_RESOLVABLE_DOC_PATHS.includes(filePath)) {
+      autoResolvableFiles.push(filePath);
+      continue;
+    }
+    const ours = readRefFile(repoRoot, targetRef, filePath);
+    const theirs = readRefFile(repoRoot, sourceRef, filePath);
+    if (isAutoResolvableConflictByContents({ filePath, ours, theirs })) {
+      autoResolvableFiles.push(filePath);
+      continue;
+    }
+    blockingFiles.push(filePath);
+  }
+
+  return {
+    autoResolvableFiles,
+    blockingFiles,
+  };
+};
+
+export const splitAutoResolvableConflictFilesForMergeState = ({
+  repoRoot,
+  filePaths,
+}) => {
+  const autoResolvableFiles = [];
+  const blockingFiles = [];
+
+  for (const filePath of filePaths) {
+    if (AUTO_RESOLVABLE_DOC_PATHS.includes(filePath)) {
+      autoResolvableFiles.push(filePath);
+      continue;
+    }
+    const ours = readStageFile(repoRoot, 2, filePath);
+    const theirs = readStageFile(repoRoot, 3, filePath);
+    if (isAutoResolvableConflictByContents({ filePath, ours, theirs })) {
+      autoResolvableFiles.push(filePath);
+      continue;
+    }
+    blockingFiles.push(filePath);
+  }
+
+  return {
+    autoResolvableFiles,
+    blockingFiles,
+  };
+};
+
 /**
  * @param {{ repoRoot: string; regenerateTaskHistory: () => void }} params
  * @returns {{ resolved: boolean; resolvedFiles: string[]; blockingFiles: string[]; unresolvedFiles: string[] }}
@@ -152,7 +315,13 @@ export const resolveAutoResolvableDocConflicts = ({ repoRoot, regenerateTaskHist
     };
   }
 
-  const blockingFiles = unresolvedFiles.filter((filePath) => !AUTO_RESOLVABLE_DOC_PATHS.includes(filePath));
+  const {
+    autoResolvableFiles,
+    blockingFiles,
+  } = splitAutoResolvableConflictFilesForMergeState({
+    repoRoot,
+    filePaths: unresolvedFiles,
+  });
   if (blockingFiles.length > 0) {
     return {
       resolved: false,
@@ -163,10 +332,10 @@ export const resolveAutoResolvableDocConflicts = ({ repoRoot, regenerateTaskHist
   }
 
   const resolvedFiles = [];
-  for (const filePath of unresolvedFiles) {
+  for (const filePath of autoResolvableFiles) {
     if (filePath === TASK_HISTORY_PATH) {
       regenerateTaskHistory();
-    } else {
+    } else if (APPEND_ONLY_DOC_PATHS.includes(filePath)) {
       const ours = readStageFile(repoRoot, 2, filePath);
       const theirs = readStageFile(repoRoot, 3, filePath);
       if (typeof ours !== "string" || typeof theirs !== "string") {
@@ -176,6 +345,17 @@ export const resolveAutoResolvableDocConflicts = ({ repoRoot, regenerateTaskHist
       const resolvedPath = path.join(repoRoot, filePath);
       fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
       fs.writeFileSync(resolvedPath, merged, "utf8");
+    } else if (filePath === LEGACY_PREVIEW_TSCONFIG_PATH) {
+      const ours = readStageFile(repoRoot, 2, filePath);
+      const theirs = readStageFile(repoRoot, 3, filePath);
+      const merged = normalizeLegacyPreviewTsconfig(ours) ?? normalizeLegacyPreviewTsconfig(theirs);
+      if (typeof ours !== "string" || typeof theirs !== "string" || !merged) {
+        throw new Error(`Не удалось авто-разрешить legacy preview conflict для ${filePath}.`);
+      }
+      const resolvedPath = path.join(repoRoot, filePath);
+      fs.writeFileSync(resolvedPath, merged, "utf8");
+    } else {
+      throw new Error(`Неизвестный auto-resolve seam для ${filePath}.`);
     }
 
     runGit(repoRoot, ["add", "--", filePath], {

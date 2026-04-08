@@ -132,4 +132,81 @@ describe("worktree-main-merge-state", () => {
     expect(detected.blockingFiles).toEqual(["src/feature.ts"]);
     expect(detected.matchingSourceRef).toBeNull();
   });
+
+  it("treats legacy preview tsconfig conflicts as auto-resolvable merge state", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "merge-state-tsconfig-"));
+    tempRoots.push(repoRoot);
+
+    runCommand(repoRoot, "git", ["init"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+
+    fs.writeFileSync(
+      path.join(repoRoot, "tsconfig.json"),
+      [
+        "{",
+        "  \"include\": [",
+        "    \"next-env.d.ts\",",
+        "    \"tmp/qa-next-runs/preview-main/types/**/*.ts\",",
+        "    \"tmp/qa-next-runs/preview-main/dev/types/**/*.ts\"",
+        "  ]",
+        "}",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    runCommand(repoRoot, "git", ["add", "."]);
+    runCommand(repoRoot, "git", ["commit", "-m", "init"]);
+
+    runCommand(repoRoot, "git", ["checkout", "-b", "codex/task-tsconfig"]);
+    fs.writeFileSync(
+      path.join(repoRoot, "tsconfig.json"),
+      [
+        "{",
+        "  \"include\": [",
+        "    \"next-env.d.ts\",",
+        "    \"tmp/qa-next-runs/preview-branch/types/**/*.ts\",",
+        "    \"tmp/qa-next-runs/preview-branch/dev/types/**/*.ts\"",
+        "  ]",
+        "}",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    runCommand(repoRoot, "git", ["commit", "-am", "branch tsconfig"]);
+
+    runCommand(repoRoot, "git", ["checkout", "main"]);
+    fs.writeFileSync(
+      path.join(repoRoot, "tsconfig.json"),
+      [
+        "{",
+        "  \"include\": [",
+        "    \"next-env.d.ts\",",
+        "    \"tmp/qa-next-runs/preview-main-updated/types/**/*.ts\",",
+        "    \"tmp/qa-next-runs/preview-main-updated/dev/types/**/*.ts\"",
+        "  ]",
+        "}",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    runCommand(repoRoot, "git", ["commit", "-am", "main tsconfig"]);
+
+    const merge = spawnSync("git", ["merge", "--no-ff", "codex/task-tsconfig"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    expect(merge.status).not.toBe(0);
+
+    const detected = detectExistingMainMergeState({
+      repoRoot,
+      expectedSourceRefs: ["codex/task-tsconfig"],
+    });
+
+    expect(detected.status).toBe("docs_only_conflicts");
+    expect(detected.autoResolvableFiles).toEqual(["tsconfig.json"]);
+    expect(detected.blockingFiles).toEqual([]);
+  });
 });

@@ -92,9 +92,9 @@ Execution protocol:
 2. `Заверши задачу`:
    - validate that current branch is `codex/*` and not `main`;
    - before `Заверши задачу`, preview must be prepared in QA cycle: `task:qa:agent` starts a task-scoped local preview on dedicated frontend/backend ports with isolated Next `distDir`, stores actual runtime URLs (frontend + backend health), and must not reuse or kill foreign runtime processes;
-   - when current `HEAD == previewPreparedSha` from state (prepared by `task:qa:agent`), treat `Заверши задачу` as implicit preview approval and skip repeated `--preview ok/--preview skip` gate;
    - preview startup must use automatic task-scoped isolation by default instead of `ask|reuse|restart`; a legacy `--preview-mode restart` may only restart the current task-owned runtime, never foreign processes on shared ports;
-   - if preview checkpoint is missing/stale for current `HEAD`, run fallback preview gate in `task:finish:core`: start the same task-scoped local preview and request explicit `--preview ok` or `--preview skip`;
+   - preview review happens before `Заверши задачу`, in the implementation/bugfix completion reply: the assistant must surface the prepared preview right after the `TRIZ-вклад` block using only the exact snippet `Preview готов:` + frontend/backend URLs;
+   - `task:finish:core` must not ask `--preview ok` / `--preview skip`; if preview checkpoint is stale or missing, finish may continue without an interactive preview gate because the review belongs to the pre-finish completion step;
    - if task branch is already committed (`commitSha` exists), treat task-QA/task-commit as closed and continue only with publish stage; `npm run task:finish:core -- --publish-main retry` is publish-only resume and must not rerun task-QA;
    - before finish gate for uncommitted task branch, compare current `HEAD` with saved QA checkpoint (`qaLastPassSha`);
    - if `HEAD == qaLastPassSha`, skip repeated `qa:agent` run and write `QA_REUSE`;
@@ -114,12 +114,17 @@ Execution protocol:
    - if publish stage fails, keep finish open and require explicit retry command `npm run task:finish:core -- --publish-main retry`;
    - before cleanup, ask for explicit confirmation;
    - on cleanup confirmation, delete only local worktree and local branch (remote branch stays);
-   - write `PREVIEW_READY`, `QA_REUSE`/`QA_ATTEMPT`, `USER_DECISION`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
+   - write `PREVIEW_READY`, `QA_REUSE`/`QA_ATTEMPT`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
 
 Default-mode completion rule (chat replies outside conveyor command):
-- for implementation/bugfix completion in `codex/*` task worktrees, prefer the conveyor-managed task-scoped preview with dedicated ports and provide factual frontend/backend URLs from this session; use plain `npm run dev:all` only as a manual fallback outside task-managed preview flow;
+- for implementation/bugfix completion in `codex/*` task worktrees, prepare or reuse the task-scoped preview before the final reply; prefer `npm run task:qa:agent` / stored preview checkpoint and use plain `npm run dev:all` only as a manual fallback outside task-managed preview flow;
 - if backend failed to start, explicitly report `не поднят` with concrete reason;
 - if preview cannot be started (for example, missing dependencies), first attempt auto-recovery (`npm ci` + `npm --prefix backend ci` when needed), and only then report failure details.
+- after the single `TRIZ-вклад` block, output preview only in this exact format:
+  - `Preview готов:`
+  - blank line
+  - `Frontend: <url>`
+  - `Backend health: <url | не поднят (<reason>)>`
 
 3. Merge semantic command:
    - map semantic merge request to `npm run task:merge:main` (optionally `--task-id` or `--branch`);
@@ -262,7 +267,6 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run task:operational-docs:migrate -- --task-id <id>|--branch <codex/*>`: normalize an existing task branch by moving legacy shared operational-doc edits into runtime artifacts via a follow-up commit.
 - `npm run task:finish:core -- --decision retry`: continue finish flow after retryable QA chunk decision.
 - `npm run task:finish:core -- --publish-main retry`: resume failed `origin/main` publish stage after local merge/qa in main worktree.
-- `npm run task:finish:core -- --preview ok|skip`: continue finish flow for fallback preview gate only (used when preview checkpoint is missing/stale for current `HEAD`).
 - `npm run task:finish:core -- --cleanup yes|no`: confirm cleanup after merge + publish (`codex/* -> local main -> origin/main`).
 
 ## Commit Message Rules (Mandatory)
