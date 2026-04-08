@@ -8,10 +8,13 @@ export type DependencyAnchor = {
   y: number;
 };
 
+export type DependencyRouteKind = "orthogonal" | "vertical";
+
 export type DependencyPathStyle = {
   laneOffset?: number;
   minForwardGap?: number;
   cornerRadius?: number;
+  routeKind?: DependencyRouteKind;
 };
 
 type DependencyGroups = {
@@ -24,8 +27,17 @@ type ResolveDependencyAnchorsParams = DependencyGroups & {
   toY: number;
   fromSegments: DependencyRenderSegment[];
   toSegments: DependencyRenderSegment[];
+  fromFallbackLeft: number;
   fromFallbackRight: number;
   toFallbackLeft: number;
+  toFallbackRight: number;
+  barHeight?: number;
+};
+
+export type ResolvedDependencyAnchors = {
+  start: DependencyAnchor;
+  end: DependencyAnchor;
+  routeKind: DependencyRouteKind;
 };
 
 type BuildDependencyPathParams = DependencyGroups & {
@@ -37,6 +49,7 @@ type BuildDependencyPathParams = DependencyGroups & {
 const DEFAULT_LANE_OFFSET = 28;
 const DEFAULT_MIN_FORWARD_GAP = 64;
 const DEFAULT_CORNER_RADIUS = 8;
+const MIN_VERTICAL_OVERLAP = 16;
 const MIN_LANE_OFFSET = 12;
 const MIN_FORWARD_GAP = 24;
 const MIN_CORNER_RADIUS = 2;
@@ -47,6 +60,11 @@ const getSegmentRight = (segment: DependencyRenderSegment) =>
 const getLastSegmentRight = (segments: DependencyRenderSegment[]) => {
   if (segments.length === 0) return undefined;
   return getSegmentRight(segments[segments.length - 1]);
+};
+
+const getLastSegmentLeft = (segments: DependencyRenderSegment[]) => {
+  if (segments.length === 0) return undefined;
+  return segments[segments.length - 1]?.left;
 };
 
 const getFirstSegmentLeft = (segments: DependencyRenderSegment[]) => {
@@ -154,14 +172,36 @@ export const resolveDependencyAnchors = ({
   toY,
   fromSegments,
   toSegments,
+  fromFallbackLeft,
   fromFallbackRight,
   toFallbackLeft,
-}: ResolveDependencyAnchorsParams): { start: DependencyAnchor; end: DependencyAnchor } | null => {
+  toFallbackRight,
+  barHeight = 0,
+}: ResolveDependencyAnchorsParams): ResolvedDependencyAnchors | null => {
   if (fromGroupId !== toGroupId) return null;
+  const safeBarHeight = Math.max(0, barHeight);
+  const fromLeft = getFirstSegmentLeft(fromSegments) ?? fromFallbackLeft;
+  const fromLastSegmentLeft = getLastSegmentLeft(fromSegments) ?? fromFallbackLeft;
+  const fromRight = getLastSegmentRight(fromSegments) ?? fromFallbackRight;
+  const toLeft = getFirstSegmentLeft(toSegments) ?? toFallbackLeft;
+  const toRight = getLastSegmentRight(toSegments) ?? toFallbackRight;
+  const overlapLeft = Math.max(fromLeft, toLeft);
+  const overlapRight = Math.min(fromRight, toRight);
+  const overlapWidth = overlapRight - overlapLeft;
+  const verticalGap = toY - fromY;
 
-  const startX = getLastSegmentRight(fromSegments) ?? fromFallbackRight;
+  if (verticalGap > safeBarHeight && overlapWidth >= MIN_VERTICAL_OVERLAP) {
+    const anchorX = overlapLeft + overlapWidth / 2;
+    return {
+      start: { x: anchorX, y: fromY + safeBarHeight / 2 },
+      end: { x: anchorX, y: toY - safeBarHeight / 2 },
+      routeKind: "vertical",
+    };
+  }
+
+  const startX = fromLastSegmentLeft + (fromRight - fromLastSegmentLeft) / 2;
   const endX = getFirstSegmentLeft(toSegments) ?? toFallbackLeft;
-  const startY = fromY;
+  const startY = fromY + safeBarHeight / 2;
   const endY = toY;
 
   if (![startX, endX, startY, endY].every(value => Number.isFinite(value))) {
@@ -171,6 +211,7 @@ export const resolveDependencyAnchors = ({
   return {
     start: { x: startX, y: startY },
     end: { x: endX, y: endY },
+    routeKind: "orthogonal",
   };
 };
 
@@ -191,6 +232,21 @@ export const buildDependencyPath = ({
   const safeCornerRadius = Math.max(MIN_CORNER_RADIUS, style?.cornerRadius ?? DEFAULT_CORNER_RADIUS);
   const horizontalGap = end.x - start.x;
 
+  if (style?.routeKind === "vertical") {
+    return buildRoundedPolylinePath([start, end], safeCornerRadius);
+  }
+
+  if (end.y > start.y && horizontalGap >= 0) {
+    return buildRoundedPolylinePath(
+      [
+        start,
+        { x: start.x, y: end.y },
+        end,
+      ],
+      safeCornerRadius
+    );
+  }
+
   if (start.y === end.y && horizontalGap > 0) {
     return buildRoundedPolylinePath([start, end], safeCornerRadius);
   }
@@ -199,11 +255,13 @@ export const buildDependencyPath = ({
     horizontalGap >= safeMinForwardGap
       ? start.x + Math.max(safeLaneOffset, Math.floor(horizontalGap / 2))
       : Math.max(start.x, end.x) + safeLaneOffset;
+  const exitY = start.y + safeLaneOffset;
 
   return buildRoundedPolylinePath(
     [
       start,
-      { x: laneX, y: start.y },
+      { x: start.x, y: exitY },
+      { x: laneX, y: exitY },
       { x: laneX, y: end.y },
       end,
     ],
