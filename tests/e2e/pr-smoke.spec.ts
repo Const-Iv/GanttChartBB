@@ -1,21 +1,23 @@
 import { expect, test } from "@playwright/test";
 
 import {
+  closeTaskDrawer,
   openQaWorkspaceRoute,
   expandFirstTaskSegments,
   getFirstTaskWithExpandedSegments,
-  getSegmentMetricInputsForTask,
+  getSegmentTimingInputsForTask,
   openGanttTab,
+  openTaskDrawerForTaskId,
   openTasksTab,
   openTimelineTab,
+  seedDrawerActionsQaState,
+  seedDrawerRegressionQaState,
   seedTimelineHelicopterQaState,
   switchProjectTabForQa,
   uploadCsvToHiddenInput,
   withQaWorkspace,
   withQaWorkspaceViaApi,
 } from "./helpers";
-
-const toNumber = (value: string) => Number.parseFloat(value.replace(",", "."));
 
 const parseDateInputValue = (value: string) => {
   const [year, month, day] = value.split("-").map((part) => Number.parseInt(part, 10));
@@ -29,6 +31,11 @@ const formatDateInputValue = (value: Date) => {
   return `${year}-${month}-${day}`;
 };
 
+const formatShortDateLabel = (value: string) => {
+  const [year, month, day] = value.split("-").map((part) => Number.parseInt(part, 10));
+  return `${String(day || 1).padStart(2, "0")}.${String(month || 1).padStart(2, "0")}`;
+};
+
 const getNextWorkingDateValue = (value: string) => {
   const next = parseDateInputValue(value);
   do {
@@ -39,7 +46,6 @@ const getNextWorkingDateValue = (value: string) => {
 
 test("PR smoke: task drawer segments and quick editor stay in sync", async ({ page }) => {
   await withQaWorkspace(page, async () => {
-    await openTasksTab(page);
     const taskInfo = await getFirstTaskWithExpandedSegments(page).catch(() => null);
     if (!taskInfo) {
       test.skip(true, "No segment-enabled tasks are available in current smoke seed.");
@@ -55,6 +61,7 @@ test("PR smoke: task drawer segments and quick editor stay in sync", async ({ pa
       statusBefore === "todo" ? "in-progress" : statusBefore === "in-progress" ? "done" : "todo";
     await segmentStatusSelect.selectOption(statusAfter);
     await expect.poll(async () => segmentStatusSelect.inputValue()).toBe(statusAfter);
+    await closeTaskDrawer(page);
 
     await openGanttTab(page);
     const ganttBar = page
@@ -63,18 +70,26 @@ test("PR smoke: task drawer segments and quick editor stay in sync", async ({ pa
     await expect(ganttBar).toBeVisible({ timeout: 60_000 });
     await ganttBar.click();
 
-    await expect(page.getByText("Редактирование сегмента")).toBeVisible();
-    await page.getByPlaceholder("например, 8").fill("7.5");
-    await page.getByPlaceholder("например, 2").fill("1.5");
-    await page.getByRole("button", { name: "Сохранить" }).click();
-    await expect(page.getByText("Редактирование сегмента")).toBeHidden();
+    await expect(drawer).toBeVisible({ timeout: 30_000 });
+    await expect(drawer).toHaveAttribute("data-task-id", activeTaskInfo.taskId);
 
-    const { loadInput: firstLoadInput, unitInput: firstUnitInput } = await getSegmentMetricInputsForTask(
-      page,
-      activeTaskInfo.taskId
+    const firstStartInput = drawer.locator("input[title='Старт сегмента']").first();
+    await expect(firstStartInput).toBeVisible();
+    const nextStartDate = getNextWorkingDateValue(await firstStartInput.inputValue());
+    await firstStartInput.fill(nextStartDate);
+    await expect.poll(async () => firstStartInput.inputValue()).toBe(nextStartDate);
+
+    const jumpButton = page.locator(
+      `[data-task-row-id='${activeTaskInfo.taskId}'] [data-testid='gantt-task-jump-button']`
     );
-    await expect.poll(async () => toNumber(await firstLoadInput.inputValue())).toBeCloseTo(7.5, 1);
-    await expect.poll(async () => toNumber(await firstUnitInput.inputValue())).toBeCloseTo(1.5, 1);
+    await expect
+      .poll(async () => ((await jumpButton.first().textContent()) || "").includes(formatShortDateLabel(nextStartDate)))
+      .toBe(true);
+
+    await closeTaskDrawer(page);
+    await openTaskDrawerForTaskId(page, activeTaskInfo.taskId);
+    const startInputBack = page.getByTestId("task-drawer").locator("input[title='Старт сегмента']").first();
+    await expect.poll(async () => startInputBack.inputValue()).toBe(nextStartDate);
   });
 });
 
@@ -139,7 +154,6 @@ test("PR smoke: gantt sticky insert and left column remain clickable after horiz
 
 test("PR smoke: task drawer add/delete segment keeps shared base for gantt and timeline", async ({ page }) => {
   await withQaWorkspace(page, async () => {
-    await openTasksTab(page);
     const taskInfo = await getFirstTaskWithExpandedSegments(page).catch(() => null);
     if (!taskInfo) {
       test.skip(true, "No segment-enabled tasks are available in current smoke seed.");
@@ -160,21 +174,16 @@ test("PR smoke: task drawer add/delete segment keeps shared base for gantt and t
     const segmentCountAfter = segmentCountBefore + 1;
     await expect.poll(async () => drawer.locator("[data-task-drawer-segment-row='true']").count()).toBe(segmentCountAfter);
 
-    const loadInput = drawer.locator("input[title='Ручные часы сегмента']").last();
-    const unitInput = drawer.locator("input[title='Ручные единицы сегмента']").last();
     const startInput = drawer.locator("input[title='Старт сегмента']").last();
-    await expect(loadInput).toBeVisible();
-    await expect(unitInput).toBeVisible();
+    const durationInput = drawer.locator("input[title='Длительность сегмента']").last();
     await expect(startInput).toBeVisible();
+    await expect(durationInput).toBeVisible();
 
     const targetStartDate = getNextWorkingDateValue(await startInput.inputValue());
-
-    await loadInput.fill("7.5");
-    await unitInput.fill("1.5");
+    await durationInput.fill("2");
     await startInput.fill(targetStartDate);
 
-    await expect.poll(async () => toNumber(await loadInput.inputValue())).toBeCloseTo(7.5, 1);
-    await expect.poll(async () => toNumber(await unitInput.inputValue())).toBeCloseTo(1.5, 1);
+    await expect.poll(async () => durationInput.inputValue()).toBe("2");
     await expect.poll(async () => startInput.inputValue()).toBe(targetStartDate);
 
     await openGanttTab(page);
@@ -187,16 +196,20 @@ test("PR smoke: task drawer add/delete segment keeps shared base for gantt and t
     await expect(page.locator(timelineRowSelector).first()).toBeVisible({ timeout: 60_000 });
     await expect.poll(async () => getLogicalSegmentCount(timelineRowSelector)).toBe(segmentCountAfter);
 
-    const loadInputBack = (await getSegmentMetricInputsForTask(page, taskInfo!.taskId)).loadInput;
-    const unitInputBack = (await getSegmentMetricInputsForTask(page, taskInfo!.taskId)).unitInput;
+    const { startInput: startInputBack, durationInput: durationInputBack } = await getSegmentTimingInputsForTask(
+      page,
+      taskInfo!.taskId
+    );
     const drawerBack = page.getByTestId("task-drawer");
     const segmentRowsBack = drawerBack.locator("[data-task-drawer-segment-row='true']");
-    const startInputBack = drawerBack.locator("input[title='Старт сегмента']").last();
+    const lastStartInputBack = drawerBack.locator("input[title='Старт сегмента']").last();
+    const lastDurationInputBack = drawerBack.locator("input[title='Длительность сегмента']").last();
 
     await expect.poll(async () => segmentRowsBack.count()).toBe(segmentCountAfter);
-    await expect.poll(async () => toNumber(await loadInputBack.inputValue())).toBeCloseTo(7.5, 1);
-    await expect.poll(async () => toNumber(await unitInputBack.inputValue())).toBeCloseTo(1.5, 1);
-    await expect.poll(async () => startInputBack.inputValue()).toBe(targetStartDate);
+    await expect.poll(async () => startInputBack.inputValue()).not.toBe("");
+    await expect.poll(async () => durationInputBack.inputValue()).not.toBe("");
+    await expect.poll(async () => lastStartInputBack.inputValue()).toBe(targetStartDate);
+    await expect.poll(async () => lastDurationInputBack.inputValue()).toBe("2");
 
     await drawerBack.locator("[data-task-drawer-remove-segment='true']").last().click();
 
@@ -209,6 +222,122 @@ test("PR smoke: task drawer add/delete segment keeps shared base for gantt and t
 
     await openTimelineTab(page);
     await expect.poll(async () => getLogicalSegmentCount(timelineRowSelector)).toBe(segmentCountBefore);
+  });
+});
+
+test("PR smoke: grouped header is standardized and task actions live in drawer", async ({ page }) => {
+  await withQaWorkspace(page, async () => {
+    await openGanttTab(page);
+
+    const groupHeaders = page.locator("[data-gantt-group-header='true']");
+    const headerCount = await groupHeaders.count();
+    if (headerCount === 0) {
+      test.skip(true, "No grouped gantt headers are available in current smoke seed.");
+      return;
+    }
+
+    await expect(groupHeaders.first()).toBeVisible();
+    const colorTriggers = page.locator("[data-group-color-trigger='true']");
+    await expect(colorTriggers).toHaveCount(headerCount);
+
+    const firstTriggerBox = await colorTriggers.first().boundingBox();
+    expect(firstTriggerBox).not.toBeNull();
+    if (headerCount > 1) {
+      const secondTriggerBox = await colorTriggers.nth(1).boundingBox();
+      expect(secondTriggerBox).not.toBeNull();
+      expect(firstTriggerBox?.width).toBeCloseTo(secondTriggerBox?.width ?? 0, 0);
+      expect(firstTriggerBox?.height).toBeCloseTo(secondTriggerBox?.height ?? 0, 0);
+    }
+
+    const rootRow = page.locator("[data-task-row-id]").first();
+    await expect(rootRow).toBeVisible();
+    await rootRow.hover({ force: true });
+    await expect(rootRow.locator("button[title='Превратить в эпик'], button[title='Добавить подзадачу']")).toHaveCount(0);
+
+    const taskId = await rootRow.getAttribute("data-task-row-id");
+    if (!taskId) {
+      throw new Error("Не удалось определить taskId для корневой строки Ганта.");
+    }
+
+    await openTaskDrawerForTaskId(page, taskId);
+    const primaryAction = page.locator("[data-task-drawer-primary-action='true']").first();
+    await expect(primaryAction).toBeVisible();
+    await expect(primaryAction).toContainText(/Сделать эпиком и добавить подзадачу|Добавить подзадачу/);
+  });
+});
+
+test("PR smoke: drawer actions promote root leaf to epic and add child for root epic", async ({ page, request }) => {
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedDrawerActionsQaState(request, workspace);
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+    await openGanttTab(page);
+
+    const rootTaskId = "qa-drawer-root-leaf";
+    const drawer = page.getByTestId("task-drawer");
+    const taskRows = page.locator("[data-task-row-id]");
+
+    await expect(taskRows).toHaveCount(1);
+    await openTaskDrawerForTaskId(page, rootTaskId);
+
+    const promoteAction = page.locator("[data-task-drawer-primary-action='true']").first();
+    await expect(promoteAction).toHaveText("Сделать эпиком и добавить подзадачу");
+    await promoteAction.click();
+
+    await expect(drawer).toBeVisible({ timeout: 30_000 });
+    await expect(drawer).not.toHaveAttribute("data-task-id", rootTaskId);
+    await expect(drawer.locator("input[value='Подзадача']").first()).toBeVisible();
+    await expect(taskRows).toHaveCount(2);
+
+    await closeTaskDrawer(page);
+    await openTaskDrawerForTaskId(page, rootTaskId);
+    const addChildAction = page.locator("[data-task-drawer-primary-action='true']").first();
+    await expect(addChildAction).toHaveText("Добавить подзадачу");
+    await addChildAction.click();
+
+    await expect(drawer).toBeVisible({ timeout: 30_000 });
+    await expect(drawer).not.toHaveAttribute("data-task-id", rootTaskId);
+    await expect(drawer.locator("input[value='Подзадача']").first()).toBeVisible();
+    await expect(taskRows).toHaveCount(3);
+  });
+});
+
+test("PR smoke: flat leaf click uses drawer while epic bars and nested subtasks stay leaf-safe", async ({ page, request }) => {
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedDrawerRegressionQaState(request, workspace);
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+    await openGanttTab(page);
+
+    const drawer = page.getByTestId("task-drawer");
+    const flatModeButton = page.getByRole("button", { name: "Плоский" });
+    await flatModeButton.click();
+    await expect(flatModeButton).toHaveAttribute("aria-pressed", "true");
+
+    const flatLeafBar = page
+      .locator("[data-task-row-id='qa-regression-root-leaf'] [data-gantt-bar='true']:visible")
+      .first();
+    await expect(flatLeafBar).toBeVisible();
+    await flatLeafBar.click();
+
+    await expect(drawer).toBeVisible({ timeout: 30_000 });
+    await expect(drawer).toHaveAttribute("data-task-id", "qa-regression-root-leaf");
+    await closeTaskDrawer(page);
+    await expect(drawer).toBeHidden();
+
+    const hierarchyModeButton = page.getByRole("button", { name: "Иерархия" });
+    await hierarchyModeButton.click();
+    await expect(hierarchyModeButton).toHaveAttribute("aria-pressed", "true");
+
+    const epicBar = page
+      .locator("[data-task-row-id='qa-regression-root-epic'] [data-gantt-bar='true']:visible")
+      .first();
+    await expect(epicBar).toBeVisible();
+    await epicBar.click();
+    await page.waitForTimeout(300);
+    await expect(drawer).toBeHidden();
+
+    await openTaskDrawerForTaskId(page, "qa-regression-child");
+    await expect(drawer).toHaveAttribute("data-task-id", "qa-regression-child");
+    await expect(page.locator("[data-task-drawer-primary-action='true']")).toHaveCount(0);
   });
 });
 

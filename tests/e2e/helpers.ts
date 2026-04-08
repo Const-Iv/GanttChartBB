@@ -549,6 +549,194 @@ export const seedTimelineHelicopterQaState = async (
   expect(saveResponse.ok()).toBe(true);
 };
 
+export const seedDrawerActionsQaState = async (
+  apiContext: APIRequestContext,
+  workspace: QaWorkspaceHandle,
+) => {
+  if (!workspace.projectId) {
+    throw new Error("Невозможно подготовить QA state без projectId.");
+  }
+
+  const stateUrl = buildQaStateUrl(workspace.projectId);
+  const loadResponse = await apiContext.get(stateUrl);
+  expect(loadResponse.ok()).toBe(true);
+  const payload = (await loadResponse.json()) as {
+    state?: Record<string, unknown>;
+    viewState?: Record<string, unknown> | null;
+  };
+
+  if (!payload.state || typeof payload.state !== "object") {
+    throw new Error("Не удалось загрузить state QA-проекта для seed.");
+  }
+
+  const state = payload.state as Record<string, unknown>;
+  const projectStartDate =
+    typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
+      ? state.projectStartDate
+      : "2026-04-01";
+
+  const seededState = {
+    ...state,
+    groups: [
+      {
+        id: "qa-group-drawer",
+        name: "QA Drawer Group",
+        color: "#FFD200",
+        isCollapsed: false,
+        order: 0,
+      },
+    ],
+    tasksData: [
+      {
+        id: "qa-drawer-root-leaf",
+        name: "QA Root Leaf",
+        startDate: projectStartDate,
+        duration: 2,
+        dependencies: [],
+        status: "todo",
+        groupId: "qa-group-drawer",
+        parentId: null,
+        isParent: false,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 0,
+        order: 0,
+        progress: 0,
+      },
+    ],
+  };
+
+  const saveResponse = await apiContext.put(stateUrl, {
+    data: {
+      state: seededState,
+      viewState: payload.viewState ?? null,
+    },
+  });
+  expect(saveResponse.ok()).toBe(true);
+};
+
+export const seedDrawerRegressionQaState = async (
+  apiContext: APIRequestContext,
+  workspace: QaWorkspaceHandle,
+) => {
+  if (!workspace.projectId) {
+    throw new Error("Невозможно подготовить QA state без projectId.");
+  }
+
+  const stateUrl = buildQaStateUrl(workspace.projectId);
+  const loadResponse = await apiContext.get(stateUrl);
+  expect(loadResponse.ok()).toBe(true);
+  const payload = (await loadResponse.json()) as {
+    state?: Record<string, unknown>;
+    viewState?: Record<string, unknown> | null;
+  };
+
+  if (!payload.state || typeof payload.state !== "object") {
+    throw new Error("Не удалось загрузить state QA-проекта для seed.");
+  }
+
+  const state = payload.state as Record<string, unknown>;
+  const projectStartDate =
+    typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
+      ? state.projectStartDate
+      : "2026-04-01";
+
+  const seededState = {
+    ...state,
+    groups: [
+      {
+        id: "qa-group-regression",
+        name: "QA Regression Group",
+        color: "#FFD200",
+        isCollapsed: false,
+        order: 0,
+      },
+    ],
+    tasksData: [
+      {
+        id: "qa-regression-root-leaf",
+        name: "QA Regression Root Leaf",
+        startDate: projectStartDate,
+        duration: 2,
+        dependencies: [],
+        status: "todo",
+        groupId: "qa-group-regression",
+        parentId: null,
+        isParent: false,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 0,
+        order: 0,
+        progress: 0,
+        segments: [
+          {
+            id: "segment-qa-regression-root-leaf-1",
+            startDate: projectStartDate,
+            duration: 2,
+            status: "todo",
+          },
+        ],
+      },
+      {
+        id: "qa-regression-root-epic",
+        name: "QA Regression Root Epic",
+        startDate: projectStartDate,
+        duration: 3,
+        dependencies: [],
+        status: "in-progress",
+        groupId: "qa-group-regression",
+        parentId: null,
+        isParent: true,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 0,
+        order: 1,
+        progress: 40,
+        segments: [
+          {
+            id: "segment-qa-regression-root-epic-1",
+            startDate: projectStartDate,
+            duration: 3,
+            status: "in-progress",
+          },
+        ],
+      },
+      {
+        id: "qa-regression-child",
+        name: "QA Regression Child",
+        startDate: projectStartDate,
+        duration: 1,
+        dependencies: [],
+        status: "todo",
+        groupId: "qa-group-regression",
+        parentId: "qa-regression-root-epic",
+        isParent: false,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 1,
+        order: 0,
+        progress: 0,
+        segments: [
+          {
+            id: "segment-qa-regression-child-1",
+            startDate: projectStartDate,
+            duration: 1,
+            status: "todo",
+          },
+        ],
+      },
+    ],
+  };
+
+  const saveResponse = await apiContext.put(stateUrl, {
+    data: {
+      state: seededState,
+      viewState: payload.viewState ?? null,
+    },
+  });
+  expect(saveResponse.ok()).toBe(true);
+};
+
 const openTaskDrawerForRow = async (page: Page, row: Locator) => {
   const taskId = await row.getAttribute("data-task-row-id");
   if (!taskId) {
@@ -568,6 +756,23 @@ const openTaskDrawerForRow = async (page: Page, row: Locator) => {
   await expect(drawer).toBeVisible({ timeout: 30_000 });
   await expect(drawer).toHaveAttribute("data-task-id", taskId);
   return taskId;
+};
+
+export const openTaskDrawerForTaskId = async (page: Page, taskId: string) => {
+  await openGanttTab(page);
+  const row = page.locator(`[data-task-row-id='${taskId}']`).first();
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await openTaskDrawerForRow(page, row);
+};
+
+export const closeTaskDrawer = async (page: Page) => {
+  const drawer = page.getByTestId("task-drawer");
+  const isVisible = await drawer.isVisible().catch(() => false);
+  if (!isVisible) {
+    return;
+  }
+  await drawer.locator("[data-task-drawer-close='true']").click();
+  await expect(drawer).toBeHidden({ timeout: 30_000 });
 };
 
 const ensureTasksForSegmentSmoke = async (page: Page) => {
@@ -612,32 +817,12 @@ export const getFirstTaskWithExpandedSegments = async (page: Page) => {
   return { taskId, taskName };
 };
 
-export const getSegmentMetricInputsForTask = async (page: Page, taskId: string) => {
-  await openGanttTab(page);
-  const row = page.locator(`[data-task-row-id='${taskId}']`).first();
-  await expect(row).toBeVisible({ timeout: 30_000 });
-  await openTaskDrawerForRow(page, row);
+export const getSegmentTimingInputsForTask = async (page: Page, taskId: string) => {
+  await openTaskDrawerForTaskId(page, taskId);
   const drawer = page.getByTestId("task-drawer");
-  const loadInput = drawer.locator("input[title='Ручные часы сегмента']").first();
-  const unitInput = drawer.locator("input[title='Ручные единицы сегмента']").first();
-  await expect(loadInput).toBeVisible();
-  await expect(unitInput).toBeVisible();
-  return { loadInput, unitInput };
-};
-
-export const getSegmentMetricInputsForTaskName = async (page: Page, taskName: string) => {
-  await openGanttTab(page);
-  const nameTrigger = page
-    .locator("[data-gantt-task-name-trigger='true']")
-    .filter({ hasText: taskName })
-    .first();
-  await expect(nameTrigger).toBeVisible({ timeout: 30_000 });
-  const row = nameTrigger.locator("xpath=ancestor::*[@data-task-row-id][1]");
-  await openTaskDrawerForRow(page, row);
-  const drawer = page.getByTestId("task-drawer");
-  const loadInputs = drawer.locator("input[title='Ручные часы сегмента']");
-  const unitInputs = drawer.locator("input[title='Ручные единицы сегмента']");
-  await expect(loadInputs.first()).toBeVisible();
-  await expect(unitInputs.first()).toBeVisible();
-  return { loadInputs, unitInputs };
+  const startInput = drawer.locator("input[title='Старт сегмента']").first();
+  const durationInput = drawer.locator("input[title='Длительность сегмента']").first();
+  await expect(startInput).toBeVisible();
+  await expect(durationInput).toBeVisible();
+  return { startInput, durationInput };
 };

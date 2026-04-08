@@ -40,7 +40,9 @@
     "tmp/qa-next-runs/smoke/types/**/*.ts",
     "tmp/qa-next-runs/smoke/dev/types/**/*.ts",
     "tmp/qa-next-runs/nightly/types/**/*.ts",
-    "tmp/qa-next-runs/nightly/dev/types/**/*.ts"
+    "tmp/qa-next-runs/nightly/dev/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260403-224024-6348-vizual/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260403-224024-6348-vizual/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
