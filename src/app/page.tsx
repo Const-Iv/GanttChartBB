@@ -133,6 +133,7 @@ import {
 } from "@/lib/analytics/bottleneck";
 import { buildDependencyPath, resolveDependencyAnchors } from "@/lib/gantt/dependency-render";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
+import { buildGroupedDependencyOverlayLayout } from "@/lib/gantt/dependency-overlay-layout";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import { isScheduleOutdated } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import {
@@ -530,13 +531,13 @@ const DAY_WIDTH = 100;
 const TOTAL_DAYS = 20;
 const BAR_HEIGHT = 24;
 const GROUP_HEADER_HEIGHT = 40;
+const GANTT_INSERT_LINE_HEIGHT = 8;
 const HOURS_PER_DAY = 8;
 const {
   calculateTaskWorkUnitsFromHours: calculateTaskWorkUnitsFromHoursModel,
   resolveDefaultTaskWorkUnits: resolveDefaultTaskWorkUnitsModel,
   resolveTaskLoadModel: resolveTaskLoadModelModel,
 } = taskLoadModel;
-const GANTT_INSERT_LINE_HEIGHT = 8;
 const GROUP_TINT_ALPHA = 0.125;
 const GANTT_LAYER_TIMELINE = 10;
 const GANTT_LAYER_DEPENDENCIES = 8;
@@ -11100,59 +11101,17 @@ function ProjectApp() {
     [visibleTasks]
   );
 
-  const visibleTasksByGroupAndParent = useMemo(() => {
-    const map = new Map<string, Task[]>();
-    visibleTasks.forEach(task => {
-      const key = `${task.groupId}::${task.parentId ?? "__root__"}`;
-      const siblings = map.get(key);
-      if (siblings) {
-        siblings.push(task);
-      } else {
-        map.set(key, [task]);
-      }
-    });
-    map.forEach(siblings => {
-      siblings.sort((left, right) => left.order - right.order);
-    });
-    return map;
-  }, [visibleTasks]);
-
-  const ganttTaskIdsByGroupInRenderOrder = useMemo(() => {
-    const walk = (groupId: string, parentId: string | null, collected: string[]) => {
-      const children = visibleTasksByGroupAndParent.get(`${groupId}::${parentId ?? "__root__"}`) ?? [];
-      children.forEach(task => {
-        collected.push(task.id);
-        walk(groupId, task.id, collected);
-      });
-    };
-
-    const map = new Map<string, string[]>();
-    ganttRenderableGroups.forEach(group => {
-      const taskIds: string[] = [];
-      walk(group.id, null, taskIds);
-      map.set(group.id, taskIds);
-    });
-    return map;
-  }, [ganttRenderableGroups, visibleTasksByGroupAndParent]);
-
-  const { taskYPositions, ganttTaskRowsHeight } = useMemo(() => {
-    const positions = new Map<string, number>();
-    let currentY = 0;
-
-    ganttRenderableGroups.forEach(group => {
-      currentY += GROUP_HEADER_HEIGHT;
-      const taskIds = ganttTaskIdsByGroupInRenderOrder.get(group.id) ?? [];
-      taskIds.forEach(taskId => {
-        positions.set(taskId, currentY + ROW_HEIGHT / 2);
-        currentY += ROW_HEIGHT;
-      });
-    });
-
-    return {
-      taskYPositions: positions,
-      ganttTaskRowsHeight: currentY,
-    };
-  }, [ganttRenderableGroups, ganttTaskIdsByGroupInRenderOrder]);
+  const { height: ganttTaskRowsHeight, yPositionsByTaskId: dependencyTaskYPositions } = useMemo(
+    () =>
+      buildGroupedDependencyOverlayLayout({
+        groups: ganttRenderableGroups,
+        tasks: visibleTasks,
+        rowHeight: ROW_HEIGHT,
+        groupHeaderHeight: GROUP_HEADER_HEIGHT,
+        insertLineHeight: GANTT_INSERT_LINE_HEIGHT,
+      }),
+    [ganttRenderableGroups, visibleTasks]
+  );
 
   const taskRenderSegmentsById = useMemo(() => {
     const map = new Map<string, RenderSegment[]>();
@@ -11194,12 +11153,14 @@ function ProjectApp() {
     const items: Array<{ key: string; path: string; isViolated: boolean }> = [];
 
     visibleTasks.forEach(task => {
+      if (task.isParent) return;
+
       task.dependencies.forEach(dep => {
         const predecessor = visibleTasksById.get(dep.predecessorId);
-        if (!predecessor || predecessor.groupId !== task.groupId) return;
+        if (!predecessor || predecessor.isParent || predecessor.groupId !== task.groupId) return;
 
-        const fromY = taskYPositions.get(predecessor.id);
-        const toY = taskYPositions.get(task.id);
+        const fromY = dependencyTaskYPositions.get(predecessor.id);
+        const toY = dependencyTaskYPositions.get(task.id);
         if (fromY === undefined || toY === undefined) return;
 
         const predecessorSegments = taskRenderSegmentsById.get(predecessor.id) ?? [];
@@ -11214,8 +11175,11 @@ function ProjectApp() {
           toY,
           fromSegments: predecessorSegments.map(segment => ({ left: segment.left, width: segment.width })),
           toSegments: successorSegments.map(segment => ({ left: segment.left, width: segment.width })),
+          fromFallbackLeft: predecessorBounds.left,
           fromFallbackRight: predecessorBounds.right,
           toFallbackLeft: successorBounds.left,
+          toFallbackRight: successorBounds.right,
+          barHeight: BAR_HEIGHT,
         });
         if (!anchors) return;
 
@@ -11224,6 +11188,7 @@ function ProjectApp() {
           toGroupId: task.groupId,
           start: anchors.start,
           end: anchors.end,
+          style: { routeKind: anchors.routeKind },
         });
         if (!path) return;
 
@@ -11246,8 +11211,8 @@ function ProjectApp() {
     activeTab,
     ganttPresentationMode,
     showDependencyArrows,
+    dependencyTaskYPositions,
     taskRenderSegmentsById,
-    taskYPositions,
     violatedDependencyKeys,
     visibleTasks,
     visibleTasksById,
