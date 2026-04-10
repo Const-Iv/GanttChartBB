@@ -659,6 +659,12 @@ export type PastPeriodDataset = {
   };
 };
 
+export type PastPeriodDatasetLoadResult = {
+  dataset: PastPeriodDataset | null;
+  errorSummary: string | null;
+  errorDetails: string[];
+};
+
 const buildProjectUrl = (path: string, projectId?: string) => {
   if (!projectId) return `${API_URL}${path}`;
   const query = new URLSearchParams({ projectId }).toString();
@@ -772,7 +778,33 @@ const summarizeScenarioStore = (items: ScenarioStored[]) =>
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     .map(item => ({ id: item.id, name: item.name, createdAt: item.createdAt }));
 
-export const loadPastPeriodDataset = async (): Promise<PastPeriodDataset | null> => {
+const readPastPeriodDatasetErrorMessage = async (response: Response) => {
+  try {
+    const payload = (await response.clone().json()) as unknown;
+    const error =
+      payload && typeof payload === "object" && "error" in payload
+        ? (payload as { error?: unknown }).error
+        : null;
+    if (typeof error === "string" && error.trim().length > 0) {
+      return error.trim();
+    }
+  } catch {
+    // ignore and fallback to text/http status
+  }
+
+  try {
+    const text = (await response.clone().text()).trim();
+    if (text.length > 0) {
+      return text.slice(0, 240);
+    }
+  } catch {
+    // ignore and fallback to status text
+  }
+
+  return `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`;
+};
+
+export const loadPastPeriodDataset = async (): Promise<PastPeriodDatasetLoadResult> => {
   try {
     const parsePayload = (payload: unknown): PastPeriodDataset | null => {
       if (!payload || typeof payload !== "object") return null;
@@ -786,28 +818,63 @@ export const loadPastPeriodDataset = async (): Promise<PastPeriodDataset | null>
       };
     };
 
+    const errorDetails: string[] = [];
+
     // 1) Prefer backend (dev/prod default).
     try {
       const response = await fetch(buildProjectUrl("/api/past-period"));
       if (response.ok) {
         const payload = (await response.json()) as unknown;
         const parsed = parsePayload(payload);
-        if (parsed) return parsed;
+        if (parsed) {
+          return {
+            dataset: parsed,
+            errorSummary: null,
+            errorDetails: [],
+          };
+        }
       }
+      errorDetails.push(`Backend /api/past-period: ${await readPastPeriodDatasetErrorMessage(response)}`);
     } catch {
-      // ignore and fallback
+      errorDetails.push("Backend /api/past-period: endpoint недоступен.");
     }
 
     // 2) Fallback to Next.js API route (works even when backend isn't running).
     const fallbackUrl = `${BASE_PATH}/api/past-period`;
-    const fallbackResponse = await fetch(fallbackUrl);
-    if (!fallbackResponse.ok) return null;
-    const fallbackPayload = (await fallbackResponse.json()) as unknown;
-    return parsePayload(fallbackPayload);
+    try {
+      const fallbackResponse = await fetch(fallbackUrl);
+      if (fallbackResponse.ok) {
+        const fallbackPayload = (await fallbackResponse.json()) as unknown;
+        const parsed = parsePayload(fallbackPayload);
+        if (parsed) {
+          return {
+            dataset: parsed,
+            errorSummary: null,
+            errorDetails: [],
+          };
+        }
+      }
+      errorDetails.push(`Next API /api/past-period: ${await readPastPeriodDatasetErrorMessage(fallbackResponse)}`);
+    } catch {
+      errorDetails.push("Next API /api/past-period: endpoint недоступен.");
+    }
+
+    return {
+      dataset: null,
+      errorSummary: "Dataset прошлых циклов не подключен. Сверка с анализом недоступна.",
+      errorDetails,
+    };
   } catch (error) {
-     
     console.warn("Не удалось загрузить Dataset прошлых циклов.", error);
-    return null;
+    const fallbackMessage =
+      error instanceof Error && error.message.trim().length > 0
+        ? error.message.trim()
+        : "Неизвестная ошибка загрузки dataset.";
+    return {
+      dataset: null,
+      errorSummary: "Dataset прошлых циклов не подключен. Сверка с анализом недоступна.",
+      errorDetails: [fallbackMessage],
+    };
   }
 };
 

@@ -1420,6 +1420,7 @@ function ProjectApp() {
   const [budgetImportStep, setBudgetImportStep] = useState<"dates" | "staff" | "summary">("dates");
   const [pastPeriodDataset, setPastPeriodDataset] = useState<PastPeriodDataset | null>(null);
   const [pastPeriodDatasetError, setPastPeriodDatasetError] = useState<string | null>(null);
+  const [pastPeriodDatasetErrorDetails, setPastPeriodDatasetErrorDetails] = useState<string[]>([]);
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
   const budgetFileInputRef = useRef<HTMLInputElement | null>(null);
   const loadFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -2538,18 +2539,41 @@ function ProjectApp() {
   useEffect(() => {
     let isMounted = true;
     const loadDataset = async () => {
-      const dataset = await loadPastPeriodDataset();
+      const result = await loadPastPeriodDataset();
       if (!isMounted) return;
-      setPastPeriodDataset(dataset);
-      setPastPeriodDatasetError(
-        dataset ? null : "Не удалось загрузить Dataset прошлых циклов (анализ и тех. список работ)."
-      );
+      setPastPeriodDataset(result.dataset);
+      setPastPeriodDatasetError(result.errorSummary);
+      setPastPeriodDatasetErrorDetails(result.errorDetails);
     };
     loadDataset();
     return () => {
       isMounted = false;
     };
   }, []);
+
+  const renderPastPeriodDatasetNotice = () => {
+    if (!pastPeriodDatasetError) return null;
+    return (
+      <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[10px] text-amber-950">
+        <div className="font-medium">{pastPeriodDatasetError}</div>
+        <div className="mt-1 text-amber-950/80">
+          Импорт и аналитика продолжат работу без этой сверки.
+        </div>
+        {pastPeriodDatasetErrorDetails.length > 0 && (
+          <details className="mt-2">
+            <summary className="cursor-pointer select-none font-medium underline decoration-dotted underline-offset-2">
+              Посмотреть, что именно отсутствует
+            </summary>
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-amber-950/85">
+              {pastPeriodDatasetErrorDetails.map((detail, index) => (
+                <li key={`past-period-dataset-detail-${index}`}>{detail}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+    );
+  };
 
   useEffect(() => {
     if (!isStateReady) return;
@@ -18862,11 +18886,7 @@ function ProjectApp() {
                   <div className="text-xs font-semibold text-brand-black mb-1">
                     Сверка с анализом прошлых циклов
                   </div>
-                  {pastPeriodDatasetError && (
-                    <div className="text-[10px] text-red-600">
-                      {pastPeriodDatasetError}
-                    </div>
-                  )}
+                  {pastPeriodDatasetError && renderPastPeriodDatasetNotice()}
                   {!pastPeriodDatasetError && !budgetImportPastPeriodReport.loaded && (
                     <div className="text-[10px] text-brand-black/60">
                       Загружаю исходные данные для сверки…
@@ -20667,11 +20687,7 @@ function ProjectApp() {
                 {budgetSummary.analysisPlanNote}
               </div>
             )}
-            {!budgetSummary.analysisPlanNote && pastPeriodDatasetError && (
-              <div className="text-[10px] text-red-600">
-                {pastPeriodDatasetError}
-              </div>
-            )}
+            {!budgetSummary.analysisPlanNote && pastPeriodDatasetError && renderPastPeriodDatasetNotice()}
 
             {budgetSummary.groupRows.length > 0 && (
               <div className="border border-brand-gray rounded-md overflow-hidden">
@@ -21780,9 +21796,7 @@ function ProjectApp() {
                 {renderAnalyticsIntervalControls()}
               </div>
               <div className="p-4 space-y-2 text-[11px]">
-                {pastPeriodReport.error && (
-                  <div className="text-[10px] text-red-600">{pastPeriodReport.error}</div>
-                )}
+                {pastPeriodReport.error && renderPastPeriodDatasetNotice()}
                 {!pastPeriodReport.error && !pastPeriodReport.loaded && (
                   <div className="text-[10px] text-brand-black/60">
                     Загружаю исходные данные для сверки…
