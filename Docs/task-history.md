@@ -8541,4 +8541,165 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-08 14:33:26
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b0408e7f1e3910f7d48b42172dda86fca04b6fdf
+- autocommit_applied: true
+- autocommit_sha: b0408e7f1e3910f7d48b42172dda86fca04b6fdf
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-08 14:34:05
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-08 14:34:05
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 4a249404190d488877b859fc7c768eb716b5e74c
+- cleanup_status: done
+
 <!-- /TASK:20260408-132504-10b3 -->
+
+## Task 20260410-101407-6a0d — баг импорта
+<!-- TASK:20260410-101407-6a0d -->
+- Task ID: `20260410-101407-6a0d`
+- Title: баг импорта
+- Branch: `codex/20260410-101407-6a0d-bag-importa`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260410-101407-6a0d/gantt-bb`
+- Created At: 2026-04-10 10:14:08
+- Base Ref: `origin/main`
+- Start SHA: `b0408e7f1e3910f7d48b42172dda86fca04b6fdf`
+
+### START — 2026-04-10 10:14:08
+- task_id: 20260410-101407-6a0d
+- title: баг импорта
+- branch: codex/20260410-101407-6a0d-bag-importa
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260410-101407-6a0d/gantt-bb
+- base_ref: origin/main
+- start_sha: b0408e7f1e3910f7d48b42172dda86fca04b6fdf
+- seed_message_preview: Создай новый worktree "баг импорта"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-10 10:24:52
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-04-10 10:24:52
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/lib/import/columnResolver.test.ts, src/lib/import/columnResolver.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["импорта","coderules","codexmemory","qaimplementationlog","trizusagelog","import","columnresolvertest","columnresolver","timedoctorimportplannertest","timedoctorimportplanner"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"Docs/qa-implementation-log.md","token":"импорта"}]}}
+
+### QA_CHECKPOINT — 2026-04-10 10:24:52
+- status: PASS
+- head_sha: b0408e7f1e3910f7d48b42172dda86fca04b6fdf
+- qa_last_pass_at: 2026-04-10 10:24:52
+
+### PREVIEW_READY — 2026-04-10 10:24:53
+- source: qa_cycle
+- status: RUNNING
+- pid: 1284
+- frontend_url: http://localhost:3381/gant
+- backend_url: http://localhost:4381/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260410-101407-6a0d-bag-importa-dev-all.log
+- prepared_sha: b0408e7f1e3910f7d48b42172dda86fca04b6fdf
+
+### QA_ATTEMPT #2 — 2026-04-10 10:39:36
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-10 10:40:39
+- status: required
+- reasons: cross_module_conflict
+- changed_files: .memory-bank/code-rules.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/api.ts, src/lib/import/columnResolver.test.ts, src/lib/import/columnResolver.ts, src/lib/import/timeDoctorImportPlanner.test.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/api.pastPeriodDataset.test.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["импорта","coderules","codexmemory","qaimplementationlog","trizusagelog","import","columnresolvertest","columnresolver","timedoctorimportplannertest","timedoctorimportplanner","apipastperioddatasettest"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорта"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорта"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорта"},{"source":"plans/2026-03-23-1632-td-import-title-rules.md","token":"импорта"},{"source":"Docs/qa-implementation-log.md","token":"импорта"}]}}
+
+### QA_CHECKPOINT — 2026-04-10 10:40:39
+- status: PASS
+- head_sha: b0408e7f1e3910f7d48b42172dda86fca04b6fdf
+- qa_last_pass_at: 2026-04-10 10:40:39
+
+### PREVIEW_READY — 2026-04-10 10:40:39
+- source: qa_cycle
+- status: RUNNING
+- pid: 1284
+- frontend_url: http://localhost:3381/gant
+- backend_url: http://localhost:4381/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260410-101407-6a0d-bag-importa-dev-all.log
+- prepared_sha: b0408e7f1e3910f7d48b42172dda86fca04b6fdf
+
+### QA_REUSE — 2026-04-10 10:41:57
+- status: PASS
+- head_sha: b0408e7f1e3910f7d48b42172dda86fca04b6fdf
+- qa_last_pass_at: 2026-04-10 10:40:39
+
+### QA_ATTEMPT #3 — 2026-04-10 10:59:26
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### MERGE_MAIN — 2026-04-10 11:03:01
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260410-101407-6a0d-bag-importa
+- merge_commit_sha: abf4b9e1ae24917e8568be56c11a8e1adb7cebc9
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260410-101407-6a0d -->
+
+## Task 20260410-105815-19b7 — перенос задачи
+<!-- TASK:20260410-105815-19b7 -->
+- Task ID: `20260410-105815-19b7`
+- Title: перенос задачи
+- Branch: `codex/20260410-105815-19b7-perenos-zadachi`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260410-105815-19b7/gantt-bb`
+- Created At: 2026-04-10 10:58:15
+- Base Ref: `origin/main`
+- Start SHA: `b0408e7f1e3910f7d48b42172dda86fca04b6fdf`
+
+### START — 2026-04-10 10:58:15
+- task_id: 20260410-105815-19b7
+- title: перенос задачи
+- branch: codex/20260410-105815-19b7-perenos-zadachi
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260410-105815-19b7/gantt-bb
+- base_ref: origin/main
+- start_sha: b0408e7f1e3910f7d48b42172dda86fca04b6fdf
+- seed_message_preview: Создай новый worktree "перенос задачи"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260410-105815-19b7 -->
