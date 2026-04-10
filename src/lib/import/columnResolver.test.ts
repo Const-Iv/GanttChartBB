@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   hasBlockingColumnIssues,
+  parseImportDate,
   resolveImportColumns,
   type ImportSchemaProfile,
 } from "@/lib/import/columnResolver";
@@ -50,6 +51,14 @@ const profile: ImportSchemaProfile = {
 };
 
 describe("columnResolver", () => {
+  it("разруливает двусмысленные import-даты по separator-aware правилу", () => {
+    expect(parseImportDate("4/6/26")).toEqual(new Date(2026, 5, 4));
+    expect(parseImportDate("4/6/26", { slashOrder: "mdy" })).toEqual(new Date(2026, 3, 6));
+    expect(parseImportDate("06.04.2026")).toEqual(new Date(2026, 3, 6));
+    expect(parseImportDate("24/3/26")).toEqual(new Date(2026, 2, 24));
+    expect(parseImportDate("2026-04-06")).toEqual(new Date(2026, 3, 6));
+  });
+
   it("определяет переставленные колонки по заголовкам", () => {
     const rows = [
       ["Time", "Task", "Project", "Date"],

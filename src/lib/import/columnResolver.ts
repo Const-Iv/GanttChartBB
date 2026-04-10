@@ -26,6 +26,10 @@ export type ImportColumnOverrides = Partial<Record<ImportColumnRole, number | nu
 
 export type ResolvedColumnMap = Partial<Record<ImportColumnRole, number>>;
 
+export type ImportDateParseOptions = {
+  slashOrder?: "dmy" | "mdy";
+};
+
 export type ImportColumnOption = {
   index: number;
   label: string;
@@ -187,9 +191,11 @@ export const parseImportNumericValue = (value: string): number | null => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-export const parseImportDate = (value: string): Date | null => {
+export const parseImportDate = (value: string, options?: ImportDateParseOptions): Date | null => {
   const raw = normalizeImportText(value);
   if (!raw) return null;
+  const separatorMatch = raw.match(/[./-]/);
+  const separator = separatorMatch?.[0] ?? null;
   const parts = raw.split(/[./-]/).filter(Boolean);
   if (parts.length !== 3) return null;
 
@@ -214,6 +220,9 @@ export const parseImportDate = (value: string): Date | null => {
       day = first;
       month = second;
     } else if (second > 12 && first <= 12) {
+      month = first;
+      day = second;
+    } else if (separator === "/" && (options?.slashOrder ?? "dmy") === "mdy") {
       month = first;
       day = second;
     } else {

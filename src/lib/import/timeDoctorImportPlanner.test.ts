@@ -186,6 +186,24 @@ describe("timeDoctorImportPlanner", () => {
     expect(preview.decisions.map(item => item.sourceProjectName).sort()).toEqual(["Проект A", "Проект B"]);
   });
 
+  it("нормализует двусмысленную slash-дату Time Doctor как month/day/year", () => {
+    const preview = buildTimeDoctorImportPreview({
+      csvText: buildCsv([[PROJECT_NAME, "Проверка ТЗ", "Наталья Лаврик", "4/6/26", "1:00"]]),
+      fileName: "td.csv",
+      tasks: [],
+      assignments: [],
+      groups: [baseGroup],
+      resources: [createResource({ id: "r-1" })],
+      timeDoctorProjectName: PROJECT_NAME,
+      importGroupLabel: "TD 06.04.2026",
+      getMappedGroupName: () => null,
+    });
+
+    expect(preview.decisions).toHaveLength(1);
+    expect(preview.decisions[0].incomingDaily["2026-04-06"]).toBe(1);
+    expect(preview.decisions[0].dateKeys).toEqual(["2026-04-06"]);
+  });
+
   it("нормализует TD-title и автосклеивает legacy target по canonical rule key", () => {
     const tasks = [
       createTask({

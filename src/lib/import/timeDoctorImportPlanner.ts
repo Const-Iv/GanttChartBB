@@ -194,6 +194,8 @@ const roundHoursValue = (value: number, precision = 4) => {
   return Math.round(value * factor) / factor;
 };
 
+const parseTimeDoctorImportDate = (value: string) => parseImportDate(value, { slashOrder: "mdy" });
+
 const formatDateKey = (value: Date) => {
   const year = String(value.getFullYear()).padStart(4, "0");
   const month = String(value.getMonth() + 1).padStart(2, "0");
@@ -454,7 +456,7 @@ const createTimeDoctorImportProfile = ({
     if (nonEmpty.length === 0) return 0;
     const validTextCount = nonEmpty.filter(
       (value) =>
-        parseImportDate(value) === null &&
+        parseTimeDoctorImportDate(value) === null &&
         parseImportDuration(value) === null &&
         !/^[\d\s.,:-]+$/.test(value),
     ).length;
@@ -526,7 +528,7 @@ const createTimeDoctorImportProfile = ({
         sampleScore: ({ columnValues }) => {
           const nonEmpty = columnValues.filter((value) => value.length > 0);
           if (nonEmpty.length === 0) return 0;
-          return nonEmpty.filter((value) => parseImportDate(value) !== null).length / nonEmpty.length;
+          return nonEmpty.filter((value) => parseTimeDoctorImportDate(value) !== null).length / nonEmpty.length;
         },
       },
       {
@@ -1292,7 +1294,7 @@ export const buildTimeDoctorImportPreview = ({
       return;
     }
 
-    const date = parseImportDate(dateRaw);
+    const date = parseTimeDoctorImportDate(dateRaw);
     if (!date) {
       pushBlocked("invalid-date", "Некорректная дата");
       return;
