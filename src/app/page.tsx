@@ -132,6 +132,7 @@ import {
   type BottleneckPastPeriodKind,
 } from "@/lib/analytics/bottleneck";
 import { buildDependencyPath, resolveDependencyAnchors } from "@/lib/gantt/dependency-render";
+import { moveLeafTaskToParent } from "@/lib/gantt/taskHierarchy";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 import { buildGroupedDependencyOverlayLayout } from "@/lib/gantt/dependency-overlay-layout";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
@@ -10168,6 +10169,14 @@ function ProjectApp() {
       const task = { ...tasks[taskIndex] };
       
       if (target.position === 'group' && target.groupId) {
+        if (!task.isParent) {
+          return moveLeafTaskToParent({
+            tasks: prevTasks,
+            taskId,
+            targetGroupId: target.groupId,
+            targetParentId: null,
+          });
+        }
         // Перемещение в группу (в конец)
         const groupTasks = tasks.filter(t => t.groupId === target.groupId && t.parentId === null);
         const maxOrder = groupTasks.length > 0 ? Math.max(...groupTasks.map(t => t.order)) + 1 : 0;
@@ -10201,6 +10210,15 @@ function ProjectApp() {
           // Если целевая задача уже является подзадачей (имеет parentId), отменяем операцию
           if (targetTask.parentId !== null) {
             return prevTasks; // Не разрешаем вложение в подзадачу
+          }
+
+          if (!task.isParent) {
+            return moveLeafTaskToParent({
+              tasks: prevTasks,
+              taskId,
+              targetGroupId: targetTask.groupId,
+              targetParentId: targetTask.id,
+            });
           }
           
           // Сделать подзадачей
@@ -10287,6 +10305,28 @@ function ProjectApp() {
       return tasks;
     });
   }, []);
+
+  const moveTaskToParentContext = useCallback((taskId: string, targetGroupId: string, targetParentId: string | null) => {
+    const task = tasksById.get(taskId);
+    if (!task || task.isParent) {
+      return;
+    }
+
+    if (task.groupId === targetGroupId && task.parentId === targetParentId) {
+      return;
+    }
+
+    if (targetParentId) {
+      const targetParent = tasksById.get(targetParentId);
+      if (!targetParent || targetParent.id === taskId || targetParent.groupId !== targetGroupId || targetParent.parentId !== null) {
+        return;
+      }
+      moveTask(taskId, { taskId: targetParentId, position: "child" });
+      return;
+    }
+
+    moveTask(taskId, { taskId: null, position: "group", groupId: targetGroupId });
+  }, [moveTask, tasksById]);
 
   // Функция для удаления задачи
   const deleteTask = (taskId: string, deleteChildren: boolean = true) => {
@@ -14390,6 +14430,16 @@ function ProjectApp() {
     const taskType = getTaskTypeById(task.taskTypeId ?? null);
     const taskNorm = getWorkNormForTaskType(task.taskTypeId ?? null);
     const taskWorkHours = getTaskWorkHours(task);
+    const parentGroupOptions = sortedGroupsForGanttFilter;
+    const parentEpicOptions = tasks
+      .filter((item) => item.groupId === task.groupId && item.parentId === null && item.isParent && item.id !== task.id)
+      .slice()
+      .sort((left, right) => {
+        if (left.order !== right.order) {
+          return left.order - right.order;
+        }
+        return left.name.localeCompare(right.name, "ru");
+      });
     const taskAssignments = getTaskAssignments(task.id);
     const assignedResources = taskAssignments
       .map(assignment => resources.find(resource => resource.id === assignment.resourceId))
@@ -15763,6 +15813,56 @@ function ProjectApp() {
                           ))}
                         </div>
                       )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">
+                        Родительская группа и эпик
+                      </div>
+                      <div className="rounded-md border border-brand-gray/70 bg-surface-muted/20 p-3 space-y-2">
+                        <label className="flex flex-col gap-1">
+                          <span className="text-[9px] uppercase tracking-wide text-brand-black/45">
+                            Родительская группа
+                          </span>
+                          <select
+                            data-task-drawer-parent-group-select="true"
+                            value={task.groupId}
+                            onChange={(event) => {
+                              moveTaskToParentContext(task.id, event.target.value, null);
+                            }}
+                            className="h-8 rounded-md border border-brand-gray bg-white px-2 text-[10px] text-brand-black"
+                          >
+                            {parentGroupOptions.map((group) => (
+                              <option key={`task-drawer-parent-group-${task.id}-${group.id}`} value={group.id}>
+                                {group.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="flex flex-col gap-1">
+                          <span className="text-[9px] uppercase tracking-wide text-brand-black/45">
+                            Родительский эпик
+                          </span>
+                          <select
+                            data-task-drawer-parent-epic-select="true"
+                            value={task.parentId ?? ""}
+                            onChange={(event) => {
+                              moveTaskToParentContext(task.id, task.groupId, event.target.value || null);
+                            }}
+                            className="h-8 rounded-md border border-brand-gray bg-white px-2 text-[10px] text-brand-black"
+                          >
+                            <option value="">Без эпика</option>
+                            {parentEpicOptions.map((epic) => (
+                              <option key={`task-drawer-parent-epic-${task.id}-${epic.id}`} value={epic.id}>
+                                {epic.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <div className="text-[9px] leading-relaxed text-brand-black/45">
+                          Сначала выберите группу. Ниже доступны только эпики из этой группы, либо можно оставить задачу на уровне группы без эпика.
+                        </div>
+                      </div>
                     </div>
 
                   {/* close non-parent content */}
