@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-10 11:17:33 — TRIZ_TRIGGER
+- Task ID: 20260410-105815-19b7
+- Branch: codex/20260410-105815-19b7-perenos-zadachi
+- Title: перенос задачи
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перенос","helpers","prsmokespec","gantt","taskhierarchytest","taskhierarchy"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перенос"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"}]}}
+
 ## 2026-04-08 13:34:00 — TRIZ_TRIGGER
 - Task ID: 20260408-132504-10b3
 - Branch: codex/20260408-132504-10b3-bagi-zavershi-zadachu

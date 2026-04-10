@@ -8674,6 +8674,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-10 11:03:26
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 55be4f099ce7702923a89a24c014984f22105010
+- autocommit_applied: true
+- autocommit_sha: 55be4f099ce7702923a89a24c014984f22105010
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-10 11:05:39
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-10 11:05:39
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: ee9b8abe704c74ad3c2b4809c0fe3e90f89d8332
+- cleanup_status: done
+
 <!-- /TASK:20260410-101407-6a0d -->
 
 ## Task 20260410-105815-19b7 — перенос задачи
@@ -8701,5 +8723,55 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-10 11:16:20
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-10 11:17:33
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, src/lib/gantt/taskHierarchy.test.ts, src/lib/gantt/taskHierarchy.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перенос","helpers","prsmokespec","gantt","taskhierarchytest","taskhierarchy"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перенос"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"}]}}
+
+### QA_CHECKPOINT — 2026-04-10 11:17:33
+- status: PASS
+- head_sha: b0408e7f1e3910f7d48b42172dda86fca04b6fdf
+- qa_last_pass_at: 2026-04-10 11:17:33
+
+### PREVIEW_READY — 2026-04-10 11:17:33
+- source: qa_cycle
+- status: RUNNING
+- pid: 53639
+- frontend_url: http://localhost:3420/gant
+- backend_url: http://localhost:4420/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260410-105815-19b7-perenos-zadachi-dev-all.log
+- prepared_sha: b0408e7f1e3910f7d48b42172dda86fca04b6fdf
+
+### QA_REUSE — 2026-04-10 11:49:54
+- status: PASS
+- head_sha: b0408e7f1e3910f7d48b42172dda86fca04b6fdf
+- qa_last_pass_at: 2026-04-10 11:17:33
+
+### COMMIT_PUSH — 2026-04-10 11:49:56
+- qa_status: PASS
+- commit_sha: df566e4262e618293b340c476715b497f0665092
+- commit_message: Ver. 4.10 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/gantt/taskHierarchy.test.ts, src/lib/gantt/taskHierarchy.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-10 11:49:59
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260410-105815-19b7-perenos-zadachi
+- merge_commit_sha: bbcb7e2acdb43b15467c2eb4d0f549f08ba3c3d8
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260410-105815-19b7 -->
