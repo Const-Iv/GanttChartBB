@@ -11,6 +11,7 @@ import {
   openTasksTab,
   openTimelineTab,
   seedDrawerActionsQaState,
+  seedDrawerMoveQaState,
   seedDrawerRegressionQaState,
   seedTimelineHelicopterQaState,
   switchProjectTabForQa,
@@ -298,6 +299,42 @@ test("PR smoke: drawer actions promote root leaf to epic and add child for root 
     await expect(drawer).not.toHaveAttribute("data-task-id", rootTaskId);
     await expect(drawer.locator("input[value='Подзадача']").first()).toBeVisible();
     await expect(taskRows).toHaveCount(3);
+  });
+});
+
+test("PR smoke: drawer parent group filters epic choices and persists task move", async ({ page, request }) => {
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedDrawerMoveQaState(request, workspace);
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+    await openGanttTab(page);
+
+    await openTaskDrawerForTaskId(page, "qa-moving-leaf");
+    const drawer = page.getByTestId("task-drawer");
+    const groupSelect = drawer.locator("[data-task-drawer-parent-group-select='true']");
+    const epicSelect = drawer.locator("[data-task-drawer-parent-epic-select='true']");
+    const getEpicOptionLabels = () =>
+      epicSelect.locator("option").evaluateAll((options) =>
+        options.map((option) => option.textContent?.trim() ?? "")
+      );
+
+    await expect(groupSelect).toBeVisible();
+    await expect(epicSelect).toBeVisible();
+    await expect(groupSelect).toHaveValue("qa-group-source");
+    await expect(epicSelect).toHaveValue("qa-source-epic");
+    await expect.poll(getEpicOptionLabels).toEqual(["Без эпика", "QA Source Epic"]);
+
+    await groupSelect.selectOption("qa-group-target");
+    await expect(groupSelect).toHaveValue("qa-group-target");
+    await expect(epicSelect).toHaveValue("");
+    await expect.poll(getEpicOptionLabels).toEqual(["Без эпика", "QA Target Epic"]);
+
+    await epicSelect.selectOption("qa-target-epic");
+    await expect(epicSelect).toHaveValue("qa-target-epic");
+
+    await closeTaskDrawer(page);
+    await openTaskDrawerForTaskId(page, "qa-moving-leaf");
+    await expect(drawer.locator("[data-task-drawer-parent-group-select='true']")).toHaveValue("qa-group-target");
+    await expect(drawer.locator("[data-task-drawer-parent-epic-select='true']")).toHaveValue("qa-target-epic");
   });
 });
 

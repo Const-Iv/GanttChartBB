@@ -737,6 +737,119 @@ export const seedDrawerRegressionQaState = async (
   expect(saveResponse.ok()).toBe(true);
 };
 
+export const seedDrawerMoveQaState = async (
+  apiContext: APIRequestContext,
+  workspace: QaWorkspaceHandle,
+) => {
+  if (!workspace.projectId) {
+    throw new Error("Невозможно подготовить QA state без projectId.");
+  }
+
+  const stateUrl = buildQaStateUrl(workspace.projectId);
+  const loadResponse = await apiContext.get(stateUrl);
+  expect(loadResponse.ok()).toBe(true);
+  const payload = (await loadResponse.json()) as {
+    state?: Record<string, unknown>;
+    viewState?: Record<string, unknown> | null;
+  };
+
+  if (!payload.state || typeof payload.state !== "object") {
+    throw new Error("Не удалось загрузить state QA-проекта для seed.");
+  }
+
+  const state = payload.state as Record<string, unknown>;
+  const projectStartDate =
+    typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
+      ? state.projectStartDate
+      : "2026-04-01";
+
+  const seededState = {
+    ...state,
+    groups: [
+      {
+        id: "qa-group-source",
+        name: "QA Source Group",
+        color: "#FFD200",
+        isCollapsed: false,
+        order: 0,
+      },
+      {
+        id: "qa-group-target",
+        name: "QA Target Group",
+        color: "#E5E7EB",
+        isCollapsed: false,
+        order: 1,
+      },
+    ],
+    tasksData: [
+      {
+        id: "qa-source-epic",
+        name: "QA Source Epic",
+        startDate: projectStartDate,
+        duration: 2,
+        dependencies: [],
+        status: "todo",
+        groupId: "qa-group-source",
+        parentId: null,
+        isParent: true,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 0,
+        order: 0,
+        progress: 0,
+      },
+      {
+        id: "qa-target-epic",
+        name: "QA Target Epic",
+        startDate: projectStartDate,
+        duration: 2,
+        dependencies: [],
+        status: "todo",
+        groupId: "qa-group-target",
+        parentId: null,
+        isParent: true,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 0,
+        order: 0,
+        progress: 0,
+      },
+      {
+        id: "qa-moving-leaf",
+        name: "QA Moving Leaf",
+        startDate: projectStartDate,
+        duration: 1,
+        dependencies: [],
+        status: "todo",
+        groupId: "qa-group-source",
+        parentId: "qa-source-epic",
+        isParent: false,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 1,
+        order: 0,
+        progress: 0,
+        segments: [
+          {
+            id: "segment-qa-moving-leaf-1",
+            startDate: projectStartDate,
+            duration: 1,
+            status: "todo",
+          },
+        ],
+      },
+    ],
+  };
+
+  const saveResponse = await apiContext.put(stateUrl, {
+    data: {
+      state: seededState,
+      viewState: payload.viewState ?? null,
+    },
+  });
+  expect(saveResponse.ok()).toBe(true);
+};
+
 const openTaskDrawerForRow = async (page: Page, row: Locator) => {
   const taskId = await row.getAttribute("data-task-row-id");
   if (!taskId) {
