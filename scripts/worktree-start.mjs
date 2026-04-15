@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import {
+  buildTaskWorktreePath,
   createTaskId,
   encodeBranchName,
   slugifyTaskTitle,
@@ -407,7 +407,12 @@ const run = () => {
   const taskId = createTaskId(new Date());
   const slug = slugifyTaskTitle(args.title);
   const branch = `codex/${taskId}-${slug}`;
-  const worktreePath = path.join(os.homedir(), ".codex", "worktrees", taskId, "gantt-bb");
+  const worktreePath = buildTaskWorktreePath({
+    repoRoot,
+    taskId,
+    title: args.title,
+    slug,
+  });
 
   const localBranchCheck = runCommand("git", ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], {
     cwd: repoRoot,

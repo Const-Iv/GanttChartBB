@@ -12,6 +12,7 @@ import {
   inferCommitType,
   nextCommitVersionFromLogLine,
   parseChangedFilesFromPorcelain,
+  removeTaskWorktreeContainer,
   TASK_HISTORY_PATH,
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
@@ -1829,6 +1830,11 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
     branchForce = true;
   }
 
+  const containerCleanup = removeTaskWorktreeContainer({
+    worktreePath: state.worktreePath,
+    taskId: state.taskId,
+  });
+
   state.cleanupStatus = "done";
   state.pendingCleanupDecision = false;
   state.finishedAt = toIsoDateTime(new Date());
@@ -1851,6 +1857,8 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
       worktree_force: String(worktreeForce),
       branch_removed: "true",
       branch_force: String(branchForce),
+      task_dir_removed: String(containerCleanup.removed),
+      task_dir_cleanup_reason: containerCleanup.reason || "-",
     },
   });
 

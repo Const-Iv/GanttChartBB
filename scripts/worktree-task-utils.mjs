@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const CYRILLIC_TO_LATIN = {
   а: "a",
@@ -71,16 +74,118 @@ export const transliterateCyrillic = (value) => {
     .join("");
 };
 
-export const slugifyTaskTitle = (title, maxLength = 48) => {
-  const normalized = transliterateCyrillic(title)
+export const slugifyTaskTitle = (title, maxLength = 48, fallback = "task") => {
+  const normalized = transliterateCyrillic(String(title ?? ""))
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .replace(/-{2,}/g, "-");
-  const fallback = normalized.length > 0 ? normalized : "task";
-  return fallback.slice(0, maxLength).replace(/-+$/g, "") || "task";
+  const normalizedFallback = transliterateCyrillic(String(fallback ?? "task"))
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-");
+  const safeFallback = normalizedFallback.length > 0 ? normalizedFallback : "task";
+  const value = normalized.length > 0 ? normalized : safeFallback;
+  return value.slice(0, maxLength).replace(/-+$/g, "") || safeFallback;
 };
 
 export const encodeBranchName = (branchName) => encodeURIComponent(branchName);
+
+export const resolveManagedWorktreesRoot = () => {
+  return path.join(os.homedir(), ".codex", "worktrees");
+};
+
+export const buildTaskWorktreeFolderName = ({
+  repoRoot,
+  title,
+  slug = "",
+  maxProjectLength = 32,
+  maxTaskLength = 48,
+  maxLength = 96,
+}) => {
+  const projectName = slugifyTaskTitle(path.basename(path.resolve(repoRoot || ".")), maxProjectLength, "project");
+  const taskName = slugifyTaskTitle(slug || title, maxTaskLength, "task");
+  const combined = `${projectName}-${taskName}`.replace(/-{2,}/g, "-");
+  return combined.slice(0, maxLength).replace(/-+$/g, "") || `${projectName}-task`;
+};
+
+export const buildTaskWorktreePath = ({
+  repoRoot,
+  taskId,
+  title,
+  slug = "",
+  worktreesRoot = resolveManagedWorktreesRoot(),
+}) => {
+  return path.join(worktreesRoot, String(taskId || "").trim(), buildTaskWorktreeFolderName({
+    repoRoot,
+    title,
+    slug,
+  }));
+};
+
+export const resolveTaskWorktreeContainerPath = ({
+  worktreePath,
+  taskId,
+  worktreesRoot = resolveManagedWorktreesRoot(),
+}) => {
+  const normalizedTaskId = String(taskId || "").trim();
+  const normalizedWorktreePath = path.resolve(String(worktreePath || ""));
+  const containerPath = path.dirname(normalizedWorktreePath);
+  const expectedContainerPath = path.join(worktreesRoot, normalizedTaskId);
+  return {
+    containerPath,
+    isManagedContainer:
+      normalizedTaskId.length > 0 &&
+      path.resolve(containerPath) === path.resolve(expectedContainerPath),
+  };
+};
+
+export const removeTaskWorktreeContainer = ({
+  worktreePath,
+  taskId,
+  worktreesRoot = resolveManagedWorktreesRoot(),
+}) => {
+  const { containerPath, isManagedContainer } = resolveTaskWorktreeContainerPath({
+    worktreePath,
+    taskId,
+    worktreesRoot,
+  });
+
+  if (!isManagedContainer) {
+    return {
+      removed: false,
+      reason: "not_managed_task_container",
+      containerPath,
+      remainingEntries: [],
+    };
+  }
+
+  if (!fs.existsSync(containerPath)) {
+    return {
+      removed: false,
+      reason: "container_missing",
+      containerPath,
+      remainingEntries: [],
+    };
+  }
+
+  const remainingEntries = fs.readdirSync(containerPath);
+  if (remainingEntries.length > 0) {
+    return {
+      removed: false,
+      reason: "container_not_empty",
+      containerPath,
+      remainingEntries,
+    };
+  }
+
+  fs.rmdirSync(containerPath);
+  return {
+    removed: true,
+    reason: null,
+    containerPath,
+    remainingEntries: [],
+  };
+};
 
 export const parseCommitVersionFromLine = (line) => {
   if (!line) {

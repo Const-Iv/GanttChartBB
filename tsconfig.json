@@ -46,7 +46,9 @@
     "tmp/qa-next-runs/preview-codex%2f20260408-132504-10b3-bagi-zavershi-zadachu/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f20260408-132504-10b3-bagi-zavershi-zadachu/dev/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f20260410-105815-19b7-perenos-zadachi/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260410-105815-19b7-perenos-zadachi/dev/types/**/*.ts"
+    "tmp/qa-next-runs/preview-codex%2f20260410-105815-19b7-perenos-zadachi/dev/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260415-111633-049d-konveyer-zadach/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260415-111633-049d-konveyer-zadach/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
