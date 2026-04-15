@@ -132,6 +132,7 @@ import {
   type BottleneckPastPeriodKind,
 } from "@/lib/analytics/bottleneck";
 import { buildDependencyPath, resolveDependencyAnchors } from "@/lib/gantt/dependency-render";
+import { duplicateLeafTaskForResources } from "@/lib/gantt/taskBulkDuplicate";
 import { moveLeafTaskToParent } from "@/lib/gantt/taskHierarchy";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 import { buildGroupedDependencyOverlayLayout } from "@/lib/gantt/dependency-overlay-layout";
@@ -1639,6 +1640,12 @@ function ProjectApp() {
   useEffect(() => {
     ganttPreviewRef.current = ganttPreview;
   }, [ganttPreview]);
+  useEffect(() => {
+    setTaskBulkDuplicatePrompt((prev) => {
+      if (!prev) return prev;
+      return prev.taskId === taskPopupOpenId ? prev : null;
+    });
+  }, [taskPopupOpenId]);
 
   // State для редактирования ограничений дат
   const [constraintDropdownOpen, setConstraintDropdownOpen] = useState<string | null>(null);
@@ -1660,6 +1667,11 @@ function ProjectApp() {
   const [timelineCreateTaskOpen, setTimelineCreateTaskOpen] = useState(false);
   const [timelineCreateTaskGroupId, setTimelineCreateTaskGroupId] = useState("");
   const [timelineCreateTaskError, setTimelineCreateTaskError] = useState<string | null>(null);
+  const [taskBulkDuplicatePrompt, setTaskBulkDuplicatePrompt] = useState<{
+    taskId: string;
+    selectedResourceIds: string[];
+    error: string | null;
+  } | null>(null);
 
   const [epicTemplateToCreateId, setEpicTemplateToCreateId] = useState<string>(
     initialSnapshot.epicTemplates?.[0]?.id ?? ""
@@ -8935,6 +8947,95 @@ function ProjectApp() {
     });
   };
 
+  const openTaskBulkDuplicatePrompt = (taskId: string) => {
+    setTaskBulkDuplicatePrompt({
+      taskId,
+      selectedResourceIds: [],
+      error: null,
+    });
+  };
+
+  const closeTaskBulkDuplicatePrompt = () => {
+    setTaskBulkDuplicatePrompt(null);
+  };
+
+  const toggleTaskBulkDuplicateResource = (resourceId: string) => {
+    setTaskBulkDuplicatePrompt((prev) => {
+      if (!prev) return prev;
+      const isSelected = prev.selectedResourceIds.includes(resourceId);
+      return {
+        ...prev,
+        error: null,
+        selectedResourceIds: isSelected
+          ? prev.selectedResourceIds.filter((id) => id !== resourceId)
+          : [...prev.selectedResourceIds, resourceId],
+      };
+    });
+  };
+
+  const confirmTaskBulkDuplicate = () => {
+    if (!taskBulkDuplicatePrompt) return;
+
+    const sourceTask = tasksData.find((task) => task.id === taskBulkDuplicatePrompt.taskId);
+    if (!sourceTask) {
+      setTaskBulkDuplicatePrompt((prev) =>
+        prev
+          ? {
+              ...prev,
+              error: "Исходная задача не найдена.",
+            }
+          : prev
+      );
+      return;
+    }
+
+    if (sourceTask.isParent) {
+      setTaskBulkDuplicatePrompt((prev) =>
+        prev
+          ? {
+              ...prev,
+              error: "Эпики и родительские задачи нельзя копировать этим действием.",
+            }
+          : prev
+      );
+      return;
+    }
+
+    const sourceAssignedResourceIds = new Set(
+      assignments
+        .filter((assignment) => assignment.taskId === sourceTask.id)
+        .map((assignment) => assignment.resourceId)
+    );
+    const validResourceIds = taskBulkDuplicatePrompt.selectedResourceIds.filter((resourceId) =>
+      activeResources.some((resource) => resource.id === resourceId) && !sourceAssignedResourceIds.has(resourceId)
+    );
+
+    if (validResourceIds.length === 0) {
+      setTaskBulkDuplicatePrompt((prev) =>
+        prev
+          ? {
+              ...prev,
+              error: "Выберите хотя бы одного активного сотрудника без текущего назначения.",
+            }
+          : prev
+      );
+      return;
+    }
+
+    const baseId = Date.now();
+    const duplicationResult = duplicateLeafTaskForResources({
+      sourceTask,
+      tasks: tasksData,
+      assignments,
+      resourceIds: validResourceIds,
+      createTaskId: (resourceId, index) => `task-duplicate-${baseId}-${index}-${resourceId}`,
+    });
+
+    setTasksData(duplicationResult.tasksNext);
+    setAssignments(duplicationResult.assignmentsNext);
+    closeTaskBulkDuplicatePrompt();
+  };
+
   const addRole = () => {
     const newRole: Role = {
       id: `role-${Date.now()}`,
@@ -14446,6 +14547,7 @@ function ProjectApp() {
         return left.name.localeCompare(right.name, "ru");
       });
     const taskAssignments = getTaskAssignments(task.id);
+    const assignedResourceIdSet = new Set(taskAssignments.map((assignment) => assignment.resourceId));
     const assignedResources = taskAssignments
       .map(assignment => resources.find(resource => resource.id === assignment.resourceId))
       .filter((resource): resource is Resource => Boolean(resource));
@@ -14465,6 +14567,12 @@ function ProjectApp() {
       : task.isParent
       ? "Добавить подзадачу"
       : "Сделать эпиком и добавить подзадачу";
+    const canBulkDuplicateTask = !task.isParent;
+    const showDrawerActionSection = Boolean(drawerTaskActionLabel) || canBulkDuplicateTask;
+    const bulkDuplicatePromptForTask = taskBulkDuplicatePrompt?.taskId === task.id ? taskBulkDuplicatePrompt : null;
+    const bulkDuplicateResources = activeResources
+      .slice()
+      .sort((left, right) => getResourceDisplayName(left).localeCompare(getResourceDisplayName(right), "ru"));
     const handleDrawerTaskAction = () => {
       if (!canShowDrawerTaskAction) return;
       if (task.isParent) {
@@ -15884,24 +15992,44 @@ function ProjectApp() {
                   </>
                   )}
 
-                  {drawerTaskActionLabel && (
-                    <div className="space-y-1.5">
+                  {showDrawerActionSection && (
+                    <div className="space-y-2">
                       <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Действия</div>
-                      <button
-                        type="button"
-                        data-task-drawer-primary-action="true"
-                        onClick={handleDrawerTaskAction}
-                        onMouseDown={stopMouseDown}
-                        className="inline-flex min-h-8 w-full items-center justify-center gap-1.5 rounded-md border border-brand-yellow bg-brand-yellow/15 px-3 py-2 text-[11px] font-medium text-brand-black transition-colors hover:bg-brand-yellow/25"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>{drawerTaskActionLabel}</span>
-                      </button>
-                      <div className="text-[10px] text-brand-black/45">
-                        {task.isParent
-                          ? "Создаст новую подзадачу внутри текущего эпика."
-                          : "Преобразует текущую задачу в эпик и сразу создаст первую подзадачу."}
-                      </div>
+                      {drawerTaskActionLabel && (
+                        <div className="space-y-1.5">
+                          <button
+                            type="button"
+                            data-task-drawer-primary-action="true"
+                            onClick={handleDrawerTaskAction}
+                            onMouseDown={stopMouseDown}
+                            className="inline-flex min-h-8 w-full items-center justify-center gap-1.5 rounded-md border border-brand-yellow bg-brand-yellow/15 px-3 py-2 text-[11px] font-medium text-brand-black transition-colors hover:bg-brand-yellow/25"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>{drawerTaskActionLabel}</span>
+                          </button>
+                          <div className="text-[10px] text-brand-black/45">
+                            {task.isParent
+                              ? "Создаст новую подзадачу внутри текущего эпика."
+                              : "Преобразует текущую задачу в эпик и сразу создаст первую подзадачу."}
+                          </div>
+                        </div>
+                      )}
+                      {canBulkDuplicateTask && (
+                        <div className="space-y-1.5">
+                          <button
+                            type="button"
+                            data-task-bulk-duplicate-action="true"
+                            onClick={() => openTaskBulkDuplicatePrompt(task.id)}
+                            onMouseDown={stopMouseDown}
+                            className="inline-flex min-h-8 w-full items-center justify-center gap-1.5 rounded-md border border-brand-gray bg-white px-3 py-2 text-[11px] font-medium text-brand-black transition-colors hover:bg-surface-muted"
+                          >
+                            <span>Создать копии…</span>
+                          </button>
+                          <div className="text-[10px] text-brand-black/45">
+                            Создаст независимые sibling-копии этой задачи на выбранных сотрудников без изменения исходной задачи.
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                   </div>
@@ -15920,6 +16048,109 @@ function ProjectApp() {
                       <span>Удалить {task.isParent ? "эпик" : "задачу"}</span>
                     </button>
                   </div>
+                  {bulkDuplicatePromptForTask && (
+                    <div
+                      className="fixed inset-0 z-[1150] flex items-center justify-center bg-brand-black/35 px-4"
+                      onMouseDown={(event) => {
+                        event.stopPropagation();
+                        if (event.target === event.currentTarget) {
+                          closeTaskBulkDuplicatePrompt();
+                        }
+                      }}
+                    >
+                      <div
+                        data-testid="task-bulk-duplicate-dialog"
+                        onMouseDown={stopMouseDown}
+                        className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-xl"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="text-sm font-semibold text-brand-black">Создать копии задачи</div>
+                            <div className="text-[11px] text-brand-black/55">
+                              Выберите сотрудников, для которых нужно создать отдельные копии.
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={closeTaskBulkDuplicatePrompt}
+                            className="flex h-8 w-8 items-center justify-center rounded-md text-brand-black/40 hover:bg-surface-muted hover:text-brand-black"
+                            aria-label="Закрыть окно создания копий"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                        <div className="mt-4 space-y-3">
+                          {bulkDuplicateResources.length > 0 ? (
+                            <div className="max-h-[260px] overflow-y-auto rounded-md border border-brand-gray/70">
+                              {bulkDuplicateResources.map((resource) => {
+                                const isAlreadyAssigned = assignedResourceIdSet.has(resource.id);
+                                const isSelected = bulkDuplicatePromptForTask.selectedResourceIds.includes(resource.id);
+                                return (
+                                  <label
+                                    key={`task-bulk-duplicate-${task.id}-${resource.id}`}
+                                    data-task-bulk-duplicate-option="true"
+                                    className={`flex items-center gap-3 border-b border-brand-gray/40 px-3 py-2 last:border-b-0 ${
+                                      isAlreadyAssigned ? "bg-surface-muted/40" : "cursor-pointer hover:bg-surface-muted/30"
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isSelected}
+                                      disabled={isAlreadyAssigned}
+                                      onChange={() => toggleTaskBulkDuplicateResource(resource.id)}
+                                      className="h-4 w-4"
+                                    />
+                                    <div
+                                      className="h-4 w-4 rounded-full flex-shrink-0"
+                                      style={{ backgroundColor: resource.color }}
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="truncate text-[11px] font-medium text-brand-black">
+                                        {getResourceDisplayName(resource)}
+                                      </div>
+                                      <div className="truncate text-[10px] text-brand-black/45">
+                                        {getRoleName(resource.roleId) || "Без роли"}
+                                      </div>
+                                    </div>
+                                    {isAlreadyAssigned && (
+                                      <span className="text-[10px] text-brand-black/45">уже есть</span>
+                                    )}
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="rounded-md border border-brand-gray/70 bg-surface-muted/20 px-3 py-3 text-[11px] text-brand-black/55">
+                              Сначала добавьте активных сотрудников в «Crew».
+                            </div>
+                          )}
+                          {bulkDuplicatePromptForTask.error && (
+                            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">
+                              {bulkDuplicatePromptForTask.error}
+                            </div>
+                          )}
+                        </div>
+                        <div className="mt-4 flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={closeTaskBulkDuplicatePrompt}
+                            className="px-3 py-1.5 text-[11px] rounded-md border border-brand-gray bg-white text-brand-black hover:bg-surface-muted"
+                          >
+                            Отмена
+                          </button>
+                          <button
+                            type="button"
+                            data-task-bulk-duplicate-confirm="true"
+                            onClick={confirmTaskBulkDuplicate}
+                            disabled={bulkDuplicatePromptForTask.selectedResourceIds.length === 0}
+                            className="px-3 py-1.5 text-[11px] rounded-md bg-brand-yellow text-brand-black font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            Создать копии
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 </div>,
                 document.body

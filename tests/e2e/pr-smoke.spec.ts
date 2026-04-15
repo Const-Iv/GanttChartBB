@@ -15,6 +15,7 @@ import {
   seedDrawerActionsQaState,
   seedDrawerMoveQaState,
   seedDrawerRegressionQaState,
+  seedTaskBulkDuplicateQaState,
   seedTimelineHelicopterQaState,
   selectInlineCalendarDate,
   switchProjectTabForQa,
@@ -326,6 +327,73 @@ test("PR smoke: drawer actions promote root leaf to epic and add child for root 
     await expect(drawer).not.toHaveAttribute("data-task-id", rootTaskId);
     await expect(drawer.locator("input[value='Подзадача']").first()).toBeVisible();
     await expect(taskRows).toHaveCount(3);
+  });
+});
+
+test("PR smoke: drawer duplicates leaf task for selected employees and keeps epic guard", async ({ page, request }) => {
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedTaskBulkDuplicateQaState(request, workspace);
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+    await openGanttTab(page);
+
+    await openTaskDrawerForTaskId(page, "qa-duplicate-leaf");
+    const drawer = page.getByTestId("task-drawer");
+    const duplicateAction = drawer.locator("[data-task-bulk-duplicate-action='true']").first();
+    await expect(duplicateAction).toBeVisible();
+    await duplicateAction.click();
+
+    const dialog = page.getByTestId("task-bulk-duplicate-dialog");
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.locator("[data-task-bulk-duplicate-confirm='true']")).toBeDisabled();
+
+    const sourceOption = dialog
+      .locator("[data-task-bulk-duplicate-option='true']")
+      .filter({ hasText: "Анна И." })
+      .first();
+    await expect(sourceOption.locator("input[type='checkbox']")).toBeDisabled();
+    await expect(sourceOption).toContainText("уже есть");
+    await expect(dialog).not.toContainText("Игорь Инактив");
+
+    await dialog
+      .locator("[data-task-bulk-duplicate-option='true']")
+      .filter({ hasText: "Борис К." })
+      .locator("input[type='checkbox']")
+      .check();
+    await dialog
+      .locator("[data-task-bulk-duplicate-option='true']")
+      .filter({ hasText: "Вера К." })
+      .locator("input[type='checkbox']")
+      .check();
+    await expect(dialog.locator("[data-task-bulk-duplicate-confirm='true']")).toBeEnabled();
+    await dialog.locator("[data-task-bulk-duplicate-confirm='true']").click();
+
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    await expect(drawer).toHaveAttribute("data-task-id", "qa-duplicate-leaf");
+
+    const duplicatedRows = page.locator("[data-task-row-id]").filter({ hasText: "QA Duplicate Leaf" });
+    await expect(duplicatedRows).toHaveCount(3);
+    await expect(
+      page
+        .locator("[data-task-row-id]")
+        .filter({ hasText: "QA Duplicate Leaf" })
+        .filter({ hasText: "Анна Исходная" })
+    ).toHaveCount(1);
+    await expect(
+      page
+        .locator("[data-task-row-id]")
+        .filter({ hasText: "QA Duplicate Leaf" })
+        .filter({ hasText: "Борис Копия" })
+    ).toHaveCount(1);
+    await expect(
+      page
+        .locator("[data-task-row-id]")
+        .filter({ hasText: "QA Duplicate Leaf" })
+        .filter({ hasText: "Вера Копия" })
+    ).toHaveCount(1);
+
+    await closeTaskDrawer(page);
+    await openTaskDrawerForTaskId(page, "qa-duplicate-epic");
+    await expect(page.locator("[data-task-bulk-duplicate-action='true']")).toHaveCount(0);
   });
 });
 
