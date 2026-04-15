@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
   output: "export",
+  allowedDevOrigins: ["127.0.0.1"],
   distDir: qaDistDir && qaDistDir.length > 0 ? qaDistDir : ".next",
   turbopack: {
     // Fix incorrect workspace root inference in some environments.

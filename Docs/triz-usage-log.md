@@ -1888,3 +1888,21 @@
 - Reasons
 - Summary
 - Details
+
+## 2026-04-15 11:40:00 — TRIZ_TRIGGER
+- Task ID: adhoc-nightly-20260415
+- Branch: main
+- Title: QA nightly latest week stabilization
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan confirmed that the latest nightly failure continues the recurring repo-level class “QA guard red after infra/framework drift”, previously seen in March and on 2026-04-01.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md","Docs/change-ledger.md","plans/*"],"matches":["2026-03-16 nightly CI infra/security drift","2026-03-20 better-sqlite3 install drift","2026-04-01 nightly coverage/perf drift"]}}
+
+## 2026-04-15 11:44:00 — TRIZ_APPLIED
+- Task ID: adhoc-nightly-20260415
+- Branch: main
+- Title: QA nightly latest week stabilization
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-подходы для разделения двух противоречий: security-advisory fix и dev-runtime compatibility после патч-апдейта.
+- Details: {"contradiction":"нужно немедленно обновить framework до patched security release и сохранить nightly green, но сам патч-апдейт не должен ломать isolated browser QA и требовать ручных обходов","principles":["1: сегментация (разделены security-gate fix и dev-runtime compatibility fix вместо маскировки общей красноты)","10: предварительное действие (clean npm ci как CI-aligned prerequisite перед оценкой runtime после framework bump)","24: посредник (allowedDevOrigins как явный посредник между localhost dev server и 127.0.0.1 browser QA)","35: изменение параметров (обновление Next.js до patched 16.2.3 вместо ослабления security gate)"],"resolved":"nightly security gate теперь проходит на patched Next.js, isolated Next runtime допускает browser QA на 127.0.0.1, а полная nightly цепочка снова green без снижения требований QA"}

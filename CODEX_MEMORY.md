@@ -89,6 +89,18 @@ Template:
 
 Entries:
 
+- 2026-04-15
+  - Context: `QA Nightly` снова стал красным в течение недели после появления нового high advisory для `next@16.1.6`; прямой патч-апдейт до `16.2.3` снял security fail, но сразу вскрыл совместимость isolated Next runtime с `127.0.0.1` browser QA.
+  - Root cause pattern: Live advisory-driven framework bumps могут чинить security gate и одновременно ломать shared browser-QA seam, если dev runtime зависит от implicit origin policy (`localhost` vs `127.0.0.1`) или если локальная оценка идёт не через тот же clean install flow, что использует CI.
+  - Prevention rule: После любого Next.js security bump сначала выравнивать install seam через `npm ci`, затем гонять full nightly, и держать `next.config.ts` `allowedDevOrigins` совместимым с isolated QA/preview host `127.0.0.1`.
+  - Verification check: `npm run qa:security`, `npm run qa:e2e:nightly -- --grep "Project CRUD/status smoke: create -> edit -> archive -> delete"`, `npm run qa:nightly`.
+
+- 2026-04-10
+  - Context: Manual `qa:smoke:prod` after deploy was both incomplete and unsafe: it initially depended on UI-created workspace/URL `projectId`, hardcoded only `/api/projects`, and still used broad prod cleanup semantics instead of current-run ownership.
+  - Root cause pattern: Production QA helpers that mutate data can stay deceptively “green enough” locally, but if they do not encode managed-entity ownership, reverse-proxy route parity, and backend not-found parity on the same shared seam, they either touch the wrong prod scope or fail cleanup after the real user-visible action already succeeded.
+  - Prevention rule: Manual prod smoke must create only current-run QA-managed projects with QA-prefixed ids/names via API route fallback `/api/projects -> /gant/api/projects`, must never run broad prod cleanup sweeps, and must treat backend delete `400 Project not found` as already-cleaned for current-run QA ids.
+  - Verification check: `scripts/qa-project-policy.test.ts`, `scripts/qa-cleanup-projects.test.ts`, `scripts/qa-e2e-isolated.test.ts`, `npm run qa:agent`, and `npm run qa:smoke:prod -- --base-url http://18.199.37.133/gant` PASS with targeted cleanup of exactly one current-run QA project id.
+
 - 2026-04-03
   - Context: Production `db:prod:status` / deploy preflight упал на `MODULE_NOT_FOUND`, потому что backend runtime импортировал shared helper из repo-root `src`, доступного локально, но отсутствующего в production runtime artifact.
   - Root cause pattern: Если `backend/src` тянет код за пределами собственного runtime boundary, local full-repo execution и contract tests могут оставаться зелёными, а production/container path падает только во время deploy или prod DB CLI.
@@ -944,6 +956,18 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-15
+  - Task: Restore nightly QA after the latest Next.js security advisory without weakening browser QA.
+  - Decision: Upgraded `next`/`eslint-config-next` to `16.2.3`, reran root install via clean `npm ci`, added `allowedDevOrigins: ["127.0.0.1"]` in `next.config.ts`, and documented the isolated QA origin rule in `.memory-bank/qa-playbook.md`.
+  - Impact: Nightly no longer fails on the security gate, isolated Playwright keeps working on Next 16.2.x, and the full `qa:nightly` chain is green again.
+  - Follow-up: If the repo later standardizes all local previews on a single host, revisit whether `allowedDevOrigins` can stay narrow or be centralized with preview host configuration instead of drifting per script.
+
+- 2026-04-10
+  - Task: Harden manual prod smoke so it never touches existing prod data and still passes behind reverse-proxy routes.
+  - Decision: Switched prod smoke to API-created current-run QA-managed project ids, removed broad prod sweeps in favor of run-registry cleanup, added `/api/projects -> /gant/api/projects` create fallback, and normalized backend `400 Project not found` cleanup responses as already-cleaned.
+  - Impact: Manual prod smoke is now both safe and operationally green: it mutates only its own QA project, cleans up that exact project, and no longer produces false negatives from proxy route or delete-not-found shape.
+  - Follow-up: If future prod QA scenarios create subordinate entities (tasks, groups, attachments), extend the same current-run registry ownership model to those entity ids instead of introducing list-based cleanup again.
 
 - 2026-04-08
   - Task: Move preview review out of `task:finish:core` and into the pre-finish completion reply.

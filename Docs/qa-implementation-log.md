@@ -1,5 +1,259 @@
 # QA implementation log
 
+## 2026-04-10 13:26 MSK — Prod QA: harden manual prod smoke to current-run managed QA projects only
+
+### Intake
+
+- Source: пользовательский запрос после деплоя + явный жёсткий контракт не трогать существующие продовые данные.
+- Environment: production manual smoke against `http://18.199.37.133/gant`, reverse-proxy nginx + backend `/api/*` and `/gant/api/*`.
+- Severity: `P1` (prod QA safety + false-negative cleanup on manual release validation).
+
+### Reproduction
+
+- Steps:
+  - запустить `npm run qa:smoke:prod -- --base-url http://18.199.37.133/gant`;
+  - убедиться, что smoke создаёт QA-проект и пытается пройти `create/open/archive/delete`;
+  - проверить post-run cleanup.
+- Expected:
+  - smoke должен создавать только новый QA-managed проект текущего запуска с уникальными QA-prefixed данными;
+  - smoke не должен делать broad sweep по продовым данным;
+  - cleanup должен удалять только project ids текущего запуска и считать already-deleted QA-проект успешно очищенным.
+- Actual:
+  - ранний fail: UI-created prod smoke зависел от `projectId` из URL;
+  - после перевода на API-create helper ходил только в `/api/projects`, тогда как прод за reverse-proxy реально обслуживал create через `/gant/api/projects`;
+  - post-run cleanup использовал broad sweep и трактовал backend `400 {"error":"Project not found."}` как hard fail вместо already-cleaned state.
+
+### Root cause
+
+- Prod smoke safety policy была неполной на shared seam:
+  - workspace creation использовал хрупкий UI/URL path и один API route;
+  - prod runner делал общий cleanup sweep вместо current-run registry cleanup;
+  - cleanup seam не знал, что backend delete-path для уже удалённого проекта возвращает `400 Project not found`, а не `404`.
+
+### Class-level analysis
+
+- Defect class: production QA mutation seam lacked managed-scope ownership and reverse-proxy route/not-found parity.
+- Broken invariant: ручной prod smoke может мутировать только current-run QA-managed сущности и должен очищать только их, независимо от proxy route shape и backend not-found response shape.
+- Shared seam: `tests/e2e/helpers.ts` + `scripts/qa-e2e-isolated.mjs` + `scripts/qa-cleanup-projects.mjs` + QA governance.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - после успешного деплоя нужен manual prod smoke, но пользователь отдельно запретил любые действия по существующим продовым данным.
+- Task:
+  - сделать prod smoke безопасным по scope ownership и при этом довести его до реально зелёного результата на production URL.
+- Action:
+  - prod smoke переведён на API-created managed QA project ids/names;
+  - broad prod cleanup sweep убран, вместо него введён current-run registry cleanup;
+  - API-create получил route fallback `/api/projects` -> `/gant/api/projects`;
+  - targeted cleanup теперь считает backend `400 Project not found` already-cleaned состоянием;
+  - правила обновлены в `AGENTS.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`.
+- Result:
+  - `qa:smoke:prod` прошёл на проде и удалил только current-run QA project id;
+  - существующие продовые проекты/данные не затрагиваются broad sweep-механикой.
+- profile data:
+  - hotspot seam touched: prod QA runner + cleanup CLI + Playwright workspace helper + governance;
+  - regression guard added: shared cleanup tests expanded for direct managed ids and backend `400 Project not found`;
+  - environment signal: failure reproduced only on real prod reverse-proxy path, while targeted deterministic checks stayed green;
+  - perf/coverage/contracts/security: отдельно не запускались, изменение локализовано в QA/process seam и закрыто targeted tests + full `qa:agent` + manual prod smoke.
+- repo-RAG:
+  - проверены `AGENTS.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`;
+  - подходящего ранее зафиксированного safe-contract для prod smoke не было, поэтому правило добавлено в Codex-primary sources.
+
+### Stage history
+
+1. Stage: baseline and failure triage
+- Commands:
+  - `npm run qa:smoke:prod -- --base-url http://18.199.37.133/gant`
+  - `npm run task:test -- --run scripts/qa-project-policy.test.ts scripts/qa-cleanup-projects.test.ts scripts/qa-e2e-isolated.test.ts`
+  - `curl -i -X POST http://18.199.37.133/api/projects ...`
+  - `curl -i -X POST http://18.199.37.133/gant/api/projects ...`
+- Result: `PASS`
+- Notes:
+  - baseline targeted tests were green;
+  - prod smoke initially failed safely before mutating existing data;
+  - route triage confirmed `/api/projects` -> `404`, while `/gant/api/projects` -> `201 Created`.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `tests/e2e/project-crud-status.spec.ts`: prod CRUD smoke now uses API-created workspace.
+  - `tests/e2e/helpers.ts`: added managed prod guard, current-run registry recording, route fallback for project creation, and prod ban on UI-created workspace mutation.
+  - `scripts/qa-project-policy.mjs`, `scripts/qa-e2e-isolated.mjs`, `scripts/qa-cleanup-projects.mjs`: added managed QA id policy, current-run registry cleanup, and cleanup tolerance for backend `400 Project not found`.
+  - `scripts/qa-project-policy.test.ts`, `scripts/qa-cleanup-projects.test.ts`, `scripts/qa-e2e-isolated.test.ts`: expanded regression coverage.
+  - `AGENTS.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`: recorded the new prod QA contract.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm run typecheck`
+  - `npm run task:test -- --run scripts/qa-project-policy.test.ts scripts/qa-cleanup-projects.test.ts scripts/qa-e2e-isolated.test.ts`
+- Expected:
+  - shared cleanup/policy/runtime helpers stay green after route and cleanup changes.
+- Actual:
+  - `PASS`
+
+4. Stage: deterministic QA gate
+- Command:
+  - `npm run qa:agent`
+- Expected:
+  - repo-wide deterministic gate remains green after prod smoke seam changes.
+- Actual:
+  - `PASS`
+- Notes:
+  - lint warnings remained baseline-only;
+  - typecheck/tests/build all passed.
+
+5. Stage: manual prod smoke
+- Commands:
+  - `npm run qa:smoke:prod -- --base-url http://18.199.37.133/gant`
+  - `node scripts/qa-cleanup-projects.mjs --base-url http://18.199.37.133/gant --project-id codex-qa-project-probe-2`
+- Expected:
+  - create/open/archive/delete succeeds only inside current-run QA-managed project;
+  - post-run cleanup deletes only the recorded current-run QA project id.
+- Actual:
+  - `PASS`
+- Notes:
+  - final prod smoke passed in `11.7s`;
+  - post-run registry cleanup deleted exactly `codex-qa-project-1775816726689-1nkeg9`;
+  - temporary route-diagnosis probe `codex-qa-project-probe-2` was removed immediately after verification.
+
+### QA matrix
+
+- Reported case: `PASS` — manual prod smoke now creates a current-run QA-managed project via API fallback and completes CRUD safely.
+- Adjacent variant 1: `PASS` — prod runner no longer performs broad pre-run cleanup sweep against existing prod data.
+- Adjacent variant 2: `PASS` — current-run registry cleanup deletes only the recorded QA project id and nothing else.
+- Same-class different shape: `PASS` — when backend delete returns `400 Project not found` for an already deleted QA project, cleanup now treats it as already-cleaned instead of false FAIL.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Rollback notes
+
+- Safe rollback: revert `tests/e2e/project-crud-status.spec.ts`, `tests/e2e/helpers.ts`, `scripts/qa-project-policy.mjs`, `scripts/qa-project-policy.test.ts`, `scripts/qa-cleanup-projects.mjs`, `scripts/qa-cleanup-projects.test.ts`, `scripts/qa-e2e-isolated.mjs`, `scripts/qa-e2e-isolated.test.ts`, `AGENTS.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/code-rules.md`, and `CODEX_MEMORY.md`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-15 11:18 MSK — Bugfix P1: восстановить QA Nightly после security advisory и Next 16.2.x dev-origin break
+
+- Source: user report in chat + GitHub `QA Nightly` notification on 2026-04-15.
+- Environment: `main` @ `9e77e490`, local reproduction on 2026-04-15; history scan covered the last week (`2026-04-08` .. `2026-04-15`).
+- Severity: `P1` (nightly QA signal was red on a repo-wide guard, not on task-local code).
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - current `npm run qa:nightly` reproduced the first real blocker in `qa:security`: `npm audit --omit=dev --audit-level=high` flagged `next@16.1.6` and recommended `16.2.3`;
+  - after the framework patch bump, the nightly run moved to a second blocker in `qa:e2e:nightly`: local install integrity drift (`next/babel`, `next/navigation`, `next/image` missing until clean install) and then Next 16.2.x blocked dev resources for the browser runner because the isolated frontend used `127.0.0.1` while the dev server bound `localhost`.
+- Task:
+  - remove the recurring nightly failure class systemically, without weakening `qa:security` or browser QA.
+- Action:
+  - upgraded `next` and `eslint-config-next` from `16.1.6` to `16.2.3`;
+  - regenerated the root lockfile and validated the fixed security gate;
+  - aligned local runtime with CI via clean `npm ci`, which restored the complete `next/*` package surface;
+  - added `allowedDevOrigins: ["127.0.0.1"]` to `next.config.ts` so isolated Playwright QA can load dev resources on Next 16.2.x;
+  - documented the repo-level QA rule in `.memory-bank/qa-playbook.md`, added TRIZ/operational notes.
+- Result:
+  - `qa:security` no longer reports high/critical vulnerabilities;
+  - the previously failing `Project CRUD/status smoke` passes again;
+  - full `npm run qa:nightly` passes end-to-end.
+- profile data:
+  - hotspot seam: root dependency/runtime boundary (`package.json`, `package-lock.json`) plus Next dev-runtime policy seam (`next.config.ts`);
+  - affected QA zones: `ui` + `qa/process`, but no API contract or DB schema change;
+  - deterministic closure evidence: `qa:security`, targeted isolated nightly smoke, and full `qa:nightly` all `PASS`;
+  - dirty-tree signal: existing unrelated operational-doc edits were preserved; this task used append-only log updates and did not revert foreign changes.
+- repo-RAG:
+  - `Docs/qa-implementation-log.md`: matched prior nightly incident classes on `2026-03-16` (CI infra/security job drift), `2026-03-20` (native dependency/install drift), and `2026-04-01` (nightly guard drift);
+  - `Docs/change-ledger.md`: checked for recent nightly/security history;
+  - `plans/*`: historical recurrence confirmed at the repo-process layer rather than a new one-off failure.
+
+### Class-level analysis
+
+- Defect class: live security-advisory drift plus framework-patch compatibility drift on the shared nightly QA seam.
+- Broken invariant: when nightly security forces a framework patch upgrade, the same upgrade must not break isolated browser QA or depend on a non-clean local install state.
+- Shared seam: root dependency versions/lockfile, Next dev-runtime policy in `next.config.ts`, and isolated Playwright QA startup.
+- Fix path: `Systemic fix`.
+
+### Stage history
+
+1. Stage: baseline repro
+- Command: `npm run qa:nightly`
+- Result: `FAIL`
+- Notes:
+  - `qa:e2e:nightly` and `qa:contracts` passed;
+  - first real failure was `qa:security` on `next@16.1.6` with fixAvailable `16.2.3`.
+
+2. Stage: security fix batch
+- Commands:
+  - file edits in `package.json`
+  - `npm install next@16.2.3 eslint-config-next@16.2.3 --save-exact`
+  - `npm run qa:security`
+- Result: `PASS`
+- Notes:
+  - dependency audit returned `high=0`, `critical=0`.
+
+3. Stage: post-upgrade runtime triage
+- Command: `npm run qa:nightly`
+- Result: `FAIL`
+- Notes:
+  - browser runtime exposed the next blocker class:
+    - local install integrity drift after patch bump (`next/babel`, `next/navigation`, `next/image` missing until clean install);
+    - Next 16.2.x blocked isolated browser requests from `127.0.0.1` because `allowedDevOrigins` was not configured.
+
+4. Stage: runtime compatibility fix batch
+- Commands:
+  - `npm ci`
+  - file edit in `next.config.ts`
+  - `npm run qa:e2e:nightly -- --grep "Project CRUD/status smoke: create -> edit -> archive -> delete"`
+- Result: `PASS`
+- Notes:
+  - clean install restored the missing `next/*` files;
+  - targeted nightly smoke passed after `allowedDevOrigins` was configured.
+
+5. Stage: full nightly closure
+- Command: `npm run qa:nightly`
+- Result: `PASS`
+- Notes:
+  - `qa:e2e:nightly`: `3 passed`, `1 skipped`;
+  - `qa:contracts`: `PASS`;
+  - `qa:security`: `PASS`;
+  - `qa:coverage:critical`: `PASS`;
+  - `qa:perf:critical`: `PASS`.
+
+### QA evidence
+
+- Reported case: `PASS` — nightly no longer fails on the security gate and no longer deadlocks the isolated browser runner after the required patch upgrade.
+- Adjacent variant 1: `PASS` — targeted `Project CRUD/status smoke` on isolated Next runtime.
+- Adjacent variant 2: `PASS` — `qa:security` alone reports `high=0`, `critical=0`.
+- Same-class variant: `PASS` — full `qa:nightly` passes on clean `npm ci` install, matching CI install semantics.
+- Cleanup: isolated QA used temporary SQLite under `tmp/qa-db-runs/*`; no working DB cleanup was required.
+- Standing Orders compliance (soft): `PASS` — pre-change explanations were given, no placeholders were shipped, no secrets were exposed, diff-first policy was kept, and no user data/functionality was deleted.
+
+### Rollback notes
+
+- Safe rollback: revert `package.json`, `package-lock.json`, `next.config.ts`, `.memory-bank/qa-playbook.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, and `CODEX_MEMORY.md`, then run `npm ci`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+### Codex applicability check
+
+- Result: `PASS`
+- Notes:
+  - new QA/process rule recorded in `AGENTS.md` and `.memory-bank/*`;
+  - no mandatory prod smoke rule was left only in `.cursorrules`;
+  - QA log captures reproduction, systemic fix, and final prod verification evidence.
+
 ## 2026-04-08 14:06 MSK — Conveyor/Pipeline: move preview review before finish and remove interactive finish preview gate
 
 ### Intake

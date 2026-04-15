@@ -69,8 +69,11 @@ If UI behavior changed:
 5. Run `npm run qa:smoke:pr` for PR-level browser smoke (isolated SQLite copy in `tmp/qa-db-runs/*`).
 6. Run `npm run qa:e2e:nightly` in nightly pipeline for expanded browser coverage (isolated SQLite copy in `tmp/qa-db-runs/*`).
 7. For production browser checks use manual-only command `npm run qa:smoke:prod -- --base-url <url>` (temporary QA project + mandatory cleanup).
+- Production smoke must create and mutate only a dedicated QA-managed project created in the current run via API, with unique QA-prefixed names/ids; never touch existing user projects or reuse previously existing prod data.
+- Production smoke must not run broad pre-run cleanup sweeps against prod data; cleanup may delete only the QA-managed project ids recorded by the current run, and cleanup failure remains blocking.
 - For isolated local Playwright QA, allocate dedicated frontend/backend ports per run and pass backend origin through `NEXT_PUBLIC_API_URL`; do not depend on shared `3000/4000`, because an existing preview session must not invalidate smoke evidence.
 - For isolated local Playwright QA, also isolate frontend build artifacts via a dedicated Next `distDir`; a shared `.next/dev/lock` is QA infrastructure failure, not acceptable smoke evidence.
+- For isolated local Playwright QA/preview that opens the app on `127.0.0.1`, keep `next.config.*` `allowedDevOrigins` aligned with that host; after Next 16.2.x a `localhost` dev server will otherwise block dev resources/HMR for the browser runner and create false-red browser QA.
 - For project-page layout/visibility/navigation/collapse changes, live browser verification is mandatory evidence: run a relevant isolated Playwright scenario or perform explicit manual browser smoke on the preview and record the exact URL + result. `qa:agent` plus HTTP reachability alone is insufficient for this UI class.
 
 If backend/API behavior changed:
