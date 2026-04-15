@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 
 import {
   closeTaskDrawer,
+  getSegmentStartDateKey,
+  getSegmentStartDateTrigger,
   openQaWorkspaceRoute,
   expandFirstTaskSegments,
   getFirstTaskWithExpandedSegments,
@@ -14,6 +16,7 @@ import {
   seedDrawerMoveQaState,
   seedDrawerRegressionQaState,
   seedTimelineHelicopterQaState,
+  selectInlineCalendarDate,
   switchProjectTabForQa,
   uploadCsvToHiddenInput,
   withQaWorkspace,
@@ -74,11 +77,10 @@ test("PR smoke: task drawer segments and quick editor stay in sync", async ({ pa
     await expect(drawer).toBeVisible({ timeout: 30_000 });
     await expect(drawer).toHaveAttribute("data-task-id", activeTaskInfo.taskId);
 
-    const firstStartInput = drawer.locator("input[title='Старт сегмента']").first();
-    await expect(firstStartInput).toBeVisible();
-    const nextStartDate = getNextWorkingDateValue(await firstStartInput.inputValue());
-    await firstStartInput.fill(nextStartDate);
-    await expect.poll(async () => firstStartInput.inputValue()).toBe(nextStartDate);
+    const firstStartTrigger = getSegmentStartDateTrigger(drawer);
+    await expect(firstStartTrigger).toBeVisible();
+    const nextStartDate = getNextWorkingDateValue(await getSegmentStartDateKey(firstStartTrigger));
+    await selectInlineCalendarDate(page, firstStartTrigger, nextStartDate);
 
     const jumpButton = page.locator(
       `[data-task-row-id='${activeTaskInfo.taskId}'] [data-testid='gantt-task-jump-button']`
@@ -89,8 +91,8 @@ test("PR smoke: task drawer segments and quick editor stay in sync", async ({ pa
 
     await closeTaskDrawer(page);
     await openTaskDrawerForTaskId(page, activeTaskInfo.taskId);
-    const startInputBack = page.getByTestId("task-drawer").locator("input[title='Старт сегмента']").first();
-    await expect.poll(async () => startInputBack.inputValue()).toBe(nextStartDate);
+    const startTriggerBack = getSegmentStartDateTrigger(page.getByTestId("task-drawer"));
+    await expect.poll(async () => getSegmentStartDateKey(startTriggerBack)).toBe(nextStartDate);
   });
 });
 
@@ -175,17 +177,17 @@ test("PR smoke: task drawer add/delete segment keeps shared base for gantt and t
     const segmentCountAfter = segmentCountBefore + 1;
     await expect.poll(async () => drawer.locator("[data-task-drawer-segment-row='true']").count()).toBe(segmentCountAfter);
 
-    const startInput = drawer.locator("input[title='Старт сегмента']").last();
+    const startTrigger = getSegmentStartDateTrigger(drawer, segmentCountAfter - 1);
     const durationInput = drawer.locator("input[title='Длительность сегмента']").last();
-    await expect(startInput).toBeVisible();
+    await expect(startTrigger).toBeVisible();
     await expect(durationInput).toBeVisible();
 
-    const targetStartDate = getNextWorkingDateValue(await startInput.inputValue());
+    const targetStartDate = getNextWorkingDateValue(await getSegmentStartDateKey(startTrigger));
     await durationInput.fill("2");
-    await startInput.fill(targetStartDate);
+    await selectInlineCalendarDate(page, startTrigger, targetStartDate);
 
     await expect.poll(async () => durationInput.inputValue()).toBe("2");
-    await expect.poll(async () => startInput.inputValue()).toBe(targetStartDate);
+    await expect.poll(async () => getSegmentStartDateKey(startTrigger)).toBe(targetStartDate);
 
     await openGanttTab(page);
     const ganttRowSelector = `[data-task-row-id='${taskInfo!.taskId}']`;
@@ -197,19 +199,19 @@ test("PR smoke: task drawer add/delete segment keeps shared base for gantt and t
     await expect(page.locator(timelineRowSelector).first()).toBeVisible({ timeout: 60_000 });
     await expect.poll(async () => getLogicalSegmentCount(timelineRowSelector)).toBe(segmentCountAfter);
 
-    const { startInput: startInputBack, durationInput: durationInputBack } = await getSegmentTimingInputsForTask(
+    const { startTrigger: startTriggerBack, durationInput: durationInputBack } = await getSegmentTimingInputsForTask(
       page,
       taskInfo!.taskId
     );
     const drawerBack = page.getByTestId("task-drawer");
     const segmentRowsBack = drawerBack.locator("[data-task-drawer-segment-row='true']");
-    const lastStartInputBack = drawerBack.locator("input[title='Старт сегмента']").last();
+    const lastStartTriggerBack = getSegmentStartDateTrigger(drawerBack, segmentCountAfter - 1);
     const lastDurationInputBack = drawerBack.locator("input[title='Длительность сегмента']").last();
 
     await expect.poll(async () => segmentRowsBack.count()).toBe(segmentCountAfter);
-    await expect.poll(async () => startInputBack.inputValue()).not.toBe("");
+    await expect.poll(async () => getSegmentStartDateKey(startTriggerBack)).not.toBe("");
     await expect.poll(async () => durationInputBack.inputValue()).not.toBe("");
-    await expect.poll(async () => lastStartInputBack.inputValue()).toBe(targetStartDate);
+    await expect.poll(async () => getSegmentStartDateKey(lastStartTriggerBack)).toBe(targetStartDate);
     await expect.poll(async () => lastDurationInputBack.inputValue()).toBe("2");
 
     await drawerBack.locator("[data-task-drawer-remove-segment='true']").last().click();
@@ -223,6 +225,31 @@ test("PR smoke: task drawer add/delete segment keeps shared base for gantt and t
 
     await openTimelineTab(page);
     await expect.poll(async () => getLogicalSegmentCount(timelineRowSelector)).toBe(segmentCountBefore);
+  });
+});
+
+test("PR smoke: shared segment date picker moves seeded task to selected day", async ({ page, request }) => {
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedDrawerMoveQaState(request, workspace);
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+
+    await openTaskDrawerForTaskId(page, "qa-moving-leaf");
+    const drawer = page.getByTestId("task-drawer");
+    const startTrigger = getSegmentStartDateTrigger(drawer);
+
+    const targetStartDate = getNextWorkingDateValue(await getSegmentStartDateKey(startTrigger));
+    await selectInlineCalendarDate(page, startTrigger, targetStartDate);
+
+    const jumpButton = page.locator("[data-task-row-id='qa-moving-leaf'] [data-testid='gantt-task-jump-button']");
+    await expect
+      .poll(async () => ((await jumpButton.first().textContent()) || "").includes(formatShortDateLabel(targetStartDate)))
+      .toBe(true);
+
+    await closeTaskDrawer(page);
+    await openTaskDrawerForTaskId(page, "qa-moving-leaf");
+    await expect.poll(async () => getSegmentStartDateKey(getSegmentStartDateTrigger(page.getByTestId("task-drawer")))).toBe(
+      targetStartDate
+    );
   });
 });
 

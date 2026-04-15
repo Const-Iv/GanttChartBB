@@ -1,4 +1,4 @@
-import type { TaskSegment, TaskSegmentStatus } from "@/lib/types";
+import type { Task, TaskSegment, TaskSegmentStatus } from "@/lib/types";
 import {
   addCalendarDays,
   alignToTaskWorkingDayForward,
@@ -33,6 +33,23 @@ export const normalizeSegmentMetricValue = (value: unknown): number | undefined 
   const numeric = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(numeric)) return undefined;
   return roundSegmentMetric(Math.max(0, numeric));
+};
+
+export const deriveSegmentEditStartConstraint = (
+  task: Pick<Task, "startDate" | "constraintType" | "constraintDate">,
+  scheduleStartDate: Date
+) => {
+  if (formatDateKey(task.startDate) === formatDateKey(scheduleStartDate)) {
+    return {
+      constraintType: task.constraintType ?? undefined,
+      constraintDate: task.constraintDate ? new Date(task.constraintDate) : undefined,
+    };
+  }
+
+  return {
+    constraintType: "MSO" as const,
+    constraintDate: new Date(scheduleStartDate),
+  };
 };
 
 const mergeSegmentMetricValues = (

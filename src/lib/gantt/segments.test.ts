@@ -8,6 +8,7 @@ import {
   buildSegmentsAfterMove,
   buildSegmentsAfterSplitShift,
   calculateTaskProgressFromSegments,
+  deriveSegmentEditStartConstraint,
   distributeSegmentMetricTotalByDuration,
   distributeSegmentStatusesByProgress,
   mergeOverlappingSegmentsFromIndex,
@@ -99,6 +100,34 @@ describe("gantt/segments", () => {
 
     expect(dateKey(disallow.segments[0].startDate)).toBe("2026-02-23");
     expect(dateKey(allow.segments[0].startDate)).toBe("2026-02-21");
+  });
+
+  it("pins manual-start constraint when segment edit changes task start", () => {
+    const nextConstraint = deriveSegmentEditStartConstraint(
+      {
+        startDate: date("2026-02-16"),
+        constraintType: "ASAP",
+        constraintDate: null,
+      },
+      date("2026-02-18")
+    );
+
+    expect(nextConstraint.constraintType).toBe("MSO");
+    expect(dateKey(nextConstraint.constraintDate ?? new Date())).toBe("2026-02-18");
+  });
+
+  it("preserves existing constraint when segment edit keeps task start", () => {
+    const nextConstraint = deriveSegmentEditStartConstraint(
+      {
+        startDate: date("2026-02-16"),
+        constraintType: "SNET",
+        constraintDate: date("2026-02-16"),
+      },
+      date("2026-02-16")
+    );
+
+    expect(nextConstraint.constraintType).toBe("SNET");
+    expect(dateKey(nextConstraint.constraintDate ?? new Date())).toBe("2026-02-16");
   });
 
   it("pushes following segments forward when duration grows into their start", () => {

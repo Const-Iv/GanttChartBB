@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -40,5 +43,32 @@ describe("calendarDatePicker", () => {
     expect(isSameCalendarDay(left, right)).toBe(true);
     expect(isSameCalendarDay(left, other)).toBe(false);
     expect(isSameCalendarDay(left, null)).toBe(false);
+  });
+
+  it("does not use browser-native date inputs in app ui", () => {
+    const appDir = path.resolve(process.cwd(), "src/app");
+    const pending = [appDir];
+    const offenders: string[] = [];
+
+    while (pending.length > 0) {
+      const currentDir = pending.pop();
+      if (!currentDir) continue;
+      for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
+        const absolutePath = path.join(currentDir, entry.name);
+        if (entry.isDirectory()) {
+          pending.push(absolutePath);
+          continue;
+        }
+        if (!entry.isFile() || !absolutePath.endsWith(".tsx") || absolutePath.endsWith(".test.tsx")) {
+          continue;
+        }
+        const source = fs.readFileSync(absolutePath, "utf8");
+        if (source.includes('type="date"')) {
+          offenders.push(path.relative(process.cwd(), absolutePath));
+        }
+      }
+    }
+
+    expect(offenders).toEqual([]);
   });
 });

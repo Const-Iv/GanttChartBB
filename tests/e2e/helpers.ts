@@ -930,12 +930,53 @@ export const getFirstTaskWithExpandedSegments = async (page: Page) => {
   return { taskId, taskName };
 };
 
+export const getSegmentStartDateTrigger = (drawer: Locator, index = 0) =>
+  drawer.locator("[data-task-drawer-segment-start-trigger='true']").nth(index);
+
+export const getSegmentStartDateKey = async (trigger: Locator) => {
+  const dateKey = await trigger.getAttribute("data-date-key");
+  if (!dateKey) {
+    throw new Error("Не найден data-date-key у trigger даты сегмента.");
+  }
+  return dateKey;
+};
+
+export const selectInlineCalendarDate = async (
+  page: Page,
+  trigger: Locator,
+  targetDateKey: string
+) => {
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+
+  const popover = page.locator("[data-calendar-popover='true']").last();
+  await expect(popover).toBeVisible({ timeout: 15_000 });
+
+  const targetMonthKey = targetDateKey.slice(0, 7);
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    const currentMonthKey = await popover.getAttribute("data-calendar-month-key");
+    if (currentMonthKey === targetMonthKey) {
+      break;
+    }
+    if (!currentMonthKey) {
+      throw new Error("Не найден data-calendar-month-key у popover календаря.");
+    }
+    const direction = currentMonthKey < targetMonthKey ? "next" : "prev";
+    await popover.locator(`[data-calendar-nav='${direction}']`).click();
+  }
+
+  const dayButton = popover.locator(`[data-calendar-day-key='${targetDateKey}']`);
+  await expect(dayButton).toBeVisible({ timeout: 15_000 });
+  await dayButton.click();
+  await expect.poll(async () => trigger.getAttribute("data-date-key")).toBe(targetDateKey);
+};
+
 export const getSegmentTimingInputsForTask = async (page: Page, taskId: string) => {
   await openTaskDrawerForTaskId(page, taskId);
   const drawer = page.getByTestId("task-drawer");
-  const startInput = drawer.locator("input[title='Старт сегмента']").first();
+  const startTrigger = getSegmentStartDateTrigger(drawer);
   const durationInput = drawer.locator("input[title='Длительность сегмента']").first();
-  await expect(startInput).toBeVisible();
+  await expect(startTrigger).toBeVisible();
   await expect(durationInput).toBeVisible();
-  return { startInput, durationInput };
+  return { startTrigger, durationInput };
 };

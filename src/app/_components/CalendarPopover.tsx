@@ -6,6 +6,7 @@ import React, { forwardRef } from "react";
 import {
   CALENDAR_WEEK_DAYS,
   type CalendarGridRow,
+  formatCalendarDate,
   formatCalendarMonthLabel,
   isSameCalendarDay,
 } from "@/lib/calendarDatePicker";
@@ -75,6 +76,8 @@ const CalendarPopover = forwardRef<HTMLDivElement, CalendarPopoverProps>(functio
   return (
     <div
       ref={ref}
+      data-calendar-popover="true"
+      data-calendar-month-key={formatCalendarDate(calendarDate, "iso").slice(0, 7)}
       onMouseDown={onMouseDown}
       className={getCalendarPopoverClassName(className)}
       style={style}
@@ -82,6 +85,7 @@ const CalendarPopover = forwardRef<HTMLDivElement, CalendarPopoverProps>(functio
       <div className="mb-5 flex items-center justify-between gap-3">
         <button
           type="button"
+          data-calendar-nav="prev"
           onClick={onPrevMonth}
           className="flex h-10 w-10 items-center justify-center rounded-full text-brand-black transition-colors hover:bg-surface-muted"
           aria-label="Предыдущий месяц"
@@ -93,6 +97,7 @@ const CalendarPopover = forwardRef<HTMLDivElement, CalendarPopoverProps>(functio
         </div>
         <button
           type="button"
+          data-calendar-nav="next"
           onClick={onNextMonth}
           className="flex h-10 w-10 items-center justify-center rounded-full text-brand-black transition-colors hover:bg-surface-muted"
           aria-label="Следующий месяц"
@@ -142,6 +147,7 @@ const CalendarPopover = forwardRef<HTMLDivElement, CalendarPopoverProps>(functio
                 <button
                   key={`${dayKeyPrefix}-day-${rowIndex}-${cellIndex}`}
                   type="button"
+                  data-calendar-day-key={formatCalendarDate(cellDate, "iso")}
                   onClick={() => onSelectDate(cellDate)}
                   className={[
                     "h-11 rounded-xl text-[15px] text-brand-black transition-colors",
