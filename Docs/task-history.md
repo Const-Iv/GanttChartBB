@@ -8774,4 +8774,225 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-10 11:50:24
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- autocommit_applied: true
+- autocommit_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-10 11:51:14
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-10 11:51:14
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: df566e4262e618293b340c476715b497f0665092
+- cleanup_status: done
+
 <!-- /TASK:20260410-105815-19b7 -->
+
+## Task 20260415-111518-f0c7 — перенос даты задачи из drawer
+<!-- TASK:20260415-111518-f0c7 -->
+- Task ID: `20260415-111518-f0c7`
+- Title: перенос даты задачи из drawer
+- Branch: `codex/20260415-111518-f0c7-perenos-daty-zadachi-iz-drawer`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260415-111518-f0c7/gantt-bb`
+- Created At: 2026-04-15 11:15:19
+- Base Ref: `origin/main`
+- Start SHA: `9e77e49033a4306d364b7ae4d47044dd8c350d29`
+
+### START — 2026-04-15 11:15:19
+- task_id: 20260415-111518-f0c7
+- title: перенос даты задачи из drawer
+- branch: codex/20260415-111518-f0c7-perenos-daty-zadachi-iz-drawer
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260415-111518-f0c7/gantt-bb
+- base_ref: origin/main
+- start_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- seed_message_preview: Создай новый worktree "перенос даты задачи из drawer"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-15 11:35:17
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-15 11:36:38
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: .memory-bank/code-rules.md, src/app/_components/CalendarPopover.test.ts, src/app/_components/CalendarPopover.tsx, src/app/_components/CrossProjectWorkload.tsx, src/app/page.tsx, src/lib/calendarDatePicker.test.ts, src/lib/gantt/segments.test.ts, src/lib/gantt/segments.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перенос","drawer","coderules","components","calendarpopovertest","calendarpopover","crossprojectworkload","calendardatepickertest","gantt","segmentstest","segments","helpers","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перенос"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"}]}}
+
+### QA_CHECKPOINT — 2026-04-15 11:36:38
+- status: PASS
+- head_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- qa_last_pass_at: 2026-04-15 11:36:38
+
+### PREVIEW_READY — 2026-04-15 11:36:39
+- source: qa_cycle
+- status: RUNNING
+- pid: 80149
+- frontend_url: http://localhost:3440/gant
+- backend_url: http://localhost:4440/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260415-111518-f0c7-perenos-daty-zadachi-iz-drawer-dev-all.log
+- prepared_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+
+### QA_REUSE — 2026-04-15 11:57:16
+- status: PASS
+- head_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- qa_last_pass_at: 2026-04-15 11:36:38
+
+### COMMIT_PUSH — 2026-04-15 11:57:19
+- qa_status: PASS
+- commit_sha: c42d7b095218054d2943abd7f7580a5108869764
+- commit_message: Ver. 4.12 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, src/app/_components/CalendarPopover.test.ts, src/app/_components/CalendarPopover.tsx, src/app/_components/CrossProjectWorkload.tsx, src/app/page.tsx, src/lib/calendarDatePicker.test.ts, src/lib/gantt/segments.test.ts, src/lib/gantt/segments.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-15 11:57:35
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260415-111518-f0c7-perenos-daty-zadachi-iz-drawer
+- merge_commit_sha: 4059e6d8a447d6565dab91f1b828edfbb5f77ab9
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260415-111518-f0c7 -->
+
+## Task 20260415-111633-049d — конвейер задач
+<!-- TASK:20260415-111633-049d -->
+- Task ID: `20260415-111633-049d`
+- Title: конвейер задач
+- Branch: `codex/20260415-111633-049d-konveyer-zadach`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260415-111633-049d/gantt-bb`
+- Created At: 2026-04-15 11:16:33
+- Base Ref: `origin/main`
+- Start SHA: `9e77e49033a4306d364b7ae4d47044dd8c350d29`
+
+### START — 2026-04-15 11:16:33
+- task_id: 20260415-111633-049d
+- title: конвейер задач
+- branch: codex/20260415-111633-049d-konveyer-zadach
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260415-111633-049d/gantt-bb
+- base_ref: origin/main
+- start_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- seed_message_preview: Создай новый worktree "конвейер задач"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-15 11:46:14
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-04-15 11:46:14
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, AGENTS.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, scripts/worktree-finish-core.mjs, scripts/worktree-start.mjs, scripts/worktree-task-utils.mjs, scripts/worktree-task-utils.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["конвейер","задач","coderules","projectcontext","agents","codexmemory","qaimplementationlog","worktreefinishcore","worktreestart","worktreetaskutils","worktreetaskutilstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"}]}}
+
+### QA_CHECKPOINT — 2026-04-15 11:46:14
+- status: PASS
+- head_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- qa_last_pass_at: 2026-04-15 11:46:14
+
+### PREVIEW_READY — 2026-04-15 11:46:15
+- source: qa_cycle
+- status: RUNNING
+- pid: 6142
+- frontend_url: http://localhost:3344/gant
+- backend_url: http://localhost:4344/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260415-111633-049d-konveyer-zadach-dev-all.log
+- prepared_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+
+### TRIZ_APPLIED — 2026-04-15 11:48:41
+- status: applied
+- reasons: historical_recurrence
+- summary: Применён TRIZ-pass: distinct naming формируется заранее из project/task seam, а cleanup удаляет только безопасно распознанный пустой managed container.
+
+<!-- /TASK:20260415-111633-049d -->
+
+## Task 20260415-112714-7c36 — дубликаты
+<!-- TASK:20260415-112714-7c36 -->
+- Task ID: `20260415-112714-7c36`
+- Title: дубликаты
+- Branch: `codex/20260415-112714-7c36-dublikaty`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260415-112714-7c36/gantt-bb`
+- Created At: 2026-04-15 11:27:14
+- Base Ref: `origin/main`
+- Start SHA: `9e77e49033a4306d364b7ae4d47044dd8c350d29`
+
+### START — 2026-04-15 11:27:14
+- task_id: 20260415-112714-7c36
+- title: дубликаты
+- branch: codex/20260415-112714-7c36-dublikaty
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260415-112714-7c36/gantt-bb
+- base_ref: origin/main
+- start_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- seed_message_preview: Создай новый worktree "дубликаты"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-15 11:56:19
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-15 11:57:46
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts, plans/2026-04-15-1142-task-bulk-duplicate.md, src/lib/gantt/taskBulkDuplicate.test.ts, src/lib/gantt/taskBulkDuplicate.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["дубликаты","helpers","prsmokespec","202604151142taskbulkduplicate","gantt","taskbulkduplicatetest","taskbulkduplicate"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+### QA_CHECKPOINT — 2026-04-15 11:57:46
+- status: PASS
+- head_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- qa_last_pass_at: 2026-04-15 11:57:46
+
+### PREVIEW_READY — 2026-04-15 11:57:47
+- source: qa_cycle
+- status: RUNNING
+- pid: 36751
+- frontend_url: http://localhost:3117/gant
+- backend_url: http://localhost:4117/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260415-112714-7c36-dublikaty-dev-all.log
+- prepared_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+
+<!-- /TASK:20260415-112714-7c36 -->

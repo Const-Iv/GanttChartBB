@@ -80,6 +80,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -88,6 +89,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-04-15
+  - Context: Пользователь выбрал новую дату старта сегмента в right drawer, но после клика задача оставалась на прежнем дне в drawer и `Ганте`.
+  - Root cause pattern: Для segmented task недостаточно обновить raw `segments`; если manual segment edit меняет canonical task start, а task остаётся `ASAP`, derived `schedulePreview` пересчитывает его назад к `projectStart` и превращает date selection в UI no-op.
+  - Prevention rule: Когда shared segment-edit seam меняет `schedule.startDate`, сразу повышать это изменение до `constraintType="MSO"` / `constraintDate=schedule.startDate`; иначе manual segment dates не переживают следующий scheduler/repreview pass.
+  - Verification check: `src/lib/gantt/segments.test.ts` покрывает promotion/preserve paths, seeded Playwright smoke `PR smoke: shared segment date picker moves seeded task to selected day` проходит, `npm run task:qa:agent` PASS.
 
 - 2026-04-15
   - Context: `QA Nightly` снова стал красным в течение недели после появления нового high advisory для `next@16.1.6`; прямой патч-апдейт до `16.2.3` снял security fail, но сразу вскрыл совместимость isolated Next runtime с `127.0.0.1` browser QA.
@@ -948,6 +955,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -956,6 +964,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-15
+  - Task: Починить выбор даты сегмента в right drawer, который визуально не двигал задачу.
+  - Decision: Replaced remaining user-facing native date inputs with shared `InlineDatePicker/CalendarPopover`, added stable calendar portal hooks for e2e/outside-click guards, and promoted segment-driven start shifts to `MSO` so `schedulePreview` preserves the user-selected day.
+  - Impact: Клик по дате в drawer теперь реально двигает задачу и сохраняется после reopen; `src/app` больше не держит browser-native `type="date"` controls рядом с shared picker seam.
+  - Follow-up: Если появятся новые date-edit flows в монолитном `page.tsx`, выносить их сразу на shared picker + constraint seam, а не повторять локальные input/date-reset path’ы.
 
 - 2026-04-15
   - Task: Restore nightly QA after the latest Next.js security advisory without weakening browser QA.

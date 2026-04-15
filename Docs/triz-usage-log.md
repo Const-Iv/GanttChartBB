@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-15 11:37:26 — TRIZ_TRIGGER
+- Task ID: 20260415-111518-f0c7
+- Branch: codex/20260415-111518-f0c7-perenos-daty-zadachi-iz-drawer
+- Title: перенос даты задачи из drawer
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: User-visible segment date regression touched shared `ui` + `core` seams, and history already contained repeated fixes around drawer segments and shared date-picker consistency.
+- Details: {"crossModuleConflict":{"zones":["ui","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["CODEX_MEMORY.md","Docs/qa-implementation-log.md","Docs/change-ledger.md","plans/2026-02-20-1550-precise-segments-inline.md","plans/2026-03-10-1840-task-segments-shared-base.md"]}}
+
+## 2026-04-15 11:37:27 — TRIZ_APPLIED
+- Task ID: 20260415-111518-f0c7
+- Branch: codex/20260415-111518-f0c7-perenos-daty-zadachi-iz-drawer
+- Title: перенос даты задачи из drawer
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Вместо локального UI workaround применён shared seam fix: user-facing date inputs переведены на общий picker, а segment-start edits теперь повышаются до `MSO`, чтобы derived schedule не откатывал их назад.
+- Details: {"contradiction":"пользователь должен свободно выбирать дату сегмента в drawer, но scheduler не должен трактовать этот явный manual edit как обычный ASAP-task и возвращать задачу к project start","principles":["5: объединение (один shared CalendarPopover/InlineDatePicker вместо смеси custom popup и native date input)","10: предварительное действие (manual segment start сразу превращается в `MSO` до следующего schedulePreview pass)","24: посредник (shared helper в `src/lib/gantt/segments.ts` удерживает constraint promotion вместо локальных consumer-side патчей)"],"resolved":"выбор даты сегмента теперь проходит через единый picker seam и сохраняется в derived schedule/Gantt после preview/reopen","fallback":"монолитный `src/app/page.tsx` всё ещё остаётся hotspot; следующие date-edit сценарии безопаснее вытаскивать в тот же shared seam, а не добавлять локальные input-paths"}
+
+## 2026-04-15 11:36:38 — TRIZ_TRIGGER
+- Task ID: 20260415-111518-f0c7
+- Branch: codex/20260415-111518-f0c7-perenos-daty-zadachi-iz-drawer
+- Title: перенос даты задачи из drawer
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перенос","drawer","coderules","components","calendarpopovertest","calendarpopover","crossprojectworkload","calendardatepickertest","gantt","segmentstest","segments","helpers","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перенос"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"}]}}
+
 ## 2026-04-10 11:17:33 — TRIZ_TRIGGER
 - Task ID: 20260410-105815-19b7
 - Branch: codex/20260410-105815-19b7-perenos-zadachi

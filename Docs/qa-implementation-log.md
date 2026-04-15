@@ -1,5 +1,125 @@
 # QA implementation log
 
+## 2026-04-15 11:37 MSK — Drawer segment date picker: selected date did not move task
+
+### Intake
+
+- Source: пользовательский отчёт со скриншотом right drawer.
+- Environment: `codex/20260415-111518-f0c7-perenos-daty-zadachi-iz-drawer`, project page right drawer, segment start picker.
+- Severity: `P1` (user-visible scheduling regression).
+
+### Reproduction
+
+- Steps:
+  - открыть задачу с сегментом в right drawer;
+  - изменить `Сегмент -> Старт` на следующий рабочий день;
+  - проверить дату в drawer и позицию задачи в `Ганте`.
+- Expected:
+  - после выбора дня сегмент и задача должны переехать на выбранную дату и сохранить её после reopen.
+- Actual:
+  - выбор даты выглядел как no-op: в drawer и `Ганте` оставалась старая дата.
+
+### Root cause
+
+- В drawer-сценарии всё ещё использовался user-facing `type="date"` вместо shared `InlineDatePicker/CalendarPopover`.
+- Глубже по shared seam manual segment edit менял raw `segments`, но не пиннил `constraintType="MSO"` / `constraintDate`, поэтому следующий `schedulePreview` проход интерпретировал задачу как `ASAP` и тянул её обратно к `projectStart`.
+
+### Class-level analysis
+
+- Defect class: manual schedule edits of segmented tasks lost during derived rescheduling.
+- Broken invariant: если пользователь явно двигает сегмент и тем самым меняет canonical task start, derived schedule не имеет права возвращать задачу на `ASAP/projectStart`.
+- Shared seam: `src/lib/gantt/segments.ts`, `updateTaskSegments` в `src/app/page.tsx`, shared `InlineDatePicker/CalendarPopover`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь кликал новую дату в drawer, а задача визуально не переезжала.
+- Task:
+  - убрать no-op поведение и закрыть дефект-класс для segment/date-picker edits на shared seam.
+- Action:
+  - заменены user-facing `type="date"` controls на shared `InlineDatePicker`;
+  - `CalendarPopover` получил stable portal hooks для outside-click/e2e;
+  - segment-edit path теперь ставит `MSO`, когда edit реально меняет task start;
+  - добавлены unit/e2e regression guards.
+- Result:
+  - выбор даты сегмента меняет дату в drawer, двигает задачу в `Ганте` и не откатывается после `schedulePreview`.
+- profile data:
+  - hotspot: `src/app/page.tsx` (~25k lines) + shared core seam `src/lib/gantt/segments.ts`;
+  - zones touched: `ui` + `core`, trigger `cross_module_conflict` present;
+  - historical recurrence confirmed in `CODEX_MEMORY.md`, `Docs/change-ledger.md`, `plans/2026-02-20-1550-precise-segments-inline.md`.
+- repo-RAG:
+  - просмотрены `.memory-bank/index.md`, `.memory-bank/architecture-map.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `plans/*` по segment/date-picker history.
+
+### Stage history
+
+1. Stage: baseline before edits
+- Command:
+  - `npm run task:test -- --run src/lib/gantt/segments.test.ts src/lib/calendarDatePicker.test.ts src/app/_components/CalendarPopover.test.ts`
+- Result: `PASS`
+
+2. Stage: targeted live smoke before seam fix
+- Command:
+  - `npm run qa:smoke:pr -- --grep "PR smoke: shared segment date picker moves seeded task to selected day"`
+- Result: `FAIL`
+- Notes:
+  - seeded Playwright reproduced the user-visible no-op;
+  - trigger stayed on `2026-04-15`, which confirmed rollback on derived reschedule rather than a pure picker-UI glitch.
+
+3. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: replaced drawer segment `type="date"` with shared `InlineDatePicker`, ignored shared calendar portal in drawer outside-click guard, and pinned `MSO` when segment edits move task start.
+  - `src/app/_components/CalendarPopover.tsx`: added stable data hooks for portal/month/day navigation.
+  - `src/app/_components/CrossProjectWorkload.tsx`: migrated remaining user-facing native date inputs to shared picker.
+  - `src/lib/gantt/segments.ts`: added shared helper for segment-edit start constraint promotion.
+  - `tests/e2e/pr-smoke.spec.ts`, `tests/e2e/helpers.ts`, `src/lib/calendarDatePicker.test.ts`, `src/app/_components/CalendarPopover.test.ts`, `src/lib/gantt/segments.test.ts`: added regression coverage.
+  - `.memory-bank/code-rules.md`: recorded portal outside-click invariant for shared date picker.
+
+4. Stage: targeted post-fix checks
+- Commands:
+  - `npm run task:test -- --run src/lib/gantt/segments.test.ts src/lib/calendarDatePicker.test.ts src/app/_components/CalendarPopover.test.ts`
+  - `npm run qa:smoke:pr -- --grep "PR smoke: shared segment date picker moves seeded task to selected day"`
+- Result: `PASS`
+
+5. Stage: full deterministic gate + preview checkpoint
+- Command:
+  - `npm run task:qa:agent`
+- Result: `PASS`
+- Notes:
+  - `qa:agent`: `lint PASS` (warning-only baseline), `typecheck PASS`, `tests PASS`, `build PASS`;
+  - auto `qa:smoke:pr`: `7 passed`, `6 skipped`;
+  - preview prepared: frontend `http://localhost:3440/gant`, backend health `http://localhost:4440/api/health`.
+
+6. Stage: post-QA `tsconfig` normalization
+- Commands:
+  - `npm run typecheck`
+  - `npm run build`
+- Result: `PASS`
+- Notes:
+  - `tsconfig.json` очищен от legacy task-specific preview include-paths и возвращён к shared wildcard `preview-*`;
+  - локальный sandbox build дважды падал на Turbopack infra error `binding to a port / Operation not permitted`, после чего тот же `npm run build` вне sandbox прошёл успешно.
+
+### QA matrix
+
+- Reported case: `PASS` — выбор даты сегмента в drawer двигает задачу на выбранный день.
+- Adjacent variant 1: `PASS` — после reopen drawer дата сегмента сохраняется.
+- Adjacent variant 2: `PASS` — full `qa:smoke:pr` остаётся зелёным на изолированном runner.
+- Same-class different shape: `PASS` — в `src/app` больше нет user-facing `type="date"` controls; shared picker seam enforced test-guard’ом.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` не менялся.
+- Новые baseline-исключения не добавлялись.
+
 ## 2026-04-10 13:26 MSK — Prod QA: harden manual prod smoke to current-run managed QA projects only
 
 ### Intake
