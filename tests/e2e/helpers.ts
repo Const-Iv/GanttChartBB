@@ -737,6 +737,201 @@ export const seedDrawerRegressionQaState = async (
   expect(saveResponse.ok()).toBe(true);
 };
 
+export const seedTaskBulkDuplicateQaState = async (
+  apiContext: APIRequestContext,
+  workspace: QaWorkspaceHandle,
+) => {
+  if (!workspace.projectId) {
+    throw new Error("Невозможно подготовить QA state без projectId.");
+  }
+
+  const stateUrl = buildQaStateUrl(workspace.projectId);
+  const loadResponse = await apiContext.get(stateUrl);
+  expect(loadResponse.ok()).toBe(true);
+  const payload = (await loadResponse.json()) as {
+    state?: Record<string, unknown>;
+    viewState?: Record<string, unknown> | null;
+  };
+
+  if (!payload.state || typeof payload.state !== "object") {
+    throw new Error("Не удалось загрузить state QA-проекта для seed.");
+  }
+
+  const state = payload.state as Record<string, unknown>;
+  const projectStartDate =
+    typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
+      ? state.projectStartDate
+      : "2026-04-01";
+
+  const seededState = {
+    ...state,
+    groups: [
+      {
+        id: "qa-group-duplicate",
+        name: "QA Duplicate Group",
+        color: "#FFD200",
+        isCollapsed: false,
+        order: 0,
+      },
+    ],
+    resources: [
+      {
+        id: "qa-resource-source",
+        firstName: "Анна",
+        lastName: "Исходная",
+        nickname: "",
+        telegramTag: "",
+        roleId: null,
+        color: "#FFD200",
+        maxUnits: 40,
+        hourlyRate: 1000,
+        isActive: true,
+      },
+      {
+        id: "qa-resource-copy-1",
+        firstName: "Борис",
+        lastName: "Копия",
+        nickname: "",
+        telegramTag: "",
+        roleId: null,
+        color: "#F59E0B",
+        maxUnits: 40,
+        hourlyRate: 1000,
+        isActive: true,
+      },
+      {
+        id: "qa-resource-copy-2",
+        firstName: "Вера",
+        lastName: "Копия",
+        nickname: "",
+        telegramTag: "",
+        roleId: null,
+        color: "#10B981",
+        maxUnits: 40,
+        hourlyRate: 1000,
+        isActive: true,
+      },
+      {
+        id: "qa-resource-inactive",
+        firstName: "Игорь",
+        lastName: "Инактив",
+        nickname: "",
+        telegramTag: "",
+        roleId: null,
+        color: "#9CA3AF",
+        maxUnits: 40,
+        hourlyRate: 1000,
+        isActive: false,
+      },
+    ],
+    resourceLoads: [
+      {
+        id: "qa-load-source",
+        resourceId: "qa-resource-source",
+        effectiveDate: projectStartDate,
+        maxUnits: 40,
+      },
+      {
+        id: "qa-load-copy-1",
+        resourceId: "qa-resource-copy-1",
+        effectiveDate: projectStartDate,
+        maxUnits: 40,
+      },
+      {
+        id: "qa-load-copy-2",
+        resourceId: "qa-resource-copy-2",
+        effectiveDate: projectStartDate,
+        maxUnits: 40,
+      },
+      {
+        id: "qa-load-inactive",
+        resourceId: "qa-resource-inactive",
+        effectiveDate: projectStartDate,
+        maxUnits: 40,
+      },
+    ],
+    resourceCalendars: [
+      {
+        resourceId: "qa-resource-source",
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      },
+      {
+        resourceId: "qa-resource-copy-1",
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      },
+      {
+        resourceId: "qa-resource-copy-2",
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      },
+      {
+        resourceId: "qa-resource-inactive",
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      },
+    ],
+    tasksData: [
+      {
+        id: "qa-duplicate-leaf",
+        name: "QA Duplicate Leaf",
+        startDate: projectStartDate,
+        duration: 2,
+        dependencies: [],
+        status: "todo",
+        groupId: "qa-group-duplicate",
+        parentId: null,
+        isParent: false,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 0,
+        order: 0,
+        taskTypeId: null,
+        work: 8,
+        assignedResources: ["qa-resource-source"],
+        progress: 0,
+      },
+      {
+        id: "qa-duplicate-epic",
+        name: "QA Duplicate Epic",
+        startDate: projectStartDate,
+        duration: 3,
+        dependencies: [],
+        status: "todo",
+        groupId: "qa-group-duplicate",
+        parentId: null,
+        isParent: true,
+        isMilestone: false,
+        isCollapsed: false,
+        level: 0,
+        order: 1,
+        progress: 0,
+      },
+    ],
+    assignments: [
+      {
+        taskId: "qa-duplicate-leaf",
+        resourceId: "qa-resource-source",
+        units: 80,
+        actualHours: 0,
+      },
+    ],
+  };
+
+  const saveResponse = await apiContext.put(stateUrl, {
+    data: {
+      state: seededState,
+      viewState: payload.viewState ?? null,
+    },
+  });
+  expect(saveResponse.ok()).toBe(true);
+};
+
 export const seedDrawerMoveQaState = async (
   apiContext: APIRequestContext,
   workspace: QaWorkspaceHandle,
