@@ -8989,6 +8989,32 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-15 12:04:06
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 23a99db11848830acfc5393850d54abbaa558030
+- autocommit_applied: true
+- autocommit_sha: 23a99db11848830acfc5393850d54abbaa558030
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-15 12:07:50
+- decision: yes
+- worktree_removed: true
+- worktree_force: true
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- manual_recovery: true
+
+### FINISH — 2026-04-15 12:07:50
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: b54bac80e3e5da4d64af819ac7a1ee919a2c1152
+- cleanup_status: done
+- manual_recovery: true
+
 <!-- /TASK:20260415-111633-049d -->
 
 ## Task 20260415-112714-7c36 — дубликаты
@@ -9046,5 +9072,25 @@
 - backend_issue: -
 - log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260415-112714-7c36-dublikaty-dev-all.log
 - prepared_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+
+### QA_REUSE — 2026-04-15 12:10:43
+- status: PASS
+- head_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- qa_last_pass_at: 2026-04-15 11:57:46
+
+### COMMIT_PUSH — 2026-04-15 12:10:45
+- qa_status: PASS
+- commit_sha: 2aea0b2a5305171cdd8e101dc21fa8716b24270f
+- commit_message: Ver. 4.12 feat: implement task scope changes | билд прошел
+- changed_files: plans/2026-04-15-1142-task-bulk-duplicate.md, src/app/page.tsx, src/lib/gantt/taskBulkDuplicate.test.ts, src/lib/gantt/taskBulkDuplicate.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-15 12:10:57
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260415-112714-7c36-dublikaty
+- merge_commit_sha: 70a943a6f048997b91b5a8861f56bd643651b527
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260415-112714-7c36 -->
