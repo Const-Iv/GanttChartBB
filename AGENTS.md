@@ -81,6 +81,7 @@ Execution protocol:
    - if working tree is dirty, continue automatically with `--allow-dirty` and report a warning that local uncommitted changes are present;
    - run `npm run task:start -- --title "<Тело задачи>" --seed-message "<полный запрос>"` (add `--allow-dirty` when repository is dirty);
    - create branch from `origin/main` under `codex/*`;
+   - create the managed local path as `~/.codex/worktrees/<taskId>/<source-project>-<task-slug>` so Codex Desktop can visually distinguish task worktrees by folder name;
    - bootstrap DB for the new worktree by copying `backend/data/gantt-bb.sqlite` from local `main` worktree (fallback to current repo root DB; allow opt-out via `--no-copy-main-db`);
    - bootstrap root + backend dependencies in the new worktree through shared dependency preflight; when required local runtime files are missing, auto-run `npm ci` and `npm --prefix backend ci`, persist the bootstrap result in task state/history, and stop `task:start` with explicit diagnostics if recovery fails;
    - write state to `$(git rev-parse --git-common-dir)/codex-task-pipeline/tasks/*.json`;
@@ -113,7 +114,7 @@ Execution protocol:
    - for local `main` cleanliness gate in publish stage, allow only legacy dirty `Docs/task-history.md`: archive local copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, auto-restore file from `HEAD`, then continue pull; any other modified file must still stop the flow;
    - if publish stage fails, keep finish open and require explicit retry command `npm run task:finish:core -- --publish-main retry`;
    - before cleanup, ask for explicit confirmation;
-   - on cleanup confirmation, delete only local worktree and local branch (remote branch stays);
+   - on cleanup confirmation, delete the local worktree, the local branch, and the now-empty managed task container directory `~/.codex/worktrees/<taskId>/` (remote branch stays);
    - write `PREVIEW_READY`, `QA_REUSE`/`QA_ATTEMPT`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
 
 Default-mode completion rule (chat replies outside conveyor command):

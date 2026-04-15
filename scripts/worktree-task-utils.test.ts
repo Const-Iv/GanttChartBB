@@ -1,11 +1,18 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  buildTaskWorktreeFolderName,
+  buildTaskWorktreePath,
   COMMIT_MESSAGE_PREFIX,
   formatHistoryEventBlock,
   inferCommitType,
   normalizePorcelainStatusOutput,
   nextCommitVersionFromLogLine,
   parseChangedFilesFromPorcelain,
+  removeTaskWorktreeContainer,
+  resolveTaskWorktreeContainerPath,
   slugifyTaskTitle,
   splitDirtyFilesByAllowlist,
   TASK_HISTORY_PATH,
@@ -15,6 +22,28 @@ describe("worktree-task-utils", () => {
   it("builds ASCII-safe slug from Russian title", () => {
     const slug = slugifyTaskTitle("Исправить баг: Загрузка ресурсов");
     expect(slug).toBe("ispravit-bag-zagruzka-resursov");
+  });
+
+  it("builds task worktree folder name from repo and title", () => {
+    const folderName = buildTaskWorktreeFolderName({
+      repoRoot: "/Users/user/Project manager Business Booster/gantt-bb",
+      title: "Проверить дубликаты",
+    });
+
+    expect(folderName).toBe("gantt-bb-proverit-dublikaty");
+  });
+
+  it("builds managed task worktree path with repo-task naming", () => {
+    const worktreePath = buildTaskWorktreePath({
+      repoRoot: "/Users/user/Project manager Business Booster/gantt-bb",
+      taskId: "20260415-111633-049d",
+      title: "Создать перенос в группу",
+      worktreesRoot: "/Users/user/.codex/worktrees",
+    });
+
+    expect(worktreePath).toBe(
+      "/Users/user/.codex/worktrees/20260415-111633-049d/gantt-bb-sozdat-perenos-v-gruppu",
+    );
   });
 
   it("starts modern versioning from 4.00 after legacy MVP commits", () => {
@@ -98,5 +127,37 @@ describe("worktree-task-utils", () => {
 
     expect(result.allowedDirtyFiles).toEqual(["Docs/task-history.md"]);
     expect(result.blockingFiles).toEqual(["src/app/page.tsx"]);
+  });
+
+  it("removes empty task worktree container after cleanup", () => {
+    const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "task-worktree-container-"));
+    try {
+      const worktreesRoot = path.join(sandboxRoot, ".codex", "worktrees");
+      const taskId = "20260415-111633-049d";
+      const worktreePath = path.join(worktreesRoot, taskId, "gantt-bb-proverit-dublikaty");
+      fs.mkdirSync(worktreePath, { recursive: true });
+      fs.rmdirSync(worktreePath);
+
+      const result = removeTaskWorktreeContainer({
+        worktreePath,
+        taskId,
+        worktreesRoot,
+      });
+
+      expect(result.removed).toBe(true);
+      expect(fs.existsSync(path.join(worktreesRoot, taskId))).toBe(false);
+    } finally {
+      fs.rmSync(sandboxRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps non-managed container untouched", () => {
+    const result = resolveTaskWorktreeContainerPath({
+      worktreePath: "/tmp/custom/location/gantt-bb",
+      taskId: "20260415-111633-049d",
+      worktreesRoot: "/Users/user/.codex/worktrees",
+    });
+
+    expect(result.isManagedContainer).toBe(false);
   });
 });
