@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-15 11:46:14 — TRIZ_TRIGGER
+- Task ID: 20260415-111633-049d
+- Branch: codex/20260415-111633-049d-konveyer-zadach
+- Title: конвейер задач
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["конвейер","задач","coderules","projectcontext","agents","codexmemory","qaimplementationlog","worktreefinishcore","worktreestart","worktreetaskutils","worktreetaskutilstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"}]}}
+
+## 2026-04-15 11:48:41 — TRIZ_APPLIED
+- Task ID: 20260415-111633-049d
+- Branch: codex/20260415-111633-049d-konveyer-zadach
+- Title: конвейер задач
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён TRIZ-pass: distinct naming формируется заранее из project/task seam, а cleanup удаляет только безопасно распознанный пустой managed container.
+- Details: {"contradiction":"Нужно визуально различать task worktrees и не копить мусор в ~/.codex/worktrees, но нельзя вводить ручные имена и нельзя удалять неуправляемые или непустые каталоги.","principles":["1: сегментация (разделить managed task container и внутренний project-task worktree folder)","10: предварительное действие (вшить различимое имя в path ещё на task:start)","24: посредник (один shared helper seam для path construction и safe cleanup)"],"resolved":"task:start теперь создаёт ~/.codex/worktrees/<taskId>/<project>-<task-slug>, а task:finish:core удаляет только пустой managed task container после git cleanup.","fallback":"Уже существующие legacy worktrees сохраняют старые имена до пересоздания; cleanup намеренно не трогает non-managed и non-empty parent directories."}
+
 ## 2026-04-15 11:37:26 — TRIZ_TRIGGER
 - Task ID: 20260415-111518-f0c7
 - Branch: codex/20260415-111518-f0c7-perenos-daty-zadachi-iz-drawer

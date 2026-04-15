@@ -81,6 +81,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -956,6 +957,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -964,6 +966,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-15
+  - Task: Make managed task worktrees visually distinct in Codex Desktop and prune leftover local task folders on finish cleanup.
+  - Decision: Added helper-driven worktree paths `~/.codex/worktrees/<taskId>/<project>-<task-slug>` in `task:start` and pruned the empty managed task container after `task:finish:core -- --cleanup yes`.
+  - Impact: Новые task worktrees больше не выглядят как одинаковые `gantt-bb` в боковой панели Codex, а cleanup не оставляет пустые каталоги задач в `.codex/worktrees`.
+  - Follow-up: Если позже появятся явные workspace labels на стороне Codex Desktop, использовать тот же helper-driven naming seam, а не вводить второй независимый источник имени.
 
 - 2026-04-15
   - Task: Починить выбор даты сегмента в right drawer, который визуально не двигал задачу.

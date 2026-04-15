@@ -8874,6 +8874,28 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-15 11:58:01
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: cefffbffc604342d5752bfb9010172052bff7d04
+- autocommit_applied: true
+- autocommit_sha: cefffbffc604342d5752bfb9010172052bff7d04
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-15 11:59:11
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-15 11:59:11
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: c42d7b095218054d2943abd7f7580a5108869764
+- cleanup_status: done
+
 <!-- /TASK:20260415-111518-f0c7 -->
 
 ## Task 20260415-111633-049d — конвейер задач
@@ -8936,6 +8958,36 @@
 - status: applied
 - reasons: historical_recurrence
 - summary: Применён TRIZ-pass: distinct naming формируется заранее из project/task seam, а cleanup удаляет только безопасно распознанный пустой managed container.
+
+### QA_REUSE — 2026-04-15 11:59:39
+- status: PASS
+- head_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- qa_last_pass_at: 2026-04-15 11:46:14
+
+### QA_REUSE — 2026-04-15 12:01:26
+- status: PASS
+- head_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- qa_last_pass_at: 2026-04-15 11:46:14
+
+### QA_REUSE — 2026-04-15 12:03:36
+- status: PASS
+- head_sha: 9e77e49033a4306d364b7ae4d47044dd8c350d29
+- qa_last_pass_at: 2026-04-15 11:46:14
+
+### COMMIT_PUSH — 2026-04-15 12:03:39
+- qa_status: PASS
+- commit_sha: b54bac80e3e5da4d64af819ac7a1ee919a2c1152
+- commit_message: Ver. 4.12 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, AGENTS.md, scripts/worktree-finish-core.mjs, scripts/worktree-start.mjs, scripts/worktree-task-utils.mjs, scripts/worktree-task-utils.test.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-15 12:03:42
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260415-111633-049d-konveyer-zadach
+- merge_commit_sha: c9969f39febd8899407e279876e3a4bbdbb64ebf
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260415-111633-049d -->
 

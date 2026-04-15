@@ -1,5 +1,97 @@
 # QA implementation log
 
+## 2026-04-15 11:45 MSK — Conveyor: distinct task worktree names + cleanup of local task folders
+
+- Source: пользовательский запрос доработать task conveyor (`Создай новый worktree` / `Заверши задачу`).
+- Environment: local Codex worktree `/Users/constantine.ivshin/.codex/worktrees/20260415-111633-049d/gantt-bb`, branch `codex/20260415-111633-049d-konveyer-zadach`.
+- Scope:
+  - `scripts/worktree-task-utils.mjs`
+  - `scripts/worktree-start.mjs`
+  - `scripts/worktree-finish-core.mjs`
+  - `scripts/worktree-task-utils.test.ts`
+  - governance/memory (`AGENTS.md`, `.memory-bank/project-context.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`)
+
+### Class-level analysis
+
+- Defect class: task-conveyor workspace lifecycle hygiene and operator discoverability.
+- Broken invariant: managed task worktrees must be visually distinguishable in Codex Desktop, and finish cleanup must not leave empty task container directories in `~/.codex/worktrees`.
+- Shared seam: task worktree path construction and finish cleanup helpers.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - все task worktrees в Codex Desktop выглядели одинаково как `gantt-bb`, а после cleanup в `.codex/worktrees` оставались пустые task folders.
+- Task:
+  - сделать имя локального worktree визуально отличимым по задаче и дочистить локальный каталог задачи при `Заверши задачу`.
+- Action:
+  - добавлены shared helpers для managed path `~/.codex/worktrees/<taskId>/<project>-<task-slug>`;
+  - `task:start` переведен на helper-driven naming;
+  - `task:finish:core` после `git worktree remove` + удаления локальной ветки теперь удаляет пустой managed task container только для безопасно распознанного пути;
+  - добавлены regression tests и обновлены Codex-primary rules.
+- Result:
+  - новые worktrees получают визуально различимые folder names;
+  - cleanup больше не оставляет пустые task directories внутри `.codex/worktrees`;
+  - non-managed / non-empty parent directories не затрагиваются.
+- profile data:
+  - hotspot seam touched: task conveyor scripts (`worktree-start`, `worktree-finish-core`, shared task utils);
+  - regression guard added: `scripts/worktree-task-utils.test.ts`;
+  - perf/contracts/security: не затрагивались, так как изменение локализовано в local task lifecycle seam.
+- repo-RAG:
+  - history scan использовал `AGENTS.md`, `.memory-bank/index.md`, `.memory-bank/project-context.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`;
+  - relevant prior conveyor context already existed for preview/publish/cleanup, but folder naming + empty container pruning were not fixed on the shared seam yet.
+
+### Stage history
+
+1. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/worktree-task-utils.mjs`: added shared helpers for managed worktree folder/path naming and safe empty-container pruning.
+  - `scripts/worktree-start.mjs`: switched new worktree creation to helper-driven `project-task` folder naming.
+  - `scripts/worktree-finish-core.mjs`: prune empty `~/.codex/worktrees/<taskId>/` after successful local cleanup and record result in `CLEANUP` history fields.
+
+2. Stage: targeted deterministic checks
+- Command:
+  - `npm run task:test -- --run scripts/worktree-task-utils.test.ts scripts/worktree-start.test.ts scripts/worktree-finish-core.test.ts`
+- Expected:
+  - helper/path/cleanup regressions are covered without touching unrelated product flows.
+- Actual:
+  - `PASS` (`3` files, `29` tests green).
+
+3. Stage: QA seam correction after first gate attempt
+- Command:
+  - `npm run qa:agent`
+  - `npm run task:test -- --run scripts/worktree-task-utils.test.ts`
+- Expected:
+  - if the new helper signature drifts from optional runtime usage, catch it at `typecheck`, fix it on the shared seam, and revalidate the seam before rerunning the full gate.
+- Actual:
+  - `PASS` as recovery flow: the first `qa:agent` attempt failed on `typecheck` because `slug` was inferred as required in JS helper signatures; after marking it optional via default values, the focused helper test rerun passed (`12` tests green).
+
+4. Stage: full deterministic gate
+- Command:
+  - `npm run qa:agent`
+- Expected:
+  - repository-wide deterministic gate passes after conveyor changes.
+- Actual:
+  - `PASS` (`lint` warnings only, `typecheck/tests/build` green, machine summary status `PASS`).
+
+### Rollback notes
+
+- Safe rollback: revert `scripts/worktree-task-utils.mjs`, `scripts/worktree-task-utils.test.ts`, `scripts/worktree-start.mjs`, `scripts/worktree-finish-core.mjs`, `AGENTS.md`, `.memory-bank/project-context.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+### Codex applicability check
+
+- Result: `PASS`
+- Notes:
+  - process rule change recorded in `AGENTS.md` and `.memory-bank/*`;
+  - no mandatory rule was left only in `.cursorrules`;
+  - operational docs contain QA evidence and TRIZ result for repo-RAG reuse.
+
 ## 2026-04-15 11:37 MSK — Drawer segment date picker: selected date did not move task
 
 ### Intake
