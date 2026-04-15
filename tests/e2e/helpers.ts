@@ -1,8 +1,13 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, request, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import {
   assertQaWorkspaceSafety,
+  createQaProjectId,
   createQaProjectName,
+  isQaProjectId,
+  isQaProjectName,
 } from "../../scripts/qa-project-policy.mjs";
 
 type ProjectTabId = "gantt" | "timeline" | "tasks" | "budget";
@@ -200,6 +205,32 @@ const extractProjectIdFromUrl = (urlString: string): string | null => {
   }
 };
 
+const isProdQaRun = () => process.env.QA_E2E_MODE === "prod";
+
+const registerCreatedQaWorkspace = (workspace: QaWorkspaceHandle) => {
+  const registryPath = process.env.QA_CREATED_PROJECTS_FILE?.trim();
+  if (!registryPath || !workspace.createdByQa || !workspace.projectId) {
+    return;
+  }
+  fs.mkdirSync(path.dirname(registryPath), { recursive: true });
+  fs.appendFileSync(registryPath, `${workspace.projectId}\n`, "utf8");
+};
+
+const assertManagedProdQaWorkspace = (workspace: QaWorkspaceHandle) => {
+  if (!isProdQaRun()) {
+    return;
+  }
+  if (!workspace.createdByQa || !workspace.projectId) {
+    throw new Error("Prod QA smoke must use a dedicated managed QA workspace with a known projectId.");
+  }
+  if (!isQaProjectId(workspace.projectId)) {
+    throw new Error(`Prod QA workspace must use a managed QA project id, got "${workspace.projectId}".`);
+  }
+  if (!isQaProjectName(workspace.projectName)) {
+    throw new Error(`Prod QA workspace must use a managed QA project name, got "${workspace.projectName}".`);
+  }
+};
+
 export const openProjectWorkspace = async (page: Page): Promise<QaWorkspaceHandle> => {
   assertQaWorkspaceSafety({
     baseUrl: process.env.QA_BASE_URL,
@@ -262,6 +293,15 @@ const resolveCleanupUrls = (projectId: string): string[] => {
   return [...urls];
 };
 
+const resolveProjectApiCollectionUrls = (): string[] => {
+  const urls = new Set<string>();
+  resolveCleanupOrigins().forEach((origin) => {
+    urls.add(`${origin}/api/projects`);
+    urls.add(`${origin}/gant/api/projects`);
+  });
+  return [...urls];
+};
+
 export const cleanupQaWorkspace = async (page: Page, workspace: QaWorkspaceHandle): Promise<void> => {
   if (!workspace.createdByQa || !workspace.projectId) {
     return;
@@ -299,6 +339,9 @@ export const withQaWorkspace = async <T>(
   page: Page,
   run: (workspace: QaWorkspaceHandle) => Promise<T>,
 ): Promise<T> => {
+  if (isProdQaRun()) {
+    throw new Error("Prod QA smoke must create the workspace via API and must not mutate UI-created or existing projects.");
+  }
   const workspace = await openProjectWorkspace(page);
   let runError: unknown = null;
   let result: T | null = null;
@@ -332,8 +375,6 @@ export const withQaWorkspace = async <T>(
   return result as T;
 };
 
-const createQaProjectId = () => `project-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
 export const createQaWorkspaceViaApi = async (
   apiContext: APIRequestContext,
 ): Promise<QaWorkspaceHandle> => {
@@ -344,20 +385,33 @@ export const createQaWorkspaceViaApi = async (
 
   const projectId = createQaProjectId();
   const projectName = createQaProjectName();
-  const response = await apiContext.post(`${resolveQaBackendOrigin()}/api/projects`, {
-    data: {
-      id: projectId,
-      name: projectName,
-      startDate: new Date().toISOString(),
-    },
-  });
-  expect(response.ok()).toBe(true);
-
-  return {
-    projectId,
-    projectName,
-    createdByQa: true,
+  const payload = {
+    id: projectId,
+    name: projectName,
+    startDate: new Date().toISOString(),
   };
+  const errors: string[] = [];
+
+  for (const projectApiUrl of resolveProjectApiCollectionUrls()) {
+    const response = await apiContext.post(projectApiUrl, {
+      data: payload,
+    });
+    if (response.ok()) {
+      return {
+        projectId,
+        projectName,
+        createdByQa: true,
+      };
+    }
+
+    const responseBody = await response
+      .text()
+      .then((text) => text.slice(0, 200))
+      .catch(() => "");
+    errors.push(`${projectApiUrl} -> HTTP ${response.status()} ${responseBody}`.trim());
+  }
+
+  throw new Error(`Не удалось создать QA-проект через API: ${errors.join("; ")}`);
 };
 
 export const withQaWorkspaceViaApi = async <T>(
@@ -366,6 +420,8 @@ export const withQaWorkspaceViaApi = async <T>(
   run: (workspace: QaWorkspaceHandle) => Promise<T>,
 ): Promise<T> => {
   const workspace = await createQaWorkspaceViaApi(apiContext);
+  assertManagedProdQaWorkspace(workspace);
+  registerCreatedQaWorkspace(workspace);
   let runError: unknown = null;
   let result: T | null = null;
 

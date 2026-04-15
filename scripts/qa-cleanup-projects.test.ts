@@ -9,13 +9,24 @@ import {
 
 describe("qa-cleanup-projects", () => {
   it("parses supported flags", () => {
-    const parsed = parseArgs(["--base-url", "http://127.0.0.1:3000/gant", "--include-legacy", "--dry-run"]);
+    const parsed = parseArgs([
+      "--base-url",
+      "http://127.0.0.1:3000/gant",
+      "--include-legacy",
+      "--dry-run",
+      "--project-id",
+      "codex-qa-project-1",
+      "--project-id-file",
+      "/tmp/qa-projects.txt",
+    ]);
     expect(parsed).toEqual({
       baseUrl: "http://127.0.0.1:3000/gant",
       backendOrigin: null,
       includeLegacy: true,
       dryRun: true,
       help: false,
+      projectIds: ["codex-qa-project-1"],
+      projectIdFile: "/tmp/qa-projects.txt",
     });
   });
 
@@ -99,6 +110,34 @@ describe("qa-cleanup-projects", () => {
     expect(result.deleted).toEqual(["project-1"]);
   });
 
+  it("treats backend 400 project-not-found as already cleaned", async () => {
+    const fetchImpl = vi.fn(async (input: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (method === "GET" && input === "https://vibe.bbooster.io/api/projects") {
+        return new Response(
+          JSON.stringify({
+            items: [{ id: "project-1", name: "Codex QA project 123" }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (method === "DELETE" && input === "https://vibe.bbooster.io/api/projects/project-1") {
+        return new Response(JSON.stringify({ error: "Project not found." }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("not-found", { status: 404 });
+    });
+
+    const result = await cleanupQaProjectsViaApi({
+      baseUrl: "https://vibe.bbooster.io/gant",
+      fetchImpl,
+    });
+
+    expect(result.deleted).toEqual(["project-1"]);
+  });
+
   it("supports dry-run with legacy prefixes", async () => {
     const fetchImpl = vi.fn(async () =>
       new Response(
@@ -121,5 +160,38 @@ describe("qa-cleanup-projects", () => {
     expect(result.candidates).toHaveLength(2);
     expect(result.deletedCount).toBe(0);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("deletes only explicitly listed managed QA project ids", async () => {
+    const fetchImpl = vi.fn(async (input: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (method === "DELETE" && input === "https://vibe.bbooster.io/api/projects/codex-qa-project-1") {
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      if (method === "DELETE" && input === "https://vibe.bbooster.io/api/projects/codex-qa-project-2") {
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      return new Response("not-found", { status: 404 });
+    });
+
+    const result = await cleanupQaProjectsViaApi({
+      baseUrl: "https://vibe.bbooster.io/gant",
+      projectIds: ["codex-qa-project-1", "codex-qa-project-2"],
+      fetchImpl,
+    });
+
+    expect(result.listUrl).toBeNull();
+    expect(result.deleted).toEqual(["codex-qa-project-1", "codex-qa-project-2"]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses to delete direct project ids outside managed QA namespace", async () => {
+    await expect(
+      cleanupQaProjectsViaApi({
+        baseUrl: "https://vibe.bbooster.io/gant",
+        projectIds: ["customer-project-1"],
+        fetchImpl: vi.fn(),
+      }),
+    ).rejects.toThrow(/Refusing to delete non-managed project ids/);
   });
 });

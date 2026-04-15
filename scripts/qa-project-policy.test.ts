@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   assertQaWorkspaceSafety,
+  createQaProjectId,
   createQaProjectName,
   isLocalQaBaseUrl,
+  isQaProjectId,
   isQaProjectName,
 } from "./qa-project-policy.mjs";
 
@@ -41,5 +43,16 @@ describe("qa-project-policy", () => {
     expect(isQaProjectName(name)).toBe(true);
     expect(isQaProjectName("QA project legacy")).toBe(false);
     expect(isQaProjectName("QA project legacy", { includeLegacy: true })).toBe(true);
+  });
+
+  it("creates managed QA project ids and recognizes them", () => {
+    const projectId = createQaProjectId({
+      now: 1773573573000,
+      random: () => 0.12345,
+    });
+
+    expect(projectId).toMatch(/^codex-qa-project-1773573573000-/);
+    expect(isQaProjectId(projectId)).toBe(true);
+    expect(isQaProjectId("project-1773573573000-abc123")).toBe(false);
   });
 });

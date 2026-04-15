@@ -169,6 +169,8 @@ For tasks with a plan file, each plan must include:
 - В UI e2e каждый тест обязан создавать отдельный fresh QA-проект; fallback на существующие пользовательские проекты запрещен.
 - Ошибка cleanup временного QA-проекта считается блокирующим QA-fail (нельзя завершать проверку статусом PASS).
 - Продовые UI CRUD-проверки разрешены только вручную через `qa:smoke:prod -- --base-url <url>`; автозапуск в PR/nightly/task-conveyor запрещен.
+- Продовый smoke обязан работать только внутри нового QA-managed проекта, созданного в текущем запуске через API с уникальными QA-prefixed `id`/именем; трогать существующие продовые проекты/задачи/данные запрещено.
+- Для `qa:smoke:prod` запрещены массовые pre-run/post-run cleanup sweep по продовым данным; cleanup может удалять только `projectId`, явно созданные и записанные текущим запуском smoke.
 - В `task:qa:agent` после PASS `qa:agent` обязателен условный запуск `qa:smoke:pr` по diff-зонам `ui/api/projects/state`; падение smoke блокирует `QA_CHECKPOINT` и подготовку preview.
 - Для UI-изменений в layout/visibility/navigation/collapse на project page перед финальным статусом обязателен live browser smoke: либо изолированный Playwright с релевантным сценарием, либо ручная браузерная проверка на живом preview с явно записанным результатом. HTTP reachability, code-reading и только `qa:agent` для таких задач недостаточны.
 - Вести реестр baseline-исключений в `Docs/qa-baseline.md`; любые новые исключения фиксировать отдельным diff.
@@ -239,7 +241,7 @@ Use this policy when configuring Codex code review and when defining what should
 - `npm run qa:agent`: deterministic QA gate (lint -> lint:fix -> lint re-check -> typecheck -> test -> build).
 - `npm run qa:smoke:pr`: обязательный PR smoke (Playwright, критичный пользовательский путь) на изолированной копии SQLite.
 - `npm run qa:e2e:nightly`: расширенный nightly E2E (Playwright) на изолированной копии SQLite.
-- `npm run qa:smoke:prod -- --base-url <url>`: ручной продовый smoke `create/open/save/archive/delete` с временным QA-проектом и обязательным cleanup.
+- `npm run qa:smoke:prod -- --base-url <url>`: ручной продовый smoke `create/open/save/archive/delete` только в QA-managed проекте текущего запуска, с уникальными QA-prefixed данными и обязательным точечным cleanup по текущему run-registry.
 - `npm run qa:cleanup -- --base-url <url> [--include-legacy] [--dry-run]`: sweep orphaned QA-проектов через API; для локальной разработки по умолчанию использует `http://127.0.0.1:3000/gant` и backend `:4000`.
 - `npm run qa:contracts`: проверка паритета `/api/*` и `/gant/api/*`.
 - `npm run qa:security`: secret scan + `npm audit --omit=dev --audit-level=high`.

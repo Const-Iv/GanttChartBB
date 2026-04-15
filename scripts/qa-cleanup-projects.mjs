@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
+import fs from "node:fs";
 import { pathToFileURL } from "node:url";
-import { isQaProjectName, normalizeQaBaseUrl } from "./qa-project-policy.mjs";
+import { isQaProjectId, isQaProjectName, normalizeQaBaseUrl } from "./qa-project-policy.mjs";
 
 const parseArgs = (argv) => {
   const parsed = {
@@ -10,6 +11,8 @@ const parseArgs = (argv) => {
     includeLegacy: false,
     dryRun: false,
     help: false,
+    projectIds: [],
+    projectIdFile: null,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -32,6 +35,16 @@ const parseArgs = (argv) => {
       parsed.dryRun = true;
       continue;
     }
+    if (arg === "--project-id") {
+      parsed.projectIds.push(argv[index + 1] ?? "");
+      index += 1;
+      continue;
+    }
+    if (arg === "--project-id-file") {
+      parsed.projectIdFile = argv[index + 1] ?? null;
+      index += 1;
+      continue;
+    }
     if (arg === "--help" || arg === "-h") {
       parsed.help = true;
     }
@@ -47,10 +60,17 @@ const printUsage = () => {
   console.log("Options:");
   console.log("  --backend-origin   Explicit backend origin override for list/delete requests.");
   console.log("  --include-legacy   Also delete legacy prefixes (`QA project`, `QA debug`).");
+  console.log("  --project-id       Delete only the specified managed QA project id (repeatable).");
+  console.log("  --project-id-file  Delete only managed QA project ids listed in the file (newline-separated).");
   console.log("  --dry-run          Print matched QA projects without deleting.");
   console.log("  --help");
 };
 
+/**
+ * @param {string} baseUrl
+ * @param {string | null | undefined} backendOrigin
+ * @returns {string[]}
+ */
 export const buildProjectApiUrls = (baseUrl, backendOrigin = null) => {
   const normalizedBaseUrl = normalizeQaBaseUrl(baseUrl);
   const parsed = new URL(normalizedBaseUrl);
@@ -84,6 +104,23 @@ export const buildProjectApiUrls = (baseUrl, backendOrigin = null) => {
 
 export const resolveQaProjectCandidates = (items, options = {}) =>
   (Array.isArray(items) ? items : []).filter((item) => isQaProjectName(item?.name, options));
+
+const readProjectIdsFromFile = (filePath) => {
+  if (typeof filePath !== "string" || filePath.trim().length === 0) {
+    return [];
+  }
+  if (!fs.existsSync(filePath)) {
+    return [];
+  }
+  return fs
+    .readFileSync(filePath, "utf8")
+    .split(/\r?\n/g)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+};
+
+const resolveDirectProjectIds = (projectIds = [], projectIdFile = null) =>
+  [...new Set([...(Array.isArray(projectIds) ? projectIds : []), ...readProjectIdsFromFile(projectIdFile)])];
 
 const listProjectsViaApi = async ({ baseUrl, backendOrigin, fetchImpl }) => {
   const errors = [];
@@ -123,6 +160,17 @@ const deleteProjectViaApi = async ({ baseUrl, backendOrigin, projectId, fetchImp
         sawNotFound = true;
         continue;
       }
+      if (response.status === 400) {
+        const responseBody = await response
+          .clone()
+          .text()
+          .then((text) => text.trim())
+          .catch(() => "");
+        if (/project not found/i.test(responseBody)) {
+          sawNotFound = true;
+          continue;
+        }
+      }
       errors.push(`${deleteUrl} -> HTTP ${response.status}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -144,6 +192,42 @@ export const cleanupQaProjectsViaApi = async (options = {}) => {
   const includeLegacy = options.includeLegacy === true;
   const dryRun = options.dryRun === true;
   const fetchImpl = options.fetchImpl ?? fetch;
+  const directProjectIds = resolveDirectProjectIds(options.projectIds, options.projectIdFile);
+
+  if (directProjectIds.length > 0) {
+    const invalidProjectIds = directProjectIds.filter((projectId) => !isQaProjectId(projectId));
+    if (invalidProjectIds.length > 0) {
+      throw new Error(`Refusing to delete non-managed project ids: ${invalidProjectIds.join(", ")}`);
+    }
+
+    const candidates = directProjectIds.map((projectId) => ({
+      id: projectId,
+      name: null,
+    }));
+    const deleted = [];
+
+    if (!dryRun) {
+      for (const projectId of directProjectIds) {
+        await deleteProjectViaApi({
+          baseUrl,
+          backendOrigin,
+          projectId,
+          fetchImpl,
+        });
+        deleted.push(projectId);
+      }
+    }
+
+    return {
+      baseUrl,
+      listUrl: null,
+      candidates,
+      deleted,
+      deletedCount: deleted.length,
+      dryRun,
+      includeLegacy,
+    };
+  }
 
   const { items, listUrl } = await listProjectsViaApi({ baseUrl, backendOrigin, fetchImpl });
   const candidates = resolveQaProjectCandidates(items, { includeLegacy });
@@ -184,6 +268,8 @@ const run = async () => {
     backendOrigin: parsed.backendOrigin,
     includeLegacy: parsed.includeLegacy,
     dryRun: parsed.dryRun,
+    projectIds: parsed.projectIds,
+    projectIdFile: parsed.projectIdFile,
   });
 
   console.log(`[qa-cleanup] baseUrl: ${result.baseUrl}`);
@@ -191,7 +277,8 @@ const run = async () => {
   console.log(`[qa-cleanup] matched: ${result.candidates.length}`);
   result.candidates.forEach((item) => {
     const action = result.dryRun ? "match" : "deleted";
-    console.log(`[qa-cleanup] ${action}: ${item.id} | ${item.name}`);
+    const suffix = item?.name ? ` | ${item.name}` : "";
+    console.log(`[qa-cleanup] ${action}: ${item.id}${suffix}`);
   });
 
   if (result.dryRun) {

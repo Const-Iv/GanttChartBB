@@ -20,6 +20,7 @@ const LOCAL_DEFAULT_BASE_URL = "http://127.0.0.1:3000";
 const LOCAL_DEFAULT_BACKEND_ORIGIN = "http://127.0.0.1:4000";
 const QA_DB_DIR_RELATIVE = path.join("tmp", "qa-db-runs");
 const QA_NEXT_DIST_ROOT_RELATIVE = path.join("tmp", "qa-next-runs");
+const QA_PROD_RUNS_ROOT_RELATIVE = path.join("tmp", "qa-prod-runs");
 const SOURCE_DB_RELATIVE = path.join("backend", "data", "gantt-bb.sqlite");
 const SQLITE_SIDECAR_SUFFIXES = ["-wal", "-shm"];
 const ALLOWED_MODES = new Set(["smoke", "nightly", "prod"]);
@@ -313,6 +314,12 @@ const cleanupQaNextArtifacts = ({ repoRoot, mode }) => {
 
 export { cleanupQaNextArtifacts };
 
+const createProdCreatedProjectsRegistryPath = ({ repoRoot }) => {
+  const targetDir = path.join(repoRoot, QA_PROD_RUNS_ROOT_RELATIVE);
+  fs.mkdirSync(targetDir, { recursive: true });
+  return path.join(targetDir, `prod-created-projects-${Date.now()}-${process.pid}.txt`);
+};
+
 const ensureQaE2EDependencies = ({ repoRoot, useIsolatedDb }) => {
   const rootPreflight = ensureDependenciesInstalled({
     repoRoot,
@@ -366,6 +373,25 @@ const runQaCleanupSweep = ({ repoRoot, baseUrl, includeLegacy = false, phase }) 
   }
 };
 
+const runQaCleanupByRegistry = ({ repoRoot, baseUrl, projectIdFile, phase }) => {
+  const scriptPath = path.join(repoRoot, "scripts", "qa-cleanup-projects.mjs");
+  const args = [scriptPath, "--base-url", baseUrl, "--project-id-file", projectIdFile];
+
+  console.log(`[qa-e2e-isolated] QA cleanup by registry (${phase})`);
+  const result = spawnSync(process.execPath, args, {
+    cwd: repoRoot,
+    stdio: "inherit",
+    env: process.env,
+  });
+
+  if (result.error) {
+    throw new Error(`qa cleanup by registry failed to start: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error(`qa cleanup by registry failed (${result.status}) during ${phase}`);
+  }
+};
+
 /**
  * @param {{
  *   mode: string;
@@ -375,6 +401,7 @@ const runQaCleanupSweep = ({ repoRoot, baseUrl, includeLegacy = false, phase }) 
  *   backendOrigin?: string;
  *   frontendPort?: number | null;
  *   backendPort?: number | null;
+ *   createdProjectsFile?: string | null;
  * }} params
  * @returns {Record<string, string | undefined>}
  */
@@ -386,6 +413,7 @@ const buildRunnerEnv = ({
   backendOrigin = LOCAL_DEFAULT_BACKEND_ORIGIN,
   frontendPort = null,
   backendPort = null,
+  createdProjectsFile = null,
 }) => {
   const env = {
     ...parentEnv,
@@ -397,6 +425,9 @@ const buildRunnerEnv = ({
   if (mode === "prod") {
     const baseOrigin = new URL(baseUrl).origin;
     env.QA_BACKEND_ORIGIN = baseOrigin;
+    if (createdProjectsFile) {
+      env.QA_CREATED_PROJECTS_FILE = createdProjectsFile;
+    }
     delete env.QA_E2E_DB_PATH;
     return env;
   }
@@ -413,7 +444,7 @@ const buildRunnerEnv = ({
   return env;
 };
 
-const runPlaywright = ({ repoRoot, options, dbPath, runtime }) => {
+const runPlaywright = ({ repoRoot, options, dbPath, runtime, createdProjectsFile = null }) => {
   const command = process.platform === "win32" ? "playwright.cmd" : "playwright";
   const args = [
     "test",
@@ -435,6 +466,7 @@ const runPlaywright = ({ repoRoot, options, dbPath, runtime }) => {
       backendOrigin: runtime?.backendOrigin ?? LOCAL_DEFAULT_BACKEND_ORIGIN,
       frontendPort: runtime?.frontendPort ?? null,
       backendPort: runtime?.backendPort ?? null,
+      createdProjectsFile,
       parentEnv: process.env,
     }),
   });
@@ -456,6 +488,7 @@ const run = async () => {
   const repoRoot = resolveRepoRoot();
   let isolatedDbPath = null;
   let runtime = null;
+  let prodCreatedProjectsFile = null;
   let exitCode = 0;
 
   try {
@@ -463,14 +496,6 @@ const run = async () => {
       repoRoot,
       useIsolatedDb: options.useIsolatedDb,
     });
-
-    if (options.mode === "prod") {
-      runQaCleanupSweep({
-        repoRoot,
-        baseUrl: options.baseUrl,
-        phase: "pre-run",
-      });
-    }
 
     if (options.useIsolatedDb) {
       runtime = await resolveIsolatedLocalRuntime();
@@ -488,6 +513,7 @@ const run = async () => {
       console.log(`[qa-e2e-isolated] Sidecars copied: ${copyResult.copiedSidecars.join(", ") || "none"}`);
     } else {
       console.log("[qa-e2e-isolated] Running in prod mode without local DB copy.");
+      prodCreatedProjectsFile = createProdCreatedProjectsRegistryPath({ repoRoot });
     }
 
     exitCode = runPlaywright({
@@ -495,6 +521,7 @@ const run = async () => {
       options,
       dbPath: isolatedDbPath,
       runtime,
+      createdProjectsFile: prodCreatedProjectsFile,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -504,9 +531,10 @@ const run = async () => {
 
   if (options.mode === "prod") {
     try {
-      runQaCleanupSweep({
+      runQaCleanupByRegistry({
         repoRoot,
         baseUrl: options.baseUrl,
+        projectIdFile: prodCreatedProjectsFile,
         phase: "post-run",
       });
     } catch (error) {
@@ -533,6 +561,16 @@ const run = async () => {
     if (cleanupErrors.length > 0) {
       console.error("[qa-e2e-isolated] Failed to cleanup isolated Next artifacts:");
       cleanupErrors.forEach((entry) => console.error(`- ${entry}`));
+      exitCode = 1;
+    }
+  }
+
+  if (prodCreatedProjectsFile && fs.existsSync(prodCreatedProjectsFile)) {
+    try {
+      fs.rmSync(prodCreatedProjectsFile, { force: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`[qa-e2e-isolated] Failed to remove prod QA registry: ${message}`);
       exitCode = 1;
     }
   }

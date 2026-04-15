@@ -1,17 +1,18 @@
 import { expect, test } from "@playwright/test";
 
-import { openTasksTab, withQaWorkspace } from "./helpers";
+import { openQaWorkspaceRoute, openTasksTab, withQaWorkspaceViaApi } from "./helpers";
 
 const getProjectRowById = (projectId: string) =>
   `tbody tr:has-text("${projectId}")`;
 
-test("Project CRUD/status smoke: create -> edit -> archive -> delete", async ({ page }) => {
-  await withQaWorkspace(page, async (workspace) => {
+test("Project CRUD/status smoke: create -> edit -> archive -> delete", async ({ page, request }) => {
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
     if (!workspace.projectId) {
       throw new Error("QA project id was not resolved from URL.");
     }
     const projectId = workspace.projectId;
 
+    await openQaWorkspaceRoute(page, workspace);
     await expect(page.getByRole("button", { name: "Гант", exact: true })).toBeVisible({ timeout: 60_000 });
     await openTasksTab(page);
     await expect(page.getByTestId("project-panel-gantt")).toBeVisible({ timeout: 30_000 });

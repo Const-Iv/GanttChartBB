@@ -114,12 +114,14 @@ describe("qa-e2e-isolated helpers", () => {
       mode: "prod",
       baseUrl: "https://vibe.bbooster.io/gant",
       dbPath: null,
+      createdProjectsFile: "/tmp/qa-created-projects.txt",
       parentEnv: { QA_E2E_DB_PATH: "/tmp/old.sqlite" },
     });
 
     expect(env.QA_E2E_MODE).toBe("prod");
     expect(env.QA_SKIP_WEBSERVER).toBe("1");
     expect(env.QA_BACKEND_ORIGIN).toBe("https://vibe.bbooster.io");
+    expect(env.QA_CREATED_PROJECTS_FILE).toBe("/tmp/qa-created-projects.txt");
     expect(Object.hasOwn(env, "QA_E2E_DB_PATH")).toBe(false);
   });
 
