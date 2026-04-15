@@ -274,6 +274,7 @@ import {
   calculateTaskProgressFromSegments,
   collectSegmentWorkingDates,
   distributeSegmentMetricTotalByDuration as distributeSegmentMetricTotalByDurationModel,
+  deriveSegmentEditStartConstraint,
   deriveTaskStatusFromProgress,
   distributeSegmentStatusesByProgress,
   mergeOverlappingSegmentsFromIndex as mergeOverlappingSegmentsFromIndexModel,
@@ -8356,6 +8357,7 @@ function ProjectApp() {
           hydratedSegments,
           task.manualWorkingDates
         );
+        const nextStartConstraint = deriveSegmentEditStartConstraint(task, schedule.startDate);
         let nextProgress = calculateTaskProgressFromSegments(schedule.segments);
         const nextTaskDraft: Task = {
           ...task,
@@ -8387,6 +8389,8 @@ function ProjectApp() {
           duration: schedule.duration,
           breakDates: schedule.breakDates,
           manualWorkingDates: schedule.manualWorkingDates,
+          constraintType: nextStartConstraint.constraintType,
+          constraintDate: nextStartConstraint.constraintDate,
           segments: schedule.segments,
           work: nextWork,
           workUnits: nextWorkUnits,
@@ -11532,6 +11536,7 @@ function ProjectApp() {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
       if (taskPopupRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest("[data-calendar-popover='true']")) return;
       if (assigneeDropdownRef.current?.contains(target)) return;
       if (dependencyDropdownRef.current?.contains(target)) return;
       if (constraintDropdownRef.current?.contains(target)) return;
@@ -15170,15 +15175,25 @@ function ProjectApp() {
                             <div className="grid grid-cols-2 gap-2">
                               <div className="space-y-1">
                                 <div className="text-[9px] uppercase tracking-wide text-brand-black/40">Старт</div>
-                                <input
-                                  type="date"
-                                  title="Старт сегмента"
-                                  value={formatDateKey(segment.startDate)}
-                                  onChange={(event) => {
-                                    if (!event.target.value) return;
-                                    updateTaskSegmentStartDate(task.id, index, parseDateKey(event.target.value));
+                                <InlineDatePicker
+                                  value={segment.startDate}
+                                  onChange={(date) => {
+                                    if (!date) return;
+                                    updateTaskSegmentStartDate(task.id, index, date);
                                   }}
-                                  className="h-8 w-full rounded-md border border-brand-gray bg-white px-2 text-[10px] text-brand-black"
+                                  ariaLabel={`Старт сегмента ${index + 1} задачи «${task.name}»`}
+                                  title="Старт сегмента"
+                                  className="w-full"
+                                  triggerClassName="h-8 w-full justify-between rounded-md border border-brand-gray px-2 text-[10px] text-brand-black"
+                                  textClassName="truncate text-[10px] text-brand-black"
+                                  format="long"
+                                  dayKeyPrefix={`task-segment-start-${task.id}-${index}`}
+                                  triggerProps={{
+                                    "data-task-drawer-segment-start-trigger": true,
+                                    "data-task-id": task.id,
+                                    "data-segment-index": index,
+                                    "data-date-key": formatDateKey(segment.startDate),
+                                  }}
                                 />
                               </div>
                               <div className="space-y-1">

@@ -71,6 +71,7 @@
 - For icon-only headers, provide explicit text label or accessible `aria-label`.
 - For user-facing date selection in `src`, reuse the shared calendar seam (`CalendarPopover` / `InlineDatePicker`) instead of duplicating popup markup or reintroducing native `type="date"` controls with divergent browser UI.
 - For portaled date pickers, keep the shared `CalendarPopover` layer above task popups and modal dialogs; do not patch consumer screens with lower local `z-index` overrides, because portal rendering bypasses parent stacking assumptions.
+- For drawer/modal outside-click guards, treat the shared `CalendarPopover` portal as an in-flow interaction surface; do not let parent consumers close themselves while the user is choosing a date from the shared picker.
 - For searchable selectors rendered as `input + native select`, do not rely on hidden `option` filtering as the only feedback: show visible result state outside the closed select (`count`, `empty state`, or quick-pick items), otherwise users cannot observe that search is working.
 - Keep date/time handling deterministic across serialize/deserialize boundaries.
 - For Gantt violation display, do not paint the entire task row red. Keep the alert accent local to task surfaces (`?` in the left column and the task bar itself), and hide all violation affordances for `done` tasks through a shared display-policy helper instead of inline JSX conditions.

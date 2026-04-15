@@ -1,8 +1,11 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
   CALENDAR_POPOVER_LAYER_CLASS,
   DEFAULT_CALENDAR_POPOVER_Z_INDEX,
+  default as CalendarPopover,
   getCalendarPopoverClassName,
 } from "@/app/_components/CalendarPopover";
 
@@ -22,5 +25,25 @@ describe("CalendarPopover", () => {
     expect(className).toContain("border-brand-gray/80");
     expect(className).toContain("left-0");
     expect(className).toContain("custom-shadow");
+  });
+
+  it("renders shared data hooks for portal and day selection", () => {
+    const markup = renderToStaticMarkup(
+      React.createElement(CalendarPopover, {
+        calendarDate: new Date(2026, 3, 1),
+        rows: [{ label: "", cells: [1, 2, 3, 4, 5, 6, 7] }],
+        selectedDate: new Date(2026, 3, 2),
+        onPrevMonth: () => undefined,
+        onNextMonth: () => undefined,
+        onSelectDate: () => undefined,
+        dayKeyPrefix: "calendar-test",
+      })
+    );
+
+    expect(markup).toContain('data-calendar-popover="true"');
+    expect(markup).toContain('data-calendar-month-key="2026-04"');
+    expect(markup).toContain('data-calendar-nav="prev"');
+    expect(markup).toContain('data-calendar-nav="next"');
+    expect(markup).toContain('data-calendar-day-key="2026-04-01"');
   });
 });

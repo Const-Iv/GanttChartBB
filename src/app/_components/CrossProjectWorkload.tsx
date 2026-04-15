@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, Loader2, RefreshCw } from "lucide-react";
+
+import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import { fetchCrossProjectWorkload } from "@/lib/api";
 import type {
   CrossWorkloadResponse,
@@ -19,6 +21,11 @@ const formatDateInput = (date: Date): string => {
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+};
+
+const parseDateInput = (value: string): Date => {
+  const [year, month, day] = value.split("-").map((part) => Number.parseInt(part, 10));
+  return new Date(year, (month || 1) - 1, day || 1);
 };
 
 const formatHoursLabel = (hours: number): string => {
@@ -465,24 +472,38 @@ export default function CrossProjectWorkload() {
         <h1 className="text-sm font-semibold text-brand-black">Загрузка сотрудников</h1>
 
         <div className="flex items-center gap-2 ml-auto">
-          <label className="text-[11px] text-brand-black/60">
-            С:
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="ml-1 px-1.5 py-0.5 border border-brand-gray rounded text-xs text-brand-black"
+          <div className="flex items-center gap-1">
+            <span className="text-[11px] text-brand-black/60">С:</span>
+            <InlineDatePicker
+              value={parseDateInput(fromDate)}
+              onChange={(date) => {
+                if (!date) return;
+                setFromDate(formatDateInput(date));
+              }}
+              ariaLabel="Дата начала диапазона"
+              title="Дата начала диапазона"
+              triggerClassName="h-7 min-w-[104px] justify-between rounded border border-brand-gray px-1.5 py-0.5 text-xs text-brand-black"
+              textClassName="text-xs text-brand-black"
+              format="short"
+              dayKeyPrefix="cross-workload-from"
             />
-          </label>
-          <label className="text-[11px] text-brand-black/60">
-            По:
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="ml-1 px-1.5 py-0.5 border border-brand-gray rounded text-xs text-brand-black"
+          </div>
+          <div className="flex items-center gap-1">
+            <span className="text-[11px] text-brand-black/60">По:</span>
+            <InlineDatePicker
+              value={parseDateInput(toDate)}
+              onChange={(date) => {
+                if (!date) return;
+                setToDate(formatDateInput(date));
+              }}
+              ariaLabel="Дата конца диапазона"
+              title="Дата конца диапазона"
+              triggerClassName="h-7 min-w-[104px] justify-between rounded border border-brand-gray px-1.5 py-0.5 text-xs text-brand-black"
+              textClassName="text-xs text-brand-black"
+              format="short"
+              dayKeyPrefix="cross-workload-to"
             />
-          </label>
+          </div>
           <button
             type="button"
             onClick={handleRefresh}
