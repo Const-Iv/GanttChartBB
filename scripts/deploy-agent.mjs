@@ -12,9 +12,13 @@ const STEP_TITLES = {
   2: "Обновление фронтенда (build + rsync)",
 };
 
+const DEFAULT_SSH_KEY_CANDIDATES = [
+  "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/bbai-vibe.pem",
+  "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/bbai-vibe.pem",
+];
+
 const DEFAULT_CONFIG = {
-  sshKey:
-    "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/bbai-vibe.pem",
+  sshKey: DEFAULT_SSH_KEY_CANDIDATES[0],
   sshUser: "ubuntu",
   sshHost: "18.199.37.133",
   backendRoot: "/srv/gant/backend",
@@ -31,6 +35,10 @@ const parseInteger = (value, fallback) => {
   }
   const parsed = Number.parseInt(value, 10);
   return Number.isNaN(parsed) ? fallback : parsed;
+};
+
+const resolveDefaultSshKey = (fileExists = fs.existsSync) => {
+  return DEFAULT_SSH_KEY_CANDIDATES.find((candidate) => fileExists(candidate)) || DEFAULT_CONFIG.sshKey;
 };
 
 const quoteShellValue = (value) => {
@@ -127,9 +135,9 @@ const parseArgs = (argv) => {
   return parsed;
 };
 
-const resolveConfig = (env = process.env) => {
+const resolveConfig = (env = process.env, fileExists = fs.existsSync) => {
   return {
-    sshKey: env.DEPLOY_SSH_KEY || DEFAULT_CONFIG.sshKey,
+    sshKey: env.DEPLOY_SSH_KEY || resolveDefaultSshKey(fileExists),
     sshUser: env.DEPLOY_SSH_USER || DEFAULT_CONFIG.sshUser,
     sshHost: env.DEPLOY_SSH_HOST || DEFAULT_CONFIG.sshHost,
     backendRoot: env.DEPLOY_BACKEND_ROOT || DEFAULT_CONFIG.backendRoot,

@@ -312,6 +312,27 @@ describe("deploy-agent", () => {
     expect(() => parseArgs(["--from-step", "0", "--to-step", "2"])).toThrowError();
   });
 
+  it("использует текущий canonical ssh key path по умолчанию", () => {
+    const config = resolveConfig({} as NodeJS.ProcessEnv, (value) => value === DEFAULT_CONFIG.sshKey);
+
+    expect(DEFAULT_CONFIG.sshKey).toBe(
+      "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/bbai-vibe.pem",
+    );
+    expect(config.sshKey).toBe(DEFAULT_CONFIG.sshKey);
+  });
+
+  it("fallback на legacy ssh key path, если canonical path недоступен", () => {
+    const config = resolveConfig(
+      {} as NodeJS.ProcessEnv,
+      (value) =>
+        value === "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/bbai-vibe.pem",
+    );
+
+    expect(config.sshKey).toBe(
+      "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/bbai-vibe.pem",
+    );
+  });
+
   it("env overrides перекрывают defaults", () => {
     const env = {
       DEPLOY_SSH_KEY: "/tmp/key.pem",

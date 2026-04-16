@@ -84,6 +84,101 @@
 - Baseline register `Docs/qa-baseline.md` не изменялся.
 - Новый baseline-исключение не добавлялся.
 
+## 2026-04-15 — deploy ssh key path drift (`scripts/deploy-agent.mjs`)
+
+### Bugfix intake
+
+- Source: user report during manual deploy from local `main`.
+- Environment: локальный main worktree, commit `7ab23d4d`, дата `2026-04-15`.
+- Severity: `P1` — production deploy blocker, rollout stops before backend update.
+
+### Reproduction
+
+- Steps:
+  - запустить `npm run deploy:agent` из локального `main`;
+  - дождаться шага `1`.
+- Expected:
+  - deploy uses the currently available local SSH key and continues to backend rollout.
+- Actual:
+  - conveyor stops with `FAILED_STEP=1` and `SSH-ключ не найден: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/bbai-vibe.pem`.
+
+### Root cause
+
+- `scripts/deploy-agent.mjs` kept a single stale absolute path in `DEFAULT_CONFIG.sshKey`.
+- The real key was already present at `/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/bbai-vibe.pem`, so the failure happened before any remote deploy action.
+
+### Class-level analysis
+
+- Defect class: local deploy/prod-db helpers depend on a single host-specific absolute SSH key path that can drift when the operator renames or relocates the parent directory.
+- Broken invariant: production helpers must resolve an existing local SSH key from the supported operator paths unless an explicit env override is provided.
+- Shared seam: `scripts/deploy-agent.mjs` `resolveConfig()` default SSH-key resolution, reused by `scripts/db-prod-agent.mjs`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - manual deploy from clean synced `main` stopped before step `1` because local key discovery pointed to an outdated absolute path.
+- Task:
+  - restore no-override deploy execution and prevent the same path-drift class from reappearing on the shared production helper seam.
+- Action:
+  - replaced single-path default with canonical + legacy candidate resolution in `scripts/deploy-agent.mjs`;
+  - added regression tests for canonical default and legacy fallback in `scripts/deploy-agent.test.ts`;
+  - re-ran targeted script tests and full deterministic QA gate.
+- Result:
+  - deploy helpers now prefer the current canonical key path, still tolerate the legacy directory, and keep `DEPLOY_SSH_KEY` as the highest-priority override.
+- profile data:
+  - hotspot seam touched: `scripts/deploy-agent.mjs` — deploy/prod-db config source;
+  - reusable guard added: `scripts/deploy-agent.test.ts`;
+  - security impact: credential file contents were not read, printed, or edited.
+- repo-RAG:
+  - checked `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, and prior `Docs/qa-implementation-log.md` entries around the same SSH-key drift;
+  - historical recurrence present: the same seam had already drifted once, so the fix was applied systemically on the shared resolver instead of another one-off path swap.
+
+### Stage history
+
+1. Stage: baseline seam verification
+- Commands:
+  - `npm test -- --run scripts/deploy-agent.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Expected:
+  - existing deploy-agent tests pass before the fix.
+- Actual:
+  - `PASS`
+
+2. Stage: implementation
+- Result:
+  - `PASS`
+- Changes:
+  - `scripts/deploy-agent.mjs`: added supported SSH-key candidate list and default resolver with canonical-first fallback.
+  - `scripts/deploy-agent.test.ts`: added regression coverage for canonical default path and legacy fallback path.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm test -- --run scripts/deploy-agent.test.ts scripts/db-prod-agent.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Expected:
+  - deploy resolver guards pass; adjacent prod-db helper coverage remains green.
+- Actual:
+  - `PASS` (`2` files, `13` tests green).
+
+4. Stage: full deterministic gate
+- Commands:
+  - `npm run qa:agent`
+- Expected:
+  - repository-level deterministic gate passes after the fix.
+- Actual:
+  - `PASS` (`lint` warnings only, `typecheck/tests/build` green, machine summary status `PASS`).
+
+### Rollback notes
+
+- Safe rollback:
+  - restore the previous `DEFAULT_CONFIG`/resolver behavior in `scripts/deploy-agent.mjs`;
+  - remove the added regression tests in `scripts/deploy-agent.test.ts`;
+  - rerun targeted script tests plus `npm run qa:agent`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ### Codex applicability check
 
 - Result: `PASS`

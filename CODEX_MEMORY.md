@@ -92,6 +92,12 @@ Template:
 Entries:
 
 - 2026-04-15
+  - Context: Manual `npm run deploy:agent` failed before step `1` because the default SSH-key path still pointed at the old `!AI стартапы` parent directory, while the actual key already lived under the renamed `!AI` directory.
+  - Root cause pattern: Production helper scripts that rely on one hardcoded host-specific absolute path are brittle under local folder renames; the operator can have a valid key on disk and still hit a false-red preflight.
+  - Prevention rule: Resolve default production SSH keys through a canonical-first candidate list on the shared `resolveConfig()` seam, keep explicit `DEPLOY_SSH_KEY` override highest-priority, and cover both canonical and legacy fallback paths with regression tests.
+  - Verification check: `scripts/deploy-agent.test.ts` covers canonical default + legacy fallback, `scripts/db-prod-agent.test.ts` stays green on the shared seam, and `npm run qa:agent` PASS.
+
+- 2026-04-15
   - Context: Пользователь выбрал новую дату старта сегмента в right drawer, но после клика задача оставалась на прежнем дне в drawer и `Ганте`.
   - Root cause pattern: Для segmented task недостаточно обновить raw `segments`; если manual segment edit меняет canonical task start, а task остаётся `ASAP`, derived `schedulePreview` пересчитывает его назад к `projectStart` и превращает date selection в UI no-op.
   - Prevention rule: Когда shared segment-edit seam меняет `schedule.startDate`, сразу повышать это изменение до `constraintType="MSO"` / `constraintDate=schedule.startDate`; иначе manual segment dates не переживают следующий scheduler/repreview pass.
@@ -966,6 +972,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-15
+  - Task: Make production deploy helpers tolerant to local SSH-key path drift after operator folder renames.
+  - Decision: Replaced the single default SSH-key path in `scripts/deploy-agent.mjs` with canonical-first candidate resolution, kept the current `!AI` location canonical, and added regression tests for canonical default plus legacy fallback while leaving `DEPLOY_SSH_KEY` override intact.
+  - Impact: Future `deploy:agent` and `db:prod:*` runs no longer depend on one brittle absolute path and keep working after the recent local directory rename without requiring a manual env override.
+  - Follow-up: If the operator path changes again, extend the same candidate list on the shared resolver seam or move the canonical path into a local non-committed env/config file instead of duplicating hardcoded paths across scripts.
 
 - 2026-04-15
   - Task: Make managed task worktrees visually distinct in Codex Desktop and prune leftover local task folders on finish cleanup.
