@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-17 16:08:21 — TRIZ_TRIGGER
+- Task ID: 20260417-155704-b4f9
+- Branch: codex/20260417-155704-b4f9-multi-agent
+- Title: multi-agent
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["multi","agent"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agent"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agent"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agent"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agent"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agent"}]}}
+
 ## 2026-04-17 16:00:54 — TRIZ_TRIGGER
 - Task ID: 20260417-154129-4300
 - Branch: codex/20260417-154129-4300-bmad-method
