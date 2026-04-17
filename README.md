@@ -56,6 +56,7 @@ UI-контуры QA:
 Базовый сценарий без ручных git-команд:
 
 1. `npm run task:start -- --title "<задача>" --seed-message "<полный запрос>"`
+   - `task:start` разрешен только из чистого рабочего дерева; если есть незакоммиченные изменения или передан `--allow-dirty`, скрипт останавливается до создания ветки и печатает список dirty-файлов и безопасные варианты действий (`git diff`, commit, `git stash -u`).
    - По умолчанию `task:start` копирует `backend/data/gantt-bb.sqlite` из локального `main`-worktree в новый worktree (для чистого старта используйте `--no-copy-main-db`).
 2. В процессе реализации запускать `npm run task:qa:agent` для сохранения QA-checkpoint (`qaLastPassSha`) и подготовки preview-checkpoint (`previewPreparedSha` + runtime URL); при релевантном diff (`ui/api/projects/state`) скрипт автоматически запускает `qa:smoke:pr` и блокирует checkpoint при FAIL.
 3. После основной работы показать пользователю preview до finish: в completion reply после блока `TRIZ-вклад` вывести только

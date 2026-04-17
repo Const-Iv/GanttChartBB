@@ -8,6 +8,8 @@ import {
   buildTaskWorktreePath,
   createTaskId,
   encodeBranchName,
+  normalizePorcelainStatusOutput,
+  parsePorcelainStatusEntries,
   slugifyTaskTitle,
   toIsoDateTime,
 } from "./worktree-task-utils.mjs";
@@ -22,6 +24,7 @@ import {
 } from "./dependency-preflight.mjs";
 
 const EXIT_DIRTY_TREE = 21;
+const EXIT_UNSUPPORTED_ALLOW_DIRTY = 22;
 const DEFAULT_DB_RELATIVE_PATH = path.join("backend", "data", "gantt-bb.sqlite");
 
 const parseArgs = (argv) => {
@@ -29,7 +32,7 @@ const parseArgs = (argv) => {
     title: "",
     seedMessage: "",
     baseRef: "origin/main",
-    allowDirty: false,
+    allowDirtyRequested: false,
     copyMainDb: true,
     open: true,
     newChat: true,
@@ -56,7 +59,7 @@ const parseArgs = (argv) => {
       continue;
     }
     if (arg === "--allow-dirty") {
-      parsed.allowDirty = true;
+      parsed.allowDirtyRequested = true;
       continue;
     }
     if (arg === "--no-copy-main-db") {
@@ -98,7 +101,7 @@ const printUsage = () => {
   console.log("Options:");
   console.log("  --base-ref <ref>     Base ref for new branch (default: origin/main)");
   console.log("  --seed-message <txt> Message to send in new chat (default: title)");
-  console.log("  --allow-dirty        Continue even if current worktree has uncommitted changes");
+  console.log("  --allow-dirty        Deprecated and rejected; task:start now requires a clean tree");
   console.log("  --no-copy-main-db    Skip copying SQLite DB from local main worktree");
   console.log("  --no-open            Do not auto-open Codex Desktop for created worktree");
   console.log("  --no-new-chat        Open workspace but skip best-effort new chat trigger");
@@ -241,6 +244,98 @@ const buildSeedPreview = (seedMessage) => {
   }
   const singleLine = seedMessage.replace(/\s+/g, " ").trim();
   return singleLine.length > 180 ? `${singleLine.slice(0, 180)}...` : singleLine;
+};
+
+const formatShellValue = (value) => JSON.stringify(String(value ?? ""));
+
+export const buildRetryTaskStartCommand = (args) => {
+  const parts = [
+    "npm run task:start --",
+    "--title",
+    formatShellValue(args.title),
+  ];
+
+  if (args.seedMessage && args.seedMessage !== args.title) {
+    parts.push("--seed-message", formatShellValue(args.seedMessage));
+  }
+  if (args.baseRef && args.baseRef !== "origin/main") {
+    parts.push("--base-ref", formatShellValue(args.baseRef));
+  }
+  if (!args.copyMainDb) {
+    parts.push("--no-copy-main-db");
+  }
+  if (!args.open) {
+    parts.push("--no-open");
+  }
+  if (!args.newChat) {
+    parts.push("--no-new-chat");
+  }
+  if (!args.sendSeedMessage) {
+    parts.push("--no-seed-message");
+  }
+
+  return parts.join(" ");
+};
+
+const describeDirtyEntry = (entry) => {
+  const labels = [];
+  if (entry.isUntracked) {
+    labels.push("untracked");
+  } else {
+    if (entry.hasStagedChange) {
+      labels.push("staged");
+    }
+    if (entry.hasUnstagedChange) {
+      labels.push("unstaged");
+    }
+    if (labels.length === 0) {
+      labels.push(`status ${entry.indexStatus}${entry.worktreeStatus}`);
+    }
+  }
+
+  const renameSuffix =
+    entry.originalPath && entry.originalPath !== entry.path
+      ? ` (from ${entry.originalPath})`
+      : "";
+  return `${labels.join(", ")} | ${entry.path}${renameSuffix} | ${entry.raw}`;
+};
+
+export const buildDirtyTreeGuardLines = ({
+  statusOutput,
+  retryCommand,
+  allowDirtyRequested = false,
+}) => {
+  const entries = parsePorcelainStatusEntries(statusOutput);
+  const stagedCount = entries.filter((entry) => entry.hasStagedChange).length;
+  const unstagedCount = entries.filter((entry) => entry.hasUnstagedChange).length;
+  const untrackedCount = entries.filter((entry) => entry.isUntracked).length;
+  const lines = [];
+
+  if (allowDirtyRequested) {
+    lines.push("[worktree-start] Флаг --allow-dirty больше не поддерживается и не может обойти preflight.");
+  }
+
+  lines.push("[worktree-start] Новая task-ветка не создана.");
+  lines.push("[worktree-start] Новый task worktree можно создать только из чистого рабочего дерева.");
+
+  if (entries.length > 0) {
+    lines.push("[worktree-start] Что осталось незакоммиченным:");
+    for (const entry of entries) {
+      lines.push(`- ${describeDirtyEntry(entry)}`);
+    }
+    lines.push(
+      `[worktree-start] Сводка: staged ${stagedCount}, unstaged ${unstagedCount}, untracked ${untrackedCount}.`,
+    );
+    lines.push("[worktree-start] Что можно сделать сейчас:");
+    lines.push("- Просмотреть изменения: git status --short && git diff --stat && git diff --cached --stat");
+    lines.push('- Зафиксировать текущую работу: git add -A && git commit -m "WIP: save local changes"');
+    lines.push('- Временно убрать изменения из дерева: git stash push -u -m "task-start-preflight"');
+  } else {
+    lines.push("[worktree-start] Рабочее дерево уже чистое; повторите команду без --allow-dirty.");
+  }
+
+  lines.push(`[worktree-start] После очистки дерева повторите: ${retryCommand}`);
+  return lines;
 };
 
 export const parseWorktreePorcelain = (content) => {
@@ -390,16 +485,22 @@ const run = () => {
 
   const repoRoot = resolveRepoRoot();
   const commonDir = resolveGitCommonDir(repoRoot);
-  const dirtyStatus = runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout.trim();
-  const changedEntries = dirtyStatus.length > 0 ? dirtyStatus.split("\n") : [];
+  const dirtyStatus = normalizePorcelainStatusOutput(
+    runCommand("git", ["status", "--porcelain"], { cwd: repoRoot }).stdout,
+  );
+  const changedEntries = parsePorcelainStatusEntries(dirtyStatus);
 
-  if (!args.allowDirty && changedEntries.length > 0) {
-    console.error("[worktree-start] Working tree has local changes.");
-    for (const entry of changedEntries) {
-      console.error(`- ${entry}`);
+  if (args.allowDirtyRequested || changedEntries.length > 0) {
+    const retryCommand = buildRetryTaskStartCommand(args);
+    const lines = buildDirtyTreeGuardLines({
+      statusOutput: dirtyStatus,
+      retryCommand,
+      allowDirtyRequested: args.allowDirtyRequested,
+    });
+    for (const line of lines) {
+      console.error(line);
     }
-    console.error("Rerun with --allow-dirty after explicit confirmation.");
-    process.exit(EXIT_DIRTY_TREE);
+    process.exit(args.allowDirtyRequested ? EXIT_UNSUPPORTED_ALLOW_DIRTY : EXIT_DIRTY_TREE);
   }
 
   runCommand("git", ["fetch", "origin"], { cwd: repoRoot, stdio: "inherit" });

@@ -78,8 +78,8 @@ Execution protocol:
 1. `Создай новый worktree`:
    - parse title and full seed message from chat message;
    - verify current repository state;
-   - if working tree is dirty, continue automatically with `--allow-dirty` and report a warning that local uncommitted changes are present;
-   - run `npm run task:start -- --title "<Тело задачи>" --seed-message "<полный запрос>"` (add `--allow-dirty` when repository is dirty);
+   - if working tree is dirty, stop before `task:start`; do not add `--allow-dirty`, explain that no new task branch/worktree was created, print the remaining dirty entries, and propose safe next steps (`git diff`, commit current work, or `git stash -u`) so the user can clean the tree first;
+   - run `npm run task:start -- --title "<Тело задачи>" --seed-message "<полный запрос>"` only after the working tree is clean; `--allow-dirty` must not be used for start anymore;
    - create branch from `origin/main` under `codex/*`;
    - create the managed local path as `~/.codex/worktrees/<taskId>/<source-project>-<task-slug>` so Codex Desktop can visually distinguish task worktrees by folder name;
    - bootstrap DB for the new worktree by copying `backend/data/gantt-bb.sqlite` from local `main` worktree (fallback to current repo root DB; allow opt-out via `--no-copy-main-db`);
