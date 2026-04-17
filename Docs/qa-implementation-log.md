@@ -1,5 +1,104 @@
 # QA implementation log
 
+## 2026-04-17 12:16 MSK — Bugfix: finish cleanup sweeps orphan empty managed worktree folders
+
+- Source: пользовательский запрос после наблюдения пустых `<taskId>` каталогов в `~/.codex/worktrees/`.
+- Branch: `codex/20260417-120626-6c6f-chistka-papok-vorktrii`.
+- Severity: `P2` (process hygiene regression: conveyor cleanup leaves managed empty folders and accumulates visual/file-system noise across tasks).
+- Scope: harden finish cleanup seam in `scripts/worktree-task-utils.mjs` + `scripts/worktree-finish-core.mjs`, add regression guards, and update Codex-primary governance for the new cleanup rule.
+- Standing Orders compliance (soft): `PASS` for pre-change explanation, no placeholders, secret redaction, diff-first policy, and no unauthorized data/function deletion.
+
+### Reproduction
+
+- Steps:
+  - завершить несколько задач через conveyor cleanup;
+  - открыть `~/.codex/worktrees/` в Finder или через shell.
+- Expected:
+  - после cleanup не остаются пустые managed task-id каталоги, включая metadata-only tails;
+  - старые orphan empty task-id folders тоже не накапливаются между задачами.
+- Actual:
+  - в `~/.codex/worktrees/` остались пустые каталоги `20260415-111518-f0c7`, `20260415-112714-7c36`, `20260416-115738-f2dc`, `20260416-120139-ad6a`, `20260416-120520-b29a`, `20260416-124934-90d3`, `20260416-125244-e431`;
+  - текущий seam удалял только container текущей задачи и только когда каталог был literally empty.
+
+### Class-level analysis
+
+- Defect class: managed worktree cleanup does not treat effective emptiness as a shared hygiene seam and does not sweep orphan empty task-id containers.
+- Broken invariant: after `task:finish:core -- --cleanup yes`, managed task-id directories under `~/.codex/worktrees/` must not survive if they are empty or contain only ignorable OS metadata, while non-managed and non-empty folders must remain untouched.
+- Shared seam: `scripts/worktree-task-utils.mjs` container cleanup helpers reused by `scripts/worktree-finish-core.mjs`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь показал, что в managed worktrees root накопились пустые task-id каталоги, несмотря на прошлый fix по cleanup.
+- Task:
+  - закрыть не только локальный симптом одной папки, а весь defect class на shared finish-cleanup seam.
+- Action:
+  - добавлен helper для удаления “эффективно пустых” managed task containers с узким allowlist Finder metadata (`.DS_Store`, AppleDouble, `.localized`, `Icon\r`);
+  - добавлен root-level sweep всех orphan empty managed task-id directories under `~/.codex/worktrees/`;
+  - `task:finish:core` теперь вызывает sweep после cleanup текущей задачи и пишет список автоматически подчищенных task-id dirs в history fields;
+  - обновлены `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`.
+- Result:
+  - cleanup стал системным: удаляет metadata-only container текущей задачи и дочищает старые orphan empty task-id каталоги;
+  - active/non-empty worktrees и non-managed folders остаются нетронутыми;
+  - recurrence по этой зоне теперь закрыта rule + test guard-ами.
+- profile data:
+  - hotspot seam touched: `scripts/worktree-task-utils.mjs` + `scripts/worktree-finish-core.mjs`;
+  - regression guards extended: `scripts/worktree-task-utils.test.ts`;
+  - dirty tree before edits: `clean`;
+  - perf/contracts/security: не затрагивались; итоговый `npm run task:qa:agent` PASS.
+- repo-RAG:
+  - checked `AGENTS.md`, `.memory-bank/index.md`, `.memory-bank/architecture-map.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`;
+  - historical recurrence confirmed: cleanup of empty task folders already fixed on `2026-04-15`, but previous seam did not cover metadata-only/orphan directory sweep.
+
+### Stage history
+
+1. Stage: baseline before edits
+- Command: `npm run task:test -- --run scripts/worktree-task-utils.test.ts scripts/worktree-finish-core.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes: существующие cleanup/worktree helper tests зелёные до изменения.
+
+2. Stage: local filesystem evidence
+- Command: `for d in "$HOME/.codex/worktrees"/*; do [ -d "$d" ] || continue; printf '%s\n' "$d"; ls -la "$d"; printf '%s\n' '---'; done`
+- Result: `PASS`
+- Notes: подтверждены несколько пустых managed task-id каталогов в `~/.codex/worktrees/`; active задачи сохранили вложенный worktree folder.
+
+3. Stage: targeted regression checks after implementation
+- Command: `npm run task:test -- --run scripts/worktree-task-utils.test.ts scripts/worktree-finish-core.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes: покрыты metadata-only container cleanup и root-level orphan empty task-dir sweep.
+
+4. Stage: full deterministic gate + preview checkpoint
+- Command: `npm run task:qa:agent`
+- Result: `PASS`
+- Notes:
+  - full `qa:agent` PASS (`lint/typecheck/tests/build`);
+  - preview prepared: `Frontend http://localhost:3419/gant`, `Backend health http://localhost:4419/api/health`;
+  - preview log: `.git/codex-task-pipeline/preview/codex%2F20260417-120626-6c6f-chistka-papok-vorktrii-dev-all.log`.
+
+5. Stage: preview artifact normalization
+- Command: `npm run typecheck`
+- Result: `PASS`
+- Notes: task-specific preview include lines removed; canonical wildcard `preview-*` entries preserved, `git diff -- tsconfig.json` чистый.
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/фикстуры БД не создавались; дополнительный cleanup не требовался.
+
+### Codex applicability check
+
+- `PASS`: new/updated mandatory cleanup rule exists in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, and `CODEX_MEMORY.md`.
+- `PASS`: no mandatory cleanup rule remains only in `.cursorrules`.
+
+### Rollback notes
+
+- Safe rollback: revert `scripts/worktree-task-utils.mjs`, `scripts/worktree-task-utils.test.ts`, `scripts/worktree-finish-core.mjs`, `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`.
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-долг не добавлялся.
+
 ## 2026-04-17 12:02 MSK — Bugfix: forbid dirty `task:start` and guide cleanup
 
 - Source: пользовательский запрос после создания нового worktree из dirty source tree.

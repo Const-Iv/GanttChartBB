@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-17 12:13:26 — TRIZ_TRIGGER
+- Task ID: 20260417-120626-6c6f
+- Branch: codex/20260417-120626-6c6f-chistka-papok-vorktrii
+- Title: чистка папок ворктрии
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["чистка","папок","ворктрии","coderules","projectcontext","agents","codexmemory","worktreefinishcore","worktreetaskutils","worktreetaskutilstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-04-17 12:13:27 — TRIZ_APPLIED
+- Task ID: 20260417-120626-6c6f
+- Branch: codex/20260417-120626-6c6f-chistka-papok-vorktrii
+- Title: чистка папок ворктрии
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Вместо ещё одного точечного удаления только текущего `<taskId>` применён shared hygiene fix: cleanup теперь различает real content и metadata-only tails, а также sweep-ит старые пустые managed task-id каталоги на общем корне worktrees.
+- Details: {"contradiction":"нужно автоматически убирать пустые task-id каталоги из ~/.codex/worktrees, но нельзя рисковать удалением живых worktree или пользовательских/неуправляемых папок","principles":["1: сегментация (разделить managed task-id container, активный worktree child и metadata-only tails)","10: предварительное действие (каждый finish cleanup дополнительно sweep-ит orphan empty task-id directories, а не ждёт ручной уборки)","24: посредник (shared helper определяет \"эффективно пустой\" контейнер и переиспользуется в finish seam)"],"resolved":"task cleanup теперь удаляет metadata-only managed container текущей задачи и заодно дочищает старые orphan empty task-id каталоги под ~/.codex/worktrees, не трогая non-managed/non-empty folders","fallback":"allowlist metadata intentionally узкий; если появятся новые harmless OS tails, их нужно добавлять в shared helper, а не расширять удаление на произвольные скрытые файлы"}
+
 ## 2026-04-17 12:00:23 — TRIZ_TRIGGER
 - Task ID: 20260417-115106-a3cf
 - Branch: codex/20260417-115106-a3cf-konveyer-zadach

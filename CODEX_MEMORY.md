@@ -83,6 +83,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -91,6 +92,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-04-17
+  - Context: После нескольких завершённых задач в `~/.codex/worktrees/` оставались пустые каталоги `<taskId>`, хотя finish cleanup уже должен был удалять managed task container.
+  - Root cause pattern: Cleanup seam удалял только текущий literally-empty container и не считал metadata-only Finder tails/старые orphan task-id directories частью того же hygiene-class, поэтому пустые каталоги прошлых задач продолжали копиться.
+  - Prevention rule: В shared finish-cleanup seam после удаления текущего worktree/branch считать managed task-id контейнер “эффективно пустым”, если в нём остались только ignorable Finder metadata files, и дополнительно sweep-ить все orphan empty managed task-id directories под `~/.codex/worktrees/`, не трогая non-managed/non-empty folders.
+  - Verification check: `scripts/worktree-task-utils.test.ts` покрывает metadata-only container cleanup и root-level orphan empty task-dir sweep; `scripts/worktree-finish-core.test.ts` + `npm run task:test -- --run scripts/worktree-task-utils.test.ts scripts/worktree-finish-core.test.ts --pool=threads --poolOptions.threads.singleThread` PASS.
 
 - 2026-04-17
   - Context: Пользователь потребовал запретить старт нового task worktree из dirty source tree и больше не разрешать обход через `--allow-dirty`.
@@ -969,6 +976,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 
 

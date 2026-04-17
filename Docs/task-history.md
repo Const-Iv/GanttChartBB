@@ -9385,4 +9385,91 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-17 12:06:00
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: f0ffe739adb3331ba5c45ec8d5e24fe7f84b8d86
+- autocommit_applied: true
+- autocommit_sha: f0ffe739adb3331ba5c45ec8d5e24fe7f84b8d86
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260417-115106-a3cf -->
+
+## Task 20260417-120626-6c6f — чистка папок ворктрии
+<!-- TASK:20260417-120626-6c6f -->
+- Task ID: `20260417-120626-6c6f`
+- Title: чистка папок ворктрии
+- Branch: `codex/20260417-120626-6c6f-chistka-papok-vorktrii`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260417-120626-6c6f/gantt-bb-chistka-papok-vorktrii`
+- Created At: 2026-04-17 12:06:26
+- Base Ref: `origin/main`
+- Start SHA: `f0ffe739adb3331ba5c45ec8d5e24fe7f84b8d86`
+
+### START — 2026-04-17 12:06:26
+- task_id: 20260417-120626-6c6f
+- title: чистка папок ворктрии
+- branch: codex/20260417-120626-6c6f-chistka-papok-vorktrii
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260417-120626-6c6f/gantt-bb-chistka-papok-vorktrii
+- base_ref: origin/main
+- start_sha: f0ffe739adb3331ba5c45ec8d5e24fe7f84b8d86
+- seed_message_preview: Создай новый worktree "чистка папок ворктрии"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-17 12:13:26
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-04-17 12:13:26
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, AGENTS.md, CODEX_MEMORY.md, scripts/worktree-finish-core.mjs, scripts/worktree-task-utils.mjs, scripts/worktree-task-utils.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["чистка","папок","ворктрии","coderules","projectcontext","agents","codexmemory","worktreefinishcore","worktreetaskutils","worktreetaskutilstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-04-17 12:13:26
+- status: PASS
+- head_sha: f0ffe739adb3331ba5c45ec8d5e24fe7f84b8d86
+- qa_last_pass_at: 2026-04-17 12:13:26
+
+### PREVIEW_READY — 2026-04-17 12:13:27
+- source: qa_cycle
+- status: RUNNING
+- pid: 51508
+- frontend_url: http://localhost:3419/gant
+- backend_url: http://localhost:4419/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260417-120626-6c6f-chistka-papok-vorktrii-dev-all.log
+- prepared_sha: f0ffe739adb3331ba5c45ec8d5e24fe7f84b8d86
+
+### QA_REUSE — 2026-04-17 12:17:25
+- status: PASS
+- head_sha: f0ffe739adb3331ba5c45ec8d5e24fe7f84b8d86
+- qa_last_pass_at: 2026-04-17 12:13:26
+
+### COMMIT_PUSH — 2026-04-17 12:17:28
+- qa_status: PASS
+- commit_sha: 992455ac825496e7b8f0103413f52c2e3ffcf032
+- commit_message: Ver. 4.19 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/project-context.md, AGENTS.md, scripts/worktree-finish-core.mjs, scripts/worktree-task-utils.mjs, scripts/worktree-task-utils.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-17 12:17:31
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260417-120626-6c6f-chistka-papok-vorktrii
+- merge_commit_sha: feb1fe301ce79c1f47c75095d28f15673c5d703c
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260417-120626-6c6f -->
