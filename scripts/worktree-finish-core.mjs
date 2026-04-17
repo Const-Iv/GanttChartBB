@@ -12,6 +12,7 @@ import {
   inferCommitType,
   nextCommitVersionFromLogLine,
   parseChangedFilesFromPorcelain,
+  pruneEmptyManagedTaskContainers,
   removeTaskWorktreeContainer,
   TASK_HISTORY_PATH,
   toIsoDateTime,
@@ -1891,6 +1892,7 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
     worktreePath: state.worktreePath,
     taskId: state.taskId,
   });
+  const orphanContainerCleanup = pruneEmptyManagedTaskContainers();
 
   state.cleanupStatus = "done";
   state.pendingCleanupDecision = false;
@@ -1917,6 +1919,7 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
       branch_force: String(branchForce),
       task_dir_removed: String(containerCleanup.removed),
       task_dir_cleanup_reason: containerCleanup.reason || "-",
+      pruned_empty_task_dirs: orphanContainerCleanup.removedTaskIds,
     },
   });
 
