@@ -1,5 +1,102 @@
 # QA implementation log
 
+## 2026-04-17 12:02 MSK — Bugfix: forbid dirty `task:start` and guide cleanup
+
+- Source: пользовательский запрос после создания нового worktree из dirty source tree.
+- Branch: `codex/20260417-115106-a3cf-konveyer-zadach`.
+- Severity: `P1` (high-impact process regression: start conveyor could create a new task branch over unresolved local changes).
+- Scope: harden `task:start` clean-tree preflight, reject `--allow-dirty`, preserve porcelain status markers, and update Codex-primary governance so chat conveyor no longer auto-bypasses the guard.
+- Standing Orders compliance (soft): `PASS` for pre-change explanation, no placeholders, secret redaction, diff-first policy, and no unauthorized data/function deletion.
+
+### Reproduction
+
+- Steps:
+  - находясь в dirty source worktree, запустить `Создай новый worktree "<title>"`;
+  - агент по старым правилам автоматически добавляет `--allow-dirty`, а `task:start` принимает этот флаг и идет дальше к созданию новой ветки/worktree.
+- Expected:
+  - новый task worktree не создается, пока исходное дерево не очищено;
+  - пользователю сразу показывается, что именно осталось незакоммиченным, и предлагаются безопасные варианты действий.
+- Actual:
+  - dirty state обходился через `--allow-dirty`, поэтому новая task-ветка создавалась поверх незавершенной локальной работы.
+
+### Class-level analysis
+
+- Defect class: dirty-source start bypass in task-worktree creation seam.
+- Broken invariant: новая `codex/*` task-ветка может создаваться только из чистого source worktree; dirty state обязан стопорить flow до любого `git worktree add` и возвращать пользователя к разбору оставшихся изменений.
+- Shared seam: `scripts/worktree-start.mjs` preflight + canonical conveyor rules in `AGENTS.md`, `.memory-bank/*`, `CODEX_MEMORY.md`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - пользователь показал, что свежий worktree был создан с `--allow-dirty`, хотя ожидал жесткую блокировку и помощь с cleanup.
+- Task:
+  - закрыть bypass не только в одном CLI-скрипте, но и в чат-конвейерных правилах/памяти, чтобы агент больше не воспроизводил тот же сценарий.
+- Action:
+  - в `scripts/worktree-start.mjs` dirty-start переведен на fail-fast без branch/worktree creation;
+  - `--allow-dirty` оставлен только как явно отклоняемый legacy-флаг;
+  - dirty diagnostics теперь строятся через shared porcelain parser с сохранением leading status markers и печатают staged/unstaged/untracked список + safe next steps;
+  - обновлены `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `CODEX_MEMORY.md`, `README.md`, `.cursorrules`.
+- Result:
+  - новый task worktree больше не стартует из dirty source tree даже при `--allow-dirty`;
+  - пользователь сразу получает фактический список незакоммиченных файлов и безопасные действия (`git diff`, commit, `git stash -u`);
+  - canonical Codex rules теперь требуют clean source tree before `task:start`.
+- profile data:
+  - hotspot seam touched: `scripts/worktree-start.mjs` + shared parser in `scripts/worktree-task-utils.mjs`;
+  - regression guards added/extended: `scripts/worktree-start.test.ts`, `scripts/worktree-task-utils.test.ts`;
+  - dirty tree before edits: `clean`;
+  - perf/coverage/contracts/security: отдельно не требовались; итоговый `npm run task:qa:agent` PASS (full `qa:agent` + preview checkpoint).
+- repo-RAG:
+  - checked `AGENTS.md`, `.memory-bank/index.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `.memory-bank/qa-playbook.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`;
+  - historical recurrence confirmed in current governance/memory: previous start policy explicitly auto-appended `--allow-dirty`.
+
+### Stage history
+
+1. Stage: baseline before edits
+- Command: `npm test -- --run scripts/worktree-start.test.ts`
+- Result: `PASS`
+- Notes: существующие helper-тесты `task:start` зелёные до изменения политики dirty-start.
+
+2. Stage: targeted regression checks after implementation
+- Command: `npm test -- --run scripts/worktree-start.test.ts scripts/worktree-task-utils.test.ts`
+- Result: `PASS`
+- Notes: покрыты retry-command без `--allow-dirty`, rich dirty diagnostics, deprecated-flag rejection, и preservation of leading porcelain markers.
+
+3. Stage: CLI smoke on dirty tree
+- Command: `node scripts/worktree-start.mjs --title "Smoke dirty start" --no-open`
+- Result: `PASS (expected guarded stop, exit 21)`
+- Notes: branch/worktree не создаются; CLI печатает dirty entries и safe next-step commands.
+- Command: `node scripts/worktree-start.mjs --title "Smoke dirty start" --allow-dirty --no-open`
+- Result: `PASS (expected guarded stop, exit 22)`
+- Notes: `--allow-dirty` explicitly rejected; bypass больше невозможен.
+
+4. Stage: full deterministic gate + preview checkpoint
+- Command: `npm run task:qa:agent`
+- Result: `PASS`
+- Notes:
+  - full `qa:agent` PASS (`lint/typecheck/tests/build`);
+  - preview prepared: `Frontend http://localhost:3467/gant`, `Backend health http://localhost:4467/api/health`;
+  - preview log: `.git/codex-task-pipeline/preview/codex%2F20260417-115106-a3cf-konveyer-zadach-dev-all.log`.
+
+5. Stage: preview artifact normalization
+- Command: `npm run typecheck`
+- Result: `PASS`
+- Notes: после preview-prep удалены task-specific include lines from `tsconfig.json`; canonical wildcard `preview-*` paths preserved.
+
+### Codex applicability check
+
+- `PASS`: new/updated mandatory start-conveyor rule exists in `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, and `CODEX_MEMORY.md`.
+- `PASS`: `.cursorrules` updated as mirror; no mandatory rule remains only there.
+
+### Rollback notes
+
+- Safe rollback: revert `scripts/worktree-start.mjs`, `scripts/worktree-start.test.ts`, `scripts/worktree-task-utils.mjs`, `scripts/worktree-task-utils.test.ts`, `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, `README.md`, `CODEX_MEMORY.md`, `.cursorrules`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-17 11:03 MSK — Bugfix: stale missing worktree no longer blocks finish cleanup
 
 - Source: пользовательский запрос проверить локальные/удалённые ветки и дочистить хвосты conveyor cleanup.

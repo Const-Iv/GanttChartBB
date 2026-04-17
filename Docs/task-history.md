@@ -9278,4 +9278,111 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-17 11:31:20
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 175db97e5c37d1ced0e8dde93c35e48254a0fcd0
+- autocommit_applied: true
+- autocommit_sha: 175db97e5c37d1ced0e8dde93c35e48254a0fcd0
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-17 11:32:01
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+
+### FINISH — 2026-04-17 11:32:01
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 518565d71d33b86f5b2fba3deba03d2c46c86851
+- cleanup_status: done
+
 <!-- /TASK:20260417-111726-7ef7 -->
+
+## Task 20260417-115106-a3cf — конвейер задач
+<!-- TASK:20260417-115106-a3cf -->
+- Task ID: `20260417-115106-a3cf`
+- Title: конвейер задач
+- Branch: `codex/20260417-115106-a3cf-konveyer-zadach`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260417-115106-a3cf/gantt-bb-konveyer-zadach`
+- Created At: 2026-04-17 11:51:07
+- Base Ref: `origin/main`
+- Start SHA: `175db97e5c37d1ced0e8dde93c35e48254a0fcd0`
+
+### START — 2026-04-17 11:51:07
+- task_id: 20260417-115106-a3cf
+- title: конвейер задач
+- branch: codex/20260417-115106-a3cf-konveyer-zadach
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260417-115106-a3cf/gantt-bb-konveyer-zadach
+- base_ref: origin/main
+- start_sha: 175db97e5c37d1ced0e8dde93c35e48254a0fcd0
+- seed_message_preview: Создай новый worktree "конвейер задач"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-17 12:00:23
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-04-17 12:00:23
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/project-context.md, AGENTS.md, CODEX_MEMORY.md, README.md, scripts/worktree-start.mjs, scripts/worktree-start.test.ts, scripts/worktree-task-utils.mjs, scripts/worktree-task-utils.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["конвейер","задач","coderules","projectcontext","agents","codexmemory","readme","worktreestart","worktreestarttest","worktreetaskutils","worktreetaskutilstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"}]}}
+
+### QA_CHECKPOINT — 2026-04-17 12:00:23
+- status: PASS
+- head_sha: 175db97e5c37d1ced0e8dde93c35e48254a0fcd0
+- qa_last_pass_at: 2026-04-17 12:00:23
+
+### PREVIEW_READY — 2026-04-17 12:00:24
+- source: qa_cycle
+- status: RUNNING
+- pid: 7198
+- frontend_url: http://localhost:3467/gant
+- backend_url: http://localhost:4467/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260417-115106-a3cf-konveyer-zadach-dev-all.log
+- prepared_sha: 175db97e5c37d1ced0e8dde93c35e48254a0fcd0
+
+### QA_REUSE — 2026-04-17 12:04:48
+- status: PASS
+- head_sha: 175db97e5c37d1ced0e8dde93c35e48254a0fcd0
+- qa_last_pass_at: 2026-04-17 12:00:23
+
+### QA_REUSE — 2026-04-17 12:05:29
+- status: PASS
+- head_sha: 175db97e5c37d1ced0e8dde93c35e48254a0fcd0
+- qa_last_pass_at: 2026-04-17 12:00:23
+
+### COMMIT_PUSH — 2026-04-17 12:05:31
+- qa_status: PASS
+- commit_sha: 79c8f92f572f0ebddbc33b33fa9ea66495bc3fba
+- commit_message: Ver. 4.17 feat: implement task scope changes | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/project-context.md, AGENTS.md, README.md, scripts/worktree-start.mjs, scripts/worktree-start.test.ts, scripts/worktree-task-utils.mjs, scripts/worktree-task-utils.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-17 12:05:34
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260417-115106-a3cf-konveyer-zadach
+- merge_commit_sha: b70757a3bc86fba25e331984aaa1294a89259620
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260417-115106-a3cf -->

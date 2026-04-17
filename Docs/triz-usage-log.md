@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-17 12:00:23 — TRIZ_TRIGGER
+- Task ID: 20260417-115106-a3cf
+- Branch: codex/20260417-115106-a3cf-konveyer-zadach
+- Title: конвейер задач
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["конвейер","задач","coderules","projectcontext","agents","codexmemory","readme","worktreestart","worktreestarttest","worktreetaskutils","worktreetaskutilstest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"задач"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"задач"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"}]}}
+
+## 2026-04-17 12:02:40 — TRIZ_APPLIED
+- Task ID: 20260417-115106-a3cf
+- Branch: codex/20260417-115106-a3cf-konveyer-zadach
+- Title: конвейер задач
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Dirty-start bypass removed by separating fast task creation from safe source-tree cleanup and by moving recovery help into the preflight diagnostics instead of letting `--allow-dirty` continue.
+- Details: {"contradiction":"нужно быстро стартовать новый task worktree из чата, но нельзя открывать новую ветку поверх незакоммиченных локальных изменений и терять видимость того, что осталось в dirty tree","principles":["1: сегментация (разделить block на dirty start и блок recovery guidance вместо обхода preflight)","10: предварительное действие (печатать actionable cleanup commands и structured dirty summary до любого git worktree add)","24: посредник (shared porcelain parser seam для staged/unstaged/untracked diagnostics без потери leading markers)"],"resolved":"`task:start` теперь блокирует dirty tree даже при `--allow-dirty`, а чат-конвейерные правила возвращают пользователя к cleanup с фактическим списком грязных файлов и безопасными следующими шагами","fallback":"исторические записи о старом allow-dirty поведении сохранены как история; canonical rules и script help переведены на clean-tree-only"}
+
 ## 2026-04-15 11:46:14 — TRIZ_TRIGGER
 - Task ID: 20260415-111633-049d
 - Branch: codex/20260415-111633-049d-konveyer-zadach

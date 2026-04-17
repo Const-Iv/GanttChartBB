@@ -82,6 +82,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -90,6 +91,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-04-17
+  - Context: Пользователь потребовал запретить старт нового task worktree из dirty source tree и больше не разрешать обход через `--allow-dirty`.
+  - Root cause pattern: Два независимых слоя разрешали грязный старт: чат-конвейер сам добавлял `--allow-dirty`, а `task:start` принимал этот флаг и не возвращал пользователя к разбору оставшихся изменений.
+  - Prevention rule: В shared start-preflight seam `task:start` всегда блокирует dirty tree и отдельно отклоняет сам `--allow-dirty`; диагностика должна перечислять staged/unstaged/untracked entries и предлагать безопасные варианты `git diff`, commit или `git stash -u` вместо автосоздания ветки.
+  - Verification check: `scripts/worktree-start.test.ts` покрывает retry-command without `--allow-dirty`, rich dirty diagnostics, and deprecated-flag rejection; `scripts/worktree-task-utils.test.ts` сохраняет leading porcelain markers для корректного dirty report.
 
 - 2026-04-17
   - Context: `task:finish:core -- --cleanup yes` мог зависнуть на merged локальной `codex/*` ветке, если каталог managed worktree уже удалили вручную и в git оставалась только stale `prunable` registration.
@@ -962,6 +969,7 @@ Entries:
   - Verification check: `src/lib/gantt/renderSegments.test.ts` покрывает `leaf gap` vs `parent continuous span`, `src/lib/gantt/taskViolationVisibility.test.ts` покрывает `parent hides all`, а `npm run qa:agent` + preview `http://localhost:3000/gant/` / backend `http://localhost:4000/api/health` проходят.
 
 ## Project Notes
+
 
 
 
