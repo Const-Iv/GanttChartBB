@@ -87,6 +87,7 @@ const parseArgs = (argv) => {
     preview: null,
     publishMain: null,
     cleanup: null,
+    branch: null,
     maxAttempts: 3,
     type: null,
     description: null,
@@ -104,6 +105,11 @@ const parseArgs = (argv) => {
     }
     if (arg === "--cleanup") {
       parsed.cleanup = argv[i + 1] ?? null;
+      i += 1;
+      continue;
+    }
+    if (arg === "--branch") {
+      parsed.branch = argv[i + 1] ?? null;
       i += 1;
       continue;
     }
@@ -158,6 +164,7 @@ const printUsage = () => {
   console.log("  node scripts/worktree-finish-core.mjs --publish-main retry");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup yes");
   console.log("  node scripts/worktree-finish-core.mjs --cleanup no");
+  console.log("  node scripts/worktree-finish-core.mjs --cleanup yes --branch codex/<task-branch>");
   console.log("  node scripts/worktree-finish-core.mjs --triz-summary \"Применены принципы ...\"");
 };
 
@@ -190,6 +197,10 @@ const resolveStatePath = (commonDir, branch) => {
   return path.join(commonDir, "codex-task-pipeline", "tasks", `${encodeBranchName(branch)}.json`);
 };
 
+const resolveTaskStatesDir = (commonDir) => {
+  return path.join(commonDir, "codex-task-pipeline", "tasks");
+};
+
 const loadState = (statePath) => {
   if (!fs.existsSync(statePath)) {
     return null;
@@ -209,6 +220,144 @@ const getCurrentBranch = (repoRoot) => {
 
 const getHeadSha = (repoRoot) => {
   return runCommand("git", ["rev-parse", "HEAD"], { cwd: repoRoot }).stdout.trim();
+};
+
+const loadTaskStateRecords = (commonDir) => {
+  const tasksDir = resolveTaskStatesDir(commonDir);
+  if (!fs.existsSync(tasksDir)) {
+    return [];
+  }
+
+  return fs
+    .readdirSync(tasksDir)
+    .filter((entry) => entry.endsWith(".json"))
+    .map((entry) => {
+      const statePath = path.join(tasksDir, entry);
+      const state = loadState(statePath);
+      if (!state || typeof state !== "object" || !state.branch) {
+        return null;
+      }
+      ensureStateDefaults(state);
+      return {
+        statePath,
+        state,
+      };
+    })
+    .filter(Boolean);
+};
+
+const listRegisteredWorktreePaths = (controlRoot) => {
+  const result = runCommand("git", ["worktree", "list", "--porcelain"], { cwd: controlRoot });
+  return result.stdout
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("worktree "))
+    .map((line) => path.resolve(line.slice("worktree ".length).trim()));
+};
+
+const isWorktreeRegistered = ({ controlRoot, worktreePath }) => {
+  const normalizedWorktreePath = path.resolve(worktreePath);
+  return listRegisteredWorktreePaths(controlRoot).includes(normalizedWorktreePath);
+};
+
+const assertSupportedTaskBranch = (branch) => {
+  if (branch === "main") {
+    throw new Error("Для task state ожидается codex/*, а не main.");
+  }
+  if (!String(branch || "").startsWith("codex/")) {
+    throw new Error(`Текущая ветка не поддерживается: ${branch}. Ожидается codex/*.`);
+  }
+};
+
+const resolveMainResumeCandidates = ({ commonDir, mode }) => {
+  const records = loadTaskStateRecords(commonDir);
+  if (mode === "cleanup") {
+    return records.filter((record) => record.state.pendingCleanupDecision);
+  }
+  if (mode === "publish") {
+    return records.filter((record) => record.state.mainPublishStatus === "fail");
+  }
+  return [];
+};
+
+/**
+ * @param {{
+ *   commonDir: string,
+ *   currentBranch: string,
+ *   requestedBranch?: string | null,
+ *   cleanupDecision?: string | null,
+ *   publishMain?: string | null,
+ * }} input
+ */
+const resolveFinishTaskState = ({
+  commonDir,
+  currentBranch,
+  requestedBranch = null,
+  cleanupDecision = null,
+  publishMain = null,
+}) => {
+  const resumeMode = cleanupDecision ? "cleanup" : (publishMain === "retry" ? "publish" : null);
+  const normalizedRequestedBranch = typeof requestedBranch === "string" ? requestedBranch.trim() : "";
+
+  if (currentBranch !== "main") {
+    assertSupportedTaskBranch(currentBranch);
+    if (normalizedRequestedBranch && normalizedRequestedBranch !== currentBranch) {
+      throw new Error(
+        `Команда запущена в ${currentBranch}, поэтому --branch должен совпадать с текущей task-веткой.`,
+      );
+    }
+    const statePath = resolveStatePath(commonDir, currentBranch);
+    return {
+      branch: currentBranch,
+      statePath,
+      state: loadState(statePath),
+      resumedFromMain: false,
+    };
+  }
+
+  if (!resumeMode) {
+    throw new Error(
+      "Завершение конвейера запрещено на ветке main. Для resume используйте --cleanup/--publish-main retry и при необходимости --branch codex/<task-branch>.",
+    );
+  }
+
+  if (normalizedRequestedBranch) {
+    assertSupportedTaskBranch(normalizedRequestedBranch);
+    const statePath = resolveStatePath(commonDir, normalizedRequestedBranch);
+    return {
+      branch: normalizedRequestedBranch,
+      statePath,
+      state: loadState(statePath),
+      resumedFromMain: true,
+    };
+  }
+
+  const candidates = resolveMainResumeCandidates({
+    commonDir,
+    mode: resumeMode,
+  });
+
+  if (candidates.length === 1) {
+    return {
+      branch: candidates[0].state.branch,
+      statePath: candidates[0].statePath,
+      state: candidates[0].state,
+      resumedFromMain: true,
+    };
+  }
+
+  if (candidates.length === 0) {
+    throw new Error(
+      resumeMode === "cleanup"
+        ? "На main не найден task state с ожидающим cleanup. Укажите --branch codex/<task-branch>."
+        : "На main не найден task state с ожидающим publish retry. Укажите --branch codex/<task-branch>.",
+    );
+  }
+
+  throw new Error(
+    `${resumeMode === "cleanup" ? "Найдено несколько задач с ожидающим cleanup" : "Найдено несколько задач с ожидающим publish retry"}: ${candidates
+      .map((record) => record.state.branch)
+      .join(", ")}. Укажите --branch codex/<task-branch>.`,
+  );
 };
 
 const getWorkingTreeStatus = (repoRoot) => {
@@ -1755,6 +1904,8 @@ const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath }) => {
   const worktreeExists = fs.existsSync(normalizedWorktreePath);
   let forced = false;
   let prunedMissingPath = false;
+  let directPathRemoval = false;
+  let registrationMissing = false;
 
   if (!worktreeExists) {
     runCommand("git", ["worktree", "prune", "--expire", "now"], {
@@ -1766,6 +1917,8 @@ const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath }) => {
       forced,
       prunedMissingPath,
       worktreeExisted: false,
+      directPathRemoval,
+      registrationMissing,
     };
   }
 
@@ -1779,6 +1932,8 @@ const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath }) => {
       forced,
       prunedMissingPath,
       worktreeExisted: true,
+      directPathRemoval,
+      registrationMissing,
     };
   }
 
@@ -1793,6 +1948,8 @@ const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath }) => {
       forced,
       prunedMissingPath,
       worktreeExisted: true,
+      directPathRemoval,
+      registrationMissing,
     };
   }
 
@@ -1807,7 +1964,36 @@ const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath }) => {
       forced,
       prunedMissingPath,
       worktreeExisted: false,
+      directPathRemoval,
+      registrationMissing,
     };
+  }
+
+  if (!isWorktreeRegistered({ controlRoot, worktreePath: normalizedWorktreePath })) {
+    fs.rmSync(normalizedWorktreePath, {
+      recursive: true,
+      force: true,
+      maxRetries: 3,
+      retryDelay: 100,
+    });
+
+    if (!fs.existsSync(normalizedWorktreePath)) {
+      runCommand("git", ["worktree", "prune", "--expire", "now"], {
+        cwd: controlRoot,
+        stdio: "inherit",
+      });
+      forced = true;
+      prunedMissingPath = true;
+      directPathRemoval = true;
+      registrationMissing = true;
+      return {
+        forced,
+        prunedMissingPath,
+        worktreeExisted: true,
+        directPathRemoval,
+        registrationMissing,
+      };
+    }
   }
 
   const stderr = (forceRemoveResult.stderr || removeResult.stderr || "").trim();
@@ -1915,6 +2101,8 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
       worktree_removed: "true",
       worktree_force: String(worktreeCleanup.forced),
       worktree_pruned_missing_path: String(worktreeCleanup.prunedMissingPath),
+      worktree_direct_path_removal: String(worktreeCleanup.directPathRemoval),
+      worktree_registration_missing: String(worktreeCleanup.registrationMissing),
       branch_removed: "true",
       branch_force: String(branchForce),
       task_dir_removed: String(containerCleanup.removed),
@@ -1956,17 +2144,15 @@ const run = () => {
   void args.previewMode;
 
   const repoRoot = resolveRepoRoot();
-  const currentBranch = getCurrentBranch(repoRoot);
-  if (currentBranch === "main") {
-    throw new Error("Завершение конвейера запрещено на ветке main.");
-  }
-  if (!currentBranch.startsWith("codex/")) {
-    throw new Error(`Текущая ветка не поддерживается: ${currentBranch}. Ожидается codex/*.`);
-  }
-
   const commonDir = resolveGitCommonDir(repoRoot);
-  const statePath = resolveStatePath(commonDir, currentBranch);
-  const state = loadState(statePath);
+  const currentBranch = getCurrentBranch(repoRoot);
+  const { statePath, state } = resolveFinishTaskState({
+    commonDir,
+    currentBranch,
+    requestedBranch: args.branch,
+    cleanupDecision: args.cleanup,
+    publishMain: args.publishMain,
+  });
   if (!state) {
     console.error(`[worktree-finish-core] State file not found: ${statePath}`);
     process.exit(EXIT_MISSING_STATE);
@@ -2145,6 +2331,7 @@ export {
   pullMainWithTaskHistoryNormalization,
   removeTaskWorktreeForCleanup,
   resolveControlRoot,
+  resolveFinishTaskState,
   shouldRunTaskQaPhase,
   run,
 };

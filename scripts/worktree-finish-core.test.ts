@@ -14,6 +14,7 @@ import {
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
   removeTaskWorktreeForCleanup,
+  resolveFinishTaskState,
   shouldRunTaskQaPhase,
 } from "./worktree-finish-core.mjs";
 
@@ -135,6 +136,8 @@ describe("worktree-finish-core helpers", () => {
       "retry",
       "--cleanup",
       "yes",
+      "--branch",
+      "codex/20260224-010101-abcd-test",
       "--max-attempts",
       "5",
       "--triz-summary",
@@ -145,8 +148,66 @@ describe("worktree-finish-core helpers", () => {
     expect(parsed.previewMode).toBe("reuse");
     expect(parsed.publishMain).toBe("retry");
     expect(parsed.cleanup).toBe("yes");
+    expect(parsed.branch).toBe("codex/20260224-010101-abcd-test");
     expect(parsed.maxAttempts).toBe(5);
     expect(parsed.trizSummary).toBe("Применены принципы 1 и 10");
+  });
+
+  it("resolves a single pending cleanup state from main", () => {
+    const commonDir = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-main-cleanup-"));
+    tempRoots.push(commonDir);
+
+    const tasksDir = path.join(commonDir, "codex-task-pipeline", "tasks");
+    fs.mkdirSync(tasksDir, { recursive: true });
+    const branch = "codex/20260417-130253-59d4-palitra";
+    fs.writeFileSync(
+      path.join(tasksDir, `${encodeURIComponent(branch)}.json`),
+      JSON.stringify({
+        taskId: "20260417-130253-59d4",
+        branch,
+        qaAttempts: [],
+        pendingCleanupDecision: true,
+      }),
+      "utf8",
+    );
+
+    const resolved = resolveFinishTaskState({
+      commonDir,
+      currentBranch: "main",
+      cleanupDecision: "yes",
+    });
+
+    expect(resolved.branch).toBe(branch);
+    expect(resolved.statePath).toBe(path.join(tasksDir, `${encodeURIComponent(branch)}.json`));
+    expect(resolved.state?.pendingCleanupDecision).toBe(true);
+  });
+
+  it("requires explicit branch when main sees multiple pending cleanup states", () => {
+    const commonDir = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-main-cleanup-multi-"));
+    tempRoots.push(commonDir);
+
+    const tasksDir = path.join(commonDir, "codex-task-pipeline", "tasks");
+    fs.mkdirSync(tasksDir, { recursive: true });
+    for (const branch of ["codex/task-a", "codex/task-b"]) {
+      fs.writeFileSync(
+        path.join(tasksDir, `${encodeURIComponent(branch)}.json`),
+        JSON.stringify({
+          taskId: branch,
+          branch,
+          qaAttempts: [],
+          pendingCleanupDecision: true,
+        }),
+        "utf8",
+      );
+    }
+
+    expect(() =>
+      resolveFinishTaskState({
+        commonDir,
+        currentBranch: "main",
+        cleanupDecision: "yes",
+      }),
+    ).toThrow(/Укажите --branch/);
   });
 
   it("skips task QA phase after commit has been created", () => {
@@ -244,6 +305,39 @@ describe("worktree-finish-core helpers", () => {
     expect(worktreeList.stdout).not.toContain("refs/heads/codex/test-cleanup");
 
     runCommand(repoRoot, "git", ["branch", "-D", "codex/test-cleanup"]);
+  });
+
+  it("removes orphaned worktree path after git registration has already disappeared", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-detached-worktree-"));
+    tempRoots.push(repoRoot);
+
+    runCommand(repoRoot, "git", ["init"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+    fs.writeFileSync(path.join(repoRoot, "README.md"), "root\n", "utf8");
+    runCommand(repoRoot, "git", ["add", "README.md"]);
+    runCommand(repoRoot, "git", ["commit", "-m", "init"]);
+
+    const worktreePath = path.join(repoRoot, "tmp-detached-worktree");
+    runCommand(repoRoot, "git", ["worktree", "add", "-b", "codex/test-detached", worktreePath, "HEAD"]);
+
+    const registrationRoot = path.join(repoRoot, ".git", "worktrees");
+    for (const entry of fs.readdirSync(registrationRoot)) {
+      fs.rmSync(path.join(registrationRoot, entry), { recursive: true, force: true });
+    }
+
+    const cleanupResult = removeTaskWorktreeForCleanup({
+      controlRoot: repoRoot,
+      worktreePath,
+    });
+
+    expect(cleanupResult.directPathRemoval).toBe(true);
+    expect(cleanupResult.registrationMissing).toBe(true);
+    expect(cleanupResult.worktreeExisted).toBe(true);
+    expect(fs.existsSync(worktreePath)).toBe(false);
+
+    runCommand(repoRoot, "git", ["branch", "-D", "codex/test-detached"]);
   });
 
   it("forecasts blocking local-main merge conflicts without dirtying the worktree", () => {
