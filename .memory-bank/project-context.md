@@ -67,6 +67,11 @@
 - Note: `task:finish:core -- --publish-main retry` and `task:merge:main` are reentrant for already-started merges in local `main`: when `MERGE_HEAD` belongs to the current task and only auto-resolvable docs/legacy-preview-tsconfig or no unresolved paths remain, the conveyor finishes the merge with `git commit --no-edit` and continues instead of requiring manual merge completion.
 - Note: `task:merge:main` is fallback merge+publish command (`fetch/pull -> merge -> qa:agent -> sync operational artifacts -> [auto-commit tracked changes if any] -> push origin/main`) and must run from local `main`; generated docs and legacy preview-path `tsconfig.json` conflicts are auto-resolved on the shared seam, while governance/code conflicts stay blocking.
 - Note: `deploy:agent` now performs rollout only (backend/frontend), without git sync/push and without DB auto-migrations.
+- BMAD installation is versioned in `_bmad/`, while generated BMAD artifacts must stay in worktree-local `_bmad-output/` and remain uncommitted.
+- BMAD project context for this repo is this file itself: `.memory-bank/project-context.md`.
+- When using BMAD in this repo, always pair this file with `AGENTS.md`, `.memory-bank/index.md`, relevant memory files, and `CODEX_MEMORY.md`; BMAD must not bypass the existing task conveyor or QA gates.
+- Recommended BMAD routing: use `bmad-help` to orient, `bmad-quick-dev` for small scoped changes, and PRD/architecture/story workflows for multi-module or architecture-impacting work.
+- Final shared plans still belong in `plans/` (Russian only) or committed repo docs, not in `_bmad-output/`.
 
 ## Environment Notes
 
