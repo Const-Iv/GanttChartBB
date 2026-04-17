@@ -86,6 +86,32 @@ UI-контуры QA:
 
 `npm run deploy:agent` выполняет только rollout на сервера (backend/frontend), без git sync/push.
 
+## BMAD Method в этом репозитории
+
+В проект установлен BMAD Method v6:
+
+- framework и workflow-описания: `_bmad/`
+- skills для Claude Code: `.claude/skills/`
+- skills для Cursor: `.cursor/skills/`
+- локальные артефакты BMAD: `_bmad-output/` (gitignored, отдельные для каждого `worktree`)
+
+Практический маршрут:
+
+1. Создайте task worktree через `Создай новый worktree "<задача>"` или `npm run task:start -- --title "<задача>" --seed-message "<полный запрос>"`.
+2. Внутри нового `worktree` запускайте BMAD в свежем чате/контексте на каждый workflow.
+3. Для небольших bugfix/feature use-case используйте `bmad-help` или `bmad-quick-dev`.
+4. Для более крупных изменений используйте цепочку BMAD PRD/architecture/story workflow до начала реализации.
+5. Для project rules BMAD должен опираться на `.memory-bank/project-context.md`, `AGENTS.md` и `CODEX_MEMORY.md`.
+6. Реализация всё равно завершается через текущий conveyor: `npm run task:qa:agent` -> preview -> `npm run task:finish:core`.
+
+Обновление установленного BMAD без переинициализации вручную:
+
+```bash
+npm run bmad:update
+```
+
+Подробная адаптация под parallel worktree workflow описана в `BMAD.md`.
+
 ## Ручные операции с БД (prod/manual-only)
 
 - Проверка статуса миграций: `npm run db:prod:status`

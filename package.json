@@ -30,6 +30,8 @@
     "qa:nightly": "npm run qa:e2e:nightly && npm run qa:contracts && npm run qa:security && npm run qa:coverage:critical && npm run qa:perf:critical",
     "deploy:agent": "node scripts/deploy-agent.mjs",
     "quality:gate": "npm run qa:agent",
+    "bmad:sync": "node scripts/bmad-sync.mjs",
+    "bmad:update": "npx bmad-method install --directory . --action quick-update --yes && npm run bmad:sync",
     "task:start": "node scripts/worktree-start.mjs",
     "task:test": "node scripts/task-test.mjs",
     "task:qa:agent": "node scripts/worktree-qa-agent.mjs",
