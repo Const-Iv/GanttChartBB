@@ -168,6 +168,7 @@ import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts
 import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
 import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
 import CalendarPopover from "@/app/_components/CalendarPopover";
+import ColorPalettePicker from "@/app/_components/ColorPalettePicker";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import {
   buildScenarioComparisonRows,
@@ -18465,12 +18466,15 @@ function ProjectApp() {
                                   </option>
                                 ))}
                             </select>
-                            <input
-                              type="color"
+                            <ColorPalettePicker
                               value={resource.color}
-                              onChange={(e) => updateTimeDoctorNewResource(resource.id, { color: e.target.value })}
-                              className="h-[30px] w-full rounded border border-brand-gray"
+                              onChange={(nextColor) =>
+                                updateTimeDoctorNewResource(resource.id, { color: nextColor })
+                              }
+                              ariaLabel={`Изменить цвет нового сотрудника ${resource.sourceName}`}
                               title="Цвет"
+                              triggerClassName="h-[30px] w-full rounded px-1"
+                              swatchClassName="h-4 w-full max-w-[64px] rounded-sm"
                             />
                           </div>
                         </div>
@@ -19433,12 +19437,14 @@ function ProjectApp() {
                   .sort((a, b) => a.name.localeCompare(b.name, "ru"))
                   .map(role => (
                     <div key={role.id} className="flex items-center gap-2 mb-2">
-                      <input
-                        type="color"
+                      <ColorPalettePicker
                         value={role.color}
-                        onChange={(e) => updateRole(role.id, { color: e.target.value })}
-                        className="w-6 h-6 rounded cursor-pointer border border-brand-gray"
+                        onChange={(nextColor) => updateRole(role.id, { color: nextColor })}
+                        ariaLabel={`Изменить цвет роли ${role.name || "без названия"}`}
                         title="Цвет"
+                        className="flex-shrink-0"
+                        triggerClassName="h-6 w-6 rounded"
+                        swatchClassName="h-4 w-4 rounded-[4px]"
                       />
                       <input
                         type="text"
@@ -19960,12 +19966,14 @@ function ProjectApp() {
                       <React.Fragment key={resource.id}>
                         <tr className={resource.isActive === false ? "opacity-60" : ""}>
                           <td className="px-2 py-1">
-                            <input
-                              type="color"
+                            <ColorPalettePicker
                               value={resource.color}
-                              onChange={(e) => updateResource(resource.id, { color: e.target.value })}
-                              className="w-6 h-6 rounded cursor-pointer border border-brand-gray"
+                              onChange={(nextColor) => updateResource(resource.id, { color: nextColor })}
+                              ariaLabel={`Изменить цвет сотрудника ${getResourceDisplayName(resource)}`}
                               title="Цвет"
+                              className="flex-shrink-0"
+                              triggerClassName="h-6 w-6 rounded"
+                              swatchClassName="h-4 w-4 rounded-[4px]"
                             />
                           </td>
                           <td className="px-2 py-1">
@@ -25053,26 +25061,19 @@ function ProjectApp() {
                           {group.isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         </button>
 
-                        <label
-                          className="relative inline-flex h-8 w-8 flex-shrink-0 cursor-pointer items-center justify-center rounded-lg border border-brand-gray bg-white shadow-sm transition-colors hover:bg-surface-muted focus-within:border-brand-yellow"
+                        <ColorPalettePicker
+                          value={group.color}
+                          onChange={(nextColor) => updateGroupColor(group.id, nextColor)}
+                          ariaLabel={`Изменить цвет группы ${group.name}`}
                           title="Изменить цвет группы"
-                          aria-label={`Изменить цвет группы ${group.name}`}
-                          data-group-color-trigger="true"
-                          data-group-id={group.id}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="h-4 w-4 rounded-[4px] border border-brand-black/15"
-                            style={{ backgroundColor: group.color }}
-                          />
-                          <input
-                            type="color"
-                            value={group.color}
-                            onChange={(e) => updateGroupColor(group.id, e.target.value)}
-                            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                            aria-label={`Изменить цвет группы ${group.name}`}
-                          />
-                        </label>
+                          className="flex-shrink-0"
+                          triggerClassName="h-8 w-8 rounded-lg"
+                          swatchClassName="h-4 w-4 rounded-[4px]"
+                          triggerProps={{
+                            "data-group-color-trigger": true,
+                            "data-group-id": group.id,
+                          }}
+                        />
 
                         {/* Editable Group Name */}
                         {editingGroupId === group.id ? (

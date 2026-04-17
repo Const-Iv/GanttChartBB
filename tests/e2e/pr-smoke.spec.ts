@@ -41,6 +41,21 @@ const formatShortDateLabel = (value: string) => {
   return `${String(day || 1).padStart(2, "0")}.${String(month || 1).padStart(2, "0")}`;
 };
 
+const hexToRgbCss = (value: string) => {
+  const normalized = value.replace("#", "");
+  const expanded = normalized.length === 3
+    ? normalized
+        .split("")
+        .map(char => `${char}${char}`)
+        .join("")
+    : normalized;
+  const red = Number.parseInt(expanded.slice(0, 2), 16);
+  const green = Number.parseInt(expanded.slice(2, 4), 16);
+  const blue = Number.parseInt(expanded.slice(4, 6), 16);
+
+  return `rgb(${red}, ${green}, ${blue})`;
+};
+
 const getNextWorkingDateValue = (value: string) => {
   const next = parseDateInputValue(value);
   do {
@@ -254,14 +269,19 @@ test("PR smoke: shared segment date picker moves seeded task to selected day", a
   });
 });
 
-test("PR smoke: grouped header is standardized and task actions live in drawer", async ({ page }) => {
-  await withQaWorkspace(page, async () => {
+test("PR smoke: grouped header is standardized and task actions live in drawer", async ({ page, request }) => {
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedDrawerActionsQaState(request, workspace);
+    await openQaWorkspaceRoute(page, workspace, "gantt");
     await openGanttTab(page);
+    const hierarchyModeButton = page.getByRole("button", { name: "Иерархия" });
+    await hierarchyModeButton.click();
+    await expect(hierarchyModeButton).toHaveAttribute("aria-pressed", "true");
 
     const groupHeaders = page.locator("[data-gantt-group-header='true']");
     const headerCount = await groupHeaders.count();
     if (headerCount === 0) {
-      test.skip(true, "No grouped gantt headers are available in current smoke seed.");
+      test.skip(true, "No grouped gantt headers are available in seeded QA state.");
       return;
     }
 
@@ -277,6 +297,20 @@ test("PR smoke: grouped header is standardized and task actions live in drawer",
       expect(firstTriggerBox?.width).toBeCloseTo(secondTriggerBox?.width ?? 0, 0);
       expect(firstTriggerBox?.height).toBeCloseTo(secondTriggerBox?.height ?? 0, 0);
     }
+
+    await colorTriggers.first().click();
+    const colorPopover = page.locator("[data-color-palette-popover='true']");
+    await expect(colorPopover).toBeVisible();
+
+    const selectedSwatch = colorPopover.locator("[data-color-swatch-selected='true']").first();
+    const selectedValue = (await selectedSwatch.count()) > 0
+      ? await selectedSwatch.getAttribute("data-color-swatch-value")
+      : null;
+    const nextColor = selectedValue === "#4A86E8" ? "#FF0000" : "#4A86E8";
+
+    await colorPopover.locator(`[data-color-swatch-value='${nextColor}']`).first().click();
+    await expect(colorPopover).toBeHidden();
+    await expect(colorTriggers.first().locator("span").first()).toHaveCSS("background-color", hexToRgbCss(nextColor));
 
     const rootRow = page.locator("[data-task-row-id]").first();
     await expect(rootRow).toBeVisible();
