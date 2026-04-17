@@ -1,5 +1,107 @@
 # QA implementation log
 
+## 2026-04-17 11:03 MSK — Bugfix: stale missing worktree no longer blocks finish cleanup
+
+- Source: пользовательский запрос проверить локальные/удалённые ветки и дочистить хвосты conveyor cleanup.
+- Environment: локальный `main` worktree `/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb`, commit `abda2ac4`.
+- Severity: `P2` — cleanup hygiene bug in task conveyor; оставляет локальные `codex/*` branch/worktree registrations после ручного удаления каталога worktree.
+
+### Bugfix intake
+
+- Reproduction:
+  - у task state остаётся `cleanupStatus=pending`, а каталог `~/.codex/worktrees/<taskId>/...` уже отсутствует;
+  - при этом `git worktree list --porcelain` показывает `prunable` entry, а локальная `codex/*` ветка не удаляется.
+- Expected:
+  - `task:finish:core -- --cleanup yes` должен дочищать stale worktree registration и удалять локальную task branch даже если каталог worktree уже удалён вне конвейера.
+- Actual:
+  - cleanup падал на `git worktree remove --force <missing-path>` раньше, чем доходил до удаления локальной ветки.
+
+### Class-level analysis
+
+- Defect class: stale worktree registration blocks branch cleanup in task conveyor.
+- Broken invariant: `finish cleanup` должен освобождать branch/worktree registration even when managed worktree path is already missing on disk.
+- Shared seam: `scripts/worktree-finish-core.mjs` cleanup path for managed task worktrees.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - локальные `codex/*` ветки накапливались как merged stale tails с `prunable` worktree registrations.
+- Task:
+  - сделать cleanup устойчивым к already-missing worktree path и закрыть этот класс regression test-ом.
+- Action:
+  - добавлен helper `removeTaskWorktreeForCleanup()` в `scripts/worktree-finish-core.mjs`;
+  - если managed worktree path уже отсутствует, helper выполняет `git worktree prune --expire now` и освобождает branch-lock вместо hard fail;
+  - `performCleanup()` теперь использует этот helper и пишет отдельный history flag `worktree_pruned_missing_path`;
+  - добавлен temp-repo regression test на stale missing worktree cleanup.
+- Result:
+  - cleanup больше не останавливается на пропавшем каталоге worktree;
+  - локальная task branch может быть удалена после prune stale registration;
+  - regression зафиксирован на shared cleanup seam.
+- profile data:
+  - hotspot seam touched: `scripts/worktree-finish-core.mjs` + `scripts/worktree-finish-core.test.ts`;
+  - impact zones: `core`;
+  - perf/contracts/security не затрагивались.
+- repo-RAG:
+  - история проверена по `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `CODEX_MEMORY.md`, `.memory-bank/index.md`, `.memory-bank/architecture-map.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`;
+  - ранее уже закрывались cleanup флоу empty task folders, но не сценарий `missing path -> stale git worktree registration`.
+
+### Stage history
+
+1. Stage: targeted regression guard
+- Command:
+  - `npm run task:test -- --run scripts/worktree-finish-core.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Expected:
+  - новый helper удаляет stale worktree registration и не оставляет branch locked by missing path.
+- Actual:
+  - `PASS` (`13` tests green, включая новый stale-worktree cleanup case).
+
+2. Stage: deterministic gate first attempt
+- Command:
+  - `npm run qa:agent`
+- Expected:
+  - repo-wide deterministic gate validates cleanup fix.
+- Actual:
+  - `FAIL` вне области изменения: `build` упал на broken local dependency install (`Cannot find module '../../shared/lib/segment-cache/output-export-prefetch-encoding'` inside local `next` package).
+
+3. Stage: environment recovery + seam recheck
+- Command:
+  - `npm ci`
+  - `npm run build`
+- Expected:
+  - root dependency reinstall восстанавливает broken `next` install; targeted build снова green.
+- Actual:
+  - `PASS`; `next build` снова завершился успешно после reinstall.
+
+4. Stage: deterministic gate rerun
+- Command:
+  - `npm run qa:agent`
+- Expected:
+  - full deterministic gate passes after dependency recovery.
+- Actual:
+  - `PASS` (`lint` warnings only; `typecheck`, `tests`, `build` green; machine summary status `PASS`).
+
+### Temporary test data cleanup
+
+- Временные QA-проекты/фикстуры БД не создавались; отдельный cleanup не требовался.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders: `PASS`
+- secret redaction: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### Rollback notes
+
+- Safe rollback: revert `scripts/worktree-finish-core.mjs`, `scripts/worktree-finish-core.test.ts`, `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`.
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-долг не добавлялся; первый `qa:agent` fail был локальным env drift и снят dependency reinstall.
+
 ## 2026-04-15 11:45 MSK — Conveyor: distinct task worktree names + cleanup of local task folders
 
 - Source: пользовательский запрос доработать task conveyor (`Создай новый worktree` / `Заверши задачу`).

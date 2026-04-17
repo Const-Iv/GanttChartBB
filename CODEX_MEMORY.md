@@ -91,6 +91,12 @@ Template:
 
 Entries:
 
+- 2026-04-17
+  - Context: `task:finish:core -- --cleanup yes` мог зависнуть на merged локальной `codex/*` ветке, если каталог managed worktree уже удалили вручную и в git оставалась только stale `prunable` registration.
+  - Root cause pattern: Cleanup flow, который считает отсутствие каталога hard-fail для `git worktree remove --force`, не доходит до branch deletion и копит stale local task branches even though work itself is already merged.
+  - Prevention rule: В shared finish-cleanup seam сначала проверять существование managed worktree path; если path уже отсутствует, выполнять `git worktree prune --expire now`, освобождать registration и только потом удалять локальную task branch.
+  - Verification check: `scripts/worktree-finish-core.test.ts` покрывает stale missing worktree cleanup, `npm run build` проходит после dependency recovery, `npm run qa:agent` PASS.
+
 - 2026-04-15
   - Context: Manual `npm run deploy:agent` failed before step `1` because the default SSH-key path still pointed at the old `!AI стартапы` parent directory, while the actual key already lived under the renamed `!AI` directory.
   - Root cause pattern: Production helper scripts that rely on one hardcoded host-specific absolute path are brittle under local folder renames; the operator can have a valid key on disk and still hit a false-red preflight.
@@ -972,6 +978,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-17
+  - Task: Make finish cleanup resilient when the managed worktree directory was already deleted outside the conveyor.
+  - Decision: Added a shared cleanup helper in `scripts/worktree-finish-core.mjs` that prunes stale git worktree registrations before branch deletion, locked it with a temp-repo regression test, and recovered a broken local `next` install via `npm ci` before final QA.
+  - Impact: `Заверши задачу` can now finish local cleanup for stale/missing managed worktrees instead of leaving merged `codex/*` branches stuck behind `prunable` registrations.
+  - Follow-up: If similar stale-state cleanup is needed from `main` for old abandoned tasks, the next safe step is a dedicated maintenance command by `taskId`/branch rather than broad branch sweeps.
 
 - 2026-04-15
   - Task: Make production deploy helpers tolerant to local SSH-key path drift after operator folder renames.

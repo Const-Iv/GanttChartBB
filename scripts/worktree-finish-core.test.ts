@@ -13,6 +13,7 @@ import {
   normalizePreviewStateForFinish,
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
+  removeTaskWorktreeForCleanup,
   shouldRunTaskQaPhase,
 } from "./worktree-finish-core.mjs";
 
@@ -208,6 +209,41 @@ describe("worktree-finish-core helpers", () => {
 
     expect(classification.failureClass).toBe("retryable_flake");
     expect(determineQaAttemptBudget(classification, 3)).toBe(3);
+  });
+
+  it("prunes stale missing worktree registration before branch cleanup", () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "finish-core-stale-worktree-"));
+    tempRoots.push(repoRoot);
+
+    runCommand(repoRoot, "git", ["init"]);
+    runCommand(repoRoot, "git", ["config", "user.name", "Codex Test"]);
+    runCommand(repoRoot, "git", ["config", "user.email", "codex@example.com"]);
+    runCommand(repoRoot, "git", ["checkout", "-b", "main"]);
+    fs.writeFileSync(path.join(repoRoot, "README.md"), "root\n", "utf8");
+    runCommand(repoRoot, "git", ["add", "README.md"]);
+    runCommand(repoRoot, "git", ["commit", "-m", "init"]);
+
+    const worktreePath = path.join(repoRoot, "tmp-worktree");
+    runCommand(repoRoot, "git", ["worktree", "add", "-b", "codex/test-cleanup", worktreePath, "HEAD"]);
+    fs.rmSync(worktreePath, { recursive: true, force: true });
+
+    const cleanupResult = removeTaskWorktreeForCleanup({
+      controlRoot: repoRoot,
+      worktreePath,
+    });
+
+    expect(cleanupResult.forced).toBe(false);
+    expect(cleanupResult.prunedMissingPath).toBe(true);
+    expect(cleanupResult.worktreeExisted).toBe(false);
+
+    const worktreeList = spawnSync("git", ["worktree", "list", "--porcelain"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    expect(worktreeList.stdout).not.toContain("refs/heads/codex/test-cleanup");
+
+    runCommand(repoRoot, "git", ["branch", "-D", "codex/test-cleanup"]);
   });
 
   it("forecasts blocking local-main merge conflicts without dirtying the worktree", () => {

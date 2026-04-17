@@ -1749,6 +1749,72 @@ const performMainMergeAndPublish = ({ repoRoot, commonDir, state, statePath }) =
   });
 };
 
+const removeTaskWorktreeForCleanup = ({ controlRoot, worktreePath }) => {
+  const normalizedWorktreePath = path.resolve(worktreePath);
+  const worktreeExists = fs.existsSync(normalizedWorktreePath);
+  let forced = false;
+  let prunedMissingPath = false;
+
+  if (!worktreeExists) {
+    runCommand("git", ["worktree", "prune", "--expire", "now"], {
+      cwd: controlRoot,
+      stdio: "inherit",
+    });
+    prunedMissingPath = true;
+    return {
+      forced,
+      prunedMissingPath,
+      worktreeExisted: false,
+    };
+  }
+
+  const removeResult = runCommand(
+    "git",
+    ["worktree", "remove", normalizedWorktreePath],
+    { cwd: controlRoot, allowFailure: true, stdio: "inherit" },
+  );
+  if (removeResult.status === 0) {
+    return {
+      forced,
+      prunedMissingPath,
+      worktreeExisted: true,
+    };
+  }
+
+  const forceRemoveResult = runCommand(
+    "git",
+    ["worktree", "remove", "--force", normalizedWorktreePath],
+    { cwd: controlRoot, allowFailure: true, stdio: "inherit" },
+  );
+  if (forceRemoveResult.status === 0) {
+    forced = true;
+    return {
+      forced,
+      prunedMissingPath,
+      worktreeExisted: true,
+    };
+  }
+
+  if (!fs.existsSync(normalizedWorktreePath)) {
+    runCommand("git", ["worktree", "prune", "--expire", "now"], {
+      cwd: controlRoot,
+      stdio: "inherit",
+    });
+    forced = true;
+    prunedMissingPath = true;
+    return {
+      forced,
+      prunedMissingPath,
+      worktreeExisted: false,
+    };
+  }
+
+  const stderr = (forceRemoveResult.stderr || removeResult.stderr || "").trim();
+  throw new Error(
+    `git worktree cleanup failed for ${normalizedWorktreePath}: ${stderr || "unknown error"}`,
+  );
+};
+
 const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
   if (cleanupDecision !== "yes" && cleanupDecision !== "no") {
     requestCleanupDecision(state, statePath);
@@ -1805,19 +1871,10 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
     process.chdir(controlRoot);
   }
 
-  let worktreeForce = false;
-  const removeResult = runCommand(
-    "git",
-    ["worktree", "remove", state.worktreePath],
-    { cwd: controlRoot, allowFailure: true, stdio: "inherit" },
-  );
-  if (removeResult.status !== 0) {
-    runCommand("git", ["worktree", "remove", "--force", state.worktreePath], {
-      cwd: controlRoot,
-      stdio: "inherit",
-    });
-    worktreeForce = true;
-  }
+  const worktreeCleanup = removeTaskWorktreeForCleanup({
+    controlRoot,
+    worktreePath: state.worktreePath,
+  });
 
   let branchForce = false;
   const deleteResult = runCommand("git", ["branch", "-d", state.branch], {
@@ -1854,7 +1911,8 @@ const performCleanup = ({ repoRoot, state, statePath, cleanupDecision }) => {
     fields: {
       decision: "yes",
       worktree_removed: "true",
-      worktree_force: String(worktreeForce),
+      worktree_force: String(worktreeCleanup.forced),
+      worktree_pruned_missing_path: String(worktreeCleanup.prunedMissingPath),
       branch_removed: "true",
       branch_force: String(branchForce),
       task_dir_removed: String(containerCleanup.removed),
@@ -2082,6 +2140,7 @@ export {
   parsePreviewRuntimeInfoFromLog,
   parseArgs,
   pullMainWithTaskHistoryNormalization,
+  removeTaskWorktreeForCleanup,
   resolveControlRoot,
   shouldRunTaskQaPhase,
   run,
