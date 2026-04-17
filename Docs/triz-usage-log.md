@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-17 16:01:14 — TRIZ_TRIGGER
+- Task ID: 20260417-155420-45ed
+- Branch: codex/20260417-155420-45ed-andrej-karpathy-skills
+- Title: andrej-karpathy-skills
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["andrej","karpathy","skills","agents"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-04-17 13:39:25 — TRIZ_TRIGGER
 - Task ID: 20260417-132938-93bf
 - Branch: codex/20260417-132938-93bf-klin-ap
