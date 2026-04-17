@@ -3,7 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const CANONICAL_SSH_KEY = path.resolve(SCRIPT_DIR, "..", "..", "bbai-vibe.pem");
 
 const STEP_IDS = [1, 2];
 
@@ -13,6 +16,7 @@ const STEP_TITLES = {
 };
 
 const DEFAULT_SSH_KEY_CANDIDATES = [
+  CANONICAL_SSH_KEY,
   "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/bbai-vibe.pem",
   "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI стартапы/Project manager Business Booster/bbai-vibe.pem",
 ];

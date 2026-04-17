@@ -1,3 +1,5 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONFIG,
@@ -6,6 +8,13 @@ import {
   runPipeline,
   STEP_TITLES,
 } from "./deploy-agent.mjs";
+
+const EXPECTED_CANONICAL_SSH_KEY = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "bbai-vibe.pem",
+);
 
 type LocalCall = {
   kind: "local";
@@ -315,9 +324,7 @@ describe("deploy-agent", () => {
   it("использует текущий canonical ssh key path по умолчанию", () => {
     const config = resolveConfig({} as NodeJS.ProcessEnv, (value) => value === DEFAULT_CONFIG.sshKey);
 
-    expect(DEFAULT_CONFIG.sshKey).toBe(
-      "/Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/bbai-vibe.pem",
-    );
+    expect(DEFAULT_CONFIG.sshKey).toBe(EXPECTED_CANONICAL_SSH_KEY);
     expect(config.sshKey).toBe(DEFAULT_CONFIG.sshKey);
   });
 
