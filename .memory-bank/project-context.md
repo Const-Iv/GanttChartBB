@@ -51,6 +51,7 @@
 - Note: `task:start` opens Codex Desktop, triggers best-effort `Cmd+N`, and sends seed message to the new chat; current chat cwd does not switch automatically.
 - Note: managed task worktrees live under `~/.codex/worktrees/<taskId>/<project>-<task-slug>` so Codex Desktop shows a visually distinct workspace name per task.
 - Note: `task:start` also bootstraps `backend/data/gantt-bb.sqlite` in a new worktree by copying DB from local `main` worktree (fallback to current repo root DB; disable via `--no-copy-main-db`).
+- Note: `task:start` now requires a clean source worktree; if local changes remain or `--allow-dirty` is supplied, it stops before branch/worktree creation and prints staged/unstaged/untracked diagnostics plus safe next-step commands (`git diff`, commit current work, or `git stash -u`).
 - Note: `task:start` also bootstraps root/backend dependencies in a new worktree through shared dependency preflight, records bootstrap status in task state/runtime-history, and surfaces explicit failure diagnostics if `npm ci` / `npm --prefix backend ci` recovery does not succeed.
 - Note: `task:qa:agent` now prepares local preview checkpoint (`previewPreparedSha` + runtime frontend/backend URLs) through a task-scoped dev runtime with dedicated frontend/backend ports and isolated Next `distDir`; it no longer depends on shared `3000/4000` or a shared `.next/dev/lock`.
 - Note: `task:test` is the canonical targeted vitest entrypoint for fresh task worktrees; it runs the same root/backend dependency preflight before delegating to `npm test`.

@@ -295,21 +295,53 @@ export const normalizePorcelainStatusOutput = (statusOutput) => {
 
 /**
  * @param {string | null | undefined} statusOutput
- * @returns {string[]}
+ * @returns {Array<{
+ *   raw: string;
+ *   indexStatus: string;
+ *   worktreeStatus: string;
+ *   path: string;
+ *   originalPath: string | null;
+ *   isUntracked: boolean;
+ *   hasStagedChange: boolean;
+ *   hasUnstagedChange: boolean;
+ * }>}
  */
-export const parseChangedFilesFromPorcelain = (statusOutput) => {
+export const parsePorcelainStatusEntries = (statusOutput) => {
   return normalizePorcelainStatusOutput(statusOutput)
     .split("\n")
     .map((line) => line.trimEnd())
-    .filter((line) => line.length >= 4)
+    .filter((line) => line.length >= 3)
     .map((line) => {
+      const indexStatus = line[0] ?? " ";
+      const worktreeStatus = line[1] ?? " ";
       const payload = line.slice(3).trim();
-      const renamed = payload.includes("->")
-        ? payload.split("->").map((part) => part.trim()).at(-1) ?? payload
-        : payload;
-      return normalizePorcelainPath(renamed);
+      const renameParts = payload.includes("->")
+        ? payload.split("->").map((part) => normalizePorcelainPath(part)).filter(Boolean)
+        : null;
+      const originalPath = renameParts && renameParts.length > 1 ? renameParts[0] : null;
+      const path = renameParts?.at(-1) ?? normalizePorcelainPath(payload);
+      const isUntracked = indexStatus === "?" && worktreeStatus === "?";
+
+      return {
+        raw: line,
+        indexStatus,
+        worktreeStatus,
+        path,
+        originalPath,
+        isUntracked,
+        hasStagedChange: !isUntracked && indexStatus !== " ",
+        hasUnstagedChange: !isUntracked && worktreeStatus !== " ",
+      };
     })
-    .filter((filePath) => filePath.length > 0);
+    .filter((entry) => entry.path.length > 0);
+};
+
+/**
+ * @param {string | null | undefined} statusOutput
+ * @returns {string[]}
+ */
+export const parseChangedFilesFromPorcelain = (statusOutput) => {
+  return parsePorcelainStatusEntries(statusOutput).map((entry) => entry.path);
 };
 
 /**

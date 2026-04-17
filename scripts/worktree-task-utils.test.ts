@@ -11,6 +11,7 @@ import {
   normalizePorcelainStatusOutput,
   nextCommitVersionFromLogLine,
   parseChangedFilesFromPorcelain,
+  parsePorcelainStatusEntries,
   removeTaskWorktreeContainer,
   resolveTaskWorktreeContainerPath,
   slugifyTaskTitle,
@@ -106,6 +107,58 @@ describe("worktree-task-utils", () => {
       "Docs/task-history.md",
       "src/new.ts",
       "scripts/tmp.mjs",
+    ]);
+  });
+
+  it("parses porcelain entries without losing leading status markers", () => {
+    const entries = parsePorcelainStatusEntries([
+      " M Docs/task-history.md",
+      "MM src/app/page.tsx",
+      "R  src/old.ts -> src/new.ts",
+      "?? scripts/tmp.mjs",
+    ].join("\n"));
+
+    expect(entries).toEqual([
+      {
+        raw: " M Docs/task-history.md",
+        indexStatus: " ",
+        worktreeStatus: "M",
+        path: "Docs/task-history.md",
+        originalPath: null,
+        isUntracked: false,
+        hasStagedChange: false,
+        hasUnstagedChange: true,
+      },
+      {
+        raw: "MM src/app/page.tsx",
+        indexStatus: "M",
+        worktreeStatus: "M",
+        path: "src/app/page.tsx",
+        originalPath: null,
+        isUntracked: false,
+        hasStagedChange: true,
+        hasUnstagedChange: true,
+      },
+      {
+        raw: "R  src/old.ts -> src/new.ts",
+        indexStatus: "R",
+        worktreeStatus: " ",
+        path: "src/new.ts",
+        originalPath: "src/old.ts",
+        isUntracked: false,
+        hasStagedChange: true,
+        hasUnstagedChange: false,
+      },
+      {
+        raw: "?? scripts/tmp.mjs",
+        indexStatus: "?",
+        worktreeStatus: "?",
+        path: "scripts/tmp.mjs",
+        originalPath: null,
+        isUntracked: true,
+        hasStagedChange: false,
+        hasUnstagedChange: false,
+      },
     ]);
   });
 

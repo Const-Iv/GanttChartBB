@@ -17,7 +17,7 @@
 - Deploy-конвейер обязан идти строго по шагам `1 -> 2`, автоматически переходить дальше только при успехе шага и останавливаться на первой ошибке с `FAILED_STEP` + командой возобновления.
 - Локальная инструкция `Docs/Инструкция по деплою проекта _Gantt-bb_.md` не должна коммититься/пушиться (файл остается ignored, без `git add -f`).
 - `task:start` делает best-effort автопереход в новый чат (открытие worktree + `Cmd+N`) и отправляет seed-сообщение; если не удалось, агент обязан явно попросить ручной переход/досыл запроса.
-- Для команды `Создай новый worktree` при dirty working tree запуск не блокируется: агент автоматически добавляет `--allow-dirty` и сообщает предупреждение о незакоммиченных изменениях.
+- Для команды `Создай новый worktree` source worktree должен быть чистым: при dirty working tree агент не запускает `task:start`, не использует `--allow-dirty`, показывает список незакоммиченных изменений и предлагает безопасные варианты `git diff`, commit или `git stash -u`.
 - TRIZ escalation mirror: при триггерах (`qa_repeat_stage`, `qa_chunk_exhausted`, `cross_module_conflict`, `historical_recurrence`) конвейер фиксирует `TRIZ_TRIGGER` в `Docs/task-history.md` и запись в `Docs/triz-usage-log.md`; блок `TRIZ-вклад` дается один раз в финальном ответе по завершению задачи (без дублей в commit-контексте).
 - QA mirror: если в проверках создаются временные тестовые проекты/задачи/фикстуры, их обязательно удалить после QA и зафиксировать результат cleanup в QA-логах.
 - Vibe UX/Safety mirror: canonical standing orders are defined in `AGENTS.md` (`Vibe UX & Safety Standing Orders (Mandatory)`) and `.memory-bank/code-rules.md` (`Assistant UX/Safety Rules`); this mirror must not contain unique mandatory wording.

@@ -116,7 +116,7 @@
 - UI e2e must create a fresh QA project per test case; reuse of existing user projects is not allowed.
 - Cleanup failure of temporary QA project/fixtures is blocking and must fail QA.
 - In Default-mode chat conveyor, map semantic commands to scripts:
-  - `Создай новый worktree "<title>"` -> `npm run task:start -- --title "<title>" --seed-message "<full-request>"` (if repo is dirty, add `--allow-dirty` automatically and warn user; by default `task:start` creates `~/.codex/worktrees/<taskId>/<project>-<task-slug>`, copies `backend/data/gantt-bb.sqlite` from local `main` worktree into the new worktree, opt-out: `--no-copy-main-db`).
+  - `Создай новый worktree "<title>"` -> `npm run task:start -- --title "<title>" --seed-message "<full-request>"` only from a clean source worktree; if repo is dirty, stop before branch creation, print dirty-file diagnostics plus safe next-step commands (`git diff`, commit, or `git stash -u`), and do not use `--allow-dirty`; by default `task:start` creates `~/.codex/worktrees/<taskId>/<project>-<task-slug>`, copies `backend/data/gantt-bb.sqlite` from local `main` worktree into the new worktree, opt-out: `--no-copy-main-db`.
   - `Заверши задачу` -> `npm run task:finish:core`.
   - Semantic merge requests (`слей в main` / `влей в main` / `merge в main`) -> `npm run task:merge:main`.
   - Semantic deploy requests (`сделай деплой` / `выложи на сервер` / `обнови сервер` / `релиз`) -> `npm run deploy:agent`.
