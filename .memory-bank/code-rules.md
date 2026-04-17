@@ -7,6 +7,9 @@
 - Do not change API response contracts without explicit plan scope and approval.
 - For bugfixes, keep the change minimal and avoid unrelated refactors.
 - For bugfixes and regressions, do not stop at the reported symptom by default: define the defect class, the broken invariant, and the shared seam where the class should be fixed.
+- Before writing or delegating non-trivial UI/browser E2E coverage, remove semantic ambiguity first: define the feature object, whether the state is local or shared, which roles/permissions matter, and which user-visible transition is authoritative.
+- When investigating a browser bug for E2E coverage, narrow the failure to a concrete culprit whenever practical: specific entity, data shape, role, route, chat, transition, or event variant; do not keep the regression guard anchored only to a broad symptom description.
+- Do not mix broad feature coverage and narrow regression coverage in one vague E2E scenario: for complex features, keep 2-3 broad end-to-end scenarios for behavior coverage, then add a separate narrow regression guard for the highest-risk bug once localized.
 - Prefer existing abstractions over creating duplicate logic.
 - A bug is considered closed only when the reusable guard is added on the same seam (test, helper validation, contract check, or equivalent). A local-only patch is an `Exception`, not the default path.
 - Backend runtime files under `backend/src` must not depend on repo-root `src` modules. If frontend and backend share runtime logic, keep the canonical CommonJS helper inside `backend/src`, expose a frontend shim/adapter if needed, and add a guard test that blocks future import-boundary regressions.

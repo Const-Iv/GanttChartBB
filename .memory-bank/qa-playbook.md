@@ -81,6 +81,15 @@ If backend/API behavior changed:
 5. Verify `/api/health` and route behavior for impacted endpoint.
 6. Verify equivalent `/gant/api/*` route mount for impacted endpoint.
 
+## E2E Task Framing (Mandatory)
+
+- For UI bugs and user-facing flows, start with `browser reproduction`; do not treat code reading alone as sufficient E2E evidence.
+- For each non-trivial E2E task, define the `test oracle` explicitly: what behavior is correct, which domain rule/contract/user-visible invariant defines pass/fail, and what symptom means the oracle was violated.
+- For each non-trivial E2E task, define the `data matrix` explicitly: roles, entity types, local/shared state, relevant flags, navigation mode, transition conditions, and required seed data.
+- For visual, flickering, unstable, or timing-sensitive bugs, define an `artifact contract` before implementation: required screenshots/video/trace/logs, what must stay visible in frame, and the capture cadence or minimum evidence granularity.
+- For jump/scroll/navigation/layout scenarios, verify `stability after action` in addition to the primary action result: no secondary jump, flicker, layout drift, focus drift, or unintended reposition after the initial transition settles.
+- When a broad browser flow exposes a concrete high-risk defect, add a narrow regression guard for that culprit instead of relying only on the broader E2E path.
+
 ## Impact-Based Manual Matrix
 
 - `ui`: check critical UX flow in browser and record expected vs actual.
@@ -136,6 +145,45 @@ If backend/API behavior changed:
 - Cleanup failure of temporary QA entities is blocking and must fail the whole QA run.
 - After any external cleanup or sweep that changes list-backed entities, force UI revalidation (explicit refresh, focus-return auto-refresh, or reopened screen) and verify that removed QA entities disappear from the visible list; stale UI after backend-clean state is still a QA failure until confirmed.
 - Record `Standing Orders compliance (soft)` with `PASS`/`FAIL` for: pre-change explanation, no placeholders, secret redaction, diff-first/full-file-on-request policy, and no unauthorized data/function deletion; add remediation note when `FAIL`.
+
+## Шаблоны постановки E2E для ИИ (Guidance, not a gate)
+
+This appendix helps phrase E2E requests for AI assistants. It is guidance only and does not add new mandatory QA stages.
+
+- `Сломанный action`:
+  ```text
+  Есть действие в интерфейсе, которое падает: ...
+  Сначала воспроизведи это через браузер и Playwright.
+  Проверь консоль, сеть и backend.
+  Уточни, ломается ли это всегда или только на части данных.
+  После локализации причины добавь отдельный узкий регрессионный тест на этот сценарий.
+  ```
+- `Визуальный глитч`:
+  ```text
+  Есть визуальный глитч со счетчиком/анимацией/видимостью.
+  Правильное поведение: ...
+  Сценарий пользователя: ...
+  Матрица данных: роли ..., сущности ..., состояния ..., seed ...
+  Артефакты: сохрани screenshot/video/trace, в кадре должны быть ...
+  Проверь не только основной симптом, но и стабильность после действия.
+  ```
+- `Сложная фича`:
+  ```text
+  Нужен E2E на фичу ...
+  Сначала сними двусмысленность: что именно является объектом фичи, это local или shared state, какие роли/права важны.
+  Потом опиши 2-3 главных пользовательских сценария.
+  Если есть живой воспроизводимый объект/чат/route, используй его.
+  После локализации самого опасного бага оставь отдельный узкий регрессионный guard.
+  ```
+- `Короткий чеклист перед постановкой E2E-задачи ИИ`:
+  - описано правильное поведение, а не только симптом;
+  - описан пользовательский сценарий шаг за шагом;
+  - перечислены роли, типы сущностей и важные состояния;
+  - задан seed или минимальный набор данных;
+  - указано, какие артефакты сохранить;
+  - указано, где искать причину при падении;
+  - для jump/scroll/layout явно требуется проверка stability after action;
+  - для важного бага запрошен отдельный регрессионный тест.
 
 ## PR QA Gate
 
