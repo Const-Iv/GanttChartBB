@@ -7535,7 +7535,7 @@ function ProjectApp() {
               : loadData.percent >= 60
               ? "bg-accent-soft"
               : "bg-success-soft";
-            const finalCellClass = day.isDeadline ? "bg-red-100/70" : cellClass;
+            const finalCellClass = day.isDeadline ? getTimelineDayBackgroundClass(day, "grid") : cellClass;
             const hoursLabel = formatHoursLabel(loadData.totalHours);
             return (
               <div
@@ -13854,7 +13854,7 @@ function ProjectApp() {
     day: { isDeadline: boolean; isToday: boolean; milestoneCount: number; isWeekend: boolean },
     variant: "header" | "grid"
   ) => {
-    if (day.isDeadline) return variant === "header" ? "bg-red-100/80" : "bg-red-100/60";
+    if (day.isDeadline) return variant === "header" ? "bg-red-200/80" : "bg-red-200/70";
     if (day.isToday) return variant === "header" ? "bg-green-100/80" : "bg-green-100/70";
     if (day.milestoneCount > 0) {
       return variant === "header" ? "bg-blue-100/80" : "bg-blue-100/70";
