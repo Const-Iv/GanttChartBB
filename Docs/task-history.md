@@ -9093,4 +9093,189 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-15 12:11:24
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7ab23d4d5a82e830661c0bd83fdebaf5698a3e3b
+- autocommit_applied: true
+- autocommit_sha: 7ab23d4d5a82e830661c0bd83fdebaf5698a3e3b
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-15 12:17:28
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- branch_removed: true
+- branch_force: false
+
+### FINISH — 2026-04-15 12:17:28
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 2aea0b2a5305171cdd8e101dc21fa8716b24270f
+- cleanup_status: done
+
 <!-- /TASK:20260415-112714-7c36 -->
+
+## Task 20260416-114547-2567 — new-project-starter
+<!-- TASK:20260416-114547-2567 -->
+- Task ID: `20260416-114547-2567`
+- Title: new-project-starter
+- Branch: `codex/20260416-114547-2567-new-project-starter`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260416-114547-2567/gantt-bb-new-project-starter`
+- Created At: 2026-04-16 11:45:47
+- Base Ref: `origin/main`
+- Start SHA: `7ab23d4d5a82e830661c0bd83fdebaf5698a3e3b`
+
+### START — 2026-04-16 11:45:47
+- task_id: 20260416-114547-2567
+- title: new-project-starter
+- branch: codex/20260416-114547-2567-new-project-starter
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260416-114547-2567/gantt-bb-new-project-starter
+- base_ref: origin/main
+- start_sha: 7ab23d4d5a82e830661c0bd83fdebaf5698a3e3b
+- seed_message_preview: Создай новый worktree "new-project-starter"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### CLEANUP — 2026-04-17 11:15:26
+- decision: yes
+- cleanup_status: done
+- manual_reason: already_merged_without_task_commit
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- branch_removed: true
+- branch_force: true
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- commit_sha: 7ab23d4d5a82e830661c0bd83fdebaf5698a3e3b
+
+### FINISH — 2026-04-17 11:15:26
+- qa_attempts: 0
+- qa_final_status: skipped_already_merged
+- commit_sha: 7ab23d4d5a82e830661c0bd83fdebaf5698a3e3b
+- cleanup_status: done
+- manual_reason: already_merged_without_task_commit
+
+<!-- /TASK:20260416-114547-2567 -->
+
+## Task 20260416-114825-148d — new-project-starter2
+<!-- TASK:20260416-114825-148d -->
+- Task ID: `20260416-114825-148d`
+- Title: new-project-starter2
+- Branch: `codex/20260416-114825-148d-new-project-starter2`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260416-114825-148d/gantt-bb-new-project-starter2`
+- Created At: 2026-04-16 11:48:26
+- Base Ref: `origin/main`
+- Start SHA: `abda2ac40a59e50fad7822a7240b5f7cbe2c359a`
+
+### START — 2026-04-16 11:48:26
+- task_id: 20260416-114825-148d
+- title: new-project-starter2
+- branch: codex/20260416-114825-148d-new-project-starter2
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260416-114825-148d/gantt-bb-new-project-starter2
+- base_ref: origin/main
+- start_sha: abda2ac40a59e50fad7822a7240b5f7cbe2c359a
+- seed_message_preview: Создай новый worktree "new-project-starter2"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260416-114825-148d -->
+
+## Task 20260417-111726-7ef7 — цвет дедлайна
+<!-- TASK:20260417-111726-7ef7 -->
+- Task ID: `20260417-111726-7ef7`
+- Title: цвет дедлайна
+- Branch: `codex/20260417-111726-7ef7-tsvet-dedlayna`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260417-111726-7ef7/gantt-bb-tsvet-dedlayna`
+- Created At: 2026-04-17 11:17:26
+- Base Ref: `origin/main`
+- Start SHA: `abda2ac40a59e50fad7822a7240b5f7cbe2c359a`
+
+### START — 2026-04-17 11:17:26
+- task_id: 20260417-111726-7ef7
+- title: цвет дедлайна
+- branch: codex/20260417-111726-7ef7-tsvet-dedlayna
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260417-111726-7ef7/gantt-bb-tsvet-dedlayna
+- base_ref: origin/main
+- start_sha: abda2ac40a59e50fad7822a7240b5f7cbe2c359a
+- seed_message_preview: Создай новый worktree "цвет дедлайна"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-17 11:21:11
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-17 11:21:29
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/app/page.tsx
+- details: {"historicalRecurrence":{"matched":true,"tokens":["дедлайна"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"дедлайна"}]}}
+
+### QA_ATTEMPT #2 — 2026-04-17 11:22:44
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-17 11:24:26
+- status: PASS
+- head_sha: abda2ac40a59e50fad7822a7240b5f7cbe2c359a
+- qa_last_pass_at: 2026-04-17 11:24:26
+
+### PREVIEW_READY — 2026-04-17 11:24:26
+- source: qa_cycle
+- status: RUNNING
+- pid: 39336
+- frontend_url: http://localhost:3359/gant
+- backend_url: http://localhost:4359/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260417-111726-7ef7-tsvet-dedlayna-dev-all.log
+- prepared_sha: abda2ac40a59e50fad7822a7240b5f7cbe2c359a
+
+### QA_REUSE — 2026-04-17 11:27:00
+- status: PASS
+- head_sha: abda2ac40a59e50fad7822a7240b5f7cbe2c359a
+- qa_last_pass_at: 2026-04-17 11:24:26
+
+### COMMIT_PUSH — 2026-04-17 11:27:05
+- qa_status: PASS
+- commit_sha: 518565d71d33b86f5b2fba3deba03d2c46c86851
+- commit_message: Ver. 4.15 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-17 11:30:54
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260417-111726-7ef7-tsvet-dedlayna
+- merge_commit_sha: ccf925e8f157e876f391f7e7e88b186c32ed503d
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260417-111726-7ef7 -->
