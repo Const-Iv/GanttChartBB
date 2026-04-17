@@ -85,6 +85,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -994,6 +995,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1002,6 +1004,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-17
+  - Task: Уточнить канонические правила постановки E2E-задач для ИИ без изменения runtime/QA-conveyor.
+  - Decision: Added mandatory E2E framing rules in `.memory-bank/qa-playbook.md` (`browser reproduction`, `test oracle`, `data matrix`, `artifact contract`, `stability after action`) plus a guidance-only appendix with prompt templates/checklist, and added pre-E2E analysis rules in `.memory-bank/code-rules.md` for `semantic ambiguity`, `concrete culprit`, and separation of broad feature coverage from narrow regression guards.
+  - Impact: Новые E2E-задачи теперь формулируются через явные поведенческие правила и data/artifact contracts, а сложные feature/browser bugs должны сначала снимать двусмысленность и сужаться до конкретного culprit before regression coverage is considered complete.
+  - Follow-up: Если эти правила начнут повторно всплывать в review/QA логах, следующий безопасный шаг — вынести их в отдельный team-facing playbook snippet или task template, не раздувая `AGENTS.md`.
 
 - 2026-04-17
   - Task: Make finish cleanup idempotent when task-state resume comes from `main` and git registration is already detached from the filesystem path.

@@ -9963,6 +9963,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-17 16:08:58
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b362a4db5b8f633fa7954c3351229b20477fba0b
+- autocommit_applied: true
+- autocommit_sha: b362a4db5b8f633fa7954c3351229b20477fba0b
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-17 16:10:01
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-17 16:10:01
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 6d542701e566f2c5df917377a348edf584eab614
+- cleanup_status: done
+
 <!-- /TASK:20260417-155704-b4f9 -->
 
 ## Task 20260417-160758-7d24 — starter
@@ -9992,3 +10020,56 @@
 - dependency_bootstrap_failure: -
 
 <!-- /TASK:20260417-160758-7d24 -->
+
+## Task 20260417-171750-3594 — E2E тесты
+<!-- TASK:20260417-171750-3594 -->
+- Task ID: `20260417-171750-3594`
+- Title: E2E тесты
+- Branch: `codex/20260417-171750-3594-e2e-testy`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260417-171750-3594/gantt-bb-e2e-testy`
+- Created At: 2026-04-17 17:17:50
+- Base Ref: `origin/main`
+- Start SHA: `b362a4db5b8f633fa7954c3351229b20477fba0b`
+
+### START — 2026-04-17 17:17:50
+- task_id: 20260417-171750-3594
+- title: E2E тесты
+- branch: codex/20260417-171750-3594-e2e-testy
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260417-171750-3594/gantt-bb-e2e-testy
+- base_ref: origin/main
+- start_sha: b362a4db5b8f633fa7954c3351229b20477fba0b
+- seed_message_preview: Создай новый worktree "E2E тесты"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-17 17:37:25
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-04-17 17:37:27
+- qa_status: PASS
+- commit_sha: c8ee7f729ba274359c02a24557d8018d10a8574e
+- commit_message: Ver. 4.28 docs: update task documentation and logs | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/qa-playbook.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-17 17:37:30
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260417-171750-3594-e2e-testy
+- merge_commit_sha: 935d8a8e96de7390d4661b3977b84354366d0981
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260417-171750-3594 -->
