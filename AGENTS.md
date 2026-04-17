@@ -114,7 +114,7 @@ Execution protocol:
    - for local `main` cleanliness gate in publish stage, allow only legacy dirty `Docs/task-history.md`: archive local copy to `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/legacy/*`, auto-restore file from `HEAD`, then continue pull; any other modified file must still stop the flow;
    - if publish stage fails, keep finish open and require explicit retry command `npm run task:finish:core -- --publish-main retry`;
    - before cleanup, ask for explicit confirmation;
-   - on cleanup confirmation, delete the local worktree, the local branch, and the now-empty managed task container directory `~/.codex/worktrees/<taskId>/` (remote branch stays);
+   - on cleanup confirmation, delete the local worktree, the local branch, prune the current managed task container directory `~/.codex/worktrees/<taskId>/` when it is empty or contains only Finder metadata tails, and sweep other orphan empty managed task-id directories under `~/.codex/worktrees/` without touching non-empty/non-managed folders (remote branch stays);
    - write `PREVIEW_READY`, `QA_REUSE`/`QA_ATTEMPT`, `COMMIT_PUSH`, `MERGE_MAIN`, `PUSH_MAIN`, `CLEANUP`, `FINISH` events to runtime-history `$(git rev-parse --git-common-dir)/codex-task-pipeline/history/events.ndjson`.
 
 Default-mode completion rule (chat replies outside conveyor command):

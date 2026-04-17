@@ -12,6 +12,7 @@ import {
   nextCommitVersionFromLogLine,
   parseChangedFilesFromPorcelain,
   parsePorcelainStatusEntries,
+  pruneEmptyManagedTaskContainers,
   removeTaskWorktreeContainer,
   resolveTaskWorktreeContainerPath,
   slugifyTaskTitle,
@@ -199,6 +200,63 @@ describe("worktree-task-utils", () => {
 
       expect(result.removed).toBe(true);
       expect(fs.existsSync(path.join(worktreesRoot, taskId))).toBe(false);
+    } finally {
+      fs.rmSync(sandboxRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("removes metadata-only task worktree container after cleanup", () => {
+    const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "task-worktree-container-metadata-"));
+    try {
+      const worktreesRoot = path.join(sandboxRoot, ".codex", "worktrees");
+      const taskId = "20260416-120139-ad6a";
+      const worktreePath = path.join(worktreesRoot, taskId, "gantt-bb-finish");
+      const containerPath = path.dirname(worktreePath);
+      fs.mkdirSync(worktreePath, { recursive: true });
+      fs.rmdirSync(worktreePath);
+      fs.writeFileSync(path.join(containerPath, ".DS_Store"), "finder-metadata", "utf8");
+
+      const result = removeTaskWorktreeContainer({
+        worktreePath,
+        taskId,
+        worktreesRoot,
+      });
+
+      expect(result.removed).toBe(true);
+      expect(result.ignoredEntries).toContain(".DS_Store");
+      expect(fs.existsSync(containerPath)).toBe(false);
+    } finally {
+      fs.rmSync(sandboxRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("prunes orphan empty managed task containers across worktrees root", () => {
+    const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "task-worktree-root-prune-"));
+    try {
+      const worktreesRoot = path.join(sandboxRoot, ".codex", "worktrees");
+      const emptyTaskId = "20260415-111518-f0c7";
+      const metadataTaskId = "20260415-112714-7c36";
+      const activeTaskId = "20260416-105216-688c";
+      const customDir = path.join(worktreesRoot, "shared-cache");
+
+      fs.mkdirSync(path.join(worktreesRoot, emptyTaskId), { recursive: true });
+      fs.mkdirSync(path.join(worktreesRoot, metadataTaskId), { recursive: true });
+      fs.writeFileSync(path.join(worktreesRoot, metadataTaskId, ".DS_Store"), "finder", "utf8");
+      fs.mkdirSync(path.join(worktreesRoot, activeTaskId, "gantt-bb-active-task"), { recursive: true });
+      fs.writeFileSync(
+        path.join(worktreesRoot, activeTaskId, "gantt-bb-active-task", "README.md"),
+        "active",
+        "utf8",
+      );
+      fs.mkdirSync(customDir, { recursive: true });
+
+      const result = pruneEmptyManagedTaskContainers({ worktreesRoot });
+
+      expect(result.removedTaskIds.sort()).toEqual([emptyTaskId, metadataTaskId].sort());
+      expect(fs.existsSync(path.join(worktreesRoot, emptyTaskId))).toBe(false);
+      expect(fs.existsSync(path.join(worktreesRoot, metadataTaskId))).toBe(false);
+      expect(fs.existsSync(path.join(worktreesRoot, activeTaskId))).toBe(true);
+      expect(fs.existsSync(customDir)).toBe(true);
     } finally {
       fs.rmSync(sandboxRoot, { recursive: true, force: true });
     }

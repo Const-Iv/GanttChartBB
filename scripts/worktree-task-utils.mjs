@@ -89,6 +89,8 @@ export const slugifyTaskTitle = (title, maxLength = 48, fallback = "task") => {
 };
 
 export const encodeBranchName = (branchName) => encodeURIComponent(branchName);
+const MANAGED_TASK_CONTAINER_ID_PATTERN = /^\d{8}-\d{6}-[a-f0-9]{4}$/i;
+const TASK_CONTAINER_METADATA_ENTRY_PATTERN = /^(?:\.DS_Store|\.localized|Icon\r|\._.+)$/u;
 
 export const resolveManagedWorktreesRoot = () => {
   return path.join(os.homedir(), ".codex", "worktrees");
@@ -139,6 +141,59 @@ export const resolveTaskWorktreeContainerPath = ({
   };
 };
 
+const pruneEffectivelyEmptyDirectory = (directoryPath) => {
+  if (!fs.existsSync(directoryPath)) {
+    return {
+      removed: false,
+      reason: "container_missing",
+      remainingEntries: [],
+      ignoredEntries: [],
+    };
+  }
+
+  const entries = fs.readdirSync(directoryPath, { withFileTypes: true });
+  const ignoredEntries = [];
+  const remainingEntries = [];
+
+  for (const entry of entries) {
+    const entryPath = path.join(directoryPath, entry.name);
+    if (entry.isDirectory()) {
+      const nestedResult = pruneEffectivelyEmptyDirectory(entryPath);
+      if (fs.existsSync(entryPath)) {
+        remainingEntries.push(entry.name);
+      } else {
+        ignoredEntries.push(...nestedResult.ignoredEntries.map((name) => `${entry.name}/${name}`));
+      }
+      continue;
+    }
+
+    if (entry.isFile() && TASK_CONTAINER_METADATA_ENTRY_PATTERN.test(entry.name)) {
+      fs.rmSync(entryPath, { force: true });
+      ignoredEntries.push(entry.name);
+      continue;
+    }
+
+    remainingEntries.push(entry.name);
+  }
+
+  if (remainingEntries.length > 0) {
+    return {
+      removed: false,
+      reason: "container_not_empty",
+      remainingEntries,
+      ignoredEntries,
+    };
+  }
+
+  fs.rmdirSync(directoryPath);
+  return {
+    removed: true,
+    reason: null,
+    remainingEntries: [],
+    ignoredEntries,
+  };
+};
+
 export const removeTaskWorktreeContainer = ({
   worktreePath,
   taskId,
@@ -168,22 +223,54 @@ export const removeTaskWorktreeContainer = ({
     };
   }
 
-  const remainingEntries = fs.readdirSync(containerPath);
-  if (remainingEntries.length > 0) {
+  const result = pruneEffectivelyEmptyDirectory(containerPath);
+  return {
+    ...result,
+    containerPath,
+  };
+};
+
+export const pruneEmptyManagedTaskContainers = ({
+  worktreesRoot = resolveManagedWorktreesRoot(),
+} = {}) => {
+  if (!fs.existsSync(worktreesRoot)) {
     return {
-      removed: false,
-      reason: "container_not_empty",
-      containerPath,
-      remainingEntries,
+      removedTaskIds: [],
+      removedContainerPaths: [],
+      skipped: [],
     };
   }
 
-  fs.rmdirSync(containerPath);
+  const removedTaskIds = [];
+  const removedContainerPaths = [];
+  const skipped = [];
+
+  for (const entry of fs.readdirSync(worktreesRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !MANAGED_TASK_CONTAINER_ID_PATTERN.test(entry.name)) {
+      continue;
+    }
+
+    const containerPath = path.join(worktreesRoot, entry.name);
+    const result = pruneEffectivelyEmptyDirectory(containerPath);
+    if (result.removed) {
+      removedTaskIds.push(entry.name);
+      removedContainerPaths.push(containerPath);
+      continue;
+    }
+
+    skipped.push({
+      taskId: entry.name,
+      containerPath,
+      reason: result.reason,
+      remainingEntries: result.remainingEntries,
+      ignoredEntries: result.ignoredEntries,
+    });
+  }
+
   return {
-    removed: true,
-    reason: null,
-    containerPath,
-    remainingEntries: [],
+    removedTaskIds,
+    removedContainerPaths,
+    skipped,
   };
 };
 
