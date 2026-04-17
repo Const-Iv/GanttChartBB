@@ -25,6 +25,15 @@ These instructions apply only to the `gantt-bb` project directory.
 - Keep dialog language in Russian (unless user asks otherwise), while writing code, identifiers, and inline code comments in English.
 - If a high-impact request is ambiguous, ask a concise choice question (for example, variant A vs B) before implementation.
 
+## Karpathy Behavioral Overlay (Mandatory)
+
+- For non-trivial tasks, state assumptions explicitly when they affect behavior, scope, data safety, rollout, or migration risk.
+- If multiple plausible interpretations exist, present them briefly instead of silently choosing one.
+- Prefer the simplest implementation that fully satisfies the request; do not add speculative abstractions, configurability, or future-facing flexibility without an explicit need.
+- Make surgical diffs: every changed line should trace directly to the requested outcome or to cleanup made necessary by your own change.
+- For bugfixes and regressions, prefer `reproduce -> fix -> verify` over reasoning-only fixes; when useful, express multi-step work as `step -> verify`.
+- Use judgment for trivial, low-risk edits; do not add ceremony where the task is obviously one-line and unambiguous.
+
 ## Codex-First Governance (Mandatory)
 
 - For work in Codex, mandatory rule sources are `AGENTS.md`, `.memory-bank/*`, and `CODEX_MEMORY.md`.
