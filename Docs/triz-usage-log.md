@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-17 13:39:25 — TRIZ_TRIGGER
+- Task ID: 20260417-132938-93bf
+- Branch: codex/20260417-132938-93bf-klin-ap
+- Title: finish cleanup resume hardening
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan подтвердил повторяющийся cleanup/publish defect class: task conveyor уже несколько раз лечил хвосты worktree hygiene, но partial cleanup всё ещё уходил в ручное удаление branch/path.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md","Docs/change-ledger.md","plans/*","CODEX_MEMORY.md"],"matches":["2026-02-24 task conveyor preview/local-main plan","2026-04-01 publish preflight local-main merge entry","2026-04-17 cleanup managed-container/orphan dirs learned rule"]}}
+
+## 2026-04-17 13:39:25 — TRIZ_APPLIED
+- Task ID: 20260417-132938-93bf
+- Branch: codex/20260417-132938-93bf-klin-ap
+- Title: finish cleanup resume hardening
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены TRIZ-принципы для разделения task-state resume, git-registration и filesystem-tail cleanup, чтобы finish стал идемпотентным без рискованного broad delete.
+- Details: {"contradiction":"нужно автоматически дочищать успешно опубликованную task-ветку даже после частичного сбоя cleanup, но нельзя угадывать чужую задачу на main и нельзя удалять произвольные каталоги, если git/worktree state уже разошёлся с файловой системой","principles":["1: сегментация (разделить выбор pending task state, git registration и filesystem-tail cleanup на отдельные решения)","10: предварительное действие (до прямого удаления path сначала проверять через `git worktree list`, что регистрация уже отсутствует)","24: посредник (shared `resolveFinishTaskState()` для resume из общего registry вместо привязки к текущей ветке)"],"resolved":"`task:finish:core` умеет продолжить cleanup/publish retry из local main по уникальному pending state, а detached worktree tail удаляется только после подтверждения, что git уже не считает path активным worktree","fallback":"если на main одновременно несколько pending task states, auto-resume intentionally не угадывает и требует явный `--branch`"}
+
 ## 2026-04-17 12:13:26 — TRIZ_TRIGGER
 - Task ID: 20260417-120626-6c6f
 - Branch: codex/20260417-120626-6c6f-chistka-papok-vorktrii

@@ -1,5 +1,124 @@
 # QA implementation log
 
+## 2026-04-17 13:39 MSK — Bugfix: finish cleanup resumes detached worktree tails and can continue from `main`
+
+### Intake
+
+- Source: пользовательский transcript cleanup failure после успешного `task:finish:core` publish.
+- Environment: task worktree `codex/20260417-132938-93bf-klin-ap`, finish seam `scripts/worktree-finish-core.mjs`, shared task registry in `git-common-dir`.
+- Severity: `P1` (high-impact process regression: публикация завершается, но локальный cleanup уходит в ручные `git branch -D` / `rm -rf`).
+
+### Reproduction
+
+- Steps:
+  - довести task conveyor до состояния `publish done -> cleanup yes`;
+  - попасть в partial-cleanup состояние, где `git` уже не считает path активным worktree, но каталог ещё существует;
+  - попытаться повторить cleanup из `main`.
+- Expected:
+  - cleanup идемпотентно завершает branch/worktree cleanup сам;
+  - при повторе из `main` conveyor находит ровно тот pending task state и продолжает cleanup/retry без ручных shell-команд.
+- Actual:
+  - `removeTaskWorktreeForCleanup()` считал `not a working tree + path exists` hard-fail;
+  - `run()` запрещал `main` и искал state только по текущей ветке, поэтому retry из control-root не имел штатного resume path.
+
+### Root cause
+
+- `scripts/worktree-finish-core.mjs` не различал два под-состояния cleanup:
+  - worktree всё ещё зарегистрирован в git;
+  - регистрация уже исчезла, но остался filesystem tail.
+- Тот же script резолвил task state только по `currentBranch`, хотя shared state хранится в `git-common-dir` и уже пригоден для resume из `main`.
+
+### Class-level analysis
+
+- Defect class: non-idempotent finish cleanup with broken control-root resume.
+- Broken invariant: после успешного publish cleanup должен быть безопасно повторяемым, а resume должен восстанавливать pending task state без ручного поиска branch/path.
+- Shared seam: `scripts/worktree-finish-core.mjs`.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - publish в `origin/main` уже завершён, но conveyor застревает на локальном cleanup и вынуждает ручное удаление task-ветки/worktree.
+- Task:
+  - сделать cleanup idempotent и дать штатный resume from `main`, не ослабляя safety against wrong branch/path deletion.
+- Action:
+  - добавлен shared helper `resolveFinishTaskState()` для resume из `main` по общему registry task states;
+  - `removeTaskWorktreeForCleanup()` теперь различает registered worktree vs detached filesystem tail и удаляет path напрямую только после проверки через `git worktree list`, что регистрация уже исчезла;
+  - добавлены regression tests для single/multi pending cleanup resume и detached-path cleanup fallback;
+  - governance/evidence обновлены в `.memory-bank/code-rules.md`, `CODEX_MEMORY.md`, `Docs/triz-usage-log.md`.
+- Result:
+  - finish cleanup больше не требует ручного `git branch -D && rm -rf` в описанном кейсе;
+  - retry из `main` теперь поддержан для cleanup/publish по единственному pending task state и блокируется с явным `--branch`, если кандидатов несколько.
+- profile data:
+  - hotspot seam: `scripts/worktree-finish-core.mjs`;
+  - regression guard: `scripts/worktree-finish-core.test.ts`;
+  - change zones: `core` only;
+  - dirty-tree/environment-leak before fix: отсутствовали в текущем worktree; риск был именно в task-conveyor cleanup lifecycle.
+- repo-RAG:
+  - проверены `plans/2026-02-24-1522-task-conveyor-preview-local-main.md`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `Docs/triz-usage-log.md`, `CODEX_MEMORY.md`;
+  - найден recurring cleanup/publish hygiene class, значит фикс выбран на общем seam, а не как локальный shell workaround.
+
+### Stage history
+
+1. Stage: root-cause and history scan
+- Result: `PASS`
+- Notes:
+  - confirmed two coupled seams: detached worktree tail cleanup and state resolution for resume from `main`;
+  - historical recurrence found in prior cleanup/publish entries, so TRIZ pass was mandatory before fix-path selection.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `scripts/worktree-finish-core.mjs`: added `--branch`, shared main-resume state resolution, detached-path cleanup fallback, and cleanup telemetry fields.
+  - `scripts/worktree-finish-core.test.ts`: added regression tests for single pending cleanup resolution from `main`, multi-candidate ambiguity requiring `--branch`, and orphaned path cleanup after manual registration loss.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm run task:test -- --run scripts/worktree-finish-core.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Expected:
+  - changed finish seam and regression tests pass without type drift.
+- Actual:
+  - `PASS`
+- Notes:
+  - synthetic detached-path test intentionally prints `fatal: '<tmp-worktree>' is not a working tree`; this is the expected fixture proving the fallback branch, not a task failure.
+
+4. Stage: full deterministic gate
+- Commands:
+  - `npm run qa:agent`
+- Expected:
+  - full repository gate remains green after finish cleanup/resume changes.
+- Actual:
+  - `PASS`
+- Notes:
+  - lint stayed on existing warning-only baseline (`0 errors`);
+  - tests and build passed, machine summary status `PASS`.
+
+### Manual verification
+
+- UI/manual browser verification: not required, change is isolated to task-conveyor script seam.
+- Operational sanity check:
+  - resume from `main` now requires either a unique pending task state or explicit `--branch`, so the conveyor does not guess across multiple unfinished tasks.
+
+### Temporary test data cleanup
+
+- Temp git repositories/worktrees created by script tests were removed via test cleanup hooks.
+- QA project/data cleanup in SQLite was not required for this task.
+- Cleanup result: `PASS`
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS`
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-17 12:16 MSK — Bugfix: finish cleanup sweeps orphan empty managed worktree folders
 
 - Source: пользовательский запрос после наблюдения пустых `<taskId>` каталогов в `~/.codex/worktrees/`.

@@ -9602,4 +9602,85 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-17 13:26:11
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7f28f5f9721579c898a74e79ffa53a6b73808997
+- autocommit_applied: true
+- autocommit_sha: 7f28f5f9721579c898a74e79ffa53a6b73808997
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260417-130253-59d4 -->
+
+## Task 20260417-132938-93bf — клин-ап
+<!-- TASK:20260417-132938-93bf -->
+- Task ID: `20260417-132938-93bf`
+- Title: клин-ап
+- Branch: `codex/20260417-132938-93bf-klin-ap`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260417-132938-93bf/gantt-bb-klin-ap`
+- Created At: 2026-04-17 13:29:38
+- Base Ref: `origin/main`
+- Start SHA: `7f28f5f9721579c898a74e79ffa53a6b73808997`
+
+### START — 2026-04-17 13:29:38
+- task_id: 20260417-132938-93bf
+- title: клин-ап
+- branch: codex/20260417-132938-93bf-klin-ap
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260417-132938-93bf/gantt-bb-klin-ap
+- base_ref: origin/main
+- start_sha: 7f28f5f9721579c898a74e79ffa53a6b73808997
+- seed_message_preview: Создай новый worktree "клин-ап"
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-17 13:42:16
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-04-17 13:42:16
+- status: PASS
+- head_sha: 7f28f5f9721579c898a74e79ffa53a6b73808997
+- qa_last_pass_at: 2026-04-17 13:42:16
+
+### PREVIEW_READY — 2026-04-17 13:42:17
+- source: qa_cycle
+- status: RUNNING
+- pid: 75129
+- frontend_url: http://localhost:3349/gant
+- backend_url: http://localhost:4349/api/health
+- backend_issue: -
+- log_path: /Volumes/Mac Gvozdi/Yandex.Disk.localized/!AI /Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260417-132938-93bf-klin-ap-dev-all.log
+- prepared_sha: 7f28f5f9721579c898a74e79ffa53a6b73808997
+
+### QA_REUSE — 2026-04-17 13:56:51
+- status: PASS
+- head_sha: 7f28f5f9721579c898a74e79ffa53a6b73808997
+- qa_last_pass_at: 2026-04-17 13:42:16
+
+### COMMIT_PUSH — 2026-04-17 13:56:54
+- qa_status: PASS
+- commit_sha: 754313739073032db0c440a33a20de932694c8ad
+- commit_message: Ver. 4.23 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/code-rules.md, scripts/worktree-finish-core.mjs, scripts/worktree-finish-core.test.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-17 13:56:56
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260417-132938-93bf-klin-ap
+- merge_commit_sha: 09178651ff6908a87eeb3e57954d1aa0eb3bb512
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260417-132938-93bf -->

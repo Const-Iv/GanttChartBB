@@ -84,6 +84,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -92,6 +93,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-04-17
+  - Context: После успешного `publish -> cleanup yes` finish мог застрять в состоянии, где `git` уже потерял регистрацию task worktree, но физический каталог ещё существовал, а повтор из `main` не мог найти нужный task state.
+  - Root cause pattern: Cleanup seam предполагал, что git-registration и filesystem path всегда синхронны, а resume seam жёстко привязывал task state к текущей ветке вместо общего registry в `git-common-dir`.
+  - Prevention rule: В shared finish seam считать `registration missing + path exists` recoverable detached-tail state: после проверки `git worktree list` удалять только этот path и делать `git worktree prune`, а cleanup/publish resume разрешать из `main` по единственному pending task state или только с явным `--branch`, если кандидатов несколько.
+  - Verification check: `npm run task:test -- --run scripts/worktree-finish-core.test.ts --pool=threads --poolOptions.threads.singleThread`, `npm run typecheck`, `npm run qa:agent` PASS.
 
 - 2026-04-17
   - Context: После нескольких завершённых задач в `~/.codex/worktrees/` оставались пустые каталоги `<taskId>`, хотя finish cleanup уже должен был удалять managed task container.
@@ -986,6 +993,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -994,6 +1002,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-17
+  - Task: Make finish cleanup idempotent when task-state resume comes from `main` and git registration is already detached from the filesystem path.
+  - Decision: Added `resolveFinishTaskState()` for shared task-registry resume, added detached-path cleanup fallback in `scripts/worktree-finish-core.mjs`, covered both with temp-repo regression tests, and revalidated the full gate with `npm run qa:agent`.
+  - Impact: `Заверши задачу` can now recover from half-removed worktrees without manual `git branch -D && rm -rf`, and cleanup/publish retry can continue from local `main` when there is a single pending task state.
+  - Follow-up: Keep `--branch` mandatory for ambiguous multi-task resume instead of inferring the target task from heuristics.
 
 - 2026-04-17
   - Task: Make finish cleanup resilient when the managed worktree directory was already deleted outside the conveyor.
