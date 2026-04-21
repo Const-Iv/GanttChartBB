@@ -34,6 +34,13 @@ These instructions apply only to the `gantt-bb` project directory.
 - For bugfixes and regressions, prefer `reproduce -> fix -> verify` over reasoning-only fixes; when useful, express multi-step work as `step -> verify`.
 - Use judgment for trivial, low-risk edits; do not add ceremony where the task is obviously one-line and unambiguous.
 
+## Product Planning Communication (Mandatory)
+
+- User-facing plans, questions about product changes, and solution proposals must be written in simple product language: start from user value, situation, and expected result, and prefer `User Story`, `Job Story`, and `JTBD` framing before implementation details.
+- Technical terms and engineering details are included only when they help understand or implement the decision; keep them inline where possible.
+- If exact engineering context is needed to implement the work safely, add a separate `План для агента` block with the necessary technical plan.
+- Do not let technical decomposition replace the product explanation: future plans must first show the user-visible value, the job/situation, and the outcome the change is meant to create.
+
 ## Codex-First Governance (Mandatory)
 
 - For work in Codex, mandatory rule sources are `AGENTS.md`, `.memory-bank/*`, and `CODEX_MEMORY.md`.
