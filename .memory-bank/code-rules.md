@@ -51,6 +51,7 @@
 - For React freshness/dirty indicators that temporarily suppress self-authored state syncs, do not release suppression via `setTimeout(0)`; consume the suppression inside the exact effect that would mark the state stale, because passive effects can run after timer callbacks and re-open the bug as a race.
 - For Timeline task ordering, keep the default row order chronological by `effectiveStartDate -> effectiveFinishDate`; only when both dates match exactly should the shared Gantt sequence act as the tie-break, with dependency/title fallback for ambiguous same-slot cases, and alternate sorts (for example by assignee) should reuse that same chronology-first comparator as their secondary order.
 - For production CORS policy, keep `FRONTEND_ORIGIN` entries in canonical origin format (`scheme://host[:port]`, comma-separated for multiple origins) and avoid path fragments like `/gant`; backend parsing should normalize legacy values safely.
+- Do not mutate the local `main` worktree without explicit user permission for that exact change. Default implementation, bugfix, refactor, docs, and governance work belongs in a separate managed worktree on a `codex/*` branch.
 
 ## Assistant UX/Safety Rules
 
@@ -102,6 +103,7 @@
 - Write all plan files in `plans/` in Russian.
 - Planning workflow (`plan -> approval -> implementation`) is mandatory only in Codex collaboration mode `Plan` (for feature/refactor/behavior-change tasks).
 - In Codex collaboration mode `Default`, a plan is optional and created only by explicit user request.
+- When the current checkout is `main`, stop before file edits or other state-changing commands unless the user explicitly authorized a direct `main` mutation for this task; otherwise create or switch to a task worktree with `npm run task:start`.
 - For bugfix tasks, planning mode is optional; if a bugfix plan/report is created, use `plans/_bugfix_template.md`.
 - Plan files must be text-first and readable as plain documents with explicit status checkboxes (`[ ] Не начато`, `[ ] В процессе`, `[ ] Завершено`).
 - General plan templates and future user-facing plans must put `User Story`, `Job Story`, and `JTBD` before technical decomposition; `План для агента` is optional and used only when implementation would be ambiguous without exact technical context.

@@ -50,6 +50,7 @@
 - Change ledger entry details: `npm run task:ledger -- show --commit <sha>|--task <id>|--plan <file>`
 - Note: `task:start` opens Codex Desktop, triggers best-effort `Cmd+N`, and sends seed message to the new chat; current chat cwd does not switch automatically.
 - Note: managed task worktrees live under `~/.codex/worktrees/<taskId>/<project>-<task-slug>` so Codex Desktop shows a visually distinct workspace name per task.
+- Note: local `main` is protected for routine work. Unless the user explicitly permits a direct `main` mutation for the exact task, create/use a separate managed worktree on a `codex/*` branch for implementation, bugfix, refactor, docs, and governance changes.
 - Note: `task:start` also bootstraps `backend/data/gantt-bb.sqlite` in a new worktree by copying DB from local `main` worktree (fallback to current repo root DB; disable via `--no-copy-main-db`).
 - Note: `task:start` now requires a clean source worktree; if local changes remain or `--allow-dirty` is supplied, it stops before branch/worktree creation and prints staged/unstaged/untracked diagnostics plus safe next-step commands (`git diff`, commit current work, or `git stash -u`).
 - Note: `task:start` also bootstraps root/backend dependencies in a new worktree through shared dependency preflight, records bootstrap status in task state/runtime-history, and surfaces explicit failure diagnostics if `npm ci` / `npm --prefix backend ci` recovery does not succeed.

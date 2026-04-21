@@ -46,6 +46,9 @@ These instructions apply only to the `gantt-bb` project directory.
 - For work in Codex, mandatory rule sources are `AGENTS.md`, `.memory-bank/*`, and `CODEX_MEMORY.md`.
 - `.cursorrules` is a compatibility mirror for Cursor and must not be the only location of mandatory project rules.
 - If a process/git/QA rule is added or changed, update a Codex-primary source in the same task.
+- Do not mutate the local `main` worktree without explicit user permission for that exact change. By default, implementation, bugfix, refactor, docs, and governance changes must happen in a task-specific `codex/*` branch inside a separate managed worktree.
+- If a user requests work while the current checkout is `main` and has not explicitly allowed a direct `main` edit, stop before file edits or state-changing commands and offer to create/use a task worktree via `npm run task:start`.
+- The only routine exceptions are repository conveyor stages that intentionally operate on local `main` after task completion (`task:finish:core`, `task:merge:main`, deploy preflight/rollout) and only under their documented gates.
 - For every high-priority or systemic issue, use structured triage `STAR + profile data + repo-RAG` before final fix selection:
   - `STAR`: record `Situation`, `Task`, `Action`, `Result`.
   - `profile data`: use file size / hook density / lint density, plus perf / coverage / contracts / security results and dirty-tree/environment-leak signals when prioritizing.

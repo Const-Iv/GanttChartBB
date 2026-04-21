@@ -37,10 +37,12 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 - Never delete user data or existing functionality without explicit user instruction and rollback-ready notes.
 - Keep dialog language in Russian unless asked otherwise; keep code/comments/identifiers in English.
 - For Codex work, governance changes are complete only when rules are stored in `AGENTS.md` and/or `.memory-bank/*`; `.cursorrules` cannot be the only mandatory source.
+- Do not mutate the local `main` worktree without explicit user permission for that exact change. By default, implementation, bugfix, refactor, docs, and governance changes must be done in a separate managed worktree on a `codex/*` branch.
+- If the current checkout is `main` and direct main mutation was not explicitly authorized, stop before file edits or state-changing commands and offer `npm run task:start` / `worktree-create`.
 - Planning workflow (`plan -> approval -> implementation`) is mandatory only in Codex collaboration mode `Plan` (for feature/refactor/behavior-change tasks).
 - In Codex collaboration mode `Default`, plan creation is optional and done only by explicit user request.
 - In Default-mode chat conveyor, `Создай новый worktree "<title>"`, `Заверши задачу`, and semantic merge requests (`слей в main`) must be handled through task scripts with state + history logging.
-- For `Создай новый worktree "<title>"`, when repository is dirty the conveyor must still proceed by adding `--allow-dirty` automatically and warning user about uncommitted changes.
+- For `Создай новый worktree "<title>"`, when the repository is dirty the conveyor must stop before branch/worktree creation, must not add `--allow-dirty`, and must print dirty-file diagnostics plus safe next-step commands (`git diff`, commit current work, or `git stash -u`).
 - `task:start` must bootstrap local DB in new worktree by copying `backend/data/gantt-bb.sqlite` from local `main` worktree (fallback to repo-root DB) unless user explicitly passes `--no-copy-main-db`.
 - During implementation in `codex/*`, run `task:qa:agent` to store QA checkpoint (`qaLastPassSha`) and prepare preview checkpoint (`previewPreparedSha` + runtime URLs) for current `HEAD`.
 - Conveyor finish flow must reuse prepared preview when `HEAD == previewPreparedSha` (implicit approval, no repeated `--preview ok|skip`); if preview checkpoint is missing/stale, fallback to explicit preview gate (`npm run dev:all` + `--preview ok|skip`) with actual runtime URLs and backend startup reason.
@@ -1004,6 +1006,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-21
+  - Task: Зафиксировать правило защиты local `main` от неявных изменений.
+  - Decision: Added main-worktree protection to `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/project-context.md`, and `CODEX_MEMORY.md`; updated the stale dirty-start memory rule so it matches the current `task:start` no-`--allow-dirty` contract.
+  - Impact: Future routine implementation, bugfix, refactor, docs, and governance work defaults to a separate managed `codex/*` worktree unless the user explicitly authorizes a direct `main` mutation for the exact task.
+  - Follow-up: If this rule should be enforced by script rather than assistant behavior only, add a start/edit preflight guard or git hook in a separate task worktree.
 
 - 2026-04-17
   - Task: Уточнить канонические правила постановки E2E-задач для ИИ без изменения runtime/QA-conveyor.
