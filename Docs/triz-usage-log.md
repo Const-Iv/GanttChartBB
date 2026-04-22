@@ -2,6 +2,42 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-22 15:43:06 — TRIZ_TRIGGER
+- Task ID: 20260422-153026-ec4c
+- Branch: codex/20260422-153026-ec4c-taymlayn-dlya-grupp
+- Title: таймлайн для групп
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["таймлайн","групп","skills","bmadadvancedelicitation","skill","methods","bmadagentanalyst","bmadskillmanifest","bmadagentarchitect","bmadagentdev","bmadagentpm","bmadagenttechwriter","explainconcept","mermaidgen","validatedoc","writedocument","bmadagentuxdesigner","bmadbrainstorming","brainmethods","steps","step01sessionsetup","step01bcontinue","step02auserselected","step02bairecommended","step02crandomselection","step02dprogressiveflow","step03techniqueexecution","step04ideaorganization","template","workflow"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"steps"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"workflow"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"template"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"групп"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"таймлайн"}]}}
+
+## 2026-04-22 15:44:00 — TRIZ_APPLIED
+- Task ID: 20260422-153026-ec4c
+- Branch: codex/20260422-153026-ec4c-taymlayn-dlya-grupp
+- Title: Codex-only BMAD skills
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Устранён конфликт между Codex-only рабочей средой и BMAD update flow, который может заново создавать Claude skill entrypoints.
+- Details: {"contradiction":"нужно убрать `.claude/skills`, чтобы Codex Desktop не предлагал повторный импорт, но сохранить обновляемые BMAD skills для Codex после `npm run bmad:update`","principles":["1: сегментация (разделён Codex source `.agents/skills` и legacy generated `.claude/skills`)","24: посредник (`scripts/bmad-sync.mjs` переносит сгенерированные Claude skills в Codex skills после BMAD update)","10: предварительное действие (`.gitignore` заранее игнорирует повторно созданный `.claude/skills` и держит `.agents/skills` видимым для git)"],"resolved":"Codex получает коммитимый `.agents/skills`, активные правила и README больше не указывают на `.claude/skills`, а `bmad:sync` предотвращает возврат popup после обновления BMAD","fallback":"`.cursor/skills`, `CLAUDE.md` и `.claude/launch.json` оставлены нетронутыми; их удаление возможно только отдельным явным решением"}
+
+## 2026-04-22 16:00:19 — TRIZ_TRIGGER
+- Task ID: 20260422-153026-ec4c
+- Branch: codex/20260422-153026-ec4c-taymlayn-dlya-grupp
+- Title: таймлайн для групп
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["таймлайн","групп","skills","bmadadvancedelicitation","skill","methods","bmadagentanalyst","bmadskillmanifest","bmadagentarchitect","bmadagentdev","bmadagentpm","bmadagenttechwriter","explainconcept","mermaidgen","validatedoc","writedocument","bmadagentuxdesigner","bmadbrainstorming","brainmethods","steps","step01sessionsetup","step01bcontinue","step02auserselected","step02bairecommended","step02crandomselection","step02dprogressiveflow","step03techniqueexecution","step04ideaorganization","template","workflow"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"steps"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"workflow"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"template"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"групп"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"таймлайн"}]}}
+
+## 2026-04-22 16:01:14 — TRIZ_APPLIED
+- Task ID: 20260422-153026-ec4c
+- Branch: codex/20260422-153026-ec4c-taymlayn-dlya-grupp
+- Title: таймлайн для групп
+- Status: applied
+- Reasons: cross_module_conflict
+- Summary: Групповой календарный span добавлен через общий расчёт date-window, чтобы Gantt и helicopter timeline не расходились по правилам длительности.
+- Details: {"contradiction":"нужно показать длительность группы прямо в Ганте, но не создавать второй независимый расчёт дат рядом с уже существующим timeline summary","principles":["1: сегментация (расчёт task date window вынесен из timeline-модуля в общий helper)","24: посредник (общий taskDateWindow стал посредником между core summary logic и UI Gantt bars)","10: предварительное действие (PR smoke теперь заранее проверяет наличие group summary bar)"],"resolved":"Gantt-группы используют тот же effective date window, что и timeline summaries; пользователь видит календарную полосу группы с количеством дней, а регрессия закрыта unit + browser smoke guard","fallback":"Бар пока показывает календарный span и название группы; progress/actual-hours summary можно добавить позже поверх того же window helper без изменения расчёта дат."}
+
 ## 2026-04-22 15:23:35 — TRIZ_TRIGGER
 - Task ID: 20260422-144918-2fa2
 - Branch: codex/20260422-144918-2fa2-zatraty-byudzheta

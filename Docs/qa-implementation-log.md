@@ -1,5 +1,96 @@
 # QA implementation log
 
+## 2026-04-22 — Gantt group duration bars
+
+### Intake
+
+- Source: пользовательский запрос показывать в Ганте длительность группы так же, как уже можно смотреть группы в таймлайне.
+- Environment: task worktree `codex/20260422-153026-ec4c-taymlayn-dlya-grupp`.
+- Severity: normal UI feature; touched zones `core` + `ui`, so `task:qa:agent` triggered TRIZ by `cross_module_conflict`.
+
+### Implementation
+
+- Added shared `src/lib/gantt/taskDateWindow.ts` for effective task windows and summary calendar spans.
+- Reused the shared helper in `src/lib/gantt/helicopterView.ts` instead of keeping timeline-local date math.
+- Added Gantt group summary bars in `src/app/page.tsx` with `data-gantt-group-summary-bar`, group title, and calendar-day duration.
+- Extended `tests/e2e/pr-smoke.spec.ts` so isolated PR smoke asserts that grouped Gantt headers expose a visible duration bar.
+
+### QA evidence
+
+1. Stage: targeted unit/regression
+- Command: `npm run task:test -- --run src/lib/gantt/taskDateWindow.test.ts src/lib/gantt/helicopterView.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Expected: shared date-window helper and existing helicopter rows stay green.
+- Actual: `PASS` — 2 files, 6 tests.
+
+2. Stage: typecheck
+- Command: `npm run typecheck`
+- Expected: no TypeScript contract regressions.
+- Actual: `PASS`.
+
+3. Stage: diff hygiene
+- Command: `git diff --check`
+- Expected: no whitespace errors.
+- Actual: `PASS`.
+
+4. Stage: live browser smoke
+- Method: local Playwright run against task preview `http://localhost:3232/gant`.
+- Expected: grouped Gantt header has `[data-gantt-group-summary-bar='true']`, visible text includes `\d+д`, and the bar remains reachable after horizontal scroll.
+- Actual: `PASS` — observed `Новая группа 8д`; after horizontal scroll the bar box moved into viewport.
+
+5. Stage: full task gate
+- Command: `npm run task:qa:agent`
+- Expected: lint/typecheck/test/build pass, isolated `qa:smoke:pr` runs because UI/core files changed, and task preview is prepared.
+- Actual: `PASS` — lint `0 errors` with existing warnings, typecheck `PASS`, vitest `91 files passed / 498 tests passed`, build `PASS`, isolated PR smoke `9 passed / 5 skipped`, preview prepared at `http://localhost:3232/gant` with backend health `http://localhost:4232/api/health`.
+
+### Rollback notes
+
+- Safe rollback: revert `src/lib/gantt/taskDateWindow.ts`, `src/lib/gantt/taskDateWindow.test.ts`, the `helicopterView` import/usage change, the Gantt group-bar block in `src/app/page.tsx`, and the new PR-smoke assertions.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-22 — Timeline group and epic black text
+
+### Intake
+
+- Source: пользовательский follow-up сделать текст групп и эпиков в таймлайне максимально чёрным и одного тона.
+- Environment: task worktree `codex/20260422-153026-ec4c-taymlayn-dlya-grupp`.
+- Severity: small visual UI polish on project page.
+
+### Implementation
+
+- Updated `renderTimelineHelicopterRow` in `src/app/page.tsx` so group/epic labels, progress, meta text, icons, and collapse control use pure `text-black`.
+- Changed the group progress fill from dark black to a light black overlay so the black text remains readable on group summary bars.
+- Added `data-timeline-helicopter-text` markers and extended the existing PR smoke to assert computed color `rgb(0, 0, 0)`.
+
+### QA evidence
+
+1. Stage: typecheck
+- Command: `npm run typecheck`
+- Expected: no TypeScript regressions from JSX/test changes.
+- Actual: `PASS`.
+
+2. Stage: targeted isolated browser smoke
+- Command: `npm run qa:smoke:pr -- --grep "gantt/timeline toolbar keeps two rows"`
+- Expected: timeline group/epic smoke passes and all marked helicopter text nodes compute to `rgb(0, 0, 0)`.
+- Actual: first run failed because the test searched inside `timelinePanel` while rows render outside that locator; selector was corrected to page-level. Re-run: `PASS` — 1 test passed.
+
+3. Stage: full task gate
+- Command: `npm run task:qa:agent`
+- Expected: lint/typecheck/test/build pass, isolated `qa:smoke:pr` passes, preview checkpoint is refreshed.
+- Actual: `PASS` — lint `0 errors` with existing warnings, typecheck `PASS`, vitest `91 files passed / 498 tests passed`, build `PASS`, isolated PR smoke `9 passed / 5 skipped`, preview prepared at `http://localhost:3232/gant` with backend health `http://localhost:4232/api/health`.
+
+### Rollback notes
+
+- Safe rollback: revert the `renderTimelineHelicopterRow` class changes and the `data-timeline-helicopter-text` smoke assertion in `tests/e2e/pr-smoke.spec.ts`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-22 15:32 — Timeline planned budget
 
 ### Summary

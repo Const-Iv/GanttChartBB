@@ -89,6 +89,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -97,6 +98,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-04-22
+  - Context: Пользователь уточнил, что в этом проекте используется только Codex, а повторный Codex Desktop popup предлагал импортировать BMAD skills из `.claude/skills`.
+  - Root cause pattern: Claude-specific generated skill entrypoints were committed as the visible source, while Codex `.agents/skills` existed only as a local ignored copy, so new worktrees could keep re-triggering the import prompt.
+  - Prevention rule: Для Codex-only BMAD setup держать коммитимый источник навыков в `.agents/skills`; `.claude/skills` не должен быть mandatory source и должен оставаться ignored, если внешний генератор создаст его снова.
+  - Verification check: `test ! -d .claude/skills`, `test -d .agents/skills`, `rg --hidden -n '\.claude/skills|skills для Claude Code|Migrate skills' AGENTS.md README.md BMAD.md .memory-bank .cursorrules || true`.
 
 - 2026-04-17
   - Context: После успешного `publish -> cleanup yes` finish мог застрять в состоянии, где `git` уже потерял регистрацию task worktree, но физический каталог ещё существовал, а повтор из `main` не мог найти нужный task state.
@@ -1000,6 +1007,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1008,6 +1016,24 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-22
+  - Task: Перевести BMAD skill entrypoints с Claude на Codex-only setup.
+  - Decision: Removed tracked `.claude/skills`, made `.agents/skills` the documented BMAD entrypoint location for Codex, and updated `.gitignore` so regenerated Claude skills stay ignored while Codex skills remain visible to git.
+  - Impact: Новые task worktrees должны получать Codex skills напрямую и больше не должны показывать popup импорта из Claude skills.
+  - Follow-up: `.cursor/skills` и `CLAUDE.md` оставлены нетронутыми как отдельная совместимость; удалять их стоит только отдельным явным решением.
+
+- 2026-04-22
+  - Task: Добавить календарный span групп в Ганте.
+  - Decision: Added shared `taskDateWindow` helpers, reused them in helicopter timeline summaries and Gantt group summary bars, and extended PR smoke to assert group duration bars.
+  - Impact: В Ганте группы теперь показывают видимый календарный бар с названием группы и количеством календарных дней, аналогично summary-представлению в таймлайне.
+  - Follow-up: Если позднее группе понадобится progress/actual-hours summary, переиспользовать тот же date-window seam вместо дублирования расчёта дат в UI.
+
+- 2026-04-22
+  - Task: Унифицировать цвет текста групп и эпиков в таймлайне.
+  - Decision: Set helicopter timeline group/epic row text to pure black and changed group progress fill to a light overlay so black text remains readable.
+  - Impact: Названия, проценты и мета-текст групп/эпиков в таймлайне теперь одного максимально чёрного тона.
+  - Follow-up: Если появятся новые timeline summary labels, помечать их тем же `data-timeline-helicopter-text` guard и держать computed color at `rgb(0, 0, 0)`.
 
 - 2026-04-22
   - Task: Add scenario cycle-budget and deadline planning constraints.
