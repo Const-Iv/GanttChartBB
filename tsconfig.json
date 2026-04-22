@@ -44,7 +44,9 @@
     "tmp/qa-next-runs/preview-*/types/**/*.ts",
     "tmp/qa-next-runs/preview-*/dev/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f*/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f*/dev/types/**/*.ts"
+    "tmp/qa-next-runs/preview-codex%2f*/dev/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260422-170350-0378-seyvy/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260422-170350-0378-seyvy/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
