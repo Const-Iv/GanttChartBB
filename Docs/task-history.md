@@ -11005,4 +11005,115 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-22 16:15:46
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: dd089a67d6f5e91070df8d6a6e49e2b8d95144ae
+- autocommit_applied: true
+- autocommit_sha: dd089a67d6f5e91070df8d6a6e49e2b8d95144ae
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-22 16:20:53
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-22 16:20:53
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 90386d93d2400860df4c85deb48e2e1f80168e9f
+- cleanup_status: done
+
 <!-- /TASK:20260422-153026-ec4c -->
+
+## Task 20260422-170350-0378 — сейвы
+<!-- TASK:20260422-170350-0378 -->
+- Task ID: `20260422-170350-0378`
+- Title: сейвы
+- Branch: `codex/20260422-170350-0378-seyvy`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260422-170350-0378/gantt-bb-seyvy`
+- Created At: 2026-04-22 17:03:50
+- Base Ref: `origin/main`
+- Start SHA: `dd089a67d6f5e91070df8d6a6e49e2b8d95144ae`
+
+### START — 2026-04-22 17:03:50
+- task_id: 20260422-170350-0378
+- title: сейвы
+- branch: codex/20260422-170350-0378-seyvy
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260422-170350-0378/gantt-bb-seyvy
+- base_ref: origin/main
+- start_sha: dd089a67d6f5e91070df8d6a6e49e2b8d95144ae
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) сейвы
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-22 17:10:45
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-22 17:12:28
+- status: required
+- reasons: cross_module_conflict
+- changed_files: src/app/page.tsx, src/lib/savedStateName.test.ts, src/lib/savedStateName.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2}}
+
+### QA_CHECKPOINT — 2026-04-22 17:12:28
+- status: PASS
+- head_sha: dd089a67d6f5e91070df8d6a6e49e2b8d95144ae
+- qa_last_pass_at: 2026-04-22 17:12:28
+
+### PREVIEW_READY — 2026-04-22 17:12:29
+- source: qa_cycle
+- status: RUNNING
+- pid: 4973
+- frontend_url: http://localhost:3155/gant
+- backend_url: http://localhost:4155/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260422-170350-0378-seyvy-dev-all.log
+- prepared_sha: dd089a67d6f5e91070df8d6a6e49e2b8d95144ae
+
+### TRIZ_APPLIED — 2026-04-22 17:14:27
+- status: applied
+- reasons: cross_module_conflict
+- summary: Applied helper mediator for saved state naming.
+
+### QA_REUSE — 2026-04-22 17:18:27
+- status: PASS
+- head_sha: dd089a67d6f5e91070df8d6a6e49e2b8d95144ae
+- qa_last_pass_at: 2026-04-22 17:12:28
+
+### COMMIT_PUSH — 2026-04-22 17:18:30
+- qa_status: PASS
+- commit_sha: c57b02066d9822949fc62b2972da9d890ae0e796
+- commit_message: Ver. 4.39 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/savedStateName.test.ts, src/lib/savedStateName.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-22 17:18:33
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260422-170350-0378-seyvy
+- merge_commit_sha: 27aae36a57f374ccb8ba14961acfbca0c313472c
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260422-170350-0378 -->

@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-22 17:12:28 — TRIZ_TRIGGER
+- Task ID: 20260422-170350-0378
+- Branch: codex/20260422-170350-0378-seyvy
+- Title: сейвы
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2}}
+
+## 2026-04-22 17:14:27 — TRIZ_APPLIED
+- Task ID: 20260422-170350-0378
+- Branch: codex/20260422-170350-0378-seyvy
+- Title: сейвы
+- Status: applied
+- Reasons: cross_module_conflict
+- Summary: Применён helper-посредник для единого имени ручного сохранения в UI preview и persistence path.
+- Details: {"contradiction":"нужно добавить название проекта в ручное имя сейва и одновременно не разнести форматирование между UI preview и фактическим сохранением","principles":["1: сегментация (выделена отдельная функция построения имени ручного сейва)","24: посредник (buildSavedStateName связывает введённое имя, projectName и timestamp для обоих consumer-ов)","10: предварительное действие (регрессия закреплена unit-test на точном пользовательском примере)"],"resolved":"диалог и сохранённая запись теперь строят одинаковое имя вида '<имя> <проект> <timestamp>'","fallback":"существующие сохранения не переименовывались; при пустом projectName используется 'Проект без названия'."}
+
 ## 2026-04-22 15:43:06 — TRIZ_TRIGGER
 - Task ID: 20260422-153026-ec4c
 - Branch: codex/20260422-153026-ec4c-taymlayn-dlya-grupp
