@@ -1,5 +1,9 @@
 import { getCalendarDaySpanInclusive } from "@/lib/dateUtils";
 import { calculateResourceBasedSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
+import {
+  applyScenarioPlanningConstraints,
+  type ScenarioPlanningContext,
+} from "@/lib/scenarios/planningConstraints";
 import { autoFixScheduleErrors, validateSchedule } from "@/lib/scenarios/validateSchedule";
 import type {
   Resource,
@@ -75,6 +79,7 @@ export const calculateScenarioScheduleWithValidation = (
   startDate: Date,
   projectCatalog: ScenarioCatalog,
   projectDeadline: Date | null = null,
+  planningContext?: ScenarioPlanningContext,
 ): { schedule: ScenarioCalculatedSchedule; unfixableErrors: ScheduleValidationError[] } | null => {
   const filteredLines = lines.filter((line) => line.units > 0 || line.customHoursPerUnit);
   if (filteredLines.length === 0) return null;
@@ -172,15 +177,27 @@ export const calculateScenarioScheduleWithValidation = (
     }
   }
 
-  return {
-    schedule: {
+  const schedule: ScenarioCalculatedSchedule = {
       ...initialSchedule,
       slots: currentSlots,
       totalDurationDays: Math.max(1, workingDaysSet.size),
       totalCalendarDays: getCalendarDaySpanInclusive(start, finishDate),
       forecastFinish: formatScenarioDateKey(finishDate),
       unfixableErrors: unfixableErrors.length > 0 ? unfixableErrors : undefined,
-    },
+  };
+
+  return {
+    schedule: planningContext
+      ? applyScenarioPlanningConstraints({
+          lines: filteredLines,
+          startDate,
+          catalog: projectCatalog,
+          baseSchedule: schedule,
+          planningConstraint: planningContext.planningConstraint,
+          reportingPeriods: planningContext.reportingPeriods,
+          serviceExpenses: planningContext.serviceExpenses,
+        })
+      : schedule,
     unfixableErrors,
   };
 };

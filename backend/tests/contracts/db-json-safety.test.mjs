@@ -23,6 +23,7 @@ const {
   loadPeriodPlanVersion,
   createScenario,
   getScenario,
+  cloneScenario,
   restoreProjectWorkspace,
 } = require("../../src/db");
 
@@ -347,6 +348,39 @@ describe("DB JSON safety", () => {
     );
   });
 
+  it("persists optional scenario planning constraint on create/get/clone", () => {
+    const projectId = "qa-json-scenario-planning-constraint";
+    saveProjectState(createProjectState("Scenario Planning Constraint"), projectId);
+    const planningConstraint = {
+      mode: "cycle_budget",
+      cycleBudget: 120000,
+      cycleSource: "project_reporting_periods",
+      includeServices: true,
+    };
+    const created = createScenario(
+      "Scenario with planning",
+      [
+        {
+          id: "line-planning",
+          taskTypeId: "task-type-1",
+          units: 1,
+          dependencies: [],
+        },
+      ],
+      "2026-03-10T00:00:00.000Z",
+      null,
+      projectId,
+      null,
+      planningConstraint,
+    );
+
+    const loaded = getScenario(created.id, projectId);
+    assert.deepEqual(loaded.planningConstraint, planningConstraint);
+
+    const cloned = cloneScenario(created.id, undefined, projectId);
+    assert.deepEqual(cloned.planningConstraint, planningConstraint);
+  });
+
   it("fails fast on malformed persisted project view state JSON", () => {
     const projectId = "qa-json-view-state";
     saveProjectState(
@@ -389,6 +423,12 @@ describe("DB JSON safety", () => {
       null,
       projectId,
       null,
+      {
+        mode: "deadline",
+        targetDeadline: "2026-04-01",
+        cycleSource: "project_reporting_periods",
+        includeServices: true,
+      },
     );
     const baseline = createPlanBaseline("Baseline workspace", initialState, projectId);
     const periodPlanVersion = createPeriodPlanVersion(createPeriodPlanPayload(baseline.id), projectId);
@@ -408,7 +448,12 @@ describe("DB JSON safety", () => {
     assert.equal(restoredState.projectName, initialState.projectName);
     assert.equal(restoredViewState.showCriticalPathVisuals, false);
     assert.equal(restoredViewState.activeTab, "analytics");
-    assert.ok(getScenario(scenario.id, projectId));
+    assert.deepEqual(getScenario(scenario.id, projectId).planningConstraint, {
+      mode: "deadline",
+      targetDeadline: "2026-04-01",
+      cycleSource: "project_reporting_periods",
+      includeServices: true,
+    });
     assert.ok(loadPlanBaseline(baseline.id, projectId));
     assert.ok(loadPeriodPlanVersion(periodPlanVersion.id, projectId));
   });

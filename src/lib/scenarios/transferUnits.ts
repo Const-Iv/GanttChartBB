@@ -47,6 +47,11 @@ export const resolveScenarioTransferAssignmentUnits = (
   return roundTo(clamp(calculatedUnits, MIN_ASSIGNMENT_UNITS, MAX_ASSIGNMENT_UNITS), 2);
 };
 
+export const resolveScenarioTransferResourceId = (
+  slot: ScenarioCalculatedSlot | null | undefined,
+  fallbackResourceId: string | null
+): string | null => slot?.resourceId ?? fallbackResourceId;
+
 /**
  * Builds explicit day-by-day profile from scenario slot without creating visual split segments.
  */

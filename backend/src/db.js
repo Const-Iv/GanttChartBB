@@ -613,6 +613,7 @@ const applyLegacySchemaMigration = () => {
       catalog TEXT,
       lines TEXT NOT NULL,
       created_at TEXT NOT NULL,
+      planning_constraint TEXT,
       PRIMARY KEY (project_id, id)
     );
 
@@ -741,6 +742,10 @@ const applyLegacySchemaMigration = () => {
   const hasCalculatedSchedule = scenarioColumns.some((column) => column.name === "calculated_schedule");
   if (!hasCalculatedSchedule) {
     db.prepare("ALTER TABLE scenarios ADD COLUMN calculated_schedule TEXT").run();
+  }
+  const hasPlanningConstraint = scenarioColumns.some((column) => column.name === "planning_constraint");
+  if (!hasPlanningConstraint) {
+    db.prepare("ALTER TABLE scenarios ADD COLUMN planning_constraint TEXT").run();
   }
 
   // Migration: Add archived_at and updated_at columns to projects
@@ -975,6 +980,17 @@ const applyResourcesTelegramTagRepairMigration = () => {
   }
 };
 
+const applyScenariosPlanningConstraintMigration = () => {
+  const scenarioColumns = db.prepare("PRAGMA table_info(scenarios)").all();
+  if (scenarioColumns.length === 0) {
+    return;
+  }
+  const hasPlanningConstraint = scenarioColumns.some((column) => column.name === "planning_constraint");
+  if (!hasPlanningConstraint) {
+    db.prepare("ALTER TABLE scenarios ADD COLUMN planning_constraint TEXT").run();
+  }
+};
+
 const MIGRATIONS = [
   {
     id: "20260226_legacy_schema_bootstrap",
@@ -1020,6 +1036,11 @@ const MIGRATIONS = [
     id: "20260316_resources_telegram_tag_repair",
     description: "Repair resources.telegram_tag for already-applied legacy schemas",
     apply: applyResourcesTelegramTagRepairMigration,
+  },
+  {
+    id: "20260422_scenarios_planning_constraint",
+    description: "Ensure scenarios.planning_constraint column exists for scenario planning constraints",
+    apply: applyScenariosPlanningConstraintMigration,
   },
 ];
 
@@ -2914,8 +2935,8 @@ const restoreProjectWorkspace = (payload, projectId) => {
   const normalized = normalizeWorkspaceRestorePayload(payload);
 
   const insertScenario = db.prepare(`
-    INSERT INTO scenarios (id, project_id, name, start_date, catalog, lines, created_at, calculated_schedule)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO scenarios (id, project_id, name, start_date, catalog, lines, created_at, calculated_schedule, planning_constraint)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertPlanBaseline = db.prepare(`
     INSERT INTO plan_baselines (id, project_id, name, created_at, payload)
@@ -2963,7 +2984,8 @@ const restoreProjectWorkspace = (payload, projectId) => {
         toJson(null, null),
         toJson(Array.isArray(scenario.lines) ? scenario.lines : [], []),
         typeof scenario.createdAt === "string" ? scenario.createdAt : new Date().toISOString(),
-        toJson(scenario.calculatedSchedule ?? null, null)
+        toJson(scenario.calculatedSchedule ?? null, null),
+        toJson(scenario.planningConstraint ?? null, null)
       );
     });
 
@@ -3114,7 +3136,7 @@ const getScenario = (id, projectId) => {
   if (!id) return null;
   const resolvedProjectId = resolveProjectId(projectId);
   const row = db
-    .prepare('SELECT id, name, start_date, catalog, lines, created_at, calculated_schedule FROM scenarios WHERE project_id = ? AND id = ?')
+    .prepare('SELECT id, name, start_date, catalog, lines, created_at, calculated_schedule, planning_constraint FROM scenarios WHERE project_id = ? AND id = ?')
     .get(resolvedProjectId, id);
   if (!row) return null;
   return {
@@ -3140,11 +3162,17 @@ const getScenario = (id, projectId) => {
       projectId: resolvedProjectId,
       rowId: row.id,
     }),
+    planningConstraint: parseOptionalJsonField(row.planning_constraint, null, {
+      table: "scenarios",
+      field: "planning_constraint",
+      projectId: resolvedProjectId,
+      rowId: row.id,
+    }),
   };
 };
 
 // catalog больше не сохраняется - сценарии используют каталог проекта
-const createScenario = (name, lines, startDate, _catalog, projectId, calculatedSchedule) => {
+const createScenario = (name, lines, startDate, _catalog, projectId, calculatedSchedule, planningConstraint) => {
   if (!name) {
     throw new Error('Missing scenario name.');
   }
@@ -3154,8 +3182,8 @@ const createScenario = (name, lines, startDate, _catalog, projectId, calculatedS
   const createdAt = new Date().toISOString();
   const resolvedProjectId = resolveProjectId(projectId);
   db.prepare(`
-    INSERT INTO scenarios (id, project_id, name, start_date, catalog, lines, created_at, calculated_schedule)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO scenarios (id, project_id, name, start_date, catalog, lines, created_at, calculated_schedule, planning_constraint)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     resolvedProjectId,
@@ -3164,13 +3192,23 @@ const createScenario = (name, lines, startDate, _catalog, projectId, calculatedS
     toJson(null, null), // catalog не сохраняется
     toJson(lines || [], []),
     createdAt,
-    toJson(calculatedSchedule ?? null, null)
+    toJson(calculatedSchedule ?? null, null),
+    toJson(planningConstraint ?? null, null)
   );
-  return { id, name: String(name), startDate: normalizeDateString(startDate), catalog: null, lines: lines || [], createdAt, calculatedSchedule: calculatedSchedule ?? null };
+  return {
+    id,
+    name: String(name),
+    startDate: normalizeDateString(startDate),
+    catalog: null,
+    lines: lines || [],
+    createdAt,
+    calculatedSchedule: calculatedSchedule ?? null,
+    planningConstraint: planningConstraint ?? null,
+  };
 };
 
 // catalog больше не сохраняется - сценарии используют каталог проекта
-const updateScenario = (id, name, lines, startDate, _catalog, projectId, calculatedSchedule) => {
+const updateScenario = (id, name, lines, startDate, _catalog, projectId, calculatedSchedule, planningConstraint) => {
   if (!id) {
     throw new Error('Missing scenario id.');
   }
@@ -3182,7 +3220,7 @@ const updateScenario = (id, name, lines, startDate, _catalog, projectId, calcula
     throw new Error('Scenario not found.');
   }
   db.prepare(`
-    UPDATE scenarios SET name = ?, start_date = ?, catalog = ?, lines = ?, calculated_schedule = ?
+    UPDATE scenarios SET name = ?, start_date = ?, catalog = ?, lines = ?, calculated_schedule = ?, planning_constraint = ?
     WHERE project_id = ? AND id = ?
   `).run(
     String(name || existing.name),
@@ -3190,6 +3228,7 @@ const updateScenario = (id, name, lines, startDate, _catalog, projectId, calcula
     toJson(null, null), // catalog не сохраняется
     toJson(lines || existing.lines, []),
     toJson(calculatedSchedule !== undefined ? calculatedSchedule : existing.calculatedSchedule, null),
+    toJson(planningConstraint !== undefined ? planningConstraint : existing.planningConstraint, null),
     resolvedProjectId,
     id
   );
@@ -3242,7 +3281,8 @@ const cloneScenario = (id, newName, projectId) => {
     existing.startDate ?? null,
     null, // catalog не копируется - сценарии используют каталог проекта
     projectId,
-    existing.calculatedSchedule ?? null
+    existing.calculatedSchedule ?? null,
+    existing.planningConstraint ?? null
   );
 };
 

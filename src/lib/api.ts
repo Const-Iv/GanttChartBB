@@ -732,6 +732,7 @@ type ScenarioStored = {
   lines: unknown[];
   catalog?: ScenarioCatalogDto | null;
   calculatedSchedule?: Scenario["calculatedSchedule"];
+  planningConstraint?: Scenario["planningConstraint"];
 };
 
 const isScenarioLine = (value: unknown): value is ScenarioLine => {
@@ -1339,6 +1340,7 @@ export type ScenarioDto = Omit<Scenario, "createdAt" | "startDate" | "calculated
   startDate: string | null;
   catalog?: ScenarioCatalogDto | null; // Для обратной совместимости при чтении старых данных
   calculatedSchedule?: Scenario["calculatedSchedule"];
+  planningConstraint?: Scenario["planningConstraint"];
 };
 
 export type ScenarioSummary = {
@@ -1423,6 +1425,7 @@ export const getScenario = async (id: string, projectId?: string): Promise<Scena
         lines: normalizeScenarioLines(stored.lines),
         catalog: stored.catalog ?? null,
         calculatedSchedule: stored.calculatedSchedule,
+        planningConstraint: stored.planningConstraint ?? null,
       } as ScenarioDto);
     }
     const payload = await response.json();
@@ -1440,6 +1443,7 @@ export const getScenario = async (id: string, projectId?: string): Promise<Scena
         lines: normalizeScenarioLines(stored.lines),
         catalog: stored.catalog ?? null,
         calculatedSchedule: stored.calculatedSchedule,
+        planningConstraint: stored.planningConstraint ?? null,
       } as ScenarioDto);
     }
      
@@ -1454,7 +1458,8 @@ export const createScenario = async (
   startDate: Date | null,
   _catalog?: ScenarioCatalog | null, // Параметр сохранен для обратной совместимости, но не используется
   projectId?: string,
-  calculatedSchedule?: Scenario["calculatedSchedule"]
+  calculatedSchedule?: Scenario["calculatedSchedule"],
+  planningConstraint?: Scenario["planningConstraint"]
 ): Promise<Scenario | null> => {
   try {
     const url = buildProjectUrl("/api/scenarios", projectId);
@@ -1462,7 +1467,14 @@ export const createScenario = async (
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // catalog не сохраняется - сценарии используют каталог проекта
-      body: JSON.stringify({ name, lines, startDate: toIso(startDate), catalog: null, calculatedSchedule }),
+      body: JSON.stringify({
+        name,
+        lines,
+        startDate: toIso(startDate),
+        catalog: null,
+        calculatedSchedule,
+        planningConstraint,
+      }),
     });
     if (!response.ok) {
       if (!canUseLocalScenarioStore()) return null;
@@ -1477,6 +1489,7 @@ export const createScenario = async (
         lines,
         catalog: null, // catalog не сохраняется
         calculatedSchedule,
+        planningConstraint,
       };
       writeScenarioStore([stored, ...items], projectId);
       return deserializeScenario({
@@ -1487,6 +1500,7 @@ export const createScenario = async (
         lines,
         catalog: null,
         calculatedSchedule,
+        planningConstraint,
       } as ScenarioDto);
     }
     const payload = await response.json();
@@ -1505,6 +1519,7 @@ export const createScenario = async (
         lines,
         catalog: null, // catalog не сохраняется
         calculatedSchedule,
+        planningConstraint,
       };
       writeScenarioStore([stored, ...items], projectId);
       return deserializeScenario({
@@ -1515,6 +1530,7 @@ export const createScenario = async (
         lines,
         catalog: null,
         calculatedSchedule,
+        planningConstraint,
       } as ScenarioDto);
     }
      
@@ -1530,7 +1546,8 @@ export const updateScenario = async (
   startDate: Date | null,
   _catalog?: ScenarioCatalog | null, // Параметр сохранен для обратной совместимости, но не используется
   projectId?: string,
-  calculatedSchedule?: Scenario["calculatedSchedule"]
+  calculatedSchedule?: Scenario["calculatedSchedule"],
+  planningConstraint?: Scenario["planningConstraint"]
 ): Promise<Scenario | null> => {
   try {
     const url = buildProjectUrl(`/api/scenarios/${id}`, projectId);
@@ -1544,6 +1561,7 @@ export const updateScenario = async (
         startDate: toIso(startDate),
         catalog: null,
         calculatedSchedule,
+        planningConstraint,
       }),
     });
     if (!response.ok) {
@@ -1558,6 +1576,8 @@ export const updateScenario = async (
         lines,
         catalog: null, // catalog не сохраняется
         calculatedSchedule: calculatedSchedule !== undefined ? calculatedSchedule : existing.calculatedSchedule,
+        planningConstraint:
+          planningConstraint !== undefined ? planningConstraint : existing.planningConstraint,
       };
       writeScenarioStore(items.map(item => (item.id === id ? updated : item)), projectId);
       return deserializeScenario({
@@ -1568,6 +1588,7 @@ export const updateScenario = async (
         lines: normalizeScenarioLines(updated.lines),
         catalog: null,
         calculatedSchedule: updated.calculatedSchedule,
+        planningConstraint: updated.planningConstraint ?? null,
       } as ScenarioDto);
     }
     const payload = await response.json();
@@ -1585,6 +1606,8 @@ export const updateScenario = async (
         lines,
         catalog: null, // catalog не сохраняется
         calculatedSchedule: calculatedSchedule !== undefined ? calculatedSchedule : existing.calculatedSchedule,
+        planningConstraint:
+          planningConstraint !== undefined ? planningConstraint : existing.planningConstraint,
       };
       writeScenarioStore(items.map(item => (item.id === id ? updated : item)), projectId);
       return deserializeScenario({
@@ -1595,6 +1618,7 @@ export const updateScenario = async (
         lines: normalizeScenarioLines(updated.lines),
         catalog: null,
         calculatedSchedule: updated.calculatedSchedule,
+        planningConstraint: updated.planningConstraint ?? null,
       } as ScenarioDto);
     }
      
@@ -1681,6 +1705,8 @@ export const cloneScenario = async (
         startDate: existing.startDate ?? null,
         lines: existing.lines,
         catalog: null, // catalog не сохраняется
+        calculatedSchedule: existing.calculatedSchedule,
+        planningConstraint: existing.planningConstraint ?? null,
       };
       writeScenarioStore([stored, ...items], projectId);
       return deserializeScenario({
@@ -1690,6 +1716,8 @@ export const cloneScenario = async (
         startDate: stored.startDate ?? null,
         lines: stored.lines,
         catalog: null,
+        calculatedSchedule: stored.calculatedSchedule,
+        planningConstraint: stored.planningConstraint ?? null,
       } as ScenarioDto);
     }
     const payload = await response.json();
@@ -1710,6 +1738,8 @@ export const cloneScenario = async (
         startDate: existing.startDate ?? null,
         lines: existing.lines,
         catalog: null, // catalog не сохраняется
+        calculatedSchedule: existing.calculatedSchedule,
+        planningConstraint: existing.planningConstraint ?? null,
       };
       writeScenarioStore([stored, ...items], projectId);
       return deserializeScenario({
@@ -1719,6 +1749,8 @@ export const cloneScenario = async (
         startDate: stored.startDate ?? null,
         lines: stored.lines,
         catalog: null,
+        calculatedSchedule: stored.calculatedSchedule,
+        planningConstraint: stored.planningConstraint ?? null,
       } as ScenarioDto);
     }
      

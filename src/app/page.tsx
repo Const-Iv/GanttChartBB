@@ -53,6 +53,7 @@ import type {
   ScenarioCatalog,
   ScenarioLine,
   ScenarioEpic,
+  ScenarioPlanningConstraint,
   ScheduleValidationError,
 } from "@/lib/types";
 import {
@@ -162,6 +163,10 @@ import {
   migrateLegacyScenarioLines,
   normalizeScenarioLines,
 } from "@/lib/scenarios/scenarioPageSeams";
+import {
+  createScenarioPlanningHashExtra,
+  normalizeScenarioPlanningConstraint,
+} from "@/lib/scenarios/planningConstraints";
 import ProjectsList from "@/app/_components/ProjectsList";
 import CrossProjectWorkload from "@/app/_components/CrossProjectWorkload";
 import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
@@ -194,6 +199,7 @@ import {
 import {
   buildScenarioTransferDailyLoad,
   resolveScenarioTransferAssignmentUnits,
+  resolveScenarioTransferResourceId,
 } from "@/lib/scenarios/transferUnits";
 import {
   buildScenarioEpicGroupsFromEpics,
@@ -805,6 +811,7 @@ function ProjectApp() {
     scenarioGroupCountDraft,
     scenarioGroupEpicBuilderDrafts,
     scenarioCalculatedSchedule,
+    scenarioPlanningConstraint,
   } = workspaceStore.scenario;
 
   const setGroups = useCallback((value: React.SetStateAction<Group[]>) => {
@@ -898,6 +905,12 @@ function ProjectApp() {
   const setScenarioCalculatedSchedule = useCallback(
     (value: React.SetStateAction<import("@/lib/types").ScenarioCalculatedSchedule | null>) => {
       updateWorkspaceScenarioField("scenarioCalculatedSchedule", value);
+    },
+    [updateWorkspaceScenarioField]
+  );
+  const setScenarioPlanningConstraint = useCallback(
+    (value: React.SetStateAction<ScenarioPlanningConstraint>) => {
+      updateWorkspaceScenarioField("scenarioPlanningConstraint", value);
     },
     [updateWorkspaceScenarioField]
   );
@@ -1456,11 +1469,14 @@ function ProjectApp() {
   // Состояние для отображения календаря
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [scenarioShowDatePicker, setScenarioShowDatePicker] = useState(false);
+  const [scenarioDeadlineDatePickerOpen, setScenarioDeadlineDatePickerOpen] = useState(false);
   const [taskDatePickerOpenId, setTaskDatePickerOpenId] = useState<string | null>(null);
   const datePickerRef = useRef<HTMLDivElement>(null);
   const datePickerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const scenarioDatePickerRef = useRef<HTMLDivElement>(null);
   const scenarioDatePickerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const scenarioDeadlineDatePickerRef = useRef<HTMLDivElement>(null);
+  const scenarioDeadlineDatePickerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const taskDatePickerRef = useRef<HTMLDivElement>(null);
   const taskDateTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
@@ -3683,6 +3699,7 @@ function ProjectApp() {
     setScenarioEpicBuilderError(null);
     setScenarioGroupEpicBuilderDrafts({});
     setScenarioCalculatedSchedule(null);
+    setScenarioPlanningConstraint(normalizeScenarioPlanningConstraint(null));
     setScenarioError(null);
   };
 
@@ -3716,6 +3733,7 @@ function ProjectApp() {
     );
     // Загружаем сохранённый расчёт (если есть)
     setScenarioCalculatedSchedule(scenario.calculatedSchedule ?? null);
+    setScenarioPlanningConstraint(normalizeScenarioPlanningConstraint(scenario.planningConstraint ?? null));
     setScenarioError(null);
   };
 
@@ -3746,7 +3764,8 @@ function ProjectApp() {
           scenarioStartDateDraft,
           undefined, // каталог не сохраняется
           projectId,
-          scenarioCalculatedSchedule // сохраняем расчёт вместе со сценарием
+          scenarioCalculatedSchedule, // сохраняем расчёт вместе со сценарием
+          scenarioPlanningConstraint
         );
       } else {
         result = await createScenario(
@@ -3755,7 +3774,8 @@ function ProjectApp() {
           scenarioStartDateDraft,
           undefined, // каталог не сохраняется
           projectId,
-          scenarioCalculatedSchedule // сохраняем расчёт вместе со сценарием
+          scenarioCalculatedSchedule, // сохраняем расчёт вместе со сценарием
+          scenarioPlanningConstraint
         );
       }
       if (result) {
@@ -3769,6 +3789,7 @@ function ProjectApp() {
         setScenarioEpicBuilderError(null);
         setScenarioGroupEpicBuilderDrafts({});
         setScenarioCalculatedSchedule(null);
+        setScenarioPlanningConstraint(normalizeScenarioPlanningConstraint(null));
         setScenarioError(null);
       } else {
         setScenarioError("Не удалось сохранить сценарий");
@@ -3800,6 +3821,8 @@ function ProjectApp() {
     setScenarioGroupBuilderError(null);
     setScenarioEpicBuilderError(null);
     setScenarioGroupEpicBuilderDrafts({});
+    setScenarioCalculatedSchedule(null);
+    setScenarioPlanningConstraint(normalizeScenarioPlanningConstraint(null));
     setScenarioError(null);
   };
 
@@ -3810,11 +3833,25 @@ function ProjectApp() {
         setScenarioError(null);
         setScenarioUnfixableErrors([]);
         try {
+          if (scenarioPlanningConstraint.mode === "cycle_budget" && !scenarioPlanningConstraint.cycleBudget) {
+            setScenarioError("Введите бюджет цикла для расчёта");
+            return;
+          }
+          if (scenarioPlanningConstraint.mode === "deadline" && !scenarioPlanningConstraint.targetDeadline) {
+            setScenarioError("Выберите целевой дедлайн для расчёта");
+            return;
+          }
           const projectCatalog = buildScenarioCatalogSnapshot();
           const computed = calculateScenarioScheduleWithValidation(
             scenarioLines,
             scenarioStartDateDraft,
             projectCatalog,
+            null,
+            {
+              planningConstraint: scenarioPlanningConstraint,
+              reportingPeriods,
+              serviceExpenses,
+            },
           );
           if (!computed) {
             setScenarioError("Добавьте хотя бы одну строку с данными для расчёта");
@@ -3835,7 +3872,10 @@ function ProjectApp() {
     buildScenarioCatalogSnapshot,
     runWithBusy,
     scenarioLines,
+    scenarioPlanningConstraint,
     scenarioStartDateDraft,
+    reportingPeriods,
+    serviceExpenses,
   ]);
 
   // Проверяем, устарел ли расчёт (изменились входные данные)
@@ -3847,8 +3887,133 @@ function ProjectApp() {
       resources: projectCatalog.resources,
       resourceLoads: projectCatalog.resourceLoads,
       resourceCalendars: projectCatalog.resourceCalendars,
-    });
-  }, [scenarioCalculatedSchedule, scenarioLines, scenarioStartDateDraft, buildScenarioCatalogSnapshot]);
+    }, createScenarioPlanningHashExtra({
+      planningConstraint: scenarioPlanningConstraint,
+      reportingPeriods,
+      serviceExpenses,
+    }));
+  }, [
+    scenarioCalculatedSchedule,
+    scenarioLines,
+    scenarioStartDateDraft,
+    buildScenarioCatalogSnapshot,
+    scenarioPlanningConstraint,
+    reportingPeriods,
+    serviceExpenses,
+  ]);
+
+  const handleApplyScenarioDeadlineRecommendations = useCallback(() => {
+    void runWithBusy(
+      "scenarios-apply-deadline-recommendations",
+      async () => {
+        const patch = scenarioCalculatedSchedule?.deadlineDiagnostics?.applyPatch ?? null;
+        if (!patch) return;
+
+        const upsertById = <T extends { id: string }>(base: T[], patchItems: T[]): T[] => {
+          const next = base.map(item => ({ ...item }));
+          patchItems.forEach(item => {
+            const index = next.findIndex(existing => existing.id === item.id);
+            if (index >= 0) {
+              next[index] = { ...item };
+              return;
+            }
+            next.push({ ...item });
+          });
+          return next;
+        };
+
+        const upsertCalendars = (
+          base: ResourceCalendar[],
+          patchItems: ResourceCalendar[]
+        ): ResourceCalendar[] => {
+          const next = base.map(calendar => ({
+            ...calendar,
+            workingDays: [...calendar.workingDays],
+            exceptions: calendar.exceptions.map(exception => ({ ...exception })),
+          }));
+          patchItems.forEach(calendar => {
+            const normalized = {
+              ...calendar,
+              workingDays: [...calendar.workingDays],
+              exceptions: calendar.exceptions.map(exception => ({ ...exception })),
+            };
+            const index = next.findIndex(existing => existing.resourceId === calendar.resourceId);
+            if (index >= 0) {
+              next[index] = normalized;
+              return;
+            }
+            next.push(normalized);
+          });
+          return next;
+        };
+
+        const assignmentByLineId = new Map(
+          patch.lineAssignments.map(item => [item.lineId, item.resourceId] as const)
+        );
+        const nextScenarioLines = scenarioLines.map(line => {
+          const resourceId = assignmentByLineId.get(line.id) ?? null;
+          if (!resourceId) return line;
+          return {
+            ...line,
+            assignments: [{ resourceId }],
+          };
+        });
+
+        const nextResources = upsertById(resources, patch.resources);
+        const nextResourceRates = upsertById(resourceRates, patch.resourceRates);
+        const nextResourceLoads = upsertById(resourceLoads, patch.resourceLoads);
+        const nextResourceCalendars = upsertCalendars(resourceCalendars, patch.resourceCalendars);
+
+        setResources(nextResources);
+        setResourceRates(nextResourceRates);
+        setResourceLoads(nextResourceLoads);
+        setResourceCalendars(nextResourceCalendars);
+        setScenarioLines(nextScenarioLines);
+        setScenarioCalculatedSchedule(null);
+        setScenarioError(null);
+
+        if (editingScenario) {
+          const updatedScenario = await updateScenario(
+            editingScenario.id,
+            scenarioNameDraft.trim() || editingScenario.name,
+            nextScenarioLines,
+            scenarioStartDateDraft,
+            undefined,
+            projectId,
+            null,
+            scenarioPlanningConstraint
+          );
+          if (updatedScenario) {
+            setEditingScenario(updatedScenario);
+            await refreshScenarios();
+          }
+        }
+      },
+      { yieldBeforeRun: true }
+    );
+  }, [
+    editingScenario,
+    projectId,
+    refreshScenarios,
+    resourceCalendars,
+    resourceRates,
+    resourceLoads,
+    resources,
+    runWithBusy,
+    scenarioCalculatedSchedule,
+    scenarioLines,
+    scenarioNameDraft,
+    scenarioPlanningConstraint,
+    scenarioStartDateDraft,
+    setResourceCalendars,
+    setResourceRates,
+    setResourceLoads,
+    setResources,
+    setScenarioCalculatedSchedule,
+    setScenarioError,
+    setScenarioLines,
+    setEditingScenario,
+  ]);
 
   const updateScenarioLine = (lineId: string, updates: Partial<ScenarioLine>) => {
     const nextUpdates = { ...updates };
@@ -4826,6 +4991,7 @@ function ProjectApp() {
     // Это важно, потому что расчёт может быть выполнен, но ещё не сохранён в базу
     if (editingScenario?.id === scenarioId && scenarioCalculatedSchedule) {
       scenario.calculatedSchedule = scenarioCalculatedSchedule;
+      scenario.planningConstraint = scenarioPlanningConstraint;
     }
     const scenarioStartDate = new Date(scenario.startDate ?? projectStartDate);
 
@@ -4836,6 +5002,12 @@ function ProjectApp() {
       normalizedScenarioLines,
       scenarioStartDate,
       projectCatalog,
+      null,
+      {
+        planningConstraint: scenario.planningConstraint ?? null,
+        reportingPeriods,
+        serviceExpenses,
+      },
     );
     const conversionSchedule = conversionScheduleResult?.schedule ?? null;
     if (!conversionSchedule) {
@@ -5050,6 +5222,7 @@ function ProjectApp() {
         // Используем рассчитанные даты из сценария, если они есть
         const slotKey = `${line.id}-${unitIndex}`;
         const calculatedSlot = slotsByLineAndUnit.get(slotKey);
+        const effectiveResourceId = resolveScenarioTransferResourceId(calculatedSlot, resolvedResourceId);
         let taskStartDate = new Date(scenarioStartDate);
         let breakDates: string[] = [];
         if (calculatedSlot) {
@@ -5070,10 +5243,10 @@ function ProjectApp() {
         }
 
         let assignmentUnits = defaultAssignmentUnits;
-        if (resolvedResourceId && calculatedSlot) {
+        if (effectiveResourceId && calculatedSlot) {
           const slotDateKeys = Object.keys(calculatedSlot.hoursPerDay).sort();
           const slotReferenceDate = slotDateKeys[0] ? parseDateKey(slotDateKeys[0]) : taskStartDate;
-          const slotCalendar = getCatalogResourceCalendar(resolvedResourceId, slotReferenceDate);
+          const slotCalendar = getCatalogResourceCalendar(effectiveResourceId, slotReferenceDate);
           assignmentUnits = resolveScenarioTransferAssignmentUnits(
             calculatedSlot,
             slotCalendar.workingHoursPerDay,
@@ -5105,7 +5278,7 @@ function ProjectApp() {
           taskTypeId: taskType?.id ?? null,
           workUnits: line.isMilestone ? undefined : resolvedWorkUnits,
           work: line.isMilestone ? undefined : hoursPerUnit,
-          assignedResources: resolvedResourceId ? [resolvedResourceId] : [],
+          assignedResources: effectiveResourceId ? [effectiveResourceId] : [],
           constraintType: "ASAP",
           constraintDate: useCalculatedDate ? new Date(taskStartDate) : null,
           progress: 0,
@@ -5142,10 +5315,10 @@ function ProjectApp() {
           nonEpicTasks.push(childTask);
         }
 
-        if (resolvedResourceId) {
+        if (effectiveResourceId) {
           newAssignments.push({
             taskId,
-            resourceId: resolvedResourceId,
+            resourceId: effectiveResourceId,
             units: assignmentUnits,
             actualHours: 0,
           });
@@ -11457,6 +11630,24 @@ function ProjectApp() {
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
+      const trigger = scenarioDeadlineDatePickerTriggerRef.current;
+      if (trigger && trigger.contains(target)) return;
+      if (scenarioDeadlineDatePickerRef.current && scenarioDeadlineDatePickerRef.current.contains(target)) return;
+      setScenarioDeadlineDatePickerOpen(false);
+    };
+
+    if (scenarioDeadlineDatePickerOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [scenarioDeadlineDatePickerOpen]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
       const trigger =
         teamDatePickerOpen ? teamDateTriggerRefs.current.get(teamDatePickerOpen) : null;
       if (trigger && trigger.contains(target)) return;
@@ -12128,6 +12319,26 @@ function ProjectApp() {
     setScenarioStartDateDraft(newDate);
     setCalendarDate(newDate);
     setScenarioShowDatePicker(false);
+  };
+
+  const openScenarioDeadlineDatePicker = () => {
+    const currentValue = scenarioPlanningConstraint.targetDeadline
+      ? parseDateKey(scenarioPlanningConstraint.targetDeadline)
+      : new Date(scenarioStartDateDraft || new Date());
+    setCalendarDate(currentValue);
+    setScenarioDeadlineDatePickerOpen(true);
+  };
+
+  const selectScenarioDeadlineDate = (newDate: Date) => {
+    const dateKey = formatDateKey(newDate);
+    setScenarioPlanningConstraint(previous => ({
+      ...normalizeScenarioPlanningConstraint(previous),
+      mode: "deadline",
+      targetDeadline: dateKey,
+      includeServices: previous.includeServices !== false,
+    }));
+    setCalendarDate(newDate);
+    setScenarioDeadlineDatePickerOpen(false);
   };
 
   const openTeamDatePicker = (target: "start" | "end") => {
@@ -16547,6 +16758,10 @@ function ProjectApp() {
 
   const scenarioDateMenuPosition = scenarioShowDatePicker
     ? getCalendarPopoverPosition(scenarioDatePickerTriggerRef.current, 6)
+    : null;
+
+  const scenarioDeadlineDateMenuPosition = scenarioDeadlineDatePickerOpen
+    ? getCalendarPopoverPosition(scenarioDeadlineDatePickerTriggerRef.current, 6)
     : null;
 
   const teamDateMenuPosition = teamDatePickerOpen
@@ -23119,6 +23334,134 @@ function ProjectApp() {
                   </button>
                 </div>
 
+                <div className="rounded-md border border-brand-gray/70 bg-white p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[11px] font-semibold text-brand-black">Ограничение расчёта</div>
+                      <div className="text-[10px] text-brand-black/55">
+                        Бюджет цикла использует проектные циклы; дедлайн показывает усиление команды как preview.
+                      </div>
+                    </div>
+                    <div className="inline-flex rounded-md border border-brand-gray bg-surface-muted p-0.5">
+                      {[
+                        { mode: "none", label: "Без ограничения" },
+                        { mode: "cycle_budget", label: "Бюджет цикла" },
+                        { mode: "deadline", label: "Дедлайн" },
+                      ].map(item => (
+                        <button
+                          key={item.mode}
+                          type="button"
+                          onClick={() => {
+                            setScenarioPlanningConstraint(previous => ({
+                              ...normalizeScenarioPlanningConstraint(previous),
+                              mode: item.mode as ScenarioPlanningConstraint["mode"],
+                            }));
+                          }}
+                          className={`px-3 py-1 text-[11px] rounded ${
+                            scenarioPlanningConstraint.mode === item.mode
+                              ? "bg-brand-yellow text-brand-black font-semibold"
+                              : "text-brand-black/65 hover:bg-white"
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {scenarioPlanningConstraint.mode === "cycle_budget" && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <label className="text-[11px] text-brand-black/70">
+                        Бюджет на цикл
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1000"
+                        value={scenarioPlanningConstraint.cycleBudget ?? ""}
+                        onChange={(event) => {
+                          const parsed = Number(event.target.value);
+                          setScenarioPlanningConstraint(previous => ({
+                            ...normalizeScenarioPlanningConstraint(previous),
+                            mode: "cycle_budget",
+                            cycleBudget: Number.isFinite(parsed) && parsed > 0 ? parsed : null,
+                            includeServices: true,
+                          }));
+                        }}
+                        className="w-40 px-2 py-1 border border-brand-gray rounded text-xs focus:outline-none focus:ring-1 focus:ring-accent-strong"
+                        placeholder="0"
+                      />
+                      <span className="text-[10px] text-brand-black/55">
+                        Команда + плановые сервисы, одинаковый лимит для каждого цикла.
+                      </span>
+                    </div>
+                  )}
+
+                  {scenarioPlanningConstraint.mode === "deadline" && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <button
+                        ref={scenarioDeadlineDatePickerTriggerRef}
+                        type="button"
+                        onMouseDown={stopMouseDown}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (scenarioDeadlineDatePickerOpen) {
+                            setScenarioDeadlineDatePickerOpen(false);
+                            return;
+                          }
+                          openScenarioDeadlineDatePicker();
+                        }}
+                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                      >
+                        <Calendar className="w-4 h-4" />
+                        <span className="text-[11px] font-semibold">
+                          {scenarioPlanningConstraint.targetDeadline
+                            ? formatLongDate(parseDateKey(scenarioPlanningConstraint.targetDeadline))
+                            : "Выбрать дату"}
+                        </span>
+                      </button>
+
+                      {scenarioDeadlineDatePickerOpen && scenarioDeadlineDateMenuPosition && createPortal(
+                        <CalendarPopover
+                          ref={scenarioDeadlineDatePickerRef}
+                          onMouseDown={stopMouseDown}
+                          calendarDate={calendarDate}
+                          rows={calendarRows}
+                          selectedDate={
+                            scenarioPlanningConstraint.targetDeadline
+                              ? parseDateKey(scenarioPlanningConstraint.targetDeadline)
+                              : null
+                          }
+                          onPrevMonth={prevMonth}
+                          onNextMonth={nextMonth}
+                          onSelectDate={selectScenarioDeadlineDate}
+                          actions={[
+                            {
+                              id: "scenario-deadline-clear",
+                              label: "Очистить",
+                              onClick: () => {
+                                setScenarioPlanningConstraint(previous => ({
+                                  ...normalizeScenarioPlanningConstraint(previous),
+                                  mode: "deadline",
+                                  targetDeadline: null,
+                                }));
+                                setScenarioDeadlineDatePickerOpen(false);
+                              },
+                            },
+                          ]}
+                          style={{ top: scenarioDeadlineDateMenuPosition.top, left: scenarioDeadlineDateMenuPosition.left }}
+                          dayKeyPrefix="scenario-deadline"
+                        />,
+                        document.body
+                      )}
+
+                      <span className="text-[10px] text-brand-black/55">
+                        Рекомендации применяются отдельно и до применения не меняют каталог.
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 {/* Блок расчёта расписания */}
                 <div className="flex items-center justify-between gap-4 rounded-md border border-brand-gray/70 bg-white p-3">
                   <div className="flex items-center gap-4">
@@ -23158,6 +23501,109 @@ function ProjectApp() {
                     )}
                   </div>
                 </div>
+
+                {scenarioCalculatedSchedule && !isScenarioScheduleOutdated && (
+                  <div className="rounded-md border border-brand-gray/70 bg-surface-muted p-3 space-y-3">
+                    {scenarioCalculatedSchedule.planningWarnings?.length ? (
+                      <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+                        {scenarioCalculatedSchedule.planningWarnings.map((warning, index) => (
+                          <div key={`scenario-planning-warning-${index}`}>{warning}</div>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {scenarioCalculatedSchedule.planningMode === "cycle_budget" &&
+                      scenarioCalculatedSchedule.cycleBudgetDiagnostics?.length ? (
+                        <div>
+                          <div className="text-[11px] font-semibold text-brand-black">Бюджет по циклам</div>
+                          <div className="mt-2 overflow-x-auto">
+                            <table className="min-w-full text-[11px]">
+                              <thead className="text-brand-black/55">
+                                <tr>
+                                  <th className="px-2 py-1 text-left font-medium">Цикл</th>
+                                  <th className="px-2 py-1 text-right font-medium">Лимит</th>
+                                  <th className="px-2 py-1 text-right font-medium">Команда</th>
+                                  <th className="px-2 py-1 text-right font-medium">Сервисы</th>
+                                  <th className="px-2 py-1 text-right font-medium">Остаток</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-brand-gray/50">
+                                {scenarioCalculatedSchedule.cycleBudgetDiagnostics.map(cycle => (
+                                  <tr key={cycle.cycleId}>
+                                    <td className="px-2 py-1 text-brand-black">
+                                      {cycle.cycleLabel}
+                                      {cycle.isSynthetic ? <span className="ml-1 text-brand-black/45">(синтетический)</span> : null}
+                                    </td>
+                                    <td className="px-2 py-1 text-right">{formatMoney(cycle.budgetLimit)}</td>
+                                    <td className="px-2 py-1 text-right">{formatMoney(cycle.laborCost)}</td>
+                                    <td className="px-2 py-1 text-right">{formatMoney(cycle.serviceCost)}</td>
+                                    <td className={`px-2 py-1 text-right ${cycle.remainingBudget < -0.01 ? "text-red-700" : "text-brand-black"}`}>
+                                      {formatMoney(cycle.remainingBudget)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      ) : null}
+
+                    {scenarioCalculatedSchedule.planningMode === "deadline" &&
+                      scenarioCalculatedSchedule.deadlineDiagnostics ? (
+                        <div className="rounded border border-red-200 bg-white p-3">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <div className="text-[11px] font-semibold text-brand-black">Preview дедлайна</div>
+                              <div className="mt-1 text-[11px] text-brand-black/70">
+                                Цель: {formatLongDate(parseDateKey(scenarioCalculatedSchedule.deadlineDiagnostics.targetDate))}.
+                                Preview-финиш: {formatLongDate(parseDateKey(scenarioCalculatedSchedule.deadlineDiagnostics.forecastFinish))}.
+                              </div>
+                              {scenarioCalculatedSchedule.deadlineDiagnostics.blockingReason ? (
+                                <div className="mt-1 text-[11px] text-red-700">
+                                  {scenarioCalculatedSchedule.deadlineDiagnostics.blockingReason}
+                                </div>
+                              ) : null}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={handleApplyScenarioDeadlineRecommendations}
+                              disabled={
+                                isProjectArchived ||
+                                isActionBusy("scenarios-apply-deadline-recommendations") ||
+                                !scenarioCalculatedSchedule.deadlineDiagnostics.applyPatch
+                              }
+                              aria-busy={isActionBusy("scenarios-apply-deadline-recommendations")}
+                              className={`px-3 py-1.5 text-xs rounded-md border border-brand-yellow bg-brand-yellow text-brand-black font-semibold disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("scenarios-apply-deadline-recommendations"))}`}
+                            >
+                              <span className="inline-flex items-center gap-2">
+                                {renderBusySpinner(isActionBusy("scenarios-apply-deadline-recommendations"), "h-3.5 w-3.5")}
+                                <span>Применить рекомендации</span>
+                              </span>
+                            </button>
+                          </div>
+
+                          {scenarioCalculatedSchedule.deadlineDiagnostics.recommendations.length > 0 ? (
+                            <ul className="mt-2 space-y-1 text-[11px] text-brand-black/80">
+                              {scenarioCalculatedSchedule.deadlineDiagnostics.recommendations.map(recommendation => (
+                                <li key={recommendation.roleId}>
+                                  {recommendation.message} Сейчас {formatLoadValue(recommendation.currentWeeklyCapacityHours)} ч/нед,
+                                  требуется {formatLoadValue(recommendation.requiredWeeklyCapacityHours)} ч/нед.
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <div className="mt-2 text-[11px] text-green-700">Текущей команды хватает для выбранного дедлайна.</div>
+                          )}
+
+                          {scenarioCalculatedSchedule.deadlineDiagnostics.budgetDeltaPerWeek > 0 ? (
+                            <div className="mt-2 text-[10px] text-brand-black/60">
+                              Дополнительный бюджет команды: {formatMoney(scenarioCalculatedSchedule.deadlineDiagnostics.budgetDeltaPerWeek)} / нед.
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
+                  </div>
+                )}
 
                 {scenarioTaskTypesView.length === 0 && (
                   <div className="flex items-start justify-between gap-4 rounded-md border border-red-200 bg-red-50 p-3">
