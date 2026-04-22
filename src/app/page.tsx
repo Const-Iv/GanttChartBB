@@ -167,7 +167,7 @@ import CrossProjectWorkload from "@/app/_components/CrossProjectWorkload";
 import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
 import TeamPlansPanel from "@/app/_components/TeamPlansPanel";
 import WeeklyReportPanel from "@/app/_components/WeeklyReportPanel";
-import CalendarPopover from "@/app/_components/CalendarPopover";
+import CalendarPopover, { getCalendarPopoverPosition } from "@/app/_components/CalendarPopover";
 import ColorPalettePicker from "@/app/_components/ColorPalettePicker";
 import InlineDatePicker from "@/app/_components/InlineDatePicker";
 import {
@@ -14619,7 +14619,7 @@ function ProjectApp() {
       ? getPopupPosition(violationsTriggerRefs.current.get(task.id) ?? null, 6)
       : null;
     const taskDateMenuPosition = taskDatePickerOpenId === task.id
-      ? getPopupPosition(taskDateTriggerRefs.current.get(task.id) ?? null, 8)
+      ? getCalendarPopoverPosition(taskDateTriggerRefs.current.get(task.id) ?? null, 8)
       : null;
 
     const previewSegmentsState = segmentDragPreview?.taskId === task.id ? segmentDragPreview : null;
@@ -16542,19 +16542,19 @@ function ProjectApp() {
   };
 
   const projectDateMenuPosition = showDatePicker
-    ? getPopupPosition(datePickerTriggerRef.current, 6)
+    ? getCalendarPopoverPosition(datePickerTriggerRef.current, 6)
     : null;
 
   const scenarioDateMenuPosition = scenarioShowDatePicker
-    ? getPopupPosition(scenarioDatePickerTriggerRef.current, 6)
+    ? getCalendarPopoverPosition(scenarioDatePickerTriggerRef.current, 6)
     : null;
 
   const teamDateMenuPosition = teamDatePickerOpen
-    ? getPopupPosition(teamDateTriggerRefs.current.get(teamDatePickerOpen) || null, 6)
+    ? getCalendarPopoverPosition(teamDateTriggerRefs.current.get(teamDatePickerOpen) || null, 6)
     : null;
 
   const analyticsDateMenuPosition = analyticsDatePickerOpen
-    ? getPopupPosition(analyticsDatePickerAnchor, 6)
+    ? getCalendarPopoverPosition(analyticsDatePickerAnchor, 6)
     : null;
 
   const moveBlockedTask =

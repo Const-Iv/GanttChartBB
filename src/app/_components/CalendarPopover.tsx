@@ -32,14 +32,80 @@ type CalendarPopoverProps = {
   dayKeyPrefix?: string;
 };
 
+export type CalendarPopoverPosition = {
+  top: number;
+  left: number;
+};
+
+type CalendarPopoverAnchorRect = {
+  bottom: number;
+  left: number;
+};
+
+type CalendarPopoverViewport = {
+  height: number;
+  width: number;
+};
+
 export const DEFAULT_CALENDAR_POPOVER_Z_INDEX = 2100;
 export const CALENDAR_POPOVER_LAYER_CLASS = "z-[2100]";
+export const CALENDAR_POPOVER_MAX_WIDTH = 512;
+export const CALENDAR_POPOVER_MAX_HEIGHT = 560;
+export const CALENDAR_POPOVER_VIEWPORT_GUTTER = 12;
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.max(min, Math.min(value, max));
+
+export const getCalendarPopoverPositionForRect = (
+  rect: CalendarPopoverAnchorRect,
+  viewport: CalendarPopoverViewport,
+  offsetY = 6
+): CalendarPopoverPosition => {
+  const availableWidth = Math.max(0, viewport.width - CALENDAR_POPOVER_VIEWPORT_GUTTER * 2);
+  const availableHeight = Math.max(0, viewport.height - CALENDAR_POPOVER_VIEWPORT_GUTTER * 2);
+  const popoverWidth = Math.min(CALENDAR_POPOVER_MAX_WIDTH, availableWidth);
+  const popoverHeight = Math.min(CALENDAR_POPOVER_MAX_HEIGHT, availableHeight);
+  const maxLeft = Math.max(
+    CALENDAR_POPOVER_VIEWPORT_GUTTER,
+    viewport.width - popoverWidth - CALENDAR_POPOVER_VIEWPORT_GUTTER
+  );
+  const maxTop = Math.max(
+    CALENDAR_POPOVER_VIEWPORT_GUTTER,
+    viewport.height - popoverHeight - CALENDAR_POPOVER_VIEWPORT_GUTTER
+  );
+
+  return {
+    top: clamp(rect.bottom + offsetY, CALENDAR_POPOVER_VIEWPORT_GUTTER, maxTop),
+    left: clamp(rect.left, CALENDAR_POPOVER_VIEWPORT_GUTTER, maxLeft),
+  };
+};
+
+export const getCalendarPopoverPosition = (
+  trigger: HTMLElement | null,
+  offsetY = 6
+): CalendarPopoverPosition | null => {
+  if (!trigger || typeof window === "undefined") return null;
+  const rect = trigger.getBoundingClientRect();
+  return getCalendarPopoverPositionForRect(
+    {
+      bottom: rect.bottom,
+      left: rect.left,
+    },
+    {
+      height: window.innerHeight,
+      width: window.innerWidth,
+    },
+    offsetY
+  );
+};
 
 export const getCalendarPopoverClassName = (className = "") =>
   [
-    "absolute",
+    "fixed",
     CALENDAR_POPOVER_LAYER_CLASS,
     "w-[min(32rem,calc(100vw-24px))]",
+    "max-h-[calc(100vh-24px)]",
+    "overflow-y-auto",
     "rounded-[24px]",
     "border",
     "border-brand-gray/80",
