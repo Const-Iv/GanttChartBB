@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-03-24 10:20:58
+- Created At: 2026-04-22 14:51:39
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1646,6 +1646,13 @@
 ### DB_PROD_MIGRATE — 2026-03-24 10:20:58
 - label: mvp-3.04
 - backup_path: /data/backups/mvp-3.04-2026-03-24T07-20-47-636Z.sqlite
+- status: done
+- pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-04-22 14:51:39
+- label: ver-4.35-scenarios-planning-constraint
+- backup_path: /data/backups/ver-4.35-scenarios-planning-constraint-2026-04-22T11-51-21-859Z.sqlite
 - status: done
 - pending_before: 1
 - pending_after: 0
@@ -10621,4 +10628,201 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-22 14:38:31
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 1687feaae756a23a581db291ab7616300dcc64e3
+- autocommit_applied: true
+- autocommit_sha: 1687feaae756a23a581db291ab7616300dcc64e3
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-22 14:44:10
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-22 14:44:10
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: 3e346f103d90ee035b7f9ef1486e0c76e9d9c809
+- cleanup_status: done
+
 <!-- /TASK:20260422-125751-b2d1 -->
+
+## Task 20260422-144918-2fa2 — затраты бюджета
+<!-- TASK:20260422-144918-2fa2 -->
+- Task ID: `20260422-144918-2fa2`
+- Title: затраты бюджета
+- Branch: `codex/20260422-144918-2fa2-zatraty-byudzheta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260422-144918-2fa2/gantt-bb-zatraty-byudzheta`
+- Created At: 2026-04-22 14:49:18
+- Base Ref: `origin/main`
+- Start SHA: `1687feaae756a23a581db291ab7616300dcc64e3`
+
+### START — 2026-04-22 14:49:18
+- task_id: 20260422-144918-2fa2
+- title: затраты бюджета
+- branch: codex/20260422-144918-2fa2-zatraty-byudzheta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260422-144918-2fa2/gantt-bb-zatraty-byudzheta
+- base_ref: origin/main
+- start_sha: 1687feaae756a23a581db291ab7616300dcc64e3
+- seed_message_preview: [-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) затраты бюджета
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-22 15:21:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-22 15:23:35
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, plans/2026-04-22-1511-timeline-budget.md, src/lib/gantt/timelineBudget.test.ts, src/lib/gantt/timelineBudget.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["затраты","бюджета","202604221511timelinebudget","gantt","timelinebudgettest","timelinebudget"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+### QA_CHECKPOINT — 2026-04-22 15:23:35
+- status: PASS
+- head_sha: 1687feaae756a23a581db291ab7616300dcc64e3
+- qa_last_pass_at: 2026-04-22 15:23:35
+
+### PREVIEW_READY — 2026-04-22 15:23:36
+- source: qa_cycle
+- status: RUNNING
+- pid: 98876
+- frontend_url: http://localhost:3329/gant
+- backend_url: http://localhost:4329/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260422-144918-2fa2-zatraty-byudzheta-dev-all.log
+- prepared_sha: 1687feaae756a23a581db291ab7616300dcc64e3
+
+### QA_ATTEMPT #2 — 2026-04-22 15:31:39
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-22 15:33:20
+- status: PASS
+- head_sha: 1687feaae756a23a581db291ab7616300dcc64e3
+- qa_last_pass_at: 2026-04-22 15:33:20
+
+### PREVIEW_READY — 2026-04-22 15:33:20
+- source: qa_cycle
+- status: RUNNING
+- pid: 98876
+- frontend_url: http://localhost:3329/gant
+- backend_url: http://localhost:4329/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260422-144918-2fa2-zatraty-byudzheta-dev-all.log
+- prepared_sha: 1687feaae756a23a581db291ab7616300dcc64e3
+
+<!-- /TASK:20260422-144918-2fa2 -->
+
+## Task 20260422-151215-e547 — планирование
+<!-- TASK:20260422-151215-e547 -->
+- Task ID: `20260422-151215-e547`
+- Title: планирование
+- Branch: `codex/20260422-151215-e547-planirovanie`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260422-151215-e547/gantt-bb-planirovanie`
+- Created At: 2026-04-22 15:12:16
+- Base Ref: `origin/main`
+- Start SHA: `1687feaae756a23a581db291ab7616300dcc64e3`
+
+### START — 2026-04-22 15:12:16
+- task_id: 20260422-151215-e547
+- title: планирование
+- branch: codex/20260422-151215-e547-planirovanie
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260422-151215-e547/gantt-bb-planirovanie
+- base_ref: origin/main
+- start_sha: 1687feaae756a23a581db291ab7616300dcc64e3
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) планирование
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-04-22 15:33:25
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, AGENTS.md, plans/_template.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["планирование","coderules","agents","template"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-04-22 15:33:25
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-04-22 15:33:27
+- qa_status: PASS
+- commit_sha: 08d4021a74aaa6e4a13ff23ae603253779daaea0
+- commit_message: Ver. 4.37 docs: update task documentation and logs | билд прошел
+- changed_files: .memory-bank/code-rules.md, AGENTS.md, plans/_template.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-22 15:33:30
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260422-151215-e547-planirovanie
+- merge_commit_sha: c493d1157c1f527f4eda6c5224c52d367ea28a7b
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260422-151215-e547 -->
+
+## Task 20260422-153026-ec4c — таймлайн для групп
+<!-- TASK:20260422-153026-ec4c -->
+- Task ID: `20260422-153026-ec4c`
+- Title: таймлайн для групп
+- Branch: `codex/20260422-153026-ec4c-taymlayn-dlya-grupp`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260422-153026-ec4c/gantt-bb-taymlayn-dlya-grupp`
+- Created At: 2026-04-22 15:30:26
+- Base Ref: `origin/main`
+- Start SHA: `1687feaae756a23a581db291ab7616300dcc64e3`
+
+### START — 2026-04-22 15:30:26
+- task_id: 20260422-153026-ec4c
+- title: таймлайн для групп
+- branch: codex/20260422-153026-ec4c-taymlayn-dlya-grupp
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260422-153026-ec4c/gantt-bb-taymlayn-dlya-grupp
+- base_ref: origin/main
+- start_sha: 1687feaae756a23a581db291ab7616300dcc64e3
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) таймлайн для групп
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260422-153026-ec4c -->

@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-22 15:33:25 — TRIZ_TRIGGER
+- Task ID: 20260422-151215-e547
+- Branch: codex/20260422-151215-e547-planirovanie
+- Title: планирование
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["планирование","coderules","agents","template"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-04-22 13:34:00 — TRIZ_TRIGGER
 - Task ID: 20260422-125751-b2d1
 - Branch: codex/20260422-125751-b2d1-stsyenariy-po-byudzhetu
