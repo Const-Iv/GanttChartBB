@@ -138,7 +138,8 @@ const getNextWorkingDay = (
 export const createScheduleInputHash = (
   lines: ScenarioLine[],
   startDate: Date,
-  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars">
+  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars">,
+  extra?: unknown
 ): string => {
   const linesData = lines.map(line => ({
     id: line.id,
@@ -182,6 +183,7 @@ export const createScheduleInputHash = (
     lines: linesData, 
     startDate: formatDateKey(startDate),
     context: contextData,
+    extra,
   });
   
   let hash = 0;
@@ -605,9 +607,10 @@ export const isScheduleOutdated = (
   schedule: ScenarioCalculatedSchedule | null | undefined,
   lines: ScenarioLine[],
   startDate: Date,
-  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars">
+  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars">,
+  extra?: unknown
 ): boolean => {
   if (!schedule) return true;
-  const currentHash = createScheduleInputHash(lines, startDate, context);
+  const currentHash = createScheduleInputHash(lines, startDate, context, extra);
   return schedule.inputHash !== currentHash;
 };

@@ -498,7 +498,61 @@ export interface Scenario {
   createdAt: Date;
   startDate?: Date | string | null;
   calculatedSchedule?: ScenarioCalculatedSchedule | null;
+  planningConstraint?: ScenarioPlanningConstraint | null;
   // catalog удален - сценарии используют данные напрямую из каталога проекта
+}
+
+export type ScenarioPlanningMode = "none" | "cycle_budget" | "deadline";
+
+export interface ScenarioPlanningConstraint {
+  mode: ScenarioPlanningMode;
+  cycleBudget?: number | null;
+  targetDeadline?: string | null;
+  cycleSource?: "project_reporting_periods";
+  includeServices?: boolean;
+}
+
+export interface ScenarioCycleBudgetDiagnostic {
+  cycleId: string;
+  cycleLabel: string;
+  startDate: string;
+  endDate: string;
+  budgetLimit: number;
+  serviceCost: number;
+  laborCost: number;
+  totalCost: number;
+  remainingBudget: number;
+  isSynthetic: boolean;
+}
+
+export interface ScenarioDeadlineRecommendation {
+  roleId: string;
+  roleName: string;
+  additionalWeeklyHours: number;
+  currentWeeklyCapacityHours: number;
+  requiredWeeklyCapacityHours: number;
+  message: string;
+}
+
+export interface ScenarioDeadlineApplyPatch {
+  resources: Resource[];
+  resourceRates: ResourceRateEntry[];
+  resourceLoads: ResourceLoadEntry[];
+  resourceCalendars: ResourceCalendar[];
+  lineAssignments: Array<{
+    lineId: string;
+    resourceId: string;
+  }>;
+}
+
+export interface ScenarioDeadlineDiagnostics {
+  targetDate: string;
+  feasible: boolean;
+  forecastFinish: string;
+  recommendations: ScenarioDeadlineRecommendation[];
+  applyPatch: ScenarioDeadlineApplyPatch | null;
+  budgetDeltaPerWeek: number;
+  blockingReason?: string;
 }
 
 // Результат расчёта распределения задач по дням с учётом загрузки сотрудников
@@ -557,4 +611,8 @@ export interface ScenarioCalculatedSchedule {
   forecastStart: string; // ISO date
   forecastFinish: string; // ISO date
   unfixableErrors?: ScheduleValidationError[]; // Только неисправимые ошибки для отображения
+  planningMode?: ScenarioPlanningMode;
+  cycleBudgetDiagnostics?: ScenarioCycleBudgetDiagnostic[];
+  planningWarnings?: string[];
+  deadlineDiagnostics?: ScenarioDeadlineDiagnostics | null;
 }

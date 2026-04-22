@@ -9,7 +9,15 @@ import {
   normalizePersistedProjectViewState,
 } from "@/lib/projectViewState";
 import type { TopMetric } from "@/lib/scenarios/comparisonAnalysis";
-import type { ProjectSnapshot, Scenario, ScenarioCalculatedSchedule, ScenarioEpic, ScenarioLine, ScheduleValidationError } from "@/lib/types";
+import type {
+  ProjectSnapshot,
+  Scenario,
+  ScenarioCalculatedSchedule,
+  ScenarioEpic,
+  ScenarioLine,
+  ScenarioPlanningConstraint,
+  ScheduleValidationError,
+} from "@/lib/types";
 import type { HistoryTab } from "@/lib/history/moduleHistory";
 
 const parsePersistedDate = (value: string | null) => (value ? new Date(value) : null);
@@ -88,6 +96,7 @@ export interface WorkspaceScenarioState {
   scenarioGroupCountDraft: string;
   scenarioGroupEpicBuilderDrafts: Record<string, ScenarioGroupEpicBuilderDraft>;
   scenarioCalculatedSchedule: ScenarioCalculatedSchedule | null;
+  scenarioPlanningConstraint: ScenarioPlanningConstraint;
 }
 
 export interface WorkspaceStoreState {
@@ -302,6 +311,13 @@ export const createDefaultWorkspaceScenarioState = (
   scenarioGroupCountDraft: "5",
   scenarioGroupEpicBuilderDrafts: {},
   scenarioCalculatedSchedule: null,
+  scenarioPlanningConstraint: {
+    mode: "none",
+    cycleBudget: null,
+    targetDeadline: null,
+    cycleSource: "project_reporting_periods",
+    includeServices: true,
+  },
 });
 
 export const createWorkspaceStoreState = (params: {
@@ -347,4 +363,5 @@ export const cloneWorkspaceScenarioState = (
         ),
       }
     : null,
+  scenarioPlanningConstraint: { ...state.scenarioPlanningConstraint },
 });

@@ -3,6 +3,7 @@ import type { ScenarioCalculatedSlot } from "@/lib/types";
 import {
   buildScenarioTransferDailyLoad,
   resolveScenarioTransferAssignmentUnits,
+  resolveScenarioTransferResourceId,
 } from "@/lib/scenarios/transferUnits";
 
 const baseSlot = (hoursPerDay: Record<string, number>): ScenarioCalculatedSlot => ({
@@ -66,5 +67,25 @@ describe("buildScenarioTransferDailyLoad", () => {
       "2026-03-10": 1,
       "2026-03-11": 1.5,
     });
+  });
+});
+
+describe("resolveScenarioTransferResourceId", () => {
+  it("uses constrained slot resource before line fallback", () => {
+    const slot = {
+      ...baseSlot({ "2026-03-09": 4 }),
+      resourceId: "res-from-slot",
+    };
+
+    expect(resolveScenarioTransferResourceId(slot, "res-from-line")).toBe("res-from-slot");
+  });
+
+  it("falls back to line resource when slot has no resource", () => {
+    const slot = {
+      ...baseSlot({ "2026-03-09": 4 }),
+      resourceId: null,
+    };
+
+    expect(resolveScenarioTransferResourceId(slot, "res-from-line")).toBe("res-from-line");
   });
 });
