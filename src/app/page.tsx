@@ -235,6 +235,7 @@ import {
 import { workspaceStoreReducer } from "@/lib/workspace-store/reducer";
 import { buildProjectWorkspaceLoadKey } from "@/lib/projectWorkspaceLoadKey";
 import { syncProjectStartDateDefaults } from "@/lib/projectStartDateSync";
+import { buildSavedStateName } from "@/lib/savedStateName";
 import {
   addCalendarDays,
   alignToTaskWorkingDayBackward,
@@ -6315,11 +6316,11 @@ function ProjectApp() {
     const trimmed = saveNameDraft.trim();
     if (!trimmed) return;
     void runWithBusy("dialog-save-state", async () => {
-      const nameWithTimestamp = `${trimmed} ${formatDateTimeStamp(new Date())}`;
+      const savedStateName = buildSavedStateName(trimmed, projectName, new Date());
       const snapshot = createSnapshot();
       const viewState = createPersistedViewStateRef.current();
       await saveProjectState(snapshot, viewState, projectId);
-      const saved = await createSavedState(nameWithTimestamp, projectId);
+      const saved = await createSavedState(savedStateName, projectId);
       if (saved) {
         await refreshSavedStates();
         setSaveNameDraft("");
@@ -23070,7 +23071,7 @@ function ProjectApp() {
             <div className="mt-2 text-[10px] text-brand-black/60">
               Итоговое имя:{" "}
               {saveNameDraft.trim()
-                ? `${saveNameDraft.trim()} ${formatDateTimeStamp(new Date())}`
+                ? buildSavedStateName(saveNameDraft, projectName, new Date())
                 : "—"}
             </div>
             <div className="mt-4 flex justify-end gap-2">
