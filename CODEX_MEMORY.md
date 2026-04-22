@@ -88,6 +88,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -998,6 +999,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1006,6 +1008,13 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-22
+  - Task: Add scenario cycle-budget and deadline planning constraints.
+  - Decision: Stored `Scenario.planningConstraint` as optional JSON, isolated constrained scheduling in `src/lib/scenarios/planningConstraints.ts`, kept scenario transfer anchored to `ScenarioCalculatedSlot.resourceId` plus `hoursPerDay`, and added repair migration `20260422_scenarios_planning_constraint` for already-migrated local SQLite files.
+  - Impact: Сценарии теперь могут считать budget-per-cycle раскладку и deadline preview без смены API routes; перенос в проект использует constrained slot как источник истины для дат, исполнителя и daily load; загрузка старых локальных сейвов больше не падает на missing `scenarios.planning_constraint`.
+  - Verification check: Regression `backend/tests/contracts/scenario-planning-constraint-migration.test.mjs` covers `applied marker + missing column`, and the user JSON save restored through preview API with `200 OK` after forced preview restart.
+  - Follow-up: Если deadline mode понадобится для автоматического multi-assignee распределения одной строки, расширять scheduler отдельно; текущая модель намеренно сохраняет invariant `1 строка = 1 исполнитель`.
 
 - 2026-04-21
   - Task: Зафиксировать правило защиты local `main` от неявных изменений.

@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-22 13:34:00 — TRIZ_TRIGGER
+- Task ID: 20260422-125751-b2d1
+- Branch: codex/20260422-125751-b2d1-stsyenariy-po-byudzhetu
+- Title: Сценарий по бюджету и дедлайну
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Фича затрагивает `ui + api + core`, а history scan нашёл повторяющиеся сценарные риски вокруг transfer slots, `plannedDailyHours`, расчёта finish/start и assignment units.
+- Details: {"crossModuleConflict":{"zones":["ui","api","core"],"zoneCount":3},"historicalRecurrence":{"matched":true,"sources":["plans/*","Docs/qa-implementation-log.md","Docs/change-ledger.md",".memory-bank/*","CODEX_MEMORY.md"],"matches":["scenario transfer slot.hoursPerDay -> plannedDailyHours","assignment units derived from scenario slot","scenario start/finish after transfer","scenario optimizer and metrics drift"]}}
+
+## 2026-04-22 13:34:30 — TRIZ_APPLIED
+- Task ID: 20260422-125751-b2d1
+- Branch: codex/20260422-125751-b2d1-stsyenariy-po-byudzhetu
+- Title: Сценарий по бюджету и дедлайну
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Расчёт ограничений вынесен в отдельный helper, persistence сделан optional, а transfer снова опирается на slot как источник истины.
+- Details: {"contradiction":"нужно добавить практические ограничения бюджета/дедлайна в сценарии и одновременно не сломать существующие сценарии, API route parity и перенос slot-профиля в проект","principles":["1: сегментация (новый planningConstraints helper вместо разрастания page.tsx и scheduler core)","10: предварительное действие (deadline preview строится виртуальным patch до мутации каталога)","24: посредник (planningConstraint optional JSON между UI/API/backend/workspace без смены route paths)","3: локальное качество (transferResourceId helper фиксирует slot.resourceId как reusable invariant)"],"resolved":"budget/deadline logic отделена от базового resource scheduler, дедлайн-рекомендации не мутируют каталог до кнопки, scenario persistence остаётся backward compatible, transfer использует constrained slot resource/daily load"}
+
+## 2026-04-22 13:37:20 — TRIZ_TRIGGER
+- Task ID: 20260422-125751-b2d1
+- Branch: codex/20260422-125751-b2d1-stsyenariy-po-byudzhetu
+- Title: сцыенарий по бюджету
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["сцыенарий","бюджету","codexmemory","qaimplementationlog","trizusagelog","routes","scenarios","contracts","dbjsonsafetytest","calculateresourcebasedschedule","scenariopageseams","transferunitstest","transferunits","types","workspacestore","model","scenarioplanningconstrainttest","202604221313scenariobudgetdeadline","planningconstraintstest","planningconstraints"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
 ## 2026-04-22 11:47:57 — TRIZ_TRIGGER
 - Task ID: 20260422-113740-c39e
 - Branch: codex/20260422-113740-c39e-kalenadr-vizual-i-palitra

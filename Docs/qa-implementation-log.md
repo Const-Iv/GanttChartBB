@@ -1,5 +1,104 @@
 # QA implementation log
 
+## 2026-04-22 13:34 — Scenario cycle budget and deadline planning
+
+### Summary
+
+- Added optional scenario `planningConstraint` persistence through frontend API, backend SQLite JSON column, route handlers, clone, workspace restore/export, and localStorage fallback.
+- Added repair migration `20260422_scenarios_planning_constraint` so already-migrated local SQLite files also get the physical `scenarios.planning_constraint` column.
+- Added shared scenario planning helper for `cycle_budget` and `deadline` modes:
+  - cycle budget uses project reporting periods, prorates planned service expenses, carries unused/blocked work into later cycles, and creates 28-day synthetic cycles beyond the last project cycle;
+  - deadline mode builds virtual-team preview recommendations without mutating the project catalog until the user applies them.
+- Updated scenario transfer to use constrained slot resource IDs plus slot daily load when creating project tasks.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - сценарий показывал resource-based forecast, но не мог ответить на практические ограничения “уложиться в бюджет цикла” или “что добавить, чтобы попасть в дату”.
+- Task:
+  - добавить ограничение расчёта без изменения route paths и сохранить перенос сценария в проект по той же slot-раскладке.
+- Action:
+  - introduced `src/lib/scenarios/planningConstraints.ts`;
+  - extended `Scenario` and `ScenarioCalculatedSchedule` diagnostics;
+  - persisted `planningConstraint` in `backend/src/db.js`, `backend/src/routes/scenarios.js`, `src/lib/api.ts`, workspace state;
+  - added UI controls and diagnostics in `src/app/page.tsx`;
+  - added unit and contract coverage.
+- Result:
+  - budget mode produces cycle breakdown and warning diagnostics;
+  - deadline mode produces role-hour recommendations and apply patch;
+  - transfer resolves resource from constrained slot before line fallback.
+- profile data:
+  - zones touched: `ui`, `api`, `core`;
+  - hotspot: `src/app/page.tsx`;
+  - contract risk: optional scenario payload must stay route-parity safe.
+- repo-RAG:
+  - scanned `plans/*`, `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*`, `CODEX_MEMORY.md`;
+  - found recurrence around scenario transfer `slot.hoursPerDay`, `plannedDailyHours`, scenario start/finish and assignment units.
+
+### Stage history
+
+1. Stage: baseline
+- Commands:
+  - `npm run task:test -- --run src/lib/scenarios/scenarioPageSeams.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts src/lib/scenarios/optimizer.test.ts src/lib/scenarios/transferUnits.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `mkdir -p tmp && node --test backend/tests/contracts/db-json-safety.test.mjs backend/tests/contracts/route-parity.test.mjs`
+- Result: `PASS`
+- Notes:
+  - Direct backend tests needed `mkdir -p tmp`; the Vitest task wrapper is intentionally scoped to frontend/script tests.
+
+2. Stage: targeted implementation checks
+- Commands:
+  - `npm run task:test -- --run src/lib/scenarios/planningConstraints.test.ts src/lib/scenarios/transferUnits.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run task:test -- --run src/lib/scenarios/scenarioPageSeams.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts src/lib/scenarios/optimizer.test.ts src/lib/scenarios/transferUnits.test.ts src/lib/scenarios/planningConstraints.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `mkdir -p tmp && node --test backend/tests/contracts/db-json-safety.test.mjs backend/tests/contracts/route-parity.test.mjs backend/tests/contracts/scenario-planning-constraint.test.mjs`
+  - `npm run typecheck`
+  - `npm run lint`
+  - `npm run qa:contracts`
+- Result: `PASS`
+- Notes:
+  - final targeted scenario rerun after adding synthetic-cycle guard: `planningConstraints + transferUnits` PASS (`12/12`), full scenario targeted set PASS (`25/25`);
+  - `npm run lint` passed with existing warnings; no new blocking lint errors.
+
+3. Stage: final task QA
+- Commands:
+  - `npm run task:qa:agent`
+- Result: `PASS`
+- Notes:
+  - deterministic gate: lint/typecheck/tests/build PASS;
+  - final rerun after synthetic-cycle guard: lint/typecheck/tests/build PASS (`485 passed`, `2 skipped` unit tests);
+  - conditional `qa:smoke:pr`: 9 passed, 5 skipped on isolated SQLite;
+  - preview prepared at `http://localhost:3399/gant`, backend health `http://localhost:4399/api/health`.
+
+4. Stage: feature browser smoke
+- Commands:
+  - Playwright headless script against prepared preview `http://localhost:3399/gant`
+  - cleanup script deleting only QA-prefixed projects `qa-scenario-planning-*`
+- Result: `PASS`
+- Notes:
+  - budget mode calculated cycle breakdown and showed work carried into `Цикл 2`;
+  - deadline mode showed `Preview дедлайна`, role recommendation `Добавить роль Разработчик...`, and apply button cleared stale schedule after catalog/line patch;
+  - cleanup removed 12 QA-managed preview projects.
+
+5. Stage: user save restore regression
+- Commands:
+  - `mkdir -p tmp && node --test backend/tests/contracts/scenario-planning-constraint-migration.test.mjs backend/tests/contracts/scenario-planning-constraint.test.mjs backend/tests/contracts/db-json-safety.test.mjs`
+  - `npm run task:qa:agent -- --preview-mode restart`
+  - API restore check against preview backend using user JSON save into temporary project `qa-restore-check-*`, then targeted cleanup of that temporary project.
+- Result: `PASS`
+- Notes:
+  - reproduced user-visible restore error `table scenarios has no column named planning_constraint` before preview restart;
+  - migration regression now covers `already applied migrations + missing scenarios.planning_constraint`;
+  - after forced preview restart, user JSON restore returned `200 OK`; temporary QA project cleanup returned `200`.
+
+### Rollback notes
+
+- Code rollback: revert files touched in this task branch before merge.
+- Data rollback: SQLite `scenarios.planning_constraint` is additive optional JSON; reverting code leaves stored values unused rather than destructive.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новое baseline-исключение не добавлялось.
+
 ## 2026-04-22 11:52 MSK — Bugfix/UI: drawer calendar viewport anchoring + palette verification
 
 ### Source

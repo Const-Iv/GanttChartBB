@@ -10443,6 +10443,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-22 14:17:42
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 355a905a1e97efbb521e2ce2fdfd27063be74aa5
+- autocommit_applied: true
+- autocommit_sha: 355a905a1e97efbb521e2ce2fdfd27063be74aa5
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-22 14:20:30
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-22 14:20:30
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: 6a04a6f56868db45de2b1d590cf0e37710948a87
+- cleanup_status: done
+
 <!-- /TASK:20260422-114727-27bf -->
 
 ## Task 20260422-125751-b2d1 — сцыенарий по бюджету
@@ -10524,5 +10552,73 @@
 - backend_issue: -
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260422-125751-b2d1-stsyenariy-po-byudzhetu-dev-all.log
 - prepared_sha: 8f3fc4dc3abc0c4b7b0de91d32fd10328beb2f74
+
+### QA_ATTEMPT #3 — 2026-04-22 14:19:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-22 14:20:44
+- status: PASS
+- head_sha: 8f3fc4dc3abc0c4b7b0de91d32fd10328beb2f74
+- qa_last_pass_at: 2026-04-22 14:20:44
+
+### PREVIEW_READY — 2026-04-22 14:20:44
+- source: qa_cycle
+- status: RUNNING
+- pid: 50055
+- frontend_url: http://localhost:3399/gant
+- backend_url: http://localhost:4399/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260422-125751-b2d1-stsyenariy-po-byudzhetu-dev-all.log
+- prepared_sha: 8f3fc4dc3abc0c4b7b0de91d32fd10328beb2f74
+
+### QA_ATTEMPT #4 — 2026-04-22 14:21:51
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-22 14:23:33
+- status: PASS
+- head_sha: 8f3fc4dc3abc0c4b7b0de91d32fd10328beb2f74
+- qa_last_pass_at: 2026-04-22 14:23:33
+
+### PREVIEW_READY — 2026-04-22 14:23:33
+- source: qa_cycle
+- status: RUNNING
+- pid: 9709
+- frontend_url: http://localhost:3399/gant
+- backend_url: http://localhost:4399/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260422-125751-b2d1-stsyenariy-po-byudzhetu-dev-all.log
+- prepared_sha: 8f3fc4dc3abc0c4b7b0de91d32fd10328beb2f74
+
+### QA_REUSE — 2026-04-22 14:37:56
+- status: PASS
+- head_sha: 8f3fc4dc3abc0c4b7b0de91d32fd10328beb2f74
+- qa_last_pass_at: 2026-04-22 14:23:33
+
+### COMMIT_PUSH — 2026-04-22 14:37:59
+- qa_status: PASS
+- commit_sha: 3e346f103d90ee035b7f9ef1486e0c76e9d9c809
+- commit_message: Ver. 4.35 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/db.js, backend/src/routes/scenarios.js, backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/scenario-planning-constraint-migration.test.mjs, backend/tests/contracts/scenario-planning-constraint.test.mjs, plans/2026-04-22-1313-scenario-budget-deadline.md, src/app/page.tsx, src/lib/api.ts, src/lib/scenarios/calculateResourceBasedSchedule.ts, src/lib/scenarios/planningConstraints.test.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/scenarioPageSeams.ts, src/lib/scenarios/transferUnits.test.ts, src/lib/scenarios/transferUnits.ts, src/lib/types.ts, src/lib/workspace-store/model.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-22 14:38:02
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260422-125751-b2d1-stsyenariy-po-byudzhetu
+- merge_commit_sha: eefe0fbf6c8922c737520e83521aa131cd2ee1f2
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260422-125751-b2d1 -->
