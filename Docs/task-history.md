@@ -10159,4 +10159,138 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-21 18:00:36
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 553d37968ae3a36a177cda6be13e79334a822513
+- autocommit_applied: true
+- autocommit_sha: 553d37968ae3a36a177cda6be13e79334a822513
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-21 18:02:46
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260418-044821-345e, 20260418-053522-d4ff, 20260418-120236-cf4c, 20260418-120253-0550, 20260418-125723-021a, 20260418-131828-976e, 20260418-132746-e2f9, 20260418-133650-4cc5, 20260418-151126-3286, 20260418-165411-e492, 20260418-170820-0364, 20260418-183620-f963, 20260418-191857-4078, 20260418-192718-ee33, 20260418-194718-c709, 20260419-115301-52d9, 20260419-115833-4f3f, 20260419-120135-f3e4, 20260419-120815-ae56, 20260420-104805-b72a, 20260420-104844-ec1a, 20260420-104911-9305, 20260420-105130-4c5b, 20260421-105751-99f8, 20260421-113624-5c53, 20260421-113953-2bbf, 20260421-114931-071c, 20260421-121009-1494, 20260421-122624-7e79
+
+### FINISH — 2026-04-21 18:02:46
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: b6d0b7aa0fc99e6cd5dc3f622bf9a5c3808d3dc9
+- cleanup_status: done
+
 <!-- /TASK:20260421-175109-6784 -->
+
+## Task 20260422-113740-c39e — каленадрь визуал и палитра
+<!-- TASK:20260422-113740-c39e -->
+- Task ID: `20260422-113740-c39e`
+- Title: каленадрь визуал и палитра
+- Branch: `codex/20260422-113740-c39e-kalenadr-vizual-i-palitra`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260422-113740-c39e/gantt-bb-kalenadr-vizual-i-palitra`
+- Created At: 2026-04-22 11:37:40
+- Base Ref: `origin/main`
+- Start SHA: `473f53872e646edc7b072ff4414ae4ce3b53bb92`
+
+### START — 2026-04-22 11:37:40
+- task_id: 20260422-113740-c39e
+- title: каленадрь визуал и палитра
+- branch: codex/20260422-113740-c39e-kalenadr-vizual-i-palitra
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260422-113740-c39e/gantt-bb-kalenadr-vizual-i-palitra
+- base_ref: origin/main
+- start_sha: 473f53872e646edc7b072ff4414ae4ce3b53bb92
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) каленадрь визуал и палитра
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-22 11:46:15
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-22 11:47:57
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/app/_components/CalendarPopover.test.ts, src/app/_components/CalendarPopover.tsx, src/app/_components/InlineDatePicker.tsx, src/app/page.tsx
+- details: {"historicalRecurrence":{"matched":true,"tokens":["каленадрь","визуал","палитра","components","calendarpopovertest","calendarpopover","inlinedatepicker"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+
+### QA_CHECKPOINT — 2026-04-22 11:47:57
+- status: PASS
+- head_sha: 473f53872e646edc7b072ff4414ae4ce3b53bb92
+- qa_last_pass_at: 2026-04-22 11:47:57
+
+### PREVIEW_READY — 2026-04-22 11:47:58
+- source: qa_cycle
+- status: RUNNING
+- pid: 19952
+- frontend_url: http://localhost:3247/gant
+- backend_url: http://localhost:4247/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260422-113740-c39e-kalenadr-vizual-i-palitra-dev-all.log
+- prepared_sha: 473f53872e646edc7b072ff4414ae4ce3b53bb92
+
+### QA_REUSE — 2026-04-22 11:57:17
+- status: PASS
+- head_sha: 473f53872e646edc7b072ff4414ae4ce3b53bb92
+- qa_last_pass_at: 2026-04-22 11:47:57
+
+### COMMIT_PUSH — 2026-04-22 11:57:20
+- qa_status: PASS
+- commit_sha: b525d4df0235df73ea6ef6036ab717dba22928e2
+- commit_message: Ver. 4.33 feat: implement task scope changes | билд прошел
+- changed_files: src/app/_components/CalendarPopover.test.ts, src/app/_components/CalendarPopover.tsx, src/app/_components/InlineDatePicker.tsx, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-22 11:57:23
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260422-113740-c39e-kalenadr-vizual-i-palitra
+- merge_commit_sha: 95ad535c90489b8fef193519bf6d13e704ae2da1
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260422-113740-c39e -->
+
+## Task 20260422-114727-27bf — квартальный таймлайн
+<!-- TASK:20260422-114727-27bf -->
+- Task ID: `20260422-114727-27bf`
+- Title: квартальный таймлайн
+- Branch: `codex/20260422-114727-27bf-kvartalnyy-taymlayn`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260422-114727-27bf/gantt-bb-kvartalnyy-taymlayn`
+- Created At: 2026-04-22 11:47:27
+- Base Ref: `origin/main`
+- Start SHA: `473f53872e646edc7b072ff4414ae4ce3b53bb92`
+
+### START — 2026-04-22 11:47:27
+- task_id: 20260422-114727-27bf
+- title: квартальный таймлайн
+- branch: codex/20260422-114727-27bf-kvartalnyy-taymlayn
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260422-114727-27bf/gantt-bb-kvartalnyy-taymlayn
+- base_ref: origin/main
+- start_sha: 473f53872e646edc7b072ff4414ae4ce3b53bb92
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) квартальный таймлайн
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260422-114727-27bf -->
