@@ -36,7 +36,10 @@ These instructions apply only to the `gantt-bb` project directory.
 
 ## Product Planning Communication (Mandatory)
 
-- User-facing plans, questions about product changes, and solution proposals must be written in simple product language: start from user value, situation, and expected result, and prefer `User Story`, `Job Story`, and `JTBD` framing before implementation details.
+- User-facing plans, questions about product changes, and solution proposals must be written in simple product language before implementation details.
+- Start from `JTBD / проблема`: what the user is trying to do, what blocks them now, the progress they need, the expected result, and the success criterion.
+- Then write `Job Story` to capture the situation/trigger, motivation/action, and expected result.
+- Then write one or more `User Stories` for backlog-ready requirements, followed by `Критерии приемки` and `Метрика успеха` when the change is product-facing.
 - Technical terms and engineering details are included only when they help understand or implement the decision; keep them inline where possible.
 - If exact engineering context is needed to implement the work safely, add a separate `План для агента` block with the necessary technical plan.
 - Do not let technical decomposition replace the product explanation: future plans must first show the user-visible value, the job/situation, and the outcome the change is meant to create.
