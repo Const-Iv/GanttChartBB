@@ -4,17 +4,16 @@ import { Calendar, X } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import CalendarPopover, { type CalendarPopoverAction } from "@/app/_components/CalendarPopover";
+import CalendarPopover, {
+  type CalendarPopoverAction,
+  getCalendarPopoverPosition,
+  type CalendarPopoverPosition,
+} from "@/app/_components/CalendarPopover";
 import {
   buildCalendarRows,
   formatCalendarDate,
   type CalendarDisplayFormat,
 } from "@/lib/calendarDatePicker";
-
-type PopupPosition = {
-  top: number;
-  left: number;
-};
 
 type InlineDatePickerProps = {
   value: Date | null;
@@ -37,15 +36,6 @@ type InlineDatePickerProps = {
   actions?: CalendarPopoverAction[];
   offsetY?: number;
   triggerProps?: Record<string, string | number | boolean | undefined>;
-};
-
-const getPopupPosition = (trigger: HTMLElement | null, offsetY = 6): PopupPosition | null => {
-  if (!trigger) return null;
-  const rect = trigger.getBoundingClientRect();
-  return {
-    top: rect.bottom + offsetY + window.scrollY,
-    left: rect.left + window.scrollX,
-  };
 };
 
 export default function InlineDatePicker({
@@ -73,7 +63,7 @@ export default function InlineDatePicker({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [popupPosition, setPopupPosition] = useState<PopupPosition | null>(null);
+  const [popupPosition, setPopupPosition] = useState<CalendarPopoverPosition | null>(null);
   const [calendarDate, setCalendarDate] = useState(() => new Date(value || new Date()));
 
   const rows = useMemo(
@@ -84,7 +74,7 @@ export default function InlineDatePicker({
   const displayedValue = formatCalendarDate(value, format);
 
   const updatePopupPosition = useCallback(() => {
-    setPopupPosition(getPopupPosition(triggerRef.current, offsetY));
+    setPopupPosition(getCalendarPopoverPosition(triggerRef.current, offsetY));
   }, [offsetY]);
 
   useEffect(() => {

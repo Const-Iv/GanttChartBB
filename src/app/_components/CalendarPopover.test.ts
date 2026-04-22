@@ -7,6 +7,7 @@ import {
   DEFAULT_CALENDAR_POPOVER_Z_INDEX,
   default as CalendarPopover,
   getCalendarPopoverClassName,
+  getCalendarPopoverPositionForRect,
 } from "@/app/_components/CalendarPopover";
 
 describe("CalendarPopover", () => {
@@ -20,11 +21,24 @@ describe("CalendarPopover", () => {
   it("preserves the base panel styles when custom classes are appended", () => {
     const className = getCalendarPopoverClassName("left-0 custom-shadow");
 
-    expect(className).toContain("absolute");
+    expect(className).toContain("fixed");
+    expect(className).toContain("max-h-[calc(100vh-24px)]");
+    expect(className).toContain("overflow-y-auto");
     expect(className).toContain("rounded-[24px]");
     expect(className).toContain("border-brand-gray/80");
     expect(className).toContain("left-0");
     expect(className).toContain("custom-shadow");
+  });
+
+  it("anchors the shared calendar inside the viewport near right-side drawers", () => {
+    const position = getCalendarPopoverPositionForRect(
+      { bottom: 380, left: 1880 },
+      { height: 900, width: 2048 },
+      8
+    );
+
+    expect(position.left).toBe(1524);
+    expect(position.top).toBe(328);
   });
 
   it("renders shared data hooks for portal and day selection", () => {
