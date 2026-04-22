@@ -1,5 +1,6 @@
 import type { ProjectSnapshot, ReportingPeriod } from "@/lib/types";
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
+import { resolveReportingDateInfo } from "@/lib/reportingCalendar";
 
 type AnalysisCycleKind = "plan" | "fact";
 
@@ -293,6 +294,11 @@ export const __internal = {
 
 const round4 = (v: number) => Math.round(v * 10000) / 10000;
 
+const getReportingCycleNumber = (period: ReportingPeriod) => {
+  const info = resolveReportingDateInfo(period.startDate);
+  return info?.cycleOfYear ?? period.order;
+};
+
 const formatDateKey = (date: Date) => {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -319,7 +325,7 @@ export const buildAnalysisPlanDailyMap = (params: {
 
   const cyclePeriods = params.reportingPeriods.filter(p => p.kind === "cycle");
   cyclePeriods.forEach(period => {
-    const cycleNumber = period.order;
+    const cycleNumber = getReportingCycleNumber(period);
     const plan = planByCycle.get(cycleNumber);
     const hours = plan?.totals.totalHours ?? null;
     const cost = plan?.totals.totalCost ?? null;
@@ -432,7 +438,7 @@ export const comparePastPeriod = (params: {
     const resourceById = new Map(params.snapshot.resources.map(r => [r.id, r]));
 
     const rows: PastPeriodCompareRow[] = reportingCyclePeriods.map(period => {
-      const cycleNumber = period.order;
+      const cycleNumber = getReportingCycleNumber(period);
       const total = {
         hours: 0,
         cost: 0,

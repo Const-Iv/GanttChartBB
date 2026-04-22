@@ -16,16 +16,10 @@ import type {
   WeeklyReportProfile,
   WorkNorm,
 } from "@/lib/types";
+import { getReportingPeriodsForYear } from "@/lib/reportingCalendar";
 
 const HOURS_PER_DAY = 8;
-const REPORTING_YEAR_LABEL = "2025/2026";
-const REPORTING_YEAR_START = new Date(2025, 3, 2);
-
-const addDays = (date: Date, days: number) => {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
-};
+const REPORTING_YEAR_ANCHOR_DATE = new Date(2026, 3, 1);
 
 export const createDefaultWeeklyProfile = (projectStartDate: Date): WeeklyReportProfile => ({
   id: "default",
@@ -41,72 +35,7 @@ export const createDefaultWeeklyProfile = (projectStartDate: Date): WeeklyReport
 });
 
 export const createReportingPeriods = (): ReportingPeriod[] => {
-  const periods: ReportingPeriod[] = [];
-  const yearId = "year-2025-2026";
-  const quarterCycles = [4, 3, 3, 3];
-  let cycleNumber = 1;
-  let weekNumber = 1;
-  let currentWeekStart = new Date(REPORTING_YEAR_START);
-
-  quarterCycles.forEach((cyclesInQuarter, quarterIndex) => {
-    const quarterNumber = quarterIndex + 1;
-    const quarterId = `quarter-${quarterNumber}`;
-    const quarterStart = new Date(currentWeekStart);
-
-    for (let cycleIndex = 0; cycleIndex < cyclesInQuarter; cycleIndex += 1) {
-      const cycleId = `cycle-${cycleNumber}`;
-      const cycleStart = new Date(currentWeekStart);
-
-      for (let weekIndex = 0; weekIndex < 4; weekIndex += 1) {
-        const weekStart = new Date(currentWeekStart);
-        const weekEnd = addDays(weekStart, 6);
-        periods.push({
-          id: `week-${weekNumber}`,
-          kind: "week",
-          label: `Неделя ${weekNumber}`,
-          startDate: weekStart,
-          endDate: weekEnd,
-          order: weekNumber,
-          parentId: cycleId,
-        });
-        weekNumber += 1;
-        currentWeekStart = addDays(weekStart, 7);
-      }
-
-      periods.push({
-        id: cycleId,
-        kind: "cycle",
-        label: `Цикл ${cycleNumber}`,
-        startDate: cycleStart,
-        endDate: addDays(cycleStart, 27),
-        order: cycleNumber,
-        parentId: quarterId,
-      });
-      cycleNumber += 1;
-    }
-
-    periods.push({
-      id: quarterId,
-      kind: "quarter",
-      label: `Квартал ${quarterNumber}`,
-      startDate: quarterStart,
-      endDate: addDays(currentWeekStart, -1),
-      order: quarterNumber,
-      parentId: yearId,
-    });
-  });
-
-  periods.push({
-    id: yearId,
-    kind: "year",
-    label: REPORTING_YEAR_LABEL,
-    startDate: new Date(REPORTING_YEAR_START),
-    endDate: addDays(REPORTING_YEAR_START, 363),
-    order: 1,
-    parentId: null,
-  });
-
-  return periods;
+  return getReportingPeriodsForYear(REPORTING_YEAR_ANCHOR_DATE);
 };
 
 export const DEFAULT_TASK_TYPES: TaskType[] = [

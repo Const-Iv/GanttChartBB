@@ -208,6 +208,7 @@ import {
   createDefaultPersistedProjectViewState,
   normalizePersistedProjectViewState,
   type GanttPresentationMode,
+  type GanttTimelineScale,
   type PersistedProjectViewState,
 } from "@/lib/projectViewState";
 import {
@@ -242,6 +243,10 @@ import {
   shiftTaskWorkingDaysWithBreaks,
   shiftWorkingDays,
 } from "@/lib/schedule/dates";
+import {
+  getReportingPeriodsForRange,
+  resolveReportingDateInfo,
+} from "@/lib/reportingCalendar";
 import { MAX_LEVELING_ALLOCATION_DAYS, MAX_LEVELING_ITERATIONS } from "@/lib/schedule/levelingGuard";
 import { buildCalendarRows } from "@/lib/calendarDatePicker";
 import {
@@ -538,6 +543,12 @@ const BAR_HEIGHT = 24;
 const GROUP_HEADER_HEIGHT = 40;
 const GANTT_INSERT_LINE_HEIGHT = 8;
 const HOURS_PER_DAY = 8;
+const GANTT_TIMELINE_SCALE_OPTIONS: Array<{ value: GanttTimelineScale; label: string }> = [
+  { value: "day", label: "Дни" },
+  { value: "week", label: "Недели" },
+  { value: "cycle", label: "Циклы" },
+  { value: "quarter", label: "Кварталы" },
+];
 const {
   calculateTaskWorkUnitsFromHours: calculateTaskWorkUnitsFromHoursModel,
   resolveDefaultTaskWorkUnits: resolveDefaultTaskWorkUnitsModel,
@@ -995,6 +1006,7 @@ function ProjectApp() {
     taskViewShowCompleted,
     timelineSortMode,
     ganttPresentationMode,
+    ganttTimelineScale,
     showHeatmap,
     showCriticalPathVisuals,
     showDependencyArrows,
@@ -1066,6 +1078,9 @@ function ProjectApp() {
   }, [updateWorkspaceViewField]);
   const setGanttPresentationMode = useCallback((value: React.SetStateAction<GanttPresentationMode>) => {
     updateWorkspaceViewField("ganttPresentationMode", value);
+  }, [updateWorkspaceViewField]);
+  const setGanttTimelineScale = useCallback((value: React.SetStateAction<GanttTimelineScale>) => {
+    updateWorkspaceViewField("ganttTimelineScale", value);
   }, [updateWorkspaceViewField]);
   const setShowHeatmap = useCallback((value: React.SetStateAction<boolean>) => {
     updateWorkspaceViewField("showHeatmap", value);
@@ -5235,7 +5250,7 @@ function ProjectApp() {
         serviceExpenses,
         assignments: assignmentsNext,
         resourceCalendars: projectCatalog.resourceCalendars,
-        reportingPeriods,
+        reportingPeriods: canonicalReportingPeriods,
         weeklyProfile,
         weeklyReportHistory,
         weeklyReportLineConfig,
@@ -6028,7 +6043,7 @@ function ProjectApp() {
           serviceExpenses: result.serviceExpensesNext,
           assignments: result.assignmentsNext,
           resourceCalendars: result.resourceCalendarsNext,
-          reportingPeriods,
+          reportingPeriods: canonicalReportingPeriods,
           weeklyProfile,
           weeklyReportHistory,
           weeklyReportLineConfig,
@@ -7522,9 +7537,9 @@ function ProjectApp() {
                 />
               );
             }
-            const day = column.day;
-            const available = isResourceAvailableOnDate(resource.id, day.date);
-            const loadData = getResourceLoadForDate(resource.id, day.date);
+            const { startIndex, endIndex } = getTimelineColumnRange(column);
+            const loadData = getResourceLoadForColumn(resource.id, column);
+            const available = loadData.available;
             const roundedLoad = Math.round(loadData.percent);
             const hasHours = loadData.totalHours > 0;
             const cellClass = !available && !hasHours
@@ -7536,21 +7551,22 @@ function ProjectApp() {
               : loadData.percent >= 60
               ? "bg-accent-soft"
               : "bg-success-soft";
-            const finalCellClass = day.isDeadline ? getTimelineDayBackgroundClass(day, "grid") : cellClass;
+            const markerClass = getTimelineColumnGridClass(column);
+            const finalCellClass = markerClass || cellClass;
             const hoursLabel = formatHoursLabel(loadData.totalHours);
             return (
               <div
-                key={`${resource.id}-${day.index}`}
+                key={getTimelineColumnKey(column, resource.id)}
                 className={`border-r border-brand-gray ${finalCellClass} flex items-center justify-center text-[10px] font-semibold ${
                   available || hasHours ? "text-brand-black/70" : "text-brand-black/40"
                 }`}
                 style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px`, height: "24px" }}
                 title={
                   available
-                    ? `Загрузка: ${formatHoursLabel(loadData.totalHours)} (${roundedLoad}%)`
+                    ? `Загрузка: ${formatHoursLabel(loadData.totalHours)} (${roundedLoad}%) · ${formatShortDate(getDateFromDayIndex(startIndex))}–${formatShortDate(getDateFromDayIndex(endIndex))}`
                     : hasHours
-                    ? `Нерабочий день: ${formatHoursLabel(loadData.totalHours)} (${roundedLoad}%)`
-                    : "Нерабочий день"
+                    ? `Нерабочий период: ${formatHoursLabel(loadData.totalHours)} (${roundedLoad}%)`
+                    : "Нерабочий период"
                 }
               >
                 {hoursLabel}
@@ -11003,6 +11019,15 @@ function ProjectApp() {
     return Math.max(days + 2, TOTAL_DAYS); // +2 дня запаса
   }, [tasks, projectStartDate]);
 
+  const timelineScalePeriodsForPositions = useMemo(() => {
+    if (ganttTimelineScale === "day") return [];
+    return getReportingPeriodsForRange({
+      startDate: projectStartDate,
+      endDate: addCalendarDays(projectStartDate, Math.max(0, totalProjectDays - 1)),
+      kinds: [ganttTimelineScale],
+    });
+  }, [ganttTimelineScale, projectStartDate, totalProjectDays]);
+
   const [visibleDayRange, setVisibleDayRange] = useState(() => {
     const initialEnd = Math.min(totalProjectDays - 1, 30);
     return { start: 0, end: Math.max(0, initialEnd) };
@@ -11012,8 +11037,21 @@ function ProjectApp() {
   const yesterdayDayIndexForPositions = Math.max(0, todayDayIndexForPositions - 1);
   const dayBeforeYesterdayIndexForPositions = Math.max(0, todayDayIndexForPositions - 2);
   const lastWeekStartDayIndexForPositions = Math.max(0, dayBeforeYesterdayIndexForPositions - 6);
+  const canEditTimelineDates = ganttTimelineScale === "day";
 
   const dayIndexToColumnIndexForPositions = (() => {
+    if (ganttTimelineScale !== "day") {
+      const mapping = new Array(totalProjectDays).fill(0);
+      timelineScalePeriodsForPositions.forEach((period, columnIndex) => {
+        const startIndex = Math.max(0, Math.min(totalProjectDays - 1, getDayIndexFromDate(new Date(period.startDate))));
+        const endIndex = Math.max(0, Math.min(totalProjectDays - 1, getDayIndexFromDate(new Date(period.endDate))));
+        for (let dayIndex = startIndex; dayIndex <= endIndex; dayIndex += 1) {
+          mapping[dayIndex] = columnIndex;
+        }
+      });
+      return mapping;
+    }
+
     const mapping = new Array(totalProjectDays).fill(0);
     let columnIndex = 0;
     let collapsedKind: "lastWeek" | "older" | null = null;
@@ -11183,7 +11221,9 @@ function ProjectApp() {
   }, [
     collapseLastWeek,
     collapseOlderPeriod,
+    ganttTimelineScale,
     projectStartDate,
+    timelineScalePeriodsForPositions,
     totalProjectDays,
     visibleTasks,
   ]);
@@ -11361,11 +11401,10 @@ function ProjectApp() {
                 />
               );
             }
-            const day = column.day;
             return (
               <div
-                key={`${row.id}-${day.index}`}
-                className={`border-r border-brand-gray ${getTimelineDayBackgroundClass(day, "grid")}`}
+                key={getTimelineColumnKey(column, row.id)}
+                className={`border-r border-brand-gray ${getTimelineColumnGridClass(column)}`}
                 style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
               />
             );
@@ -12492,6 +12531,50 @@ function ProjectApp() {
     [projectRollup.deadlineDate, projectStartDate]
   );
 
+  const canonicalReportingRange = useMemo(() => {
+    const candidates: Date[] = [];
+    const addCandidate = (value: Date | null | undefined) => {
+      if (!(value instanceof Date) || Number.isNaN(value.getTime())) return;
+      candidates.push(normalizeDate(value));
+    };
+
+    addCandidate(projectStartDate);
+    addCandidate(projectDeadline);
+    addCandidate(addCalendarDays(projectStartDate, Math.max(0, totalProjectDays - 1)));
+    addCandidate(analyticsIntervalStart);
+    addCandidate(analyticsIntervalEnd);
+    addCandidate(parsePeriodReportDayValue(periodReportDay));
+    addCandidate(new Date());
+
+    if (candidates.length === 0) {
+      const fallback = normalizeDate(projectStartDate);
+      return { startDate: fallback, endDate: fallback };
+    }
+
+    const times = candidates.map(date => date.getTime());
+    return {
+      startDate: new Date(Math.min(...times)),
+      endDate: new Date(Math.max(...times)),
+    };
+  }, [
+    analyticsIntervalEnd,
+    analyticsIntervalStart,
+    periodReportDay,
+    projectDeadline,
+    projectStartDate,
+    totalProjectDays,
+  ]);
+
+  const canonicalReportingPeriods = useMemo(
+    () =>
+      getReportingPeriodsForRange({
+        startDate: canonicalReportingRange.startDate,
+        endDate: canonicalReportingRange.endDate,
+        kinds: ["week", "cycle", "quarter", "year"],
+      }),
+    [canonicalReportingRange]
+  );
+
   useEffect(() => {
     if (!analyticsIntervalIsDefault) return;
     const startDate = projectStartDate;
@@ -12960,29 +13043,29 @@ function ProjectApp() {
 
   const reportingWeekPeriods = useMemo(
     () =>
-      reportingPeriods
+      canonicalReportingPeriods
         .filter(period => period.kind === "week")
         .slice()
-        .sort((a, b) => a.order - b.order),
-    [reportingPeriods]
+        .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()),
+    [canonicalReportingPeriods]
   );
 
   const reportingCyclePeriods = useMemo(
     () =>
-      reportingPeriods
+      canonicalReportingPeriods
         .filter(period => period.kind === "cycle")
         .slice()
-        .sort((a, b) => a.order - b.order),
-    [reportingPeriods]
+        .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()),
+    [canonicalReportingPeriods]
   );
 
   const periodReportPeriods = useMemo(
     () =>
-      reportingPeriods
+      canonicalReportingPeriods
         .filter(period => period.kind === periodReportKind)
         .slice()
-        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
-    [periodReportKind, reportingPeriods]
+        .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()),
+    [periodReportKind, canonicalReportingPeriods]
   );
 
   useEffect(() => {
@@ -13004,38 +13087,19 @@ function ProjectApp() {
     const dayDate = parsePeriodReportDayValue(periodReportDay);
     return resolveReportRange({
       kind: periodReportKind,
-      reportingPeriods,
+      reportingPeriods: canonicalReportingPeriods,
       periodId: periodReportKind === "day" || periodReportKind === "week" ? undefined : periodReportPeriodId || undefined,
       dayDate,
     });
-  }, [periodReportDay, periodReportKind, periodReportPeriodId, reportingPeriods]);
-
-  const cycleOrderById = useMemo(() => {
-    const map = new Map<string, number>();
-    reportingPeriods
-      .filter(period => period.kind === "cycle")
-      .forEach(period => map.set(period.id, period.order));
-    return map;
-  }, [reportingPeriods]);
+  }, [canonicalReportingPeriods, periodReportDay, periodReportKind, periodReportPeriodId]);
 
   const getWeekCycleLabelByDate = (date: Date) => {
-    const normalized = normalizeDate(date).getTime();
-    const matchedWeek = reportingWeekPeriods.find((period) => {
-      if (period.kind !== "week") return false;
-      const start = normalizeDate(new Date(period.startDate)).getTime();
-      const end = normalizeDate(new Date(period.endDate)).getTime();
-      return normalized >= start && normalized <= end;
-    });
-    if (!matchedWeek) return "";
-    const cycleOrder = cycleOrderById.get(matchedWeek.parentId ?? "");
-    if (!cycleOrder) return "";
-    const weekIndex = ((matchedWeek.order - 1) % 4) + 1;
-    return `${weekIndex}/${String(cycleOrder).padStart(2, "0")}`;
+    return resolveReportingDateInfo(date)?.weekCode ?? "";
   };
 
   const calendarRows = useMemo(() => {
     return buildCalendarRows(calendarDate, getWeekCycleLabelByDate);
-  }, [calendarDate, reportingWeekPeriods, cycleOrderById]);
+  }, [calendarDate]);
 
   const resourceActualEntries = useMemo(() => {
     const map = new Map<string, Array<{ date: Date; hours: number; cost: number }>>();
@@ -13121,9 +13185,7 @@ function ProjectApp() {
 
       const hours = actualHours + planHours;
       const cost = actualCost + planCost;
-      const cycleOrder =
-        period.kind === "week" ? cycleOrderById.get(period.parentId ?? "") ?? null : null;
-      const weekIndex = period.kind === "week" ? ((period.order - 1) % 4) + 1 : null;
+      const weekCode = period.kind === "week" ? resolveReportingDateInfo(period.startDate)?.weekCode ?? "" : "";
       const hasPlan =
         planBoundary === null
           ? true
@@ -13133,8 +13195,7 @@ function ProjectApp() {
         hours,
         cost,
         averageRate: hours > 0 ? cost / hours : 0,
-        cycleWeekLabel:
-          cycleOrder && weekIndex ? `${weekIndex}/${String(cycleOrder).padStart(2, "0")}` : "",
+        cycleWeekLabel: weekCode,
         hasPlan,
       };
     });
@@ -13191,7 +13252,7 @@ function ProjectApp() {
       mode: bottleneckMode,
       pastPeriodKind: bottleneckPastPeriodKind,
       selectedPastPeriodId: bottleneckPastPeriodId || null,
-      reportingPeriods,
+      reportingPeriods: canonicalReportingPeriods,
       analyticsIntervalStart,
       analyticsIntervalEnd,
       tasks,
@@ -13217,7 +13278,7 @@ function ProjectApp() {
     getTaskWorkHours,
     projectDeadline,
     projectStartDate,
-    reportingPeriods,
+    canonicalReportingPeriods,
     resourceActualDailyMap,
     resourceCalendars,
     resourceLoadMap,
@@ -13243,7 +13304,7 @@ function ProjectApp() {
       serviceExpenses,
       assignments,
       resourceCalendars,
-      reportingPeriods,
+      reportingPeriods: canonicalReportingPeriods,
       weeklyProfile,
       weeklyReportHistory,
       weeklyReportLineConfig,
@@ -13256,7 +13317,7 @@ function ProjectApp() {
     groups,
     projectName,
     projectStartDate,
-    reportingPeriods,
+    canonicalReportingPeriods,
     resourceCalendars,
     resourceLoads,
     resourcePayments,
@@ -13290,18 +13351,18 @@ function ProjectApp() {
 
   const planFactPeriodRows = useMemo(() => {
     if (!selectedPlanBaseline) return [];
-    const periods = getOrderedReportingPeriodsByKind(reportingPeriods || [], planFactPeriodKind);
+    const periods = getOrderedReportingPeriodsByKind(canonicalReportingPeriods, planFactPeriodKind);
     return buildPlanFactByPeriods({
       baseline: selectedPlanBaseline,
       current: currentSnapshotForAnalytics,
       periods,
       dimension: planFactDimension,
     });
-  }, [currentSnapshotForAnalytics, planFactDimension, planFactPeriodKind, reportingPeriods, selectedPlanBaseline]);
+  }, [canonicalReportingPeriods, currentSnapshotForAnalytics, planFactDimension, planFactPeriodKind, selectedPlanBaseline]);
 
   const planFactServicePeriodRows = useMemo(() => {
     if (!selectedPlanBaseline) return [];
-    const periods = getOrderedReportingPeriodsByKind(reportingPeriods || [], planFactPeriodKind);
+    const periods = getOrderedReportingPeriodsByKind(canonicalReportingPeriods, planFactPeriodKind);
     return periods.map(period => {
       const start = new Date(period.startDate);
       const end = new Date(period.endDate);
@@ -13325,7 +13386,7 @@ function ProjectApp() {
         delta: actual - planned,
       };
     });
-  }, [currentSnapshotForAnalytics.serviceExpenses, planFactPeriodKind, reportingPeriods, selectedPlanBaseline]);
+  }, [canonicalReportingPeriods, currentSnapshotForAnalytics.serviceExpenses, planFactPeriodKind, selectedPlanBaseline]);
 
   const planFactDimensionLabel =
     planFactDimension === "resource"
@@ -13521,7 +13582,7 @@ function ProjectApp() {
       serviceExpenses,
       assignments,
       resourceCalendars,
-      reportingPeriods,
+      reportingPeriods: canonicalReportingPeriods,
       weeklyProfile,
       weeklyReportHistory,
       weeklyReportLineConfig,
@@ -13530,7 +13591,7 @@ function ProjectApp() {
     };
     return comparePastPeriod({
       snapshot: currentSnapshot,
-      reportingPeriods,
+      reportingPeriods: canonicalReportingPeriods,
       analysisMarkdown: pastPeriodDataset.analysisMarkdown,
     });
   }, [
@@ -13541,7 +13602,7 @@ function ProjectApp() {
     pastPeriodDatasetError,
     projectName,
     projectStartDate,
-    reportingPeriods,
+    canonicalReportingPeriods,
     resourceCalendars,
     resourceLoads,
     resourcePayments,
@@ -13903,6 +13964,7 @@ function ProjectApp() {
 
   const isTimelineDayHidden = useCallback(
     (dayIndex: number) => {
+      if (ganttTimelineScale !== "day") return null;
       if (dayIndex >= yesterdayDayIndex) return null;
       if (dayIndex >= lastWeekStartDayIndex && dayIndex <= dayBeforeYesterdayIndex) {
         return collapseLastWeek ? "lastWeek" : null;
@@ -13912,6 +13974,7 @@ function ProjectApp() {
     [
       collapseLastWeek,
       collapseOlderPeriod,
+      ganttTimelineScale,
       yesterdayDayIndex,
       lastWeekStartDayIndex,
       dayBeforeYesterdayIndex,
@@ -13931,8 +13994,47 @@ function ProjectApp() {
           milestoneCount: number;
           milestoneTitle: string;
         }
+      | {
+          kind: "period";
+          period: ReportingPeriod;
+          startIndex: number;
+          endIndex: number;
+          label: string;
+          rangeLabel: string;
+          isDeadline: boolean;
+          isToday: boolean;
+          milestoneCount: number;
+          milestoneTitle: string;
+        }
     > = [];
     const mapping = new Array<number>(timelineDays.length).fill(0);
+
+    if (ganttTimelineScale !== "day") {
+      timelineScalePeriodsForPositions.forEach((period, columnIndex) => {
+        const startIndex = Math.max(0, Math.min(totalProjectDays - 1, getDayIndexFromDate(new Date(period.startDate))));
+        const endIndex = Math.max(0, Math.min(totalProjectDays - 1, getDayIndexFromDate(new Date(period.endDate))));
+        const rangeStart = getDateFromDayIndex(startIndex);
+        const rangeEnd = getDateFromDayIndex(endIndex);
+        const rangeMilestones = milestoneMarkers.getRangeAggregate(startIndex, endIndex);
+        columns.push({
+          kind: "period",
+          period,
+          startIndex,
+          endIndex,
+          label: period.label,
+          rangeLabel: `${formatShortDate(rangeStart)}–${formatShortDate(rangeEnd)}`,
+          isDeadline: deadlineDayIndex >= startIndex && deadlineDayIndex <= endIndex,
+          isToday: todayDayIndex >= startIndex && todayDayIndex <= endIndex,
+          milestoneCount: rangeMilestones.milestoneCount,
+          milestoneTitle: rangeMilestones.milestoneTitle,
+        });
+        for (let dayIndex = startIndex; dayIndex <= endIndex; dayIndex += 1) {
+          mapping[dayIndex] = columnIndex;
+        }
+      });
+      return { timelineColumns: columns, dayIndexToColumnIndex: mapping };
+    }
+
     let collapsed: { startIndex: number; endIndex: number; hiddenKind: "lastWeek" | "older" } | null = null;
 
     const pushCollapsed = () => {
@@ -13980,7 +14082,16 @@ function ProjectApp() {
 
     pushCollapsed();
     return { timelineColumns: columns, dayIndexToColumnIndex: mapping };
-  }, [timelineDays, isTimelineDayHidden, milestoneMarkers]);
+  }, [
+    deadlineDayIndex,
+    ganttTimelineScale,
+    isTimelineDayHidden,
+    milestoneMarkers,
+    timelineDays,
+    timelineScalePeriodsForPositions,
+    todayDayIndex,
+    totalProjectDays,
+  ]);
 
   const totalTimelineColumns = timelineColumns.length;
 
@@ -14061,6 +14172,87 @@ function ProjectApp() {
   const leftSpacerWidth = Math.max(0, visibleDayRange.start) * DAY_WIDTH;
   const rightSpacerWidth =
     Math.max(0, totalTimelineColumns - visibleDayRange.end - 1) * DAY_WIDTH;
+
+  type TimelineColumn = (typeof timelineColumns)[number];
+
+  const getTimelineColumnRange = (column: TimelineColumn) => {
+    if (column.kind === "day") {
+      return { startIndex: column.day.index, endIndex: column.day.index };
+    }
+    return { startIndex: column.startIndex, endIndex: column.endIndex };
+  };
+
+  const getTimelineColumnGridClass = (column: TimelineColumn) => {
+    if (column.kind === "collapsed") return "bg-brand-gray/30";
+    if (column.kind === "period") {
+      return getTimelineDayBackgroundClass(
+        {
+          isDeadline: column.isDeadline,
+          isToday: column.isToday,
+          milestoneCount: column.milestoneCount,
+          isWeekend: false,
+        },
+        "grid"
+      );
+    }
+    return getTimelineDayBackgroundClass(column.day, "grid");
+  };
+
+  const getTimelineColumnHeaderClass = (column: TimelineColumn) => {
+    if (column.kind === "collapsed") return "bg-brand-gray/20";
+    if (column.kind === "period") {
+      return getTimelineDayBackgroundClass(
+        {
+          isDeadline: column.isDeadline,
+          isToday: column.isToday,
+          milestoneCount: column.milestoneCount,
+          isWeekend: false,
+        },
+        "header"
+      );
+    }
+    return getTimelineDayBackgroundClass(column.day, "header");
+  };
+
+  const getTimelineColumnKey = (column: TimelineColumn, prefix: string) => {
+    if (column.kind === "day") return `${prefix}-day-${column.day.index}`;
+    if (column.kind === "collapsed") {
+      return `${prefix}-collapsed-${column.hiddenKind}-${column.startIndex}-${column.endIndex}`;
+    }
+    return `${prefix}-period-${column.period.id}-${column.startIndex}-${column.endIndex}`;
+  };
+
+  const getResourceLoadForColumn = (resourceId: string, column: TimelineColumn) => {
+    const { startIndex, endIndex } = getTimelineColumnRange(column);
+    if (startIndex === endIndex) {
+      const date = getDateFromDayIndex(startIndex);
+      const load = getResourceLoadForDate(resourceId, date);
+      return {
+        available: isResourceAvailableOnDate(resourceId, date),
+        totalHours: load.totalHours,
+        percent: load.percent,
+      };
+    }
+
+    let totalHours = 0;
+    let totalCapacity = 0;
+    let available = false;
+    for (let dayIndex = startIndex; dayIndex <= endIndex; dayIndex += 1) {
+      const date = getDateFromDayIndex(dayIndex);
+      const load = getResourceLoadForDate(resourceId, date);
+      const dayAvailable = isResourceAvailableOnDate(resourceId, date);
+      available = available || dayAvailable;
+      totalHours += load.totalHours;
+      if (dayAvailable || load.totalHours > 0) {
+        totalCapacity += getResourceMaxUnitsForDate(resourceId, date) / 5;
+      }
+    }
+    return {
+      available,
+      totalHours,
+      percent: totalCapacity > 0 ? (totalHours / totalCapacity) * 100 : 0,
+    };
+  };
 
   const resourceOverview = useMemo(() => {
     const overview = {
@@ -14194,9 +14386,9 @@ function ProjectApp() {
     }
     return buildAnalysisPlanDailyMap({
       analysisMarkdown: pastPeriodDataset.analysisMarkdown,
-      reportingPeriods,
+      reportingPeriods: canonicalReportingPeriods,
     });
-  }, [pastPeriodDataset?.analysisMarkdown, reportingPeriods]);
+  }, [canonicalReportingPeriods, pastPeriodDataset?.analysisMarkdown]);
 
   const budgetSummary = useMemo(() => {
     const totalsByGroup = new Map<string, { plan: number; actual: number; planHours: number; actualHours: number }>();
@@ -16256,12 +16448,11 @@ function ProjectApp() {
                   />
                 );
               }
-              const day = column.day;
               return (
                 <div
-                  key={day.index}
+                  key={getTimelineColumnKey(column, `task-${task.id}`)}
                   data-gantt-cell="true"
-                  className={`border-r border-brand-gray ${getTimelineDayBackgroundClass(day, "grid")}`}
+                  className={`border-r border-brand-gray ${getTimelineColumnGridClass(column)}`}
                   style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
                 />
               );
@@ -16299,7 +16490,8 @@ function ProjectApp() {
             {taskSegments.map((segment, segmentIndex) => {
               const fillDays = Math.min(segment.days, remainingFillDays);
               remainingFillDays -= fillDays;
-              const fillWidth = fillDays * DAY_WIDTH;
+              const fillRatio = segment.days > 0 ? fillDays / segment.days : 0;
+              const fillWidth = Math.max(0, Math.min(segment.width, Math.round(segment.width * fillRatio)));
               const isFirstLogicalBlock = segment.segmentIndex === 0 && segment.segmentDayOffset === 0;
               const canResizeTask = activeSegments.length <= 1;
 
@@ -16311,7 +16503,13 @@ function ProjectApp() {
                   className={`absolute top-1/2 -translate-y-1/2 shadow-sm overflow-hidden group/bar ${
                     disableCriticalPathMotion ? 'transition-none' : 'hover:shadow-md transition-all'
                   } ${
-                    task.isParent ? 'cursor-default' : isAltPressed ? 'cursor-col-resize' : 'cursor-grab active:cursor-grabbing'
+                    task.isParent
+                      ? 'cursor-default'
+                      : !canEditTimelineDates
+                      ? 'cursor-pointer'
+                      : isAltPressed
+                      ? 'cursor-col-resize'
+                      : 'cursor-grab active:cursor-grabbing'
                   } ${
                     showCriticalPathAccent
                       ? 'border-2 border-red-500 rounded-md' 
@@ -16332,6 +16530,16 @@ function ProjectApp() {
                     if (task.isParent || taskWorkingDates.length === 0) return;
                     const target = event.target as HTMLElement;
                     if (target.closest('[data-gantt-resize]')) return;
+                    if (!canEditTimelineDates) {
+                      segmentClickCandidateRef.current = {
+                        taskId: task.id,
+                        segmentIndex: segment.segmentIndex,
+                        clientX: event.clientX,
+                        clientY: event.clientY,
+                      };
+                      ganttDragMovedRef.current = false;
+                      return;
+                    }
                     if (event.altKey) {
                       segmentClickCandidateRef.current = null;
                       ganttDragMovedRef.current = false;
@@ -16399,7 +16607,7 @@ function ProjectApp() {
                     startTaskInteraction(task, 'move', event, segment.segmentIndex);
                   }}
                 >
-                  {!task.isParent && isFirstLogicalBlock && canResizeTask && (
+                  {!task.isParent && canEditTimelineDates && isFirstLogicalBlock && canResizeTask && (
                     <>
                       <div
                         data-gantt-resize="start"
@@ -16695,7 +16903,7 @@ function ProjectApp() {
       serviceExpenses: budgetImportResultPreview.serviceExpensesNext,
       assignments: budgetImportResultPreview.assignmentsNext,
       resourceCalendars: budgetImportResultPreview.resourceCalendarsNext,
-      reportingPeriods,
+      reportingPeriods: canonicalReportingPeriods,
       weeklyProfile,
       weeklyReportHistory,
       weeklyReportLineConfig,
@@ -16704,7 +16912,7 @@ function ProjectApp() {
     };
     return comparePastPeriod({
       snapshot,
-      reportingPeriods,
+      reportingPeriods: canonicalReportingPeriods,
       analysisMarkdown: pastPeriodDataset.analysisMarkdown,
     });
   }, [
@@ -16717,7 +16925,7 @@ function ProjectApp() {
     pastPeriodDatasetError,
     projectName,
     projectStartDate,
-    reportingPeriods,
+    canonicalReportingPeriods,
     taskTypes,
     weeklyProfile,
     weeklyReportHistory,
@@ -21079,7 +21287,7 @@ function ProjectApp() {
             <TeamPlansPanel
               key={`${projectId || "default"}:${teamPlansPanelRevision}`}
               projectId={projectId}
-              reportingPeriods={reportingPeriods}
+              reportingPeriods={canonicalReportingPeriods}
             />
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
@@ -21396,7 +21604,7 @@ function ProjectApp() {
             <WeeklyReportPanel
               projectId={projectId}
               snapshot={currentSnapshotForAnalytics}
-              reportingPeriods={reportingPeriods}
+              reportingPeriods={canonicalReportingPeriods}
               weeklyProfile={weeklyProfile}
               weeklyReportHistory={weeklyReportHistory}
               weeklyReportLineConfig={weeklyReportLineConfig}
@@ -24623,25 +24831,47 @@ function ProjectApp() {
               data-testid="gantt-toolbar-secondary-row"
             >
               <div className="flex items-center gap-2 flex-wrap">
+                <div
+                  className="inline-flex items-center rounded-md border border-brand-gray/80 bg-white p-1"
+                  data-testid="gantt-timeline-scale-switch"
+                >
+                  {GANTT_TIMELINE_SCALE_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setGanttTimelineScale(option.value)}
+                      aria-pressed={ganttTimelineScale === option.value}
+                      className={`rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        ganttTimelineScale === option.value
+                          ? "bg-brand-yellow text-brand-black"
+                          : "text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
                 <button
                   onClick={() => setCollapseLastWeek(prev => !prev)}
                   aria-pressed={collapseLastWeek}
+                  disabled={!canEditTimelineDates}
                   className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
                     collapseLastWeek
                       ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
                       : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
-                  }`}
+                  } disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white`}
                 >
                   Свернуть последнюю неделю (7 дн.)
                 </button>
                 <button
                   onClick={() => setCollapseOlderPeriod(prev => !prev)}
                   aria-pressed={collapseOlderPeriod}
+                  disabled={!canEditTimelineDates}
                   className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
                     collapseOlderPeriod
                       ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
                       : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
-                  }`}
+                  } disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white`}
                 >
                   Свернуть более раннее
                 </button>
@@ -24771,25 +25001,47 @@ function ProjectApp() {
               className="flex items-center gap-2 flex-wrap"
               data-testid="timeline-toolbar-secondary-row"
             >
+              <div
+                className="inline-flex items-center rounded-md border border-brand-gray/80 bg-white p-1"
+                data-testid="timeline-scale-switch"
+              >
+                {GANTT_TIMELINE_SCALE_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setGanttTimelineScale(option.value)}
+                    aria-pressed={ganttTimelineScale === option.value}
+                    className={`rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      ganttTimelineScale === option.value
+                        ? "bg-brand-yellow text-brand-black"
+                        : "text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
               <button
                 onClick={() => setCollapseLastWeek(prev => !prev)}
                 aria-pressed={collapseLastWeek}
+                disabled={!canEditTimelineDates}
                 className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
                   collapseLastWeek
                     ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
                     : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
-                }`}
+                } disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white`}
               >
                 Свернуть последнюю неделю (7 дн.)
               </button>
               <button
                 onClick={() => setCollapseOlderPeriod(prev => !prev)}
                 aria-pressed={collapseOlderPeriod}
+                disabled={!canEditTimelineDates}
                 className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
                   collapseOlderPeriod
                     ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
                     : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
-                }`}
+                } disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white`}
               >
                 Свернуть более раннее
               </button>
@@ -24901,6 +25153,24 @@ function ProjectApp() {
                       <div className="flex items-center gap-1">
                         <span>{column.label}</span>
                         {renderMilestoneBadge(column.milestoneCount, column.milestoneTitle, true)}
+                      </div>
+                    </div>
+                  );
+                }
+                if (column.kind === "period") {
+                  return (
+                    <div
+                      key={`period-header-${column.period.id}-${column.startIndex}-${column.endIndex}`}
+                      className={`flex flex-col items-center justify-center border-r border-brand-gray px-1 py-1 text-center text-[10px] font-semibold leading-tight text-brand-black ${getTimelineColumnHeaderClass(column)}`}
+                      style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+                      title={`${column.label} · ${column.rangeLabel}`}
+                    >
+                      <div className="flex max-w-full items-center gap-1">
+                        <span className="truncate">{column.label}</span>
+                        {renderMilestoneBadge(column.milestoneCount, column.milestoneTitle, true)}
+                      </div>
+                      <div className="mt-0.5 max-w-full truncate text-[9px] font-normal text-brand-black/50">
+                        {column.rangeLabel}
                       </div>
                     </div>
                   );
@@ -25139,19 +25409,15 @@ function ProjectApp() {
                               />
                             );
                           }
-                          const day = column.day;
                           return (
                             <div
-                              key={`${group.id}-header-${day.index}`}
-                              className={`border-r border-brand-gray ${getTimelineDayBackgroundClass(day, "grid")}`}
+                              key={getTimelineColumnKey(column, `${group.id}-header`)}
+                              className={`border-r border-brand-gray ${getTimelineColumnGridClass(column)}`}
                               style={{
                                 width: `${DAY_WIDTH}px`,
                                 minWidth: `${DAY_WIDTH}px`,
                                 backgroundColor:
-                                  !day.isDeadline &&
-                                  !day.isWeekend &&
-                                  !day.isToday &&
-                                  day.milestoneCount === 0
+                                  !getTimelineColumnGridClass(column)
                                     ? groupTintColor
                                     : undefined,
                               }}

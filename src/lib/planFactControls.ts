@@ -29,7 +29,11 @@ export const getOrderedReportingPeriodsByKind = (
   periods
     .filter((period) => period.kind === kind)
     .slice()
-    .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
+    .sort((left, right) => {
+      const startDiff = new Date(left.startDate).getTime() - new Date(right.startDate).getTime();
+      if (Number.isFinite(startDiff) && startDiff !== 0) return startDiff;
+      return (left.order ?? 0) - (right.order ?? 0);
+    });
 
 export const isServiceExpenseKind = (value: unknown): value is ServiceExpenseKind =>
   value === "plan" || value === "actual";

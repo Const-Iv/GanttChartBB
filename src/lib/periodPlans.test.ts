@@ -93,19 +93,33 @@ describe("resolveTeamPlanRange", () => {
     expect(range?.endDate.getDate()).toBe(27);
   });
 
-  it("builds weekly team plan from arbitrary start date through next six calendar days", () => {
+  it("builds weekly team plan from any date inside the reporting week", () => {
     const range = resolveTeamPlanRange({
       kind: "week",
       reportingPeriods,
-      dayDate: new Date("2026-03-25T00:00:00.000Z"),
+      dayDate: new Date("2026-03-27T00:00:00.000Z"),
     });
 
-    expect(range?.label).toBe("Weekly План 25.03.26-31.03.26");
+    expect(range?.id).toBe("reporting-week-2026-03-25");
+    expect(range?.label).toBe("Weekly План ОГ 25/26 · 4.3.4");
     expect(range?.startDate.getFullYear()).toBe(2026);
     expect(range?.startDate.getMonth()).toBe(2);
     expect(range?.startDate.getDate()).toBe(25);
     expect(range?.endDate.getFullYear()).toBe(2026);
     expect(range?.endDate.getMonth()).toBe(2);
     expect(range?.endDate.getDate()).toBe(31);
+  });
+
+  it("builds quarter team plan from canonical period id", () => {
+    const range = resolveTeamPlanRange({
+      kind: "quarter",
+      reportingPeriods: [],
+      periodId: "reporting-quarter-2026-04-01",
+    });
+
+    expect(range?.id).toBe("reporting-quarter-2026-04-01");
+    expect(range?.label).toBe("Quarter План ОГ 26/27 · Q1");
+    expect(range?.startDate).toEqual(new Date(2026, 3, 1));
+    expect(range?.endDate).toEqual(new Date(2026, 6, 21));
   });
 });

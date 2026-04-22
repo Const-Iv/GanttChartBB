@@ -233,21 +233,34 @@ describe("resolveReportRange", () => {
     expect(quarterRange?.id).toBe("quarter-1");
   });
 
-  it("builds weekly range from selected start date", () => {
+  it("builds weekly range from any date inside the reporting week", () => {
     const weekRange = resolveReportRange({
       kind: "week",
       reportingPeriods,
       dayDate: new Date(2025, 3, 3),
     });
 
-    expect(weekRange?.id).toBe("week-2025-04-03");
-    expect(weekRange?.label).toBe("Неделя 03.04.25-09.04.25");
+    expect(weekRange?.id).toBe("reporting-week-2025-04-02");
+    expect(weekRange?.label).toBe("ОГ 25/26 · 1.1.1");
     expect(weekRange?.startDate.getFullYear()).toBe(2025);
     expect(weekRange?.startDate.getMonth()).toBe(3);
-    expect(weekRange?.startDate.getDate()).toBe(3);
+    expect(weekRange?.startDate.getDate()).toBe(2);
     expect(weekRange?.endDate.getFullYear()).toBe(2025);
     expect(weekRange?.endDate.getMonth()).toBe(3);
-    expect(weekRange?.endDate.getDate()).toBe(9);
+    expect(weekRange?.endDate.getDate()).toBe(8);
+  });
+
+  it("builds quarter range from canonical period id without saved reporting periods", () => {
+    const quarterRange = resolveReportRange({
+      kind: "quarter",
+      reportingPeriods: [],
+      periodId: "reporting-quarter-2026-04-01",
+    });
+
+    expect(quarterRange?.id).toBe("reporting-quarter-2026-04-01");
+    expect(quarterRange?.label).toBe("ОГ 26/27 · Q1");
+    expect(quarterRange?.startDate).toEqual(new Date(2026, 3, 1));
+    expect(quarterRange?.endDate).toEqual(new Date(2026, 6, 21));
   });
 });
 
