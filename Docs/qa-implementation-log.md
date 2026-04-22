@@ -1,5 +1,84 @@
 # QA implementation log
 
+## 2026-04-22 15:32 — Timeline planned budget
+
+### Summary
+
+- Added `src/lib/gantt/timelineBudget.ts` as a timeline-only budget model over existing `buildPeriodPlanReport`.
+- Timeline period headers now show project planned budget for weeks/cycles/quarters; group and expanded epic rows show compact planned labor badges.
+- Planned services are shown as a separate timeline-only row and are not spread into group/epic totals.
+- Gantt remains without budget labels, budget row, or changed behavior.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - руководителю нужна финансовая картина прямо в helicopter timeline по выбранным периодам.
+- Task:
+  - добавить period budget visibility без новых API/DB контрактов и без утечки UI на вкладку `Гант`.
+- Action:
+  - reused `buildPeriodPlanReport` for labor/service calculation;
+  - added `timelineBudget` unit coverage for labor + services, group/epic aggregation, zero/unassigned costs and unsupported periods;
+  - gated UI rendering by `activeTab === "timeline"` and non-day scale;
+  - browser-smoked cycles, quarters, Gantt absence and badge/header geometry.
+- Result:
+  - timeline shows project total, group/epic labor badges and service row for period scales;
+  - day scale and Gantt do not show budget elements.
+- profile data:
+  - zones touched: `core`, `ui`;
+  - hotspot: `src/app/page.tsx`;
+  - regression guard added: `src/lib/gantt/timelineBudget.test.ts`;
+  - TRIZ trigger: `cross_module_conflict`, `historical_recurrence`.
+- repo-RAG:
+  - plan file `plans/2026-04-22-1511-timeline-budget.md`;
+  - TRIZ evidence recorded in `Docs/triz-usage-log.md`.
+
+### Stage history
+
+1. Stage: baseline
+- Commands:
+  - `npm run task:test -- --run src/lib/reports/periodReports.test.ts src/lib/gantt/helicopterView.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS`
+- Notes:
+  - baseline source calculation and helicopter rows were green before implementation.
+
+2. Stage: targeted implementation checks
+- Commands:
+  - `npm run task:test -- --run src/lib/gantt/timelineBudget.test.ts src/lib/reports/periodReports.test.ts src/lib/gantt/helicopterView.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Result: `PASS`
+- Notes:
+  - repeated after UI geometry adjustment; targeted set stayed green (`17/17`).
+
+3. Stage: final task QA
+- Commands:
+  - `npm run task:qa:agent`
+- Result: `PASS`
+- Notes:
+  - final deterministic gate: lint/typecheck/tests/build PASS;
+  - unit tests: `497 passed`, `2 skipped`;
+  - conditional `qa:smoke:pr`: `9 passed`, `5 skipped` on isolated SQLite;
+  - preview prepared at `http://localhost:3329/gant`, backend health `http://localhost:4329/api/health`.
+
+4. Stage: feature browser smoke
+- Commands:
+  - Playwright CLI against prepared preview `http://localhost:3329/gant`
+  - temporary QA project `codex-qa-timeline-budget-1776860778868`
+- Result: `PASS`
+- Notes:
+  - cycles and quarters showed `План $1.1k`, group/epic `$800.0`, service `$250.0`, and one service row;
+  - Gantt check showed `0` budget headers, `0` row badges, `0` service rows;
+  - geometry check confirmed header budget text stays inside cells and row badges do not overlap timeline bars;
+  - cleanup deleted the temporary QA project.
+
+### Rollback notes
+
+- Safe rollback: revert `src/lib/gantt/timelineBudget.ts`, `src/lib/gantt/timelineBudget.test.ts`, the timeline budget diff in `src/app/page.tsx`, `plans/2026-04-22-1511-timeline-budget.md`, and this log/TRIZ entry.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новое baseline-исключение не добавлялось.
+
 ## 2026-04-22 13:34 — Scenario cycle budget and deadline planning
 
 ### Summary

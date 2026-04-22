@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-22 15:23:35 — TRIZ_TRIGGER
+- Task ID: 20260422-144918-2fa2
+- Branch: codex/20260422-144918-2fa2-zatraty-byudzheta
+- Title: затраты бюджета
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["затраты","бюджета","202604221511timelinebudget","gantt","timelinebudgettest","timelinebudget"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"gantt"}]}}
+
+## 2026-04-22 15:32:00 — TRIZ_APPLIED
+- Task ID: 20260422-144918-2fa2
+- Branch: codex/20260422-144918-2fa2-zatraty-byudzheta
+- Title: затраты бюджета
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-подходы, чтобы добавить финансовую картину в helicopter timeline без смешивания с Гантом и без новой бюджетной математики.
+- Details: {"contradiction":"нужно показать бюджет прямо в таймлайне по выбранным периодам, но не протащить бюджетные подписи в общий Гант UI и не раздуть page.tsx расчетами","principles":["1: сегментация (расчет вынесен в timelineBudget helper, UI-показ ограничен activeTab=timeline)","24: посредник (buildPeriodPlanReport остается источником плановой стоимости людей и сервисов)","3: локальное качество (budget labels и service row появляются только на недневных масштабах timeline)"],"resolved":"period header показывает project total, group/epic rows показывают только labor leaf-задач, сервисы вынесены отдельной строкой, а вкладка Гант не получает новых бюджетных элементов","fallback":"если на реальных данных row-level badges будут тесными, можно оставить header total и service row, а row-level суммы перенести в tooltip отдельной доработкой"}
+
 ## 2026-04-22 15:33:25 — TRIZ_TRIGGER
 - Task ID: 20260422-151215-e547
 - Branch: codex/20260422-151215-e547-planirovanie
