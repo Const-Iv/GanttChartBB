@@ -1,5 +1,188 @@
 # QA implementation log
 
+## 2026-04-22 11:52 MSK — Bugfix/UI: drawer calendar viewport anchoring + palette verification
+
+### Source
+
+- User report: calendar in the right drawer can move with the Gantt/calendar surface and may slide beyond the viewport, making some dates unclickable; previously built Google Sheets-like color palette did not appear to have reached deploy.
+- Scope: `ui`.
+
+### Reproduction / history
+
+- Repo-RAG confirmed prior shared calendar work in `Docs/qa-implementation-log.md`, `CODEX_MEMORY.md`, `.memory-bank/code-rules.md`, and `Docs/triz-usage-log.md`.
+- Palette history confirmed: commit `ba568d3c` (`origin/codex/20260417-130253-59d4-palitra`) is already merged into `origin/main` via `610c9f8e`, and current code uses `ColorPalettePicker` in roles, employees, Time Doctor resource import, and Gantt group headers.
+
+### Class-level analysis
+
+- Defect class: portaled overlay positioning regression for right-edge drawer controls.
+- Broken invariant: shared user-facing date picker must stay anchored to its trigger while remaining fully inside the viewport and above drawer/modal layers.
+- Shared seam: `src/app/_components/CalendarPopover.tsx` + `InlineDatePicker` consumers.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - drawer date picker opens from controls near the right edge and can be clipped by the viewport.
+- Task:
+  - make date selection reliable without local drawer-only positioning hacks and without changing data/API behavior.
+- Action:
+  - added shared fixed-position `getCalendarPopoverPosition*` helper with viewport gutter and width/height clamp;
+  - changed `CalendarPopover` base layer to `fixed`, bounded by `100vh`, and reused the helper from `InlineDatePicker` and direct calendar popovers in `page.tsx`;
+  - kept the palette implementation as-is after verifying it is already present in `origin/main`.
+- Result:
+  - right-drawer calendar opens fully inside the viewport and remains clickable; palette remains the Google Sheets-like grid picker.
+- profile data:
+  - hotspot seam touched: `src/app/_components/CalendarPopover.tsx` — 258 lines after change, 0 React hooks;
+  - adjacent consumer touched: `src/app/_components/InlineDatePicker.tsx` — 211 lines after change, 9 hook calls;
+  - high-risk consumer touched surgically: `src/app/page.tsx` — 25356 lines, position helper call sites only;
+  - dirty tree before edits: clean task branch.
+- repo-RAG:
+  - historical recurrence found for shared `CalendarPopover` visibility/positioning and palette restoration, so TRIZ pass was required.
+
+### Stage history
+
+1. Stage: baseline
+- Command:
+  - `npm run task:test -- --run src/app/_components/CalendarPopover.test.ts src/app/_components/ColorPalettePicker.test.ts src/lib/calendarDatePicker.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Result: `PASS` — 12 tests passed.
+
+2. Stage: implementation + targeted regression
+- Commands:
+  - `npm run task:test -- --run src/app/_components/CalendarPopover.test.ts src/app/_components/ColorPalettePicker.test.ts src/lib/calendarDatePicker.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Result: `PASS` — 13 tests passed after adding viewport-clamp regression; typecheck passed.
+
+3. Stage: deterministic QA gate + task preview
+- Command:
+  - `npm run task:qa:agent`
+- Result: `PASS`
+- Notes:
+  - `qa:agent`: lint PASS with 181 existing warning-only findings, typecheck PASS, tests PASS (`479 passed`, `2 skipped`), build PASS;
+  - `qa:smoke:pr`: PASS (`9 passed`, `5 skipped`) on isolated SQLite `tmp/qa-db-runs/smoke-1776847576072-6247.sqlite`;
+  - preview checkpoint prepared: frontend `http://localhost:3247/gant`, backend health `http://localhost:4247/api/health`.
+
+4. Stage: live drawer/browser smoke
+- Command:
+  - Playwright headless script against preview `http://localhost:3247/gant`
+- Result: `PASS`
+- Evidence:
+  - temporary QA project `codex-qa-calendar-1776847894059` created and seeded via API;
+  - viewport `1280x800`, drawer calendar popover opened as `position: fixed`;
+  - measured bounds: `x=756`, `right=1268`, `bottom=708.5`, fully inside viewport;
+  - selected date `2026-04-02` from the drawer calendar successfully;
+  - cleanup temporary QA project: `PASS`.
+
+### QA matrix
+
+- Reported case: `PASS` — drawer calendar stays inside viewport and date selection works.
+- Adjacent variant 1: `PASS` — shared `InlineDatePicker` uses the same fixed/clamped helper.
+- Adjacent variant 2: `PASS` — project/scenario/team/analytics direct `CalendarPopover` call sites use the same helper.
+- Palette restoration: `PASS` — Google Sheets-like 8x10 palette is present in current `origin/main`; no extra code rollback was needed.
+
+### Rollback notes
+
+- Safe rollback: revert `src/app/_components/CalendarPopover.tsx`, `src/app/_components/InlineDatePicker.tsx`, `src/app/_components/CalendarPopover.test.ts`, and the `getCalendarPopoverPosition` call-site changes in `src/app/page.tsx`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-22 13:42 MSK — Feature: единый отчетный календарь и масштаб Гант/Таймлайн
+
+### Intake
+
+- Source: пользовательский план `Единый отчетный календарь и масштаб таймлайна`.
+- Branch: `codex/20260422-114727-27bf-kvartalnyy-taymlayn`.
+- Scope: `ui + core + api/backend`.
+- User value: переключение сетки Ганта/Таймлайна между днями, отчетными неделями, циклами и кварталами с единой нумерацией `ОГ -> квартал -> цикл -> неделя`.
+
+### Implementation summary
+
+- Добавлен canonical reporting calendar helper: anchor `2026-04-01`, отчетный год `364` дня, неделя `среда-вторник`, Q1 = 4 цикла, Q2-Q4 = 3 цикла.
+- Frontend/backend period plan/report range resolution переведены на canonical week/cycle/quarter ids и labels.
+- Добавлен persisted `ganttTimelineScale: day | week | cycle | quarter`.
+- `src/app/page.tsx` строит visual columns по day/week/cycle/quarter; bars, group/epic rows, milestones и heatmap используют пересечение с period columns.
+- В `week/cycle/quarter` drag/resize/split дат задач отключены; клики по барам остаются.
+- `tsconfig.json` preview include нормализован на общий `preview-codex%2f*` glob вместо одноразовых branch-specific путей.
+
+### TRIZ / history
+
+- Trigger: `cross_module_conflict` + `historical_recurrence`.
+- History scan: найдены повторяющиеся report/period-plan и timeline изменения в `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`, `plans/*`.
+- Applied approach: shared calendar seam + adapters, чтобы UI/backend/report paths не дублировали календарную математику.
+
+### Stage history
+
+1. Stage: baseline
+- Commands:
+  - `npm run task:test -- --run src/lib/projectViewState.test.ts src/lib/reports/periodReports.test.ts src/lib/reports/weeklyReports.test.ts src/lib/periodPlans.test.ts src/lib/analytics/bottleneck.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `node --test backend/tests/contracts/period-plans.test.mjs backend/tests/contracts/backend-runtime-import-boundary.test.mjs`
+- Result: `PASS` after creating missing local `tmp/` directory for the backend temp SQLite path.
+
+2. Stage: targeted implementation checks
+- Commands:
+  - `npm run task:test -- --run src/lib/reportingCalendar.test.ts src/lib/projectViewState.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run task:test -- --run src/lib/reports/periodReports.test.ts src/lib/reports/weeklyReports.test.ts src/lib/periodPlans.test.ts src/lib/analytics/bottleneck.test.ts src/lib/pastPeriod/comparePastPeriod.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `node --test backend/tests/contracts/period-plans.test.mjs backend/tests/contracts/backend-runtime-import-boundary.test.mjs`
+  - `npm run typecheck`
+- Result: `PASS`.
+
+3. Stage: deterministic QA gate
+- Command:
+  - `npm run task:qa:agent`
+- Result: `PASS`.
+- Notes:
+  - `lint PASS (warning-only baseline)`, `typecheck PASS`, `tests PASS`, `build PASS`;
+  - `qa:smoke:pr` auto-ran due relevant UI/API diff: `9 passed`, `5 skipped`;
+  - preview prepared: frontend `http://localhost:3191/gant`, backend health `http://localhost:4191/api/health`.
+
+4. Stage: live browser smoke
+- Tooling:
+  - Playwright CLI wrapper.
+- Result: `PASS`.
+- Evidence:
+  - Gantt: `Дни -> Недели -> Циклы -> Кварталы` all pressed state changed correctly; headers showed day dates, `ОГ 25/26 · 4.2.3`, cycle labels, and quarter `Q` labels; task bars stayed rendered.
+  - Timeline: same scale sequence passed; helicopter rows stayed rendered.
+  - Toolbar overlap check: `PASS` for scale switch vs adjacent toolbar controls.
+
+5. Stage: reporting-year label shortening follow-up
+- Trigger:
+  - User review comment on quarter header asked to shorten reporting-year label to `ОГ 26/27`.
+- Changes:
+  - `backend/src/lib/reportingCalendar.js`: canonical `getYearLabel()` now returns `ОГ YY/YY`.
+  - Frontend/backend tests updated to assert short labels for calendar, reports and period plans.
+- Commands:
+  - `rg -n "ОГ 20[0-9]{2}/[0-9]{2}" src backend --glob '!node_modules' --glob '!tmp'`
+  - `npm run task:test -- --run src/lib/reportingCalendar.test.ts src/lib/periodPlans.test.ts src/lib/reports/periodReports.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `node --test backend/tests/contracts/period-plans.test.mjs backend/tests/contracts/backend-runtime-import-boundary.test.mjs`
+  - `npm run task:qa:agent`
+- Result: `PASS`.
+- Notes:
+  - targeted tests: `3 files`, `22 tests`;
+  - backend contract: `2 suites`, `2 tests`;
+  - full gate: `lint PASS` warning-only baseline, `typecheck PASS`, `tests PASS`, `build PASS`, `qa:smoke:pr PASS` (`9 passed`, `5 skipped`);
+  - live browser smoke: quarter header contains `ОГ 26/27 · Q3` and does not contain the long reporting-year format;
+  - temporary `.playwright-cli` artifacts removed.
+
+### QA matrix
+
+- Reported case: `PASS` — visual scale switch works in both `Гант` and `Таймлайн`.
+- Adjacent variant 1: `PASS` — period report/team plan/backend generation support canonical week-by-date and quarter id.
+- Adjacent variant 2: `PASS` — heatmap cells aggregate by period range through shared column range load calculation.
+- Same-class different shape: `PASS` — persisted unknown `ganttTimelineScale` normalizes to `day`.
+
+### Temporary test data cleanup
+
+- `qa:smoke:pr` used isolated SQLite under `tmp/qa-db-runs/*`.
+- Cleanup result: `PASS`.
+- Local Playwright CLI artifacts `.playwright-cli/*` were removed after smoke.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-17 13:39 MSK — Bugfix: finish cleanup resumes detached worktree tails and can continue from `main`
 
 ### Intake

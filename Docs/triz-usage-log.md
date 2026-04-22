@@ -2,6 +2,42 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-22 11:47:57 — TRIZ_TRIGGER
+- Task ID: 20260422-113740-c39e
+- Branch: codex/20260422-113740-c39e-kalenadr-vizual-i-palitra
+- Title: каленадрь визуал и палитра
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["каленадрь","визуал","палитра","components","calendarpopovertest","calendarpopover","inlinedatepicker"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"визуал"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"визуал"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"визуал"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"визуал"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"визуал"}]}}
+
+## 2026-04-22 11:52:00 — TRIZ_APPLIED
+- Task ID: 20260422-113740-c39e
+- Branch: codex/20260422-113740-c39e-kalenadr-vizual-i-palitra
+- Title: каленадрь визуал и палитра
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применены `1 сегментация`, `3 локальное качество`, `10 предварительное действие`: календарный overlay получил общий fixed-position helper с viewport clamp, а палитра проверена как уже восстановленная в `origin/main`.
+- Details: {"contradiction":"date picker должен оставаться визуально привязанным к trigger внутри drawer и одновременно не зависеть от clipping/scrolling контейнеров и не выходить за край экрана","principles":["1: сегментация (позиционирование вынесено в shared helper `getCalendarPopoverPosition*`, а не в отдельные drawer call sites)","3: локальное качество (особое качество fixed/clamped overlay задано на `CalendarPopover`, сохраняя consumers простыми)","10: предварительное действие (unit regression на right-edge viewport clamp + live drawer smoke до финального статуса)"],"resolved":"drawer calendar stays inside viewport, remains above modal/drawer layers, and date selection is clickable; palette commit `ba568d3c` is confirmed merged into `origin/main`","fallback":"overlay taxonomy still uses numeric z-index classes; broader layer-map refactor remains unnecessary for this narrow fix"}
+
+## 2026-04-22 13:36:22 — TRIZ_TRIGGER
+- Task ID: 20260422-114727-27bf
+- Branch: codex/20260422-114727-27bf-kvartalnyy-taymlayn
+- Title: квартальный таймлайн
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["квартальный","таймлайн","periodplans","contracts","periodplanstest","components","teamplanspanel","initialstate","pastperiod","comparepastperiod","planfactcontrols","projectviewstatetest","projectviewstate","reports","periodreportstest","periodreports","types","workspacestore","model","reportingcalendar","202604221310reportingcalendartimelinescale","reportingcalendartest","reportingcalendarmodel"],"matches":[{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"таймлайн"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"types"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"types"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
+## 2026-04-22 13:43:00 — TRIZ_APPLIED
+- Task ID: 20260422-114727-27bf
+- Branch: codex/20260422-114727-27bf-kvartalnyy-taymlayn
+- Title: квартальный таймлайн
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применён shared reporting-calendar seam вместо локальных календарных расчетов в UI/backend/report paths.
+- Details: {"contradiction":"нужно быстро добавить week/cycle/quarter zoom в Гант/Таймлайн и отчеты, но нельзя размножить разные трактовки отчетного года, недель и циклов между UI, core и backend","principles":["1: сегментация (calendar math вынесена в отдельный canonical helper, UI занимается только отображением scale columns)","24: посредник (frontend facade/shim связывает UI с backend-compatible CommonJS helper без backend import из src)","3: локальное качество (в non-day scale отключены только date-changing drag/resize/split, клики и чтение bars сохранены)","10: предварительное действие (range resolution сначала нормализует canonical period, затем fallback на legacy saved periods)"],"resolved":"единая нумерация `ОГ YYYY/YY · квартал.цикл.неделя` используется для initial reporting periods, analytics/report options, team/period plans, backend generation и visual period columns","fallback":"старые persisted reportingPeriods и saved period plan versions не мигрируются; они остаются историческими payload, новые ranges строятся canonical helper-ом"}
+
 ## 2026-04-21 18:00:04 — TRIZ_TRIGGER
 - Task ID: 20260421-175109-6784
 - Branch: codex/20260421-175109-6784-jtbd
