@@ -7,6 +7,7 @@ import type { PlanFactDimension } from "@/lib/reconciliation";
 import type { TopMetric } from "@/lib/scenarios/comparisonAnalysis";
 
 export type GanttPresentationMode = "grouped" | "flat";
+export type GanttTimelineScale = "day" | "week" | "cycle" | "quarter";
 export type ProjectViewDictTab = "roles" | "team" | "taskTypes" | "epicTypes" | "services";
 export type ProjectViewTableSortDirection = "asc" | "desc";
 export type ProjectViewTableSortState = {
@@ -32,6 +33,7 @@ export type PersistedProjectViewState = {
   taskViewShowCompleted: boolean;
   timelineSortMode: TimelineSortMode;
   ganttPresentationMode: GanttPresentationMode;
+  ganttTimelineScale: GanttTimelineScale;
   showHeatmap: boolean;
   showCriticalPathVisuals: boolean;
   showDependencyArrows: boolean;
@@ -78,6 +80,7 @@ const VALID_HISTORY_TABS = new Set<HistoryTab>([
 
 const VALID_DICT_TABS = new Set<ProjectViewDictTab>(["roles", "team", "taskTypes", "epicTypes", "services"]);
 const VALID_GANTT_PRESENTATION_MODES = new Set<GanttPresentationMode>(["grouped", "flat"]);
+const VALID_GANTT_TIMELINE_SCALES = new Set<GanttTimelineScale>(["day", "week", "cycle", "quarter"]);
 const VALID_TIMELINE_SORT_MODES = new Set<TimelineSortMode>([
   "gantt",
   "assignee_asc",
@@ -263,6 +266,7 @@ export const createDefaultPersistedProjectViewState = (
     taskViewShowCompleted: true,
     timelineSortMode: "gantt",
     ganttPresentationMode: "grouped",
+    ganttTimelineScale: "day",
     showHeatmap: true,
     showCriticalPathVisuals: true,
     showDependencyArrows: false,
@@ -344,6 +348,9 @@ export const normalizePersistedProjectViewState = (
     ganttPresentationMode: VALID_GANTT_PRESENTATION_MODES.has(record.ganttPresentationMode as GanttPresentationMode)
       ? (record.ganttPresentationMode as GanttPresentationMode)
       : fallback.ganttPresentationMode,
+    ganttTimelineScale: VALID_GANTT_TIMELINE_SCALES.has(record.ganttTimelineScale as GanttTimelineScale)
+      ? (record.ganttTimelineScale as GanttTimelineScale)
+      : fallback.ganttTimelineScale,
     showHeatmap: typeof record.showHeatmap === "boolean" ? record.showHeatmap : fallback.showHeatmap,
     showCriticalPathVisuals:
       typeof record.showCriticalPathVisuals === "boolean"

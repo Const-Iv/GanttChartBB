@@ -1,4 +1,5 @@
-import { addCalendarDays, formatDateKey } from "@/lib/schedule/dates";
+import { resolveReportingPeriodByIdOrDate } from "@/lib/reportingCalendar";
+import { formatDateKey } from "@/lib/schedule/dates";
 import type { PeriodPlanKind, PeriodPlanRange, PeriodPlanVersionSummary, ReportingPeriod } from "@/lib/types";
 
 const getTimestamp = (value: Date | null) => {
@@ -21,8 +22,34 @@ const normalizeRangeDate = (value: Date) => new Date(value.getFullYear(), value.
 
 const buildTeamPlanLabel = (kind: PeriodPlanKind, startDate: Date, endDate: Date, fallbackLabel?: string) => {
   if (kind === "day") return `Daily План ${formatShortDate(startDate)}`;
-  if (kind === "week") return `Weekly План ${formatShortDate(startDate)}-${formatShortDate(endDate)}`;
-  return fallbackLabel ? `Cycle План ${fallbackLabel}` : `Cycle План ${formatShortDate(startDate)}-${formatShortDate(endDate)}`;
+  if (kind === "week") {
+    return fallbackLabel
+      ? `Weekly План ${fallbackLabel}`
+      : `Weekly План ${formatShortDate(startDate)}-${formatShortDate(endDate)}`;
+  }
+  if (kind === "quarter") {
+    return fallbackLabel
+      ? `Quarter План ${fallbackLabel}`
+      : `Quarter План ${formatShortDate(startDate)}-${formatShortDate(endDate)}`;
+  }
+  return fallbackLabel
+    ? `Cycle План ${fallbackLabel}`
+    : `Cycle План ${formatShortDate(startDate)}-${formatShortDate(endDate)}`;
+};
+
+const createRangeFromReportingPeriod = (kind: Exclude<PeriodPlanKind, "day">, period: ReportingPeriod | null) => {
+  if (!period) return null;
+  const startDate = normalizeRangeDate(new Date(period.startDate));
+  const endDate = normalizeRangeDate(new Date(period.endDate));
+  const normalizedStart = startDate.getTime() <= endDate.getTime() ? startDate : endDate;
+  const normalizedEnd = startDate.getTime() <= endDate.getTime() ? endDate : startDate;
+  return {
+    id: period.id,
+    kind,
+    label: buildTeamPlanLabel(kind, normalizedStart, normalizedEnd, period.label),
+    startDate: normalizedStart,
+    endDate: normalizedEnd,
+  };
 };
 
 export const resolveTeamPlanRange = (params: {
@@ -45,17 +72,17 @@ export const resolveTeamPlanRange = (params: {
     };
   }
 
-  if (kind === "week" && isValidDate(dayDate)) {
-    const startDate = normalizeRangeDate(dayDate);
-    const endDate = normalizeRangeDate(addCalendarDays(startDate, 6));
-    return {
-      id: `week-${formatDateKey(startDate)}`,
+  if (kind === "week") {
+    const canonical = resolveReportingPeriodByIdOrDate({
       kind,
-      label: buildTeamPlanLabel(kind, startDate, endDate),
-      startDate,
-      endDate,
-    };
+      periodId,
+      dayDate: isValidDate(dayDate) ? dayDate : undefined,
+    });
+    if (canonical) return createRangeFromReportingPeriod(kind, canonical);
   }
+
+  const canonicalById = periodId ? resolveReportingPeriodByIdOrDate({ kind, periodId }) : null;
+  if (canonicalById) return createRangeFromReportingPeriod(kind, canonicalById);
 
   const periods = reportingPeriods
     .filter(period => period.kind === kind)
@@ -66,17 +93,11 @@ export const resolveTeamPlanRange = (params: {
   const selected = periodId ? periods.find(period => period.id === periodId) : periods[0];
   if (!selected) return null;
 
-  const startDate = normalizeRangeDate(new Date(selected.startDate));
-  const endDate = normalizeRangeDate(new Date(selected.endDate));
-  const normalizedStart = startDate.getTime() <= endDate.getTime() ? startDate : endDate;
-  const normalizedEnd = startDate.getTime() <= endDate.getTime() ? endDate : startDate;
-  return {
-    id: selected.id,
+  const canonical = resolveReportingPeriodByIdOrDate({
     kind,
-    label: buildTeamPlanLabel(kind, normalizedStart, normalizedEnd, selected.label),
-    startDate: normalizedStart,
-    endDate: normalizedEnd,
-  };
+    periodId: selected.id,
+  });
+  return createRangeFromReportingPeriod(kind, canonical || selected);
 };
 
 export const selectPreferredPeriodPlanVersion = (

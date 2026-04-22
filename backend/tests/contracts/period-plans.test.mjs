@@ -207,8 +207,8 @@ describe("period plan versions API", () => {
 
     assert.equal(generated.status, 201);
     assert.equal(generated.body.item.status, "draft");
-    assert.equal(generated.body.item.label, "Weekly План 04.03.26-10.03.26");
-    assert.match(generated.body.item.markdown, /# Weekly План 04\.03\.26-10\.03\.26/);
+    assert.equal(generated.body.item.label, "Weekly План ОГ 25/26 · 4.3.1");
+    assert.match(generated.body.item.markdown, /# Weekly План ОГ 25\/26 · 4\.3\.1/);
     assert.match(generated.body.item.markdown, /Сформировано: \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}:\d{2}/);
     assert.match(generated.body.item.markdown, /## По сотрудникам/);
     assert.match(generated.body.item.markdown, /### Иван Иванов/);
@@ -260,6 +260,17 @@ describe("period plan versions API", () => {
     assert.equal(shiftedDayPlan.body.item.label, "Daily План 11.03.26");
     assert.equal(shiftedDayPlan.body.item.payload.summary.plannedHours, 5);
     assert.match(shiftedDayPlan.body.item.markdown, /Shifted task profile/);
+
+    const quarterPlan = await fetchJson("/api/period-plans/generate?projectId=qa-period-plans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "quarter", periodId: "reporting-quarter-2026-04-01" }),
+    });
+    assert.equal(quarterPlan.status, 201);
+    assert.equal(quarterPlan.body.item.label, "Quarter План ОГ 26/27 · Q1");
+    assert.match(quarterPlan.body.item.markdown, /# Quarter План ОГ 26\/27 · Q1/);
+    assert.equal(quarterPlan.body.item.payload.range.id, "reporting-quarter-2026-04-01");
+    assert.equal(quarterPlan.body.item.payload.summary.plannedHours, 0);
 
     const deleteDraft = await fetchJson(`/api/period-plans/${dayPlan.body.item.id}?projectId=qa-period-plans`, {
       method: "DELETE",

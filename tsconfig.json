@@ -43,8 +43,8 @@
     "tmp/qa-next-runs/nightly/dev/types/**/*.ts",
     "tmp/qa-next-runs/preview-*/types/**/*.ts",
     "tmp/qa-next-runs/preview-*/dev/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260417-154129-4300-bmad-method/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260417-154129-4300-bmad-method/dev/types/**/*.ts"
+    "tmp/qa-next-runs/preview-codex%2f*/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f*/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

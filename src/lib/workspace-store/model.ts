@@ -1,4 +1,9 @@
-import type { ProjectViewDictTab, GanttPresentationMode, PersistedProjectViewState } from "@/lib/projectViewState";
+import type {
+  ProjectViewDictTab,
+  GanttPresentationMode,
+  GanttTimelineScale,
+  PersistedProjectViewState,
+} from "@/lib/projectViewState";
 import {
   createDefaultPersistedProjectViewState,
   normalizePersistedProjectViewState,
@@ -33,6 +38,7 @@ export type WorkspaceViewState = {
   taskViewShowCompleted: boolean;
   timelineSortMode: PersistedProjectViewState["timelineSortMode"];
   ganttPresentationMode: GanttPresentationMode;
+  ganttTimelineScale: GanttTimelineScale;
   showHeatmap: boolean;
   showCriticalPathVisuals: boolean;
   showDependencyArrows: boolean;
@@ -133,6 +139,7 @@ export const createDefaultWorkspaceViewState = (
     taskViewShowCompleted: persisted.taskViewShowCompleted,
     timelineSortMode: persisted.timelineSortMode,
     ganttPresentationMode: persisted.ganttPresentationMode,
+    ganttTimelineScale: persisted.ganttTimelineScale,
     showHeatmap: persisted.showHeatmap,
     showCriticalPathVisuals: persisted.showCriticalPathVisuals,
     showDependencyArrows: persisted.showDependencyArrows,
@@ -190,6 +197,7 @@ export const hydrateWorkspaceViewState = (
     taskViewShowCompleted: persisted.taskViewShowCompleted,
     timelineSortMode: persisted.timelineSortMode,
     ganttPresentationMode: persisted.ganttPresentationMode,
+    ganttTimelineScale: persisted.ganttTimelineScale,
     showHeatmap: persisted.showHeatmap,
     showCriticalPathVisuals: persisted.showCriticalPathVisuals,
     showDependencyArrows: persisted.showDependencyArrows,
@@ -243,6 +251,7 @@ export const serializeWorkspaceViewState = (
       taskViewShowCompleted: value.taskViewShowCompleted,
       timelineSortMode: value.timelineSortMode,
       ganttPresentationMode: value.ganttPresentationMode,
+      ganttTimelineScale: value.ganttTimelineScale,
       showHeatmap: value.showHeatmap,
       showCriticalPathVisuals: value.showCriticalPathVisuals,
       showDependencyArrows: value.showDependencyArrows,

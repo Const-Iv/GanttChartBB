@@ -52,6 +52,7 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
   const [loading, setLoading] = useState(false);
   const [copying, setCopying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const usesPeriodSelect = kind === "cycle" || kind === "quarter";
 
   const periodOptions = useMemo(
     () =>
@@ -63,7 +64,7 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
   );
 
   useEffect(() => {
-    if (kind !== "cycle") {
+    if (!usesPeriodSelect) {
       if (periodId) setPeriodId("");
       return;
     }
@@ -74,16 +75,16 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
     if (!periodOptions.some((period) => period.id === periodId)) {
       setPeriodId(periodOptions[0].id);
     }
-  }, [kind, periodId, periodOptions]);
+  }, [periodId, periodOptions, usesPeriodSelect]);
 
   const selectedRange = useMemo(() => {
     return resolveTeamPlanRange({
       kind,
       reportingPeriods,
-      periodId: kind === "cycle" ? periodId || undefined : undefined,
+      periodId: usesPeriodSelect ? periodId || undefined : undefined,
       dayDate: /^(?:\d{4}-\d{2}-\d{2})$/.test(dayDate) ? parseDateKey(dayDate) : null,
     });
-  }, [dayDate, kind, periodId, reportingPeriods]);
+  }, [dayDate, kind, periodId, reportingPeriods, usesPeriodSelect]);
 
   const assignedEmployeeRows = useMemo(
     () => (selectedVersion?.payload.employeeRows || []).filter(employee => !employee.isUnassigned),
@@ -144,8 +145,8 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
       const item = await generatePeriodPlanVersion(
         {
           kind,
-          periodId: kind === "cycle" ? periodId || undefined : undefined,
-          dayDate: kind === "cycle" ? undefined : dayDate,
+          periodId: usesPeriodSelect ? periodId || undefined : undefined,
+          dayDate: usesPeriodSelect ? undefined : dayDate,
         },
         projectId
       );
@@ -227,10 +228,11 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
               <option value="day">Daily</option>
               <option value="week">Weekly</option>
               <option value="cycle">Cycle</option>
+              <option value="quarter">Quarter</option>
             </select>
           </label>
 
-          {kind === "cycle" ? (
+          {usesPeriodSelect ? (
             <label className="flex items-center gap-1">
               <span className="text-brand-black/60">Период</span>
               <select
@@ -247,11 +249,11 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
             </label>
           ) : (
             <label className="flex items-center gap-1">
-              <span className="text-brand-black/60">{kind === "week" ? "Старт недели" : "Дата"}</span>
+              <span className="text-brand-black/60">{kind === "week" ? "Дата недели" : "Дата"}</span>
               <InlineDatePicker
                 value={/^(?:\d{4}-\d{2}-\d{2})$/.test(dayDate) ? parseDateKey(dayDate) : null}
                 onChange={(date) => setDayDate(date ? formatDateValue(date) : "")}
-                ariaLabel={kind === "week" ? "Старт недели" : "Дата периода"}
+                ariaLabel={kind === "week" ? "Дата внутри отчетной недели" : "Дата периода"}
                 triggerClassName="min-w-[128px] justify-between rounded border border-brand-gray px-2 py-1 text-[10px] text-brand-black"
                 textClassName="text-[10px] text-brand-black"
                 format="long"

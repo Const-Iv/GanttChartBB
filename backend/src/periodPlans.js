@@ -1,6 +1,7 @@
 "use strict";
 
 const taskLoadModel = require("./lib/taskLoadModel");
+const { resolveReportingPeriodByIdOrDate } = require("./lib/reportingCalendar");
 
 const { resolveTaskLoadModel } = taskLoadModel;
 
@@ -73,16 +74,21 @@ const normalizeRange = (range) => {
   return { ...range, startDate: endDate, endDate: startDate };
 };
 
-const addCalendarDays = (date, days) => {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
-};
-
 const buildTeamPlanLabel = (kind, startDate, endDate, fallbackLabel) => {
   if (kind === "day") return `Daily План ${formatShortDate(startDate)}`;
-  if (kind === "week") return `Weekly План ${formatShortDate(startDate)}-${formatShortDate(endDate)}`;
-  return fallbackLabel ? `Cycle План ${fallbackLabel}` : `Cycle План ${formatShortDate(startDate)}-${formatShortDate(endDate)}`;
+  if (kind === "week") {
+    return fallbackLabel
+      ? `Weekly План ${fallbackLabel}`
+      : `Weekly План ${formatShortDate(startDate)}-${formatShortDate(endDate)}`;
+  }
+  if (kind === "quarter") {
+    return fallbackLabel
+      ? `Quarter План ${fallbackLabel}`
+      : `Quarter План ${formatShortDate(startDate)}-${formatShortDate(endDate)}`;
+  }
+  return fallbackLabel
+    ? `Cycle План ${fallbackLabel}`
+    : `Cycle План ${formatShortDate(startDate)}-${formatShortDate(endDate)}`;
 };
 
 const isDateInRange = (date, startDate, endDate) => {
@@ -92,6 +98,21 @@ const isDateInRange = (date, startDate, endDate) => {
 };
 
 const resolveReportRange = ({ kind, reportingPeriods, periodId, dayDate }) => {
+  const createRangeFromReportingPeriod = (periodKind, period) => {
+    if (!period) return null;
+    const normalizedRange = normalizeRange({
+      id: period.id,
+      kind: periodKind,
+      startDate: period.startDate,
+      endDate: period.endDate,
+    });
+    if (!normalizedRange) return null;
+    return {
+      ...normalizedRange,
+      label: buildTeamPlanLabel(periodKind, normalizedRange.startDate, normalizedRange.endDate, period.label),
+    };
+  };
+
   if (kind === "day") {
     const normalizedDate = normalizeToLocalMidnight(dayDate);
     if (!normalizedDate) return null;
@@ -106,17 +127,18 @@ const resolveReportRange = ({ kind, reportingPeriods, periodId, dayDate }) => {
 
   if (kind === "week") {
     const normalizedDate = normalizeToLocalMidnight(dayDate);
-    if (normalizedDate) {
-      const endDate = addCalendarDays(normalizedDate, 6);
-      return {
-        id: `week-${formatDateKey(normalizedDate)}`,
-        kind,
-        label: buildTeamPlanLabel(kind, normalizedDate, endDate),
-        startDate: normalizedDate,
-        endDate,
-      };
-    }
+    const canonical = resolveReportingPeriodByIdOrDate({
+      kind,
+      periodId,
+      dayDate: normalizedDate || undefined,
+    });
+    const canonicalRange = createRangeFromReportingPeriod(kind, canonical);
+    if (canonicalRange) return canonicalRange;
   }
+
+  const canonicalById = periodId ? resolveReportingPeriodByIdOrDate({ kind, periodId }) : null;
+  const canonicalByIdRange = createRangeFromReportingPeriod(kind, canonicalById);
+  if (canonicalByIdRange) return canonicalByIdRange;
 
   const periods = (Array.isArray(reportingPeriods) ? reportingPeriods : [])
     .filter((period) => period && period.kind === kind)
@@ -125,17 +147,8 @@ const resolveReportRange = ({ kind, reportingPeriods, periodId, dayDate }) => {
   if (periods.length === 0) return null;
   const selected = periodId ? periods.find((period) => period.id === periodId) : periods[0];
   if (!selected) return null;
-  const normalizedRange = normalizeRange({
-    id: selected.id,
-    kind,
-    startDate: selected.startDate,
-    endDate: selected.endDate,
-  });
-  if (!normalizedRange) return null;
-  return {
-    ...normalizedRange,
-    label: buildTeamPlanLabel(kind, normalizedRange.startDate, normalizedRange.endDate, selected.label),
-  };
+  const canonical = resolveReportingPeriodByIdOrDate({ kind, periodId: selected.id });
+  return createRangeFromReportingPeriod(kind, canonical || selected);
 };
 
 const buildAutoPlanBaselinePrefix = (range) => `${AUTO_PLAN_BASELINE_PREFIX}::${range.kind}::${range.id}::`;

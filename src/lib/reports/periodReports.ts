@@ -1,6 +1,7 @@
 import { findEffectiveEntry, normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
-import { addCalendarDays, getTaskWorkingDates, isWorkingDay } from "@/lib/schedule/dates";
+import { resolveReportingPeriodByIdOrDate } from "@/lib/reportingCalendar";
+import { getTaskWorkingDates, isWorkingDay } from "@/lib/schedule/dates";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import type { Group, ProjectSnapshot, ReportingPeriod, Task, TaskAssignment, WorkNorm } from "@/lib/types";
 
@@ -513,6 +514,20 @@ export const resolveReportRange = (params: {
 }): PeriodReportRange | null => {
   const { kind, reportingPeriods, periodId, dayDate } = params;
 
+  const createRangeFromReportingPeriod = (
+    periodKind: Exclude<PeriodReportKind, "day">,
+    period: ReportingPeriod | null,
+  ): PeriodReportRange | null => {
+    if (!period) return null;
+    return normalizeRange({
+      id: period.id,
+      kind: periodKind,
+      label: period.label,
+      startDate: new Date(period.startDate),
+      endDate: new Date(period.endDate),
+    });
+  };
+
   if (kind === "day") {
     if (!dayDate || !isDateValid(dayDate)) return null;
     const normalizedDate = normalizeToLocalMidnight(dayDate);
@@ -525,17 +540,19 @@ export const resolveReportRange = (params: {
     };
   }
 
-  if (kind === "week" && dayDate && isDateValid(dayDate)) {
-    const startDate = normalizeToLocalMidnight(dayDate);
-    const endDate = normalizeToLocalMidnight(addCalendarDays(startDate, 6));
-    return {
-      id: `week-${formatDateKey(startDate)}`,
+  if (kind === "week") {
+    const canonical = resolveReportingPeriodByIdOrDate({
       kind,
-      label: `Неделя ${formatShortDate(startDate)}-${formatShortDate(endDate)}`,
-      startDate,
-      endDate,
-    };
+      periodId,
+      dayDate: dayDate && isDateValid(dayDate) ? dayDate : undefined,
+    });
+    const canonicalRange = createRangeFromReportingPeriod(kind, canonical);
+    if (canonicalRange) return canonicalRange;
   }
+
+  const canonicalById = periodId ? resolveReportingPeriodByIdOrDate({ kind, periodId }) : null;
+  const canonicalByIdRange = createRangeFromReportingPeriod(kind, canonicalById);
+  if (canonicalByIdRange) return canonicalByIdRange;
 
   const periods = reportingPeriods
     .filter(period => period.kind === kind)
@@ -546,15 +563,8 @@ export const resolveReportRange = (params: {
   const matched = periodId ? periods.find(period => period.id === periodId) : periods[0];
   if (!matched) return null;
 
-  const range: PeriodReportRange = {
-    id: matched.id,
-    kind,
-    label: matched.label,
-    startDate: new Date(matched.startDate),
-    endDate: new Date(matched.endDate),
-  };
-
-  return normalizeRange(range);
+  const canonical = resolveReportingPeriodByIdOrDate({ kind, periodId: matched.id });
+  return createRangeFromReportingPeriod(kind, canonical || matched);
 };
 
 export const buildPeriodPlanReport = (params: {

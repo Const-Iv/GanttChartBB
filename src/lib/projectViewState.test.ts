@@ -14,6 +14,7 @@ describe("projectViewState", () => {
 
     expect(state.activeTab).toBe("gantt");
     expect(state.ganttPresentationMode).toBe("grouped");
+    expect(state.ganttTimelineScale).toBe("day");
     expect(state.showCriticalPathVisuals).toBe(true);
     expect(state.timelineSortMode).toBe("gantt");
     expect(state.showDependencyArrows).toBe(false);
@@ -35,6 +36,7 @@ describe("projectViewState", () => {
         ganttGroupFilterImplicitAll: false,
         timelineSortMode: "date_desc",
         ganttPresentationMode: "flat",
+        ganttTimelineScale: "cycle",
         showCriticalPathVisuals: false,
         showDependencyArrows: true,
         showHeatmap: false,
@@ -62,6 +64,7 @@ describe("projectViewState", () => {
     expect(normalized.ganttGroupFilterImplicitAll).toBe(false);
     expect(normalized.timelineSortMode).toBe("gantt");
     expect(normalized.ganttPresentationMode).toBe("flat");
+    expect(normalized.ganttTimelineScale).toBe("cycle");
     expect(normalized.showCriticalPathVisuals).toBe(false);
     expect(normalized.showDependencyArrows).toBe(true);
     expect(normalized.showHeatmap).toBe(false);
@@ -77,10 +80,12 @@ describe("projectViewState", () => {
   it("falls back to grouped mode and hidden dependency arrows for invalid persisted toggles", () => {
     const normalized = normalizePersistedProjectViewState({
       ganttPresentationMode: "broken-mode",
+      ganttTimelineScale: "broken-scale",
       showDependencyArrows: "yes",
     });
 
     expect(normalized.ganttPresentationMode).toBe("grouped");
+    expect(normalized.ganttTimelineScale).toBe("day");
     expect(normalized.showDependencyArrows).toBe(false);
   });
 

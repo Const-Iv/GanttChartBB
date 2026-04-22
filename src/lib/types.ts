@@ -210,7 +210,7 @@ export type TaskViolation =
 
 export type ReportingPeriodKind = "year" | "quarter" | "cycle" | "week";
 
-export type PeriodPlanKind = "day" | "week" | "cycle";
+export type PeriodPlanKind = "day" | "week" | "cycle" | "quarter";
 
 export type PeriodPlanVersionStatus = "draft" | "published" | "archived";
 
