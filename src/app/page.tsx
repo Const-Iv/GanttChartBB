@@ -137,6 +137,10 @@ import { duplicateLeafTaskForResources } from "@/lib/gantt/taskBulkDuplicate";
 import { moveLeafTaskToParent } from "@/lib/gantt/taskHierarchy";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 import { buildGroupedDependencyOverlayLayout } from "@/lib/gantt/dependency-overlay-layout";
+import {
+  buildTimelineBudgetModel,
+  createEmptyTimelineBudgetModel,
+} from "@/lib/gantt/timelineBudget";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import { isScheduleOutdated } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import {
@@ -11201,6 +11205,17 @@ function ProjectApp() {
     });
   }, [ganttTimelineScale, projectStartDate, totalProjectDays]);
 
+  const timelineBudgetEnabled = activeTab === "timeline" && ganttTimelineScale !== "day";
+  const timelineBudgetModel = useMemo(() => {
+    if (!timelineBudgetEnabled || timelineScalePeriodsForPositions.length === 0) {
+      return createEmptyTimelineBudgetModel();
+    }
+    return buildTimelineBudgetModel({
+      snapshot: createSnapshot(),
+      periods: timelineScalePeriodsForPositions,
+    });
+  }, [createSnapshot, timelineBudgetEnabled, timelineScalePeriodsForPositions]);
+
   const [visibleDayRange, setVisibleDayRange] = useState(() => {
     const initialEnd = Math.min(totalProjectDays - 1, 30);
     return { start: 0, end: Math.max(0, initialEnd) };
@@ -11492,6 +11507,19 @@ function ProjectApp() {
     visibleTasksById,
   ]);
 
+  const getTimelineBudgetRowCost = (row: TimelineHelicopterRow, periodId: string) => {
+    if (!timelineBudgetEnabled) return 0;
+    if (row.kind === "group") {
+      return timelineBudgetModel.groupCostsByPeriodId.get(periodId)?.get(row.groupId) ?? 0;
+    }
+    return timelineBudgetModel.epicCostsByPeriodId.get(periodId)?.get(row.epicId) ?? 0;
+  };
+
+  const getTimelineServiceBudgetCost = (periodId: string) => {
+    if (!timelineBudgetEnabled) return 0;
+    return timelineBudgetModel.serviceCostsByPeriodId.get(periodId) ?? 0;
+  };
+
   const renderTimelineHelicopterRow = (row: TimelineHelicopterRow): React.ReactNode => {
     const bar = buildTimelineRangeBar(row.startDate, row.finishDate);
     const fillWidth = Math.max(0, Math.min(bar.width, Math.round((bar.width * row.progress) / 100)));
@@ -11574,12 +11602,28 @@ function ProjectApp() {
                 />
               );
             }
+            const rowBudgetCost =
+              column.kind === "period" ? getTimelineBudgetRowCost(row, column.period.id) : 0;
             return (
               <div
                 key={getTimelineColumnKey(column, row.id)}
-                className={`border-r border-brand-gray ${getTimelineColumnGridClass(column)}`}
+                className={`relative border-r border-brand-gray ${getTimelineColumnGridClass(column)}`}
                 style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
-              />
+              >
+                {rowBudgetCost > 0 && (
+                  <span
+                    data-testid="timeline-budget-row-badge"
+                    data-budget-row-kind={row.kind}
+                    data-budget-row-id={row.id}
+                    data-budget-period-id={column.kind === "period" ? column.period.id : undefined}
+                    className="pointer-events-none absolute right-1 top-0 inline-flex h-2.5 max-w-[92px] items-center rounded-sm border border-brand-black/10 bg-white/95 px-1 text-[8px] font-semibold leading-none text-brand-black shadow-sm"
+                    style={{ zIndex: GANTT_LAYER_TIMELINE + 3 }}
+                    title={`${row.label} · ${column.kind === "period" ? column.label : ""}: план ${formatMoney(rowBudgetCost)}`}
+                  >
+                    <span className="truncate">{formatTimelineBudgetBadge(rowBudgetCost)}</span>
+                  </span>
+                )}
+              </div>
             );
           })}
           {rightSpacerWidth > 0 && (
@@ -11628,6 +11672,85 @@ function ProjectApp() {
       </div>
     );
   };
+
+  const renderTimelineServiceBudgetRow = (): React.ReactNode => (
+    <div
+      data-testid="timeline-budget-service-row"
+      className="relative flex border-b border-brand-gray/70 bg-brand-yellow/10"
+      style={{ height: `${ROW_HEIGHT}px` }}
+    >
+      <div
+        className="sticky left-0 flex flex-col justify-center gap-0.5 border-r border-brand-gray px-3"
+        style={{
+          width: `${TASK_NAME_WIDTH}px`,
+          minWidth: `${TASK_NAME_WIDTH}px`,
+          backgroundColor: "rgb(255, 250, 221)",
+          zIndex: GANTT_LAYER_LEFT_STICKY,
+          borderLeft: "4px solid rgba(255, 210, 0, 0.9)",
+        }}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-flex h-5 w-5 items-center justify-center rounded-sm bg-brand-black text-[10px] font-semibold text-brand-yellow">
+            $
+          </span>
+          <span className="truncate text-sm font-semibold text-brand-black">Сервисы</span>
+        </div>
+        <div className="truncate text-[10px] text-brand-black/55">
+          Плановые сервисные расходы
+        </div>
+      </div>
+      <div className="relative flex">
+        {leftSpacerWidth > 0 && (
+          <div
+            aria-hidden="true"
+            style={{ width: `${leftSpacerWidth}px`, minWidth: `${leftSpacerWidth}px` }}
+          />
+        )}
+        {visibleTimelineColumns.map((column) => {
+          if (column.kind === "collapsed") {
+            return (
+              <div
+                key={`service-collapsed-${column.hiddenKind}-${column.startIndex}-${column.endIndex}`}
+                aria-hidden="true"
+                className="border-r border-brand-gray bg-brand-gray/30"
+                style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+                title={`Свернуто: ${column.rangeLabel}`}
+              />
+            );
+          }
+          const serviceBudgetCost =
+            column.kind === "period" ? getTimelineServiceBudgetCost(column.period.id) : 0;
+          return (
+            <div
+              key={getTimelineColumnKey(column, "timeline-service-budget")}
+              className={`relative border-r border-brand-gray ${getTimelineColumnGridClass(column)}`}
+              style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
+            >
+              {serviceBudgetCost > 0 && (
+                <span
+                  data-testid="timeline-budget-row-badge"
+                  data-budget-row-kind="services"
+                  data-budget-row-id="services"
+                  data-budget-period-id={column.kind === "period" ? column.period.id : undefined}
+                  className="pointer-events-none absolute right-1 top-0 inline-flex h-2.5 max-w-[92px] items-center rounded-sm border border-brand-black/10 bg-white/95 px-1 text-[8px] font-semibold leading-none text-brand-black shadow-sm"
+                  style={{ zIndex: GANTT_LAYER_TIMELINE + 3 }}
+                  title={`Сервисы · ${column.kind === "period" ? column.label : ""}: план ${formatMoney(serviceBudgetCost)}`}
+                >
+                  <span className="truncate">{formatTimelineBudgetBadge(serviceBudgetCost)}</span>
+                </span>
+              )}
+            </div>
+          );
+        })}
+        {rightSpacerWidth > 0 && (
+          <div
+            aria-hidden="true"
+            style={{ width: `${rightSpacerWidth}px`, minWidth: `${rightSpacerWidth}px` }}
+          />
+        )}
+      </div>
+    </div>
+  );
 
   // Закрытие календаря при клике вне его
   useEffect(() => {
@@ -13035,6 +13158,14 @@ function ProjectApp() {
       minimumFractionDigits: 1,
       maximumFractionDigits: 1,
     }).format(rounded);
+  };
+
+  const formatTimelineBudgetBadge = (value: number) => {
+    const amount = Math.round((value || 0) * 10) / 10;
+    const absAmount = Math.abs(amount);
+    if (absAmount >= 1_000_000) return `$${(amount / 1_000_000).toFixed(1)}M`;
+    if (absAmount >= 1_000) return `$${(amount / 1_000).toFixed(1)}k`;
+    return formatMoney(amount);
   };
 
   const getComparisonDeltaClassName = (delta: number) => {
@@ -25604,12 +25735,18 @@ function ProjectApp() {
                   );
                 }
                 if (column.kind === "period") {
+                  const periodBudget = timelineBudgetEnabled
+                    ? timelineBudgetModel.periodTotalsById.get(column.period.id)
+                    : undefined;
+                  const periodTitle = periodBudget
+                    ? `${column.label} · ${column.rangeLabel} · План ${formatMoney(periodBudget.plannedCost)} · Люди ${formatMoney(periodBudget.plannedLaborCost)} · Сервисы ${formatMoney(periodBudget.plannedServiceCost)}`
+                    : `${column.label} · ${column.rangeLabel}`;
                   return (
                     <div
                       key={`period-header-${column.period.id}-${column.startIndex}-${column.endIndex}`}
                       className={`flex flex-col items-center justify-center border-r border-brand-gray px-1 py-1 text-center text-[10px] font-semibold leading-tight text-brand-black ${getTimelineColumnHeaderClass(column)}`}
                       style={{ width: `${DAY_WIDTH}px`, minWidth: `${DAY_WIDTH}px` }}
-                      title={`${column.label} · ${column.rangeLabel}`}
+                      title={periodTitle}
                     >
                       <div className="flex max-w-full items-center gap-1">
                         <span className="truncate">{column.label}</span>
@@ -25618,6 +25755,15 @@ function ProjectApp() {
                       <div className="mt-0.5 max-w-full truncate text-[9px] font-normal text-brand-black/50">
                         {column.rangeLabel}
                       </div>
+                      {periodBudget && (
+                        <div
+                          data-testid="timeline-budget-period-header"
+                          data-budget-period-id={column.period.id}
+                          className="mt-0.5 max-w-full truncate rounded-sm bg-brand-black px-1 text-[9px] font-semibold leading-tight text-brand-yellow"
+                        >
+                          План {formatTimelineBudgetBadge(periodBudget.plannedCost)}
+                        </div>
+                      )}
                     </div>
                   );
                 }
@@ -26007,12 +26153,15 @@ function ProjectApp() {
 
             {activeTab === "timeline" && (
               <>
-                {timelineHelicopterRows.length === 0 ? (
+                {timelineHelicopterRows.length === 0 && !timelineBudgetModel.hasServiceBudget ? (
                   <div className="px-4 py-6 text-xs text-brand-black/50">
                     Нет групп и эпиков под выбранные фильтры
                   </div>
                 ) : (
-                  timelineHelicopterRows.map((row) => renderTimelineHelicopterRow(row))
+                  <>
+                    {timelineHelicopterRows.map((row) => renderTimelineHelicopterRow(row))}
+                    {timelineBudgetModel.hasServiceBudget && renderTimelineServiceBudgetRow()}
+                  </>
                 )}
               </>
             )}
