@@ -286,6 +286,11 @@ test("PR smoke: grouped header is standardized and task actions live in drawer",
     }
 
     await expect(groupHeaders.first()).toBeVisible();
+    const groupSummaryBars = page.locator("[data-gantt-group-summary-bar='true']");
+    expect(await groupSummaryBars.count()).toBeGreaterThan(0);
+    await expect(groupSummaryBars.first()).toBeVisible();
+    await expect(groupSummaryBars.first()).toContainText(/\d+д/);
+
     const colorTriggers = page.locator("[data-group-color-trigger='true']");
     await expect(colorTriggers).toHaveCount(headerCount);
 
@@ -567,6 +572,11 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     const epicRows = page.locator("[data-timeline-helicopter-row-kind='epic']");
     await expect(groupRows).toHaveCount(1);
     await expect(epicRows).toHaveCount(1);
+    const helicopterTextColors = await page
+      .locator("[data-timeline-helicopter-text='true']")
+      .evaluateAll((nodes) => nodes.map((node) => window.getComputedStyle(node).color));
+    expect(helicopterTextColors.length).toBeGreaterThan(0);
+    expect([...new Set(helicopterTextColors)].sort()).toEqual(["rgb(0, 0, 0)"]);
 
     if (await collapseAllGroupsButton.isDisabled()) {
       await expect(expandAllGroupsButton).toBeEnabled();

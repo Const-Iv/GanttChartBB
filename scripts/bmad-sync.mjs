@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 export const EXPECTED_PROJECT_KNOWLEDGE = "{project-root}/.memory-bank";
 export const EXPECTED_PROJECT_KNOWLEDGE_LINE =
   `project_knowledge: "${EXPECTED_PROJECT_KNOWLEDGE}"`;
+export const CODEX_SKILLS_DIR = path.join(".agents", "skills");
+export const LEGACY_CLAUDE_SKILLS_DIR = path.join(".claude", "skills");
 
 export const syncBmadConfigContent = (content) => {
   const projectKnowledgePattern = /^project_knowledge:\s*"?([^"\r\n]+)"?[ \t]*$/m;
@@ -47,22 +49,56 @@ export const syncBmadConfigFile = (repoRoot) => {
   };
 };
 
+export const syncCodexSkillsFromClaude = (repoRoot) => {
+  const sourcePath = path.join(repoRoot, LEGACY_CLAUDE_SKILLS_DIR);
+  const targetPath = path.join(repoRoot, CODEX_SKILLS_DIR);
+
+  if (!fs.existsSync(sourcePath)) {
+    return {
+      changed: false,
+      sourcePath,
+      targetPath,
+    };
+  }
+
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  fs.rmSync(targetPath, { recursive: true, force: true });
+  fs.cpSync(sourcePath, targetPath, { recursive: true });
+  fs.rmSync(sourcePath, { recursive: true, force: true });
+
+  return {
+    changed: true,
+    sourcePath,
+    targetPath,
+  };
+};
+
 const main = () => {
   const scriptPath = fileURLToPath(import.meta.url);
   const repoRoot = path.resolve(path.dirname(scriptPath), "..");
-  const result = syncBmadConfigFile(repoRoot);
-  const relativeConfigPath = path.relative(repoRoot, result.configPath);
+  const configResult = syncBmadConfigFile(repoRoot);
+  const skillsResult = syncCodexSkillsFromClaude(repoRoot);
+  const relativeConfigPath = path.relative(repoRoot, configResult.configPath);
 
-  if (result.changed) {
+  if (configResult.changed) {
     console.log(
       `[bmad-sync] Updated ${relativeConfigPath} to use ${EXPECTED_PROJECT_KNOWLEDGE_LINE}.`,
     );
-    return;
+  } else {
+    console.log(
+      `[bmad-sync] ${relativeConfigPath} already uses ${EXPECTED_PROJECT_KNOWLEDGE_LINE}.`,
+    );
   }
 
-  console.log(
-    `[bmad-sync] ${relativeConfigPath} already uses ${EXPECTED_PROJECT_KNOWLEDGE_LINE}.`,
-  );
+  if (skillsResult.changed) {
+    console.log(
+      `[bmad-sync] Migrated ${LEGACY_CLAUDE_SKILLS_DIR} to ${CODEX_SKILLS_DIR}.`,
+    );
+  } else {
+    console.log(
+      `[bmad-sync] ${LEGACY_CLAUDE_SKILLS_DIR} is absent; ${CODEX_SKILLS_DIR} was left unchanged.`,
+    );
+  }
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

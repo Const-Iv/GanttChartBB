@@ -91,8 +91,7 @@ UI-контуры QA:
 В проект установлен BMAD Method v6:
 
 - framework и workflow-описания: `_bmad/`
-- skills для Claude Code: `.claude/skills/`
-- skills для Cursor: `.cursor/skills/`
+- skills для Codex: `.agents/skills/`
 - локальные артефакты BMAD: `_bmad-output/` (gitignored, отдельные для каждого `worktree`)
 
 Практический маршрут:
