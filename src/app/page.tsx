@@ -271,6 +271,10 @@ import {
 import { resolveResourceCalendarForDate } from "@/lib/resources/resourceCalendar";
 import { buildRenderableGanttGroups } from "@/lib/gantt/groupVisibility";
 import { buildTaskRenderSegments as buildTaskRenderSegmentsModel } from "@/lib/gantt/renderSegments";
+import {
+  buildTaskSummaryDateWindow,
+  getTaskDateWindowCalendarDays,
+} from "@/lib/gantt/taskDateWindow";
 import { getTaskConstraintViolation } from "@/lib/gantt/taskConstraintViolation";
 import { getTaskViolationVisibility } from "@/lib/gantt/taskViolationVisibility";
 import {
@@ -11355,6 +11359,22 @@ function ProjectApp() {
     return { left, width };
   };
 
+  type TimelineSummaryBar = {
+    left: number;
+    width: number;
+    days: number;
+    rangeLabel: string;
+  };
+
+  const buildTimelineSummaryBar = (startDate: Date, finishDate: Date): TimelineSummaryBar => {
+    const position = buildTimelineRangeBar(startDate, finishDate);
+    return {
+      ...position,
+      days: getTaskDateWindowCalendarDays({ start: startDate, finish: finishDate }),
+      rangeLabel: `${formatShortDate(startDate)}–${formatShortDate(finishDate)}`,
+    };
+  };
+
   const getTaskTimelineBounds = (task: Task, renderSegments?: RenderSegment[]) => {
     const segments = renderSegments && renderSegments.length > 0 ? renderSegments : getTaskRenderSegments(task);
     const firstSegment = segments[0];
@@ -11399,6 +11419,26 @@ function ProjectApp() {
     timelineScalePeriodsForPositions,
     totalProjectDays,
     visibleTasks,
+  ]);
+
+  const ganttGroupSummaryBarsById = useMemo(() => {
+    const map = new Map<string, TimelineSummaryBar>();
+    ganttRenderableGroups.forEach(group => {
+      const groupTasks = taskViewFilteredTasks.filter(task => task.groupId === group.id);
+      const groupWindow = buildTaskSummaryDateWindow(groupTasks);
+      if (!groupWindow) return;
+      map.set(group.id, buildTimelineSummaryBar(groupWindow.start, groupWindow.finish));
+    });
+    return map;
+  }, [
+    collapseLastWeek,
+    collapseOlderPeriod,
+    ganttRenderableGroups,
+    ganttTimelineScale,
+    projectStartDate,
+    taskViewFilteredTasks,
+    timelineScalePeriodsForPositions,
+    totalProjectDays,
   ]);
 
   const violatedDependencyKeys = useMemo(() => {
@@ -11499,7 +11539,7 @@ function ProjectApp() {
     const stickyBackground = row.kind === "group" ? rowTintColor : "rgb(255, 255, 255)";
     const rowBorderClass = row.kind === "group" ? "border-b-2 border-brand-gray" : "border-b border-brand-gray/70";
     const rowBarHeight = row.kind === "group" ? 28 : 22;
-    const rowIcon = row.kind === "group" ? <Folders className="h-4 w-4 text-brand-black/55" /> : <FolderOpen className="h-4 w-4 text-brand-black/45" />;
+    const rowIcon = row.kind === "group" ? <Folders className="h-4 w-4 text-black" /> : <FolderOpen className="h-4 w-4 text-black" />;
     const rowMeta =
       row.kind === "group"
         ? `${row.epicCount} эпиков • ${row.leafTaskCount} задач`
@@ -11530,7 +11570,7 @@ function ProjectApp() {
                 type="button"
                 onClick={() => toggleGroupCollapse(row.groupId)}
                 aria-label={row.isCollapsed ? `Развернуть группу ${row.label}` : `Свернуть группу ${row.label}`}
-                className="rounded p-1 text-brand-black/60 transition-colors hover:bg-brand-yellow/20 hover:text-brand-black"
+                className="rounded p-1 text-black transition-colors hover:bg-brand-yellow/20 hover:text-black"
                 title={row.isCollapsed ? "Развернуть группу" : "Свернуть группу"}
               >
                 {row.isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -11538,17 +11578,24 @@ function ProjectApp() {
             )}
             {rowIcon}
             <span
-              className={`truncate text-brand-black ${
+              data-timeline-helicopter-text="true"
+              className={`truncate text-black ${
                 row.kind === "group" ? "text-sm font-semibold" : "text-xs font-medium"
               }`}
             >
               {row.label}
             </span>
-            <span className="ml-auto inline-flex items-center rounded-full bg-brand-black px-1.5 py-0.5 text-[9px] font-semibold text-brand-yellow">
+            <span
+              data-timeline-helicopter-text="true"
+              className="ml-auto inline-flex items-center rounded-full border border-black/15 bg-brand-yellow/50 px-1.5 py-0.5 text-[9px] font-semibold text-black"
+            >
               {row.progress}%
             </span>
           </div>
-          <div className="flex items-center gap-2 text-[10px] text-brand-black/55">
+          <div
+            data-timeline-helicopter-text="true"
+            className="flex items-center gap-2 text-[10px] text-black"
+          >
             <span>{rowMeta}</span>
             <span>•</span>
             <span>{formatShortDate(row.startDate)}–{formatShortDate(row.finishDate)}</span>
@@ -11604,21 +11651,21 @@ function ProjectApp() {
             title={`${row.progress}% выполнено • ${formatShortDate(row.startDate)}–${formatShortDate(row.finishDate)}`}
           >
             <div
-              className={row.kind === "group" ? "h-full bg-brand-black/85" : "h-full bg-brand-yellow/80"}
+              className={row.kind === "group" ? "h-full bg-black/10" : "h-full bg-brand-yellow/80"}
               style={{ width: `${fillWidth}px` }}
             />
             <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-2">
               <span
+                data-timeline-helicopter-text="true"
                 className={`truncate font-semibold ${
-                  row.kind === "group" ? "text-xs text-white" : "text-[11px] text-brand-black/80"
+                  row.kind === "group" ? "text-xs text-black" : "text-[11px] text-black"
                 }`}
               >
                 {row.label}
               </span>
               <span
-                className={`ml-2 whitespace-nowrap text-[10px] font-semibold ${
-                  row.kind === "group" ? "text-white/85" : "text-brand-black/60"
-                }`}
+                data-timeline-helicopter-text="true"
+                className="ml-2 whitespace-nowrap text-[10px] font-semibold text-black"
               >
                 {row.progress}%
               </span>
@@ -25715,6 +25762,7 @@ function ProjectApp() {
                 {/* Task Rows - Grouped by Groups */}
                 {ganttRenderableGroups.map(group => {
                 const groupTintColor = mixHexWithWhite(group.color, GROUP_TINT_ALPHA);
+                const groupSummaryBar = ganttGroupSummaryBarsById.get(group.id);
                 
                 return (
                   <React.Fragment key={group.id}>
@@ -25836,7 +25884,7 @@ function ProjectApp() {
                           </button>
                         </div>
                       </div>
-                      <div className="flex">
+                      <div className="relative flex">
                         {leftSpacerWidth > 0 && (
                           <div
                             aria-hidden="true"
@@ -25875,6 +25923,28 @@ function ProjectApp() {
                             aria-hidden="true"
                             style={{ width: `${rightSpacerWidth}px`, minWidth: `${rightSpacerWidth}px` }}
                           />
+                        )}
+                        {groupSummaryBar && (
+                          <div
+                            data-gantt-group-summary-bar="true"
+                            data-group-id={group.id}
+                            className="absolute top-1/2 flex items-center justify-between gap-2 -translate-y-1/2 overflow-hidden rounded-sm bg-brand-black/70 px-2 text-white shadow-sm pointer-events-none"
+                            style={{
+                              left: `${groupSummaryBar.left}px`,
+                              width: `${groupSummaryBar.width}px`,
+                              height: "24px",
+                              zIndex: GANTT_LAYER_TIMELINE,
+                            }}
+                            title={`Группа ${group.name}: ${groupSummaryBar.rangeLabel} | ${groupSummaryBar.days}д`}
+                          >
+                            <span className="flex min-w-0 items-center gap-1">
+                              <FolderOpen className="h-3.5 w-3.5 flex-shrink-0 text-white/70" />
+                              <span className="truncate text-xs font-semibold">{group.name}</span>
+                            </span>
+                            <span className="flex-shrink-0 text-xs font-bold text-white/90">
+                              {groupSummaryBar.days}д
+                            </span>
+                          </div>
                         )}
                       </div>
                     </div>

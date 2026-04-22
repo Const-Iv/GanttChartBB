@@ -66,7 +66,7 @@ These instructions apply only to the `gantt-bb` project directory.
 
 ## BMAD Method Integration (Mandatory When BMAD Is Used)
 
-- Canonical BMAD installation for this repository lives in `_bmad/`; generated teammate skill entrypoints live in `.claude/skills/` and `.cursor/skills/`.
+- Canonical BMAD installation for this repository lives in `_bmad/`; generated teammate skill entrypoints for Codex live in `.agents/skills/`.
 - For this repository, BMAD project context must resolve to `.memory-bank/project-context.md`; when BMAD workflows need governance or recent operational lessons, they must also read `AGENTS.md`, `.memory-bank/*`, and `CODEX_MEMORY.md`.
 - `_bmad-output/` is worktree-local scratch for BMAD artifacts and must stay uncommitted; do not treat it as a source of truth for conveyor state, committed plans, or shared operational docs.
 - In parallel work, run BMAD inside the task-specific worktree created by `task:start` and prefer a fresh chat/context per workflow so each worktree keeps its own isolated artifact trail.

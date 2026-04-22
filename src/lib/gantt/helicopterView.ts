@@ -1,9 +1,4 @@
-import {
-  alignToTaskWorkingDayForward,
-  getTaskBreakDateSet,
-  getTaskManualWorkingDateSet,
-  getTaskWorkingDates,
-} from "@/lib/schedule/dates";
+import { buildTaskSummaryDateWindow } from "@/lib/gantt/taskDateWindow";
 import type { Group, Task } from "@/lib/types";
 
 export type TimelineHelicopterRow =
@@ -44,34 +39,8 @@ type BuildTimelineHelicopterRowsParams = {
   groups: Group[];
 };
 
-type TaskDateWindow = {
-  start: Date;
-  finish: Date;
-};
-
 const FALLBACK_GROUP_NAME = "Без группы";
 const DEFAULT_MILESTONE_TITLE_LIMIT = 8;
-
-const getTaskEffectiveDates = (task: Task): TaskDateWindow => {
-  const workingDates = getTaskWorkingDates(task);
-  if (workingDates.length > 0) {
-    return {
-      start: workingDates[0],
-      finish: workingDates[workingDates.length - 1],
-    };
-  }
-
-  const fallbackDate = alignToTaskWorkingDayForward(
-    task.startDate,
-    getTaskBreakDateSet(task),
-    getTaskManualWorkingDateSet(task)
-  );
-
-  return {
-    start: fallbackDate,
-    finish: fallbackDate,
-  };
-};
 
 const buildMilestoneTitle = (
   tasks: Task[],
@@ -92,19 +61,6 @@ const buildMilestoneTitle = (
   }
 
   return [`Вехи: ${milestoneTasks.length}`, ...lines].join("\n");
-};
-
-const buildSummaryWindow = (tasks: Task[]): TaskDateWindow | null => {
-  if (tasks.length === 0) return null;
-
-  const windows = tasks.map(getTaskEffectiveDates);
-  const startMs = Math.min(...windows.map((window) => window.start.getTime()));
-  const finishMs = Math.max(...windows.map((window) => window.finish.getTime()));
-
-  return {
-    start: new Date(startMs),
-    finish: new Date(finishMs),
-  };
 };
 
 const buildWeightedProgress = (tasks: Task[]) => {
@@ -145,7 +101,7 @@ export const buildTimelineHelicopterRows = ({
 
       if (groupLeafTasks.length === 0) return;
 
-      const groupWindow = buildSummaryWindow(groupLeafTasks);
+      const groupWindow = buildTaskSummaryDateWindow(groupLeafTasks);
       if (!groupWindow) return;
 
       const epicRows = groupLeafTasks.reduce<Map<string, Task[]>>((accumulator, task) => {
@@ -185,7 +141,7 @@ export const buildTimelineHelicopterRows = ({
         })
         .forEach(([epicId, epicLeafTasks]) => {
           const epicTask = parentTasksById.get(epicId);
-          const epicWindow = buildSummaryWindow(epicLeafTasks);
+          const epicWindow = buildTaskSummaryDateWindow(epicLeafTasks);
           if (!epicTask || !epicWindow) return;
 
           rows.push({
