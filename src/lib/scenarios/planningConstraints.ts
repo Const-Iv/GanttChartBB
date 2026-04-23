@@ -12,6 +12,7 @@ import {
   getScenarioLineTotalHours,
   getScenarioLineUnits,
 } from "@/lib/scenarios/lineMath";
+import { summarizeScenarioSchedule } from "@/lib/scenarios/scheduleSummary";
 import type {
   DependencyType,
   ReportingPeriod,
@@ -681,14 +682,10 @@ const calculateCycleBudgetSchedule = ({
     unitFinishDates.set(getUnitKey(unit.lineId, unit.unitIndex), parseDateKey(actualEndDate));
   }
 
-  const start = normalizeDate(startDate);
-  let finish = start;
-  const workingDays = new Set<string>();
-  for (const slot of slots) {
-    const slotEnd = parseDateKey(slot.endDate);
-    if (slotEnd.getTime() > finish.getTime()) finish = slotEnd;
-    Object.keys(slot.hoursPerDay).forEach((dateKey) => workingDays.add(dateKey));
-  }
+  const scheduleSummary = summarizeScenarioSchedule({
+    startDate,
+    slots,
+  });
 
   const cycleBudgetDiagnostics = [...ledgers.values()]
     .sort((a, b) => a.cycle.startDate.getTime() - b.cycle.startDate.getTime())
@@ -712,10 +709,10 @@ const calculateCycleBudgetSchedule = ({
     calculatedAt: new Date().toISOString(),
     inputHash,
     slots,
-    totalDurationDays: Math.max(1, workingDays.size),
-    totalCalendarDays: getCalendarDaySpanInclusive(start, finish),
-    forecastStart: formatDateKey(start),
-    forecastFinish: formatDateKey(finish),
+    totalDurationDays: scheduleSummary.totalDurationDays,
+    totalCalendarDays: scheduleSummary.totalCalendarDays,
+    forecastStart: scheduleSummary.forecastStart,
+    forecastFinish: scheduleSummary.forecastFinish,
     unfixableErrors: baseSchedule.unfixableErrors,
     planningMode: "cycle_budget",
     cycleBudgetDiagnostics,

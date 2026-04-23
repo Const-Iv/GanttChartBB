@@ -113,6 +113,8 @@ describe("applyScenarioPlanningConstraints cycle budget", () => {
     });
 
     expect(schedule.forecastFinish).toBe("2026-01-12");
+    expect(schedule.totalDurationDays).toBe(6);
+    expect(schedule.totalCalendarDays).toBe(8);
     expect(schedule.slots[0].hoursPerDay).toEqual({
       "2026-01-05": 8,
       "2026-01-12": 8,

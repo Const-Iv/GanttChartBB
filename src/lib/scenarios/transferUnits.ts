@@ -1,3 +1,4 @@
+import { formatDateKey, isWorkingDay, parseDateKey } from "@/lib/schedule/dates";
 import type { ScenarioCalculatedSlot } from "@/lib/types";
 
 const MIN_ASSIGNMENT_UNITS = 1;
@@ -51,6 +52,64 @@ export const resolveScenarioTransferResourceId = (
   slot: ScenarioCalculatedSlot | null | undefined,
   fallbackResourceId: string | null
 ): string | null => slot?.resourceId ?? fallbackResourceId;
+
+type ScenarioTransferTaskWindow = {
+  startDate: Date;
+  duration: number;
+  breakDates: string[];
+  manualWorkingDates: string[];
+};
+
+const getScenarioTransferDateKeys = (slot: ScenarioCalculatedSlot): string[] =>
+  Array.from(
+    new Set([
+      slot.startDate,
+      slot.endDate,
+      ...Object.entries(slot.hoursPerDay || {})
+        .filter(([, hours]) => Number.isFinite(hours) && hours > 0)
+        .map(([dateKey]) => dateKey),
+    ])
+  ).sort();
+
+export const buildScenarioTransferTaskWindow = (
+  slot: ScenarioCalculatedSlot | null | undefined
+): ScenarioTransferTaskWindow | null => {
+  if (!slot) return null;
+
+  const dateKeys = getScenarioTransferDateKeys(slot);
+  if (dateKeys.length === 0) return null;
+
+  const startDate = parseDateKey(dateKeys[0]);
+  const finishDate = parseDateKey(dateKeys[dateKeys.length - 1]);
+  const explicitWorkingDateKeys = new Set(dateKeys);
+  const breakDates: string[] = [];
+  const manualWorkingDates: string[] = [];
+
+  for (
+    let cursor = new Date(startDate);
+    cursor.getTime() <= finishDate.getTime();
+    cursor.setDate(cursor.getDate() + 1)
+  ) {
+    const dateKey = formatDateKey(cursor);
+    if (explicitWorkingDateKeys.has(dateKey)) {
+      if (!isWorkingDay(cursor)) {
+        manualWorkingDates.push(dateKey);
+      }
+      continue;
+    }
+
+    if (isWorkingDay(cursor)) {
+      breakDates.push(dateKey);
+    }
+  }
+
+  return {
+    startDate,
+    duration: dateKeys.length,
+    breakDates,
+    manualWorkingDates,
+  };
+};
 
 /**
  * Builds explicit day-by-day profile from scenario slot without creating visual split segments.

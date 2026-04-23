@@ -13,9 +13,9 @@ import {
   getScenarioLineHoursPerUnit,
   getScenarioLineUnits,
 } from "@/lib/scenarios/lineMath";
+import { summarizeScenarioSchedule } from "@/lib/scenarios/scheduleSummary";
 import {
   findEffectiveEntry,
-  getCalendarDaySpanInclusive,
   normalizeToLocalMidnight,
 } from "@/lib/dateUtils";
 
@@ -488,33 +488,19 @@ export const calculateResourceBasedSchedule = (
   }
   
   // 5. Вычисляем итоговые метрики
-  const startDate = normalizeDate(projectStartDate);
-  let finishDate = startDate;
-  const workingDaysSet = new Set<string>();
-  
-  for (const slot of slots) {
-    const slotEnd = parseDateKey(slot.endDate);
-    if (slotEnd.getTime() > finishDate.getTime()) {
-      finishDate = slotEnd;
-    }
-    
-    for (const dateKey of Object.keys(slot.hoursPerDay)) {
-      workingDaysSet.add(dateKey);
-    }
-  }
-  
-  const totalWorkingDays = workingDaysSet.size;
-  
-  const calendarDays = getCalendarDaySpanInclusive(startDate, finishDate);
+  const scheduleSummary = summarizeScenarioSchedule({
+    startDate: projectStartDate,
+    slots,
+  });
   
   return {
     calculatedAt: new Date().toISOString(),
     inputHash: createScheduleInputHash(lines, projectStartDate, context),
     slots,
-    totalDurationDays: Math.max(1, totalWorkingDays),
-    totalCalendarDays: calendarDays,
-    forecastStart: formatDateKey(startDate),
-    forecastFinish: formatDateKey(finishDate),
+    totalDurationDays: scheduleSummary.totalDurationDays,
+    totalCalendarDays: scheduleSummary.totalCalendarDays,
+    forecastStart: scheduleSummary.forecastStart,
+    forecastFinish: scheduleSummary.forecastFinish,
   };
 };
 
