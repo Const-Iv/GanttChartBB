@@ -649,22 +649,6 @@ export type CreateProjectInput = {
   startDate: Date | null;
 };
 
-export type PastPeriodDataset = {
-  analysisMarkdown: string;
-  techWorksCsv: string;
-  meta?: {
-    datasetDir?: string;
-    analysisFile?: string;
-    techWorksFile?: string;
-  };
-};
-
-export type PastPeriodDatasetLoadResult = {
-  dataset: PastPeriodDataset | null;
-  errorSummary: string | null;
-  errorDetails: string[];
-};
-
 const buildProjectUrl = (path: string, projectId?: string) => {
   if (!projectId) return `${API_URL}${path}`;
   const query = new URLSearchParams({ projectId }).toString();
@@ -778,106 +762,6 @@ const summarizeScenarioStore = (items: ScenarioStored[]) =>
     .slice()
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     .map(item => ({ id: item.id, name: item.name, createdAt: item.createdAt }));
-
-const readPastPeriodDatasetErrorMessage = async (response: Response) => {
-  try {
-    const payload = (await response.clone().json()) as unknown;
-    const error =
-      payload && typeof payload === "object" && "error" in payload
-        ? (payload as { error?: unknown }).error
-        : null;
-    if (typeof error === "string" && error.trim().length > 0) {
-      return error.trim();
-    }
-  } catch {
-    // ignore and fallback to text/http status
-  }
-
-  try {
-    const text = (await response.clone().text()).trim();
-    if (text.length > 0) {
-      return text.slice(0, 240);
-    }
-  } catch {
-    // ignore and fallback to status text
-  }
-
-  return `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`;
-};
-
-export const loadPastPeriodDataset = async (): Promise<PastPeriodDatasetLoadResult> => {
-  try {
-    const parsePayload = (payload: unknown): PastPeriodDataset | null => {
-      if (!payload || typeof payload !== "object") return null;
-      const record = payload as Record<string, unknown>;
-      if (typeof record.analysisMarkdown !== "string") return null;
-      if (typeof record.techWorksCsv !== "string") return null;
-      return {
-        analysisMarkdown: record.analysisMarkdown,
-        techWorksCsv: record.techWorksCsv,
-        meta: (record.meta as PastPeriodDataset["meta"]) ?? undefined,
-      };
-    };
-
-    const errorDetails: string[] = [];
-
-    // 1) Prefer backend (dev/prod default).
-    try {
-      const response = await fetch(buildProjectUrl("/api/past-period"));
-      if (response.ok) {
-        const payload = (await response.json()) as unknown;
-        const parsed = parsePayload(payload);
-        if (parsed) {
-          return {
-            dataset: parsed,
-            errorSummary: null,
-            errorDetails: [],
-          };
-        }
-      }
-      errorDetails.push(`Backend /api/past-period: ${await readPastPeriodDatasetErrorMessage(response)}`);
-    } catch {
-      errorDetails.push("Backend /api/past-period: endpoint недоступен.");
-    }
-
-    // 2) Fallback to Next.js API route (works even when backend isn't running).
-    const fallbackUrl = `${BASE_PATH}/api/past-period`;
-    try {
-      const fallbackResponse = await fetch(fallbackUrl);
-      if (fallbackResponse.ok) {
-        const fallbackPayload = (await fallbackResponse.json()) as unknown;
-        const parsed = parsePayload(fallbackPayload);
-        if (parsed) {
-          return {
-            dataset: parsed,
-            errorSummary: null,
-            errorDetails: [],
-          };
-        }
-      }
-      errorDetails.push(`Next API /api/past-period: ${await readPastPeriodDatasetErrorMessage(fallbackResponse)}`);
-    } catch {
-      errorDetails.push("Next API /api/past-period: endpoint недоступен.");
-    }
-
-    return {
-      dataset: null,
-      errorSummary: "Dataset прошлых циклов не подключен. Сверка с анализом недоступна.",
-      errorDetails,
-    };
-  } catch (error) {
-    console.warn("Не удалось загрузить Dataset прошлых циклов.", error);
-    const fallbackMessage =
-      error instanceof Error && error.message.trim().length > 0
-        ? error.message.trim()
-        : "Неизвестная ошибка загрузки dataset.";
-    return {
-      dataset: null,
-      errorSummary: "Dataset прошлых циклов не подключен. Сверка с анализом недоступна.",
-      errorDetails: [fallbackMessage],
-    };
-  }
-};
 
 export const loadProjectState = async (projectId?: string): Promise<ProjectStateBundle | null> => {
   const url = buildProjectUrl("/api/state", projectId);

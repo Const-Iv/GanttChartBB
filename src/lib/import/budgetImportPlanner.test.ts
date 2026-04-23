@@ -120,7 +120,7 @@ describe("budgetImportPlanner", () => {
     expect(confirmedPreview.entries[0].totalHours).toBe(2);
   });
 
-  it("строит результат импорта через shared planner и использует group-map из tech works CSV", () => {
+  it("строит результат импорта через shared planner и использует group mapping callback", () => {
     const preview = buildBudgetImportPreview({
       csvText: [
         "Сотрудник,Время,Rate,Задача,Дата,Role,Cost",
@@ -144,11 +144,7 @@ describe("budgetImportPlanner", () => {
       },
       resources,
       roles,
-      techWorksCsv: [
-        "Группа,Задача",
-        "Курс 2,Подготовка ТЗ",
-      ].join("\n"),
-      getMappedGroupName: () => "Budget Imported",
+      getMappedGroupName: (taskName) => (taskName === "Подготовка ТЗ" ? "Курс 2" : "Budget Imported"),
       hoursPerDay: 8,
       budgetImportGroupName: "Budget Imported",
       buildTaskScheduleFromDates,

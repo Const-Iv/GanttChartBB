@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+
+import type {
+  Resource,
+  ResourcePayment,
+  ResourceRateEntry,
+  Task,
+  TaskAssignment,
+} from "@/lib/types";
+import { buildPaymentReconciliation } from "@/lib/budget/paymentReconciliation";
+
+const resources: Resource[] = [
+  {
+    id: "res-1",
+    firstName: "Анна",
+    lastName: "Иванова",
+    nickname: "ann",
+    roleId: null,
+    color: "#111111",
+    maxUnits: 40,
+    hourlyRate: 100,
+    isActive: true,
+  },
+  {
+    id: "res-2",
+    firstName: "Борис",
+    lastName: "Петров",
+    nickname: "bor",
+    roleId: null,
+    color: "#222222",
+    maxUnits: 40,
+    hourlyRate: 120,
+    isActive: true,
+  },
+];
+
+const tasks: Task[] = [
+  {
+    id: "task-1",
+    name: "Task 1",
+    startDate: new Date(2026, 2, 10),
+    duration: 1,
+    dependencies: [],
+    status: "todo",
+    groupId: "group-1",
+    parentId: null,
+    isParent: false,
+    isCollapsed: false,
+    level: 0,
+    order: 0,
+    progress: 0,
+    breakDates: [],
+    manualWorkingDates: [],
+  },
+];
+
+const assignments: TaskAssignment[] = [
+  {
+    taskId: "task-1",
+    resourceId: "res-1",
+    units: 100,
+    actualHours: 6,
+    actualDaily: {
+      "2026-03-10": 2,
+      "2026-03-11": 4,
+    },
+  },
+  {
+    taskId: "task-1",
+    resourceId: "res-2",
+    units: 100,
+    actualHours: 3,
+  },
+];
+
+const resourceRates: ResourceRateEntry[] = [
+  {
+    id: "rate-1",
+    resourceId: "res-1",
+    effectiveDate: new Date(2026, 2, 1),
+    hourlyRate: 100,
+  },
+  {
+    id: "rate-2",
+    resourceId: "res-1",
+    effectiveDate: new Date(2026, 2, 11),
+    hourlyRate: 150,
+  },
+];
+
+const payments: ResourcePayment[] = [
+  {
+    id: "payment-1",
+    resourceId: "res-1",
+    date: new Date(2026, 2, 17),
+    amount: 500,
+  },
+  {
+    id: "payment-2",
+    resourceId: "res-2",
+    date: new Date(2026, 2, 17),
+    amount: 100,
+  },
+];
+
+describe("buildPaymentReconciliation", () => {
+  it("считает начислено по фактическим часам и ставке на дату, а выплачено берет из resourcePayments", () => {
+    const summary = buildPaymentReconciliation({
+      resources,
+      resourceRates,
+      resourcePayments: payments,
+      tasks,
+      assignments,
+    });
+
+    expect(summary.totalHours).toBe(9);
+    expect(summary.totalAccruedAmount).toBe(1160);
+    expect(summary.totalPaidAmount).toBe(600);
+    expect(summary.totalDeltaAmount).toBe(560);
+
+    const anna = summary.rows.find((row) => row.resourceId === "res-1");
+    expect(anna).toMatchObject({
+      actualHours: 6,
+      accruedAmount: 800,
+      paidAmount: 500,
+      deltaAmount: 300,
+      paymentCount: 1,
+    });
+
+    const boris = summary.rows.find((row) => row.resourceId === "res-2");
+    expect(boris).toMatchObject({
+      actualHours: 3,
+      accruedAmount: 360,
+      paidAmount: 100,
+      deltaAmount: 260,
+      paymentCount: 1,
+    });
+  });
+});
