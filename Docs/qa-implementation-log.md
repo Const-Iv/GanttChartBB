@@ -1,5 +1,126 @@
 # QA implementation log
 
+## 2026-04-23 12:12 MSK — Budget: жёсткое удаление historical dataset contour
+
+### Intake
+
+- Source: пользовательский запрос жёстко удалить historical dataset contour после проверки его актуальности.
+- Environment: task worktree `codex/20260423-100513-3eef-sverka-vyplat`.
+- Severity: `P1` (user-visible Budget flow depended on hidden legacy data source and mixed project plan with external markdown analysis).
+
+### Reproduction
+
+- Steps:
+  - открыть `Budget`;
+  - увидеть warning `Dataset прошлых циклов не подключен...`;
+  - проверить расчёт `План, ч / План, $ / Отклонение плана`;
+  - трассировать `page.tsx -> analysisPlanDaily -> buildAnalysisPlanDailyMap`.
+- Expected:
+  - Budget использует только данные проекта и импорты выплат; отсутствие внешнего dataset не влияет на user flow и не меняет расчёт плана.
+- Actual:
+  - historical dataset подмешивал `План (из анализа)` в верхние Budget KPI и держал отдельный UI/API/backend contour для сверки прошлых циклов.
+
+### Root cause
+
+- В `src/app/page.tsx` существовал legacy seam `pastPeriodDataset -> analysisPlanDaily -> budgetSummary`, который подмешивал внешний markdown-анализ в текущий Budget.
+- Дополнительно оставались отдельные runtime routes `/api/past-period` и `/gant/api/past-period`, клиентский loader и legacy `techWorksCsv` dependency в `budgetImportPlanner`.
+
+### Class-level analysis
+
+- Defect class: legacy external-data seam remained wired into a live product surface after the original one-off import/reconciliation use case stopped being relevant.
+- Broken invariant: Budget должен считать план/факт/начислено/выплачено из проектных данных и явных импортов, а не из скрытого локального dataset.
+- Shared seam: `src/app/page.tsx` Budget summary, `src/lib/api.ts` dataset loader, backend route surface, legacy budget import planner.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - UI показывал warning про отсутствующий dataset, а верхние KPI зависели от historical markdown даже при новом сценарии импорта выплат.
+- Task:
+  - проверить реальную зависимость Budget от historical dataset и, если это legacy-path, удалить contour целиком без полумер.
+- Action:
+  - removed `past-period` frontend/backend routes and client loader;
+  - removed Budget warning + block `Прошлые циклы: сверка с документом анализа`;
+  - removed `analysisPlanDaily` injection so Budget plan is now project-only;
+  - removed legacy `techWorksCsv` dependency from `budgetImportPlanner`;
+  - updated `.memory-bank/architecture-map.md` to remove `past-period` from active API surface.
+- Result:
+  - Budget больше не зависит от внешнего dataset;
+  - отсутствие локальной папки `Dataset/` не влияет на product behavior;
+  - historical contour удалён из UI, API, backend и legacy planner seam.
+- profile data:
+  - zones touched: `ui`, `api`, `core`, `backend` (`cross_module_conflict`);
+  - regression guards: updated `budgetImportPlanner.test.ts`; full `task:qa:agent` incl. `qa:smoke:pr` passed;
+  - infra note: stale `.next/types` after route deletion caused one temporary `typecheck` failure until `.next` was cleaned.
+- repo-RAG:
+  - history scan used `plans/2026-02-20-1209-architecture-refresh.md`, `plans/2026-04-22-1310-reporting-calendar-timeline-scale.md`, `Docs/qa-implementation-log.md`, `Docs/triz-usage-log.md`;
+  - found recurrence: `past-period` had already been treated as an architectural route/consumer seam, which confirmed historical carry-over rather than a new requirement.
+
+### Stage history
+
+1. Stage: dependency verification
+- Commands:
+  - `rg -n "loadPastPeriodDataset|past-period|PastPeriodDataset|analysisMarkdown|techWorksCsv|comparePastPeriod|pastPeriodReport" src backend scripts Docs .memory-bank CODEX_MEMORY.md plans`
+  - `nl -ba src/app/page.tsx | sed -n '14740,14860p'`
+  - `nl -ba src/lib/api.ts | sed -n '652,880p'`
+  - `nl -ba backend/src/routes/pastPeriod.js | sed -n '1,220p'`
+- Result: `PASS`
+- Notes:
+  - confirmed that Budget plan metrics were still fed by external analysis markdown;
+  - confirmed that route/file names were hardcoded to local `Dataset/`.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: removed loader/state/warning/past-cycle block and stopped mixing `План (из анализа)` into Budget.
+  - `src/lib/api.ts`: removed `PastPeriodDataset` types and `loadPastPeriodDataset`.
+  - `backend/src/index.js`: removed `/api/past-period` and `/gant/api/past-period` mounts.
+  - deleted `backend/src/routes/pastPeriod.js`, `src/app/api/past-period/route.ts`, `src/lib/pastPeriod/comparePastPeriod.ts`, `src/lib/api.pastPeriodDataset.test.ts`, `src/lib/pastPeriod/comparePastPeriod.test.ts`.
+  - `src/lib/import/budgetImportPlanner.ts`: removed `techWorksCsv` dependency.
+  - `.memory-bank/architecture-map.md`: removed `past-period` from active API surface.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `rm -rf .next`
+  - `npm run typecheck`
+  - `npm run task:test -- --run src/lib/import/budgetImportPlanner.test.ts src/lib/import/paymentImportPlanner.test.ts src/lib/budget/paymentReconciliation.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Expected:
+  - type graph updates after route removal; import planners and payment reconciliation stay green.
+- Actual:
+  - `PASS`
+
+4. Stage: full gate + smoke
+- Commands:
+  - `npm run task:qa:agent`
+  - live preview smoke on `http://localhost:3280/gant/p/project-1771832570089-doqac/?tab=budget`
+- Expected:
+  - full gate passes; warning/dataset block absent on Budget preview; KPI and employee reconciliation stay visible.
+- Actual:
+  - `PASS`
+
+### Temporary test data cleanup
+
+- `task:qa:agent` used isolated smoke runner and cleaned temporary QA projects/DB copy after run.
+- Additional live preview smoke was read-only and did not create test entities.
+- Cleanup result: `PASS`
+
+### Rollback notes
+
+- Safe rollback: restore deleted `past-period` route/loader/modules and revert `src/app/page.tsx`, `src/lib/api.ts`, `src/lib/import/budgetImportPlanner.ts`, `.memory-bank/architecture-map.md`, and this log entry.
+
+### Standing Orders compliance (soft)
+
+- pre-change explanation: `PASS`
+- no placeholders in delivered implementation: `PASS`
+- secret redaction in logs/snippets: `PASS`
+- diff-first/full-file-on-request policy: `PASS`
+- no unauthorized data/function deletion: `PASS` (удалён только подтверждённый legacy contour по явному запросу пользователя)
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-22 — Gantt group duration bars
 
 ### Intake

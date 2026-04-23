@@ -2,6 +2,42 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-23 11:10:44 — TRIZ_TRIGGER
+- Task ID: 20260423-100513-3eef
+- Branch: codex/20260423-100513-3eef-sverka-vyplat
+- Title: сверка выплат
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сверка","выплат","import","columnresolver","prsmokespec","202604231032importvyplatcsv","budget","paymentimportplannertest","paymentimportplanner"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"сверка"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"сверка"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"budget"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"сверка"}]}}
+
+## 2026-04-23 11:13:00 — TRIZ_APPLIED
+- Task ID: 20260423-100513-3eef
+- Branch: codex/20260423-100513-3eef-sverka-vyplat
+- Title: сверка выплат
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Отделён import реальных выплат от legacy Budget CSV flow; повторный импорт стал scoped и без дублей.
+- Details: {"contradiction":"нужно дать пользователю новый import реальных выплат с проектным фильтром и повторным применением, но нельзя пересоздавать задачи/ресурсы и нельзя затрагивать ручные выплаты","principles":["1: сегментация (отдельный payment planner, отдельный preview wizard, отдельная employee-level сверка)","2: вынесение (legacy Budget CSV UI отключён от пользовательского flow, логика выплат вынесена в paymentImportPlanner)","24: посредник (structured note-метаданные на import payment для scoped replace/dedupe)","35: изменение параметров (Budget явно разделяет начислено и выплачено, импорт читает только Сумма оплаты)"],"resolved":"повторный импорт пишет выплаты в resourcePayments без дублей, replace-mode чистит только свой scope, Budget показывает начислено/выплачено/сальдо, а несопоставленные сотрудники блокируют применение","debt":"legacy budgetImportPlanner/test оставлены в кодовой базе до отдельной зачистки неиспользуемого кода"}
+
+## 2026-04-23 12:12:00 — TRIZ_APPLIED
+- Task ID: 20260423-100513-3eef
+- Branch: codex/20260423-100513-3eef-sverka-vyplat
+- Title: сверка выплат
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Удалён весь historical dataset contour; Budget переведён на собственные данные проекта без внешнего markdown-анализа.
+- Details: {"contradiction":"нужно жёстко убрать legacy historical dataset из продукта, но нельзя случайно потерять живой пользовательский смысл Budget и скрытые зависимости в расчётах плана","principles":["2: вынесение (полностью убран внешний dataset contour из UI/API/backend вместо маскировки warning)","3: локальное качество (Budget оставлен только на проектных данных, legacy route/loader/compare seam удалены)","24: посредник (проверка зависимости через shared budgetSummary seam до удаления, а не через предположение по UI)","35: изменение параметров (метрики Budget теперь считают план только по данным проекта и services, без подмешивания analysis markdown)"],"resolved":"удалены warning и блок прошлых циклов, вырезаны backend/frontend routes past-period, удалён client loader и compare module, снята techWorksCsv зависимость из legacy budget planner, а верхние KPI Budget больше не зависят от локальной папки Dataset","debt":"исторические упоминания past-period остались только в старых планах/исторических логах как audit trail и не участвуют в runtime"}
+
+## 2026-04-23 12:26:40 — TRIZ_APPLIED
+- Task ID: 20260423-100513-3eef
+- Branch: codex/20260423-100513-3eef-sverka-vyplat
+- Title: сверка выплат
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Удалён hidden historical dataset contour из Budget; верхние KPI больше не смешивают текущие проектные данные с внешним markdown-анализом, а future return допустим только как явный opt-in comparison flow.
+- Details: {"applied_at":"2026-04-23 12:26:40"}
+
 ## 2026-04-22 17:12:28 — TRIZ_TRIGGER
 - Task ID: 20260422-170350-0378
 - Branch: codex/20260422-170350-0378-seyvy

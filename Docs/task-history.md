@@ -11116,4 +11116,220 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-22 17:19:00
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+- autocommit_applied: true
+- autocommit_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-22 17:19:37
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-22 17:19:37
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: c57b02066d9822949fc62b2972da9d890ae0e796
+- cleanup_status: done
+
 <!-- /TASK:20260422-170350-0378 -->
+
+## Task 20260423-100513-3eef — сверка выплат
+<!-- TASK:20260423-100513-3eef -->
+- Task ID: `20260423-100513-3eef`
+- Title: сверка выплат
+- Branch: `codex/20260423-100513-3eef-sverka-vyplat`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260423-100513-3eef/gantt-bb-sverka-vyplat`
+- Created At: 2026-04-23 10:05:14
+- Base Ref: `origin/main`
+- Start SHA: `87dd4e84564db806f0e81c3bf4ebc968af69f912`
+
+### START — 2026-04-23 10:05:14
+- task_id: 20260423-100513-3eef
+- title: сверка выплат
+- branch: codex/20260423-100513-3eef-sverka-vyplat
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260423-100513-3eef/gantt-bb-sverka-vyplat
+- base_ref: origin/main
+- start_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) сверка выплат
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-23 11:09:01
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-23 11:10:44
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/import/columnResolver.ts, tests/e2e/pr-smoke.spec.ts, plans/2026-04-23-1032-import-vyplat-csv.md, src/lib/budget/, src/lib/import/paymentImportPlanner.test.ts, src/lib/import/paymentImportPlanner.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сверка","выплат","import","columnresolver","prsmokespec","202604231032importvyplatcsv","budget","paymentimportplannertest","paymentimportplanner"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"сверка"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"сверка"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"import"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"budget"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"сверка"}]}}
+
+### QA_CHECKPOINT — 2026-04-23 11:10:44
+- status: PASS
+- head_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+- qa_last_pass_at: 2026-04-23 11:10:44
+
+### PREVIEW_READY — 2026-04-23 11:10:45
+- source: qa_cycle
+- status: RUNNING
+- pid: 77168
+- frontend_url: http://localhost:3280/gant
+- backend_url: http://localhost:4280/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260423-100513-3eef-sverka-vyplat-dev-all.log
+- prepared_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+
+### QA_ATTEMPT #2 — 2026-04-23 11:24:30
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-23 11:26:12
+- status: PASS
+- head_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+- qa_last_pass_at: 2026-04-23 11:26:12
+
+### PREVIEW_READY — 2026-04-23 11:26:13
+- source: qa_cycle
+- status: RUNNING
+- pid: 77168
+- frontend_url: http://localhost:3280/gant
+- backend_url: http://localhost:4280/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260423-100513-3eef-sverka-vyplat-dev-all.log
+- prepared_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+
+### QA_ATTEMPT #3 — 2026-04-23 11:33:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-23 11:35:04
+- status: PASS
+- head_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+- qa_last_pass_at: 2026-04-23 11:35:04
+
+### PREVIEW_READY — 2026-04-23 11:35:04
+- source: qa_cycle
+- status: RUNNING
+- pid: 77168
+- frontend_url: http://localhost:3280/gant
+- backend_url: http://localhost:4280/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260423-100513-3eef-sverka-vyplat-dev-all.log
+- prepared_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+
+### QA_ATTEMPT #4 — 2026-04-23 11:46:38
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-23 11:48:19
+- status: PASS
+- head_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+- qa_last_pass_at: 2026-04-23 11:48:19
+
+### PREVIEW_READY — 2026-04-23 11:48:19
+- source: qa_cycle
+- status: RUNNING
+- pid: 77168
+- frontend_url: http://localhost:3280/gant
+- backend_url: http://localhost:4280/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260423-100513-3eef-sverka-vyplat-dev-all.log
+- prepared_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+
+### QA_ATTEMPT #5 — 2026-04-23 12:07:00
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-23 12:08:41
+- status: PASS
+- head_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+- qa_last_pass_at: 2026-04-23 12:08:41
+
+### PREVIEW_READY — 2026-04-23 12:08:41
+- source: qa_cycle
+- status: RUNNING
+- pid: 77168
+- frontend_url: http://localhost:3280/gant
+- backend_url: http://localhost:4280/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260423-100513-3eef-sverka-vyplat-dev-all.log
+- prepared_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+
+### TRIZ_APPLIED — 2026-04-23 12:26:40
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Удалён hidden historical dataset contour из Budget; верхние KPI больше не смешивают текущие проектные данные с внешним markdown-анализом, а future return допустим только как явный opt-in comparison flow.
+
+### QA_REUSE — 2026-04-23 12:26:40
+- status: PASS
+- head_sha: 87dd4e84564db806f0e81c3bf4ebc968af69f912
+- qa_last_pass_at: 2026-04-23 12:08:41
+
+### COMMIT_PUSH — 2026-04-23 12:26:43
+- qa_status: PASS
+- commit_sha: 26296b2020a4cf1e5bc75aacc7595e26ed0f09fb
+- commit_message: Ver. 4.41 feat: implement task scope changes | билд прошел
+- changed_files: .memory-bank/architecture-map.md, backend/src/index.js, backend/src/routes/pastPeriod.js, plans/2026-04-23-1032-import-vyplat-csv.md, src/app/api/past-period/route.ts, src/app/page.tsx, src/lib/api.pastPeriodDataset.test.ts, src/lib/api.ts, src/lib/budget/paymentReconciliation.test.ts, src/lib/budget/paymentReconciliation.ts, src/lib/import/budgetImportPlanner.test.ts, src/lib/import/budgetImportPlanner.ts, src/lib/import/columnResolver.ts, src/lib/import/paymentImportPlanner.test.ts, src/lib/import/paymentImportPlanner.ts, src/lib/pastPeriod/comparePastPeriod.test.ts, src/lib/pastPeriod/comparePastPeriod.ts, tests/e2e/pr-smoke.spec.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-23 12:26:46
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260423-100513-3eef-sverka-vyplat
+- merge_commit_sha: 3cf1cd64125f15693eb5fa87619a0711efb7d483
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-04-23 12:26:58
+- status: FAIL
+- qa_status: FAIL
+- commit_sha: -
+- autocommit_applied: false
+- autocommit_sha: -
+- reason: qa:agent не прошел на локальном main перед push в origin/main.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
+<!-- /TASK:20260423-100513-3eef -->
