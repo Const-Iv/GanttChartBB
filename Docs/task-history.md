@@ -10026,6 +10026,25 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### CLEANUP — 2026-04-23 12:42:01
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-23 12:42:01
+- qa_attempts: 0
+- qa_final_status: -
+- commit_sha: -
+- cleanup_status: done
+
 <!-- /TASK:20260417-160758-7d24 -->
 
 ## Task 20260417-171750-3594 — E2E тесты
@@ -11332,4 +11351,134 @@
 - reason: qa:agent не прошел на локальном main перед push в origin/main.
 - resume_command: npm run task:finish:core -- --publish-main retry
 
+### PUSH_MAIN — 2026-04-23 12:27:51
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 54164e391de803a03063a9cf57a74d1827c49257
+- autocommit_applied: true
+- autocommit_sha: 54164e391de803a03063a9cf57a74d1827c49257
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-23 12:36:19
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-23 12:36:19
+- qa_attempts: 5
+- qa_final_status: pass
+- commit_sha: 26296b2020a4cf1e5bc75aacc7595e26ed0f09fb
+- cleanup_status: done
+
 <!-- /TASK:20260423-100513-3eef -->
+
+## Task 20260423-161144-7003 — бюджет сценария
+<!-- TASK:20260423-161144-7003 -->
+- Task ID: `20260423-161144-7003`
+- Title: бюджет сценария
+- Branch: `codex/20260423-161144-7003-byudzhet-stsenariya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260423-161144-7003/gantt-bb-byudzhet-stsenariya`
+- Created At: 2026-04-23 16:11:45
+- Base Ref: `origin/main`
+- Start SHA: `54164e391de803a03063a9cf57a74d1827c49257`
+
+### START — 2026-04-23 16:11:45
+- task_id: 20260423-161144-7003
+- title: бюджет сценария
+- branch: codex/20260423-161144-7003-byudzhet-stsenariya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260423-161144-7003/gantt-bb-byudzhet-stsenariya
+- base_ref: origin/main
+- start_sha: 54164e391de803a03063a9cf57a74d1827c49257
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) бюджет сценария
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-23 16:35:51
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-23 16:37:33
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/scenarios/calculateResourceBasedSchedule.ts, src/lib/scenarios/planningConstraints.test.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/scenarioPageSeams.ts, src/lib/scenarios/transferUnits.test.ts, src/lib/scenarios/transferUnits.ts, src/lib/scenarios/scheduleSummary.test.ts, src/lib/scenarios/scheduleSummary.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["бюджет","сценария","scenarios","calculateresourcebasedschedule","planningconstraintstest","planningconstraints","scenariopageseams","transferunitstest","transferunits","schedulesummarytest","schedulesummary"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-04-23 16:37:33
+- status: PASS
+- head_sha: 54164e391de803a03063a9cf57a74d1827c49257
+- qa_last_pass_at: 2026-04-23 16:37:33
+
+### PREVIEW_READY — 2026-04-23 16:37:33
+- source: qa_cycle
+- status: RUNNING
+- pid: 43186
+- frontend_url: http://localhost:3456/gant
+- backend_url: http://localhost:4456/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260423-161144-7003-byudzhet-stsenariya-dev-all.log
+- prepared_sha: 54164e391de803a03063a9cf57a74d1827c49257
+
+### QA_ATTEMPT #2 — 2026-04-23 17:47:46
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-23 17:49:27
+- status: PASS
+- head_sha: 54164e391de803a03063a9cf57a74d1827c49257
+- qa_last_pass_at: 2026-04-23 17:49:27
+
+### PREVIEW_READY — 2026-04-23 17:49:27
+- source: qa_cycle
+- status: RUNNING
+- pid: 43186
+- frontend_url: http://localhost:3456/gant
+- backend_url: http://localhost:4456/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260423-161144-7003-byudzhet-stsenariya-dev-all.log
+- prepared_sha: 54164e391de803a03063a9cf57a74d1827c49257
+
+### QA_REUSE — 2026-04-23 18:03:43
+- status: PASS
+- head_sha: 54164e391de803a03063a9cf57a74d1827c49257
+- qa_last_pass_at: 2026-04-23 17:49:27
+
+### COMMIT_PUSH — 2026-04-23 18:03:46
+- qa_status: PASS
+- commit_sha: f6c696edc6eb4704dba7c0326c673993600c2ea0
+- commit_message: Ver. 4.43 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/scenarios/calculateResourceBasedSchedule.ts, src/lib/scenarios/planningConstraints.test.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/reportingPeriods.test.ts, src/lib/scenarios/reportingPeriods.ts, src/lib/scenarios/scenarioPageSeams.ts, src/lib/scenarios/scheduleSummary.test.ts, src/lib/scenarios/scheduleSummary.ts, src/lib/scenarios/transferUnits.test.ts, src/lib/scenarios/transferUnits.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-23 18:04:02
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260423-161144-7003-byudzhet-stsenariya
+- merge_commit_sha: e4e670a8c249a79c27746f7d1bc407389447b26a
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260423-161144-7003 -->

@@ -1,5 +1,194 @@
 # QA implementation log
 
+## 2026-04-23 17:51 MSK — budget-cycle сценарий брал stale 14-дневные периоды вместо канонических 28-дневных циклов
+
+- Source: пользовательская перепроверка в чате + live preview `http://localhost:3456/gant/p/codex-demo-budget-lab-20260423/`.
+- Severity: `P1` (user-visible regression: budget-cycle deadline/forecast и перенос сценария в проект расходятся с каноническим cycle calendar).
+- JTBD / проблема:
+  - пользователь хочет ограничивать сценарий бюджетом по циклам и видеть корректный дедлайн, если один цикл проекта равен 28 дням;
+  - сейчас сценарий показывал дедлайн `30.06.2026`, хотя demo-проект уже должен был растягиваться на более поздние циклы, и дата выглядела неверной.
+- STAR:
+  - Situation: после предыдущего фикса budget distribution пользователь заметил, что demo-кейс всё ещё показывает слишком ранний дедлайн для 28-дневных циклов.
+  - Task: проверить, от какого календаря реально считаются scenario budget constraints, и выровнять расчёт/устаревание/перенос на один источник истины.
+  - Action: подтверждено, что канонический reporting calendar проекта использует 28-дневные циклы, но demo-state содержал сохранённые `reportingPeriods` с 14-дневными cycle windows; добавлен shared helper `src/lib/scenarios/reportingPeriods.ts`, который для scenario planning предпочитает `getReportingPeriodsForYear(startDate)` при наличии канонических cycles; helper подключён в `src/app/page.tsx` для `calculate`, `outdated-hash`, `convert-to-project`; demo-проекты в локальной SQLite переписаны на канонические 28-дневные cycles.
+  - Result: live recalculation для `Demo / бюджет цикла` больше не считает stale snapshot актуальным; после `Сделать расчёт` и `Сохранить` дедлайн сменился с `30.06.2026` на `24.08.2026`, нижний прогноз стал `81 раб. дней • до 24.08.26`, а бюджетная таблица растянулась на 5 канонических cycles.
+- profile data:
+  - shared seam touched: `src/app/page.tsx`, `src/lib/scenarios/reportingPeriods.ts`;
+  - regression guard added: `src/lib/scenarios/reportingPeriods.test.ts`;
+  - adjacent protections reused: `src/lib/scenarios/planningConstraints.test.ts`, `src/lib/scenarios/scheduleSummary.test.ts`, `src/lib/scenarios/transferUnits.test.ts`;
+  - runtime risk: stale stored calendar snapshot could silently under-estimate deadline even when UI budget table looked plausible.
+- repo-RAG:
+  - history scan reused current-task scenario seam work in `src/lib/scenarios/scheduleSummary.ts`, `src/lib/scenarios/transferUnits.ts`, earlier entries of `Docs/qa-implementation-log.md`, and canonical cycle rules from `src/lib/reportingCalendar.test.ts` / `backend/src/lib/reportingCalendar.js`;
+  - defect classified as the same scenario-planning domain, but a different broken invariant: not `slot summary`, а `calendar source of truth`.
+
+### Stage history
+
+1. Stage: reproduce + calendar audit
+- Commands:
+  - `node` inspection of demo project `reportingPeriods` in local SQLite
+  - code read of `backend/src/lib/reportingCalendar.js`
+  - code read of `src/app/page.tsx`
+- Expected:
+  - либо demo-data, либо scenario seam должны объяснить слишком ранний дедлайн.
+- Actual:
+  - `PASS` — найдён конкретный mismatch: project canonical calendar = 28 days/cycle, stored scenario planning periods in demo DB = 14 days/cycle.
+
+2. Stage: implementation
+- Result:
+  - `PASS`
+- Changes:
+  - `src/lib/scenarios/reportingPeriods.ts`: новый helper выбора канонических reporting periods для scenario planning.
+  - `src/lib/scenarios/reportingPeriods.test.ts`: regression tests для canonical/fallback path.
+  - `src/app/page.tsx`: calculate, outdated check и scenario-to-project transfer теперь используют resolved canonical periods.
+  - local SQLite demo projects `codex-demo-budget-lab-20260423` и `codex-demo-budget-playground-20260423` обновлены на 28-дневные cycles.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm run task:test -- --run src/lib/scenarios/reportingPeriods.test.ts src/lib/scenarios/planningConstraints.test.ts src/lib/scenarios/scheduleSummary.test.ts src/lib/scenarios/transferUnits.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+- Expected:
+  - новый seam не ломает существующий scenario pipeline и типы страницы.
+- Actual:
+  - `PASS`
+
+4. Stage: full QA gate
+- Commands:
+  - `npm run task:qa:agent`
+- Expected:
+  - deterministic pipeline and mandatory PR smoke remain green.
+- Actual:
+  - `PASS`
+  - `qa:agent`: lint/typecheck/tests/build green.
+  - `qa:smoke:pr`: `9 passed, 5 skipped`.
+  - task preview prepared: frontend `http://localhost:3456/gant`, backend health `http://localhost:4456/api/health`.
+
+5. Stage: live browser verification
+- Flow:
+  - открыть `http://localhost:3456/gant/p/codex-demo-budget-lab-20260423/?tab=scenarios`;
+  - подтвердить, что старый snapshot отмечен как `Расчёт устарел`;
+  - нажать `Сделать расчёт`;
+  - сверить дедлайн, число рабочих дней и список cycles;
+  - нажать `Сохранить`.
+- Actual:
+  - `PASS` — live UI показал `Дедлайн: 24.08.2026`, `Рабочих дней: 81`, а нижний `Прогноз по графику` совпал с новым дедлайном.
+
+### Cleanup notes
+
+- `.playwright-cli/` удалён как временный локальный артефакт ручного smoke.
+- `qa:smoke:pr` выполнялся на изолированной SQLite из `tmp/qa-db-runs/*`, без записи QA-сущностей в рабочую локальную БД.
+- Demo-проекты в локальной рабочей SQLite сохранены намеренно как playground для дальнейшей ручной проверки budget scenarios.
+
+### Rollback notes
+
+- Safe rollback: revert `src/app/page.tsx`, `src/lib/scenarios/reportingPeriods.ts`, `src/lib/scenarios/reportingPeriods.test.ts`, and this QA log entry; if needed, restore demo project `reportingPeriods` from a pre-fix DB copy.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-23 — budget scenario cycle spread
+
+### Class-level analysis
+
+- Defect class: рассинхрон длительности между budget-cycle расписанием сценария и итоговым preview/transfer слоем.
+- Broken invariant: если budget-cycle переносит часть работ в следующий цикл, UI-метрики и перенос сценария в проект должны использовать один и тот же рабочий интервал, а не только дни с фактическими слотами.
+- Shared seam: `src/lib/scenarios/*` summary/transfer pipeline + `src/app/page.tsx` scenario conversion flow.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation:
+  - сценарий с бюджетом цикла показывал перенос части бюджета на следующий цикл, но нижний прогноз оставался короче фактического интервала;
+  - при переносе сценария в проект часть slot-профиля терялась, и даты задач в Ганте не отражали рассчитанную раскладку.
+- Task:
+  - выровнять расчёт `Рабочих дней / дедлайна` между scenario summary, comparison и transfer в проект;
+  - подготовить локальные demo-данные для ручной проверки budget/deadline scenarios.
+- Action:
+  - вынесен общий helper `scheduleSummary` для единого расчёта рабочего/календарного интервала;
+  - transfer вынесен в отдельный seam с поддержкой `breakDates` и `manualWorkingDates`;
+  - добавлены unit coverage и live preview smoke на локальном task preview;
+  - в SQLite создан дополнительный playground-проект для ручной проверки сценариев.
+- Result:
+  - budget-cycle scenario теперь показывает растянутый рабочий интервал в summary и внизу таблицы;
+  - перенос в проект даёт реальные задачи с датами до фактического финиша сценария;
+  - локально доступны два demo-проекта: smoke-проект после переноса и отдельный playground.
+- profile data:
+  - touched zones: `core` + `ui`;
+  - regression guard added: `scheduleSummary.test.ts`, расширения `planningConstraints.test.ts`, `transferUnits.test.ts`;
+  - deterministic gate: full `npm run task:qa:agent` pass;
+  - local DB note: перед seed применена локальная миграция `20260422_scenarios_planning_constraint`.
+- repo-RAG:
+  - просмотрены `plans/2026-04-22-1313-scenario-budget-deadline.md`, `plans/2026-04-22-1511-timeline-budget.md`, `Docs/change-ledger.md`, `Docs/triz-usage-log.md`, `.memory-bank/*`, `CODEX_MEMORY.md`.
+
+### Stage history
+
+1. Stage: baseline targeted seam checks
+- Commands:
+  - `npm run task:test -- --run src/lib/scenarios/planningConstraints.test.ts src/lib/scenarios/transferUnits.test.ts src/lib/schedule/recalculateProject.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Expected:
+  - подтвердить baseline seam до правок.
+- Actual:
+  - `PASS`
+
+2. Stage: implementation
+- Result:
+  - `PASS`
+- Changes:
+  - `src/lib/scenarios/scheduleSummary.ts`: единый расчёт рабочего/календарного интервала.
+  - `src/lib/scenarios/calculateResourceBasedSchedule.ts`, `src/lib/scenarios/scenarioPageSeams.ts`, `src/lib/scenarios/planningConstraints.ts`: переведены на единый summary seam.
+  - `src/lib/scenarios/transferUnits.ts`, `src/app/page.tsx`: перенос в проект учитывает `breakDates` и `manualWorkingDates`.
+  - `src/lib/scenarios/scheduleSummary.test.ts`, `src/lib/scenarios/planningConstraints.test.ts`, `src/lib/scenarios/transferUnits.test.ts`: добавлены/усилены регрессионные проверки.
+
+3. Stage: deterministic verification
+- Commands:
+  - `npm run task:test -- --run src/lib/scenarios/scheduleSummary.test.ts src/lib/scenarios/planningConstraints.test.ts src/lib/scenarios/transferUnits.test.ts src/lib/schedule/recalculateProject.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `npm run typecheck`
+  - `npm run task:qa:agent`
+- Expected:
+  - новый summary seam проходит unit/system checks и полный deterministic gate.
+- Actual:
+  - `PASS`
+  - targeted tests: `23/23`
+  - `typecheck`: `PASS`
+  - `qa:agent`: lint/typecheck/tests/build `PASS`
+  - `qa:smoke:pr`: `9 passed, 5 skipped`
+
+4. Stage: live preview smoke
+- Preview:
+  - Frontend: `http://localhost:3456/gant`
+  - Backend health: `http://localhost:4456/api/health`
+- Manual steps:
+  - открыт `http://localhost:3456/gant/p/codex-demo-budget-lab-20260423?tab=scenarios`;
+  - в сценарии `Demo / бюджет цикла` выполнен расчёт budget-cycle;
+  - подтверждено, что summary показывает `Рабочих дней: 16`, `Дедлайн: 25.05.2026`, а нижний блок — `Прогноз по графику: 16 раб. дней • до 25.05.26`;
+  - сценарий сохранён и перенесён в проект через `В проект + план`;
+  - на Ганте подтверждено, что реальные задачи после переноса доходят до `25.05.2026`, а не обрываются на коротком pre-fix preview.
+- Actual:
+  - `PASS`
+
+5. Stage: local demo data
+- Commands:
+  - `node -e "const db=require('./backend/src/db'); const result=db.applyPendingMigrations(); console.log(JSON.stringify(result,null,2));"`
+  - local DB seed via `backend/src/db.js`
+- Result:
+  - `PASS`
+- Notes:
+  - smoke project: `codex-demo-budget-lab-20260423`
+  - additional playground: `codex-demo-budget-playground-20260423`
+  - playground payload: `20` tasks, `3` groups, `9` resources, `2` demo scenarios, включая субботнюю задачу и weekday gap task.
+
+### Rollback notes
+
+- Safe rollback:
+  - revert `src/lib/scenarios/scheduleSummary.ts`, `src/lib/scenarios/calculateResourceBasedSchedule.ts`, `src/lib/scenarios/scenarioPageSeams.ts`, `src/lib/scenarios/planningConstraints.ts`, `src/lib/scenarios/transferUnits.ts`, `src/app/page.tsx` and related tests;
+  - local demo projects can be ignored or removed from SQLite separately without affecting repo code.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-23 12:12 MSK — Budget: жёсткое удаление historical dataset contour
 
 ### Intake

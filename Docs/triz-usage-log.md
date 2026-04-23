@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-23 16:37:33 — TRIZ_TRIGGER
+- Task ID: 20260423-161144-7003
+- Branch: codex/20260423-161144-7003-byudzhet-stsenariya
+- Title: бюджет сценария
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["бюджет","сценария","scenarios","calculateresourcebasedschedule","planningconstraintstest","planningconstraints","scenariopageseams","transferunitstest","transferunits","schedulesummarytest","schedulesummary"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-04-23 17:51:00 — TRIZ_APPLIED
+- Task ID: 20260423-161144-7003
+- Branch: codex/20260423-161144-7003-byudzhet-stsenariya
+- Title: бюджет сценария
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Для перепроверки budget-cycle сценариев устранено противоречие между каноническим 28-дневным reporting calendar и сохранённым 14-дневным snapshot в scenario planning.
+- Details: {"contradiction":"нужно считать дедлайн и перенос сценария по каноническим 28-дневным циклам проекта, но сохранённые reportingPeriods в demo-state уже содержали 14-дневный snapshot и делали старый расчёт внешне валидным","principles":["3: локальное качество (scenario planning теперь выбирает канонические periods именно в budget/deadline seam, не переписывая весь project state на каждый render)","24: посредник (добавлен helper resolveScenarioPlanningReportingPeriods между page state и calculate/transfer flows)","35: изменение параметров (переключение источника истины с saved snapshot на getReportingPeriodsForYear(startDate), когда canonical cycles доступны)"],"resolved":"после пересчёта сценарий больше не принимает stale 14-дневные циклы за актуальные: deadline/forecast/transfer используют один и тот же 28-дневный календарь, а demo DB приведена к тому же источнику истины"}
+
 ## 2026-04-23 11:10:44 — TRIZ_TRIGGER
 - Task ID: 20260423-100513-3eef
 - Branch: codex/20260423-100513-3eef-sverka-vyplat
