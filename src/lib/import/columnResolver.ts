@@ -1,10 +1,13 @@
 export type ImportColumnRole =
   | "project"
+  | "projectCode"
+  | "projectName"
   | "task"
   | "group"
   | "user"
   | "role"
   | "date"
+  | "period"
   | "time"
   | "hours"
   | "rate"

@@ -597,34 +597,30 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
   });
 });
 
-test.fixme("PR smoke: budget import resolves shuffled columns and applies import", async ({ page }) => {
+test.fixme("PR smoke: payment import resolves shuffled columns and applies import", async ({ page }) => {
   await withQaWorkspace(page, async (workspace) => {
     await switchProjectTabForQa(page, workspace, "budget");
-    await expect(page.getByRole("button", { name: "Импорт бюджета CSV" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Импорт выплат CSV" })).toBeVisible();
 
     const csvText = [
-      "Сотрудник,Время,Rate,Задача,Дата,Role,Cost",
-      "Наталья Лаврик,2:30,25,Подготовка ТЗ,2026-03-10,Developer,62.5",
-      "Ahrefs,,120,,2026-03-10,SEO,120",
+      "Название проекта,Период,Сумма оплаты,ФИО сотрудника,Код проекта,Должность",
+      "Новый ББ,ФОТ 04.03-17.03.2026,62.5,Наталья Лаврик,BB-13,Developer",
     ].join("\n");
 
-    await uploadCsvToHiddenInput(page, "budget-import-file-input", "budget.csv", csvText);
+    await uploadCsvToHiddenInput(page, "payment-import-file-input", "payments.csv", csvText);
 
-    await expect(page.getByRole("heading", { name: "Импорт бюджета CSV" })).toBeVisible();
-    await expect(page.getByText("Сопоставление колонок Budget CSV")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Подтвердить даты" })).toBeEnabled();
+    await expect(page.getByRole("heading", { name: "Импорт выплат CSV" })).toBeVisible();
+    await expect(page.getByText("Сопоставление колонок выплат CSV")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Подтвердить проекты" })).toBeEnabled();
 
-    await page.getByRole("button", { name: "Подтвердить даты" }).click();
+    await page.getByRole("button", { name: "Подтвердить проекты" }).click();
     await expect(page.getByText("Сотрудники (1)")).toBeVisible();
 
     await page.getByRole("button", { name: "Подтвердить сотрудников" }).click();
-    await expect(page.getByText("Задач")).toBeVisible();
+    await expect(page.getByText("Режим повторного импорта")).toBeVisible();
 
-    await page.getByRole("button", { name: "Применить импорт" }).click();
-    await expect(page.getByRole("heading", { name: "Импорт бюджета CSV" })).toBeHidden({ timeout: 30_000 });
-
-    await openTasksTab(page);
-    await expect(page.locator("[data-gantt-task-name-trigger='true']").filter({ hasText: "Подготовка ТЗ" }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Применить выплаты" }).click();
+    await expect(page.getByRole("heading", { name: "Импорт выплат CSV" })).toBeHidden({ timeout: 30_000 });
   });
 });
 

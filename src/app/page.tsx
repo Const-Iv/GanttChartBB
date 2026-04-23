@@ -67,7 +67,6 @@ import {
 import {
   createSavedState,
   createPlanBaseline,
-  loadPastPeriodDataset,
   listSavedStates,
   listPlanBaselines,
   loadProjectState,
@@ -90,7 +89,6 @@ import {
 import type {
   AssignmentKey,
   PlanBaselineSummary,
-  PastPeriodDataset,
   ProjectChangesInput,
   ProjectSummary,
   SavedStateSummary,
@@ -112,7 +110,6 @@ import {
   type PlanFactMetric,
   type PlanFactPeriodKind,
 } from "@/lib/planFactControls";
-import { buildAnalysisPlanDailyMap, comparePastPeriod } from "@/lib/pastPeriod/comparePastPeriod";
 import {
   buildAutoPlanBaselinePrefix,
   buildPeriodPlanFactReport,
@@ -338,12 +335,13 @@ import {
   type ModuleHistoryEntry,
 } from "@/lib/history/moduleHistory";
 import {
-  buildBudgetImportPreview,
-  buildBudgetImportResult,
-  getBudgetSkipSuggestion,
-  type BudgetImportPerson,
-  type BudgetImportPreview,
-} from "@/lib/import/budgetImportPlanner";
+  buildPaymentImportPreview,
+  buildPaymentImportResult,
+  getPaymentImportSkipSuggestion,
+  type PaymentImportMode,
+  type PaymentImportPerson,
+  type PaymentImportPreview,
+} from "@/lib/import/paymentImportPlanner";
 import {
   assessTimeDoctorDecision,
   buildTimeDoctorDecisionAssessments,
@@ -362,6 +360,7 @@ import {
 } from "@/lib/import/timeDoctorImportPlanner";
 import { applyTimeDoctorActualWindow } from "@/lib/import/timeDoctorActualWindow";
 import type { ImportColumnRole } from "@/lib/import/columnResolver";
+import { buildPaymentReconciliation } from "@/lib/budget/paymentReconciliation";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
@@ -383,6 +382,9 @@ const safeDateToMs = (value: unknown): number => {
   if (typeof value === "string") return new Date(value).getTime();
   return Number.NaN;
 };
+
+const buildPaymentImportPersonOverrides = (preview: PaymentImportPreview) =>
+  Object.fromEntries(preview.people.map((person) => [person.id, person.matchedResourceId]));
 
 const createScenarioCalcContextFingerprint = (context: {
   projectStartDate: Date;
@@ -580,8 +582,6 @@ const GANTT_LAYER_HEADER_LEFT = 55;
 const MAX_RESOURCE_CALC_COMPLEXITY_SCORE = 8000;
 const TIME_DOCTOR_PROJECT_NAME = "Разработка нового ББ";
 const TIME_DOCTOR_GROUP_PREFIX = "TD";
-const BUDGET_IMPORT_GROUP_NAME = "Загруженные данные";
-const SERVICE_ROLE_KEYS = ["сервисы", "services"];
 const SEGMENT_CLICK_DRAG_THRESHOLD_PX = 4;
 const GANTT_DEPENDENCY_STROKE = "#8B949E";
 const GANTT_DEPENDENCY_STROKE_VIOLATED = "#F39CA9";
@@ -1457,13 +1457,12 @@ function ProjectApp() {
   const [timeDoctorConflictResolutionByKey, setTimeDoctorConflictResolutionByKey] = useState<
     Record<string, TimeDoctorCompletedResolution>
   >({});
-  const [budgetImportPreview, setBudgetImportPreview] = useState<BudgetImportPreview | null>(null);
-  const [budgetImportStep, setBudgetImportStep] = useState<"dates" | "staff" | "summary">("dates");
-  const [pastPeriodDataset, setPastPeriodDataset] = useState<PastPeriodDataset | null>(null);
-  const [pastPeriodDatasetError, setPastPeriodDatasetError] = useState<string | null>(null);
-  const [pastPeriodDatasetErrorDetails, setPastPeriodDatasetErrorDetails] = useState<string[]>([]);
+  const [paymentImportPreview, setPaymentImportPreview] = useState<PaymentImportPreview | null>(null);
+  const [paymentImportStep, setPaymentImportStep] = useState<"projects" | "staff" | "summary">("projects");
+  const [paymentImportMode, setPaymentImportMode] = useState<PaymentImportMode>("append");
+  const [paymentImportShowColumnMapping, setPaymentImportShowColumnMapping] = useState(false);
   const timeDoctorFileInputRef = useRef<HTMLInputElement | null>(null);
-  const budgetFileInputRef = useRef<HTMLInputElement | null>(null);
+  const paymentFileInputRef = useRef<HTMLInputElement | null>(null);
   const loadFileInputRef = useRef<HTMLInputElement | null>(null);
   const [crewHistoryConfirm, setCrewHistoryConfirm] = useState<CrewHistoryConfirm | null>(null);
   const [resourceDeletePrompt, setResourceDeletePrompt] = useState<{ resourceId: string } | null>(null);
@@ -2590,45 +2589,6 @@ function ProjectApp() {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [flushPendingChangesOnTeardown]);
-
-  useEffect(() => {
-    let isMounted = true;
-    const loadDataset = async () => {
-      const result = await loadPastPeriodDataset();
-      if (!isMounted) return;
-      setPastPeriodDataset(result.dataset);
-      setPastPeriodDatasetError(result.errorSummary);
-      setPastPeriodDatasetErrorDetails(result.errorDetails);
-    };
-    loadDataset();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const renderPastPeriodDatasetNotice = () => {
-    if (!pastPeriodDatasetError) return null;
-    return (
-      <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[10px] text-amber-950">
-        <div className="font-medium">{pastPeriodDatasetError}</div>
-        <div className="mt-1 text-amber-950/80">
-          Импорт и аналитика продолжат работу без этой сверки.
-        </div>
-        {pastPeriodDatasetErrorDetails.length > 0 && (
-          <details className="mt-2">
-            <summary className="cursor-pointer select-none font-medium underline decoration-dotted underline-offset-2">
-              Посмотреть, что именно отсутствует
-            </summary>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-amber-950/85">
-              {pastPeriodDatasetErrorDetails.map((detail, index) => (
-                <li key={`past-period-dataset-detail-${index}`}>{detail}</li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </div>
-    );
-  };
 
   useEffect(() => {
     if (!isStateReady) return;
@@ -5614,17 +5574,20 @@ function ProjectApp() {
     setTimeDoctorImportStep("tasks");
     setTimeDoctorDecisionSearch({});
     setTimeDoctorConflictResolutionByKey({});
-    setBudgetImportPreview(null);
+    setPaymentImportPreview(null);
+    setPaymentImportShowColumnMapping(false);
     event.target.value = "";
   };
 
-  const handleBudgetFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePaymentFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     const csvText = await file.text();
-    const preview = buildBudgetImportPreviewModel(csvText, file.name);
-    setBudgetImportPreview(preview);
-    setBudgetImportStep("dates");
+    const preview = buildPaymentImportPreviewModel(csvText, file.name);
+    setPaymentImportPreview(preview);
+    setPaymentImportStep("projects");
+    setPaymentImportMode("append");
+    setPaymentImportShowColumnMapping(false);
     setTimeDoctorPreview(null);
     setTimeDoctorDecisionSearch({});
     setTimeDoctorConflictResolutionByKey({});
@@ -5643,17 +5606,19 @@ function ProjectApp() {
     setTimeDoctorConflictResolutionByKey({});
   };
 
-  const updateBudgetColumnOverride = (role: ImportColumnRole, nextIndex: number | null) => {
-    setBudgetImportPreview(prev => {
+  const updatePaymentColumnOverride = (role: ImportColumnRole, nextIndex: number | null) => {
+    setPaymentImportPreview(prev => {
       if (!prev) return prev;
-      const rebuilt = buildBudgetImportPreviewModel(prev.rawCsvText, prev.fileName, {
-        ...prev.columnOverrides,
-        [role]: nextIndex,
-      });
-      if (prev.selectedStartDate) {
-        rebuilt.selectedStartDate = new Date(prev.selectedStartDate);
-      }
-      return rebuilt;
+      return buildPaymentImportPreviewModel(
+        prev.rawCsvText,
+        prev.fileName,
+        {
+          ...prev.columnOverrides,
+          [role]: nextIndex,
+        },
+        prev.selectedProjectKeys,
+        buildPaymentImportPersonOverrides(prev),
+      );
     });
   };
 
@@ -5722,24 +5687,33 @@ function ProjectApp() {
     }));
   };
 
-  const updateBudgetImportPerson = (personId: string, updates: Partial<BudgetImportPerson>) => {
-    setBudgetImportPreview(prev => {
+  const updatePaymentImportProjectSelection = (projectKey: string, include: boolean) => {
+    setPaymentImportPreview(prev => {
       if (!prev) return prev;
-      return {
-        ...prev,
-        people: prev.people.map(person =>
-          person.id === personId ? { ...person, ...updates } : person
-        ),
-      };
+      const selected = new Set(prev.selectedProjectKeys);
+      if (include) {
+        selected.add(projectKey);
+      } else {
+        selected.delete(projectKey);
+      }
+      return buildPaymentImportPreviewModel(
+        prev.rawCsvText,
+        prev.fileName,
+        prev.columnOverrides,
+        Array.from(selected),
+        buildPaymentImportPersonOverrides(prev),
+      );
     });
   };
 
-  const updateBudgetImportStartDate = (date: Date | null) => {
-    setBudgetImportPreview(prev => {
+  const updatePaymentImportPerson = (personId: string, updates: Partial<PaymentImportPerson>) => {
+    setPaymentImportPreview(prev => {
       if (!prev) return prev;
+      const people = prev.people.map((person) => (person.id === personId ? { ...person, ...updates } : person));
       return {
         ...prev,
-        selectedStartDate: date,
+        people,
+        hasBlockingPeople: people.some((person) => !person.matchedResourceId),
       };
     });
   };
@@ -6188,73 +6162,45 @@ function ProjectApp() {
     setTimeDoctorConflictResolutionByKey({});
   };
 
-  const confirmBudgetImportDates = () => {
-    if (!budgetImportPreview) return;
-    if (budgetImportPreview.hasBlockingColumnIssues) return;
-    setBudgetImportStep("staff");
+  const confirmPaymentImportProjects = () => {
+    if (!paymentImportPreview) return;
+    if (paymentImportPreview.hasBlockingColumnIssues) return;
+    if (paymentImportPreview.selectedProjectKeys.length === 0) return;
+    setPaymentImportStep("staff");
   };
 
-  const confirmBudgetImportStaff = () => {
-    if (!budgetImportPreview) return;
-    if (budgetImportPreview.hasBlockingColumnIssues) return;
-    setBudgetImportStep("summary");
+  const confirmPaymentImportStaff = () => {
+    if (!paymentImportPreview) return;
+    if (paymentImportPreview.hasBlockingColumnIssues || paymentImportPreview.hasBlockingPeople) return;
+    setPaymentImportStep("summary");
   };
 
-  const confirmBudgetImport = () => {
-    if (!budgetImportPreview) return;
+  const confirmPaymentImport = () => {
+    if (!paymentImportPreview) return;
+    if (paymentImportPreview.hasBlockingColumnIssues || paymentImportPreview.hasBlockingPeople) return;
     void runWithBusy(
-      "budget-import-apply",
+      "payment-import-apply",
       async () => {
-        const result = buildBudgetImportResultModel(budgetImportPreview);
-        const nextStartDate = budgetImportPreview.selectedStartDate ?? budgetImportPreview.startDate;
-        const nextProjectStartDate = nextStartDate ? new Date(nextStartDate) : new Date(projectStartDate);
-
-        // Автосохранение baseline-плана: "план = состояние на момент импорта"
-        const baselineName = `Plan (Budget CSV) ${formatDateTimeStamp(new Date())}`;
-        const baselineSnapshot: ProjectSnapshot = {
-          tasksData: result.tasksNext,
-          groups: result.groupsNext,
-          roles: result.rolesNext,
-          taskTypes,
-          workNorms,
-          epicTemplates,
-          resources: result.resourcesNext,
-          resourceRates: result.resourceRatesNext,
-          resourceLoads: result.resourceLoadsNext,
-          resourcePayments: result.resourcePaymentsNext,
-          serviceExpenses: result.serviceExpensesNext,
-          assignments: result.assignmentsNext,
-          resourceCalendars: result.resourceCalendarsNext,
-          reportingPeriods: canonicalReportingPeriods,
-          weeklyProfile,
-          weeklyReportHistory,
-          weeklyReportLineConfig,
-          projectStartDate: nextProjectStartDate,
-          projectName,
-        };
-        await createPlanBaseline(baselineName, baselineSnapshot, projectId);
-
-        setGroups(result.groupsNext);
-        setTasksData(result.tasksNext);
-        setAssignments(result.assignmentsNext);
-        setResources(result.resourcesNext);
-        setResourceRates(result.resourceRatesNext);
-        setResourceLoads(result.resourceLoadsNext);
+        const result = buildPaymentImportResult({
+          preview: paymentImportPreview,
+          existingPayments: resourcePayments,
+          mode: paymentImportMode,
+        });
         setResourcePayments(result.resourcePaymentsNext);
-        setServiceExpenses(result.serviceExpensesNext);
-        setResourceCalendars(result.resourceCalendarsNext);
-        setRoles(result.rolesNext);
-        if (nextStartDate) setProjectStartDate(nextProjectStartDate);
-        setBudgetImportPreview(null);
-        setBudgetImportStep("dates");
+        setPaymentImportPreview(null);
+        setPaymentImportStep("projects");
+        setPaymentImportMode("append");
+        setPaymentImportShowColumnMapping(false);
       },
       { yieldBeforeRun: true }
     );
   };
 
-  const cancelBudgetImport = () => {
-    setBudgetImportPreview(null);
-    setBudgetImportStep("dates");
+  const cancelPaymentImport = () => {
+    setPaymentImportPreview(null);
+    setPaymentImportStep("projects");
+    setPaymentImportMode("append");
+    setPaymentImportShowColumnMapping(false);
   };
 
   const restoreWorkspacePayloadAndReload = useCallback(
@@ -6642,44 +6588,23 @@ function ProjectApp() {
     [assignments, groups, resources, tasksData]
   );
 
-  const buildBudgetImportPreviewModel = useCallback(
+  const buildPaymentImportPreviewModel = useCallback(
     (
       csvText: string,
       fileName: string,
       columnOverrides?: Partial<Record<ImportColumnRole, number | null>>,
-    ): BudgetImportPreview =>
-      buildBudgetImportPreview({
+      selectedProjectKeys?: string[],
+      personOverrides?: Record<string, string | null>,
+    ): PaymentImportPreview =>
+      buildPaymentImportPreview({
         csvText,
         fileName,
         columnOverrides,
         resources,
-        roles,
-        serviceRoleKeys: SERVICE_ROLE_KEYS,
+        selectedProjectKeys,
+        personOverrides,
       }),
-    [resources, roles]
-  );
-
-  const buildBudgetImportResultModel = useCallback(
-    (preview: BudgetImportPreview) =>
-      buildBudgetImportResult({
-        preview,
-        resources,
-        roles,
-        techWorksCsv: pastPeriodDataset?.techWorksCsv,
-        getMappedGroupName,
-        hoursPerDay: HOURS_PER_DAY,
-        budgetImportGroupName: BUDGET_IMPORT_GROUP_NAME,
-        buildTaskScheduleFromDates,
-        mergeManualWorkingDatesFromDateKeys,
-      }),
-    [
-      buildTaskScheduleFromDates,
-      getMappedGroupName,
-      mergeManualWorkingDatesFromDateKeys,
-      pastPeriodDataset?.techWorksCsv,
-      resources,
-      roles,
-    ]
+    [resources]
   );
 
   const parseDateInput = (value: string) => {
@@ -13950,63 +13875,6 @@ function ProjectApp() {
     return <ChevronDown className="w-3 h-3 text-brand-black/60" />;
   };
 
-  const pastPeriodReport = useMemo(() => {
-    if (!pastPeriodDataset?.analysisMarkdown) {
-      return {
-        loaded: false,
-        error: pastPeriodDatasetError,
-        rows: [],
-      };
-    }
-    const currentSnapshot: ProjectSnapshot = {
-      tasksData,
-      groups,
-      roles,
-      taskTypes,
-      workNorms,
-      epicTemplates,
-      resources,
-      resourceRates,
-      resourceLoads,
-      resourcePayments,
-      serviceExpenses,
-      assignments,
-      resourceCalendars,
-      reportingPeriods: canonicalReportingPeriods,
-      weeklyProfile,
-      weeklyReportHistory,
-      weeklyReportLineConfig,
-      projectStartDate,
-      projectName,
-    };
-    return comparePastPeriod({
-      snapshot: currentSnapshot,
-      reportingPeriods: canonicalReportingPeriods,
-      analysisMarkdown: pastPeriodDataset.analysisMarkdown,
-    });
-  }, [
-    assignments,
-    epicTemplates,
-    groups,
-    pastPeriodDataset?.analysisMarkdown,
-    pastPeriodDatasetError,
-    projectName,
-    projectStartDate,
-    canonicalReportingPeriods,
-    resourceCalendars,
-    resourceLoads,
-    resourcePayments,
-    resourceRates,
-    resources,
-    roles,
-    serviceExpenses,
-    taskTypes,
-    tasksData,
-    weeklyProfile,
-    weeklyReportHistory,
-    weeklyReportLineConfig,
-    workNorms,
-  ]);
 
   const analyticsCycleColumns: TableColumn<AnalyticsMetricRow>[] = [
     {
@@ -14770,16 +14638,6 @@ function ProjectApp() {
     });
   }, [assignments, resources, tasksById, groups, taskTypes, workNorms]);
 
-  const analysisPlanDaily = useMemo(() => {
-    if (!pastPeriodDataset?.analysisMarkdown) {
-      return null;
-    }
-    return buildAnalysisPlanDailyMap({
-      analysisMarkdown: pastPeriodDataset.analysisMarkdown,
-      reportingPeriods: canonicalReportingPeriods,
-    });
-  }, [canonicalReportingPeriods, pastPeriodDataset?.analysisMarkdown]);
-
   const budgetSummary = useMemo(() => {
     const totalsByGroup = new Map<string, { plan: number; actual: number; planHours: number; actualHours: number }>();
     let totalPlan = 0;
@@ -14805,16 +14663,6 @@ function ProjectApp() {
     totalPlan += serviceTotals.plan;
     totalActual += serviceTotals.actual;
 
-    // План из анализа (если в проекте нет норм/оценок, план может быть 0).
-    // В анализе план часто задан на уровне цикла — мы распределяем его по дням цикла для возможности
-    // рассчитывать любой интервал времени, но не “угадываем” задачи/ответственных.
-    const analysisPlanTotals =
-      analysisPlanDaily && analysisPlanDaily.hasAnyPlan ? analysisPlanDaily.totals : { hours: 0, cost: 0 };
-    if (analysisPlanTotals.hours > 0 || analysisPlanTotals.cost > 0) {
-      totalPlanHours += analysisPlanTotals.hours;
-      totalPlan += analysisPlanTotals.cost;
-    }
-
     const groupRows = groups
       .slice()
       .sort((a, b) => a.order - b.order)
@@ -14830,25 +14678,6 @@ function ProjectApp() {
         };
       })
       .filter(row => row.plan > 0 || row.actual > 0);
-
-    // Если план взят из анализа — показываем отдельной строкой, чтобы не “размазывать” по группам без исходных данных.
-    if (analysisPlanTotals.hours > 0 || analysisPlanTotals.cost > 0) {
-      const maxOrder = groups.reduce((max, group) => Math.max(max, group.order), 0);
-      groupRows.push({
-        group: {
-          id: "group-analysis-plan",
-          name: "План (из анализа)",
-          color: "#111827",
-          isCollapsed: false,
-          order: maxOrder + 1,
-        },
-        plan: analysisPlanTotals.cost,
-        actual: 0,
-        planHours: analysisPlanTotals.hours,
-        actualHours: 0,
-        variance: -analysisPlanTotals.cost,
-      });
-    }
 
     if (serviceTotals.plan > 0 || serviceTotals.actual > 0) {
       const maxOrder = groups.reduce((max, group) => Math.max(max, group.order), 0);
@@ -14875,9 +14704,20 @@ function ProjectApp() {
       totalActualHours,
       totalVariance: totalActual - totalPlan,
       groupRows,
-      analysisPlanNote: analysisPlanDaily?.note ?? "",
     };
-  }, [analysisPlanDaily, budgetRows, groups, serviceTotals]);
+  }, [budgetRows, groups, serviceTotals]);
+
+  const paymentReconciliation = useMemo(
+    () =>
+      buildPaymentReconciliation({
+        resources,
+        resourceRates,
+        resourcePayments,
+        tasks,
+        assignments,
+      }),
+    [assignments, resourcePayments, resourceRates, resources, tasks]
+  );
 
   const budgetDetailColumns: TableColumn<BudgetDetailRow>[] = [
     {
@@ -14953,7 +14793,7 @@ function ProjectApp() {
     },
     {
       key: "actualCost",
-      label: "Факт, $",
+      label: "Начислено, $",
       align: "right",
       getSortValue: row => row.actualCost,
       getFilterValue: row => formatMoney(row.actualCost),
@@ -17230,108 +17070,52 @@ function ProjectApp() {
     return `${index + 1}/${timeDoctorSteps.length}`;
   }, [timeDoctorImportStep, timeDoctorSteps]);
   const hasTimeDoctorPreview = Boolean(timeDoctorPreview);
-  const budgetImportRoles = useMemo(() => {
-    if (!budgetImportPreview) return roles;
-    const merged = new Map<string, Role>();
-    roles.forEach(role => merged.set(role.id, role));
-    budgetImportPreview.newRoles.forEach(role => merged.set(role.id, role));
-    return Array.from(merged.values());
-  }, [budgetImportPreview, roles]);
-  const budgetImportRoleById = useMemo(
-    () => new Map(budgetImportRoles.map(role => [role.id, role])),
-    [budgetImportRoles]
-  );
-  const budgetImportHasBlockingColumnIssues = budgetImportPreview?.hasBlockingColumnIssues ?? false;
-  const budgetImportSummary = useMemo(() => {
-    if (!budgetImportPreview) return null;
-    const serviceAmount = budgetImportPreview.serviceEntries.reduce((sum, entry) => sum + entry.amount, 0);
+  const paymentImportHasBlockingColumnIssues = paymentImportPreview?.hasBlockingColumnIssues ?? false;
+  const paymentImportHasBlockingPeople = paymentImportPreview?.hasBlockingPeople ?? false;
+  const paymentImportHasColumnWarnings = (paymentImportPreview?.columnIssues.length ?? 0) > 0;
+  const paymentImportShouldShowColumnMapping =
+    paymentImportHasColumnWarnings || paymentImportShowColumnMapping;
+  const paymentImportSummary = useMemo(() => {
+    if (!paymentImportPreview) return null;
     return {
-      tasksCount: budgetImportPreview.entries.length,
-      peopleCount: budgetImportPreview.people.length,
-      hours: budgetImportPreview.totalHours,
-      skippedCount: budgetImportPreview.skipped.length,
-      newRolesCount: budgetImportPreview.newRoles.length,
-      serviceCount: budgetImportPreview.serviceEntries.length,
-      serviceAmount,
+      rowsTotal: paymentImportPreview.rowsTotal,
+      rowsSelected: paymentImportPreview.rowsSelected,
+      importableRows: paymentImportPreview.entries.length,
+      peopleCount: paymentImportPreview.people.length,
+      projectCount: paymentImportPreview.selectedProjectKeys.length,
+      skippedCount: paymentImportPreview.skipped.length,
+      totalAmount: paymentImportPreview.totalAmount,
     };
-  }, [budgetImportPreview]);
+  }, [paymentImportPreview]);
 
-  const budgetImportResultPreview = useMemo(() => {
-    if (!budgetImportPreview || budgetImportStep !== "summary") return null;
+  const paymentImportSelectedProjectOptions = useMemo(() => {
+    if (!paymentImportPreview) return [];
+    const selected = new Set(paymentImportPreview.selectedProjectKeys);
+    return paymentImportPreview.projectOptions.filter((option) => selected.has(option.key));
+  }, [paymentImportPreview]);
+
+  const paymentImportResultPreview = useMemo(() => {
+    if (!paymentImportPreview || paymentImportStep !== "summary" || paymentImportHasBlockingPeople) return null;
     try {
-      return buildBudgetImportResultModel(budgetImportPreview);
+      return buildPaymentImportResult({
+        preview: paymentImportPreview,
+        existingPayments: resourcePayments,
+        mode: paymentImportMode,
+      });
     } catch (error) {
-      console.warn("Не удалось построить превью результата импорта бюджета.", error);
+      console.warn("Не удалось построить превью результата импорта выплат.", error);
       return null;
     }
-  }, [budgetImportPreview, budgetImportStep, buildBudgetImportResultModel]);
-
-  const budgetImportPastPeriodReport = useMemo(() => {
-    if (budgetImportStep !== "summary") {
-      return {
-        loaded: false,
-        error: null,
-        rows: [],
-      };
-    }
-    if (!budgetImportResultPreview || !pastPeriodDataset?.analysisMarkdown) {
-      return {
-        loaded: false,
-        error: pastPeriodDatasetError,
-        rows: [],
-      };
-    }
-    const nextStartDate = budgetImportPreview?.selectedStartDate ?? budgetImportPreview?.startDate;
-    const nextProjectStartDate = nextStartDate ? new Date(nextStartDate) : new Date(projectStartDate);
-    const snapshot: ProjectSnapshot = {
-      tasksData: budgetImportResultPreview.tasksNext,
-      groups: budgetImportResultPreview.groupsNext,
-      roles: budgetImportResultPreview.rolesNext,
-      taskTypes,
-      workNorms,
-      epicTemplates,
-      resources: budgetImportResultPreview.resourcesNext,
-      resourceRates: budgetImportResultPreview.resourceRatesNext,
-      resourceLoads: budgetImportResultPreview.resourceLoadsNext,
-      resourcePayments: budgetImportResultPreview.resourcePaymentsNext,
-      serviceExpenses: budgetImportResultPreview.serviceExpensesNext,
-      assignments: budgetImportResultPreview.assignmentsNext,
-      resourceCalendars: budgetImportResultPreview.resourceCalendarsNext,
-      reportingPeriods: canonicalReportingPeriods,
-      weeklyProfile,
-      weeklyReportHistory,
-      weeklyReportLineConfig,
-      projectStartDate: nextProjectStartDate,
-      projectName,
-    };
-    return comparePastPeriod({
-      snapshot,
-      reportingPeriods: canonicalReportingPeriods,
-      analysisMarkdown: pastPeriodDataset.analysisMarkdown,
-    });
-  }, [
-    budgetImportStep,
-    budgetImportPreview?.selectedStartDate,
-    budgetImportPreview?.startDate,
-    budgetImportResultPreview,
-    epicTemplates,
-    pastPeriodDataset?.analysisMarkdown,
-    pastPeriodDatasetError,
-    projectName,
-    projectStartDate,
-    canonicalReportingPeriods,
-    taskTypes,
-    weeklyProfile,
-    weeklyReportHistory,
-    weeklyReportLineConfig,
-    workNorms,
-  ]);
+  }, [paymentImportHasBlockingPeople, paymentImportMode, paymentImportPreview, paymentImportStep, resourcePayments]);
   const importRoleLabel: Record<ImportColumnRole, string> = {
     project: "Проект",
     task: "Задача",
     group: "Группа",
     user: "Сотрудник",
     role: "Роль",
+    projectCode: "Код проекта",
+    projectName: "Название проекта",
+    period: "Период",
     date: "Дата",
     time: "Время",
     hours: "Часы",
@@ -18958,7 +18742,7 @@ function ProjectApp() {
       {timeDoctorPreview && (
         <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
           <div className="bg-white rounded-lg p-6 shadow-xl w-full max-w-[95vw] max-h-[85vh] overflow-hidden flex flex-col gap-4">
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start justify-between gap-4 shrink-0">
               <div>
                 <h3 className="text-lg font-semibold text-brand-black">Импорт Time Doctor</h3>
                 <p className="text-xs text-brand-black/60">Файл: {timeDoctorPreview.fileName}</p>
@@ -19620,164 +19404,192 @@ function ProjectApp() {
         </div>
       )}
 
-      {budgetImportPreview && (
+      {paymentImportPreview && (
         <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
           <div className="bg-white rounded-lg p-6 shadow-xl w-full max-w-[95vw] max-h-[85vh] overflow-hidden flex flex-col gap-4">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-lg font-semibold text-brand-black">Импорт бюджета CSV</h3>
-                <p className="text-xs text-brand-black/60">Файл: {budgetImportPreview.fileName}</p>
+                <h3 className="text-lg font-semibold text-brand-black">Импорт выплат CSV</h3>
+                <p className="text-xs text-brand-black/60">Файл: {paymentImportPreview.fileName}</p>
               </div>
               <div className="text-[10px] text-brand-black/60">
                 Шаг{" "}
-                {budgetImportStep === "dates" ? "1/3" : budgetImportStep === "staff" ? "2/3" : "3/3"}
+                {paymentImportStep === "projects" ? "1/3" : paymentImportStep === "staff" ? "2/3" : "3/3"}
               </div>
             </div>
 
-            {budgetImportStep === "dates" && (
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+            {paymentImportStep === "projects" && (
               <div className="space-y-3 text-[11px]">
-                {renderImportColumnResolutionPanel({
-                  title: "Сопоставление колонок Budget CSV",
-                  preview: budgetImportPreview,
-                  roles: ["date", "task", "user", "role", "hours", "rate", "amount"],
-                  onChange: updateBudgetColumnOverride,
-                })}
-                {(() => {
-                  const start = budgetImportPreview.startDate;
-                  const end = budgetImportPreview.endDate;
-                  const selectedStart = budgetImportPreview.selectedStartDate ?? start;
-                  const startLabel = start ? formatLongDate(start) : "—";
-                  const endLabel = end ? formatLongDate(end) : "—";
-                  return (
-                    <>
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="border border-brand-gray rounded-md p-3">
-                          <div className="text-xs font-semibold text-brand-black mb-1">Диапазон дат</div>
-                          <div className="text-brand-black">{startLabel} – {endLabel}</div>
-                          <div className="text-brand-black/60">
-                            Всего дат: {budgetImportPreview.dateKeys.length}
-                          </div>
-                        </div>
-                        <div className="border border-brand-gray rounded-md p-3">
-                          <div className="text-xs font-semibold text-brand-black mb-1">Дата старта проекта</div>
-                          <InlineDatePicker
-                            value={selectedStart}
-                            onChange={(date) => updateBudgetImportStartDate(date)}
-                            ariaLabel="Дата старта проекта для Budget CSV"
-                            triggerClassName="w-full justify-between rounded border border-brand-gray px-2 py-1 text-xs text-brand-black"
-                            textClassName="text-xs text-brand-black"
-                            format="long"
-                            getRowLabel={getWeekCycleLabelByDate}
+                {paymentImportShouldShowColumnMapping ? (
+                  <div className="space-y-2">
+                    {renderImportColumnResolutionPanel({
+                      title: "Сопоставление колонок выплат CSV",
+                      preview: paymentImportPreview,
+                      roles: ["user", "role", "projectCode", "period", "projectName", "amount"],
+                      onChange: updatePaymentColumnOverride,
+                    })}
+                    {!paymentImportHasColumnWarnings && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setPaymentImportShowColumnMapping(false)}
+                          className="px-3 py-1.5 text-[10px] rounded border border-brand-gray text-brand-black/70 hover:bg-surface-muted"
+                        >
+                          Скрыть сопоставление
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-3 rounded border border-brand-gray/60 bg-surface-muted/30 px-3 py-2">
+                    <div className="text-[10px] text-brand-black/70">
+                      Колонки распознаны автоматически. Ручная проверка нужна только для нестандартного CSV.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentImportShowColumnMapping(true)}
+                      className="shrink-0 px-3 py-1.5 text-[10px] rounded border border-brand-gray text-brand-black hover:bg-white"
+                    >
+                      Проверить колонки
+                    </button>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                  <div className="border border-brand-gray rounded-md p-3">
+                    <div className="text-[10px] text-brand-black/60">Строк до фильтра</div>
+                    <div className="text-sm font-semibold text-brand-black">{paymentImportPreview.rowsTotal}</div>
+                  </div>
+                  <div className="border border-brand-gray rounded-md p-3">
+                    <div className="text-[10px] text-brand-black/60">Строк после фильтра</div>
+                    <div className="text-sm font-semibold text-brand-black">{paymentImportPreview.rowsSelected}</div>
+                  </div>
+                  <div className="border border-brand-gray rounded-md p-3">
+                    <div className="text-[10px] text-brand-black/60">Проектных групп выбрано</div>
+                    <div className="text-sm font-semibold text-brand-black">
+                      {paymentImportPreview.selectedProjectKeys.length}
+                    </div>
+                  </div>
+                  <div className="border border-brand-gray rounded-md p-3">
+                    <div className="text-[10px] text-brand-black/60">Сумма оплаты</div>
+                    <div className="text-sm font-semibold text-brand-black">
+                      {formatMoney(paymentImportPreview.totalAmount)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="border border-brand-gray rounded-md overflow-hidden">
+                  <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                    Проекты в файле ({paymentImportPreview.projectOptions.length})
+                  </div>
+                  <div className="px-3 py-2 space-y-2 max-h-[340px] overflow-auto">
+                    {paymentImportPreview.projectOptions.length === 0 && (
+                      <div className="text-brand-black/40">В файле не найдено проектных строк.</div>
+                    )}
+                    {paymentImportPreview.projectOptions.map((option) => {
+                      const checked = paymentImportPreview.selectedProjectKeys.includes(option.key);
+                      return (
+                        <label
+                          key={option.key}
+                          className="flex items-start gap-3 rounded border border-brand-gray/60 px-3 py-2"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(event) =>
+                              updatePaymentImportProjectSelection(option.key, event.target.checked)
+                            }
+                            className="mt-0.5"
                           />
-                          <div className="text-[10px] text-brand-black/60 mt-1">
-                            Будет установлена перед импортом
+                          <div className="flex-1 space-y-1">
+                            <div className="text-xs font-semibold text-brand-black">
+                              {option.projectCode || "—"} · {option.projectName || "Без названия"}
+                            </div>
+                            <div className="text-[10px] text-brand-black/60">
+                              Строк: {option.rowsCount} • Выплаты: {formatMoney(option.totalAmount)}
+                            </div>
+                            <div className="text-[10px] text-brand-black/50">
+                              Периоды: {option.periodLabels.join(", ") || "—"}
+                            </div>
                           </div>
-                        </div>
-                      </div>
-                      <div className="bg-yellow-50 border border-yellow-200 rounded p-3 text-[10px] text-yellow-700">
-                        Перед продолжением проверьте диапазон дат и дату старта проекта.
-                      </div>
-                    </>
-                  );
-                })()}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {paymentImportPreview.selectedProjectKeys.length === 0 && (
+                  <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-[10px] text-red-700">
+                    Выберите хотя бы одну проектную группу перед продолжением.
+                  </div>
+                )}
+
+                <div className="rounded border border-brand-gray/60 bg-surface-muted/30 px-3 py-2 text-[10px] text-brand-black/70">
+                  Для выплат используется только колонка <span className="font-semibold text-brand-black">Сумма оплаты</span>.
+                  Колонка <span className="font-semibold text-brand-black">Сумма в дол</span> в импорт не входит.
+                </div>
               </div>
             )}
 
-            {budgetImportStep === "staff" && (
+            {paymentImportStep === "staff" && (
               <div className="space-y-3 text-[11px]">
+                {paymentImportHasBlockingPeople && (
+                  <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-[10px] text-red-700">
+                    Есть несопоставленные сотрудники. Пока это не исправлено, импорт применить нельзя.
+                  </div>
+                )}
                 <div className="border border-brand-gray rounded-md overflow-hidden">
                   <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                    Сотрудники ({budgetImportPreview.people.length})
+                    Сотрудники ({paymentImportPreview.people.length})
                   </div>
                   <div className="px-3 py-2 space-y-2 max-h-[340px] overflow-auto">
-                    {budgetImportPreview.people.length === 0 && (
+                    {paymentImportPreview.people.length === 0 && (
                       <div className="text-brand-black/40">Нет сотрудников для импорта</div>
                     )}
-                    {budgetImportPreview.people.map((person, index) => {
+                    {paymentImportPreview.people.map((person) => {
                       const matchedResource = person.matchedResourceId
                         ? resourceById.get(person.matchedResourceId) || null
                         : null;
-                      const matchedRoleName =
-                        matchedResource?.roleId
-                          ? budgetImportRoleById.get(matchedResource.roleId)?.name || "—"
-                          : "—";
-                      const selectedRoleName =
-                        person.roleId ? budgetImportRoleById.get(person.roleId)?.name || "—" : "—";
-                      const rateMismatch =
-                        matchedResource && Math.abs((matchedResource.hourlyRate ?? 0) - person.hourlyRate) > 0.01;
-                      const roleMismatch =
-                        matchedResource && (matchedResource.roleId || null) !== (person.roleId || null);
-                      const updateParts: string[] = [];
-                      if (roleMismatch) updateParts.push(`роль ${selectedRoleName}`);
-                      if (rateMismatch) updateParts.push(`ставка ${formatRate(person.hourlyRate || 0)}/ч`);
-                      const updateMessage = updateParts.length > 0 ? `Будет обновлено: ${updateParts.join(", ")}` : "";
                       return (
                         <div key={person.id} className="border border-brand-gray/60 rounded p-2">
                           <div className="text-[10px] text-brand-black/60 mb-2">
-                            CSV: {person.sourceName} · {person.roleName || "Без роли"} · {formatRate(person.hourlyRate || 0)}/ч
+                            CSV: {person.sourceName} · {person.roleName || "Без роли"} · {person.rowCount} строк •{" "}
+                            {formatMoney(person.totalAmount)}
                           </div>
-                          <div className="grid grid-cols-6 gap-2 items-start">
-                            <div className="col-span-2">
+                          {person.matchCandidates.length > 0 && (
+                            <div className="mb-2 text-[10px] text-brand-black/50">
+                              Подсказки:{" "}
+                              {person.matchCandidates
+                                .map((candidate) => `${candidate.label}${candidate.kind === "similar" ? " (похоже)" : ""}`)
+                                .join(", ")}
+                            </div>
+                          )}
+                          <div className="grid grid-cols-1 xl:grid-cols-3 gap-2 items-start">
+                            <div>
                               <div className="text-[10px] text-brand-black/60 mb-1">Сопоставление</div>
                               <select
                                 value={person.matchedResourceId ?? ""}
                                 onChange={(e) =>
-                                  updateBudgetImportPerson(person.id, { matchedResourceId: e.target.value || null })
+                                  updatePaymentImportPerson(person.id, { matchedResourceId: e.target.value || null })
                                 }
                                 className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
                               >
-                                <option value="">Создать нового</option>
-                                {person.matchCandidates.map(candidate => (
-                                  <option key={candidate.id} value={candidate.id}>
-                                    {candidate.label}{candidate.kind === "similar" ? " (похоже)" : ""}
+                                <option value="">Не сопоставлено</option>
+                                {sortedResources.map(resource => (
+                                  <option key={resource.id} value={resource.id}>
+                                    {getResourceDisplayName(resource)}
                                   </option>
                                 ))}
                               </select>
                             </div>
-                            <div>
-                              <div className="text-[10px] text-brand-black/60 mb-1">Роль</div>
-                              <select
-                                value={person.roleId ?? ""}
-                                onChange={(e) =>
-                                  updateBudgetImportPerson(person.id, { roleId: e.target.value || null })
-                                }
-                                className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
-                              >
-                                <option value="">Без роли</option>
-                                {budgetImportRoles
-                                  .slice()
-                                  .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                                  .map(role => (
-                                    <option key={role.id} value={role.id}>
-                                      {role.name}
-                                    </option>
-                                  ))}
-                              </select>
-                            </div>
-                            <div>
-                              <div className="text-[10px] text-brand-black/60 mb-1">Ставка, $/ч</div>
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={person.hourlyRate}
-                                onChange={(e) =>
-                                  updateBudgetImportPerson(person.id, { hourlyRate: Number(e.target.value) || 0 })
-                                }
-                                className="text-xs border border-brand-gray rounded px-2 py-1 w-full"
-                              />
-                            </div>
-                            <div className="col-span-2 space-y-1 text-[10px]">
+                            <div className="space-y-1 text-[10px]">
                               {matchedResource && (
                                 <div className="text-brand-black/60">
-                                  Текущая карточка: {matchedResource.firstName} {matchedResource.lastName} · {matchedRoleName} ·{" "}
-                                  {formatRate(matchedResource.hourlyRate || 0)}/ч
+                                  Выбрано: {getResourceDisplayName(matchedResource)}
                                 </div>
                               )}
-                              {updateParts.length > 0 && (
-                                <div className="text-amber-600">
-                                  {updateMessage}
-                                </div>
+                              {!matchedResource && (
+                                <div className="text-red-600">Нужно сопоставить сотрудника перед импортом.</div>
                               )}
                               {person.conflicts.length > 0 && (
                                 <div className="text-red-600">
@@ -19791,135 +19603,141 @@ function ProjectApp() {
                     })}
                   </div>
                 </div>
-                {budgetImportPreview.skipped.length > 0 && (
+                {paymentImportPreview.skipped.length > 0 && (
                   <div className="bg-red-50 border border-red-200 rounded p-3 text-[10px] text-red-600">
-                    Пропущено строк: {budgetImportPreview.skipped.length}. Причины и рекомендации будут на следующем шаге.
+                    Пропущено строк: {paymentImportPreview.skipped.length}. Причины и рекомендации будут на следующем шаге.
                   </div>
                 )}
               </div>
             )}
 
-            {budgetImportStep === "summary" && budgetImportSummary && (
+            {paymentImportStep === "summary" && paymentImportSummary && (
               <div className="space-y-3 text-[11px]">
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
                   <div className="border border-brand-gray rounded-md p-3">
-                    <div className="text-[10px] text-brand-black/60">Задач</div>
-                    <div className="text-sm font-semibold text-brand-black">{budgetImportSummary.tasksCount}</div>
+                    <div className="text-[10px] text-brand-black/60">Строк до фильтра</div>
+                    <div className="text-sm font-semibold text-brand-black">{paymentImportSummary.rowsTotal}</div>
                   </div>
                   <div className="border border-brand-gray rounded-md p-3">
                     <div className="text-[10px] text-brand-black/60">Сотрудников</div>
-                    <div className="text-sm font-semibold text-brand-black">{budgetImportSummary.peopleCount}</div>
+                    <div className="text-sm font-semibold text-brand-black">{paymentImportSummary.peopleCount}</div>
                   </div>
                   <div className="border border-brand-gray rounded-md p-3">
-                    <div className="text-[10px] text-brand-black/60">Часы (факт)</div>
-                    <div className="text-sm font-semibold text-brand-black">{formatHoursValue(budgetImportSummary.hours)} ч</div>
+                    <div className="text-[10px] text-brand-black/60">Строк к импорту</div>
+                    <div className="text-sm font-semibold text-brand-black">{paymentImportSummary.importableRows}</div>
+                  </div>
+                  <div className="border border-brand-gray rounded-md p-3">
+                    <div className="text-[10px] text-brand-black/60">Сумма оплаты</div>
+                    <div className="text-sm font-semibold text-brand-black">
+                      {formatMoney(paymentImportSummary.totalAmount)}
+                    </div>
                   </div>
                 </div>
-
-                {budgetImportSummary.serviceCount > 0 && (
-                  <div className="border border-brand-gray rounded-md p-3">
-                    <div className="text-xs font-semibold text-brand-black mb-1">Сервисы</div>
-                    <div className="text-brand-black/70">
-                      {budgetImportSummary.serviceCount} • {formatMoney(budgetImportSummary.serviceAmount)}
-                    </div>
-                  </div>
-                )}
-
-                {budgetImportPreview.newRoles.length > 0 && (
-                  <div className="border border-brand-gray rounded-md p-3">
-                    <div className="text-xs font-semibold text-brand-black mb-1">Новые роли</div>
-                    <div className="text-brand-black/70">
-                      {budgetImportPreview.newRoles.map(role => role.name).join(", ")}
-                    </div>
-                  </div>
-                )}
 
                 <div className="border border-brand-gray rounded-md p-3">
-                  <div className="text-xs font-semibold text-brand-black mb-1">
-                    Сверка с анализом прошлых циклов
+                  <div className="text-xs font-semibold text-brand-black mb-1">Режим повторного импорта</div>
+                  <div className="space-y-2">
+                    <label className="flex items-start gap-2">
+                      <input
+                        type="radio"
+                        name="payment-import-mode"
+                        checked={paymentImportMode === "append"}
+                        onChange={() => setPaymentImportMode("append")}
+                      />
+                      <span>
+                        <span className="font-medium text-brand-black">Добавить / обновить только текущие строки</span>
+                        <span className="block text-[10px] text-brand-black/60">
+                          Повторная загрузка этого же файла не создаёт дублей: запись определяется по сотруднику, проекту и периоду.
+                        </span>
+                      </span>
+                    </label>
+                    <label className="flex items-start gap-2">
+                      <input
+                        type="radio"
+                        name="payment-import-mode"
+                        checked={paymentImportMode === "replace"}
+                        onChange={() => setPaymentImportMode("replace")}
+                      />
+                      <span>
+                        <span className="font-medium text-brand-black">Заменить импорт за выбранные периоды</span>
+                        <span className="block text-[10px] text-brand-black/60">
+                          Удаляются только прошлые CSV-выплаты из выбранных проектных групп и периодов. Ручные выплаты не затрагиваются.
+                        </span>
+                      </span>
+                    </label>
                   </div>
-                  {pastPeriodDatasetError && renderPastPeriodDatasetNotice()}
-                  {!pastPeriodDatasetError && !budgetImportPastPeriodReport.loaded && (
-                    <div className="text-[10px] text-brand-black/60">
-                      Загружаю исходные данные для сверки…
-                    </div>
+                </div>
+
+                <div className="border border-brand-gray rounded-md p-3">
+                  <div className="text-xs font-semibold text-brand-black mb-1">Выбранные проектные группы</div>
+                  {paymentImportSelectedProjectOptions.length === 0 && (
+                    <div className="text-[10px] text-brand-black/50">Ничего не выбрано.</div>
                   )}
-                  {!pastPeriodDatasetError && budgetImportPastPeriodReport.loaded && budgetImportPastPeriodReport.rows.length === 0 && (
-                    <div className="text-[10px] text-brand-black/60">
-                      Нет данных для сверки (не найдено циклов в анализе или нет факта в импорте).
-                    </div>
-                  )}
-                  {!pastPeriodDatasetError && budgetImportPastPeriodReport.loaded && budgetImportPastPeriodReport.rows.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="max-h-[220px] overflow-auto pr-1 space-y-2">
-                        {budgetImportPastPeriodReport.rows
-                          .slice()
-                          .sort((a, b) => a.cycleNumber - b.cycleNumber)
-                          .map(row => {
-                            const analysisHours = row.analysisFact?.totals.totalHours ?? null;
-                            const analysisCost = row.analysisFact?.totals.totalCost ?? null;
-                            const hasTotals = analysisHours !== null && analysisCost !== null;
-                            return (
-                              <div key={`pp-cycle-${row.cycleNumber}`} className="rounded border border-brand-gray/60 bg-white/70 p-2">
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="text-[11px] font-semibold text-brand-black">
-                                    {row.periodLabel}
-                                  </div>
-                                  <div className="text-[10px] text-brand-black/60">
-                                    Факт (импорт): {formatHoursValue(row.actual.totalHours)} ч • {formatMoney(row.actual.totalCost)}
-                                  </div>
-                                </div>
-                                <div className="mt-1 text-[10px] text-brand-black/70">
-                                  {hasTotals ? (
-                                    <>
-                                      Факт (анализ): {formatHoursValue(analysisHours)} ч • {formatMoney(analysisCost)}
-                                      {typeof row.deltas.factHours === "number" && typeof row.deltas.factCost === "number" && (
-                                        <>
-                                          {" "}• Δ {formatHoursValue(row.deltas.factHours)} ч / {formatMoney(row.deltas.factCost)}
-                                        </>
-                                      )}
-                                    </>
-                                  ) : (
-                                    <span className="text-brand-black/50">
-                                      Факт (анализ): нет числовых итогов
-                                    </span>
-                                  )}
-                                </div>
-                                {row.cannotCompareReasons.length > 0 && (
-                                  <div className="mt-1 text-[10px] text-brand-black/50">
-                                    Нельзя сравнить: {row.cannotCompareReasons.join(" ")}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                      </div>
-                      <div className="text-[10px] text-brand-black/50">
-                        Примечание: сравниваем только то, что реально заполнено в документе анализа. Если в анализе стоят `__` или нет разреза — это попадет в “Нельзя сравнить”.
-                      </div>
+                  {paymentImportSelectedProjectOptions.length > 0 && (
+                    <div className="space-y-2 max-h-[220px] overflow-auto pr-1">
+                      {paymentImportSelectedProjectOptions.map((option) => (
+                        <div key={`payment-selected-${option.key}`} className="rounded border border-brand-gray/60 p-2">
+                          <div className="text-[11px] font-semibold text-brand-black">
+                            {option.projectCode || "—"} · {option.projectName || "Без названия"}
+                          </div>
+                          <div className="text-[10px] text-brand-black/60">
+                            Строк: {option.rowsCount} • Выплаты: {formatMoney(option.totalAmount)}
+                          </div>
+                          <div className="text-[10px] text-brand-black/50">
+                            Периоды: {option.periodLabels.join(", ") || "—"}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
 
-                {budgetImportPreview.skipped.length > 0 && (
+                {paymentImportResultPreview && (
+                  <div className="border border-brand-gray rounded-md p-3">
+                    <div className="text-xs font-semibold text-brand-black mb-1">Что будет применено</div>
+                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
+                      <div>
+                        <div className="text-[10px] text-brand-black/60">Платежей будет записано</div>
+                        <div className="text-sm font-semibold text-brand-black">
+                          {paymentImportResultPreview.importedCount}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-brand-black/60">Будет заменено</div>
+                        <div className="text-sm font-semibold text-brand-black">
+                          {paymentImportResultPreview.replacedCount}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-brand-black/60">Всего выплат в проекте после импорта</div>
+                        <div className="text-sm font-semibold text-brand-black">
+                          {paymentImportResultPreview.resourcePaymentsNext.length}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {paymentImportSummary.skippedCount > 0 && (
                   <div className="border border-red-200 rounded-md p-3 text-red-600 space-y-2">
                     <div className="text-xs font-semibold">
-                      Пропущено строк: {budgetImportPreview.skipped.length}. Они не будут импортированы.
+                      Пропущено строк: {paymentImportSummary.skippedCount}. Они не будут импортированы.
                     </div>
                     <div className="text-[10px] text-red-500">
                       Причины и рекомендации по исправлению:
                     </div>
                     <div className="max-h-[220px] overflow-auto space-y-2 pr-1">
-                      {budgetImportPreview.skipped.map(item => (
-                        <div key={`${item.row}-${item.personName}-${item.taskName}`} className="rounded border border-red-100 bg-white/70 p-2">
+                      {paymentImportPreview.skipped.map(item => (
+                        <div key={`${item.row}-${item.personName}-${item.projectCode}-${item.period}`} className="rounded border border-red-100 bg-white/70 p-2">
                           <div className="text-[10px] text-red-700">
-                            Строка {item.row}: {item.personName || "—"} · {item.taskName || "—"} · {item.date || "—"} · {item.hours || "—"}
+                            Строка {item.row}: {item.personName || "—"} · {item.projectCode || "—"} · {item.projectName || "—"} ·{" "}
+                            {item.period || "—"} · {item.amount || "—"}
                           </div>
                           <div className="text-[10px] text-red-600">
                             Причина: {item.reason}
                           </div>
                           <div className="text-[10px] text-red-600/80">
-                            Что сделать: {getBudgetSkipSuggestion(item.reason)}
+                            Что сделать: {getPaymentImportSkipSuggestion(item.reason)}
                           </div>
                         </div>
                       ))}
@@ -19927,54 +19745,62 @@ function ProjectApp() {
                   </div>
                 )}
 
-                <div className="bg-red-50 border border-red-200 rounded p-3 text-[10px] text-red-600">
-                  Импорт полностью заменит задачи, группы, сотрудников и историю ставок/нагрузок/платежей.
+                <div className="rounded border border-brand-gray/60 bg-surface-muted/30 px-3 py-2 text-[10px] text-brand-black/70">
+                  Будут изменены только записи выплат сотрудников. План, задачи, ставки и часы этот импорт не меняет.
                 </div>
               </div>
             )}
 
-            <div className="flex justify-end gap-3 pt-2 border-t border-brand-gray/60">
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2 border-t border-brand-gray/60 shrink-0 bg-white">
               <button
-                onClick={cancelBudgetImport}
+                onClick={cancelPaymentImport}
                 className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
               >
                 Отменить
               </button>
-              {budgetImportStep !== "dates" && (
+              {paymentImportStep !== "projects" && (
                 <button
-                  onClick={() => setBudgetImportStep(budgetImportStep === "summary" ? "staff" : "dates")}
+                  onClick={() =>
+                    setPaymentImportStep(paymentImportStep === "summary" ? "staff" : "projects")
+                  }
                   className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
                 >
                   Назад
                 </button>
               )}
-              {budgetImportStep === "dates" && (
+              {paymentImportStep === "projects" && (
                 <button
-                  onClick={confirmBudgetImportDates}
-                  disabled={budgetImportHasBlockingColumnIssues}
+                  onClick={confirmPaymentImportProjects}
+                  disabled={paymentImportHasBlockingColumnIssues || paymentImportPreview.selectedProjectKeys.length === 0}
                   className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
                 >
-                  Подтвердить даты
+                  Подтвердить проекты
                 </button>
               )}
-              {budgetImportStep === "staff" && (
+              {paymentImportStep === "staff" && (
                 <button
-                  onClick={confirmBudgetImportStaff}
-                  disabled={budgetImportHasBlockingColumnIssues}
+                  onClick={confirmPaymentImportStaff}
+                  disabled={paymentImportHasBlockingColumnIssues || paymentImportHasBlockingPeople}
                   className="px-4 py-2 bg-brand-yellow text-brand-black rounded hover:bg-brand-yellow/80 transition-colors text-sm"
                 >
                   Подтвердить сотрудников
                 </button>
               )}
-              {budgetImportStep === "summary" && (
+              {paymentImportStep === "summary" && (
                 <button
-                  onClick={confirmBudgetImport}
-                  disabled={isActionBusy("budget-import-apply")}
-                  aria-busy={isActionBusy("budget-import-apply")}
-                  className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("budget-import-apply"))}`}
+                  onClick={confirmPaymentImport}
+                  disabled={
+                    isActionBusy("payment-import-apply") ||
+                    paymentImportHasBlockingPeople ||
+                    paymentImportPreview.entries.length === 0
+                  }
+                  aria-busy={isActionBusy("payment-import-apply")}
+                  className={`inline-flex items-center gap-2 px-4 py-2 bg-brand-black text-white rounded hover:bg-brand-black/90 transition-colors text-sm disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("payment-import-apply"))}`}
                 >
-                  {renderBusySpinner(isActionBusy("budget-import-apply"), "h-4 w-4")}
-                  <span>Применить импорт</span>
+                  {renderBusySpinner(isActionBusy("payment-import-apply"), "h-4 w-4")}
+                  <span>Применить выплаты</span>
                 </button>
               )}
             </div>
@@ -21562,19 +21388,19 @@ function ProjectApp() {
               <h3 className="text-sm font-semibold text-brand-black">Budget</h3>
               <div className="flex items-center gap-3">
                 <input
-                  ref={budgetFileInputRef}
+                  ref={paymentFileInputRef}
                   type="file"
                   accept=".csv,text/csv"
-                  data-testid="budget-import-file-input"
+                  data-testid="payment-import-file-input"
                   className="hidden"
-                  onChange={handleBudgetFileChange}
+                  onChange={handlePaymentFileChange}
                 />
                 <button
                   type="button"
-                  onClick={() => budgetFileInputRef.current?.click()}
+                  onClick={() => paymentFileInputRef.current?.click()}
                   className="px-3 py-1.5 text-[10px] rounded-md border border-brand-black/60 text-brand-black hover:bg-brand-black/10"
                 >
-                  Импорт бюджета CSV
+                  Импорт выплат CSV
                 </button>
                 <input
                   ref={timeDoctorFileInputRef}
@@ -21591,17 +21417,21 @@ function ProjectApp() {
                 >
                   Импорт Time Doctor
                 </button>
-              <span className="text-[10px] text-brand-black/60">
-                Факт считается по ручному вводу часов
-              </span>
+                <span className="text-[10px] text-brand-black/60">
+                  Начислено считается по фактическим часам и ставкам на дату, выплачено — по карточкам выплат и CSV{" "}
+                  <span className="font-medium text-brand-black">Сумма оплаты</span>
+                </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7 gap-3">
               <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">План, ч</div>
                 <div className="text-lg font-semibold text-brand-black">
                   {formatHoursValue(budgetSummary.totalPlanHours)}
+                </div>
+                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
+                  Что было запланировано
                 </div>
               </div>
               <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
@@ -21609,21 +21439,30 @@ function ProjectApp() {
                 <div className="text-lg font-semibold text-brand-black">
                   {formatHoursValue(budgetSummary.totalActualHours)}
                 </div>
+                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
+                  Что реально отработано
+                </div>
               </div>
               <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">План, $</div>
                 <div className="text-lg font-semibold text-brand-black">
                   {formatMoney(budgetSummary.totalPlan)}
                 </div>
-              </div>
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
-                <div className="text-[10px] text-brand-black/60">Факт, $</div>
-                <div className="text-lg font-semibold text-brand-black">
-                  {formatMoney(budgetSummary.totalActual)}
+                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
+                  Бюджет по плану
                 </div>
               </div>
               <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
-                <div className="text-[10px] text-brand-black/60">Отклонение</div>
+                <div className="text-[10px] text-brand-black/60">Начислено, $</div>
+                <div className="text-lg font-semibold text-brand-black">
+                  {formatMoney(budgetSummary.totalActual)}
+                </div>
+                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
+                  По факту часов и ставок
+                </div>
+              </div>
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">Отклонение плана</div>
                 <div
                   className={`text-lg font-semibold ${
                     budgetSummary.totalVariance > 0
@@ -21635,20 +21474,42 @@ function ProjectApp() {
                 >
                   {formatMoney(budgetSummary.totalVariance)}
                 </div>
+                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
+                  + выше плана, - ниже плана
+                </div>
+              </div>
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">Выплачено, $</div>
+                <div className="text-lg font-semibold text-brand-black">
+                  {formatMoney(paymentReconciliation.totalPaidAmount)}
+                </div>
+                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
+                  Что реально выплатили
+                </div>
+              </div>
+              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+                <div className="text-[10px] text-brand-black/60">Сальдо выплат</div>
+                <div
+                  className={`text-lg font-semibold ${
+                    paymentReconciliation.totalDeltaAmount > 0
+                      ? "text-red-600"
+                      : paymentReconciliation.totalDeltaAmount < 0
+                        ? "text-amber-600"
+                        : "text-brand-black"
+                  }`}
+                >
+                  {formatMoney(paymentReconciliation.totalDeltaAmount)}
+                </div>
+                <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
+                  + долг, - переплата
+                </div>
               </div>
             </div>
-
-            {budgetSummary.analysisPlanNote && (
-              <div className="text-[10px] text-brand-black/50">
-                {budgetSummary.analysisPlanNote}
-              </div>
-            )}
-            {!budgetSummary.analysisPlanNote && pastPeriodDatasetError && renderPastPeriodDatasetNotice()}
 
             {budgetSummary.groupRows.length > 0 && (
               <div className="border border-brand-gray rounded-md overflow-hidden">
                 <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                  Свод по группам
+                  Свод по группам (план / начислено)
                 </div>
                 <div className="divide-y divide-brand-gray/60">
                   {budgetSummary.groupRows.map(row => (
@@ -21659,7 +21520,7 @@ function ProjectApp() {
                       </div>
                       <div className="flex items-center gap-4 text-brand-black/70">
                         <span>План: {formatMoney(row.plan)}</span>
-                        <span>Факт: {formatMoney(row.actual)}</span>
+                        <span>Начислено: {formatMoney(row.actual)}</span>
                         <span
                           className={
                             row.variance > 0
@@ -21678,6 +21539,64 @@ function ProjectApp() {
               </div>
             )}
 
+            <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
+                Сверка выплат по сотрудникам
+              </div>
+              <div className="px-4 py-2 text-[10px] text-brand-black/60 border-b border-brand-gray/60">
+                Положительное сальдо означает долг проекта перед сотрудником. Отрицательное — переплату относительно начисленного.
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-brand-gray/60 bg-surface-muted/50">
+                      <th className="px-3 py-2 text-left">Сотрудник</th>
+                      <th className="px-3 py-2 text-right">Факт, ч</th>
+                      <th className="px-3 py-2 text-right">Начислено, $</th>
+                      <th className="px-3 py-2 text-right">Выплачено, $</th>
+                      <th className="px-3 py-2 text-right">Платежей</th>
+                      <th className="px-3 py-2 text-right">Сальдо</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paymentReconciliation.rows.map((row) => (
+                      <tr key={row.resourceId} className="border-b border-brand-gray/60">
+                        <td className="px-3 py-2 text-brand-black">{row.resourceName}</td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatHoursValue(row.actualHours)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatMoney(row.accruedAmount)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">
+                          {formatMoney(row.paidAmount)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-brand-black/70">{row.paymentCount}</td>
+                        <td
+                          className={`px-3 py-2 text-right ${
+                            row.deltaAmount > 0
+                              ? "text-red-600"
+                              : row.deltaAmount < 0
+                                ? "text-amber-600"
+                                : "text-brand-black/70"
+                          }`}
+                        >
+                          {formatMoney(row.deltaAmount)}
+                        </td>
+                      </tr>
+                    ))}
+                    {paymentReconciliation.rows.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="px-3 py-4 text-center text-brand-black/40">
+                          Пока нет данных для сверки выплат
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
             <TeamPlansPanel
               key={`${projectId || "default"}:${teamPlansPanelRevision}`}
               projectId={projectId}
@@ -21686,7 +21605,7 @@ function ProjectApp() {
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                Детализация по назначениям
+                Детализация начисления по назначениям
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
@@ -22745,67 +22664,6 @@ function ProjectApp() {
                 </div>
               </div>
             )}
-
-            <div className="border border-brand-gray rounded-md overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
-                <span>Прошлые циклы: сверка с документом анализа</span>
-                {renderAnalyticsIntervalControls()}
-              </div>
-              <div className="p-4 space-y-2 text-[11px]">
-                {pastPeriodReport.error && renderPastPeriodDatasetNotice()}
-                {!pastPeriodReport.error && !pastPeriodReport.loaded && (
-                  <div className="text-[10px] text-brand-black/60">
-                    Загружаю исходные данные для сверки…
-                  </div>
-                )}
-                {!pastPeriodReport.error && pastPeriodReport.loaded && pastPeriodReport.rows.length === 0 && (
-                  <div className="text-[10px] text-brand-black/60">
-                    Нет данных для сверки (не найдено циклов в анализе или нет факта).
-                  </div>
-                )}
-                {!pastPeriodReport.error && pastPeriodReport.loaded && pastPeriodReport.rows.length > 0 && (
-                  <div className="max-h-[320px] overflow-auto pr-1 space-y-2">
-                    {pastPeriodReport.rows
-                      .slice()
-                      .sort((a, b) => a.cycleNumber - b.cycleNumber)
-                      .map(row => {
-                        const analysisHours = row.analysisFact?.totals.totalHours ?? null;
-                        const analysisCost = row.analysisFact?.totals.totalCost ?? null;
-                        const hasTotals = analysisHours !== null && analysisCost !== null;
-                        return (
-                          <div key={`past-period-row-${row.cycleNumber}`} className="rounded border border-brand-gray/60 bg-white p-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="text-xs font-semibold text-brand-black">{row.periodLabel}</div>
-                              <div className="text-[10px] text-brand-black/60">
-                                Факт (проект): {formatHoursValue(row.actual.totalHours)} ч • {formatMoney(row.actual.totalCost)}
-                              </div>
-                            </div>
-                            <div className="mt-1 text-[10px] text-brand-black/70">
-                              {hasTotals ? (
-                                <>
-                                  Факт (анализ): {formatHoursValue(analysisHours)} ч • {formatMoney(analysisCost)}
-                                  {typeof row.deltas.factHours === "number" && typeof row.deltas.factCost === "number" && (
-                                    <>
-                                      {" "}• Δ {formatHoursValue(row.deltas.factHours)} ч / {formatMoney(row.deltas.factCost)}
-                                    </>
-                                  )}
-                                </>
-                              ) : (
-                                <span className="text-brand-black/50">Факт (анализ): нет числовых итогов</span>
-                              )}
-                            </div>
-                            {row.cannotCompareReasons.length > 0 && (
-                              <div className="mt-1 text-[10px] text-brand-black/50">
-                                Нельзя сравнить: {row.cannotCompareReasons.join(" ")}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                  </div>
-                )}
-              </div>
-            </div>
 
             <div className="border border-brand-gray rounded-md overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">

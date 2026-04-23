@@ -116,7 +116,6 @@ type BuildBudgetImportResultParams = {
   preview: BudgetImportPreview;
   resources: Resource[];
   roles: Role[];
-  techWorksCsv?: string | null;
   getMappedGroupName: (taskName: string) => string | null;
   hoursPerDay: number;
   budgetImportGroupName: string;
@@ -701,44 +700,6 @@ export const buildBudgetImportPreview = ({
   };
 };
 
-const buildTechTaskGroupNameMap = (csvText: string) => {
-  const rows = parseCsvText(csvText);
-  if (rows.length === 0) return null;
-
-  const profile: ImportSchemaProfile = {
-    id: "budget-tech-group-map",
-    minHeaderMatches: 1,
-    roles: [
-      {
-        role: "task",
-        required: true,
-        canonicalIndex: 0,
-        standardHeaders: ["задача", "task"],
-      },
-      {
-        role: "group",
-        required: true,
-        canonicalIndex: 1,
-        standardHeaders: ["группа", "group"],
-      },
-    ],
-  };
-  const resolution = resolveImportColumns({ rows, profile });
-  const taskIndex = resolution.resolvedColumnMap.task;
-  const groupIndex = resolution.resolvedColumnMap.group;
-  if (taskIndex === undefined || groupIndex === undefined) return null;
-
-  const map = new Map<string, string>();
-  resolution.dataRows.forEach((row) => {
-    const taskName = normalizeImportText(row[taskIndex] || "");
-    const groupName = normalizeImportText(row[groupIndex] || "");
-    const key = normalizeImportLookupKey(taskName);
-    if (!key || !groupName) return;
-    map.set(key, groupName);
-  });
-  return map;
-};
-
 const parseGroupNumberParts = (value: string) => {
   const match = value.match(/^(\d+(?:[.,]\d+)*)/);
   if (!match) return null;
@@ -793,14 +754,12 @@ export const buildBudgetImportResult = ({
   preview,
   resources,
   roles,
-  techWorksCsv,
   getMappedGroupName,
   hoursPerDay,
   budgetImportGroupName,
   buildTaskScheduleFromDates,
   mergeManualWorkingDatesFromDateKeys,
 }: BuildBudgetImportResultParams): BudgetImportResult => {
-  const techTaskGroupNameByTaskKey = techWorksCsv ? buildTechTaskGroupNameMap(techWorksCsv) : null;
   const createdAt = Date.now();
   const groupsNext: Group[] = [];
   const groupByKey = new Map<string, Group>();
@@ -901,9 +860,7 @@ export const buildBudgetImportResult = ({
 
       const schedule = buildTaskScheduleFromDates(dateKeyList, { respectWorkingDays: false });
       const manualWorkingDates = mergeManualWorkingDatesFromDateKeys(undefined, dateKeyList);
-      const mappedGroupName =
-        techTaskGroupNameByTaskKey?.get(normalizeImportLookupKey(entry.taskName)) ??
-        getMappedGroupName(entry.taskName);
+      const mappedGroupName = getMappedGroupName(entry.taskName);
       const targetGroup = ensureGroupByName(mappedGroupName ?? budgetImportGroupName);
       const taskId = `task-budget-${createdAt}-${index}`;
 

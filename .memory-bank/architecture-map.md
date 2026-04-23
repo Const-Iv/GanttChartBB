@@ -46,7 +46,8 @@
 - Saves: `/api/saves` (+ `/gant/api/saves`)
 - Scenarios: `/api/scenarios` (+ `/gant/api/scenarios`)
 - Plans: `/api/plans` (+ `/gant/api/plans`)
-- Past period and projects: mounted in backend index similarly
+- Projects: `/api/projects` (+ `/gant/api/projects`)
+- Cross-project workload: `/api/cross-workload` (+ `/gant/api/cross-workload`)
 
 ## Risk Hotspots
 
