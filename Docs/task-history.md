@@ -11481,4 +11481,110 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-23 18:04:32
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 5657e4262ddb7323a5acc53cc49c02d45ca64146
+- autocommit_applied: true
+- autocommit_sha: 5657e4262ddb7323a5acc53cc49c02d45ca64146
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-23 18:05:35
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-23 18:05:35
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: f6c696edc6eb4704dba7c0326c673993600c2ea0
+- cleanup_status: done
+
 <!-- /TASK:20260423-161144-7003 -->
+
+## Task 20260423-190316-dfac — расчет сценариев по бюджету
+<!-- TASK:20260423-190316-dfac -->
+- Task ID: `20260423-190316-dfac`
+- Title: расчет сценариев по бюджету
+- Branch: `codex/20260423-190316-dfac-raschet-stsenariev-po-byudzhetu`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260423-190316-dfac/gantt-bb-raschet-stsenariev-po-byudzhetu`
+- Created At: 2026-04-23 19:03:16
+- Base Ref: `origin/main`
+- Start SHA: `5657e4262ddb7323a5acc53cc49c02d45ca64146`
+
+### START — 2026-04-23 19:03:16
+- task_id: 20260423-190316-dfac
+- title: расчет сценариев по бюджету
+- branch: codex/20260423-190316-dfac-raschet-stsenariev-po-byudzhetu
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260423-190316-dfac/gantt-bb-raschet-stsenariev-po-byudzhetu
+- base_ref: origin/main
+- start_sha: 5657e4262ddb7323a5acc53cc49c02d45ca64146
+- seed_message_preview: [-create] расчет сценариев по бюджету
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-23 19:12:38
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-23 19:14:21
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/scenarios/planningConstraints.test.ts, src/lib/scenarios/planningConstraints.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["расчет","сценариев","бюджету","scenarios","planningconstraintstest","planningconstraints"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-04-23 19:14:21
+- status: PASS
+- head_sha: 5657e4262ddb7323a5acc53cc49c02d45ca64146
+- qa_last_pass_at: 2026-04-23 19:14:21
+
+### PREVIEW_READY — 2026-04-23 19:14:22
+- source: qa_cycle
+- status: RUNNING
+- pid: 34291
+- frontend_url: http://localhost:3276/gant
+- backend_url: http://localhost:4276/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260423-190316-dfac-raschet-stsenariev-po-byudzhetu-dev-all.log
+- prepared_sha: 5657e4262ddb7323a5acc53cc49c02d45ca64146
+
+### QA_REUSE — 2026-04-23 19:18:09
+- status: PASS
+- head_sha: 5657e4262ddb7323a5acc53cc49c02d45ca64146
+- qa_last_pass_at: 2026-04-23 19:14:21
+
+### COMMIT_PUSH — 2026-04-23 19:18:11
+- qa_status: PASS
+- commit_sha: 90f50d1f594d8ceee6abbf44b1bbf9554f6c2420
+- commit_message: Ver. 4.45 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/scenarios/planningConstraints.test.ts, src/lib/scenarios/planningConstraints.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-23 19:22:40
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260423-190316-dfac-raschet-stsenariev-po-byudzhetu
+- merge_commit_sha: d9f51edd2ea11e53d15e500dab403d07024d3a79
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260423-190316-dfac -->
