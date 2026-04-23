@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { calculateResourceBasedSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
-import { applyScenarioPlanningConstraints } from "@/lib/scenarios/planningConstraints";
+import {
+  applyScenarioPlanningConstraints,
+  getScenarioCycleBudgetTotals,
+} from "@/lib/scenarios/planningConstraints";
 import type {
   ReportingPeriod,
   Resource,
@@ -208,6 +211,44 @@ describe("applyScenarioPlanningConstraints cycle budget", () => {
     expect(syntheticCycle?.startDate).toBe("2026-01-12");
     expect(syntheticCycle?.endDate).toBe("2026-02-08");
     expect(schedule.forecastFinish).toBe("2026-01-12");
+  });
+
+  it("aggregates actual planned budget from cycle diagnostics for summary surfaces", () => {
+    const totals = getScenarioCycleBudgetTotals({
+      planningMode: "cycle_budget",
+      cycleBudgetDiagnostics: [
+        {
+          cycleId: "cycle-1",
+          cycleLabel: "Цикл 1",
+          startDate: "2026-01-05",
+          endDate: "2026-01-11",
+          budgetLimit: 3000,
+          laborCost: 1200,
+          serviceCost: 400,
+          totalCost: 1600,
+          remainingBudget: 1400,
+          isSynthetic: false,
+        },
+        {
+          cycleId: "cycle-2",
+          cycleLabel: "Цикл 2",
+          startDate: "2026-01-12",
+          endDate: "2026-01-18",
+          budgetLimit: 3000,
+          laborCost: 800,
+          serviceCost: 500,
+          totalCost: 1300,
+          remainingBudget: 1700,
+          isSynthetic: false,
+        },
+      ],
+    });
+
+    expect(totals).toEqual({
+      laborCost: 2000,
+      serviceCost: 900,
+      totalCost: 2900,
+    });
   });
 });
 

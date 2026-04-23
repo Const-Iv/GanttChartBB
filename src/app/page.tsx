@@ -166,6 +166,7 @@ import {
 } from "@/lib/scenarios/scenarioPageSeams";
 import {
   createScenarioPlanningHashExtra,
+  getScenarioCycleBudgetTotals,
   normalizeScenarioPlanningConstraint,
 } from "@/lib/scenarios/planningConstraints";
 import ProjectsList from "@/app/_components/ProjectsList";
@@ -3900,6 +3901,11 @@ function ProjectApp() {
     scenarioPlanningConstraint,
     serviceExpenses,
   ]);
+
+  const scenarioCycleBudgetTotals = useMemo(() => {
+    if (!scenarioCalculatedSchedule || isScenarioScheduleOutdated) return null;
+    return getScenarioCycleBudgetTotals(scenarioCalculatedSchedule);
+  }, [isScenarioScheduleOutdated, scenarioCalculatedSchedule]);
 
   const handleApplyScenarioDeadlineRecommendations = useCallback(() => {
     void runWithBusy(
@@ -23570,11 +23576,15 @@ function ProjectApp() {
 
                     <div
                       className="flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-brand-gray rounded-md"
-                      title="Общий бюджет сценария"
+                      title={
+                        scenarioCycleBudgetTotals
+                          ? `Общий бюджет сценария по рассчитанной раскладке: команда ${formatMoney(scenarioCycleBudgetTotals.laborCost)} + сервисы ${formatMoney(scenarioCycleBudgetTotals.serviceCost)}`
+                          : "Общий бюджет сценария"
+                      }
                     >
                       <span className="text-xs font-medium text-brand-black/60">Бюджет:</span>
                       <span className="text-sm font-semibold text-brand-black">
-                        {formatMoney(scenarioDraftMetrics.totalCost)}
+                        {formatMoney(scenarioCycleBudgetTotals?.totalCost ?? scenarioDraftMetrics.totalCost)}
                       </span>
                     </div>
                   </div>
