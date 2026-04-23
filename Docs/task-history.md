@@ -11587,4 +11587,13 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-23 19:23:09
+- status: FAIL
+- qa_status: PASS
+- commit_sha: -
+- autocommit_applied: true
+- autocommit_sha: 13aafe2449bd32ecc5a9618288ad969a7c52e177
+- reason: git push origin main завершился с ошибкой.
+- resume_command: npm run task:finish:core -- --publish-main retry
+
 <!-- /TASK:20260423-190316-dfac -->
