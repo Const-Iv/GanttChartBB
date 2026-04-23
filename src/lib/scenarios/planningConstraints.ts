@@ -84,6 +84,12 @@ export type ScenarioPlanningContext = {
   serviceExpenses: ServiceExpense[];
 };
 
+export type ScenarioCycleBudgetTotals = {
+  laborCost: number;
+  serviceCost: number;
+  totalCost: number;
+};
+
 export type ApplyScenarioPlanningConstraintParams = ScenarioPlanningContext & {
   lines: ScenarioLine[];
   startDate: Date;
@@ -106,6 +112,30 @@ const parseDateValue = (value: Date | string | null | undefined): Date | null =>
   const parsed = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(parsed.getTime())) return null;
   return normalizeDate(parsed);
+};
+
+export const getScenarioCycleBudgetTotals = (
+  schedule:
+    | Pick<ScenarioCalculatedSchedule, "planningMode" | "cycleBudgetDiagnostics">
+    | null
+    | undefined
+): ScenarioCycleBudgetTotals | null => {
+  if (schedule?.planningMode !== "cycle_budget" || !schedule.cycleBudgetDiagnostics?.length) {
+    return null;
+  }
+
+  return schedule.cycleBudgetDiagnostics.reduce<ScenarioCycleBudgetTotals>(
+    (summary, cycle) => ({
+      laborCost: summary.laborCost + (Number.isFinite(cycle.laborCost) ? cycle.laborCost : 0),
+      serviceCost: summary.serviceCost + (Number.isFinite(cycle.serviceCost) ? cycle.serviceCost : 0),
+      totalCost: summary.totalCost + (Number.isFinite(cycle.totalCost) ? cycle.totalCost : 0),
+    }),
+    {
+      laborCost: 0,
+      serviceCost: 0,
+      totalCost: 0,
+    }
+  );
 };
 
 const parseDateKey = (dateKey: string): Date => {
