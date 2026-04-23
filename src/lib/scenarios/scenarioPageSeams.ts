@@ -1,9 +1,9 @@
-import { getCalendarDaySpanInclusive } from "@/lib/dateUtils";
 import { calculateResourceBasedSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import {
   applyScenarioPlanningConstraints,
   type ScenarioPlanningContext,
 } from "@/lib/scenarios/planningConstraints";
+import { summarizeScenarioSchedule } from "@/lib/scenarios/scheduleSummary";
 import { autoFixScheduleErrors, validateSchedule } from "@/lib/scenarios/validateSchedule";
 import type {
   Resource,
@@ -67,11 +67,6 @@ type ScenarioScheduleValidationContext = {
   resources: Resource[];
   resourceLoads: ResourceLoadEntry[];
   resourceCalendars: ResourceCalendar[];
-};
-
-const formatScenarioDateKey = (date: Date): string => {
-  const normalized = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  return `${normalized.getFullYear()}-${String(normalized.getMonth() + 1).padStart(2, "0")}-${String(normalized.getDate()).padStart(2, "0")}`;
 };
 
 export const calculateScenarioScheduleWithValidation = (
@@ -163,26 +158,18 @@ export const calculateScenarioScheduleWithValidation = (
     }
   }
 
-  const start = new Date(startDate);
-  let finishDate = start;
-  const workingDaysSet = new Set<string>();
-
-  for (const slot of currentSlots) {
-    const slotEnd = new Date(slot.endDate);
-    if (slotEnd.getTime() > finishDate.getTime()) {
-      finishDate = slotEnd;
-    }
-    for (const dateKey of Object.keys(slot.hoursPerDay)) {
-      workingDaysSet.add(dateKey);
-    }
-  }
+  const scheduleSummary = summarizeScenarioSchedule({
+    startDate,
+    slots: currentSlots,
+  });
 
   const schedule: ScenarioCalculatedSchedule = {
       ...initialSchedule,
       slots: currentSlots,
-      totalDurationDays: Math.max(1, workingDaysSet.size),
-      totalCalendarDays: getCalendarDaySpanInclusive(start, finishDate),
-      forecastFinish: formatScenarioDateKey(finishDate),
+      totalDurationDays: scheduleSummary.totalDurationDays,
+      totalCalendarDays: scheduleSummary.totalCalendarDays,
+      forecastStart: scheduleSummary.forecastStart,
+      forecastFinish: scheduleSummary.forecastFinish,
       unfixableErrors: unfixableErrors.length > 0 ? unfixableErrors : undefined,
   };
 

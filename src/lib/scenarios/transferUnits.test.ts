@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ScenarioCalculatedSlot } from "@/lib/types";
 import {
+  buildScenarioTransferTaskWindow,
   buildScenarioTransferDailyLoad,
   resolveScenarioTransferAssignmentUnits,
   resolveScenarioTransferResourceId,
@@ -66,6 +67,40 @@ describe("buildScenarioTransferDailyLoad", () => {
       "2026-03-09": 0.5,
       "2026-03-10": 1,
       "2026-03-11": 1.5,
+    });
+  });
+});
+
+describe("buildScenarioTransferTaskWindow", () => {
+  it("preserves weekday gaps between slot dates as breakDates", () => {
+    const slot = baseSlot({
+      "2026-03-09": 1,
+      "2026-03-12": 1,
+    });
+
+    expect(buildScenarioTransferTaskWindow(slot)).toEqual({
+      startDate: new Date(2026, 2, 9),
+      duration: 2,
+      breakDates: ["2026-03-10", "2026-03-11"],
+      manualWorkingDates: [],
+    });
+  });
+
+  it("keeps explicit weekend slot dates as manual working dates", () => {
+    const slot = {
+      ...baseSlot({
+        "2026-03-21": 2,
+        "2026-03-23": 2,
+      }),
+      startDate: "2026-03-21",
+      endDate: "2026-03-23",
+    };
+
+    expect(buildScenarioTransferTaskWindow(slot)).toEqual({
+      startDate: new Date(2026, 2, 21),
+      duration: 2,
+      breakDates: [],
+      manualWorkingDates: ["2026-03-21"],
     });
   });
 });

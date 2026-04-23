@@ -197,7 +197,10 @@ import {
   getScenarioLineTotalHours,
   getScenarioLineUnits,
 } from "@/lib/scenarios/lineMath";
+import { resolveScenarioPlanningReportingPeriods } from "@/lib/scenarios/reportingPeriods";
+import { summarizeScenarioSchedule } from "@/lib/scenarios/scheduleSummary";
 import {
+  buildScenarioTransferTaskWindow,
   buildScenarioTransferDailyLoad,
   resolveScenarioTransferAssignmentUnits,
   resolveScenarioTransferResourceId,
@@ -253,6 +256,7 @@ import {
 } from "@/lib/schedule/dates";
 import {
   getReportingPeriodsForRange,
+  getReportingPeriodsForYear,
   resolveReportingDateInfo,
 } from "@/lib/reportingCalendar";
 import { MAX_LEVELING_ALLOCATION_DAYS, MAX_LEVELING_ITERATIONS } from "@/lib/schedule/levelingGuard";
@@ -3810,6 +3814,15 @@ function ProjectApp() {
     setScenarioError(null);
   };
 
+  const getScenarioPlanningPeriods = useCallback(
+    (referenceDate: Date) =>
+      resolveScenarioPlanningReportingPeriods({
+        reportingPeriods,
+        canonicalReportingPeriods: getReportingPeriodsForYear(referenceDate),
+      }),
+    [reportingPeriods]
+  );
+
   const handleCalculateScenarioSchedule = useCallback(() => {
     void runWithBusy(
       "scenarios-calculate-schedule",
@@ -3826,6 +3839,7 @@ function ProjectApp() {
             return;
           }
           const projectCatalog = buildScenarioCatalogSnapshot();
+          const scenarioPlanningPeriods = getScenarioPlanningPeriods(scenarioStartDateDraft);
           const computed = calculateScenarioScheduleWithValidation(
             scenarioLines,
             scenarioStartDateDraft,
@@ -3833,7 +3847,7 @@ function ProjectApp() {
             null,
             {
               planningConstraint: scenarioPlanningConstraint,
-              reportingPeriods,
+              reportingPeriods: scenarioPlanningPeriods,
               serviceExpenses,
             },
           );
@@ -3854,17 +3868,18 @@ function ProjectApp() {
     );
   }, [
     buildScenarioCatalogSnapshot,
+    getScenarioPlanningPeriods,
     runWithBusy,
     scenarioLines,
     scenarioPlanningConstraint,
     scenarioStartDateDraft,
-    reportingPeriods,
     serviceExpenses,
   ]);
 
   // Проверяем, устарел ли расчёт (изменились входные данные)
   const isScenarioScheduleOutdated = useMemo(() => {
     const projectCatalog = buildScenarioCatalogSnapshot();
+    const scenarioPlanningPeriods = getScenarioPlanningPeriods(scenarioStartDateDraft);
     return isScheduleOutdated(scenarioCalculatedSchedule, scenarioLines, scenarioStartDateDraft, {
       taskTypes: projectCatalog.taskTypes,
       workNorms: projectCatalog.workNorms,
@@ -3873,7 +3888,7 @@ function ProjectApp() {
       resourceCalendars: projectCatalog.resourceCalendars,
     }, createScenarioPlanningHashExtra({
       planningConstraint: scenarioPlanningConstraint,
-      reportingPeriods,
+      reportingPeriods: scenarioPlanningPeriods,
       serviceExpenses,
     }));
   }, [
@@ -3881,8 +3896,8 @@ function ProjectApp() {
     scenarioLines,
     scenarioStartDateDraft,
     buildScenarioCatalogSnapshot,
+    getScenarioPlanningPeriods,
     scenarioPlanningConstraint,
-    reportingPeriods,
     serviceExpenses,
   ]);
 
@@ -4616,12 +4631,16 @@ function ProjectApp() {
 
           // Если есть сохранённый расчёт - используем его даты/рабочие дни (часы и стоимость берём из пересчёта).
           if (savedSchedule) {
+            const savedScheduleSummary = summarizeScenarioSchedule({
+              startDate: parseDateKey(savedSchedule.forecastStart),
+              slots: savedSchedule.slots,
+            });
             const metrics: ScenarioMetrics = {
               ...computedMetrics,
-              forecastStart: new Date(savedSchedule.forecastStart),
-              forecastFinish: new Date(savedSchedule.forecastFinish),
-              forecastDurationDays: savedSchedule.totalDurationDays,
-              forecastCalendarDurationDays: savedSchedule.totalCalendarDays,
+              forecastStart: parseDateKey(savedScheduleSummary.forecastStart),
+              forecastFinish: parseDateKey(savedScheduleSummary.forecastFinish),
+              forecastDurationDays: savedScheduleSummary.totalDurationDays,
+              forecastCalendarDurationDays: savedScheduleSummary.totalCalendarDays,
             };
             return { scenario, metrics };
           }
@@ -4982,6 +5001,7 @@ function ProjectApp() {
     // Сценарии всегда используют каталог проекта (не заменяем каталог проекта)
     const projectCatalog = buildScenarioCatalogSnapshot();
     const normalizedScenarioLines = normalizeScenarioLines(scenario.lines);
+    const scenarioPlanningPeriods = getScenarioPlanningPeriods(scenarioStartDate);
     const conversionScheduleResult = calculateScenarioScheduleWithValidation(
       normalizedScenarioLines,
       scenarioStartDate,
@@ -4989,7 +5009,7 @@ function ProjectApp() {
       null,
       {
         planningConstraint: scenario.planningConstraint ?? null,
-        reportingPeriods,
+        reportingPeriods: scenarioPlanningPeriods,
         serviceExpenses,
       },
     );
@@ -5209,15 +5229,14 @@ function ProjectApp() {
         const effectiveResourceId = resolveScenarioTransferResourceId(calculatedSlot, resolvedResourceId);
         let taskStartDate = new Date(scenarioStartDate);
         let breakDates: string[] = [];
+        let manualWorkingDates: string[] = [];
         if (calculatedSlot) {
-          taskStartDate = new Date(calculatedSlot.startDate);
-          // Пересчитываем длительность/разрывы по фактическим дням работ из hoursPerDay
-          const dateKeys = Object.keys(calculatedSlot.hoursPerDay);
-          if (dateKeys.length > 0) {
-            const scheduleFromDates = buildTaskScheduleFromDates(dateKeys);
-            taskStartDate = scheduleFromDates.startDate;
-            duration = scheduleFromDates.duration;
-            breakDates = scheduleFromDates.breakDates;
+          const transferWindow = buildScenarioTransferTaskWindow(calculatedSlot);
+          if (transferWindow) {
+            taskStartDate = transferWindow.startDate;
+            duration = transferWindow.duration;
+            breakDates = transferWindow.breakDates;
+            manualWorkingDates = transferWindow.manualWorkingDates;
           }
         }
         // Для рассчитанного слота сохраняем дату из resource-based расчёта.
@@ -5269,7 +5288,7 @@ function ProjectApp() {
           actualStart: null,
           actualFinish: null,
           breakDates,
-          manualWorkingDates: [],
+          manualWorkingDates,
           plannedDailyHours,
         };
 
@@ -12881,7 +12900,6 @@ function ProjectApp() {
       }),
     [canonicalReportingRange]
   );
-
   useEffect(() => {
     if (!analyticsIntervalIsDefault) return;
     const startDate = projectStartDate;
