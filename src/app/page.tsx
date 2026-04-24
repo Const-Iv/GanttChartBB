@@ -158,6 +158,14 @@ import {
   calculateTaskWorkHoursFromNorm as calculateTaskWorkHoursFromNormModel,
   getTaskWorkHours as getTaskWorkHoursModel,
 } from "@/lib/schedule/taskWorkHours";
+import {
+  buildEpicProgressRollup,
+  buildGroupProgressRollup,
+  buildProjectProgressDelta,
+  buildProjectProgressRollup,
+  calculateCalendarElapsedPercent,
+  type ProgressRollup,
+} from "@/lib/progress/projectProgress";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import {
   calculateScenarioScheduleWithValidation,
@@ -6717,6 +6725,9 @@ function ProjectApp() {
     return `${day}.${month}.${year}`;
   };
 
+  const formatProgressPercent = (value: number) => `${value.toFixed(1)}%`;
+  const formatProgressDelta = (value: number) => `${value >= 0 ? "+" : ""}${value.toFixed(1)} п.п.`;
+
   const parseLocaleNumber = (value: string) => {
     const normalized = value.replace(/\s/g, "").replace(",", ".");
     if (!normalized) return null;
@@ -7641,8 +7652,9 @@ function ProjectApp() {
       buildTimelineHelicopterRows({
         tasks: taskViewFilteredTasks,
         groups,
+        workNorms,
       }),
-    [groups, taskViewFilteredTasks]
+    [groups, taskViewFilteredTasks, workNorms]
   );
   const timelineHelicopterStats = useMemo(() => {
     const groupCount = timelineHelicopterRows.filter((row) => row.kind === "group").length;
@@ -11574,6 +11586,7 @@ function ProjectApp() {
   const renderTimelineHelicopterRow = (row: TimelineHelicopterRow): React.ReactNode => {
     const bar = buildTimelineRangeBar(row.startDate, row.finishDate);
     const fillWidth = Math.max(0, Math.min(bar.width, Math.round((bar.width * row.progress) / 100)));
+    const rowProgressTitle = row.hasPlannedHours ? `${row.progress}% выполнено` : "нет плановых часов";
     const rowTintColor = mixHexWithWhite(row.color, row.kind === "group" ? GROUP_TINT_ALPHA * 2 : GROUP_TINT_ALPHA);
     const stickyBackground = row.kind === "group" ? rowTintColor : "rgb(255, 255, 255)";
     const rowBorderClass = row.kind === "group" ? "border-b-2 border-brand-gray" : "border-b border-brand-gray/70";
@@ -11627,6 +11640,7 @@ function ProjectApp() {
             <span
               data-timeline-helicopter-text="true"
               className="ml-auto inline-flex items-center rounded-full border border-black/15 bg-brand-yellow/50 px-1.5 py-0.5 text-[9px] font-semibold text-black"
+              title={rowProgressTitle}
             >
               {row.progress}%
             </span>
@@ -11703,7 +11717,7 @@ function ProjectApp() {
               zIndex: GANTT_LAYER_TIMELINE,
               backgroundColor: row.kind === "group" ? rowTintColor : "rgba(255, 210, 0, 0.18)",
             }}
-            title={`${row.progress}% выполнено • ${formatShortDate(row.startDate)}–${formatShortDate(row.finishDate)}`}
+            title={`${rowProgressTitle} • ${formatShortDate(row.startDate)}–${formatShortDate(row.finishDate)}`}
           >
             <div
               className={row.kind === "group" ? "h-full bg-black/10" : "h-full bg-brand-yellow/80"}
@@ -13732,6 +13746,39 @@ function ProjectApp() {
     workNorms,
   ]);
 
+  const projectWorkProgressRollup = useMemo(
+    () => buildProjectProgressRollup(currentSnapshotForAnalytics),
+    [currentSnapshotForAnalytics]
+  );
+  const projectElapsedProgressPercent = useMemo(
+    () =>
+      calculateCalendarElapsedPercent({
+        startDate: projectStartDate,
+        deadlineDate: projectRollup.deadlineDate,
+      }),
+    [projectRollup.deadlineDate, projectStartDate]
+  );
+  const projectProgressDelta = useMemo(
+    () => buildProjectProgressDelta(projectWorkProgressRollup.progressPercent, projectElapsedProgressPercent),
+    [projectElapsedProgressPercent, projectWorkProgressRollup.progressPercent]
+  );
+  const groupProgressById = useMemo(() => {
+    const map = new Map<string, ProgressRollup>();
+    groups.forEach((group) => {
+      map.set(group.id, buildGroupProgressRollup(currentSnapshotForAnalytics, group.id));
+    });
+    return map;
+  }, [currentSnapshotForAnalytics, groups]);
+  const epicProgressById = useMemo(() => {
+    const map = new Map<string, ProgressRollup>();
+    tasksData
+      .filter((task) => task.isParent)
+      .forEach((task) => {
+        map.set(task.id, buildEpicProgressRollup(currentSnapshotForAnalytics, task.id));
+      });
+    return map;
+  }, [currentSnapshotForAnalytics, tasksData]);
+
   const reconciliationData = useMemo(() => {
     if (!selectedPlanBaseline) return null;
     if (!analyticsIntervalStart || !analyticsIntervalEnd) return null;
@@ -15039,6 +15086,12 @@ function ProjectApp() {
     // Получаем цвет группы для эпиков
     const groupColor = groups.find(g => g.id === task.groupId)?.color || '#FFD200';
     const epicResources = isEpic ? epicResourcesMap.get(task.id) || [] : [];
+    const taskProgressRollup = isEpic ? epicProgressById.get(task.id) : null;
+    const displayProgress = taskProgressRollup?.progressPercent ?? (task.progress || 0);
+    const displayProgressTitle =
+      taskProgressRollup && !taskProgressRollup.hasPlannedHours
+        ? "нет плановых часов"
+        : `${formatProgressPercent(displayProgress)} выполнено`;
 
     const taskType = getTaskTypeById(task.taskTypeId ?? null);
     const taskNorm = getWorkNormForTaskType(task.taskTypeId ?? null);
@@ -15164,7 +15217,7 @@ function ProjectApp() {
       ? getTaskRenderSegments(previewTask, previewForTask?.segments, previewForTask?.manualWorkingDates)
       : [];
     const totalSegmentDays = taskSegments.reduce((sum, segment) => sum + segment.days, 0);
-    let remainingFillDays = Math.round(totalSegmentDays * ((task.progress || 0) / 100));
+    let remainingFillDays = Math.round(totalSegmentDays * (displayProgress / 100));
 
     return (
       <React.Fragment key={task.id}>
@@ -15847,71 +15900,80 @@ function ProjectApp() {
                     {/* Progress */}
                     <div className="space-y-1.5">
                       <div className="text-[10px] font-semibold text-brand-black/50 uppercase tracking-wide">Прогресс</div>
-                      <div className="flex items-center gap-1.5">
-                        {showCriticalPathAccent && (
-                          <span className="inline-flex items-center h-5 px-1 rounded-full bg-brand-black text-brand-yellow text-[9px] font-semibold">
-                            CP
-                          </span>
-                        )}
-                        <button
-                          onClick={() => updateProgress(task.id, (task.progress || 0) - 10)}
-                          onMouseDown={stopMouseDown}
-                          disabled={(task.progress || 0) <= 0}
-                          className="w-5 h-5 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                          title="Уменьшить прогресс на 10%"
+                      {isEpic ? (
+                        <div
+                          className="inline-flex h-6 items-center rounded-md border border-brand-gray bg-surface-muted px-2 text-[10px] font-semibold text-brand-black/70"
+                          title={displayProgressTitle}
                         >
-                          <Minus className="w-2.5 h-2.5" />
-                        </button>
-                        {editingProgressId === task.id ? (
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="5"
-                            value={progressInputValue}
-                            onChange={(e) => setProgressInputValue(e.target.value)}
-                            onBlur={() => commitProgressInput(task.id)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                commitProgressInput(task.id);
-                              }
-                              if (e.key === "Escape") {
-                                setEditingProgressId(null);
-                              }
-                            }}
-                            onMouseDown={stopMouseDown}
-                            autoFocus
-                            className="h-5 w-12 text-[10px] text-brand-black text-center border border-brand-yellow rounded px-1 focus:outline-none"
-                          />
-                        ) : (
+                          {formatProgressPercent(displayProgress)}
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          {showCriticalPathAccent && (
+                            <span className="inline-flex items-center h-5 px-1 rounded-full bg-brand-black text-brand-yellow text-[9px] font-semibold">
+                              CP
+                            </span>
+                          )}
                           <button
-                            onClick={() => {
-                              setEditingProgressId(task.id);
-                              setProgressInputValue(String(task.progress || 0));
-                            }}
+                            onClick={() => updateProgress(task.id, (task.progress || 0) - 10)}
                             onMouseDown={stopMouseDown}
-                            className={`text-[10px] font-medium min-w-[30px] ${
-                              task.progress === 100
-                                ? "text-success"
-                                : task.progress > 0
-                                ? "text-brand-black/70"
-                                : "text-brand-black/40"
-                            }`}
-                            title="Клик — изменить прогресс"
+                            disabled={(task.progress || 0) <= 0}
+                            className="w-5 h-5 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            title="Уменьшить прогресс на 10%"
                           >
-                            {task.progress || 0}%
+                            <Minus className="w-2.5 h-2.5" />
                           </button>
-                        )}
-                        <button
-                          onClick={() => updateProgress(task.id, (task.progress || 0) + 10)}
-                          onMouseDown={stopMouseDown}
-                          disabled={(task.progress || 0) >= 100}
-                          className="w-5 h-5 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                          title="Увеличить прогресс на 10%"
-                        >
-                          <Plus className="w-2.5 h-2.5" />
-                        </button>
-                      </div>
+                          {editingProgressId === task.id ? (
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="5"
+                              value={progressInputValue}
+                              onChange={(e) => setProgressInputValue(e.target.value)}
+                              onBlur={() => commitProgressInput(task.id)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  commitProgressInput(task.id);
+                                }
+                                if (e.key === "Escape") {
+                                  setEditingProgressId(null);
+                                }
+                              }}
+                              onMouseDown={stopMouseDown}
+                              autoFocus
+                              className="h-5 w-12 text-[10px] text-brand-black text-center border border-brand-yellow rounded px-1 focus:outline-none"
+                            />
+                          ) : (
+                            <button
+                              onClick={() => {
+                                setEditingProgressId(task.id);
+                                setProgressInputValue(String(task.progress || 0));
+                              }}
+                              onMouseDown={stopMouseDown}
+                              className={`text-[10px] font-medium min-w-[30px] ${
+                                task.progress === 100
+                                  ? "text-success"
+                                  : task.progress > 0
+                                  ? "text-brand-black/70"
+                                  : "text-brand-black/40"
+                              }`}
+                              title="Клик — изменить прогресс"
+                            >
+                              {task.progress || 0}%
+                            </button>
+                          )}
+                          <button
+                            onClick={() => updateProgress(task.id, (task.progress || 0) + 10)}
+                            onMouseDown={stopMouseDown}
+                            disabled={(task.progress || 0) >= 100}
+                            className="w-5 h-5 rounded flex items-center justify-center bg-brand-yellow text-brand-black hover:bg-brand-black hover:text-brand-yellow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            title="Увеличить прогресс на 10%"
+                          >
+                            <Plus className="w-2.5 h-2.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     {/* Plan / Fact */}
@@ -16839,7 +16901,7 @@ function ProjectApp() {
                     height: `${taskBarHeight}px`,
                     zIndex: GANTT_LAYER_TIMELINE,
                   }}
-                  title={`${task.progress || 0}% выполнено | ${taskRangeLabel} | ${task.duration}д${showCriticalPathAccent ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
+                  title={`${displayProgressTitle} | ${taskRangeLabel} | ${task.duration}д${showCriticalPathAccent ? ' | CP: Float = 0' : ` | Float: ${task.float || 0} дней`}`}
                   onMouseDown={(event) => {
                     if (task.isParent || taskWorkingDates.length === 0) return;
                     const target = event.target as HTMLElement;
@@ -16999,15 +17061,15 @@ function ProjectApp() {
                 {isFirstLogicalBlock && (
                   <div className="flex items-center gap-1.5 ml-2">
                     {/* Progress percentage */}
-                    {!isEpic && task.progress > 0 && (
+                    {displayProgress > 0 && (
                       <span className={`text-[10px] font-bold whitespace-nowrap ${
-                        task.progress === 100
+                        displayProgress === 100
                           ? 'text-success'
                           : showCriticalPathAccent
                           ? 'text-brand-yellow'
                           : 'text-brand-black/60'
                       }`}>
-                        {task.progress}%
+                        {formatProgressPercent(displayProgress)}
                       </span>
                     )}
                     {/* Plan/Actual hours */}
@@ -23495,6 +23557,62 @@ function ProjectApp() {
                 {projectRollup.deadlineDate ? formatLongDate(projectRollup.deadlineDate) : "—"}
               </span>
             </div>
+            <div
+              className={`w-[258px] shrink-0 rounded-md border px-2 py-1 text-xs ${
+                projectProgressDelta.status === "unknown"
+                  ? "border-brand-gray bg-white text-brand-black"
+                  : projectProgressDelta.status === "behind"
+                  ? "border-red-200 bg-red-50 text-red-700"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-800"
+              }`}
+              title={
+                projectProgressDelta.elapsedPercent === null
+                  ? "Календарный прогресс недоступен без дедлайна проекта"
+                  : "Рабочий прогресс считается по плановым часам, время — по календарным дням от старта до дедлайна"
+              }
+            >
+              <div className="grid grid-cols-3 gap-1.5">
+                <div className="min-w-[74px] rounded border border-brand-gray/50 bg-white/85 px-2 py-1">
+                  <div className="text-[9px] leading-none text-brand-black/55">Прогресс</div>
+                  <div className="mt-0.5 text-xs font-semibold leading-tight text-brand-black">
+                    {formatProgressPercent(projectProgressDelta.workProgressPercent)}
+                  </div>
+                  <div className="text-[9px] leading-none text-brand-black/40">работа</div>
+                </div>
+                <div className="min-w-[74px] rounded border border-brand-gray/50 bg-white/85 px-2 py-1">
+                  <div className="text-[9px] leading-none text-brand-black/55">Время</div>
+                  <div className="mt-0.5 text-xs font-semibold leading-tight text-brand-black">
+                    {projectProgressDelta.elapsedPercent === null ? "—" : formatProgressPercent(projectProgressDelta.elapsedPercent)}
+                  </div>
+                  <div className="text-[9px] leading-none text-brand-black/40">календарь</div>
+                </div>
+                <div className="min-w-[78px] rounded border border-brand-gray/50 bg-white/85 px-2 py-1">
+                  <div className="text-[9px] leading-none text-brand-black/55">Дельта</div>
+                  <div
+                    className={`mt-0.5 text-xs font-semibold leading-tight ${
+                      projectProgressDelta.status === "behind"
+                        ? "text-red-700"
+                        : projectProgressDelta.status === "ahead"
+                        ? "text-emerald-700"
+                        : "text-brand-black"
+                    }`}
+                  >
+                    {projectProgressDelta.deltaPercent === null ? "—" : formatProgressDelta(projectProgressDelta.deltaPercent)}
+                  </div>
+                  <div
+                    className={`text-[9px] font-semibold leading-none ${
+                      projectProgressDelta.status === "behind"
+                        ? "text-red-700"
+                        : projectProgressDelta.status === "ahead"
+                        ? "text-emerald-700"
+                        : "text-brand-black/40"
+                    }`}
+                  >
+                    {projectProgressDelta.status === "behind" ? "отставание" : projectProgressDelta.status === "ahead" ? "в графике" : "—"}
+                  </div>
+                </div>
+              </div>
+            </div>
             <button
               onClick={recalculateProjectNow}
               disabled={isProjectArchived || isActionBusy("project-rollup-recalculate")}
@@ -25870,8 +25988,16 @@ function ProjectApp() {
 
                 {/* Task Rows - Grouped by Groups */}
                 {ganttRenderableGroups.map(group => {
-                const groupTintColor = mixHexWithWhite(group.color, GROUP_TINT_ALPHA);
-                const groupSummaryBar = ganttGroupSummaryBarsById.get(group.id);
+                  const groupTintColor = mixHexWithWhite(group.color, GROUP_TINT_ALPHA);
+                  const groupSummaryBar = ganttGroupSummaryBarsById.get(group.id);
+                  const groupProgress = groupProgressById.get(group.id);
+                  const groupProgressPercent = groupProgress?.progressPercent ?? 0;
+                  const groupProgressTitle = groupProgress?.hasPlannedHours
+                    ? `${formatProgressPercent(groupProgressPercent)} выполнено по плановым часам`
+                    : "нет плановых часов";
+                  const groupSummaryProgressWidth = groupSummaryBar
+                    ? Math.max(0, Math.min(groupSummaryBar.width, Math.round((groupSummaryBar.width * groupProgressPercent) / 100)))
+                    : 0;
                 
                 return (
                   <React.Fragment key={group.id}>
@@ -25982,6 +26108,12 @@ function ProjectApp() {
                             {group.name}
                           </button>
                         )}
+                        <span
+                          className="inline-flex items-center rounded-full border border-brand-black/15 bg-white/70 px-1.5 py-0.5 text-[9px] font-semibold text-brand-black"
+                          title={groupProgressTitle}
+                        >
+                          {formatProgressPercent(groupProgressPercent)}
+                        </span>
 
                         <div className="ml-auto flex items-center gap-2">
                           <button
@@ -26037,22 +26169,28 @@ function ProjectApp() {
                           <div
                             data-gantt-group-summary-bar="true"
                             data-group-id={group.id}
-                            className="absolute top-1/2 flex items-center justify-between gap-2 -translate-y-1/2 overflow-hidden rounded-sm bg-brand-black/70 px-2 text-white shadow-sm pointer-events-none"
+                            className="absolute top-1/2 -translate-y-1/2 overflow-hidden rounded-sm border border-brand-black/20 bg-brand-yellow/20 text-brand-black shadow-sm pointer-events-none"
                             style={{
                               left: `${groupSummaryBar.left}px`,
                               width: `${groupSummaryBar.width}px`,
                               height: "24px",
                               zIndex: GANTT_LAYER_TIMELINE,
                             }}
-                            title={`Группа ${group.name}: ${groupSummaryBar.rangeLabel} | ${groupSummaryBar.days}д`}
+                            title={`Курс ${group.name}: ${groupProgressTitle} | ${groupSummaryBar.rangeLabel} | ${groupSummaryBar.days}д`}
                           >
-                            <span className="flex min-w-0 items-center gap-1">
-                              <FolderOpen className="h-3.5 w-3.5 flex-shrink-0 text-white/70" />
-                              <span className="truncate text-xs font-semibold">{group.name}</span>
-                            </span>
-                            <span className="flex-shrink-0 text-xs font-bold text-white/90">
-                              {groupSummaryBar.days}д
-                            </span>
+                            <div
+                              className="absolute inset-y-0 left-0 bg-brand-yellow/80"
+                              style={{ width: `${groupSummaryProgressWidth}px` }}
+                            />
+                            <div className="relative flex h-full items-center justify-between gap-2 px-2">
+                              <span className="flex min-w-0 items-center gap-1">
+                                <FolderOpen className="h-3.5 w-3.5 flex-shrink-0 text-brand-black/70" />
+                                <span className="truncate text-xs font-semibold">{group.name}</span>
+                              </span>
+                              <span className="flex-shrink-0 text-xs font-bold text-brand-black/90">
+                                {formatProgressPercent(groupProgressPercent)} • {groupSummaryBar.days}д
+                              </span>
+                            </div>
                           </div>
                         )}
                       </div>

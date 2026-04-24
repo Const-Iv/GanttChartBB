@@ -1,6 +1,11 @@
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { collectSegmentWorkingDates } from "@/lib/gantt/segments";
 import { createDefaultWeeklyProfile } from "@/lib/initialState";
+import {
+  buildProgressRollup,
+  buildProjectProgressRollup,
+  getTaskProgressPercent,
+} from "@/lib/progress/projectProgress";
 import { formatDateKey, getTaskWorkingDates, isWorkingDay, parseDateKey } from "@/lib/schedule/dates";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import type {
@@ -149,21 +154,10 @@ const collectAssignmentActualDailyMap = (assignment: TaskAssignment, task: Task 
   return { [fallbackDate]: roundHours(totalHours) };
 };
 
-const getTaskWeight = (task: Task, workNormByTaskTypeId: Map<string, WorkNorm>) => {
-  const plannedHours = Object.values(collectTaskPlannedDailyMap(task, workNormByTaskTypeId)).reduce(
-    (sum, hours) => sum + hours,
-    0
-  );
-  if (plannedHours > 0) return plannedHours;
-  if (typeof task.workUnits === "number" && Number.isFinite(task.workUnits) && task.workUnits > 0) return task.workUnits;
-  return Math.max(1, Math.floor(task.duration || 1));
-};
-
 const getLeafTasks = (snapshot: ProjectSnapshot) => snapshot.tasksData.filter((task) => !task.isParent);
 
 const getTaskProgress = (task: Task) => {
-  const progress = typeof task.progress === "number" && Number.isFinite(task.progress) ? task.progress : 0;
-  return Math.max(0, Math.min(100, progress));
+  return getTaskProgressPercent(task);
 };
 
 const getRollupStatus = (progressPercent: number, completedTaskCount: number, totalTaskCount: number): WeeklyReportRollupStatus => {
@@ -202,14 +196,10 @@ const buildRollupFromTasks = (
   workNormByTaskTypeId: Map<string, WorkNorm>
 ): WeeklyReportSourceRollup => {
   const leafTasks = tasks.filter((task) => !task.isParent);
-  const totalWeight = leafTasks.reduce((sum, task) => sum + getTaskWeight(task, workNormByTaskTypeId), 0);
-  const weightedProgress = leafTasks.reduce(
-    (sum, task) => sum + getTaskWeight(task, workNormByTaskTypeId) * getTaskProgress(task),
-    0
-  );
-  const progressPercent = totalWeight > 0 ? weightedProgress / totalWeight : 0;
-  const completedTaskCount = leafTasks.filter((task) => getTaskProgress(task) >= PROGRESS_DONE_THRESHOLD).length;
-  const totalTaskCount = leafTasks.length;
+  const rollup = buildProgressRollup(leafTasks, Array.from(workNormByTaskTypeId.values()));
+  const progressPercent = rollup.progressPercent;
+  const completedTaskCount = rollup.completedTaskCount;
+  const totalTaskCount = rollup.totalTaskCount;
 
   return {
     sourceType,
@@ -219,7 +209,7 @@ const buildRollupFromTasks = (
     completedTaskCount,
     totalTaskCount,
     status: getRollupStatus(progressPercent, completedTaskCount, totalTaskCount),
-    comment: buildRollupComment(leafTasks, progressPercent),
+    comment: rollup.hasPlannedHours ? buildRollupComment(leafTasks, progressPercent) : "нет плановых часов",
   };
 };
 
@@ -605,16 +595,7 @@ const getWeeklyHours = (snapshot: ProjectSnapshot, period: ReportingPeriod) => {
 };
 
 const getOverallProgressPercent = (snapshot: ProjectSnapshot) => {
-  const leafTasks = getLeafTasks(snapshot);
-  const workNormByTaskTypeId = new Map(snapshot.workNorms.map((norm) => [norm.taskTypeId, norm]));
-  const totalWeight = leafTasks.reduce((sum, task) => sum + getTaskWeight(task, workNormByTaskTypeId), 0);
-  if (totalWeight <= 0) return 0;
-  return roundPercent(
-    leafTasks.reduce(
-      (sum, task) => sum + getTaskWeight(task, workNormByTaskTypeId) * getTaskProgress(task),
-      0
-    ) / totalWeight
-  );
+  return buildProjectProgressRollup(snapshot).progressPercent;
 };
 
 const getElapsedToDeadlinePercent = (
