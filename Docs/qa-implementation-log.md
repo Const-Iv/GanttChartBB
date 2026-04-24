@@ -1,5 +1,205 @@
 # QA implementation log
 
+## 2026-04-24 12:37 — Scenario work-days metric and footer dedupe
+
+### Scope
+
+- Task ID: 20260424-111332-1c73
+- Branch: `codex/20260424-111332-1c73-stsenarii-dorabotka`
+- Change: в верхних метриках сценария рядом с `Календ. дни` добавлен слот `Раб. дни`; дублирующая строка `Прогноз по графику` удалена из footer таблицы задач сценария.
+
+### Stage history
+
+1. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: добавлен компактный блок `Раб. дни` после `Календ. дни`.
+  - `src/app/page.tsx`: удалена footer-строка `Прогноз по графику: ... раб. дней • до ...`.
+
+2. Stage: deterministic checks
+- Commands:
+  - `npm run typecheck`
+  - `npm run task:qa:agent`
+- Expected:
+  - TypeScript проходит.
+  - Full task QA проходит `qa:agent`, релевантный isolated `qa:smoke:pr`, и обновляет preview checkpoint.
+- Actual:
+  - `PASS`: `typecheck`.
+  - `PASS`: `qa:agent` (`lint`, `typecheck`, `tests`, `build`; lint показал только существующие warnings).
+  - `PASS`: `qa:smoke:pr` (`9 passed`, `5 skipped`) на временной SQLite.
+  - Preview prepared: frontend `http://localhost:3162/gant`, backend health `http://localhost:4162/api/health`.
+
+3. Stage: live browser smoke
+- Commands:
+  - Playwright CLI opened `http://localhost:3162/gant/p/project-1777022956674-mjnft/`.
+  - Открыт сценарный редактор через `Scenarios` -> `Редактировать`.
+- Expected:
+  - Верхний слот `Раб. дни` виден.
+  - Footer-текст `Прогноз по графику:` отсутствует.
+- Actual:
+  - `PASS`: `Раб. дни` найден.
+  - `PASS`: `Прогноз по графику:` не найден на странице.
+
+### Rollback notes
+
+- Safe rollback: вернуть footer-строку `Прогноз по графику` и удалить верхний блок `Раб. дни`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-24 13:07 — Scenario calculation status dedupe
+
+### Scope
+
+- Task ID: 20260424-111332-1c73
+- Branch: `codex/20260424-111332-1c73-stsenarii-dorabotka`
+- Change: из нижнего блока `Сделать расчёт` удалены дублирующие строки `Рабочих дней` и `Дедлайн`; статус `Расчёт актуален/устарел` сохранён.
+
+### Stage history
+
+1. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: в статусном блоке расчёта сценария оставлен только бейдж актуальности расчёта.
+
+2. Stage: deterministic checks
+- Commands:
+  - `npm run typecheck`
+  - `npm run task:qa:agent`
+- Expected:
+  - TypeScript проходит.
+  - Full task QA проходит `qa:agent`, релевантный isolated `qa:smoke:pr`, и обновляет preview checkpoint.
+- Actual:
+  - `PASS`: `typecheck`.
+  - `PASS`: `qa:agent` (`lint`, `typecheck`, `tests`, `build`; lint показал только существующие warnings).
+  - `PASS`: `qa:smoke:pr` (`9 passed`, `5 skipped`) на временной SQLite.
+  - Preview prepared: frontend `http://localhost:3162/gant`, backend health `http://localhost:4162/api/health`.
+
+3. Stage: live browser smoke
+- Commands:
+  - In-app browser reloaded `http://localhost:3162/gant/p/project-1777022956674-mjnft/`.
+  - Открыт редактор сценария через `Редактировать`.
+- Expected:
+  - В нижнем блоке расчёта виден статус `Расчёт актуален`.
+  - В нижнем блоке расчёта нет текстов `Рабочих дней:` и `Дедлайн:`.
+  - Верхние метрики `Раб. дни` и `Дедлайн` остаются видимыми.
+- Actual:
+  - `PASS`: нижний блок содержит `Сделать расчёт` и `Расчёт актуален`.
+  - `PASS`: нижний блок больше не содержит `Рабочих дней:` и `Дедлайн:`.
+  - `PASS`: верхние метрики `Раб. дни` и `Дедлайн` остались на месте.
+
+### Rollback notes
+
+- Safe rollback: вернуть два `span` с `Рабочих дней` и `Дедлайн` в блок расчёта сценария.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-24 11:59 — Scenario epic role assignment prompt
+
+### Scope
+
+- Task ID: 20260424-111332-1c73
+- Branch: `codex/20260424-111332-1c73-stsenarii-dorabotka`
+- Change: при смене исполнителя у задачи внутри эпика появляется предложение назначить этого же сотрудника на остальные задачи той же роли в этом эпике.
+
+### Stage history
+
+1. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: добавлен prompt state для массового назначения по роли в эпике.
+  - `src/app/page.tsx`: смена исполнителя у строки без эпика осталась локальной.
+  - `src/app/page.tsx`: смена исполнителя у строки эпика ищет другие невеховые строки этого же эпика с той же primary role и предлагает применить назначение.
+
+2. Stage: deterministic checks
+- Commands:
+  - `npm run typecheck`
+  - `npm run task:qa:agent`
+- Expected:
+  - TypeScript проходит.
+  - Full task QA проходит `qa:agent`, релевантный isolated `qa:smoke:pr`, и обновляет preview checkpoint.
+- Actual:
+  - `PASS`: `typecheck`.
+  - `PASS`: `qa:agent` (`lint`, `typecheck`, `tests`, `build`; lint показал только существующие warnings).
+  - `PASS`: `qa:smoke:pr` (`9 passed`, `5 skipped`) на временной SQLite.
+  - Preview prepared: frontend `http://localhost:3162/gant`, backend health `http://localhost:4162/api/health`.
+
+3. Stage: live browser smoke
+- Commands:
+  - Playwright CLI opened `http://localhost:3162/gant/p/codex-demo-budget-playground-20260423/`.
+  - Открыт сценарий `Demo / дедлайн к запуску`.
+  - В эпике `Build пакет` строка `Frontend shell` временно изменена на task type `Backend`, затем исполнитель изменен на `Павел Е.`.
+  - Нажато `Назначить всем`.
+- Expected:
+  - Prompt появляется только для строки внутри эпика.
+  - Prompt показывает текущий эпик, роль и количество затрагиваемых строк.
+  - Подтверждение меняет остальные строки той же роли в этом эпике.
+- Actual:
+  - `PASS`: появился prompt `Назначить по роли в эпике?` с текстом про `Build пакет`, `1` задачу и роль `Backend разработчик`.
+  - `PASS`: после `Назначить всем` строка `API foundation` получила исполнителя `Павел Е.`, prompt закрылся.
+
+### Rollback notes
+
+- Safe rollback: revert scenario role-assignment prompt state/helpers/modal and return direct assignment update in epic-line assignee select.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-24 11:20 — New scenario starts without empty task row
+
+### Scope
+
+- Task ID: 20260424-111332-1c73
+- Branch: `codex/20260424-111332-1c73-stsenarii-dorabotka`
+- Change: новый сценарий больше не получает автоматически созданную пустую строку задачи.
+
+### Stage history
+
+1. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/app/page.tsx`: `handleCreateNewScenario` теперь инициализирует `scenarioLines` пустым массивом; ручная кнопка `Строка без эпика` не менялась.
+
+2. Stage: deterministic checks
+- Commands:
+  - `npm run typecheck`
+  - `npm run task:qa:agent`
+- Expected:
+  - TypeScript проходит.
+  - `task:qa:agent` проходит `qa:agent`, запускает релевантный isolated `qa:smoke:pr`, сохраняет preview checkpoint.
+- Actual:
+  - `PASS`: `typecheck`.
+  - `PASS`: `qa:agent` (`lint`, `typecheck`, `tests`, `build`; lint показал только существующие warnings).
+  - `PASS`: `qa:smoke:pr` (`9 passed`, `5 skipped`) на временной SQLite.
+  - Preview prepared: frontend `http://localhost:3162/gant`, backend health `http://localhost:4162/api/health`.
+
+3. Stage: live browser smoke
+- Commands:
+  - Playwright CLI opened `http://localhost:3162/gant`.
+  - Открыт проект `Codex Demo / Playground сценариев`.
+  - Нажато `Scenarios` -> `Новый сценарий`.
+- Expected:
+  - В таблице нового сценария нет автоматически созданной пустой задачи.
+  - Кнопка ручного добавления первой строки остается доступной.
+- Actual:
+  - `PASS`: таблица показала только header/footer totals, без input-строки задачи; кнопка `Строка без эпика` видима.
+
+### Rollback notes
+
+- Safe rollback: вернуть прежнюю инициализацию `initialLines` в `handleCreateNewScenario`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-23 17:51 MSK — budget-cycle сценарий брал stale 14-дневные периоды вместо канонических 28-дневных циклов
 
 - Source: пользовательская перепроверка в чате + live preview `http://localhost:3456/gant/p/codex-demo-budget-lab-20260423/`.

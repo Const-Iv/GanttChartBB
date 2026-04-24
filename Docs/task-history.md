@@ -11596,4 +11596,406 @@
 - reason: git push origin main завершился с ошибкой.
 - resume_command: npm run task:finish:core -- --publish-main retry
 
+### PUSH_MAIN — 2026-04-23 19:24:05
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- autocommit_applied: true
+- autocommit_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-23 19:24:15
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-23 19:24:15
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 90f50d1f594d8ceee6abbf44b1bbf9554f6c2420
+- cleanup_status: done
+
 <!-- /TASK:20260423-190316-dfac -->
+
+## Task 20260424-111332-1c73 — сценарии доработка
+<!-- TASK:20260424-111332-1c73 -->
+- Task ID: `20260424-111332-1c73`
+- Title: сценарии доработка
+- Branch: `codex/20260424-111332-1c73-stsenarii-dorabotka`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260424-111332-1c73/gantt-bb-stsenarii-dorabotka`
+- Created At: 2026-04-24 11:13:32
+- Base Ref: `origin/main`
+- Start SHA: `d85e48ef931c5494c2262761b82d96d4e97a2037`
+
+### START — 2026-04-24 11:13:32
+- task_id: 20260424-111332-1c73
+- title: сценарии доработка
+- branch: codex/20260424-111332-1c73-stsenarii-dorabotka
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260424-111332-1c73/gantt-bb-stsenarii-dorabotka
+- base_ref: origin/main
+- start_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- seed_message_preview: [-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) сценарии доработка
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-24 11:16:11
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-24 11:17:55
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/app/page.tsx
+- details: {"historicalRecurrence":{"matched":true,"tokens":["сценарии","доработка"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"доработка"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"сценарии"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"сценарии"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"сценарии"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"доработка"}]}}
+
+### QA_CHECKPOINT — 2026-04-24 11:17:55
+- status: PASS
+- head_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- qa_last_pass_at: 2026-04-24 11:17:55
+
+### PREVIEW_READY — 2026-04-24 11:17:56
+- source: qa_cycle
+- status: RUNNING
+- pid: 73398
+- frontend_url: http://localhost:3162/gant
+- backend_url: http://localhost:4162/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260424-111332-1c73-stsenarii-dorabotka-dev-all.log
+- prepared_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+
+### TRIZ_APPLIED — 2026-04-24 11:20:09
+- status: applied
+- reasons: historical_recurrence
+- principles: 2: extraction, 15: dynamics
+- summary: Removed automatic empty scenario task line while keeping manual first-row creation available.
+
+### QA_ATTEMPT #2 — 2026-04-24 11:54:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-24 11:55:51
+- status: PASS
+- head_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- qa_last_pass_at: 2026-04-24 11:55:51
+
+### PREVIEW_READY — 2026-04-24 11:55:51
+- source: qa_cycle
+- status: RUNNING
+- pid: 73398
+- frontend_url: http://localhost:3162/gant
+- backend_url: http://localhost:4162/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260424-111332-1c73-stsenarii-dorabotka-dev-all.log
+- prepared_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+
+### TRIZ_APPLIED — 2026-04-24 11:59:29
+- status: applied
+- reasons: historical_recurrence
+- principles: 3: local quality, 10: preliminary action, 23: feedback
+- summary: Added controlled same-role assignee propagation within the current scenario epic.
+
+### QA_ATTEMPT #3 — 2026-04-24 12:35:19
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-24 12:37:02
+- status: PASS
+- head_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- qa_last_pass_at: 2026-04-24 12:37:02
+
+### PREVIEW_READY — 2026-04-24 12:37:02
+- source: qa_cycle
+- status: RUNNING
+- pid: 73398
+- frontend_url: http://localhost:3162/gant
+- backend_url: http://localhost:4162/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260424-111332-1c73-stsenarii-dorabotka-dev-all.log
+- prepared_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+
+### QA_ATTEMPT #4 — 2026-04-24 13:08:17
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-24 13:09:59
+- status: PASS
+- head_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- qa_last_pass_at: 2026-04-24 13:09:59
+
+### PREVIEW_READY — 2026-04-24 13:09:59
+- source: qa_cycle
+- status: RUNNING
+- pid: 73398
+- frontend_url: http://localhost:3162/gant
+- backend_url: http://localhost:4162/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260424-111332-1c73-stsenarii-dorabotka-dev-all.log
+- prepared_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+
+### TRIZ_APPLIED — 2026-04-24 14:05:14
+- status: applied
+- reasons: historical_recurrence
+- summary: Применены TRIZ-подходы локализации изменений сценарного UI: убраны дублирующие surfaces, массовое назначение ограничено эпиком и ролью, расчётные данные перенесены в единую верхнюю summary-зону.
+
+### QA_REUSE — 2026-04-24 14:05:14
+- status: PASS
+- head_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- qa_last_pass_at: 2026-04-24 13:09:59
+
+### COMMIT_PUSH — 2026-04-24 14:05:17
+- qa_status: PASS
+- commit_sha: 9d5eb269130be0a62c0201843c60e60bb20baba0
+- commit_message: Ver. 4.48 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-24 14:05:20
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260424-111332-1c73-stsenarii-dorabotka
+- merge_commit_sha: d831f2b4a17f05cd2520acaf45f86386bfc964cb
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260424-111332-1c73 -->
+
+## Task 20260424-130648-e989 — прогресс проекта
+<!-- TASK:20260424-130648-e989 -->
+- Task ID: `20260424-130648-e989`
+- Title: прогресс проекта
+- Branch: `codex/20260424-130648-e989-progress-proekta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260424-130648-e989/gantt-bb-progress-proekta`
+- Created At: 2026-04-24 13:06:48
+- Base Ref: `origin/main`
+- Start SHA: `d85e48ef931c5494c2262761b82d96d4e97a2037`
+
+### START — 2026-04-24 13:06:48
+- task_id: 20260424-130648-e989
+- title: прогресс проекта
+- branch: codex/20260424-130648-e989-progress-proekta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260424-130648-e989/gantt-bb-progress-proekta
+- base_ref: origin/main
+- start_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- seed_message_preview: [-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) прогресс проекта
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-24 13:30:07
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-24 13:32:04
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/gantt/helicopterView.test.ts, src/lib/gantt/helicopterView.ts, src/lib/reports/weeklyReports.ts, src/lib/progress/
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["прогресс","проекта","gantt","helicopterviewtest","helicopterview","reports","weeklyreports","progress"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"}]}}
+
+### QA_ATTEMPT #2 — 2026-04-24 13:33:58
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-24 13:35:40
+- status: PASS
+- head_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- qa_last_pass_at: 2026-04-24 13:35:40
+
+### PREVIEW_READY — 2026-04-24 13:35:41
+- source: qa_cycle
+- status: RUNNING
+- pid: 54199
+- frontend_url: http://localhost:3300/gant
+- backend_url: http://localhost:4300/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260424-130648-e989-progress-proekta-dev-all.log
+- prepared_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+
+### QA_ATTEMPT #2 — 2026-04-24 13:33:04
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-24 13:35:42
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: Docs/triz-usage-log.md, src/app/page.tsx, src/lib/gantt/helicopterView.test.ts, src/lib/gantt/helicopterView.ts, src/lib/reports/weeklyReports.ts, src/lib/progress/
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["прогресс","проекта","trizusagelog","gantt","helicopterviewtest","helicopterview","reports","weeklyreports","progress"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"}]}}
+
+### TRIZ_APPLIED — 2026-04-24 13:36:55
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- summary: Единый planned-hours progress вынесен в shared helper и подключён к верхней панели, timeline/Gantt, аналитике и weekly; после smoke-регрессии group summary сохранён старый days-сигнал вместе с новым процентом.
+
+### QA_ATTEMPT #3 — 2026-04-24 13:45:12
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-24 13:46:55
+- status: PASS
+- head_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- qa_last_pass_at: 2026-04-24 13:46:55
+
+### PREVIEW_READY — 2026-04-24 13:46:55
+- source: qa_cycle
+- status: RUNNING
+- pid: 90157
+- frontend_url: http://localhost:3300/gant
+- backend_url: http://localhost:4300/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260424-130648-e989-progress-proekta-dev-all.log
+- prepared_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+
+### QA_ATTEMPT #4 — 2026-04-24 13:48:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-24 13:50:17
+- status: PASS
+- head_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- qa_last_pass_at: 2026-04-24 13:50:17
+
+### PREVIEW_READY — 2026-04-24 13:50:17
+- source: qa_cycle
+- status: RUNNING
+- pid: 90157
+- frontend_url: http://localhost:3300/gant
+- backend_url: http://localhost:4300/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260424-130648-e989-progress-proekta-dev-all.log
+- prepared_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+
+### QA_ATTEMPT #5 — 2026-04-24 13:52:43
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-24 13:54:28
+- status: PASS
+- head_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- qa_last_pass_at: 2026-04-24 13:54:28
+
+### PREVIEW_READY — 2026-04-24 13:54:28
+- source: qa_cycle
+- status: RUNNING
+- pid: 90157
+- frontend_url: http://localhost:3300/gant
+- backend_url: http://localhost:4300/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260424-130648-e989-progress-proekta-dev-all.log
+- prepared_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+
+### QA_ATTEMPT #6 — 2026-04-24 13:57:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-24 13:58:50
+- status: PASS
+- head_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- qa_last_pass_at: 2026-04-24 13:58:50
+
+### PREVIEW_READY — 2026-04-24 13:58:50
+- source: qa_cycle
+- status: RUNNING
+- pid: 38036
+- frontend_url: http://localhost:3300/gant
+- backend_url: http://localhost:4300/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260424-130648-e989-progress-proekta-dev-all.log
+- prepared_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+
+### QA_ATTEMPT #7 — 2026-04-24 14:01:37
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-24 14:03:20
+- status: PASS
+- head_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- qa_last_pass_at: 2026-04-24 14:03:20
+
+### PREVIEW_READY — 2026-04-24 14:03:20
+- source: qa_cycle
+- status: RUNNING
+- pid: 50647
+- frontend_url: http://localhost:3300/gant
+- backend_url: http://localhost:4300/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260424-130648-e989-progress-proekta-dev-all.log
+- prepared_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+
+<!-- /TASK:20260424-130648-e989 -->
