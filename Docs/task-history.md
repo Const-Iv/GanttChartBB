@@ -11791,6 +11791,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-24 14:05:46
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 6a4a11d9bbd5c83f7a726535598dda4eb47ef4bb
+- autocommit_applied: true
+- autocommit_sha: 6a4a11d9bbd5c83f7a726535598dda4eb47ef4bb
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-24 14:13:21
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260423-105805-4b70, 20260423-143717-54a9
+
+### FINISH — 2026-04-24 14:13:21
+- qa_attempts: 4
+- qa_final_status: pass
+- commit_sha: 9d5eb269130be0a62c0201843c60e60bb20baba0
+- cleanup_status: done
+
 <!-- /TASK:20260424-111332-1c73 -->
 
 ## Task 20260424-130648-e989 — прогресс проекта
@@ -11997,5 +12025,25 @@
 - backend_issue: -
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260424-130648-e989-progress-proekta-dev-all.log
 - prepared_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+
+### QA_REUSE — 2026-04-24 14:13:45
+- status: PASS
+- head_sha: d85e48ef931c5494c2262761b82d96d4e97a2037
+- qa_last_pass_at: 2026-04-24 14:03:20
+
+### COMMIT_PUSH — 2026-04-24 14:13:47
+- qa_status: PASS
+- commit_sha: b5dedc9bb73104485ae2a31fb5b89fb4c5d5ad90
+- commit_message: Ver. 4.48 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/gantt/helicopterView.test.ts, src/lib/gantt/helicopterView.ts, src/lib/progress/projectProgress.test.ts, src/lib/progress/projectProgress.ts, src/lib/reports/weeklyReports.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-24 14:13:50
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260424-130648-e989-progress-proekta
+- merge_commit_sha: 796904f27c75f50ce5ee726b10615b96620b7e21
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260424-130648-e989 -->

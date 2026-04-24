@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-24 13:32:04 — TRIZ_TRIGGER
+- Task ID: 20260424-130648-e989
+- Branch: codex/20260424-130648-e989-progress-proekta
+- Title: прогресс проекта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["прогресс","проекта","gantt","helicopterviewtest","helicopterview","reports","weeklyreports","progress"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"}]}}
+
+## 2026-04-24 13:35:42 — TRIZ_TRIGGER
+- Task ID: 20260424-130648-e989
+- Branch: codex/20260424-130648-e989-progress-proekta
+- Title: прогресс проекта
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["прогресс","проекта","trizusagelog","gantt","helicopterviewtest","helicopterview","reports","weeklyreports","progress"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"}]}}
+
+## 2026-04-24 13:36:55 — TRIZ_APPLIED
+- Task ID: 20260424-130648-e989
+- Branch: codex/20260424-130648-e989-progress-proekta
+- Title: прогресс проекта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Единый planned-hours progress вынесен в shared helper и подключён к верхней панели, timeline/Gantt, аналитике и weekly; после smoke-регрессии group summary сохранён старый days-сигнал вместе с новым процентом.
+- Details: {"applied_at":"2026-04-24 13:36:55"}
+
 ## 2026-04-24 11:17:55 — TRIZ_TRIGGER
 - Task ID: 20260424-111332-1c73
 - Branch: codex/20260424-111332-1c73-stsenarii-dorabotka
