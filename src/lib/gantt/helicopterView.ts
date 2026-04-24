@@ -1,5 +1,6 @@
 import { buildTaskSummaryDateWindow } from "@/lib/gantt/taskDateWindow";
-import type { Group, Task } from "@/lib/types";
+import { buildProgressRollup } from "@/lib/progress/projectProgress";
+import type { Group, Task, WorkNorm } from "@/lib/types";
 
 export type TimelineHelicopterRow =
   | {
@@ -13,6 +14,7 @@ export type TimelineHelicopterRow =
       startDate: Date;
       finishDate: Date;
       progress: number;
+      hasPlannedHours: boolean;
       milestoneCount: number;
       milestoneTitle: string;
       leafTaskCount: number;
@@ -29,6 +31,7 @@ export type TimelineHelicopterRow =
       startDate: Date;
       finishDate: Date;
       progress: number;
+      hasPlannedHours: boolean;
       milestoneCount: number;
       milestoneTitle: string;
       leafTaskCount: number;
@@ -37,6 +40,7 @@ export type TimelineHelicopterRow =
 type BuildTimelineHelicopterRowsParams = {
   tasks: Task[];
   groups: Group[];
+  workNorms: WorkNorm[];
 };
 
 const FALLBACK_GROUP_NAME = "Без группы";
@@ -63,28 +67,10 @@ const buildMilestoneTitle = (
   return [`Вехи: ${milestoneTasks.length}`, ...lines].join("\n");
 };
 
-const buildWeightedProgress = (tasks: Task[]) => {
-  if (tasks.length === 0) return 0;
-
-  const weighted = tasks.reduce(
-    (accumulator, task) => {
-      const weight = Math.max(1, task.duration || 0);
-      const progress = Number.isFinite(task.progress) ? task.progress : 0;
-      return {
-        weight: accumulator.weight + weight,
-        progress: accumulator.progress + progress * weight,
-      };
-    },
-    { weight: 0, progress: 0 }
-  );
-
-  if (weighted.weight <= 0) return 0;
-  return Math.round(weighted.progress / weighted.weight);
-};
-
 export const buildTimelineHelicopterRows = ({
   tasks,
   groups,
+  workNorms,
 }: BuildTimelineHelicopterRowsParams): TimelineHelicopterRow[] => {
   const rows: TimelineHelicopterRow[] = [];
   const leafTasks = tasks.filter((task) => !task.isParent);
@@ -114,6 +100,7 @@ export const buildTimelineHelicopterRows = ({
         return accumulator;
       }, new Map());
 
+      const groupProgress = buildProgressRollup(groupLeafTasks, workNorms);
       rows.push({
         kind: "group",
         id: `group:${group.id}`,
@@ -124,7 +111,8 @@ export const buildTimelineHelicopterRows = ({
         level: 0,
         startDate: groupWindow.start,
         finishDate: groupWindow.finish,
-        progress: buildWeightedProgress(groupLeafTasks),
+        progress: Math.round(groupProgress.progressPercent),
+        hasPlannedHours: groupProgress.hasPlannedHours,
         milestoneCount: groupLeafTasks.filter((task) => task.isMilestone === true).length,
         milestoneTitle: buildMilestoneTitle(groupLeafTasks, groupNameById),
         leafTaskCount: groupLeafTasks.length,
@@ -144,6 +132,7 @@ export const buildTimelineHelicopterRows = ({
           const epicWindow = buildTaskSummaryDateWindow(epicLeafTasks);
           if (!epicTask || !epicWindow) return;
 
+          const epicProgress = buildProgressRollup(epicLeafTasks, workNorms);
           rows.push({
             kind: "epic",
             id: `epic:${epicId}`,
@@ -154,7 +143,8 @@ export const buildTimelineHelicopterRows = ({
             level: 1,
             startDate: epicWindow.start,
             finishDate: epicWindow.finish,
-            progress: buildWeightedProgress(epicLeafTasks),
+            progress: Math.round(epicProgress.progressPercent),
+            hasPlannedHours: epicProgress.hasPlannedHours,
             milestoneCount: epicLeafTasks.filter((task) => task.isMilestone === true).length,
             milestoneTitle: buildMilestoneTitle(epicLeafTasks, groupNameById),
             leafTaskCount: epicLeafTasks.length,
