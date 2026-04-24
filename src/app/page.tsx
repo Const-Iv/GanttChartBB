@@ -545,6 +545,17 @@ type ScenarioOptimizerDialogState = {
   error: string | null;
 };
 
+type ScenarioEpicRoleAssignmentPrompt = {
+  sourceLineId: string;
+  epicId: string;
+  epicName: string;
+  roleId: string;
+  roleName: string;
+  resourceId: string;
+  resourceName: string;
+  affectedLineIds: string[];
+};
+
 type ScenarioGroupEpicBuilderDraft = {
   templateId: string;
   epicBaseName: string;
@@ -1570,6 +1581,8 @@ function ProjectApp() {
     saveAsPlan: boolean;
   } | null>(null);
   const [scenarioToProjectConfirmChecked, setScenarioToProjectConfirmChecked] = useState(false);
+  const [scenarioEpicRoleAssignmentPrompt, setScenarioEpicRoleAssignmentPrompt] =
+    useState<ScenarioEpicRoleAssignmentPrompt | null>(null);
 
   // State для popup нарушений зависимостей
   const [violationsPopupOpenId, setViolationsPopupOpenId] = useState<string | null>(null);
@@ -3668,20 +3681,7 @@ function ProjectApp() {
     setEditingScenario(null);
     setScenarioNameDraft("Новый сценарий");
     setScenarioStartDateDraft(new Date(projectStartDate));
-    const createdAt = Date.now();
-    const initialLines: ScenarioLine[] = [
-      {
-        id: `line-${createdAt}-0`,
-        taskTypeId: "",
-        title: "",
-        units: 0,
-        customHoursPerUnit: undefined,
-        workNormId: undefined,
-        dependencies: [],
-        assignments: [],
-      },
-    ];
-    setScenarioLines(initialLines);
+    setScenarioLines([]);
     setScenarioEpics([]);
     setScenarioEpicGroups([]);
     setScenarioGroupBuilderError(null);
@@ -4028,6 +4028,66 @@ function ProjectApp() {
     setScenarioLines(lines =>
       lines.map(line => (line.id === lineId ? { ...line, ...nextUpdates } : line))
     );
+  };
+
+  const getScenarioLinePrimaryRoleId = (line: ScenarioLine): string | null => {
+    const taskType = scenarioTaskTypesView.find(item => item.id === line.taskTypeId) ?? null;
+    return taskType?.preferredRoleIds[0] ?? null;
+  };
+
+  const getScenarioRoleName = (roleId: string) =>
+    scenarioRolesView.find(role => role.id === roleId)?.name ?? "Без роли";
+
+  const openScenarioEpicRoleAssignmentPrompt = (sourceLine: ScenarioLine, resourceId: string) => {
+    if (!sourceLine.epicId || !resourceId) return;
+    const roleId = getScenarioLinePrimaryRoleId(sourceLine);
+    if (!roleId) return;
+
+    const affectedLineIds = scenarioLines
+      .filter(line => line.id !== sourceLine.id)
+      .filter(line => line.epicId === sourceLine.epicId)
+      .filter(line => !line.isMilestone)
+      .filter(line => getScenarioLinePrimaryRoleId(line) === roleId)
+      .filter(line => line.assignments?.[0]?.resourceId !== resourceId)
+      .map(line => line.id);
+
+    if (affectedLineIds.length === 0) return;
+
+    const resource = scenarioResourcesView.find(item => item.id === resourceId) ?? null;
+    const epic = scenarioEpics.find(item => item.id === sourceLine.epicId) ?? null;
+    setScenarioEpicRoleAssignmentPrompt({
+      sourceLineId: sourceLine.id,
+      epicId: sourceLine.epicId,
+      epicName: epic?.name ?? sourceLine.epicName ?? "эпике",
+      roleId,
+      roleName: getScenarioRoleName(roleId),
+      resourceId,
+      resourceName: resource ? getResourceDisplayName(resource) : "выбранного сотрудника",
+      affectedLineIds,
+    });
+  };
+
+  const updateScenarioLineAssignee = (line: ScenarioLine, resourceId: string, options?: { offerEpicRoleUpdate?: boolean }) => {
+    if (!resourceId) {
+      updateScenarioLine(line.id, { assignments: [] });
+      setScenarioEpicRoleAssignmentPrompt(prev => (prev?.sourceLineId === line.id ? null : prev));
+      return;
+    }
+
+    updateScenarioLine(line.id, { assignments: [{ resourceId }] });
+    if (options?.offerEpicRoleUpdate) {
+      openScenarioEpicRoleAssignmentPrompt(line, resourceId);
+    }
+  };
+
+  const applyScenarioEpicRoleAssignmentPrompt = () => {
+    if (!scenarioEpicRoleAssignmentPrompt) return;
+    const targetLineIds = new Set(scenarioEpicRoleAssignmentPrompt.affectedLineIds);
+    const { resourceId } = scenarioEpicRoleAssignmentPrompt;
+    setScenarioLines(lines =>
+      lines.map(line => (targetLineIds.has(line.id) ? { ...line, assignments: [{ resourceId }] } : line))
+    );
+    setScenarioEpicRoleAssignmentPrompt(null);
   };
 
   const updateScenarioEpicUnits = (epicId: string, units: number) => {
@@ -18180,6 +18240,38 @@ function ProjectApp() {
         </div>
       )}
 
+      {scenarioEpicRoleAssignmentPrompt && (
+        <div className="fixed inset-0 bg-black/40 z-[80] flex items-center justify-center">
+          <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-5 shadow-xl">
+            <h3 className="mb-2 text-base font-semibold text-brand-black">
+              Назначить по роли в эпике?
+            </h3>
+            <p className="mb-4 text-sm text-brand-black/70">
+              В эпике <span className="font-medium">{scenarioEpicRoleAssignmentPrompt.epicName}</span> есть еще{" "}
+              {scenarioEpicRoleAssignmentPrompt.affectedLineIds.length} задач(и) роли{" "}
+              <span className="font-medium">{scenarioEpicRoleAssignmentPrompt.roleName}</span>. Назначить на них{" "}
+              <span className="font-medium">{scenarioEpicRoleAssignmentPrompt.resourceName}</span>?
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setScenarioEpicRoleAssignmentPrompt(null)}
+                className="rounded border border-brand-gray bg-white px-4 py-2 text-sm text-brand-black hover:bg-surface-muted transition-colors"
+              >
+                Только эту задачу
+              </button>
+              <button
+                type="button"
+                onClick={applyScenarioEpicRoleAssignmentPrompt}
+                className="rounded bg-brand-yellow px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-yellow/80 transition-colors"
+              >
+                Назначить всем
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {scenarioOptimizerDialog && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
           <div className="w-full max-w-3xl rounded-lg border border-brand-gray bg-white p-4 shadow-xl">
@@ -23576,6 +23668,18 @@ function ProjectApp() {
 
                     <div
                       className="flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-brand-gray rounded-md"
+                      title="Длительность сценария в рабочих днях"
+                    >
+                      <span className="text-xs font-medium text-brand-black/60">Раб. дни:</span>
+                      <span className="text-sm font-semibold text-brand-black">
+                        {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
+                          ? scenarioCalculatedSchedule.totalDurationDays
+                          : scenarioDraftMetrics.forecastDurationDays}
+                      </span>
+                    </div>
+
+                    <div
+                      className="flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-brand-gray rounded-md"
                       title={
                         scenarioCycleBudgetTotals
                           ? `Общий бюджет сценария по рассчитанной раскладке: команда ${formatMoney(scenarioCycleBudgetTotals.laborCost)} + сервисы ${formatMoney(scenarioCycleBudgetTotals.serviceCost)}`
@@ -23759,12 +23863,6 @@ function ProjectApp() {
                             Расчёт актуален
                           </span>
                         )}
-                        <span className="text-brand-black/60">
-                          Рабочих дней: <span className="font-semibold text-brand-black">{scenarioCalculatedSchedule.totalDurationDays}</span>
-                        </span>
-                        <span className="text-brand-black/60">
-                          Дедлайн: <span className="font-semibold text-brand-black">{formatLongDate(parseDateKey(scenarioCalculatedSchedule.forecastFinish))}</span>
-                        </span>
                       </div>
                     )}
                     {!scenarioCalculatedSchedule && (
@@ -24038,14 +24136,7 @@ function ProjectApp() {
                                 value={explicitAssigneeId}
                                 onChange={(e) => {
                                   const nextResourceId = e.target.value;
-                                  if (!nextResourceId) {
-                                    updateScenarioLine(line.id, { assignments: [] });
-                                    return;
-                                  }
-                                  // Загрузка теперь берется из каталога автоматически
-                                  updateScenarioLine(line.id, {
-                                    assignments: [{ resourceId: nextResourceId }],
-                                  });
+                                  updateScenarioLineAssignee(line, nextResourceId);
                                 }}
                                 className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
                                 disabled={scenarioResourcesView.length === 0}
@@ -24506,14 +24597,7 @@ function ProjectApp() {
                                               value={explicitAssigneeId}
                                               onChange={(e) => {
                                                 const nextResourceId = e.target.value;
-                                                if (!nextResourceId) {
-                                                  updateScenarioLine(line.id, { assignments: [] });
-                                                  return;
-                                                }
-                                                // Загрузка теперь берется из каталога автоматически
-                                                updateScenarioLine(line.id, {
-                                                  assignments: [{ resourceId: nextResourceId }],
-                                                });
+                                                updateScenarioLineAssignee(line, nextResourceId, { offerEpicRoleUpdate: true });
                                               }}
                                               className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
                                               disabled={scenarioResourcesView.length === 0}
@@ -24724,14 +24808,6 @@ function ProjectApp() {
                             {formatMoney(scenarioDraftMetrics.totalCost)}
                           </td>
                           <td className="py-2 px-2" />
-                        </tr>
-                        <tr>
-                          <td colSpan={8} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">Прогноз по графику:</td>
-                          <td colSpan={3} className="py-1 px-2 text-right text-brand-black/60 text-[10px]">
-                            {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
-                              ? `${scenarioCalculatedSchedule.totalDurationDays} раб. дней • до ${formatShortDateWithYear(parseDateKey(scenarioCalculatedSchedule.forecastFinish))}`
-                              : `${scenarioDraftMetrics.forecastDurationDays} раб. дней • до ${formatShortDateWithYear(scenarioDraftMetrics.forecastFinish)}`}
-                          </td>
                         </tr>
                       </tfoot>
                       </table>
