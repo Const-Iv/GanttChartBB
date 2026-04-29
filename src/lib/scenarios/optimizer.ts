@@ -260,7 +260,7 @@ const resolveLineResource = (
     if (explicit && explicit.isActive !== false) return explicit;
   }
   const taskType = taskTypesById.get(line.taskTypeId) ?? null;
-  const roleId = taskType?.preferredRoleIds?.[0] ?? null;
+  const roleId = line.roleId ?? taskType?.preferredRoleIds?.[0] ?? null;
   return resolveDefaultResourceByRole(roleId, resources);
 };
 
@@ -268,7 +268,7 @@ const resolveLineRoleId = (
   line: ScenarioLine,
   taskTypesById: Map<string, TaskType>,
   resource: Resource | null
-): string => resource?.roleId ?? taskTypesById.get(line.taskTypeId)?.preferredRoleIds?.[0] ?? "unassigned";
+): string => resource?.roleId ?? line.roleId ?? taskTypesById.get(line.taskTypeId)?.preferredRoleIds?.[0] ?? "unassigned";
 
 const upsertLoadAtDate = (
   entries: ResourceLoadEntry[],

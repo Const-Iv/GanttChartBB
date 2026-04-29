@@ -79,7 +79,7 @@ export const getScenarioLineDefaultRate = (
   resources: Resource[]
 ): number => {
   // Всегда используем ресурс по умолчанию для роли (игнорируем назначения)
-  const preferredRoleId = taskType?.preferredRoleIds?.[0] ?? null;
+  const preferredRoleId = line.roleId ?? taskType?.preferredRoleIds?.[0] ?? null;
   if (!preferredRoleId) return 0;
 
   const defaultResource = resources.find(r => r.roleId === preferredRoleId && r.isActive);
@@ -102,7 +102,7 @@ export const getScenarioLineRate = (
   
   if (!resourceId) {
     // Находим ресурс по умолчанию для роли типа задачи
-    const preferredRoleId = taskType?.preferredRoleIds?.[0] ?? null;
+    const preferredRoleId = line.roleId ?? taskType?.preferredRoleIds?.[0] ?? null;
     if (preferredRoleId) {
       const defaultResource = resources.find(r => r.roleId === preferredRoleId && r.isActive);
       resourceId = defaultResource?.id;

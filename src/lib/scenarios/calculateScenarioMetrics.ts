@@ -205,10 +205,9 @@ const buildScenarioPreview = (
     taskIdsByLineId.set(line.id, ids);
   });
 
-  const getDefaultResourceId = (taskType: TaskType | null): string | null => {
-    if (!taskType) return null;
-    if (!taskType.preferredRoleIds.length) return null;
-    const preferredRole = taskType.preferredRoleIds[0];
+  const getDefaultResourceId = (taskType: TaskType | null, roleId?: string | null): string | null => {
+    const preferredRole = roleId ?? taskType?.preferredRoleIds?.[0] ?? null;
+    if (!preferredRole) return null;
     return indexes.defaultActiveResourceIdByRoleId.get(preferredRole) ?? null;
   };
 
@@ -230,7 +229,7 @@ const buildScenarioPreview = (
     // Assignments
     const explicitAssignment = line.assignments?.[0] ?? null;
     const explicitResourceId = explicitAssignment?.resourceId ?? null;
-    const defaultResourceId = getDefaultResourceId(taskType);
+    const defaultResourceId = getDefaultResourceId(taskType, line.roleId);
     const resolvedResourceId = explicitResourceId || defaultResourceId;
 
     let resolvedLoadHoursPerWeek = DEFAULT_SCENARIO_LOAD_HOURS_PER_WEEK;
@@ -335,7 +334,8 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
     const hours = units > 0 && hoursPerUnit > 0 ? units * hoursPerUnit : 0;
     if (hours <= 0) return;
     const assignedResourceId = line.assignments?.[0]?.resourceId ?? null;
-    const defaultRoleId = taskType?.preferredRoleIds?.[0] ?? null;
+    const assignedResource = assignedResourceId ? indexes.resourceById.get(assignedResourceId) ?? null : null;
+    const defaultRoleId = line.roleId ?? taskType?.preferredRoleIds?.[0] ?? null;
     const defaultResourceId = defaultRoleId
       ? indexes.defaultActiveResourceIdByRoleId.get(defaultRoleId) ?? null
       : null;
@@ -346,7 +346,7 @@ export const calculateScenarioMetrics = (lines: ScenarioLine[], context: Scenari
     totalHours += hours;
     totalCost += cost;
 
-    const roleId = taskType?.preferredRoleIds?.[0] || "unassigned";
+    const roleId = assignedResource?.roleId || defaultRoleId || "unassigned";
     hoursByRole[roleId] = (hoursByRole[roleId] || 0) + hours;
     costByRole[roleId] = (costByRole[roleId] || 0) + cost;
   });

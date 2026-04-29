@@ -224,17 +224,19 @@ const resolveLineResource = (
     const explicit = resourcesById.get(explicitResourceId) ?? null;
     if (explicit && explicit.isActive !== false) return explicit;
   }
-  const preferredRoleId = taskType?.preferredRoleIds?.[0] ?? null;
+  const preferredRoleId = line.roleId ?? taskType?.preferredRoleIds?.[0] ?? null;
   return resolveDefaultResourceForRole(preferredRoleId, resources);
 };
 
 const resolveRoleInfo = (
+  line: ScenarioLine,
   taskType: TaskType | null,
   resource: Resource | null,
   roleById: Map<string, { name: string; color: string }>
 ): { roleId: string; roleName: string; roleColor: string } => {
   const roleId =
     resource?.roleId ??
+    line.roleId ??
     taskType?.preferredRoleIds?.[0] ??
     UNASSIGNED_ROLE_ID;
   const roleEntry = roleById.get(roleId);
@@ -261,7 +263,7 @@ const resolveLineRows = (
         (line.workNormId ? catalog.workNorms.find(item => item.id === line.workNormId) : null) ??
         (taskType ? catalog.workNorms.find(item => item.taskTypeId === taskType.id) ?? null : null);
       const resolvedResource = resolveLineResource(line, taskType, resourcesById, catalog.resources);
-      const roleInfo = resolveRoleInfo(taskType, resolvedResource, roleById);
+      const roleInfo = resolveRoleInfo(line, taskType, resolvedResource, roleById);
       const hours = ensureNonNegative(getScenarioLineTotalHours(line, norm, catalog.workNorms));
       const rate = ensureNonNegative(
         getScenarioLineRate(line, taskType, catalog.resources, catalog.resourceRates, startDate)

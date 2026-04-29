@@ -3839,11 +3839,19 @@ function ProjectApp() {
         setScenarioError(null);
         setScenarioUnfixableErrors([]);
         try {
-          if (scenarioPlanningConstraint.mode === "cycle_budget" && !scenarioPlanningConstraint.cycleBudget) {
+          if (
+            (scenarioPlanningConstraint.mode === "cycle_budget" ||
+              scenarioPlanningConstraint.mode === "budget_deadline") &&
+            !scenarioPlanningConstraint.cycleBudget
+          ) {
             setScenarioError("Введите бюджет цикла для расчёта");
             return;
           }
-          if (scenarioPlanningConstraint.mode === "deadline" && !scenarioPlanningConstraint.targetDeadline) {
+          if (
+            (scenarioPlanningConstraint.mode === "deadline" ||
+              scenarioPlanningConstraint.mode === "budget_deadline") &&
+            !scenarioPlanningConstraint.targetDeadline
+          ) {
             setScenarioError("Выберите целевой дедлайн для расчёта");
             return;
           }
@@ -3969,6 +3977,7 @@ function ProjectApp() {
           return {
             ...line,
             assignments: [{ resourceId }],
+            roleId: null,
           };
         });
 
@@ -4039,6 +4048,12 @@ function ProjectApp() {
   };
 
   const getScenarioLinePrimaryRoleId = (line: ScenarioLine): string | null => {
+    const explicitResourceId = line.assignments?.[0]?.resourceId ?? null;
+    const explicitRoleId = explicitResourceId
+      ? scenarioResourcesView.find(resource => resource.id === explicitResourceId)?.roleId ?? null
+      : null;
+    if (explicitRoleId) return explicitRoleId;
+    if (line.roleId) return line.roleId;
     const taskType = scenarioTaskTypesView.find(item => item.id === line.taskTypeId) ?? null;
     return taskType?.preferredRoleIds[0] ?? null;
   };
@@ -4048,7 +4063,8 @@ function ProjectApp() {
 
   const openScenarioEpicRoleAssignmentPrompt = (sourceLine: ScenarioLine, resourceId: string) => {
     if (!sourceLine.epicId || !resourceId) return;
-    const roleId = getScenarioLinePrimaryRoleId(sourceLine);
+    const resource = scenarioResourcesView.find(item => item.id === resourceId) ?? null;
+    const roleId = resource?.roleId ?? getScenarioLinePrimaryRoleId(sourceLine);
     if (!roleId) return;
 
     const affectedLineIds = scenarioLines
@@ -4061,7 +4077,6 @@ function ProjectApp() {
 
     if (affectedLineIds.length === 0) return;
 
-    const resource = scenarioResourcesView.find(item => item.id === resourceId) ?? null;
     const epic = scenarioEpics.find(item => item.id === sourceLine.epicId) ?? null;
     setScenarioEpicRoleAssignmentPrompt({
       sourceLineId: sourceLine.id,
@@ -4075,25 +4090,65 @@ function ProjectApp() {
     });
   };
 
-  const updateScenarioLineAssignee = (line: ScenarioLine, resourceId: string, options?: { offerEpicRoleUpdate?: boolean }) => {
-    if (!resourceId) {
-      updateScenarioLine(line.id, { assignments: [] });
+  const updateScenarioLineAssignee = (line: ScenarioLine, selection: string, options?: { offerEpicRoleUpdate?: boolean }) => {
+    if (!selection) {
+      updateScenarioLine(line.id, { assignments: [], roleId: null });
       setScenarioEpicRoleAssignmentPrompt(prev => (prev?.sourceLineId === line.id ? null : prev));
       return;
     }
 
-    updateScenarioLine(line.id, { assignments: [{ resourceId }] });
+    if (selection.startsWith("role:")) {
+      updateScenarioLine(line.id, { assignments: [], roleId: selection.slice("role:".length) });
+      setScenarioEpicRoleAssignmentPrompt(prev => (prev?.sourceLineId === line.id ? null : prev));
+      return;
+    }
+
+    const resourceId = selection.startsWith("resource:") ? selection.slice("resource:".length) : selection;
+    updateScenarioLine(line.id, { assignments: [{ resourceId }], roleId: null });
     if (options?.offerEpicRoleUpdate) {
       openScenarioEpicRoleAssignmentPrompt(line, resourceId);
     }
   };
+
+  const renderScenarioAssigneeOptions = (autoRoleName: string | null): React.ReactNode => (
+    <>
+      <option value="">
+        {autoRoleName ? `Авто по типу работ: ${autoRoleName}` : "Авто по типу работ"}
+      </option>
+      {scenarioRolesView.length > 0 && (
+        <optgroup label="Должность без сотрудника">
+          {scenarioRolesView
+            .slice()
+            .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+            .map(role => (
+              <option key={`role-${role.id}`} value={`role:${role.id}`}>
+                {role.name}
+              </option>
+            ))}
+        </optgroup>
+      )}
+      {scenarioResourcesView.length > 0 && (
+        <optgroup label="Конкретный сотрудник">
+          {scenarioResourcesView
+            .filter(r => r.isActive !== false)
+            .slice()
+            .sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"))
+            .map(resource => (
+              <option key={`resource-${resource.id}`} value={`resource:${resource.id}`}>
+                {getResourceDisplayName(resource)}
+              </option>
+            ))}
+        </optgroup>
+      )}
+    </>
+  );
 
   const applyScenarioEpicRoleAssignmentPrompt = () => {
     if (!scenarioEpicRoleAssignmentPrompt) return;
     const targetLineIds = new Set(scenarioEpicRoleAssignmentPrompt.affectedLineIds);
     const { resourceId } = scenarioEpicRoleAssignmentPrompt;
     setScenarioLines(lines =>
-      lines.map(line => (targetLineIds.has(line.id) ? { ...line, assignments: [{ resourceId }] } : line))
+      lines.map(line => (targetLineIds.has(line.id) ? { ...line, assignments: [{ resourceId }], roleId: null } : line))
     );
     setScenarioEpicRoleAssignmentPrompt(null);
   };
@@ -4112,6 +4167,7 @@ function ProjectApp() {
       taskTypeId: "",
       title: "",
       units: 0,
+      roleId: null,
       customHoursPerUnit: undefined,
       workNormId: undefined,
       dependencies: predecessorLineId ? [{ predecessorLineId, type: "FS", lag: 0 }] : [],
@@ -4314,6 +4370,7 @@ function ProjectApp() {
         taskTypeId: templateTask.taskTypeId || "",
         title: templateTask.title || taskType?.name || "",
         units: Math.max(1, Math.round(epicCount)),
+        roleId: null,
         customHoursPerUnit: undefined,
         workNormId: undefined,
         epicId, // Привязка к эпику
@@ -4351,6 +4408,7 @@ function ProjectApp() {
       taskTypeId: "",
       title: "Веха",
       units: 1,
+      roleId: null,
       customHoursPerUnit: 0,
       workNormId: undefined,
       isMilestone: true,
@@ -4970,6 +5028,7 @@ function ProjectApp() {
           return {
             ...line,
             assignments: nextResourceId ? [{ resourceId: nextResourceId }] : [],
+            roleId: nextResourceId ? null : line.roleId ?? null,
           };
         });
 
@@ -5252,10 +5311,10 @@ function ProjectApp() {
 
       const explicitAssignment = line.assignments?.[0] ?? null;
       const explicitResourceId = explicitAssignment?.resourceId ?? null;
-      const defaultResourceId =
-        taskType && taskType.preferredRoleIds.length > 0
-          ? projectCatalog.resources.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? null
-          : null;
+      const defaultRoleId = line.roleId ?? taskType?.preferredRoleIds[0] ?? null;
+      const defaultResourceId = defaultRoleId
+        ? projectCatalog.resources.find(r => r.roleId === defaultRoleId && r.isActive)?.id ?? null
+        : null;
       const resolvedResourceId = explicitResourceId || defaultResourceId;
       const scenarioCalendar = resolvedResourceId
         ? getCatalogResourceCalendar(resolvedResourceId, scenarioStartDate)
@@ -12567,7 +12626,7 @@ function ProjectApp() {
     const dateKey = formatDateKey(newDate);
     setScenarioPlanningConstraint(previous => ({
       ...normalizeScenarioPlanningConstraint(previous),
-      mode: "deadline",
+      mode: previous.mode === "budget_deadline" ? "budget_deadline" : "deadline",
       targetDeadline: dateKey,
       includeServices: previous.includeServices !== false,
     }));
@@ -14231,7 +14290,7 @@ function ProjectApp() {
       const hours = getScenarioLineTotalHours(line, norm, scenarioWorkNormsView);
       if (hours <= 0) return;
       const explicitAssigneeId = line.assignments?.[0]?.resourceId ?? null;
-      const preferredRoleId = taskType?.preferredRoleIds?.[0] ?? null;
+      const preferredRoleId = line.roleId ?? taskType?.preferredRoleIds?.[0] ?? null;
       const defaultResourceId = preferredRoleId
         ? scenarioResourcesView.find(r => r.roleId === preferredRoleId && r.isActive)?.id ?? null
         : null;
@@ -23834,7 +23893,7 @@ function ProjectApp() {
                     <div>
                       <div className="text-[11px] font-semibold text-brand-black">Ограничение расчёта</div>
                       <div className="text-[10px] text-brand-black/55">
-                        Бюджет цикла использует проектные циклы; дедлайн показывает усиление команды как preview.
+                        Бюджет и дедлайн можно применять отдельно или вместе; пустые строки назначаются автоматически.
                       </div>
                     </div>
                     <div className="inline-flex rounded-md border border-brand-gray bg-surface-muted p-0.5">
@@ -23842,6 +23901,7 @@ function ProjectApp() {
                         { mode: "none", label: "Без ограничения" },
                         { mode: "cycle_budget", label: "Бюджет цикла" },
                         { mode: "deadline", label: "Дедлайн" },
+                        { mode: "budget_deadline", label: "Бюджет + дедлайн" },
                       ].map(item => (
                         <button
                           key={item.mode}
@@ -23864,7 +23924,8 @@ function ProjectApp() {
                     </div>
                   </div>
 
-                  {scenarioPlanningConstraint.mode === "cycle_budget" && (
+                  {(scenarioPlanningConstraint.mode === "cycle_budget" ||
+                    scenarioPlanningConstraint.mode === "budget_deadline") && (
                     <div className="mt-3 flex flex-wrap items-center gap-3">
                       <label className="text-[11px] text-brand-black/70">
                         Бюджет на цикл
@@ -23878,7 +23939,7 @@ function ProjectApp() {
                           const parsed = Number(event.target.value);
                           setScenarioPlanningConstraint(previous => ({
                             ...normalizeScenarioPlanningConstraint(previous),
-                            mode: "cycle_budget",
+                            mode: previous.mode === "budget_deadline" ? "budget_deadline" : "cycle_budget",
                             cycleBudget: Number.isFinite(parsed) && parsed > 0 ? parsed : null,
                             includeServices: true,
                           }));
@@ -23892,7 +23953,8 @@ function ProjectApp() {
                     </div>
                   )}
 
-                  {scenarioPlanningConstraint.mode === "deadline" && (
+                  {(scenarioPlanningConstraint.mode === "deadline" ||
+                    scenarioPlanningConstraint.mode === "budget_deadline") && (
                     <div className="mt-3 flex flex-wrap items-center gap-3">
                       <button
                         ref={scenarioDeadlineDatePickerTriggerRef}
@@ -23937,7 +23999,7 @@ function ProjectApp() {
                               onClick: () => {
                                 setScenarioPlanningConstraint(previous => ({
                                   ...normalizeScenarioPlanningConstraint(previous),
-                                  mode: "deadline",
+                                  mode: previous.mode === "budget_deadline" ? "budget_deadline" : "deadline",
                                   targetDeadline: null,
                                 }));
                                 setScenarioDeadlineDatePickerOpen(false);
@@ -24001,7 +24063,8 @@ function ProjectApp() {
                       </div>
                     ) : null}
 
-                    {scenarioCalculatedSchedule.planningMode === "cycle_budget" &&
+                    {(scenarioCalculatedSchedule.planningMode === "cycle_budget" ||
+                      scenarioCalculatedSchedule.planningMode === "budget_deadline") &&
                       scenarioCalculatedSchedule.cycleBudgetDiagnostics?.length ? (
                         <div>
                           <div className="text-[11px] font-semibold text-brand-black">Бюджет по циклам</div>
@@ -24037,7 +24100,8 @@ function ProjectApp() {
                         </div>
                       ) : null}
 
-                    {scenarioCalculatedSchedule.planningMode === "deadline" &&
+                    {(scenarioCalculatedSchedule.planningMode === "deadline" ||
+                      scenarioCalculatedSchedule.planningMode === "budget_deadline") &&
                       scenarioCalculatedSchedule.deadlineDiagnostics ? (
                         <div className="rounded border border-red-200 bg-white p-3">
                           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -24091,6 +24155,76 @@ function ProjectApp() {
                           ) : null}
                         </div>
                       ) : null}
+
+                    {scenarioCalculatedSchedule.optimizationDiagnostics ? (
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-[11px] font-semibold text-brand-black">Диагностика оптимизации</div>
+                          <span className={`px-2 py-0.5 text-[10px] rounded border ${
+                            scenarioCalculatedSchedule.optimizationDiagnostics.feasible
+                              ? "border-green-200 bg-green-50 text-green-700"
+                              : "border-red-200 bg-red-50 text-red-700"
+                          }`}>
+                            {scenarioCalculatedSchedule.optimizationDiagnostics.feasible ? "Ограничения соблюдены" : "Нужны изменения"}
+                          </span>
+                        </div>
+                        <div className="mt-2 overflow-x-auto">
+                          <table className="min-w-full text-[11px]">
+                            <thead className="text-brand-black/55">
+                              <tr>
+                                <th className="px-2 py-1 text-left font-medium">Тип</th>
+                                <th className="px-2 py-1 text-left font-medium">Причина</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-brand-gray/50">
+                              {[
+                                ...scenarioCalculatedSchedule.optimizationDiagnostics.bottlenecks,
+                                ...scenarioCalculatedSchedule.optimizationDiagnostics.idleWindows,
+                                ...scenarioCalculatedSchedule.optimizationDiagnostics.lockedAssignmentBlockers,
+                              ].slice(0, 12).map((item, index) => (
+                                <tr key={`scenario-optimization-diagnostic-${item.kind}-${index}`}>
+                                  <td className={`px-2 py-1 ${
+                                    item.severity === "blocking" ? "text-red-700" : item.severity === "warning" ? "text-amber-700" : "text-brand-black/65"
+                                  }`}>
+                                    {{
+                                      auto_assignment: "Автоназначение",
+                                      idle_window: "Простой",
+                                      locked_assignment: "Закрепление",
+                                      budget_limit: "Бюджет",
+                                      deadline_limit: "Дедлайн",
+                                      role_capacity: "Роль",
+                                      dependency_chain: "Зависимость",
+                                      unassigned: "Нет исполнителя",
+                                    }[item.kind] ?? item.kind}
+                                  </td>
+                                  <td className="px-2 py-1 text-brand-black/80">{item.message}</td>
+                                </tr>
+                              ))}
+                              {[
+                                ...scenarioCalculatedSchedule.optimizationDiagnostics.bottlenecks,
+                                ...scenarioCalculatedSchedule.optimizationDiagnostics.idleWindows,
+                                ...scenarioCalculatedSchedule.optimizationDiagnostics.lockedAssignmentBlockers,
+                              ].length === 0 ? (
+                                <tr>
+                                  <td colSpan={2} className="px-2 py-2 text-brand-black/55">
+                                    Узких мест по текущим ограничениям не найдено.
+                                  </td>
+                                </tr>
+                              ) : null}
+                            </tbody>
+                          </table>
+                        </div>
+                        {scenarioCalculatedSchedule.optimizationDiagnostics.recommendations.length > 0 ? (
+                          <ul className="mt-2 space-y-1 text-[11px] text-brand-black/80">
+                            {scenarioCalculatedSchedule.optimizationDiagnostics.recommendations.slice(0, 6).map((recommendation, index) => (
+                              <li key={`scenario-optimization-recommendation-${recommendation.type}-${recommendation.lineId ?? index}`}>
+                                {recommendation.message}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
                 )}
 
@@ -24174,16 +24308,21 @@ function ProjectApp() {
                         const rate = getScenarioLineRate(line, taskType ?? null, scenarioResourcesView);
                         const cost = totalHours > 0 && rate > 0 ? totalHours * rate : 0;
 
-                        const defaultResourceId = taskType?.preferredRoleIds[0]
-                          ? scenarioResourcesView.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? ""
+                        const autoRoleId = taskType?.preferredRoleIds[0] ?? null;
+                        const selectedRoleId = line.roleId ?? null;
+                        const defaultResourceRoleId = selectedRoleId ?? autoRoleId;
+                        const defaultResourceId = defaultResourceRoleId
+                          ? scenarioResourcesView.find(r => r.roleId === defaultResourceRoleId && r.isActive)?.id ?? ""
                           : "";
-                        const defaultResource = defaultResourceId
-                          ? scenarioResourcesView.find(r => r.id === defaultResourceId) ?? null
-                          : null;
-                        const defaultAssigneeLabel = defaultResource ? getResourceDisplayName(defaultResource) : "";
                         const assignment = line.assignments?.[0] ?? null;
                         const explicitAssigneeId = assignment?.resourceId ?? "";
-                        const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
+                        const assigneeSelectValue = explicitAssigneeId
+                          ? `resource:${explicitAssigneeId}`
+                          : selectedRoleId
+                          ? `role:${selectedRoleId}`
+                          : "";
+                        const effectiveAssigneeId = explicitAssigneeId || (selectedRoleId ? "" : defaultResourceId);
+                        const autoRoleName = autoRoleId ? getScenarioRoleName(autoRoleId) : null;
                         // Загрузка берется из каталога на текущую дату (как в каталоге команды)
                         const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(
                           effectiveAssigneeId,
@@ -24251,27 +24390,15 @@ function ProjectApp() {
                             </td>
                             <td className="py-2 px-2">
                               <select
-                                value={explicitAssigneeId}
+                                value={assigneeSelectValue}
                                 onChange={(e) => {
-                                  const nextResourceId = e.target.value;
-                                  updateScenarioLineAssignee(line, nextResourceId);
+                                  updateScenarioLineAssignee(line, e.target.value);
                                 }}
                                 className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                disabled={scenarioResourcesView.length === 0}
+                                disabled={scenarioResourcesView.length === 0 && scenarioRolesView.length === 0}
                                 title="Исполнитель"
                               >
-                                <option value="">
-                                  {defaultAssigneeLabel ? `${defaultAssigneeLabel}` : "—"}
-                                </option>
-                                {scenarioResourcesView
-                                  .filter(r => r.isActive !== false)
-                                  .slice()
-                                  .sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"))
-                                  .map(resource => (
-                                    <option key={resource.id} value={resource.id}>
-                                      {getResourceDisplayName(resource)}
-                                    </option>
-                                  ))}
+                                {renderScenarioAssigneeOptions(autoRoleName)}
                               </select>
                             </td>
                             <td className="py-2 px-2">
@@ -24647,16 +24774,21 @@ function ProjectApp() {
                                       const rate = getScenarioLineRate(line, taskType ?? null, scenarioResourcesView);
                                       const cost = totalHours > 0 && rate > 0 ? totalHours * rate : 0;
 
-                                      const defaultResourceId = taskType?.preferredRoleIds[0]
-                                        ? scenarioResourcesView.find(r => r.roleId === taskType.preferredRoleIds[0] && r.isActive)?.id ?? ""
+                                      const autoRoleId = taskType?.preferredRoleIds[0] ?? null;
+                                      const selectedRoleId = line.roleId ?? null;
+                                      const defaultResourceRoleId = selectedRoleId ?? autoRoleId;
+                                      const defaultResourceId = defaultResourceRoleId
+                                        ? scenarioResourcesView.find(r => r.roleId === defaultResourceRoleId && r.isActive)?.id ?? ""
                                         : "";
-                                      const defaultResource = defaultResourceId
-                                        ? scenarioResourcesView.find(r => r.id === defaultResourceId) ?? null
-                                        : null;
-                                      const defaultAssigneeLabel = defaultResource ? getResourceDisplayName(defaultResource) : "";
                                       const assignment = line.assignments?.[0] ?? null;
                                       const explicitAssigneeId = assignment?.resourceId ?? "";
-                                      const effectiveAssigneeId = explicitAssigneeId || defaultResourceId;
+                                      const assigneeSelectValue = explicitAssigneeId
+                                        ? `resource:${explicitAssigneeId}`
+                                        : selectedRoleId
+                                        ? `role:${selectedRoleId}`
+                                        : "";
+                                      const effectiveAssigneeId = explicitAssigneeId || (selectedRoleId ? "" : defaultResourceId);
+                                      const autoRoleName = autoRoleId ? getScenarioRoleName(autoRoleId) : null;
                                       // Загрузка берется из каталога на текущую дату (как в каталоге команды)
                                       const effectiveAssigneeLoadHours = getScenarioResourceEffectiveLoad(
                                         effectiveAssigneeId,
@@ -24712,27 +24844,15 @@ function ProjectApp() {
                                           </td>
                                           <td className="py-2 px-2">
                                             <select
-                                              value={explicitAssigneeId}
+                                              value={assigneeSelectValue}
                                               onChange={(e) => {
-                                                const nextResourceId = e.target.value;
-                                                updateScenarioLineAssignee(line, nextResourceId, { offerEpicRoleUpdate: true });
+                                                updateScenarioLineAssignee(line, e.target.value, { offerEpicRoleUpdate: true });
                                               }}
                                               className="w-full text-xs border border-brand-gray rounded px-2 py-1 bg-white"
-                                              disabled={scenarioResourcesView.length === 0}
+                                              disabled={scenarioResourcesView.length === 0 && scenarioRolesView.length === 0}
                                               title="Исполнитель"
                                             >
-                                              <option value="">
-                                                {defaultAssigneeLabel ? `${defaultAssigneeLabel}` : "—"}
-                                              </option>
-                                              {scenarioResourcesView
-                                                .filter(r => r.isActive !== false)
-                                                .slice()
-                                                .sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"))
-                                                .map(resource => (
-                                                  <option key={resource.id} value={resource.id}>
-                                                    {getResourceDisplayName(resource)}
-                                                  </option>
-                                                ))}
+                                              {renderScenarioAssigneeOptions(autoRoleName)}
                                             </select>
                                           </td>
                                           <td className="py-2 px-2">

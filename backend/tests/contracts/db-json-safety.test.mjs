@@ -352,8 +352,9 @@ describe("DB JSON safety", () => {
     const projectId = "qa-json-scenario-planning-constraint";
     saveProjectState(createProjectState("Scenario Planning Constraint"), projectId);
     const planningConstraint = {
-      mode: "cycle_budget",
+      mode: "budget_deadline",
       cycleBudget: 120000,
+      targetDeadline: "2026-04-01",
       cycleSource: "project_reporting_periods",
       includeServices: true,
     };
@@ -363,6 +364,7 @@ describe("DB JSON safety", () => {
         {
           id: "line-planning",
           taskTypeId: "task-type-1",
+          roleId: "role-methodist",
           units: 1,
           dependencies: [],
         },
@@ -376,9 +378,11 @@ describe("DB JSON safety", () => {
 
     const loaded = getScenario(created.id, projectId);
     assert.deepEqual(loaded.planningConstraint, planningConstraint);
+    assert.equal(loaded.lines[0].roleId, "role-methodist");
 
     const cloned = cloneScenario(created.id, undefined, projectId);
     assert.deepEqual(cloned.planningConstraint, planningConstraint);
+    assert.equal(cloned.lines[0].roleId, "role-methodist");
   });
 
   it("fails fast on malformed persisted project view state JSON", () => {

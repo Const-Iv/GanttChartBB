@@ -34,23 +34,24 @@ const createResource = (overrides: Partial<Resource> = {}): Resource => ({
   ...overrides,
 });
 
-const createCatalog = (resource: Resource = createResource()): ScenarioCatalog => ({
-  roles: [role],
-  taskTypes: [taskType],
-  workNorms: [],
-  resources: [resource],
-  resourceRates: [],
-  resourceLoads: [],
-  resourcePayments: [],
-  resourceCalendars: [
-    {
+const createCatalog = (resourceInput: Resource | Resource[] = createResource()): ScenarioCatalog => {
+  const resources = Array.isArray(resourceInput) ? resourceInput : [resourceInput];
+  return {
+    roles: [role],
+    taskTypes: [taskType],
+    workNorms: [],
+    resources,
+    resourceRates: [],
+    resourceLoads: [],
+    resourcePayments: [],
+    resourceCalendars: resources.map((resource) => ({
       resourceId: resource.id,
       workingDays: [1, 2, 3, 4, 5],
       workingHoursPerDay: 8,
       exceptions: [],
-    },
-  ],
-});
+    })),
+  };
+};
 
 const createBaseSchedule = (
   lines: ScenarioLine[],
@@ -213,6 +214,52 @@ describe("applyScenarioPlanningConstraints cycle budget", () => {
     expect(schedule.forecastFinish).toBe("2026-01-12");
   });
 
+  it("uses the next best ready task instead of idling behind an expensive locked line", () => {
+    const startDate = new Date(2026, 0, 5);
+    const cheap = createResource({ id: "res-cheap", hourlyRate: 100 });
+    const expensive = createResource({ id: "res-expensive", hourlyRate: 200 });
+    const catalog = createCatalog([expensive, cheap]);
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-expensive",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 8,
+        assignments: [{ resourceId: expensive.id }],
+        dependencies: [],
+      },
+      {
+        id: "line-cheap-ready",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 8,
+        assignments: [],
+        dependencies: [],
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "cycle_budget",
+        cycleBudget: 800,
+        cycleSource: "project_reporting_periods",
+        includeServices: false,
+      },
+      reportingPeriods: [cycles[0]],
+      serviceExpenses: [],
+    });
+
+    const readySlot = schedule.slots.find((slot) => slot.lineId === "line-cheap-ready");
+    expect(readySlot?.resourceId).toBe("res-cheap");
+    expect(readySlot?.endDate).toBe("2026-01-05");
+    expect(schedule.cycleBudgetDiagnostics?.every((cycle) => cycle.totalCost <= cycle.budgetLimit)).toBe(true);
+    expect(schedule.optimizationDiagnostics?.bottlenecks.some((item) => item.kind === "budget_limit")).toBe(true);
+  });
+
   it("aggregates actual planned budget from cycle diagnostics for summary surfaces", () => {
     const totals = getScenarioCycleBudgetTotals({
       planningMode: "cycle_budget",
@@ -253,6 +300,174 @@ describe("applyScenarioPlanningConstraints cycle budget", () => {
 });
 
 describe("applyScenarioPlanningConstraints deadline", () => {
+  it("uses a role-only line constraint without locking a concrete resource", () => {
+    const startDate = new Date(2026, 0, 5);
+    const methodistRole: Role = { id: "role-methodist", name: "Методист", color: "#8844AA" };
+    const developer = createResource({ id: "res-dev-default", roleId: role.id, hourlyRate: 80 });
+    const methodist = createResource({ id: "res-methodist", roleId: methodistRole.id, hourlyRate: 90 });
+    const catalog = {
+      ...createCatalog([developer, methodist]),
+      roles: [role, methodistRole],
+    };
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-role-only",
+        taskTypeId: taskType.id,
+        roleId: methodistRole.id,
+        units: 1,
+        customHoursPerUnit: 8,
+        assignments: [],
+        dependencies: [],
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "deadline",
+        targetDeadline: "2026-01-09",
+        cycleSource: "project_reporting_periods",
+        includeServices: true,
+      },
+      reportingPeriods: [],
+      serviceExpenses: [],
+    });
+
+    expect(schedule.slots[0].resourceId).toBe("res-methodist");
+    expect(
+      schedule.optimizationDiagnostics?.bottlenecks.some(
+        (item) => item.kind === "auto_assignment" && item.lineId === "line-role-only"
+      )
+    ).toBe(true);
+  });
+
+  it("keeps an explicit resource locked even when a role-only constraint is also present", () => {
+    const startDate = new Date(2026, 0, 5);
+    const methodistRole: Role = { id: "role-methodist", name: "Методист", color: "#8844AA" };
+    const locked = createResource({ id: "res-locked", roleId: role.id, hourlyRate: 100 });
+    const methodist = createResource({ id: "res-methodist", roleId: methodistRole.id, hourlyRate: 50 });
+    const catalog = {
+      ...createCatalog([locked, methodist]),
+      roles: [role, methodistRole],
+    };
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-locked",
+        taskTypeId: taskType.id,
+        roleId: methodistRole.id,
+        units: 1,
+        customHoursPerUnit: 8,
+        assignments: [{ resourceId: locked.id }],
+        dependencies: [],
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "deadline",
+        targetDeadline: "2026-01-09",
+        cycleSource: "project_reporting_periods",
+        includeServices: true,
+      },
+      reportingPeriods: [],
+      serviceExpenses: [],
+    });
+
+    expect(schedule.slots[0].resourceId).toBe("res-locked");
+    expect(
+      schedule.optimizationDiagnostics?.bottlenecks.some(
+        (item) => item.kind === "auto_assignment" && item.lineId === "line-locked"
+      )
+    ).toBe(false);
+  });
+
+  it("assigns unfilled work across available role resources instead of defaulting every line to the first resource", () => {
+    const startDate = new Date(2026, 0, 5);
+    const first = createResource({ id: "res-first", hourlyRate: 100 });
+    const free = createResource({ id: "res-free", hourlyRate: 100 });
+    const catalog = createCatalog([first, free]);
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-1",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 8,
+        assignments: [],
+        dependencies: [],
+      },
+      {
+        id: "line-2",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 8,
+        assignments: [],
+        dependencies: [],
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "deadline",
+        targetDeadline: "2026-01-09",
+        cycleSource: "project_reporting_periods",
+        includeServices: true,
+      },
+      reportingPeriods: [],
+      serviceExpenses: [],
+    });
+
+    expect(schedule.slots.map((slot) => slot.resourceId).sort()).toEqual(["res-first", "res-free"]);
+    expect(
+      schedule.optimizationDiagnostics?.bottlenecks.filter((item) => item.kind === "auto_assignment")
+    ).toHaveLength(2);
+  });
+
+  it("chooses the cheaper resource when the deadline is still feasible", () => {
+    const startDate = new Date(2026, 0, 5);
+    const expensive = createResource({ id: "res-expensive", hourlyRate: 220 });
+    const cheap = createResource({ id: "res-cheap", hourlyRate: 90 });
+    const catalog = createCatalog([expensive, cheap]);
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-1",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 8,
+        assignments: [],
+        dependencies: [],
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "deadline",
+        targetDeadline: "2026-01-09",
+        cycleSource: "project_reporting_periods",
+        includeServices: true,
+      },
+      reportingPeriods: [],
+      serviceExpenses: [],
+    });
+
+    expect(schedule.slots[0].resourceId).toBe("res-cheap");
+    expect(schedule.optimizationDiagnostics?.deadlineFeasible).toBe(true);
+  });
+
   it("builds virtual role recommendations without mutating the project catalog", () => {
     const startDate = new Date(2026, 0, 5);
     const catalog = createCatalog(createResource({ maxUnits: 5, hourlyRate: 120 }));
@@ -289,5 +504,84 @@ describe("applyScenarioPlanningConstraints deadline", () => {
     expect(schedule.deadlineDiagnostics?.applyPatch?.resources).toHaveLength(1);
     expect(schedule.deadlineDiagnostics?.applyPatch?.resourceLoads[0].maxUnits).toBeGreaterThan(0);
     expect(schedule.deadlineDiagnostics?.forecastFinish).toBe("2026-01-08");
+  });
+
+  it("keeps explicit assignments locked and reports them as blockers", () => {
+    const startDate = new Date(2026, 0, 5);
+    const locked = createResource({ id: "res-locked", maxUnits: 8, hourlyRate: 100 });
+    const faster = createResource({ id: "res-faster", maxUnits: 40, hourlyRate: 80 });
+    const catalog = createCatalog([locked, faster]);
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-locked",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 16,
+        assignments: [{ resourceId: locked.id }],
+        dependencies: [],
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "deadline",
+        targetDeadline: "2026-01-09",
+        cycleSource: "project_reporting_periods",
+        includeServices: true,
+      },
+      reportingPeriods: [],
+      serviceExpenses: [],
+    });
+
+    expect(schedule.slots[0].resourceId).toBe("res-locked");
+    expect(schedule.optimizationDiagnostics?.lockedAssignmentBlockers[0].lineId).toBe("line-locked");
+    expect(
+      schedule.optimizationDiagnostics?.recommendations.some((recommendation) => recommendation.type === "unlock_assignment")
+    ).toBe(true);
+  });
+});
+
+describe("applyScenarioPlanningConstraints budget_deadline", () => {
+  it("returns infeasible diagnostics and concrete recommendations when budget and deadline cannot both fit", () => {
+    const startDate = new Date(2026, 0, 5);
+    const catalog = createCatalog(createResource({ id: "res-cheap", hourlyRate: 100 }));
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-1",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 16,
+        assignments: [],
+        dependencies: [],
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "budget_deadline",
+        cycleBudget: 100,
+        targetDeadline: "2026-01-05",
+        cycleSource: "project_reporting_periods",
+        includeServices: false,
+      },
+      reportingPeriods: [cycles[0]],
+      serviceExpenses: [],
+    });
+
+    expect(schedule.planningMode).toBe("budget_deadline");
+    expect(schedule.optimizationDiagnostics?.feasible).toBe(false);
+    expect(schedule.optimizationDiagnostics?.deadlineFeasible).toBe(false);
+    expect(schedule.optimizationDiagnostics?.budgetFeasible).toBe(true);
+    expect(schedule.optimizationDiagnostics?.recommendations.map((item) => item.type)).toEqual(
+      expect.arrayContaining(["increase_budget", "extend_deadline"])
+    );
   });
 });

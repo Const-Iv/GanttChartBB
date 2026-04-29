@@ -84,7 +84,7 @@ describe("Scenario planning constraint contract", () => {
       body: JSON.stringify({
         name: "Planning Scenario",
         startDate: "2026-03-10",
-        lines: [{ id: "line-1", taskTypeId: "task-type-1", units: 1, dependencies: [] }],
+        lines: [{ id: "line-1", taskTypeId: "task-type-1", roleId: "role-methodist", units: 1, dependencies: [] }],
         planningConstraint: createConstraint,
       }),
     });
@@ -92,13 +92,16 @@ describe("Scenario planning constraint contract", () => {
     assert.equal(createResponse.status, 201);
     const scenarioId = createResponse.body.scenario.id;
     assert.deepEqual(createResponse.body.scenario.planningConstraint, createConstraint);
+    assert.equal(createResponse.body.scenario.lines[0].roleId, "role-methodist");
 
     const getResponse = await fetchJson(`/gant/api/scenarios/${scenarioId}?projectId=${projectId}`);
     assert.equal(getResponse.status, 200);
     assert.deepEqual(getResponse.body.scenario.planningConstraint, createConstraint);
+    assert.equal(getResponse.body.scenario.lines[0].roleId, "role-methodist");
 
     const updateConstraint = {
-      mode: "deadline",
+      mode: "budget_deadline",
+      cycleBudget: 75000,
       targetDeadline: "2026-04-15",
       cycleSource: "project_reporting_periods",
       includeServices: true,
@@ -109,12 +112,13 @@ describe("Scenario planning constraint contract", () => {
       body: JSON.stringify({
         name: "Planning Scenario Updated",
         startDate: "2026-03-10",
-        lines: [{ id: "line-1", taskTypeId: "task-type-1", units: 2, dependencies: [] }],
+        lines: [{ id: "line-1", taskTypeId: "task-type-1", roleId: "role-producer", units: 2, dependencies: [] }],
         planningConstraint: updateConstraint,
       }),
     });
     assert.equal(updateResponse.status, 200);
     assert.deepEqual(updateResponse.body.scenario.planningConstraint, updateConstraint);
+    assert.equal(updateResponse.body.scenario.lines[0].roleId, "role-producer");
 
     const cloneResponse = await fetchJson(`/api/scenarios/${scenarioId}/clone?projectId=${projectId}`, {
       method: "POST",
@@ -123,5 +127,6 @@ describe("Scenario planning constraint contract", () => {
     });
     assert.equal(cloneResponse.status, 201);
     assert.deepEqual(cloneResponse.body.scenario.planningConstraint, updateConstraint);
+    assert.equal(cloneResponse.body.scenario.lines[0].roleId, "role-producer");
   });
 });
