@@ -1,5 +1,6 @@
 const express = require("express");
 const cors = require("cors");
+const zlib = require("zlib");
 const stateRouter = require("./routes/state");
 const snapshotsRouter = require("./routes/snapshots");
 const scenariosRouter = require("./routes/scenarios");
@@ -14,6 +15,15 @@ const isProductionRuntime = process.env.NODE_ENV === "production";
 const METHOD_OVERRIDE_HEADER = "x-http-method-override";
 const METHOD_OVERRIDE_QUERY_PARAM = "_method";
 const ALLOWED_METHOD_OVERRIDES = new Set(["PUT", "PATCH", "DELETE"]);
+const MIN_COMPRESSIBLE_RESPONSE_BYTES = 1024;
+const COMPRESSIBLE_RESPONSE_TYPES = [
+  "application/json",
+  "application/javascript",
+  "text/css",
+  "text/html",
+  "text/javascript",
+  "text/plain",
+];
 
 const normalizeCorsOriginEntry = (value) => {
   const entry = String(value || "").trim();
@@ -100,6 +110,103 @@ const applyMethodOverride = (req, _res, next) => {
   next();
 };
 
+const appendVaryHeader = (currentValue, nextValue) => {
+  const values = String(currentValue || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (values.some((value) => value.toLowerCase() === nextValue.toLowerCase())) {
+    return values.join(", ");
+  }
+  return [...values, nextValue].join(", ");
+};
+
+const selectResponseEncoding = (acceptEncodingHeader) => {
+  const header = String(acceptEncodingHeader || "").toLowerCase();
+  if (/\bbr\b/.test(header)) return "br";
+  if (/\bgzip\b/.test(header)) return "gzip";
+  return null;
+};
+
+const isCompressibleResponse = (res, bodyLength) => {
+  if (bodyLength < MIN_COMPRESSIBLE_RESPONSE_BYTES) return false;
+  if (res.getHeader("Content-Encoding")) return false;
+  if (res.statusCode < 200 || res.statusCode === 204 || res.statusCode === 304) return false;
+  const contentType = String(res.getHeader("Content-Type") || "").toLowerCase();
+  return COMPRESSIBLE_RESPONSE_TYPES.some((type) => contentType.includes(type));
+};
+
+const compressBody = (encoding, body, callback) => {
+  if (encoding === "br") {
+    zlib.brotliCompress(
+      body,
+      {
+        params: {
+          [zlib.constants.BROTLI_PARAM_QUALITY]: 4,
+        },
+      },
+      callback
+    );
+    return;
+  }
+  zlib.gzip(body, { level: 6 }, callback);
+};
+
+const compressApiResponses = (req, res, next) => {
+  if (req.method === "HEAD") {
+    next();
+    return;
+  }
+
+  const encoding = selectResponseEncoding(req.headers["accept-encoding"]);
+  if (!encoding) {
+    next();
+    return;
+  }
+
+  const chunks = [];
+  const originalEnd = res.end.bind(res);
+
+  res.write = (chunk, chunkEncoding, callback) => {
+    const encodingOrCallback = typeof chunkEncoding === "function" ? undefined : chunkEncoding;
+    const writeCallback = typeof chunkEncoding === "function" ? chunkEncoding : callback;
+    if (chunk) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encodingOrCallback));
+    }
+    if (typeof writeCallback === "function") {
+      process.nextTick(writeCallback);
+    }
+    return true;
+  };
+
+  res.end = (chunk, chunkEncoding, callback) => {
+    const encodingOrCallback = typeof chunkEncoding === "function" ? undefined : chunkEncoding;
+    const endCallback = typeof chunkEncoding === "function" ? chunkEncoding : callback;
+    if (chunk) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encodingOrCallback));
+    }
+
+    const body = Buffer.concat(chunks);
+    if (!isCompressibleResponse(res, body.length)) {
+      return originalEnd(body, endCallback);
+    }
+
+    compressBody(encoding, body, (error, compressedBody) => {
+      if (error) {
+        return originalEnd(body, endCallback);
+      }
+      res.setHeader("Content-Encoding", encoding);
+      res.setHeader("Content-Length", compressedBody.length);
+      res.setHeader("Vary", appendVaryHeader(res.getHeader("Vary"), "Accept-Encoding"));
+      res.removeHeader("ETag");
+      return originalEnd(compressedBody, endCallback);
+    });
+    return res;
+  };
+
+  next();
+};
+
 const createApp = () => {
   const app = express();
 
@@ -110,6 +217,7 @@ const createApp = () => {
   );
   app.use(express.json({ limit: "10mb" }));
   app.use(applyMethodOverride);
+  app.use(compressApiResponses);
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
@@ -162,4 +270,5 @@ module.exports = {
   startServer,
   normalizeCorsOriginEntry,
   parseCorsOrigins,
+  selectResponseEncoding,
 };
