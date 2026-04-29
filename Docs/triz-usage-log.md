@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-29 13:57:53 — TRIZ_TRIGGER
+- Task ID: 20260429-133514-6282
+- Branch: codex/20260429-133514-6282-uskorit-otkrytie-bolshogo-proekta
+- Title: Ускорить открытие большого проекта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ускорить","открытие","большого","проекта","routes","state","contracts","responsecompressiontest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"}]}}
+
+## 2026-04-29 14:00:10 — TRIZ_APPLIED
+- Task ID: 20260429-133514-6282
+- Branch: codex/20260429-133514-6282-uskorit-otkrytie-bolshogo-proekta
+- Title: Ускорить открытие большого проекта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: TRIZ-pass: вместо ускорения ценой свежести данных применены условная доставка и bounded cache по версии проекта.
+- Details: {"contradiction":"Нужно ускорить повторное открытие большого проекта и снизить нагрузку на backend, но нельзя отдавать устаревшее состояние или менять формат данных проекта.","principles":["10: предварительное действие — заранее фиксировать версию состояния через updated_at перед тяжелой сборкой payload","24: посредник — ETag/If-None-Match как легкий посредник между браузером и полной загрузкой state","35: изменение параметров — короткий 304 вместо передачи 3MB JSON, когда версия не изменилась","1: сегментация — небольшой process-local cache ограничен только сериализованным state response и bounded по количеству записей"],"resolved":"Повторный unchanged open больше не обязан собирать и передавать весь project state; stale-data риск закрыт версией updated_at и тестом fresh 200 после save.","fallback":"Первое открытие после реального изменения проекта все еще требует полной загрузки; дальнейшее ускорение первого paint лучше делать отдельно во frontend render/lazy path."}
+
+## 2026-04-29 15:04:03 — TRIZ_APPLIED
+- Task ID: 20260429-133514-6282
+- Branch: codex/20260429-133514-6282-uskorit-otkrytie-bolshogo-proekta
+- Title: Ускорить первый экран большого проекта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: TRIZ-pass: первый экран отделен от невидимых расчетов вкладок, чтобы большой проект раньше показывал рабочий Гант без изменения данных.
+- Details: {"contradiction":"Нужно быстрее показать первый Гант на большом проекте, но нельзя удалять расчеты Timeline, Scenarios, Analytics и нельзя блокировать корректность вкладок после перехода.","principles":["1: сегментация — расчеты невидимых вкладок отделены от первого открытия Ганта","10: предварительное действие — тяжелая загрузка сотрудников стартует после первого кадра, а не перед ним","24: посредник — предварительно сгруппированные Map-структуры заменяют повторные фильтры по всем задачам при рендере групп","35: изменение параметров — фоновый расчет сохраняет статус 'считается', но не блокирует видимый экран"],"resolved":"первичный Gantt path стал легче: Scenarios worker создается только на вкладке сценариев, Timeline/Analytics считают данные при открытии своих вкладок, загрузка сотрудников запускается отложенно, группы Ганта получают готовые списки задач.","fallback":"следующий резерв — production rollout и повторный замер; если `/api/state` снова станет заметным после frontend-ускорений, отдельно рассматривать серверную сегментацию state payload."}
+
 ## 2026-04-29 12:21:11 — TRIZ_TRIGGER
 - Task ID: 20260429-112417-c716
 - Branch: codex/20260429-112417-c716-optimizatsiya-stsenariya

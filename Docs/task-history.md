@@ -12208,6 +12208,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-29 13:10:15
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- autocommit_applied: true
+- autocommit_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-29 13:11:37
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-29 13:11:37
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: a16632a139ee88340b90b050d96246d0cf866511
+- cleanup_status: done
+
 <!-- /TASK:20260429-112417-c716 -->
 
 ## Task 20260429-113015-f04d — пропажа проекта
@@ -12445,3 +12473,223 @@
 - cleanup_status: done
 
 <!-- /TASK:20260429-120308-9ef8 -->
+
+## Task 20260429-131410-2c1c — оптимизация сценариев 2
+<!-- TASK:20260429-131410-2c1c -->
+- Task ID: `20260429-131410-2c1c`
+- Title: оптимизация сценариев 2
+- Branch: `codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260429-131410-2c1c/gantt-bb-optimizatsiya-stsenariev-2`
+- Created At: 2026-04-29 13:14:11
+- Base Ref: `origin/main`
+- Start SHA: `fbbb750f851b1349eff9e54cf2c8741151e892bd`
+
+### START — 2026-04-29 13:14:11
+- task_id: 20260429-131410-2c1c
+- title: оптимизация сценариев 2
+- branch: codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260429-131410-2c1c/gantt-bb-optimizatsiya-stsenariev-2
+- base_ref: origin/main
+- start_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- seed_message_preview: [-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) оптимизация сценариев 2
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-29 13:20:13
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-29 13:21:58
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/app/page.tsx
+- details: {"historicalRecurrence":{"matched":true,"tokens":["оптимизация","сценариев"],"matches":[{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"сценариев"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"сценариев"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"сценариев"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"сценариев"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"оптимизация"}]}}
+
+### QA_CHECKPOINT — 2026-04-29 13:21:58
+- status: PASS
+- head_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- qa_last_pass_at: 2026-04-29 13:21:58
+
+### PREVIEW_READY — 2026-04-29 13:21:59
+- source: qa_cycle
+- status: RUNNING
+- pid: 93080
+- frontend_url: http://localhost:3408/gant
+- backend_url: http://localhost:4408/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-131410-2c1c-optimizatsiya-stsenariev-2-dev-all.log
+- prepared_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+
+### QA_ATTEMPT #2 — 2026-04-29 13:39:39
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-29 13:41:22
+- status: PASS
+- head_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- qa_last_pass_at: 2026-04-29 13:41:22
+
+### PREVIEW_READY — 2026-04-29 13:41:22
+- source: qa_cycle
+- status: RUNNING
+- pid: 93080
+- frontend_url: http://localhost:3408/gant
+- backend_url: http://localhost:4408/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-131410-2c1c-optimizatsiya-stsenariev-2-dev-all.log
+- prepared_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+
+### QA_ATTEMPT #3 — 2026-04-29 14:05:32
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-29 14:07:16
+- status: PASS
+- head_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- qa_last_pass_at: 2026-04-29 14:07:16
+
+### PREVIEW_READY — 2026-04-29 14:07:16
+- source: qa_cycle
+- status: RUNNING
+- pid: 93080
+- frontend_url: http://localhost:3408/gant
+- backend_url: http://localhost:4408/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-131410-2c1c-optimizatsiya-stsenariev-2-dev-all.log
+- prepared_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+
+<!-- /TASK:20260429-131410-2c1c -->
+
+## Task 20260429-133514-6282 — Ускорить открытие большого проекта
+<!-- TASK:20260429-133514-6282 -->
+- Task ID: `20260429-133514-6282`
+- Title: Ускорить открытие большого проекта
+- Branch: `codex/20260429-133514-6282-uskorit-otkrytie-bolshogo-proekta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260429-133514-6282/gantt-bb-uskorit-otkrytie-bolshogo-proekta`
+- Created At: 2026-04-29 13:35:14
+- Base Ref: `origin/main`
+- Start SHA: `fbbb750f851b1349eff9e54cf2c8741151e892bd`
+
+### START — 2026-04-29 13:35:14
+- task_id: 20260429-133514-6282
+- title: Ускорить открытие большого проекта
+- branch: codex/20260429-133514-6282-uskorit-otkrytie-bolshogo-proekta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260429-133514-6282/gantt-bb-uskorit-otkrytie-bolshogo-proekta
+- base_ref: origin/main
+- start_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- seed_message_preview: Задача: после проверки production-копии MBA RUS улучшить скорость открытия большого проекта. Исходные данные: копия project-mba-rus-copy-20260429-132709 открывается до готового экр...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-29 13:56:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-29 13:57:53
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, backend/src/index.js, backend/src/routes/state.js, backend/tests/contracts/response-compression.test.mjs
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["ускорить","открытие","большого","проекта","routes","state","contracts","responsecompressiontest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"}]}}
+
+### QA_CHECKPOINT — 2026-04-29 13:57:53
+- status: PASS
+- head_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- qa_last_pass_at: 2026-04-29 13:57:53
+
+### PREVIEW_READY — 2026-04-29 13:57:54
+- source: qa_cycle
+- status: RUNNING
+- pid: 63605
+- frontend_url: http://localhost:3421/gant
+- backend_url: http://localhost:4421/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-133514-6282-uskorit-otkrytie-bolshogo-proekta-dev-all.log
+- prepared_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+
+### TRIZ_APPLIED — 2026-04-29 14:00:10
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: TRIZ-pass: вместо ускорения ценой свежести данных применены условная доставка и bounded cache по версии проекта.
+- details: {"contradiction":"Нужно ускорить повторное открытие большого проекта и снизить нагрузку на backend, но нельзя отдавать устаревшее состояние или менять формат данных проекта.","principles":["10: предварительное действие — заранее фиксировать версию состояния через updated_at перед тяжелой сборкой payload","24: посредник — ETag/If-None-Match как легкий посредник между браузером и полной загрузкой state","35: изменение параметров — короткий 304 вместо передачи 3MB JSON, когда версия не изменилась","1: сегментация — небольшой process-local cache ограничен только сериализованным state response и bounded по количеству записей"],"resolved":"Повторный unchanged open больше не обязан собирать и передавать весь project state; stale-data риск закрыт версией updated_at и тестом fresh 200 после save.","fallback":"Первое открытие после реального изменения проекта все еще требует полной загрузки; дальнейшее ускорение первого paint лучше делать отдельно во frontend render/lazy path."}
+
+### QA_ATTEMPT #2 — 2026-04-29 14:55:59
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-29 14:57:44
+- status: PASS
+- head_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- qa_last_pass_at: 2026-04-29 14:57:44
+
+### PREVIEW_READY — 2026-04-29 14:57:44
+- source: qa_cycle
+- status: RUNNING
+- pid: 63605
+- frontend_url: http://localhost:3421/gant
+- backend_url: http://localhost:4421/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-133514-6282-uskorit-otkrytie-bolshogo-proekta-dev-all.log
+- prepared_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+
+### TRIZ_APPLIED — 2026-04-29 15:04:03
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: TRIZ-pass: первый экран отделен от невидимых расчетов вкладок, чтобы большой проект раньше показывал рабочий Гант без изменения данных.
+- details: {"contradiction":"Нужно быстрее показать первый Гант на большом проекте, но нельзя удалять расчеты Timeline, Scenarios, Analytics и нельзя блокировать корректность вкладок после перехода.","principles":["1: сегментация","10: предварительное действие","24: посредник","35: изменение параметров"],"resolved":"невидимые расчеты отложены, а видимый Gantt path стал легче"}
+
+### QA_REUSE — 2026-04-29 15:12:46
+- status: PASS
+- head_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- qa_last_pass_at: 2026-04-29 14:57:44
+
+### COMMIT_PUSH — 2026-04-29 15:12:49
+- qa_status: PASS
+- commit_sha: 4e9e61b7e7a3f580ce6998174c918e10806e26dc
+- commit_message: Ver. 4.52 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/db.js, backend/src/index.js, backend/src/routes/state.js, backend/tests/contracts/response-compression.test.mjs, src/app/page.tsx
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-29 15:12:51
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260429-133514-6282-uskorit-otkrytie-bolshogo-proekta
+- merge_commit_sha: 2d70a774dbf78f4b4163503db5737df352400eb8
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260429-133514-6282 -->

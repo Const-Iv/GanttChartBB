@@ -1,5 +1,81 @@
 # QA implementation log
 
+## 2026-04-29 — Task 20260429-133514-6282: ускорение повторного открытия большого проекта
+
+### Summary
+
+- Goal: ускорить повторное открытие больших проектов без изменения пользовательских данных и без изменения контракта `/api/state`.
+- Change: добавлен weak ETag для project state, `304 Not Modified` для неизменившегося проекта, bounded in-memory cache сериализованного JSON и сохранение weak ETag при gzip/br compression.
+- Safety: source/copy production projects не изменялись в ходе реализации; проверка кода выполнялась в task worktree.
+
+### Stage history
+
+1. Stage: baseline targeted contracts
+- Command: `node --test backend/tests/contracts/response-compression.test.mjs backend/tests/contracts/route-parity.test.mjs`
+- Actual: `PASS`, 7 tests.
+
+2. Stage: implementation targeted contracts
+- Command: `node --test backend/tests/contracts/response-compression.test.mjs backend/tests/contracts/route-parity.test.mjs`
+- Actual: first self-review run caught missing-project wildcard revalidation edge case; after fix `PASS`, 9 tests.
+
+3. Stage: full task QA
+- Command: `npm run task:qa:agent`
+- Actual: `PASS`.
+- Details: lint `PASS` with existing warnings only; typecheck `PASS`; tests `PASS` (`526 passed`, `2 skipped`); build `PASS`; conditional `qa:smoke:pr` `PASS` on isolated SQLite (`10 passed`, `5 skipped`); preview prepared at `http://localhost:3421/gant`, backend health `http://localhost:4421/api/health`.
+
+### Rollback notes
+
+- Safe rollback: revert `backend/src/routes/state.js`, `backend/src/db.js`, `backend/src/index.js`, `backend/tests/contracts/response-compression.test.mjs`, and the corresponding operational log entries.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-29 — Task 20260429-133514-6282: ускорение первого экрана большого проекта
+
+### Summary
+
+- Goal: уменьшить время до первого видимого Ганта на большом проекте без изменения данных и без экспериментов на оригинальном `MBA RUS`.
+- Change: отложены невидимые расчеты вкладок `Scenarios`, `Таймлайн`, `Аналитика`; расчет загрузки сотрудников запускается после первого кадра, а рендер Ганта переиспользует заранее сгруппированные задачи вместо повторных фильтров по всем задачам.
+- Safety: production source `MBA RUS` не использовался для экспериментов; production copy `project-mba-rus-copy-20260429-132709` использовалась только для read-only замера, а интерактивные проверки выполнялись на local preview copy `codex-mba-rus-copy-local-20260429-frontend-speed`.
+
+### Measurement evidence
+
+1. Baseline production copy read-only open
+- URL scope: `project-mba-rus-copy-20260429-132709`, tab `gantt`.
+- Actual: `/api/state` `534-574ms`, first visible Gantt `5423-5619ms`, writes `0`.
+
+2. Local preview copy after frontend deferral
+- Data: `3124` tasks, `2948` assignments, `22` groups.
+- Actual warm local runs: `/api/state` `10-11ms`, first visible Gantt `1685-1690ms`, writes `0`.
+- Notes: cold dev compile run excluded from product comparison because it measures local Next compilation, not user runtime.
+
+### Stage history
+
+1. Stage: targeted deterministic check
+- Command: `npm run typecheck`
+- Actual: `PASS`.
+
+2. Stage: full task QA
+- Command: `npm run task:qa:agent`
+- Actual: `PASS`.
+- Details: lint `PASS` with existing warnings only; typecheck `PASS`; tests `PASS` (`526 passed`, `2 skipped`); build `PASS`; conditional `qa:smoke:pr` `PASS`; preview prepared at `http://localhost:3421/gant`, backend health `http://localhost:4421/api/health`.
+
+3. Stage: live browser smoke on copied project
+- Scope: `codex-mba-rus-copy-local-20260429-frontend-speed`.
+- Expected: first Gantt open has no `PUT/PATCH/POST/DELETE`; `Таймлайн`, `Scenarios`, `Аналитика` still open and run their visible content.
+- Actual: `PASS`; initial write count `0`, failed requests `0`, console errors `0`, all checked tabs opened on the local copy.
+
+### Rollback notes
+
+- Safe rollback: revert the frontend changes in `src/app/page.tsx`; backend ETag/cache change remains independently test-covered.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-29 — Scenario budget/deadline optimizer + role-only scenario lines
 
 ### Scope
