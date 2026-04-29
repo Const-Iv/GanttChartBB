@@ -243,6 +243,7 @@ import {
 } from "@/lib/workspace-store/model";
 import { workspaceStoreReducer } from "@/lib/workspace-store/reducer";
 import { buildProjectWorkspaceLoadKey } from "@/lib/projectWorkspaceLoadKey";
+import { canPersistProjectWorkspace } from "@/lib/projectWorkspacePersistence";
 import { syncProjectStartDateDefaults } from "@/lib/projectStartDateSync";
 import { buildSavedStateName } from "@/lib/savedStateName";
 import {
@@ -689,6 +690,8 @@ const buildDependencyOverlayKey = (
   dependencyType: DependencyType,
   lag: number
 ) => `${successorId}::${predecessorId}::${dependencyType}::${lag}`;
+const WORKSPACE_LOAD_AUTOSAVE_GUARD_MESSAGE =
+  "Не удалось загрузить данные проекта. Автосохранение остановлено, чтобы не перезаписать проект шаблоном.";
 // Scheduling helpers + calculateSchedule moved to "@/lib/schedule/*"
 
 function ProjectApp() {
@@ -981,10 +984,12 @@ function ProjectApp() {
 
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [isStateReady, setIsStateReady] = useState(false);
+  const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
   const [isProjectArchived, setIsProjectArchived] = useState(false);
   const [snapshotRevision, setSnapshotRevision] = useState(0);
 
   const hasLoadedRemoteStateRef = useRef(false);
+  const canPersistWorkspaceRef = useRef(false);
   const autosaveSessionRef = useRef(0);
   const autosaveSeededRef = useRef(0);
   const autosaveEnabledRef = useRef(false);
@@ -2152,7 +2157,15 @@ function ProjectApp() {
     if (pending && !isSavingRef.current) {
       void flushChanges();
     }
-    if (!isStateReadyRef.current || isProjectArchivedRef.current) return;
+    if (
+      !canPersistProjectWorkspace({
+        isStateReady: isStateReadyRef.current,
+        isProjectArchived: isProjectArchivedRef.current,
+        canPersistWorkspace: canPersistWorkspaceRef.current,
+      })
+    ) {
+      return;
+    }
     const targetProjectId = pending?.projectId ?? projectId;
     void saveProjectState(
       createSnapshotRef.current(),
@@ -2529,6 +2542,7 @@ function ProjectApp() {
     }
     clearPreviousEntityCaches();
     hasLoadedRemoteStateRef.current = false;
+    canPersistWorkspaceRef.current = false;
     setIsStateReady(false);
   }, [clearPreviousEntityCaches, resetModuleHistory]);
 
@@ -2538,12 +2552,16 @@ function ProjectApp() {
       const loaded = await loadProjectState(projectId);
       if (loaded?.state) {
         hasLoadedRemoteStateRef.current = true;
+        canPersistWorkspaceRef.current = true;
+        setWorkspaceLoadError(null);
         applyWorkspaceStateRef.current(loaded.state, loaded.viewState);
         setIsStateReady(true);
         return loaded;
       }
       if (options?.allowNewProjectFallback && isNewProject) {
         const emptySnapshot = buildEmptySnapshotRef.current(newProjectNameParam);
+        canPersistWorkspaceRef.current = true;
+        setWorkspaceLoadError(null);
         applyWorkspaceStateRef.current(emptySnapshot, null);
         setIsStateReady(true);
         return {
@@ -2551,7 +2569,8 @@ function ProjectApp() {
           viewState: null,
         };
       }
-      setIsStateReady(true);
+      setWorkspaceLoadError(WORKSPACE_LOAD_AUTOSAVE_GUARD_MESSAGE);
+      setIsStateReady(false);
       return null;
     },
     [isNewProject, newProjectNameParam, projectId, resetWorkspacePersistenceSession]
@@ -2567,19 +2586,27 @@ function ProjectApp() {
   useEffect(() => {
     let isMounted = true;
     resetWorkspacePersistenceSession();
+    setWorkspaceLoadError(null);
     const loadState = async () => {
       const loaded = await loadProjectState(projectId);
       if (!isMounted) return;
       if (loaded?.state) {
         hasLoadedRemoteStateRef.current = true;
+        canPersistWorkspaceRef.current = true;
+        setWorkspaceLoadError(null);
         applyWorkspaceStateRef.current(loaded.state, loaded.viewState);
         setIsStateReady(true);
         return;
       }
       if (isNewProject) {
+        canPersistWorkspaceRef.current = true;
+        setWorkspaceLoadError(null);
         applyWorkspaceStateRef.current(buildEmptySnapshotRef.current(newProjectNameParam), null);
+        setIsStateReady(true);
+        return;
       }
-      setIsStateReady(true);
+      setWorkspaceLoadError(WORKSPACE_LOAD_AUTOSAVE_GUARD_MESSAGE);
+      setIsStateReady(false);
     };
     void loadState();
     return () => {
@@ -2619,6 +2646,11 @@ function ProjectApp() {
   useEffect(() => {
     if (!isStateReady) return;
     if (autosaveSeededRef.current === autosaveSessionRef.current) return;
+    if (!canPersistWorkspaceRef.current) {
+      autosaveEnabledRef.current = false;
+      autosaveSeededRef.current = autosaveSessionRef.current;
+      return;
+    }
     if (hasLoadedRemoteStateRef.current) {
       seedPreviousEntities();
       prevProjectMetaRef.current = {
@@ -2631,7 +2663,12 @@ function ProjectApp() {
       prevProjectMetaRef.current = null;
       prevProjectViewStateRef.current = null;
     }
-    autosaveEnabledRef.current = !isProjectArchived;
+    autosaveEnabledRef.current =
+      canPersistProjectWorkspace({
+        isStateReady,
+        isProjectArchived,
+        canPersistWorkspace: canPersistWorkspaceRef.current,
+      });
     autosaveSeededRef.current = autosaveSessionRef.current;
     if (!hasLoadedRemoteStateRef.current && !isProjectArchived) {
       queueProjectMetaSave();
@@ -17666,6 +17703,32 @@ function ProjectApp() {
       </div>
     );
   };
+
+  if (workspaceLoadError) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-white px-6 text-center">
+        <div className="flex max-w-md flex-col items-center gap-3">
+          <Image
+            src={withBasePath("/logo-bb.png")}
+            alt="Business Booster Logo"
+            width={180}
+            height={180}
+            className="object-contain"
+            priority
+          />
+          <div className="text-sm font-semibold text-brand-black">Проект не загрузился</div>
+          <div className="text-xs text-brand-black/60">{workspaceLoadError}</div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-md border border-brand-gray px-3 py-1.5 text-xs text-brand-black hover:bg-surface-muted"
+          >
+            Обновить
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!isStateReady) {
     return (
