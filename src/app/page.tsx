@@ -692,6 +692,23 @@ const buildDependencyOverlayKey = (
 ) => `${successorId}::${predecessorId}::${dependencyType}::${lag}`;
 const WORKSPACE_LOAD_AUTOSAVE_GUARD_MESSAGE =
   "Не удалось загрузить данные проекта. Автосохранение остановлено, чтобы не перезаписать проект шаблоном.";
+const serializeProjectAutosaveBaseline = (
+  name: string,
+  startDate: Date | null,
+  viewState: PersistedProjectViewState | null
+) =>
+  JSON.stringify({
+    name,
+    startDate: startDate instanceof Date ? startDate.toISOString() : null,
+    viewState,
+  });
+const hasQueuedEntityChanges = (changes: ProjectChangesInput["changes"]) =>
+  Object.values(changes).some(
+    (patch) =>
+      Boolean(patch) &&
+      ((Array.isArray(patch?.upsert) && patch.upsert.length > 0) ||
+        (Array.isArray(patch?.delete) && patch.delete.length > 0))
+  );
 // Scheduling helpers + calculateSchedule moved to "@/lib/schedule/*"
 
 function ProjectApp() {
@@ -791,10 +808,14 @@ function ProjectApp() {
       key: K,
       value: React.SetStateAction<WorkspaceDomainState[K]>
     ) {
-      updateWorkspaceDomain((previous) => ({
-        ...previous,
-        [key]: resolveStateAction(value, previous[key]),
-      }));
+      updateWorkspaceDomain((previous) => {
+        const nextValue = resolveStateAction(value, previous[key]);
+        if (Object.is(nextValue, previous[key])) return previous;
+        return {
+          ...previous,
+          [key]: nextValue,
+        };
+      });
     },
     [resolveStateAction, updateWorkspaceDomain]
   );
@@ -804,10 +825,14 @@ function ProjectApp() {
       key: K,
       value: React.SetStateAction<WorkspaceViewState[K]>
     ) {
-      updateWorkspaceView((previous) => ({
-        ...previous,
-        [key]: resolveStateAction(value, previous[key]),
-      }));
+      updateWorkspaceView((previous) => {
+        const nextValue = resolveStateAction(value, previous[key]);
+        if (Object.is(nextValue, previous[key])) return previous;
+        return {
+          ...previous,
+          [key]: nextValue,
+        };
+      });
     },
     [resolveStateAction, updateWorkspaceView]
   );
@@ -817,10 +842,14 @@ function ProjectApp() {
       key: K,
       value: React.SetStateAction<WorkspaceScenarioState[K]>
     ) {
-      updateWorkspaceScenario((previous) => ({
-        ...previous,
-        [key]: resolveStateAction(value, previous[key]),
-      }));
+      updateWorkspaceScenario((previous) => {
+        const nextValue = resolveStateAction(value, previous[key]);
+        if (Object.is(nextValue, previous[key])) return previous;
+        return {
+          ...previous,
+          [key]: nextValue,
+        };
+      });
     },
     [resolveStateAction, updateWorkspaceScenario]
   );
@@ -997,6 +1026,9 @@ function ProjectApp() {
   const isProjectArchivedRef = useRef(false);
   const isSavingRef = useRef(false);
   const flushTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savedProjectPayloadRef = useRef<string | null>(null);
+  const loadedProjectPayloadRef = useRef<string | null>(null);
+  const hasUserWorkspaceInteractionRef = useRef(false);
   const pendingChangesRef = useRef<{
     projectId: string;
     payload: ProjectChangesInput;
@@ -1950,6 +1982,20 @@ function ProjectApp() {
     () => JSON.stringify(currentPersistedViewState),
     [currentPersistedViewState]
   );
+  const buildLoadedProjectPayloadSignature = useCallback(
+    (snapshot: ProjectSnapshot, viewState: PersistedProjectViewState | null) => {
+      const loadedProjectStartDate =
+        snapshot.projectStartDate instanceof Date ? snapshot.projectStartDate : new Date(snapshot.projectStartDate);
+      const hydratedView = hydrateWorkspaceViewState(viewState, loadedProjectStartDate);
+      const hydratedViewForStore = {
+        ...hydratedView,
+        activeTab: requestedProjectTab ?? (hydratedView.activeTab as AppTab),
+      };
+      const persistedViewState = serializeWorkspaceViewState(hydratedViewForStore, loadedProjectStartDate);
+      return serializeProjectAutosaveBaseline(snapshot.projectName, loadedProjectStartDate, persistedViewState);
+    },
+    [requestedProjectTab]
+  );
 
   const createSnapshot = useCallback((): ProjectSnapshot => ({
     tasksData: tasksData.map(cloneTask),
@@ -2054,6 +2100,14 @@ function ProjectApp() {
     pendingChangesRef.current = null;
     isSavingRef.current = true;
     await saveProjectChanges(pending.payload, pending.projectId);
+    const savedProject = pending.payload.project;
+    if (savedProject && Object.prototype.hasOwnProperty.call(savedProject, "viewState")) {
+      savedProjectPayloadRef.current = serializeProjectAutosaveBaseline(
+        savedProject.name,
+        savedProject.startDate,
+        savedProject.viewState ?? null
+      );
+    }
     isSavingRef.current = false;
     if (pendingChangesRef.current && !flushTimeoutRef.current) {
       flushTimeoutRef.current = setTimeout(() => {
@@ -2073,7 +2127,25 @@ function ProjectApp() {
 
   const queueProjectMetaSave = useCallback(() => {
     if (!autosaveEnabledRef.current) return;
+    const nextViewState = createPersistedViewStateRef.current();
+    const nextProjectPayloadSignature = serializeProjectAutosaveBaseline(projectName, projectStartDate, nextViewState);
     const pendingChanges = pendingChangesRef.current;
+    const hasPendingEntityChanges = pendingChanges ? hasQueuedEntityChanges(pendingChanges.payload.changes) : false;
+    const canSkipCurrentProjectMeta = !pendingChanges || pendingChanges.projectId === projectId;
+    const matchesKnownProjectBaseline =
+      savedProjectPayloadRef.current === nextProjectPayloadSignature ||
+      (!hasUserWorkspaceInteractionRef.current && loadedProjectPayloadRef.current === nextProjectPayloadSignature);
+    if (
+      canSkipCurrentProjectMeta &&
+      !hasPendingEntityChanges &&
+      matchesKnownProjectBaseline
+    ) {
+      if (pendingChanges && pendingChanges.projectId === projectId) {
+        pendingChangesRef.current = null;
+      }
+      savedProjectPayloadRef.current = nextProjectPayloadSignature;
+      return;
+    }
     if (pendingChanges && pendingChanges.projectId !== projectId) {
       void saveProjectChanges(pendingChanges.payload, pendingChanges.projectId);
       pendingChangesRef.current = null;
@@ -2085,7 +2157,7 @@ function ProjectApp() {
           project: {
             name: projectName,
             startDate: projectStartDate,
-            viewState: createPersistedViewStateRef.current(),
+            viewState: nextViewState,
           },
           changes: {},
         },
@@ -2094,7 +2166,7 @@ function ProjectApp() {
       pendingChangesRef.current.payload.project = {
         name: projectName,
         startDate: projectStartDate,
-        viewState: createPersistedViewStateRef.current(),
+        viewState: nextViewState,
       };
     }
     scheduleFlush();
@@ -2157,22 +2229,7 @@ function ProjectApp() {
     if (pending && !isSavingRef.current) {
       void flushChanges();
     }
-    if (
-      !canPersistProjectWorkspace({
-        isStateReady: isStateReadyRef.current,
-        isProjectArchived: isProjectArchivedRef.current,
-        canPersistWorkspace: canPersistWorkspaceRef.current,
-      })
-    ) {
-      return;
-    }
-    const targetProjectId = pending?.projectId ?? projectId;
-    void saveProjectState(
-      createSnapshotRef.current(),
-      createPersistedViewStateRef.current(),
-      targetProjectId
-    );
-  }, [flushChanges, projectId]);
+  }, [flushChanges]);
 
   const clearPreviousEntityCaches = useCallback(() => {
     const previous = previousEntitiesRef.current;
@@ -2195,69 +2252,52 @@ function ProjectApp() {
     previous.weeklyReportLineConfig.clear();
   }, []);
 
-  const seedPreviousEntities = useCallback(() => {
-    const previous = previousEntitiesRef.current;
-    previous.tasks.clear();
-    tasksData.forEach(task => previous.tasks.set(task.id, serializeForDiff(task)));
-    previous.groups.clear();
-    groups.forEach(group => previous.groups.set(group.id, serializeForDiff(group)));
-    previous.roles.clear();
-    rolesWithSortOrder.forEach(role => previous.roles.set(role.id, serializeForDiff(role)));
-    previous.taskTypes.clear();
-    taskTypes.forEach(type => previous.taskTypes.set(type.id, serializeForDiff(type)));
-    previous.workNorms.clear();
-    workNorms.forEach(norm => previous.workNorms.set(norm.id, serializeForDiff(norm)));
-    previous.resources.clear();
-    resources.forEach(resource => previous.resources.set(resource.id, serializeForDiff(resource)));
-    previous.resourceRates.clear();
-    resourceRates.forEach(entry => previous.resourceRates.set(entry.id, serializeForDiff(entry)));
-    previous.resourceLoads.clear();
-    resourceLoads.forEach(entry => previous.resourceLoads.set(entry.id, serializeForDiff(entry)));
-    previous.resourcePayments.clear();
-    resourcePayments.forEach(payment => previous.resourcePayments.set(payment.id, serializeForDiff(payment)));
-    previous.serviceExpenses.clear();
-    serviceExpenses.forEach(expense => previous.serviceExpenses.set(expense.id, serializeForDiff(expense)));
-    previous.assignments.clear();
-    assignments.forEach(assignment =>
-      previous.assignments.set(buildAssignmentKey(assignment), serializeForDiff(assignment))
-    );
-    previous.resourceCalendars.clear();
-    resourceCalendars.forEach(calendar =>
-      previous.resourceCalendars.set(calendar.resourceId, serializeForDiff(calendar))
-    );
-    previous.reportingPeriods.clear();
-    reportingPeriods.forEach(period => previous.reportingPeriods.set(period.id, serializeForDiff(period)));
-    previous.epicTemplates.clear();
-    epicTemplates.forEach(template => previous.epicTemplates.set(template.id, serializeForDiff(template)));
-    previous.weeklyProfile.clear();
-    if (weeklyProfile) {
-      previous.weeklyProfile.set(weeklyProfile.id, serializeForDiff(weeklyProfile));
-    }
-    previous.weeklyReportHistory.clear();
-    weeklyReportHistory.forEach(entry => previous.weeklyReportHistory.set(entry.id, serializeForDiff(entry)));
-    previous.weeklyReportLineConfig.clear();
-    weeklyReportLineConfig.forEach(line => previous.weeklyReportLineConfig.set(line.id, serializeForDiff(line)));
-  }, [
-    assignments,
-    buildAssignmentKey,
-    epicTemplates,
-    groups,
-    reportingPeriods,
-    resourceCalendars,
-    resourceLoads,
-    resourcePayments,
-    resourceRates,
-    resources,
-    rolesWithSortOrder,
-    serializeForDiff,
-    serviceExpenses,
-    taskTypes,
-    tasksData,
-    weeklyProfile,
-    weeklyReportHistory,
-    weeklyReportLineConfig,
-    workNorms,
-  ]);
+  const seedPreviousEntitiesFromSnapshot = useCallback(
+    (snapshot: ProjectSnapshot) => {
+      const previous = previousEntitiesRef.current;
+      previous.tasks.clear();
+      snapshot.tasksData.forEach(task => previous.tasks.set(task.id, serializeForDiff(task)));
+      previous.groups.clear();
+      snapshot.groups.forEach(group => previous.groups.set(group.id, serializeForDiff(group)));
+      previous.roles.clear();
+      snapshot.roles.forEach((role, index) => previous.roles.set(role.id, serializeForDiff({ ...role, sortOrder: index })));
+      previous.taskTypes.clear();
+      snapshot.taskTypes.forEach(type => previous.taskTypes.set(type.id, serializeForDiff(type)));
+      previous.workNorms.clear();
+      snapshot.workNorms.forEach(norm => previous.workNorms.set(norm.id, serializeForDiff(norm)));
+      previous.resources.clear();
+      snapshot.resources.forEach(resource => previous.resources.set(resource.id, serializeForDiff(resource)));
+      previous.resourceRates.clear();
+      snapshot.resourceRates.forEach(entry => previous.resourceRates.set(entry.id, serializeForDiff(entry)));
+      previous.resourceLoads.clear();
+      snapshot.resourceLoads.forEach(entry => previous.resourceLoads.set(entry.id, serializeForDiff(entry)));
+      previous.resourcePayments.clear();
+      snapshot.resourcePayments.forEach(payment => previous.resourcePayments.set(payment.id, serializeForDiff(payment)));
+      previous.serviceExpenses.clear();
+      snapshot.serviceExpenses.forEach(expense => previous.serviceExpenses.set(expense.id, serializeForDiff(expense)));
+      previous.assignments.clear();
+      snapshot.assignments.forEach(assignment =>
+        previous.assignments.set(buildAssignmentKey(assignment), serializeForDiff(assignment))
+      );
+      previous.resourceCalendars.clear();
+      snapshot.resourceCalendars.forEach(calendar =>
+        previous.resourceCalendars.set(calendar.resourceId, serializeForDiff(calendar))
+      );
+      previous.reportingPeriods.clear();
+      snapshot.reportingPeriods.forEach(period => previous.reportingPeriods.set(period.id, serializeForDiff(period)));
+      previous.epicTemplates.clear();
+      snapshot.epicTemplates.forEach(template => previous.epicTemplates.set(template.id, serializeForDiff(template)));
+      previous.weeklyProfile.clear();
+      if (snapshot.weeklyProfile) {
+        previous.weeklyProfile.set(snapshot.weeklyProfile.id, serializeForDiff(snapshot.weeklyProfile));
+      }
+      previous.weeklyReportHistory.clear();
+      snapshot.weeklyReportHistory.forEach(entry => previous.weeklyReportHistory.set(entry.id, serializeForDiff(entry)));
+      previous.weeklyReportLineConfig.clear();
+      snapshot.weeklyReportLineConfig.forEach(line => previous.weeklyReportLineConfig.set(line.id, serializeForDiff(line)));
+    },
+    [buildAssignmentKey, serializeForDiff]
+  );
 
   const historyRef = useRef<Record<HistoryScope, { past: ModuleHistoryEntry[]; future: ModuleHistoryEntry[] }>>(
     createEmptyModuleHistoryByScope()
@@ -2462,21 +2502,36 @@ function ProjectApp() {
   }, [hydrateWorkspaceDomainSnapshot, updateWorkspaceDomain]);
 
   const applyWorkspaceState = useCallback(
-    (snapshot: ProjectSnapshot, viewState: PersistedProjectViewState | null) => {
+    (
+      snapshot: ProjectSnapshot,
+      viewState: PersistedProjectViewState | null,
+      options?: { seedRemoteBaseline?: boolean }
+    ) => {
       resetModuleHistory();
       const hydratedDomain = hydrateWorkspaceDomainSnapshot(snapshot);
       const hydratedView = hydrateWorkspaceViewState(viewState, hydratedDomain.projectStartDate);
+      const hydratedViewForStore = {
+        ...hydratedView,
+        activeTab: requestedProjectTab ?? (hydratedView.activeTab as AppTab),
+      };
+      const persistedViewState = serializeWorkspaceViewState(hydratedViewForStore, hydratedDomain.projectStartDate);
       dispatchWorkspaceCommand({
         type: "hydrate",
         state: createWorkspaceStoreState({
           domain: hydratedDomain,
-          view: {
-            ...hydratedView,
-            activeTab: requestedProjectTab ?? (hydratedView.activeTab as AppTab),
-          },
+          view: hydratedViewForStore,
           scenario: createDefaultWorkspaceScenarioState(hydratedDomain.projectStartDate),
         }),
       });
+      seedPreviousEntitiesFromSnapshot(hydratedDomain);
+      prevProjectMetaRef.current = {
+        name: hydratedDomain.projectName,
+        startDate: hydratedDomain.projectStartDate.toISOString(),
+      };
+      prevProjectViewStateRef.current = JSON.stringify(persistedViewState);
+      savedProjectPayloadRef.current = options?.seedRemoteBaseline
+        ? serializeProjectAutosaveBaseline(hydratedDomain.projectName, hydratedDomain.projectStartDate, persistedViewState)
+        : null;
       setGanttGroupFilterDraftIds([...hydratedView.ganttGroupFilterIds]);
       setGanttGroupFilterDraftImplicitAll(hydratedView.ganttGroupFilterImplicitAll);
       setGanttResourceFilterDraftIds([...hydratedView.ganttResourceFilterIds]);
@@ -2495,7 +2550,7 @@ function ProjectApp() {
       });
       setSnapshotRevision(previous => previous + 1);
     },
-    [hydrateWorkspaceDomainSnapshot, requestedProjectTab, resetModuleHistory]
+    [hydrateWorkspaceDomainSnapshot, requestedProjectTab, resetModuleHistory, seedPreviousEntitiesFromSnapshot]
   );
 
   const buildEmptySnapshot = useCallback(
@@ -2534,6 +2589,9 @@ function ProjectApp() {
     autosaveEnabledRef.current = false;
     resetModuleHistory();
     pendingChangesRef.current = null;
+    savedProjectPayloadRef.current = null;
+    loadedProjectPayloadRef.current = null;
+    hasUserWorkspaceInteractionRef.current = false;
     prevProjectMetaRef.current = null;
     prevProjectViewStateRef.current = null;
     if (flushTimeoutRef.current) {
@@ -2553,8 +2611,11 @@ function ProjectApp() {
       if (loaded?.state) {
         hasLoadedRemoteStateRef.current = true;
         canPersistWorkspaceRef.current = true;
+        const loadedProjectSignature = buildLoadedProjectPayloadSignature(loaded.state, loaded.viewState);
+        loadedProjectPayloadRef.current = loadedProjectSignature;
+        savedProjectPayloadRef.current = loadedProjectSignature;
         setWorkspaceLoadError(null);
-        applyWorkspaceStateRef.current(loaded.state, loaded.viewState);
+        applyWorkspaceStateRef.current(loaded.state, loaded.viewState, { seedRemoteBaseline: true });
         setIsStateReady(true);
         return loaded;
       }
@@ -2573,7 +2634,7 @@ function ProjectApp() {
       setIsStateReady(false);
       return null;
     },
-    [isNewProject, newProjectNameParam, projectId, resetWorkspacePersistenceSession]
+    [buildLoadedProjectPayloadSignature, isNewProject, newProjectNameParam, projectId, resetWorkspacePersistenceSession]
   );
 
   useEffect(() => {
@@ -2582,6 +2643,22 @@ function ProjectApp() {
     createSnapshotRef.current = createSnapshot;
     createPersistedViewStateRef.current = () => currentPersistedViewState;
   }, [applyWorkspaceState, buildEmptySnapshot, createSnapshot, currentPersistedViewState]);
+
+  useEffect(() => {
+    const markUserInteraction = () => {
+      hasUserWorkspaceInteractionRef.current = true;
+    };
+    window.addEventListener("pointerdown", markUserInteraction, true);
+    window.addEventListener("keydown", markUserInteraction, true);
+    window.addEventListener("input", markUserInteraction, true);
+    window.addEventListener("change", markUserInteraction, true);
+    return () => {
+      window.removeEventListener("pointerdown", markUserInteraction, true);
+      window.removeEventListener("keydown", markUserInteraction, true);
+      window.removeEventListener("input", markUserInteraction, true);
+      window.removeEventListener("change", markUserInteraction, true);
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -2593,8 +2670,11 @@ function ProjectApp() {
       if (loaded?.state) {
         hasLoadedRemoteStateRef.current = true;
         canPersistWorkspaceRef.current = true;
+        const loadedProjectSignature = buildLoadedProjectPayloadSignature(loaded.state, loaded.viewState);
+        loadedProjectPayloadRef.current = loadedProjectSignature;
+        savedProjectPayloadRef.current = loadedProjectSignature;
         setWorkspaceLoadError(null);
-        applyWorkspaceStateRef.current(loaded.state, loaded.viewState);
+        applyWorkspaceStateRef.current(loaded.state, loaded.viewState, { seedRemoteBaseline: true });
         setIsStateReady(true);
         return;
       }
@@ -2616,6 +2696,7 @@ function ProjectApp() {
   }, [
     flushPendingChangesOnTeardown,
     isNewProject,
+    buildLoadedProjectPayloadSignature,
     newProjectNameParam,
     projectId,
     resetWorkspacePersistenceSession,
@@ -2652,12 +2733,7 @@ function ProjectApp() {
       return;
     }
     if (hasLoadedRemoteStateRef.current) {
-      seedPreviousEntities();
-      prevProjectMetaRef.current = {
-        name: projectName,
-        startDate: projectStartDate.toISOString(),
-      };
-      prevProjectViewStateRef.current = serializedPersistedViewState;
+      // Baselines are captured from the loaded snapshot before autosave is armed.
     } else {
       clearPreviousEntityCaches();
       prevProjectMetaRef.current = null;
@@ -2677,11 +2753,7 @@ function ProjectApp() {
     clearPreviousEntityCaches,
     isProjectArchived,
     isStateReady,
-    projectName,
-    projectStartDate,
     queueProjectMetaSave,
-    seedPreviousEntities,
-    serializedPersistedViewState,
   ]);
 
   useEffect(() => {
@@ -2690,6 +2762,7 @@ function ProjectApp() {
     const previous = prevProjectMetaRef.current;
     if (!previous || previous.name !== projectName || previous.startDate !== startDate) {
       prevProjectMetaRef.current = { name: projectName, startDate };
+      if (hasLoadedRemoteStateRef.current && !hasUserWorkspaceInteractionRef.current) return;
       queueProjectMetaSave();
     }
   }, [isStateReady, projectName, projectStartDate, queueProjectMetaSave]);
@@ -2702,6 +2775,7 @@ function ProjectApp() {
     }
     if (prevProjectViewStateRef.current !== serializedPersistedViewState) {
       prevProjectViewStateRef.current = serializedPersistedViewState;
+      if (hasLoadedRemoteStateRef.current && !hasUserWorkspaceInteractionRef.current) return;
       queueProjectMetaSave();
     }
   }, [isStateReady, queueProjectMetaSave, serializedPersistedViewState]);
@@ -7149,6 +7223,15 @@ function ProjectApp() {
     return map;
   }, [assignments]);
 
+  const rawTaskById = useMemo(() => {
+    return new Map(tasksData.map(task => [task.id, task]));
+  }, [tasksData]);
+
+  const resourceById = useMemo(
+    () => new Map(resources.map(resource => [resource.id, resource])),
+    [resources]
+  );
+
   const resourceCalcComplexityScore = useMemo(
     () => tasksData.length * Math.max(1, assignments.length),
     [assignments.length, tasksData.length]
@@ -7182,10 +7265,10 @@ function ProjectApp() {
   const getTaskDailyCapacityHours = (taskId: string, date?: Date) => {
     const taskAssignments = getTaskAssignments(taskId);
     if (taskAssignments.length === 0) return 0;
-    const task = tasksData.find(item => item.id === taskId);
+    const task = rawTaskById.get(taskId);
     const targetDate = date ?? task?.startDate ?? new Date();
     return taskAssignments.reduce((sum, assignment) => {
-      const resource = resources.find(item => item.id === assignment.resourceId);
+      const resource = resourceById.get(assignment.resourceId);
       if (!resource || resource.isActive === false) return sum;
       const calendar = getResourceCalendar(resource.id, targetDate);
       return sum + (assignment.units / 100) * calendar.workingHoursPerDay;
@@ -7201,7 +7284,7 @@ function ProjectApp() {
         groups,
         assignmentsByResourceIdMap,
         assignmentsByTaskIdMap,
-        resourceByIdMap: new Map(resources.map(resource => [resource.id, resource])),
+        resourceByIdMap: resourceById,
         shouldUseLightweightResourceCalcs,
         maxLevelingIterations: MAX_LEVELING_ITERATIONS,
         maxAllocationDays: MAX_LEVELING_ALLOCATION_DAYS,
@@ -7218,6 +7301,7 @@ function ProjectApp() {
       projectStartDate,
       resourceCalendars,
       resourceLoads,
+      resourceById,
       resources,
       shouldUseLightweightResourceCalcs,
       tasksData,
@@ -7483,11 +7567,12 @@ function ProjectApp() {
 
   // Видимые задачи с учетом свернутых родителей и скрытых периодов, отсортированные по order
   const visibleTasks = useMemo(() => {
+    const filteredTaskById = new Map(taskViewFilteredTasks.map(task => [task.id, task]));
     return taskViewFilteredTasks
       .filter(task => {
         // Если есть родитель и он свернут - скрываем
         if (task.parentId) {
-          const parent = taskViewFilteredTasks.find(t => t.id === task.parentId);
+          const parent = filteredTaskById.get(task.parentId);
           if (parent && parent.isCollapsed) return false;
         }
 
@@ -7537,6 +7622,20 @@ function ProjectApp() {
     () => new Set(visibleTasks.map(task => task.groupId)),
     [visibleTasks]
   );
+
+  const visibleChildrenByParentId = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    visibleTasks.forEach(task => {
+      if (!task.parentId) return;
+      const children = map.get(task.parentId) ?? [];
+      children.push(task);
+      map.set(task.parentId, children);
+    });
+    map.forEach(children => {
+      children.sort((a, b) => a.order - b.order);
+    });
+    return map;
+  }, [visibleTasks]);
 
   const ganttRenderableGroups = useMemo(() => {
     return buildRenderableGanttGroups({
@@ -7643,13 +7742,39 @@ function ProjectApp() {
     [taskViewFilteredTasks]
   );
 
-  const resourceById = useMemo(
-    () => new Map(resources.map(resource => [resource.id, resource])),
-    [resources]
-  );
   const sortedResources = useMemo(() => {
     return [...resources].sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru"));
   }, [resources]);
+  const activeResourcesByFirstName = useMemo(
+    () => [...activeResources].sort((a, b) => a.firstName.localeCompare(b.firstName, "ru")),
+    [activeResources]
+  );
+  const activeResourcesByDisplayName = useMemo(
+    () => [...activeResources].sort((a, b) => getResourceDisplayName(a).localeCompare(getResourceDisplayName(b), "ru")),
+    [activeResources]
+  );
+  const groupColorById = useMemo(
+    () => new Map(groups.map(group => [group.id, group.color])),
+    [groups]
+  );
+  const parentEpicOptionsByGroupId = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    tasks.forEach(task => {
+      if (task.parentId !== null || !task.isParent) return;
+      const groupEpics = map.get(task.groupId) ?? [];
+      groupEpics.push(task);
+      map.set(task.groupId, groupEpics);
+    });
+    map.forEach(groupEpics => {
+      groupEpics.sort((left, right) => {
+        if (left.order !== right.order) {
+          return left.order - right.order;
+        }
+        return left.name.localeCompare(right.name, "ru");
+      });
+    });
+    return map;
+  }, [tasks]);
   const timelineResourceSortKeyById = useMemo(() => {
     const map = new Map<string, string>();
     sortedResources.forEach(resource => {
@@ -15100,13 +15225,13 @@ function ProjectApp() {
   ): React.ReactNode => {
     const isTimelineView = viewMode === "timeline";
     const allowVerticalReorder = viewMode === "gantt";
+    const isTaskPopupOpen = taskPopupOpenId === task.id;
+    const isAssigneeDropdownOpen = assigneeDropdownOpen === task.id;
     const isEditingDuration = editingId === task.id;
     const isEditingName = editingNameId === task.id;
 
     // Найти подзадачи, отсортированные по order
-    const children = allowVerticalReorder
-      ? visibleTasks.filter(t => t.parentId === task.id).sort((a, b) => a.order - b.order)
-      : [];
+    const children = allowVerticalReorder ? visibleChildrenByParentId.get(task.id) ?? [] : [];
     const hasVisibleChildren = allowVerticalReorder && !task.isCollapsed && children.length > 0;
 
     // Определяем тип задачи для визуальных стилей
@@ -15121,7 +15246,7 @@ function ProjectApp() {
     const taskBarHeight = isEpic ? 30 : isSubtask ? 22 : BAR_HEIGHT;
     
     // Получаем цвет группы для эпиков
-    const groupColor = groups.find(g => g.id === task.groupId)?.color || '#FFD200';
+    const groupColor = groupColorById.get(task.groupId) || '#FFD200';
     const epicResources = isEpic ? epicResourcesMap.get(task.id) || [] : [];
     const taskProgressRollup = isEpic ? epicProgressById.get(task.id) : null;
     const displayProgress = taskProgressRollup?.progressPercent ?? (task.progress || 0);
@@ -15134,28 +15259,22 @@ function ProjectApp() {
     const taskNorm = getWorkNormForTaskType(task.taskTypeId ?? null);
     const taskWorkHours = getTaskWorkHours(task);
     const parentGroupOptions = sortedGroupsForGanttFilter;
-    const parentEpicOptions = tasks
-      .filter((item) => item.groupId === task.groupId && item.parentId === null && item.isParent && item.id !== task.id)
-      .slice()
-      .sort((left, right) => {
-        if (left.order !== right.order) {
-          return left.order - right.order;
-        }
-        return left.name.localeCompare(right.name, "ru");
-      });
+    const parentEpicOptions = isTaskPopupOpen
+      ? (parentEpicOptionsByGroupId.get(task.groupId) ?? []).filter(item => item.id !== task.id)
+      : [];
     const taskAssignments = getTaskAssignments(task.id);
     const assignedResourceIdSet = new Set(taskAssignments.map((assignment) => assignment.resourceId));
     const assignedResources = taskAssignments
-      .map(assignment => resources.find(resource => resource.id === assignment.resourceId))
+      .map(assignment => resourceById.get(assignment.resourceId))
       .filter((resource): resource is Resource => Boolean(resource));
     const inactiveAssignedResources = assignedResources.filter(resource => resource.isActive === false);
     const preferredRoleIds = new Set(taskType?.preferredRoleIds || []);
-    const preferredResources = activeResources
+    const preferredResources = isAssigneeDropdownOpen ? activeResourcesByFirstName
       .filter(resource => resource.roleId && preferredRoleIds.has(resource.roleId))
-      .sort((a, b) => a.firstName.localeCompare(b.firstName, 'ru'));
-    const otherResources = activeResources
+      : [];
+    const otherResources = isAssigneeDropdownOpen ? activeResourcesByFirstName
       .filter(resource => !resource.roleId || !preferredRoleIds.has(resource.roleId))
-      .sort((a, b) => a.firstName.localeCompare(b.firstName, 'ru'));
+      : [];
     const hasAssignments = taskAssignments.length > 0;
     const isAutoDuration = !task.isParent && taskWorkHours > 0 && hasAssignments;
     const canShowDrawerTaskAction = task.level === 0;
@@ -15167,9 +15286,7 @@ function ProjectApp() {
     const canBulkDuplicateTask = !task.isParent;
     const showDrawerActionSection = Boolean(drawerTaskActionLabel) || canBulkDuplicateTask;
     const bulkDuplicatePromptForTask = taskBulkDuplicatePrompt?.taskId === task.id ? taskBulkDuplicatePrompt : null;
-    const bulkDuplicateResources = activeResources
-      .slice()
-      .sort((left, right) => getResourceDisplayName(left).localeCompare(getResourceDisplayName(right), "ru"));
+    const bulkDuplicateResources = bulkDuplicatePromptForTask ? activeResourcesByDisplayName : [];
     const handleDrawerTaskAction = () => {
       if (!canShowDrawerTaskAction) return;
       if (task.isParent) {

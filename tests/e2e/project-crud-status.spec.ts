@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { openQaWorkspaceRoute, openTasksTab, withQaWorkspaceViaApi } from "./helpers";
+import {
+  openQaWorkspaceRoute,
+  openTasksTab,
+  seedTimelineHelicopterQaState,
+  withQaWorkspaceViaApi,
+} from "./helpers";
 
 const getProjectRowById = (projectId: string) =>
   `tbody tr:has-text("${projectId}")`;
@@ -51,5 +56,31 @@ test("Project CRUD/status smoke: create -> edit -> archive -> delete", async ({ 
     await deleteModal.getByRole("button", { name: "Удалить проект" }).click();
 
     await expect.poll(async () => page.locator(rowSelector).count()).toBe(0);
+  });
+});
+
+test("Project open smoke: read-only open does not save state", async ({ page, request }) => {
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await seedTimelineHelicopterQaState(request, workspace);
+
+    const stateWriteRequests: Array<{ method: string; pathname: string }> = [];
+    page.on("request", (requestEvent) => {
+      const url = new URL(requestEvent.url());
+      const method = requestEvent.method();
+      if (!url.pathname.endsWith("/api/state") || method === "GET" || method === "OPTIONS") {
+        return;
+      }
+      stateWriteRequests.push({ method, pathname: url.pathname });
+    });
+
+    await openQaWorkspaceRoute(page, workspace);
+    await expect(page.getByTestId("project-panel-gantt")).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(1_500);
+
+    await page.goto("/gant/", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "Проекты" })).toBeVisible();
+    await page.waitForTimeout(500);
+
+    expect(stateWriteRequests).toEqual([]);
   });
 });

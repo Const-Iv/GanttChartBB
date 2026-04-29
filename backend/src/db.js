@@ -97,6 +97,17 @@ const parseOptionalJsonField = (value, fallback, context) =>
 const isPlainObject = (value) =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
+const hasProjectPatchOperations = (changes) => {
+  if (!isPlainObject(changes)) return false;
+  return Object.values(changes).some((patch) => {
+    if (!isPlainObject(patch)) return false;
+    return (
+      (Array.isArray(patch.upsert) && patch.upsert.length > 0) ||
+      (Array.isArray(patch.delete) && patch.delete.length > 0)
+    );
+  });
+};
+
 const isProjectSnapshotPayload = (value) =>
   isPlainObject(value) &&
   Array.isArray(value.tasksData) &&
@@ -1896,7 +1907,7 @@ const applyProjectChanges = (payload, projectId) => {
   const projectStartDate = normalizeDateString(project.startDate);
   const existingProjectRow = db
     .prepare(
-      "SELECT view_state, weekly_profile, weekly_report_history, weekly_report_line_config FROM projects WHERE id = ?"
+      "SELECT name, start_date, view_state, weekly_profile, weekly_report_history, weekly_report_line_config FROM projects WHERE id = ?"
     )
     .get(resolvedProjectId);
 
@@ -1962,6 +1973,21 @@ const applyProjectChanges = (payload, projectId) => {
     changes.weeklyReportLineConfig,
     (item) => item.id
   );
+
+  const hasEntityChanges = hasProjectPatchOperations(changes);
+  const isNoOpProjectPatch =
+    existingProjectRow &&
+    !hasEntityChanges &&
+    existingProjectRow.name === projectName &&
+    existingProjectRow.start_date === projectStartDate &&
+    existingProjectRow.view_state === toJson(nextViewState, null) &&
+    existingProjectRow.weekly_profile === toJson(nextWeeklyProfile, null) &&
+    existingProjectRow.weekly_report_history === toJson(nextWeeklyReportHistory, []) &&
+    existingProjectRow.weekly_report_line_config === toJson(nextWeeklyReportLineConfig, []);
+
+  if (isNoOpProjectPatch) {
+    return;
+  }
 
   const transaction = db.transaction(() => {
     db.prepare(`
