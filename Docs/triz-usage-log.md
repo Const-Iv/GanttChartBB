@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-29 12:21:11 — TRIZ_TRIGGER
+- Task ID: 20260429-112417-c716
+- Branch: codex/20260429-112417-c716-optimizatsiya-stsenariya
+- Title: оптимизация сценария
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["оптимизация","сценария","contracts","dbjsonsafetytest","scenarioplanningconstrainttest","scenarios","planningconstraintstest","planningconstraints","types","202604291159scenariobudgetdeadlineoptimization"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-04-29 12:23:00 — TRIZ_APPLIED
+- Task ID: 20260429-112417-c716
+- Branch: codex/20260429-112417-c716-optimizatsiya-stsenariya
+- Title: оптимизация сценария
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применен shared ready-queue optimizer для бюджетного, дедлайн и комбинированного режима без тяжелого solver в v1.
+- Details: {"contradiction":"нужно строго соблюдать бюджет/дедлайн и одновременно не тормозить планирование тяжелым solver в v1","principles":["1: сегментация (режимы budget/deadline/budget_deadline имеют разные hard/soft приоритеты)","10: предварительное действие (feasibility diagnostics и рекомендации формируются вместе с расчетом)","24: посредник (shared ready-queue helper соединяет UI/API/core без дублирования алгоритма)"],"resolved":"устранены default-first-resource fallback для пустых строк, line-order простой готовых задач и отсутствие diagnostics для locked/budget/deadline причин","fallback":"multi-assignee split и полноценный solver остаются вне scope v1"}
+
 ## 2026-04-29 12:54:22 — TRIZ_TRIGGER
 - Task ID: 20260429-120308-9ef8
 - Branch: codex/20260429-120308-9ef8-skoroast-raboty

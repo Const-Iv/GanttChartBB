@@ -1,5 +1,57 @@
 # QA implementation log
 
+## 2026-04-29 — Scenario budget/deadline optimizer + role-only scenario lines
+
+### Scope
+
+- Added optimized scenario planning for `cycle_budget`, `deadline`, and `budget_deadline`.
+- Added explicit role-only scenario line constraint: a line can be free of concrete assignee but constrained to a role.
+- Preserved invariant: `assignments[0].resourceId` is locked; `roleId` is used only for unlocked calculations.
+
+### Stage history
+
+1. Stage: targeted scenario checks
+- Commands:
+  - `npm run task:test -- --run src/lib/scenarios/planningConstraints.test.ts src/lib/scenarios/scenarioPageSeams.test.ts src/lib/scenarios/calculateScenarioMetrics.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts --pool=threads --poolOptions.threads.singleThread`
+- Expected:
+  - role-only lines choose a resource from the selected role; explicit assignments remain locked.
+- Actual:
+  - `PASS`, 32 tests / 4 files.
+
+2. Stage: API/SQLite contracts
+- Commands:
+  - `npm run qa:contracts`
+- Expected:
+  - scenario create/get/update/clone preserves `budget_deadline`, both constraints, and `ScenarioLine.roleId`.
+- Actual:
+  - `PASS`, 30 tests / 9 suites.
+
+3. Stage: full deterministic gate
+- Commands:
+  - `npm run task:qa:agent`
+- Expected:
+  - lint/typecheck/tests/build pass; UI/API diff triggers isolated PR smoke.
+- Actual:
+  - `PASS` on final diff: lint initial, typecheck, tests 523 passed / 2 skipped, build, `qa:smoke:pr` 9 passed / 5 skipped.
+
+4. Stage: live preview smoke
+- Target:
+  - `http://localhost:3488/gant/p/codex-demo-budget-lab-20260423/?tab=scenarios`
+- Expected:
+  - assignee selector exposes role-only choices separately from concrete employee choices.
+- Actual:
+  - `PASS`: `Исполнитель` selector is visible, includes optgroups `Должность без сотрудника` and `Конкретный сотрудник`; selecting `role:role-analyst` succeeds without selecting `resource:*`.
+
+### Rollback notes
+
+- Safe rollback before commit: revert scenario planning/core/UI/test files touched by this task.
+- Data compatibility: `ScenarioLine.roleId` is optional and backward-compatible; old scenarios without it normalize to `null`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-29 12:54 MSK — MBA RUS open/read-only performance and autosave guard
 
 ### Scope

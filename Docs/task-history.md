@@ -12188,6 +12188,26 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-112417-c716-optimizatsiya-stsenariya-dev-all.log
 - prepared_sha: 2925d4fb68f5bf37ee4aea0046ff090ed7e12fb6
 
+### QA_REUSE — 2026-04-29 13:09:41
+- status: PASS
+- head_sha: 2925d4fb68f5bf37ee4aea0046ff090ed7e12fb6
+- qa_last_pass_at: 2026-04-29 12:54:03
+
+### COMMIT_PUSH — 2026-04-29 13:09:44
+- qa_status: PASS
+- commit_sha: a16632a139ee88340b90b050d96246d0cf866511
+- commit_message: Ver. 4.50 feat: implement task scope changes | билд прошел
+- changed_files: backend/tests/contracts/db-json-safety.test.mjs, backend/tests/contracts/scenario-planning-constraint.test.mjs, plans/2026-04-29-1159-scenario-budget-deadline-optimization.md, src/app/page.tsx, src/lib/scenarios/calculateResourceBasedSchedule.ts, src/lib/scenarios/calculateScenarioMetrics.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/lineMath.ts, src/lib/scenarios/optimizer.ts, src/lib/scenarios/planningConstraints.test.ts, src/lib/scenarios/planningConstraints.ts, src/lib/scenarios/scenarioPageSeams.test.ts, src/lib/scenarios/scenarioPageSeams.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-29 13:09:46
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260429-112417-c716-optimizatsiya-stsenariya
+- merge_commit_sha: 33b70a651d5ff125625321ad9bbf17cc00d17cb7
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260429-112417-c716 -->
 
 ## Task 20260429-113015-f04d — пропажа проекта
@@ -12395,5 +12415,33 @@
 - merge_commit_sha: c25f552abf79dc8a2ff708b7332df622cb053011
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-04-29 13:07:21
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 32bb2374fc8e1838e513272f0ff086771d867b1c
+- autocommit_applied: true
+- autocommit_sha: 32bb2374fc8e1838e513272f0ff086771d867b1c
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-29 13:08:30
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-29 13:08:30
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: ae3153cefbaca220dbb02b45fbb924e5bfde2bb1
+- cleanup_status: done
 
 <!-- /TASK:20260429-120308-9ef8 -->
