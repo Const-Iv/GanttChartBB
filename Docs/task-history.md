@@ -12700,6 +12700,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-29 16:30:41
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: ad7585f9564ae63b55a383fb215b228814182c05
+- autocommit_applied: true
+- autocommit_sha: ad7585f9564ae63b55a383fb215b228814182c05
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-29 16:44:53
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260429-130629-7834
+
+### FINISH — 2026-04-29 16:44:53
+- qa_attempts: 7
+- qa_final_status: pass
+- commit_sha: abb94c7412da983b871e767f49faa20c68e0c997
+- cleanup_status: done
+
 <!-- /TASK:20260429-131410-2c1c -->
 
 ## Task 20260429-133514-6282 — Ускорить открытие большого проекта
@@ -12843,3 +12871,81 @@
 - cleanup_status: done
 
 <!-- /TASK:20260429-133514-6282 -->
+
+## Task 20260429-172804-75f7 — starter-rule-share
+<!-- TASK:20260429-172804-75f7 -->
+- Task ID: `20260429-172804-75f7`
+- Title: starter-rule-share
+- Branch: `codex/20260429-172804-75f7-starter-rule-share`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260429-172804-75f7/gantt-bb-starter-rule-share`
+- Created At: 2026-04-29 17:28:04
+- Base Ref: `origin/main`
+- Start SHA: `ad7585f9564ae63b55a383fb215b228814182c05`
+
+### START — 2026-04-29 17:28:04
+- task_id: 20260429-172804-75f7
+- title: starter-rule-share
+- branch: codex/20260429-172804-75f7-starter-rule-share
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260429-172804-75f7/gantt-bb-starter-rule-share
+- base_ref: origin/main
+- start_sha: ad7585f9564ae63b55a383fb215b228814182c05
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) starter-rule-share
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-29 17:37:53
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-04-29 17:37:53
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/index.md, .memory-bank/project-context.md, .memory-bank/product-charter.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["starter","share","projectcontext","productcharter"],"matches":[{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"share"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"share"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"share"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"share"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"share"}]}}
+
+### QA_CHECKPOINT — 2026-04-29 17:37:53
+- status: PASS
+- head_sha: ad7585f9564ae63b55a383fb215b228814182c05
+- qa_last_pass_at: 2026-04-29 17:37:53
+
+### PREVIEW_READY — 2026-04-29 17:37:54
+- source: qa_cycle
+- status: RUNNING
+- pid: 36503
+- frontend_url: http://localhost:3125/gant
+- backend_url: http://localhost:4125/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-172804-75f7-starter-rule-share-dev-all.log
+- prepared_sha: ad7585f9564ae63b55a383fb215b228814182c05
+
+### QA_REUSE — 2026-04-29 17:45:13
+- status: PASS
+- head_sha: ad7585f9564ae63b55a383fb215b228814182c05
+- qa_last_pass_at: 2026-04-29 17:37:53
+
+### COMMIT_PUSH — 2026-04-29 17:45:16
+- qa_status: PASS
+- commit_sha: e19f52949b0492cbe62058311af84f2ae77d292f
+- commit_message: Ver. 4.54 docs: update task documentation and logs | билд прошел
+- changed_files: .memory-bank/index.md, .memory-bank/product-charter.md, .memory-bank/project-context.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-29 17:45:19
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260429-172804-75f7-starter-rule-share
+- merge_commit_sha: e90dbc3c9c349982564e04559535576bf08d65ad
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260429-172804-75f7 -->

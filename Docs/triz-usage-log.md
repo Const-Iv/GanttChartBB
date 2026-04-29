@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-29 17:37:53 — TRIZ_TRIGGER
+- Task ID: 20260429-172804-75f7
+- Branch: codex/20260429-172804-75f7-starter-rule-share
+- Title: starter-rule-share
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["starter","share","projectcontext","productcharter"],"matches":[{"source":"plans/2026-03-10-1827-shared-task-view-filters.md","token":"share"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"share"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"share"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"share"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"share"}]}}
+
+## 2026-04-29 17:38:49 — TRIZ_APPLIED
+- Task ID: 20260429-172804-75f7
+- Branch: codex/20260429-172804-75f7-starter-rule-share
+- Title: starter-rule-share
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применена сегментация governance baseline: reusable starter-правила отделены от продуктовой миссии и границ GanttBB через отдельный `.memory-bank/product-charter.md`.
+- Details: {"contradiction":"нужно дать scanner безопасный starter-baseline признак и одновременно не выдать GanttBB за копию starter с чужой продуктовой миссией","principles":["1: сегментация (product charter отделён от reusable governance rules)","3: локальное качество (миссия, JTBD, границы и инварианты описаны именно для GanttBB)","10: предварительное действие (scanner-признак добавлен до запуска rule-share)"],"resolved":"copied-baseline минимум закрыт без подключения неподтверждённого vendor reference; будущий rule-share должен сравнивать governance rules, сохраняя локальный charter GanttBB","fallback":"versioned reference `vendor/new-project-starter` не добавлялся, потому что ссылка/источник starter не был предоставлен"}
+
 ## 2026-04-29 13:21:58 — TRIZ_TRIGGER
 - Task ID: 20260429-131410-2c1c
 - Branch: codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2
