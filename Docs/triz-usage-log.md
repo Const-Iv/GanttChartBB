@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-29 11:50:47 — TRIZ_TRIGGER
+- Task ID: 20260429-113015-f04d
+- Branch: codex/20260429-113015-f04d-propazha-proekta
+- Title: пропажа проекта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["пропажа","проекта","projectworkspacepersistencetest","projectworkspacepersistence"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проекта"}]}}
+
 ## 2026-04-24 13:32:04 — TRIZ_TRIGGER
 - Task ID: 20260424-130648-e989
 - Branch: codex/20260424-130648-e989-progress-proekta

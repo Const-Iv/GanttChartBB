@@ -12046,4 +12046,138 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-24 14:14:17
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 2925d4fb68f5bf37ee4aea0046ff090ed7e12fb6
+- autocommit_applied: true
+- autocommit_sha: 2925d4fb68f5bf37ee4aea0046ff090ed7e12fb6
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-24 14:15:20
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-24 14:15:20
+- qa_attempts: 7
+- qa_final_status: pass
+- commit_sha: b5dedc9bb73104485ae2a31fb5b89fb4c5d5ad90
+- cleanup_status: done
+
 <!-- /TASK:20260424-130648-e989 -->
+
+## Task 20260429-112417-c716 — оптимизация сценария
+<!-- TASK:20260429-112417-c716 -->
+- Task ID: `20260429-112417-c716`
+- Title: оптимизация сценария
+- Branch: `codex/20260429-112417-c716-optimizatsiya-stsenariya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260429-112417-c716/gantt-bb-optimizatsiya-stsenariya`
+- Created At: 2026-04-29 11:24:18
+- Base Ref: `origin/main`
+- Start SHA: `2925d4fb68f5bf37ee4aea0046ff090ed7e12fb6`
+
+### START — 2026-04-29 11:24:18
+- task_id: 20260429-112417-c716
+- title: оптимизация сценария
+- branch: codex/20260429-112417-c716-optimizatsiya-stsenariya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260429-112417-c716/gantt-bb-optimizatsiya-stsenariya
+- base_ref: origin/main
+- start_sha: 2925d4fb68f5bf37ee4aea0046ff090ed7e12fb6
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) оптимизация сценария
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260429-112417-c716 -->
+
+## Task 20260429-113015-f04d — пропажа проекта
+<!-- TASK:20260429-113015-f04d -->
+- Task ID: `20260429-113015-f04d`
+- Title: пропажа проекта
+- Branch: `codex/20260429-113015-f04d-propazha-proekta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260429-113015-f04d/gantt-bb-propazha-proekta`
+- Created At: 2026-04-29 11:30:15
+- Base Ref: `origin/main`
+- Start SHA: `2925d4fb68f5bf37ee4aea0046ff090ed7e12fb6`
+
+### START — 2026-04-29 11:30:15
+- task_id: 20260429-113015-f04d
+- title: пропажа проекта
+- branch: codex/20260429-113015-f04d-propazha-proekta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260429-113015-f04d/gantt-bb-propazha-proekta
+- base_ref: origin/main
+- start_sha: 2925d4fb68f5bf37ee4aea0046ff090ed7e12fb6
+- seed_message_preview: [-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) пропажа проекта
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-29 11:49:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-29 11:50:47
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/projectWorkspacePersistence.test.ts, src/lib/projectWorkspacePersistence.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["пропажа","проекта","projectworkspacepersistencetest","projectworkspacepersistence"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проекта"}]}}
+
+### QA_CHECKPOINT — 2026-04-29 11:50:47
+- status: PASS
+- head_sha: 2925d4fb68f5bf37ee4aea0046ff090ed7e12fb6
+- qa_last_pass_at: 2026-04-29 11:50:47
+
+### PREVIEW_READY — 2026-04-29 11:50:48
+- source: qa_cycle
+- status: RUNNING
+- pid: 86990
+- frontend_url: http://localhost:3367/gant
+- backend_url: http://localhost:4367/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-113015-f04d-propazha-proekta-dev-all.log
+- prepared_sha: 2925d4fb68f5bf37ee4aea0046ff090ed7e12fb6
+
+### QA_REUSE — 2026-04-29 11:58:30
+- status: PASS
+- head_sha: 2925d4fb68f5bf37ee4aea0046ff090ed7e12fb6
+- qa_last_pass_at: 2026-04-29 11:50:47
+
+### COMMIT_PUSH — 2026-04-29 11:58:33
+- qa_status: PASS
+- commit_sha: ada6c39aedd5ce902fea2535372953032b9f3506
+- commit_message: Ver. 4.50 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/projectWorkspacePersistence.test.ts, src/lib/projectWorkspacePersistence.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-29 11:58:36
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260429-113015-f04d-propazha-proekta
+- merge_commit_sha: 2e84f29d2bbf6104242cd13591d19ad1be97beb0
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260429-113015-f04d -->
