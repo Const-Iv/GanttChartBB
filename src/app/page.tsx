@@ -126,6 +126,7 @@ import {
 } from "@/lib/reports/periodReports";
 import {
   buildBottleneckAnalysis,
+  type BottleneckAnalysisResult,
   type BottleneckMode,
   type BottleneckPastPeriodKind,
 } from "@/lib/analytics/bottleneck";
@@ -1408,11 +1409,10 @@ function ProjectApp() {
   }, [clearPlannedResourceLoadTimeout]);
 
   useEffect(() => {
-    createPlannedResourceLoadWorker();
     return () => {
       resetPlannedResourceLoadWorker();
     };
-  }, [createPlannedResourceLoadWorker, resetPlannedResourceLoadWorker]);
+  }, [resetPlannedResourceLoadWorker]);
 
   useEffect(() => {
     resetPlannedResourceLoadWorker();
@@ -4685,8 +4685,9 @@ function ProjectApp() {
     );
   };
 
-  useEffect(() => {
-    if (scenarioMetricsWorkerRef.current) return;
+  const ensureScenarioMetricsWorker = useCallback(() => {
+    if (scenarioMetricsWorkerRef.current) return scenarioMetricsWorkerRef.current;
+    if (typeof Worker === "undefined") return null;
     const worker = new Worker(new URL("../workers/scenarioMetrics.worker.ts", import.meta.url));
     scenarioMetricsWorkerRef.current = worker;
     worker.onmessage = (event: MessageEvent<{ requestId: string; results: Record<string, ScenarioMetrics> }>) => {
@@ -4695,12 +4696,24 @@ function ProjectApp() {
       scenarioMetricsResolversRef.current.delete(event.data.requestId);
       resolver(event.data.results);
     };
-    return () => {
-      worker.terminate();
-      scenarioMetricsWorkerRef.current = null;
-      scenarioMetricsResolversRef.current.clear();
-    };
+    return worker;
   }, []);
+
+  const resetScenarioMetricsWorker = useCallback(() => {
+    if (!scenarioMetricsWorkerRef.current) return;
+    scenarioMetricsWorkerRef.current.terminate();
+    scenarioMetricsWorkerRef.current = null;
+    scenarioMetricsResolversRef.current.forEach(resolve => resolve({}));
+    scenarioMetricsResolversRef.current.clear();
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== "scenarios") return;
+    ensureScenarioMetricsWorker();
+    return () => {
+      resetScenarioMetricsWorker();
+    };
+  }, [activeTab, ensureScenarioMetricsWorker, resetScenarioMetricsWorker]);
 
   const buildScenarioCalcContext = useCallback(
     (startDate: Date, catalogOverride?: ScenarioCatalog | null) => {
@@ -4733,7 +4746,7 @@ function ProjectApp() {
       catalogOverride?: ScenarioCatalog | null
     ): Promise<Record<string, ScenarioMetrics>> => {
       const context = buildScenarioCalcContext(startDate, catalogOverride);
-      const worker = scenarioMetricsWorkerRef.current;
+      const worker = ensureScenarioMetricsWorker();
       const requestId =
         requestIdOverride ?? `scenario-metrics-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -4750,10 +4763,16 @@ function ProjectApp() {
         worker.postMessage({ requestId, context, items });
       });
     },
-    [buildScenarioCalcContext]
+    [buildScenarioCalcContext, ensureScenarioMetricsWorker]
   );
 
   useEffect(() => {
+    if (activeTab !== "scenarios") {
+      scenarioMetricsLatestDraftRequestRef.current = null;
+      setScenarioMetricsLoading(false);
+      return;
+    }
+
     const requestId = `draft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     scenarioMetricsLatestDraftRequestRef.current = requestId;
     setScenarioMetricsLoading(true);
@@ -4785,6 +4804,7 @@ function ProjectApp() {
     }, 150);
     return () => clearTimeout(timer);
   }, [
+    activeTab,
     buildScenarioCatalogSnapshot,
     runScenarioMetrics,
     scenarioLines,
@@ -7479,6 +7499,7 @@ function ProjectApp() {
 
   useEffect(() => {
     if (!isStateReady) return;
+    if (activeTab !== "gantt" && activeTab !== "timeline" && activeTab !== "analytics") return;
 
     const requestId = `planned-load-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const hadAllocation = Boolean(plannedResourceLoadStateRef.current.allocation);
@@ -7502,60 +7523,60 @@ function ProjectApp() {
     let animationFrameId: number | null = null;
     let timeoutFrameId: number | null = null;
 
+    const startComputation = () => {
+      if (isCancelled || plannedResourceLoadRequestRef.current !== requestId) return;
+
+      setPlannedResourceLoadState((previous) =>
+        previous.requestId !== requestId
+          ? previous
+          : {
+              ...previous,
+              status: "computing",
+            }
+      );
+
+      if (typeof Worker === "undefined") {
+        computePlannedResourceLoadDirectly(plannedResourceLoadSnapshot, requestId);
+        return;
+      }
+
+      const worker = plannedResourceLoadWorkerRef.current ?? createPlannedResourceLoadWorker();
+      if (!worker) {
+        computePlannedResourceLoadDirectly(plannedResourceLoadSnapshot, requestId);
+        return;
+      }
+
+      clearPlannedResourceLoadTimeout();
+      plannedResourceLoadTimeoutRef.current = setTimeout(() => {
+        if (plannedResourceLoadRequestRef.current !== requestId) return;
+        resetPlannedResourceLoadWorker();
+        setPlannedResourceLoadState((previous) => ({
+          ...previous,
+          status: "error",
+          error: "Фоновый пересчёт карты загрузки занял слишком много времени. Нажмите «Пересчитать», чтобы повторить.",
+          requestId: null,
+        }));
+      }, 20000);
+
+      const request: PlannedResourceLoadWorkerRequest = {
+        requestId,
+        snapshot: plannedResourceLoadSnapshot,
+      };
+      worker.postMessage(request);
+    };
+
     if (usesAnimationFrame) {
       animationFrameId = window.requestAnimationFrame(() => {
-            if (isCancelled || plannedResourceLoadRequestRef.current !== requestId) return;
-
-            setPlannedResourceLoadState((previous) =>
-              previous.requestId !== requestId
-                ? previous
-                : {
-                    ...previous,
-                    status: "computing",
-                  }
-            );
-
-            if (typeof Worker === "undefined") {
-              computePlannedResourceLoadDirectly(plannedResourceLoadSnapshot, requestId);
-              return;
-            }
-
-            const worker = plannedResourceLoadWorkerRef.current ?? createPlannedResourceLoadWorker();
-            if (!worker) {
-              computePlannedResourceLoadDirectly(plannedResourceLoadSnapshot, requestId);
-              return;
-            }
-
-            clearPlannedResourceLoadTimeout();
-            plannedResourceLoadTimeoutRef.current = setTimeout(() => {
-              if (plannedResourceLoadRequestRef.current !== requestId) return;
-              resetPlannedResourceLoadWorker();
-              setPlannedResourceLoadState((previous) => ({
-                ...previous,
-                status: "error",
-                error: "Фоновый пересчёт карты загрузки занял слишком много времени. Нажмите «Пересчитать», чтобы повторить.",
-                requestId: null,
-              }));
-            }, 20000);
-
-            const request: PlannedResourceLoadWorkerRequest = {
-              requestId,
-              snapshot: plannedResourceLoadSnapshot,
-            };
-            worker.postMessage(request);
-          });
+        timeoutFrameId = window.setTimeout(startComputation, 250);
+      });
     } else {
-      timeoutFrameId = window.setTimeout(() => {
-        if (isCancelled || plannedResourceLoadRequestRef.current !== requestId) return;
-        computePlannedResourceLoadDirectly(plannedResourceLoadSnapshot, requestId);
-      }, 0);
+      timeoutFrameId = window.setTimeout(startComputation, 250);
     }
 
     return () => {
       isCancelled = true;
       if (usesAnimationFrame && animationFrameId !== null) {
         window.cancelAnimationFrame(animationFrameId);
-        return;
       }
       if (timeoutFrameId !== null) {
         clearTimeout(timeoutFrameId);
@@ -7565,6 +7586,7 @@ function ProjectApp() {
     clearPlannedResourceLoadTimeout,
     computePlannedResourceLoadDirectly,
     createPlannedResourceLoadWorker,
+    activeTab,
     isStateReady,
     plannedResourceLoadRefreshNonce,
     plannedResourceLoadSnapshot,
@@ -7695,6 +7717,30 @@ function ProjectApp() {
     });
     return map;
   }, [visibleTasks]);
+
+  const visibleRootTasksByGroupId = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    visibleTasks.forEach(task => {
+      if (task.parentId !== null) return;
+      const rootTasks = map.get(task.groupId) ?? [];
+      rootTasks.push(task);
+      map.set(task.groupId, rootTasks);
+    });
+    map.forEach(rootTasks => {
+      rootTasks.sort((a, b) => a.order - b.order);
+    });
+    return map;
+  }, [visibleTasks]);
+
+  const taskViewFilteredTasksByGroupId = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    taskViewFilteredTasks.forEach(task => {
+      const groupTasks = map.get(task.groupId) ?? [];
+      groupTasks.push(task);
+      map.set(task.groupId, groupTasks);
+    });
+    return map;
+  }, [taskViewFilteredTasks]);
 
   const ganttRenderableGroups = useMemo(() => {
     return buildRenderableGanttGroups({
@@ -7841,7 +7887,9 @@ function ProjectApp() {
     });
     return map;
   }, [sortedResources]);
+  const shouldBuildFlatGanttRows = activeTab === "gantt" && ganttPresentationMode === "flat";
   const timelineTaskRows = useMemo(() => {
+    if (!shouldBuildFlatGanttRows) return [];
     return buildTimelineTaskRows({
       tasks,
       groups,
@@ -7861,6 +7909,7 @@ function ProjectApp() {
     taskViewSelectedGroupIdsForFilter,
     taskViewSelectedResourceIdsForFilter,
     taskViewShowCompleted,
+    shouldBuildFlatGanttRows,
     timelineResourceSortKeyById,
     timelineSortMode,
   ]);
@@ -7869,13 +7918,15 @@ function ProjectApp() {
     [timelineTaskRows]
   );
   const timelineHelicopterRows = useMemo(
-    () =>
-      buildTimelineHelicopterRows({
+    () => {
+      if (activeTab !== "timeline") return [];
+      return buildTimelineHelicopterRows({
         tasks: taskViewFilteredTasks,
         groups,
         workNorms,
-      }),
-    [groups, taskViewFilteredTasks, workNorms]
+      });
+    },
+    [activeTab, groups, taskViewFilteredTasks, workNorms]
   );
   const timelineHelicopterStats = useMemo(() => {
     const groupCount = timelineHelicopterRows.filter((row) => row.kind === "group").length;
@@ -11683,7 +11734,7 @@ function ProjectApp() {
   const ganttGroupSummaryBarsById = useMemo(() => {
     const map = new Map<string, TimelineSummaryBar>();
     ganttRenderableGroups.forEach(group => {
-      const groupTasks = taskViewFilteredTasks.filter(task => task.groupId === group.id);
+      const groupTasks = taskViewFilteredTasksByGroupId.get(group.id) ?? [];
       const groupWindow = buildTaskSummaryDateWindow(groupTasks);
       if (!groupWindow) return;
       map.set(group.id, buildTimelineSummaryBar(groupWindow.start, groupWindow.finish));
@@ -11695,7 +11746,7 @@ function ProjectApp() {
     ganttRenderableGroups,
     ganttTimelineScale,
     projectStartDate,
-    taskViewFilteredTasks,
+    taskViewFilteredTasksByGroupId,
     timelineScalePeriodsForPositions,
     totalProjectDays,
   ]);
@@ -13735,7 +13786,9 @@ function ProjectApp() {
     return buildCalendarRows(calendarDate, getWeekCycleLabelByDate);
   }, [calendarDate]);
 
+  const isAnalyticsTabActive = activeTab === "analytics";
   const resourceActualEntries = useMemo(() => {
+    if (!isAnalyticsTabActive) return new Map<string, Array<{ date: Date; hours: number; cost: number }>>();
     const map = new Map<string, Array<{ date: Date; hours: number; cost: number }>>();
     resources.forEach(resource => map.set(resource.id, []));
     resourceActualDailyMap.forEach((daily, resourceId) => {
@@ -13748,9 +13801,10 @@ function ProjectApp() {
       map.set(resourceId, entries);
     });
     return map;
-  }, [resourceActualDailyMap, resources, resourceById, resourceRatesByResource]);
+  }, [isAnalyticsTabActive, resourceActualDailyMap, resources, resourceById, resourceRatesByResource]);
 
   const resourcePlannedEntries = useMemo(() => {
+    if (!isAnalyticsTabActive) return new Map<string, Array<{ date: Date; hours: number; cost: number }>>();
     const map = new Map<string, Array<{ date: Date; hours: number; cost: number }>>();
     resources.forEach(resource => map.set(resource.id, []));
     resources.forEach(resource => {
@@ -13765,9 +13819,10 @@ function ProjectApp() {
       map.set(resource.id, entries);
     });
     return map;
-  }, [resourceLoadMap, resources, getResourceRateForDate]);
+  }, [getResourceRateForDate, isAnalyticsTabActive, resourceLoadMap, resources]);
 
   const lastActualDate = useMemo(() => {
+    if (!isAnalyticsTabActive) return null;
     let lastTime: number | null = null;
     resourceActualEntries.forEach(entries => {
       entries.forEach(entry => {
@@ -13778,7 +13833,7 @@ function ProjectApp() {
       });
     });
     return lastTime !== null ? new Date(lastTime) : null;
-  }, [resourceActualEntries]);
+  }, [isAnalyticsTabActive, resourceActualEntries]);
 
   const isPeriodInAnalyticsRange = (period: ReportingPeriod) => {
     const start = analyticsIntervalStart ? normalizeDate(analyticsIntervalStart) : null;
@@ -13835,24 +13890,34 @@ function ProjectApp() {
     });
 
   const analyticsWeekTotals = useMemo(
-    () => buildPeriodMetrics(reportingWeekPeriods, resources.map(resource => resource.id)),
-    [reportingWeekPeriods, resources, resourceActualEntries, resourcePlannedEntries, lastActualDate]
+    () =>
+      isAnalyticsTabActive
+        ? buildPeriodMetrics(reportingWeekPeriods, resources.map(resource => resource.id))
+        : [],
+    [isAnalyticsTabActive, reportingWeekPeriods, resources, resourceActualEntries, resourcePlannedEntries, lastActualDate]
   );
 
   const analyticsCycleTotals = useMemo(
-    () => buildPeriodMetrics(reportingCyclePeriods, resources.map(resource => resource.id)),
-    [reportingCyclePeriods, resources, resourceActualEntries, resourcePlannedEntries, lastActualDate]
+    () =>
+      isAnalyticsTabActive
+        ? buildPeriodMetrics(reportingCyclePeriods, resources.map(resource => resource.id))
+        : [],
+    [isAnalyticsTabActive, reportingCyclePeriods, resources, resourceActualEntries, resourcePlannedEntries, lastActualDate]
   );
 
   const analyticsRoleResources = useMemo(
-    () => resources.filter(resource => resource.roleId && analyticsRoleIds.includes(resource.roleId)),
-    [analyticsRoleIds, resources]
+    () => (isAnalyticsTabActive ? resources.filter(resource => resource.roleId && analyticsRoleIds.includes(resource.roleId)) : []),
+    [analyticsRoleIds, isAnalyticsTabActive, resources]
   );
 
   const analyticsRoleWeekTotals = useMemo(
-    () => buildPeriodMetrics(reportingWeekPeriods, analyticsRoleResources.map(resource => resource.id)),
+    () =>
+      isAnalyticsTabActive
+        ? buildPeriodMetrics(reportingWeekPeriods, analyticsRoleResources.map(resource => resource.id))
+        : [],
     [
       analyticsRoleResources,
+      isAnalyticsTabActive,
       reportingWeekPeriods,
       resourceActualEntries,
       resourcePlannedEntries,
@@ -13861,9 +13926,13 @@ function ProjectApp() {
   );
 
   const analyticsRoleCycleTotals = useMemo(
-    () => buildPeriodMetrics(reportingCyclePeriods, analyticsRoleResources.map(resource => resource.id)),
+    () =>
+      isAnalyticsTabActive
+        ? buildPeriodMetrics(reportingCyclePeriods, analyticsRoleResources.map(resource => resource.id))
+        : [],
     [
       analyticsRoleResources,
+      isAnalyticsTabActive,
       reportingCyclePeriods,
       resourceActualEntries,
       resourcePlannedEntries,
@@ -13872,16 +13941,35 @@ function ProjectApp() {
   );
 
   const analyticsResourceWeekTotals = useMemo(
-    () => buildPeriodMetrics(reportingWeekPeriods, analyticsResourceIds),
-    [analyticsResourceIds, reportingWeekPeriods, resourceActualEntries, resourcePlannedEntries, lastActualDate]
+    () => (isAnalyticsTabActive ? buildPeriodMetrics(reportingWeekPeriods, analyticsResourceIds) : []),
+    [analyticsResourceIds, isAnalyticsTabActive, reportingWeekPeriods, resourceActualEntries, resourcePlannedEntries, lastActualDate]
   );
 
   const analyticsResourceCycleTotals = useMemo(
-    () => buildPeriodMetrics(reportingCyclePeriods, analyticsResourceIds),
-    [analyticsResourceIds, reportingCyclePeriods, resourceActualEntries, resourcePlannedEntries, lastActualDate]
+    () => (isAnalyticsTabActive ? buildPeriodMetrics(reportingCyclePeriods, analyticsResourceIds) : []),
+    [analyticsResourceIds, isAnalyticsTabActive, reportingCyclePeriods, resourceActualEntries, resourcePlannedEntries, lastActualDate]
   );
 
   const bottleneckAnalysis = useMemo(() => {
+    if (!isAnalyticsTabActive) {
+      return {
+        mode: bottleneckMode,
+        pastPeriodKind: bottleneckPastPeriodKind,
+        pastPeriodOptions: [],
+        selectedPastPeriodId: null,
+        selectedPastPeriodLabel: null,
+        dataBoundaryDate: null,
+        analysisRangeStart: null,
+        analysisRangeEnd: null,
+        cpWindowStart: null,
+        cpWindowEnd: null,
+        cpRows: [],
+        backlogRows: [],
+        deadlineImpactRows: [],
+        heatmapColumns: [],
+        heatmapRows: [],
+      } satisfies BottleneckAnalysisResult;
+    }
     return buildBottleneckAnalysis({
       mode: bottleneckMode,
       pastPeriodKind: bottleneckPastPeriodKind,
@@ -13910,6 +13998,7 @@ function ProjectApp() {
     bottleneckPastPeriodId,
     bottleneckPastPeriodKind,
     getTaskWorkHours,
+    isAnalyticsTabActive,
     projectDeadline,
     projectStartDate,
     canonicalReportingPeriods,
@@ -26498,9 +26587,7 @@ function ProjectApp() {
 
                     {/* Tasks in Group */}
                     {!group.isCollapsed && (() => {
-                      const rootTasks = visibleTasks
-                        .filter(t => t.groupId === group.id && t.parentId === null)
-                        .sort((a, b) => a.order - b.order);
+                      const rootTasks = visibleRootTasksByGroupId.get(group.id) ?? [];
                       
                       return (
                         <>

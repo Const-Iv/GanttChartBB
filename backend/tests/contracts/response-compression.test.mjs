@@ -19,8 +19,11 @@ const { createApp } = require("../../src/index");
 let server;
 let baseUrl = "";
 
-const createLargeProjectState = () => ({
-  projectName: "Compression fixture",
+const createLargeProjectState = (
+  projectName = "Compression fixture",
+  taskNamePrefix = "Large response compression task"
+) => ({
+  projectName,
   projectStartDate: "2026-03-10T00:00:00.000Z",
   groups: [{ id: "group-1", name: "Core", color: "#FFD200", isCollapsed: false, order: 1 }],
   roles: [],
@@ -40,7 +43,7 @@ const createLargeProjectState = () => ({
   weeklyReportLineConfig: [],
   tasksData: Array.from({ length: 180 }, (_, index) => ({
     id: `task-${index}`,
-    name: `Large response compression task ${index} with a deliberately repeated title payload`,
+    name: `${taskNamePrefix} ${index} with a deliberately repeated title payload`,
     startDate: "2026-03-10T00:00:00.000Z",
     duration: 2,
     dependencies: [],
@@ -116,11 +119,96 @@ describe("API response compression", () => {
 
     assert.equal(response.statusCode, 200);
     assert.equal(response.headers["content-encoding"], "gzip");
+    assert.match(String(response.headers.etag || ""), /^W\/"project-state-/);
     assert.match(String(response.headers.vary || ""), /Accept-Encoding/);
 
     const decompressed = zlib.gunzipSync(response.body);
     const payload = JSON.parse(decompressed.toString("utf8"));
     assert.equal(payload.state.tasksData.length, 180);
     assert.ok(response.body.length < decompressed.length / 5);
+  });
+
+  it("revalidates unchanged state and refreshes after the project changes", async () => {
+    const projectId = "qa-revalidation";
+    saveProjectState(
+      createLargeProjectState("Revalidation fixture", "Revalidation task"),
+      projectId
+    );
+
+    const first = await requestRaw(
+      `/gant/api/state?projectId=${projectId}`,
+      { "Accept-Encoding": "gzip" }
+    );
+
+    assert.equal(first.statusCode, 200);
+    assert.equal(first.headers["content-encoding"], "gzip");
+    assert.match(String(first.headers.etag || ""), /^W\/"project-state-/);
+    const etag = first.headers.etag;
+
+    const unchanged = await requestRaw(
+      `/gant/api/state?projectId=${projectId}`,
+      {
+        "Accept-Encoding": "gzip",
+        "If-None-Match": `W/"not-current", ${etag}`,
+      }
+    );
+
+    assert.equal(unchanged.statusCode, 304);
+    assert.equal(unchanged.headers.etag, etag);
+    assert.equal(unchanged.headers["content-encoding"], undefined);
+    assert.equal(unchanged.body.length, 0);
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    saveProjectState(
+      createLargeProjectState("Revalidation fixture updated", "Updated revalidation task"),
+      projectId
+    );
+
+    const changed = await requestRaw(
+      `/gant/api/state?projectId=${projectId}`,
+      {
+        "Accept-Encoding": "gzip",
+        "If-None-Match": etag,
+      }
+    );
+
+    assert.equal(changed.statusCode, 200);
+    assert.equal(changed.headers["content-encoding"], "gzip");
+    assert.notEqual(changed.headers.etag, etag);
+
+    const decompressed = zlib.gunzipSync(changed.body);
+    const payload = JSON.parse(decompressed.toString("utf8"));
+    assert.equal(payload.state.projectName, "Revalidation fixture updated");
+  });
+
+  it("keeps missing project state response compatible with revalidation", async () => {
+    const projectId = "qa-missing-project";
+    const first = await requestRaw(`/gant/api/state?projectId=${projectId}`);
+
+    assert.equal(first.statusCode, 200);
+    assert.match(String(first.headers.etag || ""), /^W\/"project-state-/);
+    assert.deepEqual(JSON.parse(first.body.toString("utf8")), {
+      state: null,
+      viewState: null,
+    });
+
+    const wildcard = await requestRaw(
+      `/gant/api/state?projectId=${projectId}`,
+      { "If-None-Match": "*" }
+    );
+
+    assert.equal(wildcard.statusCode, 200);
+    assert.deepEqual(JSON.parse(wildcard.body.toString("utf8")), {
+      state: null,
+      viewState: null,
+    });
+
+    const unchanged = await requestRaw(
+      `/gant/api/state?projectId=${projectId}`,
+      { "If-None-Match": first.headers.etag }
+    );
+
+    assert.equal(unchanged.statusCode, 304);
+    assert.equal(unchanged.body.length, 0);
   });
 });

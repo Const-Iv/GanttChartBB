@@ -1204,6 +1204,18 @@ const listProjects = () => {
     }));
 };
 
+const getProjectStateMetadata = (projectId) => {
+  const resolvedProjectId = resolveProjectId(projectId);
+  const row = db
+    .prepare("SELECT id, updated_at FROM projects WHERE id = ?")
+    .get(resolvedProjectId);
+  return {
+    projectId: resolvedProjectId,
+    exists: Boolean(row),
+    updatedAt: row?.updated_at ?? null,
+  };
+};
+
 const createProject = (id, input = {}) => {
   if (!id) {
     throw new Error("Missing project id.");
@@ -3336,6 +3348,7 @@ module.exports = {
   cloneScenario,
   // Project management
   listProjects,
+  getProjectStateMetadata,
   createProject,
   setProjectArchived,
   deleteProject,

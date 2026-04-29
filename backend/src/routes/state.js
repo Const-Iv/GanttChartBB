@@ -1,6 +1,8 @@
 const express = require("express");
+const crypto = require("crypto");
 const {
   applyProjectChanges,
+  getProjectStateMetadata,
   loadProjectState,
   loadProjectViewState,
   restoreProjectWorkspace,
@@ -8,12 +10,82 @@ const {
 } = require("../db");
 
 const router = express.Router();
+const STATE_RESPONSE_CACHE_LIMIT = 20;
+const stateResponseCache = new Map();
+
+const createStateEtag = (metadata) => {
+  const version = metadata.exists ? metadata.updatedAt ?? "missing-updated-at" : "missing";
+  const digest = crypto
+    .createHash("sha256")
+    .update(`${metadata.projectId}\0${version}`)
+    .digest("base64url")
+    .slice(0, 24);
+  return `W/"project-state-${digest}"`;
+};
+
+const normalizeEntityTag = (value) => String(value || "").trim().replace(/^W\//i, "");
+
+const matchesIfNoneMatch = (headerValue, etag, hasCurrentRepresentation = true) => {
+  if (!headerValue || !etag) return false;
+  return String(headerValue)
+    .split(",")
+    .map((entry) => entry.trim())
+    .some((entry) => {
+      if (entry === "*") return hasCurrentRepresentation;
+      return entry === etag || normalizeEntityTag(entry) === normalizeEntityTag(etag);
+    });
+};
+
+const getCachedStateResponse = (cacheKey) => {
+  const cached = stateResponseCache.get(cacheKey);
+  if (!cached) return null;
+  stateResponseCache.delete(cacheKey);
+  stateResponseCache.set(cacheKey, cached);
+  return cached;
+};
+
+const setCachedStateResponse = (cacheKey, body) => {
+  if (stateResponseCache.has(cacheKey)) {
+    stateResponseCache.delete(cacheKey);
+  }
+  stateResponseCache.set(cacheKey, body);
+  while (stateResponseCache.size > STATE_RESPONSE_CACHE_LIMIT) {
+    const oldestKey = stateResponseCache.keys().next().value;
+    stateResponseCache.delete(oldestKey);
+  }
+};
+
+const sendStateJson = (res, body) => {
+  res.type("application/json");
+  res.setHeader("Content-Length", Buffer.byteLength(body));
+  res.end(body);
+};
 
 router.get("/", (req, res) => {
   const projectId = req.query.projectId;
+  const metadata = getProjectStateMetadata(projectId);
+  const etag = createStateEtag(metadata);
+  const cacheKey = `${metadata.projectId}:${metadata.updatedAt ?? "missing"}:${etag}`;
+
+  res.setHeader("ETag", etag);
+  res.setHeader("Cache-Control", "private, no-cache");
+
+  if (matchesIfNoneMatch(req.headers["if-none-match"], etag, metadata.exists)) {
+    res.status(304).end();
+    return;
+  }
+
+  const cachedBody = getCachedStateResponse(cacheKey);
+  if (cachedBody) {
+    sendStateJson(res, cachedBody);
+    return;
+  }
+
   const state = loadProjectState(projectId);
   const viewState = loadProjectViewState(projectId);
-  res.json({ state, viewState });
+  const body = JSON.stringify({ state, viewState });
+  setCachedStateResponse(cacheKey, body);
+  sendStateJson(res, body);
 });
 
 router.put("/", (req, res) => {
