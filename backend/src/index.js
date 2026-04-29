@@ -198,7 +198,10 @@ const compressApiResponses = (req, res, next) => {
       res.setHeader("Content-Encoding", encoding);
       res.setHeader("Content-Length", compressedBody.length);
       res.setHeader("Vary", appendVaryHeader(res.getHeader("Vary"), "Accept-Encoding"));
-      res.removeHeader("ETag");
+      const etag = res.getHeader("ETag");
+      if (etag && !String(etag).trim().startsWith("W/")) {
+        res.removeHeader("ETag");
+      }
       return originalEnd(compressedBody, endCallback);
     });
     return res;
