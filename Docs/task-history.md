@@ -12578,6 +12578,128 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-131410-2c1c-optimizatsiya-stsenariev-2-dev-all.log
 - prepared_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
 
+### QA_ATTEMPT #4 — 2026-04-29 15:19:04
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-04-29 15:20:48
+- status: required
+- reasons: cross_module_conflict
+- changed_files: Docs/qa-implementation-log.md, Docs/triz-usage-log.md, src/app/page.tsx, src/lib/scenarios/optimizer.test.ts, src/lib/scenarios/optimizer.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["оптимизация","сценариев","qaimplementationlog","trizusagelog","scenarios","optimizertest","optimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-04-29 15:20:48
+- status: PASS
+- head_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- qa_last_pass_at: 2026-04-29 15:20:48
+
+### PREVIEW_READY — 2026-04-29 15:20:48
+- source: qa_cycle
+- status: RUNNING
+- pid: 93080
+- frontend_url: http://localhost:3408/gant
+- backend_url: http://localhost:4408/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-131410-2c1c-optimizatsiya-stsenariev-2-dev-all.log
+- prepared_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+
+### QA_ATTEMPT #5 — 2026-04-29 15:42:37
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-29 15:44:20
+- status: PASS
+- head_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- qa_last_pass_at: 2026-04-29 15:44:20
+
+### PREVIEW_READY — 2026-04-29 15:44:20
+- source: qa_cycle
+- status: RUNNING
+- pid: 93080
+- frontend_url: http://localhost:3408/gant
+- backend_url: http://localhost:4408/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-131410-2c1c-optimizatsiya-stsenariev-2-dev-all.log
+- prepared_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+
+### QA_ATTEMPT #6 — 2026-04-29 15:47:59
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-29 15:49:43
+- status: PASS
+- head_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- qa_last_pass_at: 2026-04-29 15:49:43
+
+### PREVIEW_READY — 2026-04-29 15:49:43
+- source: qa_cycle
+- status: RUNNING
+- pid: 93080
+- frontend_url: http://localhost:3408/gant
+- backend_url: http://localhost:4408/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-131410-2c1c-optimizatsiya-stsenariev-2-dev-all.log
+- prepared_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+
+### QA_ATTEMPT #7 — 2026-04-29 16:12:21
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-04-29 16:14:04
+- status: PASS
+- head_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- qa_last_pass_at: 2026-04-29 16:14:04
+
+### PREVIEW_READY — 2026-04-29 16:14:04
+- source: qa_cycle
+- status: RUNNING
+- pid: 93080
+- frontend_url: http://localhost:3408/gant
+- backend_url: http://localhost:4408/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260429-131410-2c1c-optimizatsiya-stsenariev-2-dev-all.log
+- prepared_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+
+### QA_REUSE — 2026-04-29 16:30:07
+- status: PASS
+- head_sha: fbbb750f851b1349eff9e54cf2c8741151e892bd
+- qa_last_pass_at: 2026-04-29 16:14:04
+
+### COMMIT_PUSH — 2026-04-29 16:30:10
+- qa_status: PASS
+- commit_sha: abb94c7412da983b871e767f49faa20c68e0c997
+- commit_message: Ver. 4.52 feat: implement task scope changes | билд прошел
+- changed_files: src/app/_components/ScenarioComparisonCharts.tsx, src/app/page.tsx, src/lib/scenarios/comparisonAnalysis.test.ts, src/lib/scenarios/comparisonAnalysis.ts, src/lib/scenarios/optimizer.test.ts, src/lib/scenarios/optimizer.ts, src/lib/schedule/recalculateProject.test.ts, src/lib/schedule/recalculateProject.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-04-29 16:30:12
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2
+- merge_commit_sha: 531de4c9bbca9842a50978b96ba282c4dd90a435
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260429-131410-2c1c -->
 
 ## Task 20260429-133514-6282 — Ускорить открытие большого проекта
@@ -12691,5 +12813,33 @@
 - merge_commit_sha: 2d70a774dbf78f4b4163503db5737df352400eb8
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-04-29 15:13:20
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: ae238bcfcf6fad8838b253c75d731817572c0606
+- autocommit_applied: true
+- autocommit_sha: ae238bcfcf6fad8838b253c75d731817572c0606
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-29 15:14:41
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-29 15:14:41
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 4e9e61b7e7a3f580ce6998174c918e10806e26dc
+- cleanup_status: done
 
 <!-- /TASK:20260429-133514-6282 -->

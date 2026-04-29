@@ -2,6 +2,60 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-29 13:21:58 — TRIZ_TRIGGER
+- Task ID: 20260429-131410-2c1c
+- Branch: codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2
+- Title: оптимизация сценариев 2
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["оптимизация","сценариев"],"matches":[{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"сценариев"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"сценариев"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"сценариев"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"сценариев"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"оптимизация"}]}}
+
+## 2026-04-29 13:29:45 — TRIZ_APPLIED
+- Task ID: 20260429-131410-2c1c
+- Branch: codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2
+- Title: безопасность, доступность и понятность действий сценария
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Destructive delete, часто используемые действия редактора и optimizer review-flow разделены/переставлены без изменения API или модели данных.
+- Details: {"contradiction":"нужно защитить сохраненные сценарии от случайного удаления, сделать частые действия доступными без прокрутки вниз и объяснить optimizer-action перед применением, но не усложнять сценарный API, хранение и обычную работу со списком","principles":["1: сегментация (иконка корзины только открывает prompt, подтверждающая кнопка отдельно запускает DELETE; controls отделены от конца длинной таблицы; optimizer разделен на fixed header/footer, scrollable review body и отдельный scrollable action list)","10: предварительное действие (перед удалением фиксируются id и имя сценария для явного review пользователем; добавление строк/групп доступно перед таблицей; optimizer сначала показывает outcome/counts/actions и только потом применяет patch)","24: посредник (модальный confirmation layer стоит между UI-click и destructive API call; optimizer dialog стоит между расчетом рекомендаций и изменением сценария)"],"resolved":"прямой destructive path из карточки сценария устранен; сценарий остается в API при открытии prompt и после отмены; add/save controls больше не требуют прокрутки в конец таблицы; optimizer modal больше не выталкивает заголовок/кнопки длинным списком и показывает понятную сводку применения","fallback":"typed-name или checkbox подтверждение не добавлялись, потому что запрос был только про явное подтверждение; sticky action bar не вводился, чтобы не менять общий layout project page; алгоритм оптимизации не менялся, изменен только review/apply UI"}
+
+## 2026-04-29 15:20:48 — TRIZ_TRIGGER
+- Task ID: 20260429-131410-2c1c
+- Branch: codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2
+- Title: оптимизация сценариев 2
+- Status: required
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["оптимизация","сценариев","qaimplementationlog","trizusagelog","scenarios","optimizertest","optimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-04-29 15:21:30 — TRIZ_APPLIED
+- Task ID: 20260429-131410-2c1c
+- Branch: codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2
+- Title: достоверность optimizer-кандидатов сценария
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Optimizer переведен на ту же resource-based duration модель, что и сравнение сценариев; no-op/duplicate candidates скрываются, а баланс больше не выбирает tradeoff хуже текущего сценария.
+- Details: {"contradiction":"нужно давать пользователю полезные варианты оптимизации по сроку/бюджету/балансу и одновременно не показывать фиктивные сокращения срока или одинаковые кандидаты из другой расчетной модели","principles":["1: сегментация (разделены режимы выбора: срок требует улучшения срока, бюджет требует экономии, баланс требует лучшего combined score)","10: предварительное действие (перед показом candidate фильтруется no-op и дедуплицируется applyPatch/result signature)","24: посредник (resource-based schedule используется как общий посредник между comparison row и optimizer what-if расчетом)"],"resolved":"optimizer больше не считает варианты preview-моделью, которая давала 6 дней вместо сохраненного resource-based срока; одинаковые candidates схлопываются; варианты с 0 эффектом не применяются; balance не выбирает бюджетную экономию ценой резко худшего срока","fallback":"бюджетный режим все еще может показать явный tradeoff с ухудшением срока, потому что это соответствует выбранному режиму; отдельное подтверждение для резкого ухудшения срока не добавлялось"}
+
+## 2026-04-29 15:46:30 — TRIZ_APPLIED
+- Task ID: 20260429-131410-2c1c
+- Branch: codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2
+- Title: единый смысл бюджета сценария
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: `Бюджет` в сравнении и optimizer переведен с team-capacity burn на actual planned labor/service cost, чтобы он совпадал с бюджетом внутри сценария.
+- Details: {"contradiction":"нужно сохранить командную диагностику по мощности и одновременно не вводить пользователя в заблуждение одним словом 'Бюджет' для разных финансовых величин","principles":["1: сегментация (actual planned budget отделен от teamCapacityCost, который остается диагностикой команды)","24: посредник (comparison row стал общим контрактом бюджета между таблицей, графиками и optimizer)","32: изменение окраски/маркировки (графики 'стоимость труда' переведены на laborCost вместо capacityCost)"],"resolved":"сравнение и optimizer больше не показывают $95k/$111k как бюджет сценария, когда внутри сценария бюджет порядка $23k; бюджетная оптимизация считает экономию от той же planned-cost базы","fallback":"если расчет бюджета цикла выполнен локально в редакторе, но не сохранен, сравнение использует сохраненную версию сценария; автосохранение расчета не добавлялось, чтобы не сохранять несогласованные линии/ограничения без явного действия пользователя"}
+
+## 2026-04-29 16:07:00 — TRIZ_APPLIED
+- Task ID: 20260429-131410-2c1c
+- Branch: codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2
+- Title: единый смысл дедлайна сценария
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Project rollup deadline aligned with scenario editor/comparison by converting internal exclusive finish boundaries to the visible inclusive deadline.
+- Details: {"contradiction":"нужно сохранить CPM finish как техническую end-boundary для зависимостей и одновременно показывать пользователю дедлайн как последний рабочий день без +1 дня в шапке проекта","principles":["1: сегментация (внутренний finish boundary отделен от пользовательского deadlineDate в project rollup)","24: посредник (project rollup стал общим контрактом видимого дедлайна между header, progress/timeline и scenario comparison)","10: предварительное действие (добавлен regression test на one-day task, где exclusive finish 17.03 должен отображаться дедлайном 16.03)"],"resolved":"шапка проекта, строка сравнения и редактор сценария показывают один дедлайн 04.02.2027 при тех же 282 календарных и 202 рабочих днях","fallback":"сам CPM helper `getTaskFinishDateByDuration` оставлен end-exclusive, чтобы не менять dependency semantics; conversion выполняется только на границе rollup"}
+
 ## 2026-04-29 13:57:53 — TRIZ_TRIGGER
 - Task ID: 20260429-133514-6282
 - Branch: codex/20260429-133514-6282-uskorit-otkrytie-bolshogo-proekta

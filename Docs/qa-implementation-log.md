@@ -1,5 +1,176 @@
 # QA implementation log
 
+## 2026-04-29 14:08 MSK — scenario optimizer review modal
+
+### Scope
+
+- Task branch: `codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2`.
+- User-visible change: optimizer modal now keeps header/footer visible, shows selected variant/result/action counts, and confines long action lists to an internal scroll area.
+- Related existing changes in same task: scenario delete confirmation and scenario editor top controls.
+
+### Stage history
+
+1. Stage: targeted typecheck after modal layout batch
+- Command: `npm run typecheck`
+- Expected: JSX/type updates compile.
+- Actual: `PASS`.
+
+2. Stage: live browser smoke
+- Commands:
+  - Playwright desktop viewport `1535x1185` on `http://localhost:3408/gant/p/project-1777457715905-hd3kx/`
+  - Playwright mobile viewport `390x844` on the same local preview route
+- Expected: optimizer dialog remains within viewport, title is visible, apply button remains visible, action list is scrollable.
+- Actual: `PASS`; desktop dialog `top=16`, `bottom=1169`, apply button visible, actions list scrollable (`scrollHeight=8643`, `clientHeight=206`); mobile dialog `left=16`, `right=374`, apply button visible, actions list scrollable.
+- Cleanup: temporary `.playwright-cli/` browser snapshots removed from worktree.
+
+3. Stage: full task QA
+- Command: `npm run task:qa:agent`
+- Expected: deterministic gate and relevant PR smoke pass; task preview prepared.
+- Actual: `PASS`; deterministic `qa:agent` passed lint/typecheck/tests/build; `qa:smoke:pr` passed `10 passed`, `5 skipped`; preview prepared at frontend `http://localhost:3408/gant`, backend health `http://localhost:4408/api/health`.
+
+### Rollback notes
+
+- Safe rollback: revert the `src/app/page.tsx` optimizer modal UI changes and the appended operational log entries in `Docs/qa-implementation-log.md` / `Docs/triz-usage-log.md`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-29 15:21 MSK — scenario optimizer logic guard
+
+### Scope
+
+- Task branch: `codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2`.
+- User-visible change: optimizer now uses the same resource-based scheduling model as scenario comparison, hides no-op candidates, deduplicates identical candidates, and prevents `Баланс` from choosing a candidate that is worse than the current scenario by combined budget/duration score.
+
+### Stage history
+
+1. Stage: targeted optimizer regression tests
+- Command: `npm run task:test -- src/lib/scenarios/optimizer.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts src/lib/scenarios/comparisonAnalysis.test.ts`
+- Expected: optimizer uses resource-based durations, budget mode only selects budget-improving candidates, no-op candidates are hidden, duplicate candidates are deduped.
+- Actual: `PASS`, 16 tests / 3 files.
+
+2. Stage: typecheck
+- Command: `npm run typecheck`
+- Expected: optimizer and modal typing compile.
+- Actual: `PASS`.
+
+3. Stage: live browser smoke on user scenario
+- Target: `http://localhost:3408/gant/p/project-1777457715905-hd3kx/`
+- Expected:
+  - default `Баланс` does not show fake same-result candidates;
+  - `По сроку` is disabled/no-useful-result when no shorter variant exists;
+  - `По бюджету` may show a budget-saving tradeoff, with the worsened duration visible.
+- Actual: `PASS`; `Баланс` and `По сроку` showed no useful variant and disabled apply; `По бюджету` showed `Раб. дни: 625 (+390 дн)` / `Бюджет: $73,750.0 (-$37,640.0)` and kept apply enabled for that explicit tradeoff.
+- Cleanup: temporary `.playwright-cli/` browser snapshots removed from worktree.
+
+4. Stage: full task QA
+- Command: `npm run task:qa:agent`
+- Expected: deterministic gate and relevant PR smoke pass; task preview prepared.
+- Actual: `PASS`; deterministic `qa:agent` passed lint/typecheck/tests/build; `qa:smoke:pr` passed `10 passed`, `5 skipped`; preview prepared at frontend `http://localhost:3408/gant`, backend health `http://localhost:4408/api/health`.
+
+### Rollback notes
+
+- Safe rollback: revert `src/lib/scenarios/optimizer.ts`, `src/lib/scenarios/optimizer.test.ts`, the modal no-candidate message in `src/app/page.tsx`, and the appended operational log entries.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-29 15:46 MSK — scenario comparison budget source alignment
+
+### Scope
+
+- Task branch: `codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2`.
+- User-visible change: scenario comparison and optimizer now use actual planned labor/service budget for `Бюджет` instead of full team-capacity cost over the whole scenario duration.
+- Related UI change: comparison charts and expanded role details use labor cost when labeled as `стоимость труда`; capacity cost remains available for team/load diagnostics.
+
+### Stage history
+
+1. Stage: targeted regression tests
+- Command: `npm run task:test -- src/lib/scenarios/comparisonAnalysis.test.ts src/lib/scenarios/optimizer.test.ts`
+- Expected:
+  - saved `cycle_budget` diagnostics drive comparison `totalBudget`;
+  - optimizer budget baseline and candidates use the same planned-budget metric;
+  - existing optimizer mode guards remain green.
+- Actual: `PASS`, 10 tests / 2 files.
+
+2. Stage: typecheck
+- Command: `npm run typecheck`
+- Expected: comparison row, optimizer, and chart typing compile.
+- Actual: `PASS`.
+
+3. Stage: live browser smoke on user scenario
+- Target: `http://localhost:3408/gant/p/project-1777457715905-hd3kx/`
+- Expected:
+  - comparison no longer shows the old `$95k/$111k` capacity-budget figure for `MBA Rus нов`;
+  - optimizer `До` budget matches comparison budget;
+  - budget optimization result is expressed as a delta from planned labor budget, not capacity budget.
+- Actual: `PASS`; comparison chart showed `$23,622.8`; budget optimizer showed `До: $23,622.8`, `После: $21,057.7 (-$2,565.2)`.
+- Note: the local backend record for `MBA Rus нов` now has persisted `calculatedSchedule`, so comparison, optimizer, and editor header can use the same saved resource-based schedule.
+
+4. Stage: full task QA
+- Command: `npm run task:qa:agent`
+- Expected: deterministic gate and relevant PR smoke pass; task preview prepared.
+- Actual: `PASS`; deterministic `qa:agent` passed lint/typecheck/tests/build (`530 passed`, `2 skipped`); `qa:smoke:pr` passed `10 passed`, `5 skipped`; preview prepared at frontend `http://localhost:3408/gant`, backend health `http://localhost:4408/api/health`.
+
+### Rollback notes
+
+- Safe rollback: revert `src/lib/scenarios/comparisonAnalysis.ts`, `src/lib/scenarios/comparisonAnalysis.test.ts`, `src/lib/scenarios/optimizer.ts`, `src/app/_components/ScenarioComparisonCharts.tsx`, the role labor display in `src/app/page.tsx`, and the appended operational log entries.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-04-29 16:07 MSK — scenario deadline source alignment
+
+### Scope
+
+- Task branch: `codex/20260429-131410-2c1c-optimizatsiya-stsenariev-2`.
+- User-visible change: the project header deadline now uses the same inclusive last-working-day meaning as scenario editor and scenario comparison.
+- Defect class: mixed internal finish boundary vs user-facing deadline date.
+- Broken invariant: `Дедлайн` must mean the same date across project header, scenario editor, and comparison table.
+
+### Stage history
+
+1. Stage: targeted date regression tests
+- Command: `npm run task:test -- src/lib/schedule/recalculateProject.test.ts src/lib/schedule/dependencyRules.test.ts src/lib/scenarios/calculateScenarioMetrics.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts`
+- Expected:
+  - project rollup reports deadline as the last working day, not the exclusive CPM finish boundary;
+  - scenario duration/finish calculations remain green.
+- Actual: `PASS`, 28 tests / 4 files.
+
+2. Stage: typecheck
+- Command: `npm run typecheck`
+- Expected: schedule rollup typing compiles.
+- Actual: `PASS`.
+
+3. Stage: live browser smoke on user scenario
+- Target: `http://localhost:3408/gant/p/project-1777457715905-hd3kx/`
+- Expected:
+  - project header deadline, comparison finish, and scenario editor deadline all resolve to `04.02.2027`;
+  - comparison and editor keep the same calendar/workday/budget summary.
+- Actual:
+  - `PASS`; comparison showed top deadline `04.02.2027`, row finish `04.02.27`, `282` calendar days, `202` workdays, `$23,622.8`;
+  - editor header showed `Старт: 29.04.2026`, `Дедлайн: 04.02.2027`, `Календ. дни: 282`, `Раб. дни: 202`, `Бюджет: $23,622.8`.
+
+4. Stage: full task QA
+- Command: `npm run task:qa:agent`
+- Expected: deterministic gate and relevant PR smoke pass; task preview prepared.
+- Actual: `PASS`; deterministic `qa:agent` passed lint/typecheck/tests/build (`531 passed`, `2 skipped`); `qa:smoke:pr` passed `10 passed`, `5 skipped`; preview prepared at frontend `http://localhost:3408/gant`, backend health `http://localhost:4408/api/health`.
+
+### Rollback notes
+
+- Safe rollback: revert `src/lib/schedule/recalculateProject.ts`, `src/lib/schedule/recalculateProject.test.ts`, and the appended operational log entries.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-29 — Task 20260429-133514-6282: ускорение повторного открытия большого проекта
 
 ### Summary
