@@ -30,14 +30,14 @@ const getMetricLabel = (metric: TopMetric): string => {
 };
 
 const buildConicGradient = (row: ScenarioComparisonRow): string => {
-  const total = row.roleBreakdown.reduce((sum, role) => sum + role.capacityCost, 0);
+  const total = row.roleBreakdown.reduce((sum, role) => sum + role.laborCost, 0);
   if (total <= 0 || row.roleBreakdown.length === 0) {
     return "conic-gradient(#E5E7EB 0% 100%)";
   }
   let cursor = 0;
   const segments: string[] = [];
   row.roleBreakdown.forEach(role => {
-    const ratio = role.capacityCost / total;
+    const ratio = role.laborCost / total;
     const start = cursor * 100;
     cursor += ratio;
     const end = Math.min(100, cursor * 100);
@@ -131,7 +131,7 @@ export default function ScenarioComparisonCharts({
                   <span className="font-semibold text-brand-black">
                     {index === 0 ? "Outer" : "Inner"}: {row.scenarioName}
                   </span>
-                  <span className="text-brand-black/60">{formatMoney(row.teamCapacityCost)}</span>
+                  <span className="text-brand-black/60">{formatMoney(row.laborCost)}</span>
                 </div>
                 <div className="mt-1 grid grid-cols-1 gap-1">
                   {row.roleBreakdown.slice(0, 6).map(role => (
@@ -143,7 +143,7 @@ export default function ScenarioComparisonCharts({
                         />
                         {role.roleName}
                       </span>
-                      <span className="text-brand-black/60">{formatMoney(role.capacityCost)}</span>
+                      <span className="text-brand-black/60">{formatMoney(role.laborCost)}</span>
                     </div>
                   ))}
                 </div>

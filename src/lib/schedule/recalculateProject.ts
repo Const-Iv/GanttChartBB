@@ -8,7 +8,12 @@ import type {
 } from "@/lib/types";
 import { getCalendarDaySpanInclusive, normalizeToLocalMidnight } from "@/lib/dateUtils";
 import { calculateSchedule } from "@/lib/schedule/calculateSchedule";
-import { getTaskFinishDateByDuration } from "@/lib/schedule/dates";
+import {
+  getTaskBreakDateSet,
+  getTaskFinishDateByDuration,
+  getTaskManualWorkingDateSet,
+  shiftTaskWorkingDaysWithBreaks,
+} from "@/lib/schedule/dates";
 import {
   clampTaskDurationForLeveling,
   createLevelingProgressState,
@@ -46,6 +51,16 @@ export type RecalculateProjectResult = {
 
 const toCanonicalTask = (task: Task) => syncTaskToCanonicalSchedule(task).task;
 
+const getTaskRollupDeadlineDate = (task: Task) => {
+  const finishExclusive = task.earlyFinish ?? getTaskFinishDateByDuration(task);
+  return shiftTaskWorkingDaysWithBreaks(
+    finishExclusive,
+    -1,
+    getTaskBreakDateSet(task),
+    getTaskManualWorkingDateSet(task)
+  );
+};
+
 const buildEmptyProjectRollup = (): ProjectRollup => ({
   startDate: null,
   deadlineDate: null,
@@ -66,8 +81,7 @@ export const buildProjectRollupFromTasks = (tasks: Task[]): ProjectRollup => {
   const startMs = Math.min(...leafTasks.map(task => task.startDate.getTime()));
   const deadlineMs = Math.max(
     ...leafTasks.map(task => {
-      const finish = task.earlyFinish ?? getTaskFinishDateByDuration(task);
-      return finish.getTime();
+      return getTaskRollupDeadlineDate(task).getTime();
     })
   );
   const startDate = new Date(startMs);
@@ -77,7 +91,7 @@ export const buildProjectRollupFromTasks = (tasks: Task[]): ProjectRollup => {
     getCalendarDaySpanInclusive(
       normalizeToLocalMidnight(startDate),
       normalizeToLocalMidnight(deadlineDate)
-    ) - 1
+    )
   );
   const criticalCountLeaf = leafTasks.filter(task => task.isCritical).length;
   const taskCountLeaf = leafTasks.length;

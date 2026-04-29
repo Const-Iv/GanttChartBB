@@ -143,6 +143,62 @@ describe("comparisonAnalysis", () => {
     expect(other.totalRequiredWeeklyCapacityHours).toBeGreaterThan(0);
   });
 
+  it("берёт бюджет сценария из сохранённого расчёта бюджета цикла", () => {
+    const scenario = {
+      ...createScenario("sc-cycle-budget", "Cycle budget", 200),
+      calculatedSchedule: {
+        calculatedAt: "2026-01-01T00:00:00.000Z",
+        inputHash: "hash",
+        slots: [],
+        totalDurationDays: 10,
+        totalCalendarDays: 14,
+        forecastStart: "2026-01-05",
+        forecastFinish: "2026-01-18",
+        planningMode: "cycle_budget",
+        cycleBudgetDiagnostics: [
+          {
+            cycleId: "cycle-1",
+            cycleLabel: "Цикл 1",
+            startDate: "2026-01-05",
+            endDate: "2026-01-11",
+            budgetLimit: 3000,
+            laborCost: 1200,
+            serviceCost: 400,
+            totalCost: 1600,
+            remainingBudget: 1400,
+            isSynthetic: false,
+          },
+          {
+            cycleId: "cycle-2",
+            cycleLabel: "Цикл 2",
+            startDate: "2026-01-12",
+            endDate: "2026-01-18",
+            budgetLimit: 3000,
+            laborCost: 800,
+            serviceCost: 500,
+            totalCost: 1300,
+            remainingBudget: 1700,
+            isSynthetic: false,
+          },
+        ],
+      },
+    } satisfies Scenario;
+
+    const rows = buildScenarioComparisonRows({
+      items: [{ scenario, metrics: calcMetrics(scenario.lines) }],
+      catalog,
+      serviceExpenses,
+      projectStartDate,
+      baselineScenarioId: scenario.id,
+    });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.laborCost).toBeCloseTo(2000, 6);
+    expect(rows[0]?.recurringServiceCost).toBeCloseTo(900, 6);
+    expect(rows[0]?.totalBudget).toBeCloseTo(2900, 6);
+    expect(rows[0]?.cashFlow.reduce((sum, month) => sum + month.totalCost, 0)).toBeCloseTo(2900, 6);
+  });
+
   it("показывает дефицит роли и bottleneck-insight при недостаточной weekly capacity", () => {
     const constrainedCatalog: ScenarioCatalog = {
       ...catalog,

@@ -1278,6 +1278,10 @@ function ProjectApp() {
   const [scenarioMetricsLoading, setScenarioMetricsLoading] = useState(false);
   const [comparisonLoading, setComparisonLoading] = useState(false);
   const [comparisonData, setComparisonData] = useState<Array<{ scenario: Scenario; metrics: ScenarioMetrics }>>([]);
+  const [scenarioDeletePrompt, setScenarioDeletePrompt] = useState<{
+    scenarioId: string;
+    scenarioName: string;
+  } | null>(null);
   const [scenarioOptimizerDialog, setScenarioOptimizerDialog] = useState<ScenarioOptimizerDialogState | null>(null);
   const [scenarioOptimizerLoading, setScenarioOptimizerLoading] = useState(false);
   const busyLocksRef = useRef(new Set<string>());
@@ -3905,12 +3909,37 @@ function ProjectApp() {
     });
   };
 
-  const handleDeleteScenario = async (scenarioId: string) => {
+  const handleDeleteScenario = async (scenarioId: string): Promise<boolean> => {
     const deleted = await deleteScenario(scenarioId, projectId);
     if (deleted) {
       await refreshScenarios();
       setSelectedScenarioIds(ids => ids.filter(id => id !== scenarioId));
+      return true;
     }
+    setScenarioError("Не удалось удалить сценарий");
+    return false;
+  };
+
+  const requestDeleteScenario = (scenario: ScenarioSummary) => {
+    setScenarioDeletePrompt({
+      scenarioId: scenario.id,
+      scenarioName: scenario.name,
+    });
+  };
+
+  const cancelDeleteScenario = () => {
+    setScenarioDeletePrompt(null);
+  };
+
+  const confirmDeleteScenario = async () => {
+    if (!scenarioDeletePrompt) return;
+    const { scenarioId } = scenarioDeletePrompt;
+    await runWithBusy(`scenarios-delete:${scenarioId}`, async () => {
+      const deleted = await handleDeleteScenario(scenarioId);
+      if (deleted) {
+        setScenarioDeletePrompt(null);
+      }
+    });
   };
 
   const handleCloneScenario = async (scenarioId: string) => {
@@ -5223,6 +5252,17 @@ function ProjectApp() {
     }
     return `${action.roleName}: "${action.lineTitle}" - ${action.fromResourceName} -> ${action.toResourceName}`;
   };
+
+  const getOptimizationActionCounts = (actions: OptimizationAction[]) =>
+    actions.reduce(
+      (counts, action) => {
+        if (action.type === "add_hire") counts.addHires += 1;
+        if (action.type === "load_change") counts.loadChanges += 1;
+        if (action.type === "reassign_line") counts.reassignments += 1;
+        return counts;
+      },
+      { addHires: 0, loadChanges: 0, reassignments: 0 }
+    );
 
   const convertScenarioToProject = async (
     scenarioId: string,
@@ -18541,6 +18581,54 @@ function ProjectApp() {
         </div>
       )}
 
+      {scenarioDeletePrompt && (() => {
+        const deleteBusy = isActionBusy(`scenarios-delete:${scenarioDeletePrompt.scenarioId}`);
+        return (
+          <div className="fixed inset-0 bg-black/40 z-[70] flex items-center justify-center">
+            <div
+              className="bg-white rounded-lg p-6 shadow-xl max-w-md w-full"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="scenario-delete-title"
+            >
+              <h3 id="scenario-delete-title" className="text-lg font-semibold text-brand-black mb-2">
+                Удалить сценарий?
+              </h3>
+              <p className="text-sm text-brand-black/70 mb-3">
+                Сценарий: <span className="font-medium">{scenarioDeletePrompt.scenarioName}</span>
+              </p>
+              <div className="bg-red-50 border border-red-200 rounded p-3 mb-4">
+                <p className="text-xs text-red-600">
+                  Сценарий будет удалён из сохранённых сценариев и сравнения. Это действие нельзя отменить.
+                </p>
+              </div>
+              <div className="flex gap-3 justify-end">
+                <button
+                  type="button"
+                  onClick={cancelDeleteScenario}
+                  disabled={deleteBusy}
+                  className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  Отменить
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void confirmDeleteScenario();
+                  }}
+                  disabled={deleteBusy}
+                  aria-busy={deleteBusy}
+                  className={`inline-flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed${busyButtonClassName(deleteBusy)}`}
+                >
+                  {renderBusySpinner(deleteBusy, "h-4 w-4")}
+                  <span>Удалить сценарий</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {scenarioEpicRoleAssignmentPrompt && (
         <div className="fixed inset-0 bg-black/40 z-[80] flex items-center justify-center">
           <div className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-5 shadow-xl">
@@ -18574,283 +18662,398 @@ function ProjectApp() {
       )}
 
       {scenarioOptimizerDialog && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-3xl rounded-lg border border-brand-gray bg-white p-4 shadow-xl">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-semibold text-brand-black">
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="scenario-optimizer-title"
+            data-testid="scenario-optimizer-dialog"
+            className="flex max-h-[calc(100vh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-brand-gray bg-white shadow-xl"
+          >
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-brand-gray/70 px-4 py-3">
+              <div className="min-w-0">
+                <h3 id="scenario-optimizer-title" className="text-sm font-semibold text-brand-black">
                   Оптимизация сценария: {scenarioOptimizerDialog.scenarioName}
                 </h3>
-                <p className="text-[10px] text-brand-black/60">
-                  Режим: бюджет, срок или баланс бюджета и срока.
+                <p className="mt-1 text-[11px] text-brand-black/60">
+                  Расчет подбирает изменения команды и назначений. Сценарий изменится только после применения.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setScenarioOptimizerDialog(null)}
-                className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-surface-muted"
+                className="shrink-0 rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-surface-muted"
               >
                 Закрыть
               </button>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              {([
-                { mode: "duration", label: "По сроку" },
-                { mode: "budget", label: "По бюджету" },
-                { mode: "balance", label: "Баланс" },
-              ] as Array<{ mode: ScenarioOptimizationMode; label: string }>).map(item => (
-                <button
-                  key={`optimizer-mode-${item.mode}`}
-                  type="button"
-                  onClick={() => runScenarioOptimizer(item.mode)}
-                  disabled={scenarioOptimizerLoading || isActionBusy(`scenario-optimizer-mode:${item.mode}`)}
-                  aria-busy={isActionBusy(`scenario-optimizer-mode:${item.mode}`)}
-                  className={`px-2 py-1 text-[10px] rounded border transition-colors ${
-                    scenarioOptimizerDialog.mode === item.mode
-                      ? "border-brand-black bg-brand-black text-white"
-                      : "border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
-                  } ${scenarioOptimizerLoading ? "opacity-60 cursor-wait" : ""}${busyButtonClassName(isActionBusy(`scenario-optimizer-mode:${item.mode}`))}`}
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    {renderBusySpinner(isActionBusy(`scenario-optimizer-mode:${item.mode}`), "h-3 w-3")}
-                    <span>{item.label}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            {scenarioOptimizerLoading && (
-              <div className="mt-3 text-[11px] text-brand-black/60">
-                Выполняю математический расчет оптимизации…
+            <div data-testid="scenario-optimizer-scroll-body" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+              <div className="grid gap-2 md:grid-cols-3">
+                {([
+                  {
+                    mode: "duration",
+                    label: "По сроку",
+                    description: "Ищет более ранний финиш",
+                  },
+                  {
+                    mode: "budget",
+                    label: "По бюджету",
+                    description: "Снижает стоимость команды",
+                  },
+                  {
+                    mode: "balance",
+                    label: "Баланс",
+                    description: "Компромисс бюджета и срока",
+                  },
+                ] as Array<{ mode: ScenarioOptimizationMode; label: string; description: string }>).map(item => {
+                  const isSelectedMode = scenarioOptimizerDialog.mode === item.mode;
+                  return (
+                    <button
+                      key={`optimizer-mode-${item.mode}`}
+                      type="button"
+                      onClick={() => runScenarioOptimizer(item.mode)}
+                      disabled={scenarioOptimizerLoading || isActionBusy(`scenario-optimizer-mode:${item.mode}`)}
+                      aria-busy={isActionBusy(`scenario-optimizer-mode:${item.mode}`)}
+                      className={`rounded-md border px-3 py-2 text-left transition-colors ${
+                        isSelectedMode
+                          ? "border-brand-black bg-brand-black text-white"
+                          : "border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                      } ${scenarioOptimizerLoading ? "cursor-wait opacity-60" : ""}${busyButtonClassName(isActionBusy(`scenario-optimizer-mode:${item.mode}`))}`}
+                    >
+                      <span className="flex items-center gap-2 text-[11px] font-semibold">
+                        {renderBusySpinner(isActionBusy(`scenario-optimizer-mode:${item.mode}`), "h-3 w-3")}
+                        <span>{item.label}</span>
+                      </span>
+                      <span className="mt-1 block text-[10px] opacity-75">{item.description}</span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
 
-            {scenarioOptimizerDialog.error && (
-              <div className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-600">
-                {scenarioOptimizerDialog.error}
-              </div>
-            )}
+              {scenarioOptimizerLoading && (
+                <div className="mt-3 text-[11px] text-brand-black/60">
+                  Выполняю математический расчет оптимизации…
+                </div>
+              )}
 
-            {scenarioOptimizerDialog.result && (() => {
-              const result = scenarioOptimizerDialog.result;
-              const selectedCandidate = getSelectedOptimizationCandidate(scenarioOptimizerDialog);
-              const after = selectedCandidate?.row ?? null;
-              if (!after) {
+              {scenarioOptimizerDialog.error && (
+                <div className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-600">
+                  {scenarioOptimizerDialog.error}
+                </div>
+              )}
+
+              {scenarioOptimizerDialog.result && (() => {
+                const result = scenarioOptimizerDialog.result;
+                const selectedCandidate = getSelectedOptimizationCandidate(scenarioOptimizerDialog);
+                const after = selectedCandidate?.row ?? null;
+                if (!after) {
+                  const modeLabel =
+                    scenarioOptimizerDialog.mode === "duration"
+                      ? "по сроку"
+                      : scenarioOptimizerDialog.mode === "budget"
+                      ? "по бюджету"
+                      : "баланса";
+                  return (
+                    <div className="mt-3 rounded border border-brand-gray/70 bg-surface-muted/35 px-3 py-3 text-[11px] text-brand-black/60">
+                      {result.frontier.candidates.length > 0
+                        ? `Для режима ${modeLabel} нет варианта, который лучше текущего сценария по выбранному критерию. Варианты без реального выигрыша не применяются.`
+                        : "Подходящие варианты не найдены в рамках текущих лимитов. Варианты без реального выигрыша не применяются."}
+                    </div>
+                  );
+                }
+                const currentCandidate = selectedCandidate as ScenarioOptimizationCandidate;
+                const durationDelta = after.durationDays - result.before.durationDays;
+                const budgetDelta = after.totalBudget - result.before.totalBudget;
+                const costPerPercentDelta = after.costPerPercent - result.before.costPerPercent;
+                const actionCounts = getOptimizationActionCounts(currentCandidate.actions);
                 return (
-                  <div className="mt-3 rounded border border-brand-gray/70 bg-surface-muted/35 px-3 py-3 text-[11px] text-brand-black/60">
-                    Подходящие Pareto-варианты не найдены в рамках текущих лимитов.
+                  <div className="mt-3 space-y-3">
+                    <div className="rounded-md border border-brand-gray/70 bg-surface-muted/30 p-3">
+                      <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr_1fr]">
+                        <div>
+                          <div className="text-[10px] font-medium uppercase text-brand-black/50">
+                            Выбранный вариант
+                          </div>
+                          <div className="mt-1 text-sm font-semibold text-brand-black">
+                            {currentCandidate.label}
+                          </div>
+                          <div className="mt-1 text-[11px] text-brand-black/70">
+                            {currentCandidate.summary}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] font-medium uppercase text-brand-black/50">
+                            Результат
+                          </div>
+                          <div className="mt-1 space-y-1 text-[11px] text-brand-black/80">
+                            <div>
+                              Раб. дни: {after.durationDays}{" "}
+                              <span className={getComparisonDeltaClassName(durationDelta)}>
+                                ({formatComparisonDaysDelta(durationDelta)})
+                              </span>
+                            </div>
+                            <div>
+                              Бюджет: {formatMoney(after.totalBudget)}{" "}
+                              <span className={getComparisonDeltaClassName(budgetDelta)}>
+                                ({formatComparisonMoneyDelta(budgetDelta)})
+                              </span>
+                            </div>
+                            <div>Финиш: {formatShortDateWithYear(after.finishDate)}</div>
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] font-medium uppercase text-brand-black/50">
+                            Что изменится
+                          </div>
+                          <div className="mt-1 grid grid-cols-3 gap-1 text-center text-[10px] text-brand-black/70">
+                            <div className="rounded border border-brand-gray/60 bg-white px-2 py-1.5">
+                              <div className="text-sm font-semibold text-brand-black">{actionCounts.addHires}</div>
+                              <div>найм</div>
+                            </div>
+                            <div className="rounded border border-brand-gray/60 bg-white px-2 py-1.5">
+                              <div className="text-sm font-semibold text-brand-black">{actionCounts.loadChanges}</div>
+                              <div>загрузка</div>
+                            </div>
+                            <div className="rounded border border-brand-gray/60 bg-white px-2 py-1.5">
+                              <div className="text-sm font-semibold text-brand-black">{actionCounts.reassignments}</div>
+                              <div>назначения</div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-md border border-brand-gray/70 bg-white p-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <h4 className="text-[11px] font-semibold text-brand-black">Варианты</h4>
+                          <p className="mt-0.5 text-[10px] text-brand-black/60">
+                            Можно выбрать другой расчет перед применением.
+                          </p>
+                        </div>
+                        <div className="text-[10px] text-brand-black/50">
+                          {result.frontier.candidates.length} вариант(а)
+                        </div>
+                      </div>
+                      <div className="mt-2 grid gap-2 md:grid-cols-3">
+                        {result.frontier.candidates.map(candidate => {
+                          const isSelected = candidate.id === currentCandidate.id;
+                          return (
+                            <button
+                              key={candidate.id}
+                              type="button"
+                              onClick={() =>
+                                setScenarioOptimizerDialog(prev =>
+                                  prev
+                                    ? {
+                                        ...prev,
+                                        selectedCandidateId: candidate.id,
+                                      }
+                                    : prev
+                                )
+                              }
+                              className={`rounded-md border px-3 py-2 text-left transition-colors ${
+                                isSelected
+                                  ? "border-brand-black bg-brand-black text-white"
+                                  : "border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                                <span>{candidate.label}</span>
+                                {candidate.isParetoOptimal && <span className="text-[9px] opacity-80">Pareto</span>}
+                              </div>
+                              <div className="mt-1 text-[10px] opacity-80">{candidate.summary}</div>
+                              <div className="mt-2 space-y-0.5 text-[10px] opacity-90">
+                                <div>Срок: {candidate.row.durationDays} дн</div>
+                                <div>Бюджет: {formatMoney(candidate.row.totalBudget)}</div>
+                                <div>Сервисы: {formatMoney(candidate.row.recurringServiceCost)}</div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <div className="rounded-md border border-brand-gray/70 bg-surface-muted/35 p-3">
+                        <h4 className="text-[11px] font-semibold text-brand-black">До</h4>
+                        <div className="mt-2 space-y-1 text-[11px] text-brand-black/80">
+                          <div>Финиш: {formatShortDateWithYear(result.before.finishDate)}</div>
+                          <div>Раб. дни: {result.before.durationDays}</div>
+                          <div>Бюджет: {formatMoney(result.before.totalBudget)}</div>
+                          <div>Стоимость 1%: {formatMoney(result.before.costPerPercent)}</div>
+                        </div>
+                      </div>
+                      <div className="rounded-md border border-brand-gray/70 bg-white p-3">
+                        <h4 className="text-[11px] font-semibold text-brand-black">После</h4>
+                        <div className="mt-2 space-y-1 text-[11px] text-brand-black/80">
+                          <div>Финиш: {formatShortDateWithYear(after.finishDate)}</div>
+                          <div>
+                            Раб. дни: {after.durationDays}{" "}
+                            <span className={getComparisonDeltaClassName(durationDelta)}>
+                              ({formatComparisonDaysDelta(durationDelta)})
+                            </span>
+                          </div>
+                          <div>
+                            Бюджет: {formatMoney(after.totalBudget)}{" "}
+                            <span className={getComparisonDeltaClassName(budgetDelta)}>
+                              ({formatComparisonMoneyDelta(budgetDelta)})
+                            </span>
+                          </div>
+                          <div>
+                            Стоимость 1%: {formatMoney(after.costPerPercent)}{" "}
+                            <span className={getComparisonDeltaClassName(costPerPercentDelta)}>
+                              ({formatComparisonMoneyDelta(costPerPercentDelta)})
+                            </span>
+                          </div>
+                          <div>Recurring сервисы: {formatMoney(after.recurringServiceCost)}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 lg:grid-cols-2">
+                      <div className="rounded-md border border-brand-gray/70 bg-white p-3">
+                        <h4 className="text-[11px] font-semibold text-brand-black">
+                          Целевая команда ({currentCandidate.recommendations.length})
+                        </h4>
+                        {currentCandidate.recommendations.length === 0 ? (
+                          <div className="mt-2 text-[10px] text-brand-black/60">
+                            Изменения по ролям не требуются.
+                          </div>
+                        ) : (
+                          <div className="mt-2 overflow-x-auto">
+                            <table className="w-full text-[10px]">
+                              <thead>
+                                <tr className="border-b border-brand-gray/40">
+                                  <th className="px-1 py-1 text-left font-medium text-brand-black/60">Роль</th>
+                                  <th className="px-1 py-1 text-right font-medium text-brand-black/60">Люди</th>
+                                  <th className="px-1 py-1 text-right font-medium text-brand-black/60">Ч/нед</th>
+                                  <th className="px-1 py-1 text-right font-medium text-brand-black/60">Требуется</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {currentCandidate.recommendations.map(recommendation => (
+                                  <tr key={recommendation.roleId} className="border-b border-brand-gray/20">
+                                    <td className="px-1 py-1 text-brand-black">{recommendation.roleName}</td>
+                                    <td className="px-1 py-1 text-right text-brand-black">
+                                      {recommendation.currentHeadcount} → {recommendation.targetHeadcount}
+                                    </td>
+                                    <td className="px-1 py-1 text-right text-brand-black">
+                                      {formatLoadValue(recommendation.currentWeeklyCapacityHours)} →{" "}
+                                      {formatLoadValue(recommendation.targetWeeklyCapacityHours)}
+                                    </td>
+                                    <td className="px-1 py-1 text-right text-brand-black">
+                                      {formatLoadValue(recommendation.requiredWeeklyCapacityHours)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="rounded-md border border-brand-gray/70 bg-white p-3">
+                        <h4 className="text-[11px] font-semibold text-brand-black">Почему это оптимально</h4>
+                        {currentCandidate.bottleneckInsights.length === 0 ? (
+                          <div className="mt-2 text-[10px] text-brand-black/60">
+                            Узкие роли не выявлены в рамках текущей модели.
+                          </div>
+                        ) : (
+                          <ul className="mt-2 space-y-2 text-[11px] text-brand-black/80">
+                            {currentCandidate.bottleneckInsights.map(insight => (
+                              <li key={`${currentCandidate.id}-${insight.roleId}`}>
+                                <div className="font-medium">{insight.roleName}</div>
+                                <div>{insight.message}</div>
+                                <div className="text-[10px] text-brand-black/60">
+                                  {formatLoadValue(insight.currentWeeklyCapacityHours)} → {formatLoadValue(insight.targetWeeklyCapacityHours)} ч/нед,
+                                  требуется {formatLoadValue(insight.requiredWeeklyCapacityHours)} ч/нед,
+                                  эффект {formatComparisonDaysDelta(insight.estimatedDurationDeltaDays)} /
+                                  {" "}{formatComparisonMoneyDelta(insight.estimatedBudgetDelta)}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="rounded-md border border-brand-gray/70 bg-white p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-[11px] font-semibold text-brand-black">
+                          Действия применения ({currentCandidate.actions.length})
+                        </h4>
+                        <div className="text-[10px] text-brand-black/55">
+                          {actionCounts.addHires} найм / {actionCounts.loadChanges} загрузка / {actionCounts.reassignments} назначений
+                        </div>
+                      </div>
+                      {currentCandidate.actions.length === 0 ? (
+                        <div className="mt-2 text-[10px] text-brand-black/60">
+                          Улучшения не найдены в рамках текущих лимитов.
+                        </div>
+                      ) : (
+                        <div
+                          data-testid="scenario-optimizer-actions"
+                          className="mt-2 max-h-52 overflow-y-auto rounded-md border border-brand-gray/50 bg-surface-muted/20 px-3 py-2"
+                        >
+                          <ul className="space-y-1 text-[11px] text-brand-black/80">
+                            {currentCandidate.actions.map((action, index) => (
+                              <li key={`optimizer-action-${currentCandidate.id}-${index}`}>
+                                {formatOptimizationAction(action)}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      <div className="mt-3 rounded border border-brand-yellow/40 bg-brand-yellow/10 px-2 py-2 text-[10px] text-brand-black/70">
+                        {result.v1LimitNote}
+                      </div>
+                    </div>
                   </div>
                 );
-              }
-              const currentCandidate = selectedCandidate as ScenarioOptimizationCandidate;
-              const durationDelta = after.durationDays - result.before.durationDays;
-              const budgetDelta = after.totalBudget - result.before.totalBudget;
-              const costPerPercentDelta = after.costPerPercent - result.before.costPerPercent;
-              return (
-                <div className="mt-3 space-y-3">
-                  <div className="rounded border border-brand-gray/70 bg-white p-3">
-                    <h4 className="text-[11px] font-semibold text-brand-black">Pareto-варианты</h4>
-                    <div className="mt-2 grid gap-2 md:grid-cols-3">
-                      {result.frontier.candidates.map(candidate => {
-                        const isSelected = candidate.id === currentCandidate.id;
-                        return (
-                          <button
-                            key={candidate.id}
-                            type="button"
-                            onClick={() =>
-                              setScenarioOptimizerDialog(prev =>
-                                prev
-                                  ? {
-                                      ...prev,
-                                      selectedCandidateId: candidate.id,
-                                    }
-                                  : prev
-                              )
-                            }
-                            className={`rounded border px-3 py-2 text-left transition-colors ${
-                              isSelected
-                                ? "border-brand-black bg-brand-black text-white"
-                                : "border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                              <span>{candidate.label}</span>
-                              {candidate.isParetoOptimal && <span className="text-[9px] opacity-80">Pareto</span>}
-                            </div>
-                            <div className="mt-1 text-[10px] opacity-80">{candidate.summary}</div>
-                            <div className="mt-2 space-y-0.5 text-[10px] opacity-90">
-                              <div>Срок: {candidate.row.durationDays} дн</div>
-                              <div>Бюджет: {formatMoney(candidate.row.totalBudget)}</div>
-                              <div>Сервисы: {formatMoney(candidate.row.recurringServiceCost)}</div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+              })()}
+            </div>
 
-                  <div className="grid gap-3 md:grid-cols-2">
-                    <div className="rounded border border-brand-gray/70 bg-surface-muted/35 p-3">
-                      <h4 className="text-[11px] font-semibold text-brand-black">До</h4>
-                      <div className="mt-2 space-y-1 text-[11px] text-brand-black/80">
-                        <div>Финиш: {formatShortDateWithYear(result.before.finishDate)}</div>
-                        <div>Раб. дни: {result.before.durationDays}</div>
-                        <div>Бюджет: {formatMoney(result.before.totalBudget)}</div>
-                        <div>Стоимость 1%: {formatMoney(result.before.costPerPercent)}</div>
-                      </div>
-                    </div>
-                    <div className="rounded border border-brand-gray/70 bg-white p-3">
-                      <h4 className="text-[11px] font-semibold text-brand-black">После</h4>
-                      <div className="mt-2 space-y-1 text-[11px] text-brand-black/80">
-                        <div>Финиш: {formatShortDateWithYear(after.finishDate)}</div>
-                        <div>
-                          Раб. дни: {after.durationDays}{" "}
-                          <span className={getComparisonDeltaClassName(durationDelta)}>
-                            ({formatComparisonDaysDelta(durationDelta)})
-                          </span>
-                        </div>
-                        <div>
-                          Бюджет: {formatMoney(after.totalBudget)}{" "}
-                          <span className={getComparisonDeltaClassName(budgetDelta)}>
-                            ({formatComparisonMoneyDelta(budgetDelta)})
-                          </span>
-                        </div>
-                        <div>
-                          Стоимость 1%: {formatMoney(after.costPerPercent)}{" "}
-                          <span className={getComparisonDeltaClassName(costPerPercentDelta)}>
-                            ({formatComparisonMoneyDelta(costPerPercentDelta)})
-                          </span>
-                        </div>
-                        <div>Recurring сервисы: {formatMoney(after.recurringServiceCost)}</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 lg:grid-cols-2">
-                    <div className="rounded border border-brand-gray/70 bg-white p-3">
-                      <h4 className="text-[11px] font-semibold text-brand-black">
-                        Целевая команда ({currentCandidate.recommendations.length})
-                      </h4>
-                      {currentCandidate.recommendations.length === 0 ? (
-                        <div className="mt-2 text-[10px] text-brand-black/60">
-                          Изменения по ролям не требуются.
-                        </div>
-                      ) : (
-                        <div className="mt-2 overflow-x-auto">
-                          <table className="w-full text-[10px]">
-                            <thead>
-                              <tr className="border-b border-brand-gray/40">
-                                <th className="px-1 py-1 text-left font-medium text-brand-black/60">Роль</th>
-                                <th className="px-1 py-1 text-right font-medium text-brand-black/60">Люди</th>
-                                <th className="px-1 py-1 text-right font-medium text-brand-black/60">Ч/нед</th>
-                                <th className="px-1 py-1 text-right font-medium text-brand-black/60">Требуется</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {currentCandidate.recommendations.map(recommendation => (
-                                <tr key={recommendation.roleId} className="border-b border-brand-gray/20">
-                                  <td className="px-1 py-1 text-brand-black">{recommendation.roleName}</td>
-                                  <td className="px-1 py-1 text-right text-brand-black">
-                                    {recommendation.currentHeadcount} → {recommendation.targetHeadcount}
-                                  </td>
-                                  <td className="px-1 py-1 text-right text-brand-black">
-                                    {formatLoadValue(recommendation.currentWeeklyCapacityHours)} →{" "}
-                                    {formatLoadValue(recommendation.targetWeeklyCapacityHours)}
-                                  </td>
-                                  <td className="px-1 py-1 text-right text-brand-black">
-                                    {formatLoadValue(recommendation.requiredWeeklyCapacityHours)}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="rounded border border-brand-gray/70 bg-white p-3">
-                      <h4 className="text-[11px] font-semibold text-brand-black">Почему это оптимально</h4>
-                      {currentCandidate.bottleneckInsights.length === 0 ? (
-                        <div className="mt-2 text-[10px] text-brand-black/60">
-                          Узкие роли не выявлены в рамках текущей модели.
-                        </div>
-                      ) : (
-                        <ul className="mt-2 space-y-2 text-[11px] text-brand-black/80">
-                          {currentCandidate.bottleneckInsights.map(insight => (
-                            <li key={`${currentCandidate.id}-${insight.roleId}`}>
-                              <div className="font-medium">{insight.roleName}</div>
-                              <div>{insight.message}</div>
-                              <div className="text-[10px] text-brand-black/60">
-                                {formatLoadValue(insight.currentWeeklyCapacityHours)} → {formatLoadValue(insight.targetWeeklyCapacityHours)} ч/нед,
-                                требуется {formatLoadValue(insight.requiredWeeklyCapacityHours)} ч/нед,
-                                эффект {formatComparisonDaysDelta(insight.estimatedDurationDeltaDays)} /
-                                {" "}{formatComparisonMoneyDelta(insight.estimatedBudgetDelta)}
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="rounded border border-brand-gray/70 bg-white p-3">
-                    <h4 className="text-[11px] font-semibold text-brand-black">
-                      Действия применения ({currentCandidate.actions.length})
-                    </h4>
-                    {currentCandidate.actions.length === 0 ? (
-                      <div className="mt-2 text-[10px] text-brand-black/60">
-                        Улучшения не найдены в рамках текущих лимитов.
-                      </div>
-                    ) : (
-                      <ul className="mt-2 space-y-1 text-[11px] text-brand-black/80">
-                        {currentCandidate.actions.map((action, index) => (
-                          <li key={`optimizer-action-${currentCandidate.id}-${index}`}>• {formatOptimizationAction(action)}</li>
-                        ))}
-                      </ul>
-                    )}
-                    <div className="mt-3 rounded border border-brand-yellow/40 bg-brand-yellow/10 px-2 py-2 text-[10px] text-brand-black/70">
-                      {result.v1LimitNote}
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setScenarioOptimizerDialog(null)}
-                className="px-3 py-1.5 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
-              >
-                Отмена
-              </button>
-              <button
-                type="button"
-                onClick={applyScenarioOptimization}
-                disabled={
-                  isActionBusy("scenario-optimizer-apply") ||
-                  scenarioOptimizerLoading ||
-                  !scenarioOptimizerDialog.result ||
-                  !getSelectedOptimizationCandidate(scenarioOptimizerDialog) ||
-                  getSelectedOptimizationCandidate(scenarioOptimizerDialog)?.actions.length === 0
-                }
-                aria-busy={isActionBusy("scenario-optimizer-apply")}
-                className={`px-3 py-1.5 text-xs rounded-md bg-brand-yellow text-brand-black font-semibold ${
-                  isActionBusy("scenario-optimizer-apply") ||
-                  scenarioOptimizerLoading ||
-                  !scenarioOptimizerDialog.result ||
-                  !getSelectedOptimizationCandidate(scenarioOptimizerDialog) ||
-                  getSelectedOptimizationCandidate(scenarioOptimizerDialog)?.actions.length === 0
-                    ? "opacity-50 cursor-not-allowed"
-                    : `hover:bg-brand-yellow/80${busyButtonClassName(isActionBusy("scenario-optimizer-apply"))}`
-                }`}
-              >
-                <span className="inline-flex items-center gap-2">
-                  {renderBusySpinner(isActionBusy("scenario-optimizer-apply"), "h-3.5 w-3.5")}
-                  <span>Применить</span>
-                </span>
-              </button>
+            <div className="flex shrink-0 flex-col gap-2 border-t border-brand-gray/70 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-[10px] text-brand-black/60">
+                Применение обновит команду, ставки/загрузку и назначения строк выбранного сценария.
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setScenarioOptimizerDialog(null)}
+                  className="rounded-md border border-brand-gray bg-white px-3 py-1.5 text-xs text-brand-black hover:bg-brand-gray/20"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  onClick={applyScenarioOptimization}
+                  disabled={
+                    isActionBusy("scenario-optimizer-apply") ||
+                    scenarioOptimizerLoading ||
+                    !scenarioOptimizerDialog.result ||
+                    !getSelectedOptimizationCandidate(scenarioOptimizerDialog) ||
+                    getSelectedOptimizationCandidate(scenarioOptimizerDialog)?.actions.length === 0
+                  }
+                  aria-busy={isActionBusy("scenario-optimizer-apply")}
+                  className={`rounded-md bg-brand-yellow px-3 py-1.5 text-xs font-semibold text-brand-black ${
+                    isActionBusy("scenario-optimizer-apply") ||
+                    scenarioOptimizerLoading ||
+                    !scenarioOptimizerDialog.result ||
+                    !getSelectedOptimizationCandidate(scenarioOptimizerDialog) ||
+                    getSelectedOptimizationCandidate(scenarioOptimizerDialog)?.actions.length === 0
+                      ? "cursor-not-allowed opacity-50"
+                      : `hover:bg-brand-yellow/80${busyButtonClassName(isActionBusy("scenario-optimizer-apply"))}`
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    {renderBusySpinner(isActionBusy("scenario-optimizer-apply"), "h-3.5 w-3.5")}
+                    <span>Применить вариант</span>
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -23934,7 +24137,7 @@ function ProjectApp() {
             {/* Scenario Editor */}
             {(editingScenario !== null || scenarioNameDraft.trim().length > 0) && (
               <div className="border border-brand-gray rounded-lg p-4 space-y-4">
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="flex items-center gap-4">
                     <label className="text-xs text-brand-black/60">Название:</label>
                     <input
@@ -23946,107 +24149,129 @@ function ProjectApp() {
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <div className="relative">
-                      <button
-                        ref={scenarioDatePickerTriggerRef}
-                        onMouseDown={stopMouseDown}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (scenarioShowDatePicker) {
-                            setScenarioShowDatePicker(false);
-                            return;
-                          }
-                          openScenarioStartDatePicker();
-                        }}
-                        className="flex items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-yellow/40 rounded-md hover:bg-brand-yellow/15 transition-colors"
-                        title="Старт сценария"
-                      >
-                        <Calendar className="w-4 h-4 text-brand-black/60" />
-                        <span className="text-xs font-medium text-brand-black/60">Старт:</span>
-                        <span className="text-sm font-semibold text-brand-black">
-                          {formatLongDate(scenarioStartDateDraft)}
-                        </span>
-                      </button>
-
-                      {scenarioShowDatePicker && scenarioDateMenuPosition && createPortal(
-                        <CalendarPopover
-                          ref={scenarioDatePickerRef}
+                  <div className="flex flex-col items-end gap-2">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <div className="relative">
+                        <button
+                          ref={scenarioDatePickerTriggerRef}
                           onMouseDown={stopMouseDown}
-                          calendarDate={calendarDate}
-                          rows={calendarRows}
-                          selectedDate={scenarioStartDateDraft}
-                          onPrevMonth={prevMonth}
-                          onNextMonth={nextMonth}
-                          onSelectDate={selectScenarioStartDate}
-                          actions={[
-                            {
-                              id: "scenario-today",
-                              label: "Сегодня",
-                              onClick: () => {
-                                const today = new Date();
-                                setScenarioStartDateDraft(today);
-                                setCalendarDate(today);
-                                setScenarioShowDatePicker(false);
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (scenarioShowDatePicker) {
+                              setScenarioShowDatePicker(false);
+                              return;
+                            }
+                            openScenarioStartDatePicker();
+                          }}
+                          className="flex items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-yellow/40 rounded-md hover:bg-brand-yellow/15 transition-colors"
+                          title="Старт сценария"
+                        >
+                          <Calendar className="w-4 h-4 text-brand-black/60" />
+                          <span className="text-xs font-medium text-brand-black/60">Старт:</span>
+                          <span className="text-sm font-semibold text-brand-black">
+                            {formatLongDate(scenarioStartDateDraft)}
+                          </span>
+                        </button>
+
+                        {scenarioShowDatePicker && scenarioDateMenuPosition && createPortal(
+                          <CalendarPopover
+                            ref={scenarioDatePickerRef}
+                            onMouseDown={stopMouseDown}
+                            calendarDate={calendarDate}
+                            rows={calendarRows}
+                            selectedDate={scenarioStartDateDraft}
+                            onPrevMonth={prevMonth}
+                            onNextMonth={nextMonth}
+                            onSelectDate={selectScenarioStartDate}
+                            actions={[
+                              {
+                                id: "scenario-today",
+                                label: "Сегодня",
+                                onClick: () => {
+                                  const today = new Date();
+                                  setScenarioStartDateDraft(today);
+                                  setCalendarDate(today);
+                                  setScenarioShowDatePicker(false);
+                                },
                               },
-                            },
-                          ]}
-                          style={{ top: scenarioDateMenuPosition.top, left: scenarioDateMenuPosition.left }}
-                          dayKeyPrefix="scenario-start"
-                        />,
-                        document.body
-                      )}
+                            ]}
+                            style={{ top: scenarioDateMenuPosition.top, left: scenarioDateMenuPosition.left }}
+                            dayKeyPrefix="scenario-start"
+                          />,
+                          document.body
+                        )}
+                      </div>
+
+                      <div
+                        className="flex items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md"
+                        title="Дедлайн сценария"
+                      >
+                        <Calendar className="w-4 h-4 text-red-600" />
+                        <span className="text-xs font-medium text-red-600">Дедлайн:</span>
+                        <span className="text-sm font-semibold text-red-700">
+                          {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
+                            ? formatLongDate(parseDateKey(scenarioCalculatedSchedule.forecastFinish))
+                            : formatLongDate(scenarioDraftMetrics.forecastFinish)}
+                        </span>
+                      </div>
+
+                      <div
+                        className="flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-brand-gray rounded-md"
+                        title="Длительность сценария в календарных днях"
+                      >
+                        <span className="text-xs font-medium text-brand-black/60">Календ. дни:</span>
+                        <span className="text-sm font-semibold text-brand-black">
+                          {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
+                            ? scenarioCalculatedSchedule.totalCalendarDays
+                            : scenarioDraftMetrics.forecastCalendarDurationDays}
+                        </span>
+                      </div>
+
+                      <div
+                        className="flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-brand-gray rounded-md"
+                        title="Длительность сценария в рабочих днях"
+                      >
+                        <span className="text-xs font-medium text-brand-black/60">Раб. дни:</span>
+                        <span className="text-sm font-semibold text-brand-black">
+                          {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
+                            ? scenarioCalculatedSchedule.totalDurationDays
+                            : scenarioDraftMetrics.forecastDurationDays}
+                        </span>
+                      </div>
+
+                      <div
+                        className="flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-brand-gray rounded-md"
+                        title={
+                          scenarioCycleBudgetTotals
+                            ? `Общий бюджет сценария по рассчитанной раскладке: команда ${formatMoney(scenarioCycleBudgetTotals.laborCost)} + сервисы ${formatMoney(scenarioCycleBudgetTotals.serviceCost)}`
+                            : "Общий бюджет сценария"
+                        }
+                      >
+                        <span className="text-xs font-medium text-brand-black/60">Бюджет:</span>
+                        <span className="text-sm font-semibold text-brand-black">
+                          {formatMoney(scenarioCycleBudgetTotals?.totalCost ?? scenarioDraftMetrics.totalCost)}
+                        </span>
+                      </div>
                     </div>
 
-                    <div
-                      className="flex items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md"
-                      title="Дедлайн сценария"
-                    >
-                      <Calendar className="w-4 h-4 text-red-600" />
-                      <span className="text-xs font-medium text-red-600">Дедлайн:</span>
-                      <span className="text-sm font-semibold text-red-700">
-                        {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
-                          ? formatLongDate(parseDateKey(scenarioCalculatedSchedule.forecastFinish))
-                          : formatLongDate(scenarioDraftMetrics.forecastFinish)}
-                      </span>
-                    </div>
-
-                    <div
-                      className="flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-brand-gray rounded-md"
-                      title="Длительность сценария в календарных днях"
-                    >
-                      <span className="text-xs font-medium text-brand-black/60">Календ. дни:</span>
-                      <span className="text-sm font-semibold text-brand-black">
-                        {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
-                          ? scenarioCalculatedSchedule.totalCalendarDays
-                          : scenarioDraftMetrics.forecastCalendarDurationDays}
-                      </span>
-                    </div>
-
-                    <div
-                      className="flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-brand-gray rounded-md"
-                      title="Длительность сценария в рабочих днях"
-                    >
-                      <span className="text-xs font-medium text-brand-black/60">Раб. дни:</span>
-                      <span className="text-sm font-semibold text-brand-black">
-                        {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
-                          ? scenarioCalculatedSchedule.totalDurationDays
-                          : scenarioDraftMetrics.forecastDurationDays}
-                      </span>
-                    </div>
-
-                    <div
-                      className="flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-brand-gray rounded-md"
-                      title={
-                        scenarioCycleBudgetTotals
-                          ? `Общий бюджет сценария по рассчитанной раскладке: команда ${formatMoney(scenarioCycleBudgetTotals.laborCost)} + сервисы ${formatMoney(scenarioCycleBudgetTotals.serviceCost)}`
-                          : "Общий бюджет сценария"
-                      }
-                    >
-                      <span className="text-xs font-medium text-brand-black/60">Бюджет:</span>
-                      <span className="text-sm font-semibold text-brand-black">
-                        {formatMoney(scenarioCycleBudgetTotals?.totalCost ?? scenarioDraftMetrics.totalCost)}
-                      </span>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCancelScenarioEdit}
+                        className="px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
+                      >
+                        Отмена
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveScenario}
+                        disabled={isProjectArchived || isActionBusy("scenarios-save")}
+                        aria-busy={isActionBusy("scenarios-save")}
+                        className={`inline-flex items-center gap-2 px-3 py-1 bg-accent text-brand-black rounded text-xs hover:bg-accent-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-accent${busyButtonClassName(isActionBusy("scenarios-save"))}`}
+                      >
+                        {renderBusySpinner(isActionBusy("scenarios-save"), "h-3 w-3")}
+                        <span>{editingScenario ? "Сохранить" : "Создать"}</span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -24443,6 +24668,74 @@ function ProjectApp() {
                     </button>
                   </div>
                 )}
+
+                <div className="space-y-2">
+                  <datalist id="scenario-tasktype-names">
+                    {scenarioTaskTypesView
+                      .slice()
+                      .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+                      .map(tt => (
+                        <option key={`scenario-tt-${tt.id}`} value={tt.name} />
+                      ))}
+                  </datalist>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={addScenarioLine}
+                      className="inline-flex items-center gap-1 px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
+                      title="Добавить строку без эпика"
+                    >
+                      <Plus className="w-3 h-3" />
+                      Строка без эпика
+                    </button>
+
+                    <div className="flex flex-wrap items-center gap-1 rounded border border-brand-gray bg-white p-1">
+                      <span className="text-[10px] text-brand-black/70 whitespace-nowrap">Шаг 1: группы</span>
+                      <input
+                        type="text"
+                        value={scenarioGroupBaseNameDraft}
+                        onChange={(e) => setScenarioGroupBaseNameDraft(e.target.value)}
+                        className="w-28 text-xs border border-brand-gray rounded px-2 py-1"
+                        placeholder="Курс №"
+                        title="Базовое имя групп"
+                      />
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={scenarioGroupCountDraft}
+                        onChange={(e) => setScenarioGroupCountDraft(e.target.value)}
+                        className="w-16 text-xs text-right border border-brand-gray rounded px-2 py-1"
+                        title="Количество групп"
+                      />
+                      <button
+                        type="button"
+                        onClick={addScenarioGroupsByPattern}
+                        className="inline-flex items-center gap-1 px-2 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
+                        title="Создать группы по шаблону"
+                      >
+                        <Plus className="w-3 h-3" />
+                        Создать
+                      </button>
+                    </div>
+                  </div>
+
+                  {scenarioGroupBuilderError && (
+                    <div className="text-[10px] text-red-600">{scenarioGroupBuilderError}</div>
+                  )}
+                  {scenarioEpicBuilderError && (
+                    <div className="text-[10px] text-red-600">{scenarioEpicBuilderError}</div>
+                  )}
+
+                  <div className="text-[10px] text-brand-black/60">
+                    Шаг 2: добавляйте эпики прямо в строках групп в таблице ниже.
+                  </div>
+
+                  <div className="text-[10px] text-brand-black/60">
+                    Часы считаются как <span className="font-medium">Единиц × Часы/ед</span>
+                  </div>
+                </div>
 
                 {(
                   <div className="space-y-2">
@@ -25230,94 +25523,8 @@ function ProjectApp() {
                       </tfoot>
                       </table>
                     </div>
-
-                    <div className="space-y-2">
-                      <datalist id="scenario-tasktype-names">
-                        {scenarioTaskTypesView
-                          .slice()
-                          .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-                          .map(tt => (
-                            <option key={`scenario-tt-${tt.id}`} value={tt.name} />
-                          ))}
-                      </datalist>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={addScenarioLine}
-                          className="inline-flex items-center gap-1 px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
-                          title="Добавить строку без эпика"
-                        >
-                          <Plus className="w-3 h-3" />
-                          Строка без эпика
-                        </button>
-
-                        <div className="flex flex-wrap items-center gap-1 rounded border border-brand-gray bg-white p-1">
-                          <span className="text-[10px] text-brand-black/70 whitespace-nowrap">Шаг 1: группы</span>
-                          <input
-                            type="text"
-                            value={scenarioGroupBaseNameDraft}
-                            onChange={(e) => setScenarioGroupBaseNameDraft(e.target.value)}
-                            className="w-28 text-xs border border-brand-gray rounded px-2 py-1"
-                            placeholder="Курс №"
-                            title="Базовое имя групп"
-                          />
-                          <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={scenarioGroupCountDraft}
-                            onChange={(e) => setScenarioGroupCountDraft(e.target.value)}
-                            className="w-16 text-xs text-right border border-brand-gray rounded px-2 py-1"
-                            title="Количество групп"
-                          />
-                          <button
-                            type="button"
-                            onClick={addScenarioGroupsByPattern}
-                            className="inline-flex items-center gap-1 px-2 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
-                            title="Создать группы по шаблону"
-                          >
-                            <Plus className="w-3 h-3" />
-                            Создать
-                          </button>
-                        </div>
-                      </div>
-
-                      {scenarioGroupBuilderError && (
-                        <div className="text-[10px] text-red-600">{scenarioGroupBuilderError}</div>
-                      )}
-                      {scenarioEpicBuilderError && (
-                        <div className="text-[10px] text-red-600">{scenarioEpicBuilderError}</div>
-                      )}
-
-                      <div className="text-[10px] text-brand-black/60">
-                        Шаг 2: добавляйте эпики прямо в строках групп в таблице выше.
-                      </div>
-
-                      <div className="text-[10px] text-brand-black/60">
-                        Часы считаются как <span className="font-medium">Единиц × Часы/ед</span>
-                      </div>
-                    </div>
                   </div>
                 )}
-
-                <div className="flex justify-end gap-2">
-                  <button
-                    onClick={handleCancelScenarioEdit}
-                    className="px-3 py-1 border border-brand-gray text-brand-black rounded text-xs hover:bg-brand-gray/30 transition-colors"
-                  >
-                    Отмена
-                  </button>
-                  <button
-                    onClick={handleSaveScenario}
-                    disabled={isProjectArchived || isActionBusy("scenarios-save")}
-                    aria-busy={isActionBusy("scenarios-save")}
-                    className={`inline-flex items-center gap-2 px-3 py-1 bg-accent text-brand-black rounded text-xs hover:bg-accent-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-accent${busyButtonClassName(isActionBusy("scenarios-save"))}`}
-                  >
-                    {renderBusySpinner(isActionBusy("scenarios-save"), "h-3 w-3")}
-                    <span>{editingScenario ? "Сохранить" : "Создать"}</span>
-                  </button>
-                </div>
               </div>
             )}
 
@@ -25397,10 +25604,9 @@ function ProjectApp() {
                             )}
                           </button>
                           <button
+                            type="button"
                             onClick={() => {
-                              void runWithBusy(`scenarios-delete:${scenario.id}`, async () => {
-                                await handleDeleteScenario(scenario.id);
-                              });
+                              requestDeleteScenario(scenario);
                             }}
                             disabled={isActionBusy(`scenarios-delete:${scenario.id}`)}
                             aria-busy={isActionBusy(`scenarios-delete:${scenario.id}`)}
@@ -25587,7 +25793,8 @@ function ProjectApp() {
                                         <button
                                           type="button"
                                           onClick={() => openScenarioOptimizer(row.scenarioId, row.scenarioName)}
-                                          className="px-2 py-1 text-[10px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                                          title="Подобрать варианты команды и назначений для этого сценария"
+                                          className="whitespace-nowrap rounded border border-brand-gray bg-white px-2 py-1 text-[10px] text-brand-black hover:bg-accent-soft"
                                         >
                                           Оптимизировать
                                         </button>
@@ -25642,7 +25849,7 @@ function ProjectApp() {
                                                               : `+${formatLoadValue(role.weeklySurplusHours)}`}
                                                           </td>
                                                           <td className="px-1 py-1 text-right text-brand-black">{formatMoney(role.weeklyCapacityCost)}</td>
-                                                          <td className="px-1 py-1 text-right text-brand-black">{formatMoney(role.capacityCost)}</td>
+                                                          <td className="px-1 py-1 text-right text-brand-black">{formatMoney(role.laborCost)}</td>
                                                         </tr>
                                                       ))}
                                                     </tbody>

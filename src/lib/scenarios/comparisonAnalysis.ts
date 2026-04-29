@@ -10,6 +10,8 @@ import {
 import type {
   Resource,
   Scenario,
+  ScenarioCalculatedSchedule,
+  ScenarioCalculatedSlot,
   ScenarioCatalog,
   ScenarioLine,
   ServiceExpense,
@@ -116,6 +118,7 @@ export type BuildScenarioComparisonRowParams = {
   startDate: Date;
   catalog: ScenarioCatalog;
   monthlyServiceBase: number;
+  calculatedSchedule?: ScenarioCalculatedSchedule | null;
 };
 
 type ResolvedLine = {
@@ -183,6 +186,14 @@ const getScenarioRangeDays = (startDate: Date, finishDate: Date): number => {
   const finish = normalizeDate(finishDate).getTime();
   if (finish < start) return 1;
   return Math.max(1, Math.floor((finish - start) / DAY_MS) + 1);
+};
+
+const parseDateKey = (dateKey: string): Date => {
+  const [yearRaw, monthRaw, dayRaw] = dateKey.split("-").map(Number);
+  const year = Number.isFinite(yearRaw) ? yearRaw : 1970;
+  const month = Number.isFinite(monthRaw) ? monthRaw : 1;
+  const day = Number.isFinite(dayRaw) ? dayRaw : 1;
+  return normalizeDate(new Date(year, Math.max(0, month - 1), Math.max(1, day)));
 };
 
 const enumerateMonthsInclusive = (startDate: Date, finishDate: Date): Date[] => {
@@ -416,14 +427,14 @@ const buildBottleneckInsights = (roleBreakdown: ScenarioRoleBreakdown[]): Scenar
 const buildCashFlow = (
   startDate: Date,
   finishDate: Date,
-  teamCapacityCost: number,
+  laborCost: number,
   monthlyServiceBase: number
 ): ScenarioCashFlowMonth[] => {
   const totalDays = getScenarioRangeDays(startDate, finishDate);
   const months = enumerateMonthsInclusive(startDate, finishDate);
   return months.map(monthStart => {
     const overlapDays = getMonthRangeOverlapDaysInclusive(monthStart, startDate, finishDate);
-    const teamCost = totalDays > 0 ? (teamCapacityCost * overlapDays) / totalDays : 0;
+    const teamCost = totalDays > 0 ? (laborCost * overlapDays) / totalDays : 0;
     const serviceCost = monthlyServiceBase;
     return {
       monthKey: toIsoMonth(monthStart),
@@ -433,6 +444,133 @@ const buildCashFlow = (
       totalCost: teamCost + serviceCost,
     };
   });
+};
+
+const getCycleBudgetTotals = (
+  schedule: ScenarioCalculatedSchedule | null | undefined
+): { laborCost: number; serviceCost: number; totalCost: number } | null => {
+  if (
+    (schedule?.planningMode !== "cycle_budget" && schedule?.planningMode !== "budget_deadline") ||
+    !schedule.cycleBudgetDiagnostics?.length
+  ) {
+    return null;
+  }
+
+  return schedule.cycleBudgetDiagnostics.reduce(
+    (summary, cycle) => ({
+      laborCost: summary.laborCost + ensureNonNegative(cycle.laborCost),
+      serviceCost: summary.serviceCost + ensureNonNegative(cycle.serviceCost),
+      totalCost: summary.totalCost + ensureNonNegative(cycle.totalCost),
+    }),
+    { laborCost: 0, serviceCost: 0, totalCost: 0 }
+  );
+};
+
+const buildCycleBudgetCashFlow = (
+  schedule: ScenarioCalculatedSchedule,
+  fallbackStartDate: Date,
+  fallbackFinishDate: Date
+): ScenarioCashFlowMonth[] => {
+  const monthMap = new Map<string, ScenarioCashFlowMonth>();
+  enumerateMonthsInclusive(fallbackStartDate, fallbackFinishDate).forEach(monthStart => {
+    const monthKey = toIsoMonth(monthStart);
+    monthMap.set(monthKey, {
+      monthKey,
+      monthLabel: getMonthLabel(monthKey),
+      teamCost: 0,
+      serviceCost: 0,
+      totalCost: 0,
+    });
+  });
+
+  schedule.cycleBudgetDiagnostics?.forEach(cycle => {
+    const monthKey = toIsoMonth(parseDateKey(cycle.startDate));
+    const existing =
+      monthMap.get(monthKey) ?? {
+        monthKey,
+        monthLabel: getMonthLabel(monthKey),
+        teamCost: 0,
+        serviceCost: 0,
+        totalCost: 0,
+      };
+    const teamCost = existing.teamCost + ensureNonNegative(cycle.laborCost);
+    const serviceCost = existing.serviceCost + ensureNonNegative(cycle.serviceCost);
+    monthMap.set(monthKey, {
+      ...existing,
+      teamCost,
+      serviceCost,
+      totalCost: teamCost + serviceCost,
+    });
+  });
+
+  return [...monthMap.values()].sort((a, b) => a.monthKey.localeCompare(b.monthKey));
+};
+
+const calculateSlotLaborCost = (
+  slot: ScenarioCalculatedSlot,
+  catalog: ScenarioCatalog
+): number => {
+  if (!slot.resourceId) return 0;
+  const rate = ensureNonNegative(
+    getEffectiveRateForDate(slot.resourceId, parseDateKey(slot.startDate), catalog.resourceRates, catalog.resources)
+  );
+  return ensureNonNegative(slot.totalHours) * rate;
+};
+
+const calculateScheduleLaborCost = (
+  schedule: ScenarioCalculatedSchedule | null | undefined,
+  catalog: ScenarioCatalog
+): number | null => {
+  if (!schedule?.slots?.length) return null;
+  return schedule.slots.reduce((sum, slot) => sum + calculateSlotLaborCost(slot, catalog), 0);
+};
+
+const buildScheduleCashFlow = (
+  schedule: ScenarioCalculatedSchedule,
+  catalog: ScenarioCatalog,
+  startDate: Date,
+  finishDate: Date,
+  monthlyServiceBase: number
+): ScenarioCashFlowMonth[] => {
+  const monthMap = new Map<string, ScenarioCashFlowMonth>();
+  enumerateMonthsInclusive(startDate, finishDate).forEach(monthStart => {
+    const monthKey = toIsoMonth(monthStart);
+    monthMap.set(monthKey, {
+      monthKey,
+      monthLabel: getMonthLabel(monthKey),
+      teamCost: 0,
+      serviceCost: monthlyServiceBase,
+      totalCost: monthlyServiceBase,
+    });
+  });
+
+  schedule.slots.forEach(slot => {
+    const slotCost = calculateSlotLaborCost(slot, catalog);
+    if (slotCost <= 0) return;
+    const totalHours = ensureNonNegative(slot.totalHours);
+    if (totalHours <= 0) return;
+    Object.entries(slot.hoursPerDay).forEach(([dateKey, hours]) => {
+      const dayHours = ensureNonNegative(hours);
+      if (dayHours <= 0) return;
+      const monthKey = toIsoMonth(parseDateKey(dateKey));
+      const existing =
+        monthMap.get(monthKey) ?? {
+          monthKey,
+          monthLabel: getMonthLabel(monthKey),
+          teamCost: 0,
+          serviceCost: monthlyServiceBase,
+          totalCost: monthlyServiceBase,
+        };
+      const teamCost = existing.teamCost + (slotCost * dayHours) / totalHours;
+      monthMap.set(monthKey, {
+        ...existing,
+        teamCost,
+        totalCost: teamCost + existing.serviceCost,
+      });
+    });
+  });
+
+  return [...monthMap.values()].sort((a, b) => a.monthKey.localeCompare(b.monthKey));
 };
 
 export const calculateMonthlyServiceBase = (serviceExpenses: ServiceExpense[]): number =>
@@ -509,18 +647,27 @@ export const buildScenarioComparisonRow = (
     startDate,
     catalog,
     monthlyServiceBase,
+    calculatedSchedule,
   } = params;
   const calendarDays = Math.max(1, Math.round(metrics.forecastCalendarDurationDays));
   const durationDays = Math.max(1, Math.round(metrics.forecastDurationDays));
   const activeWeeks = Math.max(1 / 7, calendarDays / 7);
   const resolvedLines = resolveLineRows(lines, startDate, catalog);
   const roleBreakdown = buildRoleBreakdown(resolvedLines, startDate, activeWeeks, catalog);
-  const laborCost = resolvedLines.reduce((sum, item) => sum + item.laborCost, 0);
+  const estimatedLaborCost = resolvedLines.reduce((sum, item) => sum + item.laborCost, 0);
   const teamCapacityCost = roleBreakdown.reduce((sum, role) => sum + role.capacityCost, 0);
   const finishDate = normalizeDate(metrics.forecastFinish);
-  const cashFlow = buildCashFlow(startDate, finishDate, teamCapacityCost, monthlyServiceBase);
-  const recurringServiceCost = cashFlow.reduce((sum, month) => sum + month.serviceCost, 0);
-  const totalBudget = teamCapacityCost + recurringServiceCost;
+  const cycleBudgetTotals = getCycleBudgetTotals(calculatedSchedule);
+  const scheduledLaborCost = calculateScheduleLaborCost(calculatedSchedule, catalog);
+  const laborCost = cycleBudgetTotals?.laborCost ?? scheduledLaborCost ?? estimatedLaborCost;
+  const cashFlow = cycleBudgetTotals && calculatedSchedule
+    ? buildCycleBudgetCashFlow(calculatedSchedule, startDate, finishDate)
+    : calculatedSchedule
+      ? buildScheduleCashFlow(calculatedSchedule, catalog, startDate, finishDate, monthlyServiceBase)
+      : buildCashFlow(startDate, finishDate, laborCost, monthlyServiceBase);
+  const recurringServiceCost =
+    cycleBudgetTotals?.serviceCost ?? cashFlow.reduce((sum, month) => sum + month.serviceCost, 0);
+  const totalBudget = cycleBudgetTotals?.totalCost ?? laborCost + recurringServiceCost;
   const totalHeadcount = roleBreakdown.reduce((sum, role) => sum + role.headcount, 0);
   const totalWeeklyLoadHours = roleBreakdown.reduce((sum, role) => sum + role.currentWeeklyCapacityHours, 0);
   const totalWeeklyCapacityCost = roleBreakdown.reduce((sum, role) => sum + role.weeklyCapacityCost, 0);
@@ -584,6 +731,7 @@ export const buildScenarioComparisonRows = (
       startDate,
       catalog,
       monthlyServiceBase,
+      calculatedSchedule: scenario.calculatedSchedule ?? null,
     });
   });
 
