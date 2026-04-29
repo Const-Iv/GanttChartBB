@@ -1,5 +1,89 @@
 # QA implementation log
 
+## 2026-04-29 12:54 MSK — MBA RUS open/read-only performance and autosave guard
+
+### Scope
+
+- Task ID: 20260429-120308-9ef8
+- Branch: `codex/20260429-120308-9ef8-skoroast-raboty`
+- Change: ускорено открытие больших проектов и закрыт класс ложных сохранений при простом просмотре проекта.
+
+### STAR + profile data + repo-RAG
+
+- Situation: проект `MBA RUS` содержит 3124 задачи и 2948 назначений; загрузка состояния была около 3.0 MB без сжатия, а простое открытие могло обновлять `updatedAt`.
+- Task: ускорить передачу/открытие и гарантировать, что просмотр готового проекта не меняет данные.
+- Action: проверка выполнена на локальной копии `qa-mba-rus-copy`; добавлено сжатие больших API-ответов, read-only autosave guard на клиенте и no-op guard на сервере; сокращены повторные поиски/перерисовки на Gantt hot path.
+- Result: локальная копия открывается без `PATCH/PUT /api/state`, `updatedAt` не меняется, state-response сжимается с 3041201 B до 125619 B gzip / 106262 B brotli.
+- profile data:
+  - changed zones: `ui`, `api`, `tests`;
+  - high-risk class: persistence/read-only open + large project performance;
+  - live copy safety: финальные проверки выполнялись на `tmp/mba-rus-copy/gantt-bb.sqlite`, не на живом `MBA RUS`;
+  - perf evidence: warmed local dev browser `visibleMs=2389`, long tasks `count=3`, `total=5324ms`, `max=2050ms`.
+- repo-RAG:
+  - checked `Docs/qa-implementation-log.md`, `Docs/change-ledger.md`, `.memory-bank/*`, `CODEX_MEMORY.md`;
+  - relevant recurring classes: project-open persistence guard, isolated Playwright DB, preview/runtime isolation.
+
+### Stage history
+
+1. Stage: production read-only diagnosis
+- Result: `PASS with finding`
+- Notes:
+  - server load was normal; bottleneck was large response size + frontend work;
+  - discovered existing defect: simple production open updated `MBA RUS` `updatedAt` before this fix existed.
+
+2. Stage: local copy setup
+- Result: `PASS`
+- Evidence:
+  - copied `MBA RUS` into `tmp/mba-rus-copy/state.json` and `tmp/mba-rus-copy/gantt-bb.sqlite`;
+  - copy id: `qa-mba-rus-copy`;
+  - live project was not used for fix experiments.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm run typecheck`
+  - `npm run lint -- --quiet`
+  - `node --test backend/tests/contracts/response-compression.test.mjs backend/tests/contracts/db-project-changes-noop.test.mjs`
+  - `npm run qa:smoke:pr -- --grep "read-only open"`
+- Actual:
+  - `PASS`: typecheck.
+  - `PASS`: lint quiet.
+  - `PASS`: backend compression + no-op persistence contracts.
+  - `PASS`: isolated browser smoke `read-only open`.
+
+4. Stage: full deterministic gate
+- Command:
+  - `npm run qa:agent`
+  - `npm run task:qa:agent`
+- Actual:
+  - `PASS`: lint, typecheck, tests, build.
+  - Lint warnings remained baseline warnings only; no lint errors.
+  - `PASS`: task QA repeated full gate, then `qa:smoke:pr` on isolated SQLite (`10 passed`, `5 skipped`).
+  - Preview prepared: frontend `http://localhost:3474/gant`, backend health `http://localhost:4474/api/health`.
+
+5. Stage: local MBA copy browser evidence
+- Expected:
+  - simple open + navigate away does not save state;
+  - response size is below 150 KB with compression.
+- Actual:
+  - `PASS`: `updatedAtChanged=false`, `writes=[]`.
+  - `PASS`: 3041201 B identity -> 125619 B gzip / 106262 B brotli.
+
+### Temporary test data cleanup
+
+- Manual temporary project `qa-readonly-*`: deleted through local API.
+- Isolated smoke QA project: cleaned by `withQaWorkspaceViaApi`.
+- Local MBA copy remains in `tmp/mba-rus-copy/` as local scratch evidence only and is outside committed files.
+- Cleanup result: `PASS`.
+
+### Rollback notes
+
+- Safe rollback: revert `backend/src/index.js`, `backend/src/db.js`, `src/app/page.tsx`, `backend/tests/contracts/response-compression.test.mjs`, `backend/tests/contracts/db-project-changes-noop.test.mjs`, `tests/e2e/project-crud-status.spec.ts`, and this log entry.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-04-24 12:37 — Scenario work-days metric and footer dedupe
 
 ### Scope

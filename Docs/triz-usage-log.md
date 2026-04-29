@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-04-29 12:54:22 — TRIZ_TRIGGER
+- Task ID: 20260429-120308-9ef8
+- Branch: codex/20260429-120308-9ef8-skoroast-raboty
+- Title: скорость MBA RUS
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Фикс затронул `ui` и `api` зоны, а repo-RAG показал повторяемые классы project-open persistence guard и isolated browser QA.
+- Details: {"crossModuleConflict":{"zones":["ui","api"],"zoneCount":2},"historicalRecurrence":{"matched":true,"sources":["Docs/qa-implementation-log.md","Docs/change-ledger.md",".memory-bank/*","CODEX_MEMORY.md"],"matches":["project open/persistence guard","isolated Playwright DB","project page live browser evidence"]}}
+
+## 2026-04-29 12:54:23 — TRIZ_APPLIED
+- Task ID: 20260429-120308-9ef8
+- Branch: codex/20260429-120308-9ef8-skoroast-raboty
+- Title: скорость MBA RUS
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применены TRIZ-подходы для разведения “быстро показать большой проект” и “не сохранять при просмотре”.
+- Details: {"contradiction":"большой проект должен открываться быстрее и может требовать внутренних нормализаций вида, но простое открытие не должно менять данные или дату обновления","principles":["1: сегментация (разделены передача state, read-only open guard и Gantt render hot path)","10: предварительное действие (сервер сжимает большой ответ до передачи клиенту)","24: посредник (клиентский baseline/interaction guard и серверный no-op guard между внутренней нормализацией и записью в SQLite)","3: локальное качество (Gantt lookup maps и пропуск same-value state updates уменьшают лишнюю работу на большом проекте)"],"resolved":"просмотр готового проекта не отправляет state-write и не меняет updatedAt; пустые/legacy viewState больше не сохраняются от внутренних default-синков; 3.0 MB state сжимается до 125619 B gzip / 106262 B brotli","fallback":"dev-browser long task total на локальной машине всё ещё заметен для 3000+ задач; следующий отдельный шаг при необходимости — виртуализация/порционная отрисовка строк Ганта"}
+
+## 2026-04-29 12:58:27 — TRIZ_TRIGGER
+- Task ID: 20260429-120308-9ef8
+- Branch: codex/20260429-120308-9ef8-skoroast-raboty
+- Title: скороасть работы
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["скороасть","работы","codexmemory","qaimplementationlog","trizusagelog","projectcrudstatusspec","contracts","dbprojectchangesnooptest","responsecompressiontest"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"работы"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"работы"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"работы"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"contracts"}]}}
+
 ## 2026-04-29 11:50:47 — TRIZ_TRIGGER
 - Task ID: 20260429-113015-f04d
 - Branch: codex/20260429-113015-f04d-propazha-proekta

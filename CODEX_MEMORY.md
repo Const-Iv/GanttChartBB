@@ -90,6 +90,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -98,6 +99,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-04-29
+  - Context: Большой проект `MBA RUS` открывался медленно, а простое открытие могло сохранять нормализованное состояние вида и менять `updatedAt`.
+  - Root cause pattern: Внутренние default/sync-обновления view state на project open смешивались с пользовательскими изменениями, а большой `/api/state` отдавался без compression.
+  - Prevention rule: Read-only open готового проекта должен сравниваться с loaded baseline и не ставить `PATCH/PUT /api/state` без user interaction или entity changes; серверный no-op guard должен дополнительно не трогать `updatedAt` при пустом совпадающем patch.
+  - Verification check: `npm run qa:smoke:pr -- --grep "read-only open"`, backend no-op contract, local large-copy browser check `updatedAtChanged=false`, `writes=[]`.
 
 - 2026-04-22
   - Context: Пользователь уточнил, что в этом проекте используется только Codex, а повторный Codex Desktop popup предлагал импортировать BMAD skills из `.claude/skills`.
@@ -1008,6 +1015,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1016,6 +1024,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-04-29
+  - Task: Ускорить и обезопасить открытие большого проекта `MBA RUS`.
+  - Decision: Added API response compression, client read-only autosave guards based on loaded baseline + user interaction, server no-op `updatedAt` guard, Gantt lookup/render hot-path reductions, and regression coverage for compression/read-only open.
+  - Impact: Local `MBA RUS` copy opens without state writes, compressed state response is below 150 KB, and simple viewing no longer changes project modification time.
+  - Follow-up: If 3000+ task interaction still feels heavy after deploy, the next scoped optimization should be Gantt row virtualization or staged row rendering rather than more persistence changes.
 
 - 2026-04-22
   - Task: Перевести BMAD skill entrypoints с Claude на Codex-only setup.
