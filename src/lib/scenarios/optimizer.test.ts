@@ -96,6 +96,170 @@ describe("optimizer", () => {
     expect(result.selectedCandidate?.bottleneckInsights.some(insight => insight.roleId === "role-design")).toBe(true);
   });
 
+  it("бюджетный режим выбирает только кандидата с экономией", () => {
+    const resources: Resource[] = [
+      {
+        id: "res-d-1",
+        firstName: "Designer",
+        lastName: "LowLoad",
+        roleId: "role-design",
+        color: "#FBBF24",
+        maxUnits: 10,
+        hourlyRate: 50,
+        isActive: true,
+      },
+    ];
+    const resourceLoads: ResourceLoadEntry[] = [
+      {
+        id: "load-res-d-1",
+        resourceId: "res-d-1",
+        effectiveDate: new Date(2026, 0, 1),
+        maxUnits: 10,
+      },
+    ];
+    const catalog = buildCatalog({ resources, resourceLoads });
+    const scenario: Scenario = {
+      id: "sc-budget-no-saving",
+      name: "Budget no saving scenario",
+      createdAt: new Date(2026, 0, 1),
+      startDate: new Date(projectStartDate),
+      lines: [
+        {
+          id: "line-1",
+          taskTypeId: "tt-design",
+          units: 160,
+          assignments: [{ resourceId: "res-d-1" }],
+          dependencies: [],
+        },
+      ],
+      calculatedSchedule: null,
+    };
+
+    const result = optimizeScenarioTeam({
+      scenario,
+      projectStartDate,
+      catalog,
+      serviceExpenses: emptyServices,
+      mode: "budget",
+    });
+
+    expect(result.frontier.candidates.length).toBeGreaterThan(0);
+    if (result.selectedCandidate) {
+      expect(result.selectedCandidate.row.totalBudget).toBeLessThan(result.before.totalBudget);
+    }
+  });
+
+  it("скрывает варианты без улучшения и не показывает фиктивный нулевой эффект", () => {
+    const resources: Resource[] = [
+      {
+        id: "res-d-1",
+        firstName: "Designer",
+        lastName: "Maxed",
+        roleId: "role-design",
+        color: "#FBBF24",
+        maxUnits: 40,
+        hourlyRate: 50,
+        isActive: true,
+      },
+    ];
+    const resourceLoads: ResourceLoadEntry[] = [
+      {
+        id: "load-res-d-1",
+        resourceId: "res-d-1",
+        effectiveDate: new Date(2026, 0, 1),
+        maxUnits: 40,
+      },
+    ];
+    const catalog = buildCatalog({ resources, resourceLoads });
+    const scenario: Scenario = {
+      id: "sc-no-op",
+      name: "No-op scenario",
+      createdAt: new Date(2026, 0, 1),
+      startDate: new Date(projectStartDate),
+      lines: [
+        {
+          id: "line-1",
+          taskTypeId: "tt-design",
+          units: 40,
+          assignments: [{ resourceId: "res-d-1" }],
+          dependencies: [],
+        },
+      ],
+      calculatedSchedule: null,
+    };
+
+    const result = optimizeScenarioTeam({
+      scenario,
+      projectStartDate,
+      catalog,
+      serviceExpenses: emptyServices,
+      mode: "duration",
+      limits: { maxAddedResourcesPerRole: 0 },
+    });
+
+    expect(result.frontier.candidates).toHaveLength(0);
+    expect(result.selectedCandidate).toBeNull();
+    expect(result.improved).toBe(false);
+  });
+
+  it("схлопывает одинаковые кандидаты после одинаковых acceleration factors", () => {
+    const resources: Resource[] = [
+      {
+        id: "res-d-1",
+        firstName: "Designer",
+        lastName: "LowLoad",
+        roleId: "role-design",
+        color: "#FBBF24",
+        maxUnits: 10,
+        hourlyRate: 50,
+        isActive: true,
+      },
+    ];
+    const resourceLoads: ResourceLoadEntry[] = [
+      {
+        id: "load-res-d-1",
+        resourceId: "res-d-1",
+        effectiveDate: new Date(2026, 0, 1),
+        maxUnits: 10,
+      },
+    ];
+    const catalog = buildCatalog({ resources, resourceLoads });
+    const scenario: Scenario = {
+      id: "sc-dedupe",
+      name: "Dedupe scenario",
+      createdAt: new Date(2026, 0, 1),
+      startDate: new Date(projectStartDate),
+      lines: [
+        {
+          id: "line-1",
+          taskTypeId: "tt-design",
+          units: 160,
+          assignments: [{ resourceId: "res-d-1" }],
+          dependencies: [],
+        },
+      ],
+      calculatedSchedule: null,
+    };
+
+    const result = optimizeScenarioTeam({
+      scenario,
+      projectStartDate,
+      catalog,
+      serviceExpenses: emptyServices,
+      mode: "duration",
+      limits: { accelerationFactors: [1.5, 1.5, 1.5] },
+    });
+
+    const signatures = result.frontier.candidates.map(candidate =>
+      JSON.stringify({
+        durationDays: candidate.row.durationDays,
+        totalBudget: candidate.row.totalBudget,
+        actions: candidate.actions,
+      })
+    );
+    expect(new Set(signatures).size).toBe(signatures.length);
+  });
+
   it("вариант cheaper не ухудшает бюджет относительно baseline", () => {
     const resources: Resource[] = [
       {

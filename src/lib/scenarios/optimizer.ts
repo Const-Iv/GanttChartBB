@@ -1,6 +1,7 @@
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
 import type { ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import { calculateScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
+import { calculateResourceBasedSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import {
   buildScenarioComparisonRow,
   calculateMonthlyServiceBase,
@@ -186,8 +187,10 @@ const normalizeDate = normalizeToLocalMidnight;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-const ensurePositive = (value: number, fallback = 0) =>
-  Number.isFinite(value) && value > 0 ? value : fallback;
+const parseDateKey = (dateKey: string): Date => {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(year, Math.max(0, month - 1), day);
+};
 
 const mergeLimits = (limits?: Partial<OptimizerLimits>): OptimizerLimits => ({
   ...DEFAULT_LIMITS,
@@ -394,7 +397,22 @@ const evaluateCandidate = (
     resourceLoads: scenarioCatalog.resourceLoads,
     resourceCalendars: scenarioCatalog.resourceCalendars,
   };
-  const metrics: ScenarioMetrics = calculateScenarioMetrics(state.lines, context);
+  const previewMetrics = calculateScenarioMetrics(state.lines, context);
+  const resourceSchedule = calculateResourceBasedSchedule(state.lines, {
+    projectStartDate: params.startDate,
+    taskTypes: scenarioCatalog.taskTypes,
+    workNorms: scenarioCatalog.workNorms,
+    resources: scenarioCatalog.resources,
+    resourceLoads: scenarioCatalog.resourceLoads,
+    resourceCalendars: scenarioCatalog.resourceCalendars,
+  });
+  const metrics: ScenarioMetrics = {
+    ...previewMetrics,
+    forecastStart: parseDateKey(resourceSchedule.forecastStart),
+    forecastFinish: parseDateKey(resourceSchedule.forecastFinish),
+    forecastDurationDays: Math.max(1, resourceSchedule.totalDurationDays),
+    forecastCalendarDurationDays: Math.max(1, resourceSchedule.totalCalendarDays),
+  };
   return buildScenarioComparisonRow({
     scenarioId: params.scenarioId,
     scenarioName: params.scenarioName,
@@ -403,6 +421,7 @@ const evaluateCandidate = (
     startDate: params.startDate,
     catalog: scenarioCatalog,
     monthlyServiceBase: params.monthlyServiceBase,
+    calculatedSchedule: resourceSchedule,
   });
 };
 
@@ -459,41 +478,51 @@ const buildBlueprints = (
   const base = buildBaseTargets(before, limits);
   const blueprints: CandidateBlueprint[] = [];
 
-  const shortageRoles = before.roleBreakdown
-    .filter(role => role.weeklyShortageHours > 0.01)
-    .sort((a, b) => b.schedulePressure - a.schedulePressure)
+  const constrainedRoles = before.roleBreakdown
+    .filter(
+      role =>
+        role.workHours > 0 &&
+        (role.weeklyShortageHours > 0.01 || role.currentWeeklyCapacityHours <= 0 || role.utilizationRate >= 0.75)
+    )
+    .sort((a, b) => {
+      if (Math.abs(b.schedulePressure - a.schedulePressure) > 1e-9) {
+        return b.schedulePressure - a.schedulePressure;
+      }
+      return b.demandHours - a.demandHours;
+    })
     .slice(0, limits.maxRolesToOptimize);
   const surplusRoles = before.roleBreakdown
     .filter(role => role.weeklySurplusHours > limits.loadStepHoursPerWeek)
     .sort((a, b) => b.weeklySurplusHours - a.weeklySurplusHours);
 
-  if (surplusRoles.length > 0) {
-    const targets = cloneTargets(base);
-    surplusRoles.forEach(role => {
-      const target = targets.get(role.roleId);
-      if (!target) return;
-      const desired = Math.max(
-        role.requiredWeeklyCapacityHours,
-        role.currentWeeklyCapacityHours - role.weeklySurplusHours
-      );
-      target.targetWeeklyCapacityHours = roundToStep(
-        clamp(desired, role.workHours > 0 ? limits.minLoadHoursPerWeek : 0, role.currentWeeklyCapacityHours),
-        limits.loadStepHoursPerWeek
-      );
-      target.targetHeadcount = Math.max(
-        role.workHours > 0 ? 1 : 0,
-        Math.ceil(target.targetWeeklyCapacityHours / limits.maxLoadHoursPerWeek)
-      );
-    });
-    blueprints.push({
-      id: "cheaper",
-      label: "Дешевле",
-      summary: "Срезает резервные часы без явного риска по сроку.",
-      targets,
-    });
-  }
+  const cheaperTargets = cloneTargets(base);
+  surplusRoles.forEach(role => {
+    const target = cheaperTargets.get(role.roleId);
+    if (!target) return;
+    const desired = Math.max(
+      role.requiredWeeklyCapacityHours,
+      role.currentWeeklyCapacityHours - role.weeklySurplusHours
+    );
+    target.targetWeeklyCapacityHours = roundToStep(
+      clamp(desired, role.workHours > 0 ? limits.minLoadHoursPerWeek : 0, role.currentWeeklyCapacityHours),
+      limits.loadStepHoursPerWeek
+    );
+    target.targetHeadcount = Math.max(
+      role.workHours > 0 ? 1 : 0,
+      Math.ceil(target.targetWeeklyCapacityHours / limits.maxLoadHoursPerWeek)
+    );
+  });
+  blueprints.push({
+    id: "cheaper",
+    label: "Дешевле",
+    summary:
+      surplusRoles.length > 0
+        ? "Срезает резервные часы и выбирает более дешевых исполнителей."
+        : "Проверяет более дешевых исполнителей без изменения целевой мощности.",
+    targets: cheaperTargets,
+  });
 
-  shortageRoles.forEach((role, index) => {
+  constrainedRoles.forEach((role, index) => {
     limits.accelerationFactors.forEach((factor, factorIndex) => {
       const targets = cloneTargets(base);
       const target = targets.get(role.roleId);
@@ -523,9 +552,9 @@ const buildBlueprints = (
     });
   });
 
-  if (shortageRoles.length > 0) {
+  if (constrainedRoles.length > 0) {
     const targets = cloneTargets(base);
-    shortageRoles.slice(0, 2).forEach(role => {
+    constrainedRoles.slice(0, 2).forEach(role => {
       const target = targets.get(role.roleId);
       if (!target) return;
       const desired = roundToStep(
@@ -984,11 +1013,52 @@ const selectBalancedCandidate = (
   if (candidates.length === 0) return null;
   const budgetBase = anchor?.totalBudget ?? before.totalBudget ?? 1;
   const durationBase = anchor?.durationDays ?? before.durationDays ?? 1;
-  return [...candidates].sort((a, b) => {
-    const scoreA = a.row.totalBudget / Math.max(1, budgetBase) + a.row.durationDays / Math.max(1, durationBase);
-    const scoreB = b.row.totalBudget / Math.max(1, budgetBase) + b.row.durationDays / Math.max(1, durationBase);
+  const score = (row: ScenarioComparisonRow) =>
+    row.totalBudget / Math.max(1, budgetBase) + row.durationDays / Math.max(1, durationBase);
+  const beforeScore = score(before);
+  const selected = [...candidates].sort((a, b) => {
+    const scoreA = score(a.row);
+    const scoreB = score(b.row);
     return scoreA - scoreB;
   })[0] ?? null;
+  if (!selected || score(selected.row) >= beforeScore - 0.001) return null;
+  return selected;
+};
+
+const hasBudgetImprovement = (candidate: ScenarioOptimizationCandidate, before: ScenarioComparisonRow) =>
+  candidate.row.totalBudget < before.totalBudget - 0.01;
+
+const hasDurationImprovement = (candidate: ScenarioOptimizationCandidate, before: ScenarioComparisonRow) =>
+  candidate.row.durationDays < before.durationDays;
+
+const hasAnyImprovement = (candidate: ScenarioOptimizationCandidate, before: ScenarioComparisonRow) =>
+  hasBudgetImprovement(candidate, before) || hasDurationImprovement(candidate, before);
+
+const serializeApplyPatch = (candidate: ScenarioOptimizationCandidate): string =>
+  JSON.stringify({
+    durationDays: candidate.row.durationDays,
+    totalBudget: Math.round(candidate.row.totalBudget * 100) / 100,
+    resources: candidate.applyPatch.resourcesUpsert.map(resource => resource.id).sort(),
+    loads: candidate.applyPatch.resourceLoadsUpsert
+      .map(load => [
+        load.resourceId,
+        normalizeDate(new Date(load.effectiveDate)).getTime(),
+        Math.round(load.maxUnits * 100) / 100,
+      ])
+      .sort(),
+    assignments: candidate.applyPatch.lineAssignments
+      .map(assignment => [assignment.lineId, assignment.resourceId])
+      .sort(),
+  });
+
+const dedupeCandidates = (candidates: ScenarioOptimizationCandidate[]): ScenarioOptimizationCandidate[] => {
+  const seen = new Set<string>();
+  return candidates.filter(candidate => {
+    const key = serializeApplyPatch(candidate);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 };
 
 export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOptimizationResult => {
@@ -1019,23 +1089,27 @@ export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOp
   const before = evaluateCandidate(evaluatorParams, baseState);
   const blueprints = buildBlueprints(before, limits);
 
-  const evaluatedCandidates = blueprints.map(blueprint => {
-    const nextState = materializeState(baseState, params.catalog, startDate, limits, blueprint.targets);
-    const row = evaluateCandidate(evaluatorParams, nextState);
-    const applyPatch = buildApplyPatch(startDate, baseState, nextState, params.catalog);
-    const actions = buildActions(baseState, nextState, params.catalog, startDate);
-    return {
-      id: blueprint.id,
-      label: blueprint.label,
-      summary: blueprint.summary,
-      row,
-      actions,
-      recommendations: buildRecommendations(before, row),
-      bottleneckInsights: buildBottleneckDetails(before, row),
-      applyPatch,
-      isParetoOptimal: false,
-    } satisfies ScenarioOptimizationCandidate;
-  });
+  const evaluatedCandidates = dedupeCandidates(
+    blueprints
+      .map(blueprint => {
+        const nextState = materializeState(baseState, params.catalog, startDate, limits, blueprint.targets);
+        const row = evaluateCandidate(evaluatorParams, nextState);
+        const applyPatch = buildApplyPatch(startDate, baseState, nextState, params.catalog);
+        const actions = buildActions(baseState, nextState, params.catalog, startDate);
+        return {
+          id: blueprint.id,
+          label: blueprint.label,
+          summary: blueprint.summary,
+          row,
+          actions,
+          recommendations: buildRecommendations(before, row),
+          bottleneckInsights: buildBottleneckDetails(before, row),
+          applyPatch,
+          isParetoOptimal: false,
+        } satisfies ScenarioOptimizationCandidate;
+      })
+      .filter(candidate => candidate.actions.length > 0 && hasAnyImprovement(candidate, before))
+  );
 
   const paretoCandidates = markPareto(evaluatedCandidates).filter(candidate => candidate.isParetoOptimal);
   const frontierCandidates = paretoCandidates.length > 0 ? paretoCandidates : markPareto(evaluatedCandidates);
@@ -1049,7 +1123,17 @@ export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOp
   const balanced = selectBalancedCandidate(frontierCandidates, before, params.baselineForBalance);
 
   const selectedCandidate =
-    (params.mode === "budget" ? cheapest : params.mode === "duration" ? fastest : balanced) ?? balanced ?? fastest ?? cheapest;
+    params.mode === "budget"
+      ? cheapest && hasBudgetImprovement(cheapest, before)
+        ? cheapest
+        : null
+      : params.mode === "duration"
+      ? fastest && hasDurationImprovement(fastest, before)
+        ? fastest
+        : null
+      : balanced && hasAnyImprovement(balanced, before)
+      ? balanced
+      : null;
 
   const improved = selectedCandidate
     ? selectedCandidate.row.durationDays < before.durationDays || selectedCandidate.row.totalBudget < before.totalBudget

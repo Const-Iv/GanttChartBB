@@ -78,11 +78,26 @@ describe("buildProjectRollupFromTasks", () => {
     const rollup = buildProjectRollupFromTasks([parent, leafA, leafB]);
 
     expect(rollup.startDate?.toISOString()).toBe("2026-03-10T00:00:00.000Z");
-    expect(rollup.deadlineDate?.toISOString()).toBe("2026-03-20T00:00:00.000Z");
+    expect(rollup.deadlineDate?.toISOString()).toBe("2026-03-19T00:00:00.000Z");
     expect(rollup.taskCountLeaf).toBe(2);
     expect(rollup.projectDaysCalendar).toBe(10);
     expect(rollup.criticalCountLeaf).toBe(1);
     expect(rollup.criticalPercentLeaf).toBe(50);
+  });
+
+  it("reports deadline as the last working day instead of the exclusive finish boundary", () => {
+    const rollup = buildProjectRollupFromTasks([
+      makeTask({
+        id: "one-day",
+        name: "One day",
+        startDate: new Date("2026-03-16T00:00:00.000Z"),
+        duration: 1,
+        earlyFinish: new Date("2026-03-17T00:00:00.000Z"),
+      }),
+    ]);
+
+    expect(rollup.deadlineDate?.toISOString()).toBe("2026-03-16T00:00:00.000Z");
+    expect(rollup.projectDaysCalendar).toBe(1);
   });
 
   it("returns empty rollup for project without leaf tasks", () => {
