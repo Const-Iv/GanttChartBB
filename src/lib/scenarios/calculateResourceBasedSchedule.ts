@@ -92,11 +92,11 @@ const getResourceCalendarForDate = (
 
 const getDefaultResourceId = (
   taskType: TaskType | null,
-  resources: Resource[]
+  resources: Resource[],
+  roleId?: string | null
 ): string | null => {
-  if (!taskType) return null;
-  if (!taskType.preferredRoleIds.length) return null;
-  const preferredRole = taskType.preferredRoleIds[0];
+  const preferredRole = roleId ?? taskType?.preferredRoleIds?.[0] ?? null;
+  if (!preferredRole) return null;
   return resources.find(r => r.roleId === preferredRole && r.isActive)?.id ?? null;
 };
 
@@ -224,7 +224,7 @@ export const calculateResourceBasedSchedule = (
     if (hoursPerUnit <= 0 && !line.isMilestone) return;
     
     const explicitResourceId = line.assignments?.[0]?.resourceId ?? null;
-    const defaultResourceId = getDefaultResourceId(taskType, resources);
+    const defaultResourceId = getDefaultResourceId(taskType, resources, line.roleId);
     const resolvedResourceId = explicitResourceId || defaultResourceId;
     
     const lineUnits: TaskUnit[] = [];

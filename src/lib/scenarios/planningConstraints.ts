@@ -26,7 +26,11 @@ import type {
   ScenarioCatalog,
   ScenarioDeadlineDiagnostics,
   ScenarioDeadlineRecommendation,
+  ScenarioOptimizationDiagnostic,
+  ScenarioOptimizationDiagnostics,
+  ScenarioOptimizationRecommendation,
   ScenarioLine,
+  ScenarioPlanningMode,
   ScenarioPlanningConstraint,
   ServiceExpense,
   TaskType,
@@ -68,6 +72,8 @@ type BudgetTaskUnit = {
   lineId: string;
   unitIndex: number;
   resourceId: string | null;
+  explicitResourceId: string | null;
+  roleId: string | null;
   totalHours: number;
   dependencies: Array<{ predecessorLineId: string; type: DependencyType; lag: number }>;
   lineOrder: number;
@@ -76,6 +82,23 @@ type BudgetTaskUnit = {
 type ResourceState = {
   currentDate: Date;
   remainingHoursInDay: number;
+};
+
+type OptimizedPlanningMode = Extract<ScenarioPlanningMode, "cycle_budget" | "deadline" | "budget_deadline">;
+
+type OptimizedCandidatePlan = {
+  unit: BudgetTaskUnit;
+  resourceId: string | null;
+  startDate: string;
+  endDate: string;
+  finishDate: Date;
+  hoursPerDay: Record<string, number>;
+  resourceState: ResourceState;
+  ledgers: Map<string, CycleLedger>;
+  cycles: BudgetCycle[];
+  cost: number;
+  budgetBlocked: boolean;
+  warnings: string[];
 };
 
 export type ScenarioPlanningContext = {
@@ -120,7 +143,10 @@ export const getScenarioCycleBudgetTotals = (
     | null
     | undefined
 ): ScenarioCycleBudgetTotals | null => {
-  if (schedule?.planningMode !== "cycle_budget" || !schedule.cycleBudgetDiagnostics?.length) {
+  if (
+    (schedule?.planningMode !== "cycle_budget" && schedule?.planningMode !== "budget_deadline") ||
+    !schedule.cycleBudgetDiagnostics?.length
+  ) {
     return null;
   }
 
@@ -210,8 +236,15 @@ export const applyScenarioPlanningConstraints = ({
   const scheduleContext = buildScheduleContext(startDate, catalog);
   const inputHash = createScheduleInputHash(lines, startDate, scheduleContext, hashExtra);
 
-  if (constraint.mode === "cycle_budget" && isFinitePositive(constraint.cycleBudget)) {
-    return calculateCycleBudgetSchedule({
+  const hasBudgetConstraint =
+    (constraint.mode === "cycle_budget" || constraint.mode === "budget_deadline") &&
+    isFinitePositive(constraint.cycleBudget);
+  const hasDeadlineConstraint =
+    (constraint.mode === "deadline" || constraint.mode === "budget_deadline") &&
+    Boolean(constraint.targetDeadline);
+
+  if (hasBudgetConstraint || hasDeadlineConstraint) {
+    return calculateOptimizedPlanningSchedule({
       lines,
       startDate,
       catalog,
@@ -223,30 +256,13 @@ export const applyScenarioPlanningConstraints = ({
     });
   }
 
-  if (constraint.mode === "deadline" && constraint.targetDeadline) {
-    return {
-      ...baseSchedule,
-      inputHash,
-      planningMode: "deadline",
-      planningWarnings: [
-        ...(baseSchedule.planningWarnings ?? []),
-      ],
-      deadlineDiagnostics: calculateDeadlineDiagnostics({
-      lines,
-      startDate,
-      catalog,
-      targetDate: parseDateValue(constraint.targetDeadline),
-      baseSchedule,
-    }),
-    };
-  }
-
   return {
     ...baseSchedule,
     inputHash,
     planningMode: "none",
     cycleBudgetDiagnostics: undefined,
     deadlineDiagnostics: null,
+    optimizationDiagnostics: null,
     planningWarnings: undefined,
   };
 };
@@ -322,12 +338,6 @@ const getNextWorkingDay = (
   return current;
 };
 
-const getDefaultResourceId = (taskType: TaskType | null, resources: Resource[]): string | null => {
-  const preferredRoleId = taskType?.preferredRoleIds?.[0] ?? null;
-  if (!preferredRoleId) return null;
-  return resources.find((resource) => resource.roleId === preferredRoleId && resource.isActive !== false)?.id ?? null;
-};
-
 const buildBudgetTaskUnits = (
   lines: ScenarioLine[],
   catalog: ScenarioCatalog
@@ -346,14 +356,19 @@ const buildBudgetTaskUnits = (
     if (hoursPerUnit <= 0 && !line.isMilestone) return;
 
     const explicitResourceId = line.assignments?.[0]?.resourceId ?? null;
-    const resourceId = explicitResourceId || getDefaultResourceId(taskType, catalog.resources);
+    const explicitResource = explicitResourceId
+      ? catalog.resources.find((resource) => resource.id === explicitResourceId && resource.isActive !== false) ?? null
+      : null;
+    const roleId = explicitResource?.roleId ?? line.roleId ?? taskType?.preferredRoleIds?.[0] ?? null;
     const lineUnits: BudgetTaskUnit[] = [];
 
     for (let unitIndex = 0; unitIndex < unitCount; unitIndex += 1) {
       const unit = {
         lineId: line.id,
         unitIndex,
-        resourceId,
+        resourceId: explicitResourceId,
+        explicitResourceId,
+        roleId,
         totalHours: line.isMilestone ? 0 : hoursPerUnit,
         dependencies: (line.dependencies ?? []).map((dependency) => ({
           predecessorLineId: dependency.predecessorLineId,
@@ -370,57 +385,6 @@ const buildBudgetTaskUnits = (
   });
 
   return { units, unitsByLineId };
-};
-
-const sortBudgetTaskUnits = (
-  units: BudgetTaskUnit[],
-  unitsByLineId: Map<string, BudgetTaskUnit[]>
-): BudgetTaskUnit[] => {
-  const remaining = [...units];
-  const visited = new Set<string>();
-  const result: BudgetTaskUnit[] = [];
-  const getKey = (unit: BudgetTaskUnit) => `${unit.lineId}-${unit.unitIndex}`;
-
-  const dependencies = new Map<string, Set<string>>();
-  for (const unit of units) {
-    const deps = new Set<string>();
-    for (const dependency of unit.dependencies) {
-      const predecessorUnits = unitsByLineId.get(dependency.predecessorLineId);
-      if (!predecessorUnits) continue;
-      const predecessor = predecessorUnits[Math.min(unit.unitIndex, predecessorUnits.length - 1)];
-      if (predecessor) deps.add(getKey(predecessor));
-    }
-    if (unit.unitIndex > 0) {
-      const lineUnits = unitsByLineId.get(unit.lineId);
-      const predecessor = lineUnits?.[unit.unitIndex - 1];
-      if (predecessor) deps.add(getKey(predecessor));
-    }
-    dependencies.set(getKey(unit), deps);
-  }
-
-  while (remaining.length > 0) {
-    const ready = remaining.filter((unit) => {
-      const deps = dependencies.get(getKey(unit)) ?? new Set<string>();
-      return [...deps].every((depKey) => visited.has(depKey));
-    });
-
-    if (ready.length === 0) {
-      const fallback = remaining.shift();
-      if (!fallback) break;
-      visited.add(getKey(fallback));
-      result.push(fallback);
-      continue;
-    }
-
-    ready.sort((a, b) => a.lineOrder - b.lineOrder || a.unitIndex - b.unitIndex);
-    const next = ready[0];
-    visited.add(getKey(next));
-    result.push(next);
-    const index = remaining.findIndex((unit) => getKey(unit) === getKey(next));
-    if (index >= 0) remaining.splice(index, 1);
-  }
-
-  return result;
 };
 
 const buildInitialCycles = (reportingPeriods: ReportingPeriod[], startDate: Date): BudgetCycle[] => {
@@ -503,7 +467,433 @@ const ensureCycleForDate = (
   return ledger;
 };
 
-const calculateCycleBudgetSchedule = ({
+const cloneResourceState = (state: ResourceState | undefined, fallbackDate: Date, fallbackHours: number): ResourceState => ({
+  currentDate: state ? normalizeDate(state.currentDate) : normalizeDate(fallbackDate),
+  remainingHoursInDay: state ? state.remainingHoursInDay : fallbackHours,
+});
+
+const cloneLedgers = (ledgers: Map<string, CycleLedger>): Map<string, CycleLedger> =>
+  new Map(
+    [...ledgers.entries()].map(([key, ledger]) => [
+      key,
+      {
+        ...ledger,
+        cycle: { ...ledger.cycle },
+      },
+    ])
+  );
+
+const cloneCycles = (cycles: BudgetCycle[]): BudgetCycle[] =>
+  cycles.map((cycle) => ({ ...cycle }));
+
+const getUnitKey = (unit: Pick<BudgetTaskUnit, "lineId" | "unitIndex">): string =>
+  `${unit.lineId}-${unit.unitIndex}`;
+
+const buildUnitDependencyKeys = (
+  units: BudgetTaskUnit[],
+  unitsByLineId: Map<string, BudgetTaskUnit[]>
+): Map<string, Set<string>> => {
+  const result = new Map<string, Set<string>>();
+  units.forEach((unit) => {
+    const deps = new Set<string>();
+    unit.dependencies.forEach((dependency) => {
+      const predecessorUnits = unitsByLineId.get(dependency.predecessorLineId);
+      const predecessor = predecessorUnits?.[Math.min(unit.unitIndex, predecessorUnits.length - 1)];
+      if (predecessor) deps.add(getUnitKey(predecessor));
+    });
+    const sameLinePredecessor = unitsByLineId.get(unit.lineId)?.[unit.unitIndex - 1];
+    if (sameLinePredecessor) deps.add(getUnitKey(sameLinePredecessor));
+    result.set(getUnitKey(unit), deps);
+  });
+  return result;
+};
+
+const getResourceName = (resource: Resource | null | undefined): string => {
+  if (!resource) return "Без исполнителя";
+  const fullName = `${resource.firstName ?? ""} ${resource.lastName ?? ""}`.trim();
+  return fullName || resource.nickname || resource.id;
+};
+
+const getCandidateResourceIds = (unit: BudgetTaskUnit, catalog: ScenarioCatalog): Array<string | null> => {
+  if (unit.explicitResourceId) return [unit.explicitResourceId];
+  if (!unit.roleId) return [null];
+  const pool = catalog.resources
+    .filter((resource) => resource.roleId === unit.roleId && resource.isActive !== false)
+    .sort((a, b) => {
+      const rateA = getEffectiveRateForDate(a.id, new Date(0), catalog.resourceRates, catalog.resources);
+      const rateB = getEffectiveRateForDate(b.id, new Date(0), catalog.resourceRates, catalog.resources);
+      return rateA - rateB || a.id.localeCompare(b.id);
+    });
+  return pool.length > 0 ? pool.map((resource) => resource.id) : [null];
+};
+
+const calculateEarliestStartForUnit = (
+  unit: BudgetTaskUnit,
+  resourceId: string | null,
+  startDate: Date,
+  unitsByLineId: Map<string, BudgetTaskUnit[]>,
+  unitFinishDates: Map<string, Date>,
+  context: ScheduleContext
+): Date => {
+  let earliestStart = normalizeDate(startDate);
+  const getCalendarAt = (date: Date) => getResourceCalendarForDate(resourceId, date, context);
+
+  unit.dependencies.forEach((dependency) => {
+    const predecessorUnits = unitsByLineId.get(dependency.predecessorLineId);
+    const predecessor = predecessorUnits?.[Math.min(unit.unitIndex, predecessorUnits.length - 1)];
+    if (!predecessor) return;
+    const predecessorFinish = unitFinishDates.get(getUnitKey(predecessor));
+    if (!predecessorFinish) return;
+    let requiredStart = normalizeDate(predecessorFinish);
+    for (let index = 0; index < (dependency.lag || 0); index += 1) {
+      requiredStart = getNextWorkingDay(addDays(requiredStart, 1), getCalendarAt(requiredStart));
+    }
+    if (requiredStart.getTime() > earliestStart.getTime()) {
+      earliestStart = requiredStart;
+    }
+  });
+
+  const sameLinePredecessor = unitsByLineId.get(unit.lineId)?.[unit.unitIndex - 1];
+  if (sameLinePredecessor) {
+    const previousFinish = unitFinishDates.get(getUnitKey(sameLinePredecessor));
+    if (previousFinish && previousFinish.getTime() > earliestStart.getTime()) {
+      earliestStart = normalizeDate(previousFinish);
+    }
+  }
+
+  return earliestStart;
+};
+
+const getNextCycleStart = (
+  date: Date,
+  cycles: BudgetCycle[],
+  ledgers: Map<string, CycleLedger>,
+  budgetLimit: number,
+  monthlyServiceBase: number
+): Date => {
+  const ledger = ensureCycleForDate(date, cycles, ledgers, budgetLimit, monthlyServiceBase);
+  return addDays(ledger.cycle.endDate, 1);
+};
+
+const simulateOptimizedCandidate = ({
+  unit,
+  resourceId,
+  earliestStart,
+  context,
+  resourceStates,
+  ledgers,
+  cycles,
+  budgetLimit,
+  monthlyServiceBase,
+  catalog,
+}: {
+  unit: BudgetTaskUnit;
+  resourceId: string | null;
+  earliestStart: Date;
+  context: ScheduleContext;
+  resourceStates: Map<string, ResourceState>;
+  ledgers: Map<string, CycleLedger>;
+  cycles: BudgetCycle[];
+  budgetLimit: number | null;
+  monthlyServiceBase: number;
+  catalog: ScenarioCatalog;
+}): OptimizedCandidatePlan => {
+  const nextLedgers = cloneLedgers(ledgers);
+  const nextCycles = cloneCycles(cycles);
+  const resourceKey = resourceId ?? "__no_resource__";
+  const getCalendarAt = (date: Date) => getResourceCalendarForDate(resourceId, date, context);
+  const firstCalendar = getCalendarAt(earliestStart);
+  const firstWorkingDay = getNextWorkingDay(earliestStart, firstCalendar);
+  const currentState = resourceStates.get(resourceKey);
+  const state = cloneResourceState(
+    currentState,
+    firstWorkingDay,
+    Math.max(0, getCalendarAt(firstWorkingDay).workingHoursPerDay)
+  );
+  const warnings: string[] = [];
+  let budgetBlocked = false;
+
+  if (firstWorkingDay.getTime() > state.currentDate.getTime()) {
+    state.currentDate = firstWorkingDay;
+    state.remainingHoursInDay = Math.max(0, getCalendarAt(firstWorkingDay).workingHoursPerDay);
+  }
+
+  if (unit.totalHours <= EPSILON) {
+    const markerDate = getNextWorkingDay(state.currentDate, getCalendarAt(state.currentDate));
+    return {
+      unit,
+      resourceId,
+      startDate: formatDateKey(markerDate),
+      endDate: formatDateKey(markerDate),
+      finishDate: markerDate,
+      hoursPerDay: {},
+      resourceState: state,
+      ledgers: nextLedgers,
+      cycles: nextCycles,
+      cost: 0,
+      budgetBlocked: false,
+      warnings,
+    };
+  }
+
+  const hoursPerDay: Record<string, number> = {};
+  let remainingTaskHours = unit.totalHours;
+  let cost = 0;
+  let guard = 0;
+
+  while (remainingTaskHours > EPSILON && guard < 4000) {
+    guard += 1;
+    const calendar = getCalendarAt(state.currentDate);
+    const dailyCapacity = Math.max(0, calendar.workingHoursPerDay);
+    if (dailyCapacity <= EPSILON) {
+      warnings.push("Для части команды не задана недельная загрузка: срок может быть неточным.");
+      state.currentDate = addDays(state.currentDate, 1);
+      state.remainingHoursInDay = 0;
+      continue;
+    }
+    if (!isWorkingDate(state.currentDate, calendar)) {
+      state.currentDate = getNextWorkingDay(state.currentDate, calendar);
+      state.remainingHoursInDay = Math.max(0, getCalendarAt(state.currentDate).workingHoursPerDay);
+      continue;
+    }
+    if (state.remainingHoursInDay > dailyCapacity) {
+      state.remainingHoursInDay = dailyCapacity;
+    }
+    if (state.remainingHoursInDay <= EPSILON) {
+      const nextDay = getNextWorkingDay(addDays(state.currentDate, 1), getCalendarAt(addDays(state.currentDate, 1)));
+      state.currentDate = nextDay;
+      state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
+      continue;
+    }
+
+    const rate = resourceId
+      ? getEffectiveRateForDate(resourceId, state.currentDate, catalog.resourceRates, catalog.resources)
+      : 0;
+    const cycleLedger = budgetLimit !== null
+      ? ensureCycleForDate(state.currentDate, nextCycles, nextLedgers, budgetLimit, monthlyServiceBase)
+      : null;
+    if (budgetLimit !== null && cycleLedger && cycleLedger.serviceCost > budgetLimit + EPSILON) {
+      budgetBlocked = true;
+      warnings.push("Плановые сервисные расходы выше бюджета цикла: ограничение бюджета недостижимо.");
+    }
+    let affordableHours = Number.POSITIVE_INFINITY;
+    if (budgetLimit !== null && resourceId && rate > EPSILON) {
+      if (cycleLedger) {
+        const remainingBudget = budgetLimit - cycleLedger.serviceCost - cycleLedger.laborCost;
+        affordableHours = remainingBudget / rate;
+      }
+      if (affordableHours <= EPSILON) {
+        budgetBlocked = true;
+        const nextCycleDay = getNextCycleStart(state.currentDate, nextCycles, nextLedgers, budgetLimit, monthlyServiceBase);
+        state.currentDate = getNextWorkingDay(nextCycleDay, getCalendarAt(nextCycleDay));
+        state.remainingHoursInDay = Math.max(0, getCalendarAt(state.currentDate).workingHoursPerDay);
+        continue;
+      }
+    }
+
+    const hoursToAssign = Math.min(remainingTaskHours, state.remainingHoursInDay, affordableHours);
+    if (hoursToAssign <= EPSILON) {
+      const nextDay = getNextWorkingDay(addDays(state.currentDate, 1), getCalendarAt(addDays(state.currentDate, 1)));
+      state.currentDate = nextDay;
+      state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
+      continue;
+    }
+
+    const dateKey = formatDateKey(state.currentDate);
+    hoursPerDay[dateKey] = (hoursPerDay[dateKey] ?? 0) + hoursToAssign;
+    remainingTaskHours -= hoursToAssign;
+    state.remainingHoursInDay -= hoursToAssign;
+    cost += hoursToAssign * rate;
+    if (budgetLimit !== null && resourceId && rate > EPSILON) {
+      const ledger = ensureCycleForDate(state.currentDate, nextCycles, nextLedgers, budgetLimit, monthlyServiceBase);
+      ledger.laborCost += hoursToAssign * rate;
+    }
+  }
+
+  if (remainingTaskHours > EPSILON) {
+    warnings.push("Часть работ не удалось разложить за 4000 рабочих шагов.");
+  }
+
+  const sortedDateKeys = Object.keys(hoursPerDay).sort();
+  const startKey = sortedDateKeys[0] ?? formatDateKey(state.currentDate);
+  const endKey = sortedDateKeys[sortedDateKeys.length - 1] ?? startKey;
+  return {
+    unit,
+    resourceId,
+    startDate: startKey,
+    endDate: endKey,
+    finishDate: parseDateKey(endKey),
+    hoursPerDay,
+    resourceState: state,
+    ledgers: nextLedgers,
+    cycles: nextCycles,
+    cost,
+    budgetBlocked,
+    warnings,
+  };
+};
+
+const getCandidateScore = (
+  plan: OptimizedCandidatePlan,
+  mode: OptimizedPlanningMode,
+  targetDate: Date | null,
+  resourceHours: Map<string, number>,
+  catalog: ScenarioCatalog
+): number[] => {
+  const resource = plan.resourceId ? catalog.resources.find((item) => item.id === plan.resourceId) ?? null : null;
+  const projectedHours = (plan.resourceId ? resourceHours.get(plan.resourceId) ?? 0 : 0) + plan.unit.totalHours;
+  const weeklyCapacity = resource ? Math.max(EPSILON, resource.maxUnits || DEFAULT_WEEKLY_HOURS) : DEFAULT_WEEKLY_HOURS;
+  const utilizationScore = projectedHours / weeklyCapacity;
+  const finishTime = plan.finishDate.getTime();
+  const deadlineMissDays = targetDate
+    ? Math.max(0, Math.ceil((plan.finishDate.getTime() - targetDate.getTime()) / (24 * 60 * 60 * 1000)))
+    : 0;
+
+  if (mode === "deadline") {
+    return [deadlineMissDays, plan.cost, finishTime, utilizationScore, plan.unit.lineOrder, plan.unit.unitIndex];
+  }
+  if (mode === "budget_deadline") {
+    return [deadlineMissDays, plan.cost, finishTime, utilizationScore, plan.unit.lineOrder, plan.unit.unitIndex];
+  }
+  return [finishTime, utilizationScore, plan.cost, plan.unit.lineOrder, plan.unit.unitIndex];
+};
+
+const compareScores = (left: number[], right: number[]): number => {
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const delta = (left[index] ?? 0) - (right[index] ?? 0);
+    if (Math.abs(delta) > EPSILON) return delta;
+  }
+  return 0;
+};
+
+const buildCycleBudgetDiagnostics = (ledgers: Map<string, CycleLedger>) =>
+  [...ledgers.values()]
+    .sort((a, b) => a.cycle.startDate.getTime() - b.cycle.startDate.getTime())
+    .map((ledger) => {
+      const totalCost = ledger.serviceCost + ledger.laborCost;
+      return {
+        cycleId: ledger.cycle.id,
+        cycleLabel: ledger.cycle.label,
+        startDate: formatDateKey(ledger.cycle.startDate),
+        endDate: formatDateKey(ledger.cycle.endDate),
+        budgetLimit: ledger.budgetLimit,
+        serviceCost: ledger.serviceCost,
+        laborCost: ledger.laborCost,
+        totalCost,
+        remainingBudget: ledger.budgetLimit - totalCost,
+        isSynthetic: ledger.cycle.isSynthetic,
+      };
+    });
+
+const buildIdleWindowDiagnostics = (
+  slots: ScenarioCalculatedSlot[],
+  startDate: Date,
+  catalog: ScenarioCatalog,
+  context: ScheduleContext
+): ScenarioOptimizationDiagnostic[] => {
+  const firstSlotByResource = new Map<string, string>();
+  slots.forEach((slot) => {
+    if (!slot.resourceId) return;
+    const current = firstSlotByResource.get(slot.resourceId);
+    if (!current || slot.startDate < current) {
+      firstSlotByResource.set(slot.resourceId, slot.startDate);
+    }
+  });
+
+  const diagnostics: ScenarioOptimizationDiagnostic[] = [];
+  catalog.resources
+    .filter((resource) => resource.isActive !== false && firstSlotByResource.has(resource.id))
+    .forEach((resource) => {
+      const firstSlot = firstSlotByResource.get(resource.id);
+      if (!firstSlot) return;
+      let current = normalizeDate(startDate);
+      const finish = parseDateKey(firstSlot);
+      let idleHours = 0;
+      let idleWorkingDays = 0;
+      while (current.getTime() < finish.getTime()) {
+        const calendar = getResourceCalendarForDate(resource.id, current, context);
+        if (isWorkingDate(current, calendar) && calendar.workingHoursPerDay > EPSILON) {
+          idleWorkingDays += 1;
+          idleHours += calendar.workingHoursPerDay;
+        }
+        current = addDays(current, 1);
+      }
+      if (idleHours <= EPSILON) return;
+      diagnostics.push({
+        kind: "idle_window" as const,
+        severity: "info" as const,
+        resourceId: resource.id,
+        roleId: resource.roleId ?? null,
+        date: firstSlot,
+        message: `${getResourceName(resource)} простаивает до первой задачи ${idleWorkingDays} раб. дн. (${idleHours.toFixed(1)} ч доступной мощности).`,
+      });
+    });
+  return diagnostics;
+};
+
+const buildOptimizationRecommendations = ({
+  mode,
+  budgetFeasible,
+  deadlineFeasible,
+  targetDate,
+  scheduleFinish,
+  deadlineDiagnostics,
+  lockedAssignmentBlockers,
+  budgetBlockedByLimit,
+}: {
+  mode: OptimizedPlanningMode;
+  budgetFeasible: boolean;
+  deadlineFeasible: boolean;
+  targetDate: Date | null;
+  scheduleFinish: string;
+  deadlineDiagnostics: ScenarioDeadlineDiagnostics | null;
+  lockedAssignmentBlockers: ScenarioOptimizationDiagnostic[];
+  budgetBlockedByLimit: boolean;
+}): ScenarioOptimizationRecommendation[] => {
+  const recommendations: ScenarioOptimizationRecommendation[] = [];
+  if (
+    (!budgetFeasible && (mode === "cycle_budget" || mode === "budget_deadline")) ||
+    (mode === "budget_deadline" && !deadlineFeasible && budgetBlockedByLimit)
+  ) {
+    recommendations.push({
+      type: "increase_budget",
+      message: budgetBlockedByLimit && deadlineFeasible === false
+        ? "Увеличить бюджет цикла: текущий лимит сдвигает готовые задачи за дедлайн."
+        : "Увеличить бюджет цикла или убрать плановые сервисные расходы, которые уже превышают лимит.",
+    });
+  }
+  if (!deadlineFeasible && targetDate) {
+    const deadlineDeltaDays = Math.max(
+      0,
+      Math.ceil((parseDateKey(scheduleFinish).getTime() - targetDate.getTime()) / (24 * 60 * 60 * 1000))
+    );
+    recommendations.push({
+      type: "extend_deadline",
+      deadlineDeltaDays,
+      message: `Сдвинуть дедлайн минимум на ${deadlineDeltaDays} календ. дн. или усилить узкие роли.`,
+    });
+  }
+  deadlineDiagnostics?.recommendations.forEach((recommendation) => {
+    recommendations.push({
+      type: "add_capacity",
+      roleId: recommendation.roleId,
+      additionalWeeklyHours: recommendation.additionalWeeklyHours,
+      message: recommendation.message,
+    });
+  });
+  lockedAssignmentBlockers.slice(0, 5).forEach((blocker) => {
+    recommendations.push({
+      type: "unlock_assignment",
+      lineId: blocker.lineId,
+      resourceId: blocker.resourceId,
+      message: "Проверить закрепленное назначение: оно может блокировать более дешевую или раннюю раскладку.",
+    });
+  });
+  return recommendations;
+};
+
+const calculateOptimizedPlanningSchedule = ({
   lines,
   startDate,
   catalog,
@@ -522,21 +912,29 @@ const calculateCycleBudgetSchedule = ({
   inputHash: string;
   baseSchedule: ScenarioCalculatedSchedule;
 }): ScenarioCalculatedSchedule => {
-  const budgetLimit = Math.max(0, constraint.cycleBudget ?? 0);
+  const mode = constraint.mode as OptimizedPlanningMode;
+  const hasBudget = (mode === "cycle_budget" || mode === "budget_deadline") && isFinitePositive(constraint.cycleBudget);
+  const targetDate = mode === "deadline" || mode === "budget_deadline"
+    ? parseDateValue(constraint.targetDeadline)
+    : null;
   const context = buildScheduleContext(startDate, catalog);
+  const budgetLimit = hasBudget ? Math.max(0, constraint.cycleBudget ?? 0) : null;
   const monthlyServiceBase = constraint.includeServices === false ? 0 : calculateMonthlyServiceBase(serviceExpenses);
-  const cycles = buildInitialCycles(reportingPeriods, startDate);
-  const ledgers = new Map<string, CycleLedger>();
-  const warnings = new Set<string>();
-  const slots: ScenarioCalculatedSlot[] = [];
+  let cycles = buildInitialCycles(reportingPeriods, startDate);
+  let ledgers = new Map<string, CycleLedger>();
   const { units, unitsByLineId } = buildBudgetTaskUnits(lines, catalog);
-  const sortedUnits = sortBudgetTaskUnits(units, unitsByLineId);
-  const resourceStates = new Map<string, ResourceState>();
+  const dependencyKeys = buildUnitDependencyKeys(units, unitsByLineId);
+  const remaining = new Map(units.map((unit) => [getUnitKey(unit), unit]));
   const unitFinishDates = new Map<string, Date>();
-  const noResourceKey = "__no_resource__";
-  const getUnitKey = (lineId: string, unitIndex: number) => `${lineId}-${unitIndex}`;
+  const resourceStates = new Map<string, ResourceState>();
+  const resourceHours = new Map<string, number>();
+  const slots: ScenarioCalculatedSlot[] = [];
+  const warnings = new Set<string>();
+  const bottlenecks: ScenarioOptimizationDiagnostic[] = [];
+  const autoAssignmentDiagnostics: ScenarioOptimizationDiagnostic[] = [];
+  const lockedAssignmentBlockers: ScenarioOptimizationDiagnostic[] = [];
 
-  if (sortedUnits.length === 0) {
+  if (units.length === 0) {
     return {
       calculatedAt: new Date().toISOString(),
       inputHash,
@@ -545,195 +943,199 @@ const calculateCycleBudgetSchedule = ({
       totalCalendarDays: 0,
       forecastStart: formatDateKey(startDate),
       forecastFinish: formatDateKey(startDate),
-      planningMode: "cycle_budget",
-      cycleBudgetDiagnostics: [],
-      planningWarnings: ["Нет строк сценария для бюджетного расчёта."],
-      deadlineDiagnostics: null,
+      planningMode: mode,
+      cycleBudgetDiagnostics: hasBudget ? [] : undefined,
+      planningWarnings: ["Нет строк сценария для оптимизированного расчёта."],
+      deadlineDiagnostics: targetDate
+        ? {
+            targetDate: formatDateKey(targetDate),
+            feasible: true,
+            forecastFinish: formatDateKey(startDate),
+            recommendations: [],
+            applyPatch: null,
+            budgetDeltaPerWeek: 0,
+          }
+        : null,
+      optimizationDiagnostics: {
+        feasible: true,
+        budgetFeasible: true,
+        deadlineFeasible: true,
+        forecastFinish: formatDateKey(startDate),
+        targetDeadline: targetDate ? formatDateKey(targetDate) : null,
+        bottlenecks: [],
+        idleWindows: [],
+        lockedAssignmentBlockers: [],
+        recommendations: [],
+      },
     };
   }
 
-  for (const unit of sortedUnits) {
-    const resourceKey = unit.resourceId ?? noResourceKey;
-    const getCalendarAt = (date: Date) => getResourceCalendarForDate(unit.resourceId, date, context);
-    let earliestStartFromDeps = normalizeDate(startDate);
-
-    for (const dependency of unit.dependencies) {
-      const predecessorUnits = unitsByLineId.get(dependency.predecessorLineId);
-      if (!predecessorUnits?.length) continue;
-      const predecessorUnit = predecessorUnits[Math.min(unit.unitIndex, predecessorUnits.length - 1)];
-      const predecessorFinish = unitFinishDates.get(getUnitKey(predecessorUnit.lineId, predecessorUnit.unitIndex));
-      if (!predecessorFinish) continue;
-      let constraintDate = normalizeDate(predecessorFinish);
-      for (let index = 0; index < (dependency.lag || 0); index += 1) {
-        constraintDate = getNextWorkingDay(addDays(constraintDate, 1), getCalendarAt(constraintDate));
-      }
-      if (constraintDate.getTime() > earliestStartFromDeps.getTime()) {
-        earliestStartFromDeps = constraintDate;
-      }
-    }
-
-    if (unit.unitIndex > 0) {
-      const previousFinish = unitFinishDates.get(getUnitKey(unit.lineId, unit.unitIndex - 1));
-      if (previousFinish && previousFinish.getTime() > earliestStartFromDeps.getTime()) {
-        earliestStartFromDeps = normalizeDate(previousFinish);
-      }
-    }
-
-    let state = resourceStates.get(resourceKey);
-    if (!state) {
-      const startCalendar = getCalendarAt(earliestStartFromDeps);
-      const startDay = getNextWorkingDay(earliestStartFromDeps, startCalendar);
-      state = {
-        currentDate: startDay,
-        remainingHoursInDay: Math.max(0, getCalendarAt(startDay).workingHoursPerDay),
-      };
-      resourceStates.set(resourceKey, state);
-    }
-
-    if (earliestStartFromDeps.getTime() > state.currentDate.getTime()) {
-      const newDay = getNextWorkingDay(earliestStartFromDeps, getCalendarAt(earliestStartFromDeps));
-      state.currentDate = newDay;
-      state.remainingHoursInDay = Math.max(0, getCalendarAt(newDay).workingHoursPerDay);
-    }
-
-    if (unit.totalHours <= EPSILON) {
-      const markerDate = getNextWorkingDay(state.currentDate, getCalendarAt(state.currentDate));
-      const markerKey = formatDateKey(markerDate);
-      slots.push({
-        lineId: unit.lineId,
-        unitIndex: unit.unitIndex,
-        resourceId: unit.resourceId,
-        startDate: markerKey,
-        endDate: markerKey,
-        hoursPerDay: {},
-        totalHours: 0,
-      });
-      unitFinishDates.set(getUnitKey(unit.lineId, unit.unitIndex), markerDate);
-      continue;
-    }
-
-    const currentDayCapacity = Math.max(0, getCalendarAt(state.currentDate).workingHoursPerDay);
-    if (state.remainingHoursInDay > currentDayCapacity) {
-      state.remainingHoursInDay = currentDayCapacity;
-    }
-    if (state.remainingHoursInDay <= EPSILON) {
-      const nextDay = getNextWorkingDay(addDays(state.currentDate, 1), getCalendarAt(addDays(state.currentDate, 1)));
-      state.currentDate = nextDay;
-      state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
-    }
-
-    const hoursPerDay: Record<string, number> = {};
-    let remainingTaskHours = unit.totalHours;
-    let guard = 0;
-
-    while (remainingTaskHours > EPSILON && guard < 4000) {
-      guard += 1;
-      const calendar = getCalendarAt(state.currentDate);
-      const dailyCapacity = Math.max(0, calendar.workingHoursPerDay);
-
-      if (dailyCapacity <= EPSILON) {
-        warnings.add("Для части команды не задана недельная загрузка: бюджетный срок может быть неточным.");
-        state.currentDate = addDays(state.currentDate, 1);
-        continue;
-      }
-
-      if (!isWorkingDate(state.currentDate, calendar)) {
-        const nextDay = getNextWorkingDay(state.currentDate, calendar);
-        state.currentDate = nextDay;
-        state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
-        continue;
-      }
-
-      if (state.remainingHoursInDay <= EPSILON) {
-        const nextDay = getNextWorkingDay(addDays(state.currentDate, 1), getCalendarAt(addDays(state.currentDate, 1)));
-        state.currentDate = nextDay;
-        state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
-        continue;
-      }
-
-      const ledger = ensureCycleForDate(state.currentDate, cycles, ledgers, budgetLimit, monthlyServiceBase);
-      if (ledger.serviceCost > budgetLimit + EPSILON) {
-        warnings.add("Плановые сервисные расходы выше бюджета цикла: бюджет не может быть гарантирован.");
-      }
-
-      const rate = unit.resourceId
-        ? getEffectiveRateForDate(unit.resourceId, state.currentDate, catalog.resourceRates, catalog.resources)
-        : 0;
-
-      if (!unit.resourceId) {
-        warnings.add("Для части строк не выбран исполнитель: бюджет не может быть гарантирован.");
-      } else if (rate <= EPSILON) {
-        warnings.add("Для части исполнителей не задана ставка: бюджет не может быть гарантирован.");
-      }
-
-      const remainingBudget = budgetLimit - ledger.serviceCost - ledger.laborCost;
-      const affordableHours = rate > EPSILON ? remainingBudget / rate : Number.POSITIVE_INFINITY;
-      if (rate > EPSILON && affordableHours <= EPSILON) {
-        const nextCycleDay = addDays(ledger.cycle.endDate, 1);
-        state.currentDate = getNextWorkingDay(nextCycleDay, getCalendarAt(nextCycleDay));
-        state.remainingHoursInDay = Math.max(0, getCalendarAt(state.currentDate).workingHoursPerDay);
-        continue;
-      }
-
-      const hoursToAssign = Math.min(remainingTaskHours, state.remainingHoursInDay, affordableHours);
-      if (hoursToAssign <= EPSILON) {
-        const nextDay = getNextWorkingDay(addDays(state.currentDate, 1), getCalendarAt(addDays(state.currentDate, 1)));
-        state.currentDate = nextDay;
-        state.remainingHoursInDay = Math.max(0, getCalendarAt(nextDay).workingHoursPerDay);
-        continue;
-      }
-
-      const dateKey = formatDateKey(state.currentDate);
-      hoursPerDay[dateKey] = (hoursPerDay[dateKey] ?? 0) + hoursToAssign;
-      remainingTaskHours -= hoursToAssign;
-      state.remainingHoursInDay -= hoursToAssign;
-      if (rate > EPSILON) {
-        ledger.laborCost += hoursToAssign * rate;
-      }
-    }
-
-    if (remainingTaskHours > EPSILON) {
-      warnings.add("Часть работ не удалось строго разложить по бюджету за 4000 рабочих шагов; расчёт остановлен с текущей раскладкой.");
-    }
-
-    const sortedDateKeys = Object.keys(hoursPerDay).sort();
-    const actualStartDate = sortedDateKeys[0] ?? formatDateKey(state.currentDate);
-    const actualEndDate = sortedDateKeys[sortedDateKeys.length - 1] ?? actualStartDate;
-
-    slots.push({
-      lineId: unit.lineId,
-      unitIndex: unit.unitIndex,
-      resourceId: unit.resourceId,
-      startDate: actualStartDate,
-      endDate: actualEndDate,
-      hoursPerDay,
-      totalHours: unit.totalHours,
+  let guard = 0;
+  while (remaining.size > 0 && guard < units.length * 20) {
+    guard += 1;
+    const readyUnits = [...remaining.values()].filter((unit) => {
+      const deps = dependencyKeys.get(getUnitKey(unit)) ?? new Set<string>();
+      return [...deps].every((key) => unitFinishDates.has(key));
     });
-    unitFinishDates.set(getUnitKey(unit.lineId, unit.unitIndex), parseDateKey(actualEndDate));
+
+    if (readyUnits.length === 0) {
+      warnings.add("В сценарии найдена циклическая или неполная зависимость; часть задач запланирована по порядку строк.");
+      const fallback = [...remaining.values()].sort((a, b) => a.lineOrder - b.lineOrder || a.unitIndex - b.unitIndex)[0];
+      if (!fallback) break;
+      readyUnits.push(fallback);
+    }
+
+    let selectedPlan: OptimizedCandidatePlan | null = null;
+    let selectedScore: number[] | null = null;
+    for (const unit of readyUnits) {
+      for (const resourceId of getCandidateResourceIds(unit, catalog)) {
+        const earliestStart = calculateEarliestStartForUnit(unit, resourceId, startDate, unitsByLineId, unitFinishDates, context);
+        const plan = simulateOptimizedCandidate({
+          unit,
+          resourceId,
+          earliestStart,
+          context,
+          resourceStates,
+          ledgers,
+          cycles,
+          budgetLimit,
+          monthlyServiceBase,
+          catalog,
+        });
+        const score = getCandidateScore(plan, mode, targetDate, resourceHours, catalog);
+        if (!selectedScore || compareScores(score, selectedScore) < 0) {
+          selectedPlan = plan;
+          selectedScore = score;
+        }
+      }
+    }
+
+    if (!selectedPlan) break;
+    const plan = selectedPlan;
+    const resourceKey = plan.resourceId ?? "__no_resource__";
+    remaining.delete(getUnitKey(plan.unit));
+    unitFinishDates.set(getUnitKey(plan.unit), parseDateKey(plan.endDate));
+    resourceStates.set(resourceKey, plan.resourceState);
+    ledgers = plan.ledgers;
+    cycles = plan.cycles;
+    plan.warnings.forEach((warning) => warnings.add(warning));
+    if (plan.budgetBlocked) {
+      bottlenecks.push({
+        kind: "budget_limit",
+        severity: "info",
+        lineId: plan.unit.lineId,
+        resourceId: plan.resourceId,
+        roleId: plan.unit.roleId,
+        date: plan.startDate,
+        message: "Задача была сдвинута из-за исчерпания бюджета цикла.",
+      });
+    }
+    if (!plan.resourceId) {
+      bottlenecks.push({
+        kind: "unassigned",
+        severity: "warning",
+        lineId: plan.unit.lineId,
+        roleId: plan.unit.roleId,
+        message: "Для строки не найден активный исполнитель подходящей роли.",
+      });
+    }
+    if (!plan.unit.explicitResourceId && plan.resourceId) {
+      const resource = catalog.resources.find((item) => item.id === plan.resourceId) ?? null;
+      autoAssignmentDiagnostics.push({
+        kind: "auto_assignment",
+        severity: "info",
+        lineId: plan.unit.lineId,
+        resourceId: plan.resourceId,
+        roleId: plan.unit.roleId,
+        date: plan.startDate,
+        message: `Строка без исполнителя назначена автоматически: ${getResourceName(resource)}.`,
+      });
+    }
+    if (plan.unit.explicitResourceId && targetDate && plan.finishDate.getTime() > targetDate.getTime()) {
+      const resource = catalog.resources.find((item) => item.id === plan.resourceId) ?? null;
+      lockedAssignmentBlockers.push({
+        kind: "locked_assignment",
+        severity: "blocking",
+        lineId: plan.unit.lineId,
+        resourceId: plan.resourceId,
+        roleId: plan.unit.roleId,
+        date: plan.endDate,
+        message: `Закрепленное назначение ${getResourceName(resource)} финиширует позже дедлайна.`,
+      });
+    }
+    if (plan.resourceId) {
+      resourceHours.set(plan.resourceId, (resourceHours.get(plan.resourceId) ?? 0) + plan.unit.totalHours);
+    }
+    slots.push({
+      lineId: plan.unit.lineId,
+      unitIndex: plan.unit.unitIndex,
+      resourceId: plan.resourceId,
+      startDate: plan.startDate,
+      endDate: plan.endDate,
+      hoursPerDay: plan.hoursPerDay,
+      totalHours: plan.unit.totalHours,
+    });
   }
 
-  const scheduleSummary = summarizeScenarioSchedule({
-    startDate,
-    slots,
-  });
-
-  const cycleBudgetDiagnostics = [...ledgers.values()]
-    .sort((a, b) => a.cycle.startDate.getTime() - b.cycle.startDate.getTime())
-    .map((ledger) => {
-      const totalCost = ledger.serviceCost + ledger.laborCost;
-      return {
-        cycleId: ledger.cycle.id,
-        cycleLabel: ledger.cycle.label,
-        startDate: formatDateKey(ledger.cycle.startDate),
-        endDate: formatDateKey(ledger.cycle.endDate),
-        budgetLimit: ledger.budgetLimit,
-        serviceCost: ledger.serviceCost,
-        laborCost: ledger.laborCost,
-        totalCost,
-        remainingBudget: ledger.budgetLimit - totalCost,
-        isSynthetic: ledger.cycle.isSynthetic,
-      };
+  const scheduleSummary = summarizeScenarioSchedule({ startDate, slots });
+  const cycleBudgetDiagnostics = hasBudget ? buildCycleBudgetDiagnostics(ledgers) : undefined;
+  const budgetFeasible = !hasBudget || (cycleBudgetDiagnostics ?? []).every((cycle) => cycle.remainingBudget >= -EPSILON);
+  const deadlineFeasible = !targetDate || parseDateKey(scheduleSummary.forecastFinish).getTime() <= targetDate.getTime();
+  const deadlineDiagnostics = targetDate
+    ? deadlineFeasible
+      ? {
+          targetDate: formatDateKey(targetDate),
+          feasible: true,
+          forecastFinish: scheduleSummary.forecastFinish,
+          recommendations: [],
+          applyPatch: null,
+          budgetDeltaPerWeek: 0,
+        }
+      : calculateDeadlineDiagnostics({
+          lines,
+          startDate,
+          catalog,
+          targetDate,
+          baseSchedule: {
+            ...baseSchedule,
+            forecastFinish: scheduleSummary.forecastFinish,
+            slots,
+            totalDurationDays: scheduleSummary.totalDurationDays,
+            totalCalendarDays: scheduleSummary.totalCalendarDays,
+            forecastStart: scheduleSummary.forecastStart,
+          },
+        })
+    : null;
+  if (targetDate && !deadlineFeasible) {
+    bottlenecks.push({
+      kind: "deadline_limit",
+      severity: "blocking",
+      date: scheduleSummary.forecastFinish,
+      message: `Оптимизированный финиш ${scheduleSummary.forecastFinish} позже дедлайна ${formatDateKey(targetDate)}.`,
     });
+  }
+  const idleWindows = buildIdleWindowDiagnostics(slots, startDate, catalog, context);
+  const recommendations = buildOptimizationRecommendations({
+    mode,
+    budgetFeasible,
+    deadlineFeasible,
+    targetDate,
+    scheduleFinish: scheduleSummary.forecastFinish,
+    deadlineDiagnostics,
+    lockedAssignmentBlockers,
+    budgetBlockedByLimit: bottlenecks.some((item) => item.kind === "budget_limit"),
+  });
+  const optimizationDiagnostics: ScenarioOptimizationDiagnostics = {
+    feasible: budgetFeasible && deadlineFeasible,
+    budgetFeasible,
+    deadlineFeasible,
+    forecastFinish: scheduleSummary.forecastFinish,
+    targetDeadline: targetDate ? formatDateKey(targetDate) : null,
+    bottlenecks: [...bottlenecks, ...autoAssignmentDiagnostics].slice(0, 200),
+    idleWindows: idleWindows.slice(0, 100),
+    lockedAssignmentBlockers: lockedAssignmentBlockers.slice(0, 100),
+    recommendations,
+  };
 
   return {
     calculatedAt: new Date().toISOString(),
@@ -744,10 +1146,11 @@ const calculateCycleBudgetSchedule = ({
     forecastStart: scheduleSummary.forecastStart,
     forecastFinish: scheduleSummary.forecastFinish,
     unfixableErrors: baseSchedule.unfixableErrors,
-    planningMode: "cycle_budget",
+    planningMode: mode,
     cycleBudgetDiagnostics,
     planningWarnings: warnings.size > 0 ? [...warnings] : undefined,
-    deadlineDiagnostics: null,
+    deadlineDiagnostics,
+    optimizationDiagnostics,
   };
 };
 
@@ -759,6 +1162,7 @@ const getLineRoleId = (
   const explicitResourceId = line.assignments?.[0]?.resourceId ?? null;
   const explicitRoleId = explicitResourceId ? resourcesById.get(explicitResourceId)?.roleId ?? null : null;
   if (explicitRoleId) return explicitRoleId;
+  if (line.roleId) return line.roleId;
   return taskTypesById.get(line.taskTypeId)?.preferredRoleIds?.[0] ?? null;
 };
 

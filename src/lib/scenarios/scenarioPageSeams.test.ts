@@ -18,6 +18,7 @@ describe("scenarioPageSeams", () => {
       {
         id: "line-2",
         taskTypeId: "task-type-2",
+        roleId: "role-methodist",
         units: 2.6,
       },
     ];
@@ -29,6 +30,7 @@ describe("scenarioPageSeams", () => {
     expect(normalized[1].dependencies).toEqual([
       { predecessorLineId: "line-1", type: "FS", lag: 0 },
     ]);
+    expect(normalized[1].roleId).toBe("role-methodist");
   });
 
   it("migrates legacy hoursOverride and strips deprecated assignment fields", () => {
@@ -36,6 +38,7 @@ describe("scenarioPageSeams", () => {
       {
         id: "line-1",
         taskTypeId: "task-type-1",
+        roleId: "role-methodist",
         units: 1,
         assignments: [
           {
@@ -51,6 +54,7 @@ describe("scenarioPageSeams", () => {
     const migrated = migrateLegacyScenarioLines(lines);
 
     expect(migrated[0].customHoursPerUnit).toBe(6);
+    expect(migrated[0].roleId).toBe("role-methodist");
     expect(migrated[0].assignments).toEqual([{ resourceId: "res-1" }]);
   });
 

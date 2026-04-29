@@ -465,6 +465,7 @@ export interface ScenarioLine {
   id: string;
   taskTypeId: string;
   units: number;
+  roleId?: string | null; // Optional role constraint when a line is not locked to a concrete resource.
   workNormId?: string; // ID конкретной нормы из каталога (если нужно выбрать не по taskTypeId)
   customHoursPerUnit?: number; // Часы на единицу для этой строки (если не хотим создавать норму)
   title?: string;
@@ -502,7 +503,7 @@ export interface Scenario {
   // catalog удален - сценарии используют данные напрямую из каталога проекта
 }
 
-export type ScenarioPlanningMode = "none" | "cycle_budget" | "deadline";
+export type ScenarioPlanningMode = "none" | "cycle_budget" | "deadline" | "budget_deadline";
 
 export interface ScenarioPlanningConstraint {
   mode: ScenarioPlanningMode;
@@ -553,6 +554,55 @@ export interface ScenarioDeadlineDiagnostics {
   applyPatch: ScenarioDeadlineApplyPatch | null;
   budgetDeltaPerWeek: number;
   blockingReason?: string;
+}
+
+export type ScenarioOptimizationDiagnosticKind =
+  | "auto_assignment"
+  | "idle_window"
+  | "locked_assignment"
+  | "budget_limit"
+  | "deadline_limit"
+  | "role_capacity"
+  | "dependency_chain"
+  | "unassigned";
+
+export interface ScenarioOptimizationDiagnostic {
+  kind: ScenarioOptimizationDiagnosticKind;
+  severity: "info" | "warning" | "blocking";
+  message: string;
+  lineId?: string;
+  resourceId?: string | null;
+  roleId?: string | null;
+  date?: string;
+}
+
+export interface ScenarioOptimizationRecommendation {
+  type:
+    | "increase_budget"
+    | "extend_deadline"
+    | "add_capacity"
+    | "unlock_assignment"
+    | "assign_resource"
+    | "review_dependencies";
+  message: string;
+  roleId?: string | null;
+  resourceId?: string | null;
+  lineId?: string;
+  additionalWeeklyHours?: number;
+  budgetDeltaPerCycle?: number;
+  deadlineDeltaDays?: number;
+}
+
+export interface ScenarioOptimizationDiagnostics {
+  feasible: boolean;
+  budgetFeasible: boolean;
+  deadlineFeasible: boolean;
+  forecastFinish: string;
+  targetDeadline?: string | null;
+  bottlenecks: ScenarioOptimizationDiagnostic[];
+  idleWindows: ScenarioOptimizationDiagnostic[];
+  lockedAssignmentBlockers: ScenarioOptimizationDiagnostic[];
+  recommendations: ScenarioOptimizationRecommendation[];
 }
 
 // Результат расчёта распределения задач по дням с учётом загрузки сотрудников
@@ -615,4 +665,5 @@ export interface ScenarioCalculatedSchedule {
   cycleBudgetDiagnostics?: ScenarioCycleBudgetDiagnostic[];
   planningWarnings?: string[];
   deadlineDiagnostics?: ScenarioDeadlineDiagnostics | null;
+  optimizationDiagnostics?: ScenarioOptimizationDiagnostics | null;
 }
