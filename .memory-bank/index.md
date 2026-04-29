@@ -4,6 +4,8 @@ Purpose: keep long-lived, reusable project knowledge outside agent-specific file
 
 This memory bank is the **shared knowledge layer** for all AI agents working on this project (Codex via `AGENTS.md`, Claude Code via `CLAUDE.md`, Cursor via `.cursorrules`). All agents read from here; updates must be compatible with all consumers.
 
+`product-charter.md` is the canonical product mission, JTBD, scope, and success definition for GanttBB. Starter/rule-share automation may compare reusable governance rules, but must preserve this project-specific charter.
+
 ## Retrieval Rules
 
 1. Always read this file first.
@@ -17,6 +19,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 | --- | --- | --- | --- |
 | New feature (UI) | `project-context.md`, `code-rules.md` | `architecture-map.md`, `qa-playbook.md` | Plan with implementation order and QA checklist only in `Plan` mode; otherwise direct implementation with QA evidence |
 | New feature (backend/API) | `project-context.md`, `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Contract-safe plan in `Plan` mode; otherwise direct contract-safe implementation with endpoint verification |
+| Product scope or governance baseline | `product-charter.md`, `project-context.md`, `code-rules.md` | `qa-playbook.md` | Preserve GanttBB product rules while comparing only reusable starter governance |
 | Bugfix | `architecture-map.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md` | Root-cause-driven fix with regression checks; planning mode optional |
 | CI/test failure | `qa-playbook.md`, `code-rules.md` | `architecture-map.md` | Minimal fix and passing verification |
 | Refactor | `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Plan in `Plan` mode; otherwise no-behavior-regression implementation with unchanged contracts |
@@ -25,6 +28,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 ## Update Policy
 
 - Add coding constraints to `code-rules.md`.
+- Add product mission, JTBD, scope, and product invariants to `product-charter.md`.
 - Add stable architecture decisions and dependency notes to `architecture-map.md`.
 - Add repeatable QA procedures to `qa-playbook.md`.
 - Add stack/env/operational context to `project-context.md`.

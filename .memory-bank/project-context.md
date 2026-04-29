@@ -13,6 +13,7 @@
 
 ## Source Of Truth
 
+- Product mission, JTBD, scope, and product invariants: `.memory-bank/product-charter.md`.
 - Product architecture and flows: `ARCHITECTURE.md`.
 - Brand and UI styling constraints: `Brandbook/`.
 - Domain/research references: `research/`.
