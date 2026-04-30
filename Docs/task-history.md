@@ -12948,4 +12948,83 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-29 17:45:44
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: a200a8755897ab50ae0147efbad2623a6531d5e6
+- autocommit_applied: true
+- autocommit_sha: a200a8755897ab50ae0147efbad2623a6531d5e6
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-29 17:46:37
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-04-29 17:46:37
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: e19f52949b0492cbe62058311af84f2ae77d292f
+- cleanup_status: done
+
 <!-- /TASK:20260429-172804-75f7 -->
+
+## Task 20260429-183039-4ff9 — Share starter rules with gantt-bb
+<!-- TASK:20260429-183039-4ff9 -->
+- Task ID: `20260429-183039-4ff9`
+- Title: Share starter rules with gantt-bb
+- Branch: `codex/20260429-183039-4ff9-share-starter-rules-with-gantt-bb`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260429-183039-4ff9/gantt-bb-share-starter-rules-with-gantt-bb`
+- Created At: 2026-04-29 18:30:39
+- Base Ref: `origin/main`
+- Start SHA: `a200a8755897ab50ae0147efbad2623a6531d5e6`
+
+### START — 2026-04-29 18:30:39
+- task_id: 20260429-183039-4ff9
+- title: Share starter rules with gantt-bb
+- branch: codex/20260429-183039-4ff9-share-starter-rules-with-gantt-bb
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260429-183039-4ff9/gantt-bb-share-starter-rules-with-gantt-bb
+- base_ref: origin/main
+- start_sha: a200a8755897ab50ae0147efbad2623a6531d5e6
+- seed_message_preview: Поделиться текущим baseline new-project-starter с проектом gantt-bb. Starter source: /Users/constantine.ivshin/!AI/new-project-starter Starter HEAD: 431b3860f80fb14a1fc5ed9156c5c04...
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-04-30 11:24:28
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- note: manual qa:agent pass recorded before finish resume
+
+### COMMIT_PUSH — 2026-04-30 11:24:28
+- qa_status: PASS
+- commit_sha: 1b22a075091364e3d19497bdacdb537dcc3980ee
+- commit_message: Ver. 4.56 docs: document starter baseline sync | билд прошел
+- changed_files: .memory-bank/architecture-map.md, .memory-bank/code-rules.md, .memory-bank/index.md, .memory-bank/product-charter.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, README.md
+- push_status: ok
+- note: manual commit/push recorded before finish resume
+
+### MERGE_MAIN — 2026-04-30 11:24:44
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260429-183039-4ff9-share-starter-rules-with-gantt-bb
+- merge_commit_sha: df71e85c3c5131adac1e109522dd0702236d3cdb
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260429-183039-4ff9 -->
