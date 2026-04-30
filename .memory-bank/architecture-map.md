@@ -57,6 +57,7 @@
 - `projectId` query handling and defaults across routes.
 - Contract drift between frontend payload types and backend DB expectations.
 - Accidental mismatch between `/api/*` and `/gant/api/*` mounts.
+- Governance import drift where reusable starter rules overwrite GanttBB product-specific charter, domain docs, adapters/profiles, SQLite data, or local operational state.
 
 ## Change Impact Checklist
 
@@ -70,3 +71,8 @@ When touching backend routes:
 When touching DB schema or persistence:
 - Check migration/init logic and load/save behavior.
 - Check snapshot/scenario/plan compatibility with existing records.
+
+When touching starter baseline governance:
+- Check `AGENTS.md`, `.memory-bank/*`, `CODEX_MEMORY.md`, and README parity.
+- Confirm the change is reusable baseline governance, not GanttBB product behavior.
+- Record deterministic QA evidence and any skipped product-specific areas.

@@ -55,6 +55,7 @@ GanttBB помогает командам Business Booster планироват�
 - Любое изменение API должно сохранять паритет `/api/*` и `/gant/api/*`.
 - Project-page layout, navigation, collapse и visibility изменения требуют живого browser smoke поверх deterministic QA.
 - Governance rules из starter можно переносить только как reusable правила; миссия, границы продукта и доменные правила GanttBB остаются локальной правдой этого репозитория.
+- Rule-share import не должен затирать product charter wording, доменные документы, adapters/profiles, local rules, credentials, SQLite data или runtime state GanttBB.
 
 ## Метрики успеха
 

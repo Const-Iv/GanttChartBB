@@ -37,12 +37,23 @@ These instructions apply only to the `gantt-bb` project directory.
 ## Product Planning Communication (Mandatory)
 
 - User-facing plans, questions about product changes, and solution proposals must be written in simple product language before implementation details.
+- Start with the link to the existing project charter: what part of GanttBB's mission, audience, JTBD, product boundary, or success criterion the decision preserves or improves.
 - Start from `JTBD / проблема`: what the user is trying to do, what blocks them now, the progress they need, the expected result, and the success criterion.
 - Then write `Job Story` to capture the situation/trigger, motivation/action, and expected result.
 - Then write one or more `User Stories` for backlog-ready requirements, followed by `Критерии приемки` and `Метрика успеха` when the change is product-facing.
+- Do not create new `Миссия` or `Видение` blocks for a task/spec output; those belong only to the project charter or to Project Intake for a new downstream project.
 - Technical terms and engineering details are included only when they help understand or implement the decision; keep them inline where possible.
 - If exact engineering context is needed to implement the work safely, add a separate `План для агента` block with the necessary technical plan.
 - Do not let technical decomposition replace the product explanation: future plans must first show the user-visible value, the job/situation, and the outcome the change is meant to create.
+
+## Starter Baseline Sync (Mandatory)
+
+- `new-project-starter` is the reusable baseline for process/governance rules; GanttBB product behavior remains local and must stay layered on top through product docs, adapters, profiles, and project-specific rules.
+- `starter-rule-sync` handles inbound reusable-rule import into starter. Target projects must not duplicate its scan/report logic with ad-hoc scripts.
+- `starter-rule-share` handles outbound sharing of the approved starter baseline to owner-approved active downstream projects. Its execution layer is approval-safe: scan/report are read-only, apply-plan produces only dry-run task seeds, targets come from ignored local config, and direct bulk-copy into local projects is forbidden.
+- Rule-share imports into GanttBB may run only inside a managed `codex/*` task worktree for this repo, with deterministic QA and surgical diffs that preserve product charter wording, product docs, adapters, profiles, local rules, credentials, SQLite data, and runtime state.
+- New downstream projects that start from this baseline must complete Project Intake before feature/refactor/behavior-change work: mission, vision, goal, target audience, JTBD, constraints, scenarios, metrics, stack/runtime choices, QA/release choices, agent/eval ownership, and source-of-truth ownership need owner approval.
+- Changes that affect Plan mode, assistant recommendations, Product Charter gate, Project Intake, rule-sync/rule-share reports, conversational commands, TRIZ decisions, or other AI/agent behavior need an `Eval spec` with good answer, failure mode, edge cases, golden prompts, comparison method, and minimum pass threshold.
 
 ## Codex-First Governance (Mandatory)
 

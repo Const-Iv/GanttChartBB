@@ -130,6 +130,8 @@ If backend/API behavior changed:
 - Record exact commands run.
 - Record pass/fail result per command.
 - Record manual checks performed and outcome.
+- For rule-share/rule-sync imports, record starter source HEAD, approved target/rules, changed canonical files, skipped product-specific areas, and deterministic QA result.
+- For AI/agent behavior changes, record eval evidence or an explicit gap with the closest deterministic compensation.
 - For UI layout/interaction verification, record whether evidence came from isolated Playwright or manual browser smoke, plus the exact runtime URL/base URL used.
 - Record residual risk when full verification is not possible.
 - For bugfix/systemic tasks, record `defect class`, `invariant`, `shared seam`, and whether the final path is `Systemic fix` or `Exception`.

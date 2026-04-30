@@ -19,7 +19,7 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 | --- | --- | --- | --- |
 | New feature (UI) | `project-context.md`, `code-rules.md` | `architecture-map.md`, `qa-playbook.md` | Plan with implementation order and QA checklist only in `Plan` mode; otherwise direct implementation with QA evidence |
 | New feature (backend/API) | `project-context.md`, `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Contract-safe plan in `Plan` mode; otherwise direct contract-safe implementation with endpoint verification |
-| Product scope or governance baseline | `product-charter.md`, `project-context.md`, `code-rules.md` | `qa-playbook.md` | Preserve GanttBB product rules while comparing only reusable starter governance |
+| Product scope or governance baseline | `product-charter.md`, `project-context.md`, `code-rules.md` | `qa-playbook.md` | Preserve GanttBB product rules while comparing only reusable starter governance; include eval evidence for agent/process behavior changes |
 | Bugfix | `architecture-map.md`, `code-rules.md`, `qa-playbook.md` | `project-context.md` | Root-cause-driven fix with regression checks; planning mode optional |
 | CI/test failure | `qa-playbook.md`, `code-rules.md` | `architecture-map.md` | Minimal fix and passing verification |
 | Refactor | `architecture-map.md`, `code-rules.md` | `qa-playbook.md` | Plan in `Plan` mode; otherwise no-behavior-regression implementation with unchanged contracts |
@@ -32,4 +32,5 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 - Add stable architecture decisions and dependency notes to `architecture-map.md`.
 - Add repeatable QA procedures to `qa-playbook.md`.
 - Add stack/env/operational context to `project-context.md`.
+- Add Project Intake and `Eval spec` requirements to task/spec docs, not to the product charter body, unless the project itself is being bootstrapped.
 - Keep entries concise, deduplicated, and enforceable.

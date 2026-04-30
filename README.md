@@ -51,6 +51,12 @@ UI-контуры QA:
 - `npm run qa:e2e:nightly` — nightly E2E в Playwright на изолированной копии SQLite.
 - `npm run qa:smoke:prod -- --base-url <url>` — ручной продовый smoke (`create/open/save/archive/delete`) с временным QA-проектом и обязательным cleanup.
 
+## Starter Baseline Sync
+
+GanttBB является copied-baseline проектом относительно `new-project-starter`. Обновления reusable governance rules переносятся только через owner-approved `starter-rule-share` flow: scan/report read-only, approval JSON, dry-run task seeds, managed `codex/*` worktree в этом репозитории и deterministic QA.
+
+При переносе нельзя затирать продуктовый charter GanttBB, доменные документы, adapters/profiles, secrets, SQLite data, local runtime state и локальные правила проекта.
+
 ## Конвейер задач (bugfix + feature)
 
 Базовый сценарий без ручных git-команд:
