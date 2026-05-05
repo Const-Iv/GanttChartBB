@@ -13027,4 +13027,149 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-04-30 11:25:12
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 7408fd7dbe133e3808884cbd255b036073063901
+- autocommit_applied: true
+- autocommit_sha: 7408fd7dbe133e3808884cbd255b036073063901
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-04-30 11:27:02
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260429-153038-291a
+
+### FINISH — 2026-04-30 11:27:02
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 1b22a075091364e3d19497bdacdb537dcc3980ee
+- cleanup_status: done
+
 <!-- /TASK:20260429-183039-4ff9 -->
+
+## Task 20260505-115102-2d82 — linear
+<!-- TASK:20260505-115102-2d82 -->
+- Task ID: `20260505-115102-2d82`
+- Title: linear
+- Branch: `codex/20260505-115102-2d82-linear`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260505-115102-2d82/gantt-bb-linear`
+- Created At: 2026-05-05 11:51:03
+- Base Ref: `origin/main`
+- Start SHA: `7408fd7dbe133e3808884cbd255b036073063901`
+
+### START — 2026-05-05 11:51:03
+- task_id: 20260505-115102-2d82
+- title: linear
+- branch: codex/20260505-115102-2d82-linear
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260505-115102-2d82/gantt-bb-linear
+- base_ref: origin/main
+- start_sha: 7408fd7dbe133e3808884cbd255b036073063901
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) linear
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-05 12:17:46
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-05-05 12:17:46
+- status: required
+- reasons: historical_recurrence
+- changed_files: .gitignore, .memory-bank/code-rules.md, .memory-bank/project-context.md, AGENTS.md, package.json, .codex/linear-orchestrator.example.json, WORKFLOW.md, plans/2026-05-05-1204-linear-orchestrator.md, scripts/linear-orchestrator.mjs, scripts/linear-orchestrator.test.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["linear","coderules","projectcontext","agents","package","linearorchestratorexample","workflow","202605051204linearorchestrator","linearorchestrator","linearorchestratortest"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_CHECKPOINT — 2026-05-05 12:17:46
+- status: PASS
+- head_sha: 7408fd7dbe133e3808884cbd255b036073063901
+- qa_last_pass_at: 2026-05-05 12:17:46
+
+### PREVIEW_READY — 2026-05-05 12:17:47
+- source: qa_cycle
+- status: RUNNING
+- pid: 47755
+- frontend_url: http://localhost:3216/gant
+- backend_url: http://localhost:4216/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260505-115102-2d82-linear-dev-all.log
+- prepared_sha: 7408fd7dbe133e3808884cbd255b036073063901
+
+<!-- /TASK:20260505-115102-2d82 -->
+
+## Task 20260505-123644-0586 — проверка кода
+<!-- TASK:20260505-123644-0586 -->
+- Task ID: `20260505-123644-0586`
+- Title: проверка кода
+- Branch: `codex/20260505-123644-0586-proverka-koda`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260505-123644-0586/gantt-bb-proverka-koda`
+- Created At: 2026-05-05 12:36:44
+- Base Ref: `origin/main`
+- Start SHA: `7408fd7dbe133e3808884cbd255b036073063901`
+
+### START — 2026-05-05 12:36:44
+- task_id: 20260505-123644-0586
+- title: проверка кода
+- branch: codex/20260505-123644-0586-proverka-koda
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260505-123644-0586/gantt-bb-proverka-koda
+- base_ref: origin/main
+- start_sha: 7408fd7dbe133e3808884cbd255b036073063901
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) проверка кода
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-05 16:37:36
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["проверка"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"проверка"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверка"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проверка"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проверка"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"проверка"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-05 16:37:36
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-05 16:37:39
+- qa_status: PASS
+- commit_sha: 88314657c56d775b2556d977e6f8e87a9f69848b
+- commit_message: Ver. 4.58 docs: sync operational docs artifacts | билд прошел
+- changed_files: -
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-05 16:37:42
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260505-123644-0586-proverka-koda
+- merge_commit_sha: a14856b7dc5109a34fad6a2f293465ec04e80b22
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260505-123644-0586 -->

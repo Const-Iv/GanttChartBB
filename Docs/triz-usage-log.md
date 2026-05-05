@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-05 16:37:36 — TRIZ_TRIGGER
+- Task ID: 20260505-123644-0586
+- Branch: codex/20260505-123644-0586-proverka-koda
+- Title: проверка кода
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["проверка"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"проверка"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверка"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проверка"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проверка"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"проверка"}]}}
+
 ## 2026-04-29 17:37:53 — TRIZ_TRIGGER
 - Task ID: 20260429-172804-75f7
 - Branch: codex/20260429-172804-75f7-starter-rule-share
