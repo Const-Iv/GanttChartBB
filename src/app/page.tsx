@@ -14,7 +14,7 @@ import {
   GripVertical,
   Filter,
 } from "lucide-react";
-import { useState, useMemo, useRef, useEffect, useCallback, useReducer, Suspense } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback, useReducer, useTransition, Suspense } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import React from "react";
@@ -1144,9 +1144,13 @@ function ProjectApp() {
     comparisonExpandedRoleRows,
   } = workspaceStore.view;
 
+  const [, startViewTransition] = useTransition();
+
   const setActiveTab = useCallback((value: React.SetStateAction<AppTab>) => {
-    updateWorkspaceViewField("activeTab", value);
-  }, [updateWorkspaceViewField]);
+    startViewTransition(() => {
+      updateWorkspaceViewField("activeTab", value);
+    });
+  }, [startViewTransition, updateWorkspaceViewField]);
   const setDictTab = useCallback((value: React.SetStateAction<DictTab>) => {
     updateWorkspaceViewField("dictTab", value);
   }, [updateWorkspaceViewField]);
@@ -1182,11 +1186,15 @@ function ProjectApp() {
     updateWorkspaceViewField("timelineSortMode", value);
   }, [updateWorkspaceViewField]);
   const setGanttPresentationMode = useCallback((value: React.SetStateAction<GanttPresentationMode>) => {
-    updateWorkspaceViewField("ganttPresentationMode", value);
-  }, [updateWorkspaceViewField]);
+    startViewTransition(() => {
+      updateWorkspaceViewField("ganttPresentationMode", value);
+    });
+  }, [startViewTransition, updateWorkspaceViewField]);
   const setGanttTimelineScale = useCallback((value: React.SetStateAction<GanttTimelineScale>) => {
-    updateWorkspaceViewField("ganttTimelineScale", value);
-  }, [updateWorkspaceViewField]);
+    startViewTransition(() => {
+      updateWorkspaceViewField("ganttTimelineScale", value);
+    });
+  }, [startViewTransition, updateWorkspaceViewField]);
   const setShowHeatmap = useCallback((value: React.SetStateAction<boolean>) => {
     updateWorkspaceViewField("showHeatmap", value);
   }, [updateWorkspaceViewField]);
@@ -7643,7 +7651,11 @@ function ProjectApp() {
     ? false
     : ganttIncludeUnassigned;
 
+  const shouldBuildProjectTimeline = activeTab === "gantt" || activeTab === "timeline";
+  const shouldBuildGanttLayout = activeTab === "gantt";
+
   const taskViewFilteredTasks = useMemo(() => {
+    if (!shouldBuildProjectTimeline) return [];
     return filterTasksForGantt(tasks, assignmentsByTaskIdMap, {
       selectedGroupIds: taskViewSelectedGroupIdsForFilter,
       selectedResourceIds: taskViewSelectedResourceIdsForFilter,
@@ -7656,6 +7668,7 @@ function ProjectApp() {
     taskViewSelectedGroupIdsForFilter,
     taskViewSelectedResourceIdsForFilter,
     taskViewShowCompleted,
+    shouldBuildProjectTimeline,
     tasks,
   ]);
 
@@ -7672,6 +7685,7 @@ function ProjectApp() {
 
   // Видимые задачи с учетом свернутых родителей и скрытых периодов, отсортированные по order
   const visibleTasks = useMemo(() => {
+    if (!shouldBuildGanttLayout) return [];
     const filteredTaskById = new Map(taskViewFilteredTasks.map(task => [task.id, task]));
     return taskViewFilteredTasks
       .filter(task => {
@@ -7721,6 +7735,7 @@ function ProjectApp() {
     collapseOlderPeriod,
     lastWeekStartDayIndex,
     dayBeforeYesterdayIndex,
+    shouldBuildGanttLayout,
   ]);
 
   const visibleGroupIds = useMemo(
@@ -8304,6 +8319,7 @@ function ProjectApp() {
   // Удалён useEffect для scenarioResources - сценарии теперь используют каталог проекта
 
   const epicResourcesMap = useMemo(() => {
+    if (!shouldBuildGanttLayout) return new Map<string, Resource[]>();
     const resourceIdsByEpic = new Map<string, Set<string>>();
     assignments.forEach(assignment => {
       const task = tasksById.get(assignment.taskId);
@@ -8332,7 +8348,7 @@ function ProjectApp() {
       map.set(epicId, items);
     });
     return map;
-  }, [assignments, ganttFilteredTaskIds, resourceById, tasksById]);
+  }, [assignments, ganttFilteredTaskIds, resourceById, shouldBuildGanttLayout, tasksById]);
 
   const successorMap = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -11585,7 +11601,7 @@ function ProjectApp() {
   const lastWeekStartDayIndexForPositions = Math.max(0, dayBeforeYesterdayIndexForPositions - 6);
   const canEditTimelineDates = ganttTimelineScale === "day";
 
-  const dayIndexToColumnIndexForPositions = (() => {
+  const dayIndexToColumnIndexForPositions = useMemo(() => {
     if (ganttTimelineScale !== "day") {
       const mapping = new Array(totalProjectDays).fill(0);
       timelineScalePeriodsForPositions.forEach((period, columnIndex) => {
@@ -11626,7 +11642,16 @@ function ProjectApp() {
       }
     }
     return mapping;
-  })();
+  }, [
+    collapseLastWeek,
+    collapseOlderPeriod,
+    dayBeforeYesterdayIndexForPositions,
+    ganttTimelineScale,
+    lastWeekStartDayIndexForPositions,
+    timelineScalePeriodsForPositions,
+    totalProjectDays,
+    yesterdayDayIndexForPositions,
+  ]);
 
   // Функция для вычисления колонки таймлайна с учетом сворачивания периодов
   const getTimelineColumnIndexFromDate = (taskStartDate: Date): number => {
@@ -13499,6 +13524,7 @@ function ProjectApp() {
   // Этот useMemo должен быть после getResourceFreeTimeOnDate
   const resourceOverloadByTaskId = useMemo(() => {
     const map = new Map<string, Extract<TaskViolation, { kind: "resource_overload" }>>();
+    if (!shouldBuildGanttLayout) return map;
     tasks.forEach(task => {
       if (!shouldShowTaskLevelResourceOverload({ ...task, taskWorkHours: getTaskWorkHours(task) })) return;
       const taskAssignments = getTaskAssignments(task.id);
@@ -13527,6 +13553,7 @@ function ProjectApp() {
     resourceLoads,
     resourceLoadMap,
     resources,
+    shouldBuildGanttLayout,
     taskResourceLoadMap,
     tasks,
   ]);
@@ -15025,6 +15052,7 @@ function ProjectApp() {
         averagePercent: number;
       }>,
     };
+    if (activeTab !== "team") return overview;
     if (activeResources.length === 0 || timelineDays.length === 0) return overview;
 
     let totalPercent = 0;
@@ -15057,7 +15085,7 @@ function ProjectApp() {
 
     overview.averageLoadPercent = totalWorkDays > 0 ? totalPercent / totalWorkDays : 0;
     return overview;
-  }, [activeResources, timelineDays, resourceCalendars, resourceLoadMap]);
+  }, [activeResources, activeTab, timelineDays, resourceCalendars, resourceLoadMap]);
 
   const serviceExpensesByKind = useMemo(() => {
     const plan: ServiceExpense[] = [];
