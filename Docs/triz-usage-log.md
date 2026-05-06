@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-06 18:59:59 — TRIZ_TRIGGER
+- Task ID: 20260506-185110-ee63
+- Branch: codex/20260506-185110-ee63-zagruzka-medlennaya
+- Title: загрузка медленная
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["загрузка","медленная"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"загрузка"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"загрузка"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"загрузка"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"загрузка"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"загрузка"}]}}
+
+## 2026-05-06 19:04:04 — TRIZ_APPLIED
+- Task ID: 20260506-185110-ee63
+- Branch: codex/20260506-185110-ee63-zagruzka-medlennaya
+- Title: загрузка медленная
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Горячий UI-path Gantt ускорен без изменения расчетов: тяжелые переключения переведены в transition, day-to-column mapping мемоизирован, невидимые Gantt/team агрегаты не строятся вне своих вкладок.
+- Details: {"contradiction":"нужно ускорить вход в Gantt и перелистывание календаря, но нельзя упрощать schedule/planned-load истину или менять данные проекта","principles":["1: сегментация (расчеты выполняются только для активного блока)","10: предварительное действие/кэширование (day-to-column mapping мемоизирован для scroll/render)","35: изменение режима (React transition для тяжелых view-переключений)"],"resolved":"уменьшена работа на render/scroll и при входе в другие блоки; full task QA и PR smoke прошли","fallback":"следующий более крупный шаг — вертикальная виртуализация строк Gantt/renderTask split; не включено в этот diff из-за большего риска регрессий"}
+
 ## 2026-05-06 19:04:25 — TRIZ_TRIGGER
 - Task ID: 20260506-185239-a007
 - Branch: codex/20260506-185239-a007-svernut-epik
