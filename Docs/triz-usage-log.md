@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-06 19:04:25 — TRIZ_TRIGGER
+- Task ID: 20260506-185239-a007
+- Branch: codex/20260506-185239-a007-svernut-epik
+- Title: свернуть эпик
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["свернуть","prsmokespec"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"свернуть"}]}}
+
+## 2026-05-06 19:05:00 — TRIZ_APPLIED
+- Task ID: 20260506-185239-a007
+- Branch: codex/20260506-185239-a007-svernut-epik
+- Title: свернуть эпик
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Batch toolbar controls разделены по объектам управления: группы сворачиваются отдельно, эпики сворачиваются отдельно, а общий expand снимает оба состояния.
+- Details: {"contradiction":"нужно дать пользователю быстрый общий expand и одновременно сохранить точное отдельное управление группами и эпиками без скрытого изменения другого уровня иерархии","principles":["1: сегментация (отдельное действие для top-level эпиков, отдельное действие для групп)","5: объединение (общая кнопка `Развернуть всё` снимает оба collapse-состояния одним действием)","24: посредник (существующий shared toolbar smoke расширен как guard для обоих уровней иерархии)"],"resolved":"`Свернуть эпики` меняет только top-level epic collapse, `Свернуть группы` оставляет прежнюю group-only семантику, `Развернуть всё` открывает группы и эпики в Ганте/Таймлайне","fallback":"дополнительной модели collapse-состояний не вводилось; если понадобится отдельная timeline-semantics для скрытия epic summary rows, это отдельная продуктовая правка"}
+
 ## 2026-05-06 18:43:54 — TRIZ_TRIGGER
 - Task ID: 20260506-153407-20d8
 - Branch: codex/20260506-153407-20d8-optimizatsiya-zagruzki

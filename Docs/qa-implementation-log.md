@@ -1,5 +1,90 @@
 # QA implementation log
 
+## 2026-05-06 19:05 MSK — Gantt toolbar: separate epic collapse and expand all
+
+### Scope
+
+- Impact: `ui`, browser smoke guard.
+- Files:
+  - `src/app/page.tsx`
+  - `tests/e2e/pr-smoke.spec.ts`
+  - `Docs/triz-usage-log.md`
+- User-visible change:
+  - `Развернуть группы` renamed to `Развернуть всё`.
+  - `Развернуть всё` expands both groups and top-level epics.
+  - New `Свернуть эпики` button collapses top-level epics without changing group collapse state.
+  - `Свернуть группы` keeps group-only behavior.
+
+### Class-level analysis
+
+- Defect class: batch hierarchy controls had ambiguous scope.
+- Broken invariant: a toolbar action name must match the hierarchy levels it mutates.
+- Shared seam: Gantt/Timeline secondary toolbar batch collapse actions in `src/app/page.tsx`.
+- Fix path: `Systemic fix`.
+- Adjacent variants covered:
+  - group collapse remains group-only;
+  - epic collapse keeps group header expanded and hides only child task rows;
+  - expand all restores both group rows and epic children.
+
+### TRIZ trigger
+
+- Trigger: `cross_module_conflict`, `historical_recurrence`.
+- Evidence:
+  - diff touched `src/app/page.tsx` and `tests/e2e/pr-smoke.spec.ts`;
+  - history scan found prior toolbar/collapse cases in this log.
+- Result: `TRIZ_APPLIED` recorded in `Docs/triz-usage-log.md`.
+
+### Stage history
+
+1. Stage: baseline targeted check
+- Command: `npm run task:test -- src/lib/gantt/helicopterView.test.ts --run`
+- Expected: existing helicopter group-collapse regression stays green before code edits.
+- Actual: `PASS` — 4/4 tests passed.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - added top-level epic batch collapse state helpers;
+  - inserted `Свернуть эпики` before `Свернуть группы`;
+  - changed expand action label and behavior to `Развернуть всё`.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm run typecheck`
+  - `npm run qa:smoke:pr -- --grep "PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline collapses groups"`
+- Expected:
+  - TypeScript remains green.
+  - Isolated browser smoke verifies toolbar layout and hierarchy batch behavior on a temporary SQLite copy.
+- Actual:
+  - `PASS` — `typecheck`.
+  - `PASS` — targeted PR smoke, 1/1 passed.
+  - Browser evidence: isolated frontend `http://127.0.0.1:60649`, backend `http://127.0.0.1:60650`.
+
+4. Stage: full task QA + preview
+- Command: `npm run task:qa:agent`
+- Expected:
+  - deterministic gate passes;
+  - relevant UI diff triggers isolated `qa:smoke:pr`;
+  - task-scoped preview is prepared.
+- Actual:
+  - `PASS` — `lint`, `typecheck`, unit tests, `build`;
+  - `PASS` — relevant `qa:smoke:pr` with 10 passed / 5 skipped;
+  - preview prepared: frontend `http://localhost:3481/gant`, backend health `http://localhost:4481/api/health`.
+
+### Cleanup
+
+- Isolated smoke ran through `qa-e2e-isolated` on temporary SQLite under `tmp/qa-db-runs/*`.
+- QA-managed projects were handled by the smoke helper; no cleanup failure was reported.
+
+### Rollback notes
+
+- Safe rollback: revert `src/app/page.tsx`, `tests/e2e/pr-smoke.spec.ts`, `Docs/qa-implementation-log.md`, and `Docs/triz-usage-log.md`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-05-06 — Scenarios: расчёты только по кнопке и ускорение входа в редактор
 
 ### Scope

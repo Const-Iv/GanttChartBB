@@ -13915,4 +13915,220 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-06 18:44:25
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 04be1980db6b69a9d451741e3f7f76998181e49f
+- autocommit_applied: true
+- autocommit_sha: 04be1980db6b69a9d451741e3f7f76998181e49f
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-06 18:44:27
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-06 18:44:27
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 781975a2de30c6a282e65cb3211ddb969ffa02cd
+- cleanup_status: done
+
 <!-- /TASK:20260506-153407-20d8 -->
+
+## Task 20260506-185110-ee63 — загрузка медленная
+<!-- TASK:20260506-185110-ee63 -->
+- Task ID: `20260506-185110-ee63`
+- Title: загрузка медленная
+- Branch: `codex/20260506-185110-ee63-zagruzka-medlennaya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260506-185110-ee63/gantt-bb-zagruzka-medlennaya`
+- Created At: 2026-05-06 18:51:10
+- Base Ref: `origin/main`
+- Start SHA: `04be1980db6b69a9d451741e3f7f76998181e49f`
+
+### START — 2026-05-06 18:51:10
+- task_id: 20260506-185110-ee63
+- title: загрузка медленная
+- branch: codex/20260506-185110-ee63-zagruzka-medlennaya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260506-185110-ee63/gantt-bb-zagruzka-medlennaya
+- base_ref: origin/main
+- start_sha: 04be1980db6b69a9d451741e3f7f76998181e49f
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) загрузка медленная
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-06 18:58:14
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-06 18:59:59
+- status: required
+- reasons: historical_recurrence
+- changed_files: src/app/page.tsx
+- details: {"historicalRecurrence":{"matched":true,"tokens":["загрузка","медленная"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"загрузка"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"загрузка"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"загрузка"},{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"загрузка"},{"source":"plans/2026-03-13-1424-system-hardening-audit.md","token":"загрузка"}]}}
+
+### QA_CHECKPOINT — 2026-05-06 18:59:59
+- status: PASS
+- head_sha: 04be1980db6b69a9d451741e3f7f76998181e49f
+- qa_last_pass_at: 2026-05-06 18:59:59
+
+### PREVIEW_READY — 2026-05-06 19:00:00
+- source: qa_cycle
+- status: RUNNING
+- pid: 39888
+- frontend_url: http://localhost:3279/gant
+- backend_url: http://localhost:4279/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260506-185110-ee63-zagruzka-medlennaya-dev-all.log
+- prepared_sha: 04be1980db6b69a9d451741e3f7f76998181e49f
+
+### TRIZ_APPLIED — 2026-05-06 19:04:04
+- status: applied
+- reasons: historical_recurrence
+- summary: Горячий UI-path Gantt ускорен без изменения расчетов: тяжелые переключения переведены в transition, day-to-column mapping мемоизирован, невидимые Gantt/team агрегаты не строятся вне своих вкладок.
+- details: {"contradiction":"нужно ускорить вход в Gantt и перелистывание календаря, но нельзя упрощать schedule/planned-load истину или менять данные проекта","principles":["1: сегментация (расчеты выполняются только для активного блока)","10: предварительное действие/кэширование (day-to-column mapping мемоизирован для scroll/render)","35: изменение режима (React transition для тяжелых view-переключений)"],"resolved":"уменьшена работа на render/scroll и при входе в другие блоки; full task QA и PR smoke прошли","fallback":"следующий более крупный шаг — вертикальная виртуализация строк Gantt/renderTask split; не включено в этот diff из-за большего риска регрессий"}
+
+### QA_REUSE — 2026-05-06 19:19:16
+- status: PASS
+- head_sha: 04be1980db6b69a9d451741e3f7f76998181e49f
+- qa_last_pass_at: 2026-05-06 18:59:59
+
+### COMMIT_PUSH — 2026-05-06 19:19:19
+- qa_status: PASS
+- commit_sha: 85d9cffd7f12bb11f2f6120d4e98316c12333dcf
+- commit_message: Ver. 4.64 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, tsconfig.json
+- push_status: ok
+
+<!-- /TASK:20260506-185110-ee63 -->
+
+## Task 20260506-185239-a007 — свернуть эпик
+<!-- TASK:20260506-185239-a007 -->
+- Task ID: `20260506-185239-a007`
+- Title: свернуть эпик
+- Branch: `codex/20260506-185239-a007-svernut-epik`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260506-185239-a007/gantt-bb-svernut-epik`
+- Created At: 2026-05-06 18:52:39
+- Base Ref: `origin/main`
+- Start SHA: `04be1980db6b69a9d451741e3f7f76998181e49f`
+
+### START — 2026-05-06 18:52:39
+- task_id: 20260506-185239-a007
+- title: свернуть эпик
+- branch: codex/20260506-185239-a007-svernut-epik
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260506-185239-a007/gantt-bb-svernut-epik
+- base_ref: origin/main
+- start_sha: 04be1980db6b69a9d451741e3f7f76998181e49f
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) свернуть эпик
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-06 19:02:40
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-06 19:04:25
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["свернуть","prsmokespec"],"matches":[{"source":"Docs/qa-implementation-log.md","token":"свернуть"}]}}
+
+### QA_CHECKPOINT — 2026-05-06 19:04:25
+- status: PASS
+- head_sha: 04be1980db6b69a9d451741e3f7f76998181e49f
+- qa_last_pass_at: 2026-05-06 19:04:25
+
+### PREVIEW_READY — 2026-05-06 19:04:25
+- source: qa_cycle
+- status: RUNNING
+- pid: 53511
+- frontend_url: http://localhost:3481/gant
+- backend_url: http://localhost:4481/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260506-185239-a007-svernut-epik-dev-all.log
+- prepared_sha: 04be1980db6b69a9d451741e3f7f76998181e49f
+
+### TRIZ_APPLIED — 2026-05-06 19:05:00
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Batch toolbar controls split group-only collapse, epic-only collapse, and shared expand-all behavior.
+- details: {"contradiction":"expand all should be broad while collapse controls must stay precise by hierarchy level","principles":["1: segmentation","5: merging","24: intermediary"],"resolved":"separate top-level epic collapse, preserve group-only collapse, expand both groups and epics via one action","fallback":"no additional timeline-only collapse semantics added"}
+
+### QA_REUSE — 2026-05-06 19:18:57
+- status: PASS
+- head_sha: 04be1980db6b69a9d451741e3f7f76998181e49f
+- qa_last_pass_at: 2026-05-06 19:04:25
+
+### COMMIT_PUSH — 2026-05-06 19:18:59
+- qa_status: PASS
+- commit_sha: 779b7f388a736e90c271f71c4bac27a3fe2dbac4
+- commit_message: Ver. 4.64 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-06 19:19:11
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260506-185239-a007-svernut-epik
+- merge_commit_sha: 6e554e0f6e1041d6ce714043e50e1770aed18dd6
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260506-185239-a007 -->
+
+## Task 20260506-185701-634a — оптимизация сценария
+<!-- TASK:20260506-185701-634a -->
+- Task ID: `20260506-185701-634a`
+- Title: оптимизация сценария
+- Branch: `codex/20260506-185701-634a-optimizatsiya-stsenariya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260506-185701-634a/gantt-bb-optimizatsiya-stsenariya`
+- Created At: 2026-05-06 18:57:01
+- Base Ref: `origin/main`
+- Start SHA: `04be1980db6b69a9d451741e3f7f76998181e49f`
+
+### START — 2026-05-06 18:57:01
+- task_id: 20260506-185701-634a
+- title: оптимизация сценария
+- branch: codex/20260506-185701-634a-optimizatsiya-stsenariya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260506-185701-634a/gantt-bb-optimizatsiya-stsenariya
+- base_ref: origin/main
+- start_sha: 04be1980db6b69a9d451741e3f7f76998181e49f
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) оптимизация сценария
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260506-185701-634a -->
