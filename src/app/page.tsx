@@ -140,7 +140,6 @@ import {
   createEmptyTimelineBudgetModel,
 } from "@/lib/gantt/timelineBudget";
 import { calculateScenarioMetrics, type ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
-import { isScheduleOutdated } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import {
   buildEmptyPlannedResourceAllocation,
   calculatePlannedResourceAllocationFromSnapshot,
@@ -174,10 +173,13 @@ import {
   normalizeScenarioLines,
 } from "@/lib/scenarios/scenarioPageSeams";
 import {
-  createScenarioPlanningHashExtra,
   getScenarioCycleBudgetTotals,
   normalizeScenarioPlanningConstraint,
 } from "@/lib/scenarios/planningConstraints";
+import {
+  SCENARIO_MAX_ACTIVE_BLOCK_LIMIT_PER_RESOURCE,
+  SCENARIO_MIN_ACTIVE_BLOCK_LIMIT_PER_RESOURCE,
+} from "@/lib/scenarios/scenarioSchedulingOrder";
 import ProjectsList from "@/app/_components/ProjectsList";
 import CrossProjectWorkload from "@/app/_components/CrossProjectWorkload";
 import ScenarioComparisonCharts from "@/app/_components/ScenarioComparisonCharts";
@@ -618,6 +620,17 @@ const SCENARIO_GROUP_EPIC_BUILDER_DRAFT_DEFAULT: ScenarioGroupEpicBuilderDraft =
   epicCount: "1",
 };
 
+const createEmptyScenarioMetrics = (projectStartDate: Date): ScenarioMetrics => ({
+  totalHours: 0,
+  totalCost: 0,
+  hoursByRole: {},
+  costByRole: {},
+  forecastStart: new Date(projectStartDate),
+  forecastFinish: new Date(projectStartDate),
+  forecastDurationDays: 1,
+  forecastCalendarDurationDays: 1,
+});
+
 type PlannedResourceLoadComputationStatus = "fresh" | "stale" | "computing" | "error";
 
 type PlannedResourceLoadComputationState = {
@@ -892,6 +905,11 @@ function ProjectApp() {
     scenarioPlanningConstraint,
   } = workspaceStore.scenario;
 
+  const [scenarioScheduleDirty, setScenarioScheduleDirty] = useState(false);
+  const markScenarioScheduleDirty = useCallback(() => {
+    setScenarioScheduleDirty(true);
+  }, []);
+
   const setGroups = useCallback((value: React.SetStateAction<Group[]>) => {
     updateWorkspaceDomainField("groups", value);
   }, [updateWorkspaceDomainField]);
@@ -957,8 +975,9 @@ function ProjectApp() {
     updateWorkspaceScenarioField("scenarioNameDraft", value);
   }, [updateWorkspaceScenarioField]);
   const setScenarioLines = useCallback((value: React.SetStateAction<ScenarioLine[]>) => {
+    markScenarioScheduleDirty();
     updateWorkspaceScenarioField("scenarioLines", value);
-  }, [updateWorkspaceScenarioField]);
+  }, [markScenarioScheduleDirty, updateWorkspaceScenarioField]);
   const setScenarioEpics = useCallback((value: React.SetStateAction<ScenarioEpic[]>) => {
     updateWorkspaceScenarioField("scenarioEpics", value);
   }, [updateWorkspaceScenarioField]);
@@ -966,8 +985,9 @@ function ProjectApp() {
     updateWorkspaceScenarioField("scenarioEpicGroups", value);
   }, [updateWorkspaceScenarioField]);
   const setScenarioStartDateDraft = useCallback((value: React.SetStateAction<Date>) => {
+    markScenarioScheduleDirty();
     updateWorkspaceScenarioField("scenarioStartDateDraft", value);
-  }, [updateWorkspaceScenarioField]);
+  }, [markScenarioScheduleDirty, updateWorkspaceScenarioField]);
   const setScenarioGroupBaseNameDraft = useCallback((value: React.SetStateAction<string>) => {
     updateWorkspaceScenarioField("scenarioGroupBaseNameDraft", value);
   }, [updateWorkspaceScenarioField]);
@@ -988,9 +1008,10 @@ function ProjectApp() {
   );
   const setScenarioPlanningConstraint = useCallback(
     (value: React.SetStateAction<ScenarioPlanningConstraint>) => {
+      markScenarioScheduleDirty();
       updateWorkspaceScenarioField("scenarioPlanningConstraint", value);
     },
-    [updateWorkspaceScenarioField]
+    [markScenarioScheduleDirty, updateWorkspaceScenarioField]
   );
 
   const activeResources = useMemo(
@@ -1012,7 +1033,6 @@ function ProjectApp() {
     () => createInitialPlannedResourceLoadState()
   );
   const [plannedResourceLoadRefreshNonce, setPlannedResourceLoadRefreshNonce] = useState(0);
-
   const [editingProjectName, setEditingProjectName] = useState(false);
   const [isStateReady, setIsStateReady] = useState(false);
   const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
@@ -1267,17 +1287,9 @@ function ProjectApp() {
   const [scenarioUnfixableErrors, setScenarioUnfixableErrors] = useState<ScheduleValidationError[]>([]);
   const [scenarioGroupBuilderError, setScenarioGroupBuilderError] = useState<string | null>(null);
   const [scenarioEpicBuilderError, setScenarioEpicBuilderError] = useState<string | null>(null);
-  const [scenarioDraftMetrics, setScenarioDraftMetrics] = useState<ScenarioMetrics>(() => ({
-    totalHours: 0,
-    totalCost: 0,
-    hoursByRole: {},
-    costByRole: {},
-    forecastStart: new Date(initialSnapshot.projectStartDate),
-    forecastFinish: new Date(initialSnapshot.projectStartDate),
-    forecastDurationDays: 1,
-    forecastCalendarDurationDays: 1,
-  }));
-  const [scenarioMetricsLoading, setScenarioMetricsLoading] = useState(false);
+  const [scenarioDraftMetrics, setScenarioDraftMetrics] = useState<ScenarioMetrics>(() =>
+    createEmptyScenarioMetrics(initialSnapshot.projectStartDate)
+  );
   const [comparisonLoading, setComparisonLoading] = useState(false);
   const [comparisonData, setComparisonData] = useState<Array<{ scenario: Scenario; metrics: ScenarioMetrics }>>([]);
   const [scenarioDeletePrompt, setScenarioDeletePrompt] = useState<{
@@ -1337,7 +1349,6 @@ function ProjectApp() {
   const scenarioMetricsResolversRef = useRef(
     new Map<string, (results: Record<string, ScenarioMetrics>) => void>()
   );
-  const scenarioMetricsLatestDraftRequestRef = useRef<string | null>(null);
   const scenarioMetricsCacheRef = useRef(new Map<string, { hash: string; metrics: ScenarioMetrics }>());
   useEffect(() => {
     plannedResourceLoadStateRef.current = plannedResourceLoadState;
@@ -3796,6 +3807,17 @@ function ProjectApp() {
     resourceCalendars: scenarioResourceCalendarsView,
   } = scenarioCatalogView;
 
+  const scenarioRoleResourceCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    scenarioResourcesView
+      .filter(resource => resource.isActive !== false)
+      .forEach(resource => {
+        if (!resource.roleId) return;
+        counts.set(resource.roleId, (counts.get(resource.roleId) ?? 0) + 1);
+      });
+    return counts;
+  }, [scenarioResourcesView]);
+
   const getScenarioDefaultUnitsForTaskType = useCallback((taskTypeId: string): number => {
     if (!taskTypeId) return 0;
     const norm = scenarioWorkNormsView.find(item => item.taskTypeId === taskTypeId) ?? null;
@@ -3814,12 +3836,14 @@ function ProjectApp() {
     setScenarioEpicBuilderError(null);
     setScenarioGroupEpicBuilderDrafts({});
     setScenarioCalculatedSchedule(null);
+    setScenarioDraftMetrics(createEmptyScenarioMetrics(projectStartDate));
     setScenarioPlanningConstraint(normalizeScenarioPlanningConstraint(null));
+    setScenarioScheduleDirty(false);
     setScenarioError(null);
   };
 
   const handleEditScenario = async (scenarioId: string) => {
-    const scenario = await getScenario(scenarioId, projectId);
+    const scenario = await getScenario(scenarioId, projectId, { includeSchedule: false });
     if (!scenario) {
       setScenarioError("Не удалось загрузить сценарий");
       return;
@@ -3834,7 +3858,7 @@ function ProjectApp() {
     setScenarioLines(migratedLines);
     const reconstructedEpics = buildScenarioEpicsFromLines(migratedLines, epicTemplates).map(epic => ({
       ...epic,
-      isCollapsed: false,
+      isCollapsed: true,
     }));
     const reconstructedGroups = buildScenarioEpicGroupsFromEpics(reconstructedEpics);
     setScenarioEpics(reconstructedEpics);
@@ -3846,9 +3870,11 @@ function ProjectApp() {
         reconstructedGroups.map(group => [group.id, { ...SCENARIO_GROUP_EPIC_BUILDER_DRAFT_DEFAULT }])
       )
     );
-    // Загружаем сохранённый расчёт (если есть)
-    setScenarioCalculatedSchedule(scenario.calculatedSchedule ?? null);
+    // Heavy calculations stay behind "Сделать расчёт"; editor opens without loading saved schedule payload.
+    setScenarioCalculatedSchedule(null);
+    setScenarioDraftMetrics(createEmptyScenarioMetrics(new Date(scenario.startDate ?? projectStartDate)));
     setScenarioPlanningConstraint(normalizeScenarioPlanningConstraint(scenario.planningConstraint ?? null));
+    setScenarioScheduleDirty(false);
     setScenarioError(null);
   };
 
@@ -3869,6 +3895,7 @@ function ProjectApp() {
         ...line,
         dependencies: (Array.isArray(line.dependencies) ? line.dependencies : []).map(dep => ({ ...dep, lag: 0 })),
       }));
+      const scheduleToSave = scenarioScheduleDirty ? null : scenarioCalculatedSchedule;
       // Каталог больше не сохраняется в сценарий - сценарии используют каталог проекта
       let result: Scenario | null = null;
       if (editingScenario) {
@@ -3879,7 +3906,7 @@ function ProjectApp() {
           scenarioStartDateDraft,
           undefined, // каталог не сохраняется
           projectId,
-          scenarioCalculatedSchedule, // сохраняем расчёт вместе со сценарием
+          scheduleToSave, // сохраняем только актуальный расчёт
           scenarioPlanningConstraint
         );
       } else {
@@ -3889,7 +3916,7 @@ function ProjectApp() {
           scenarioStartDateDraft,
           undefined, // каталог не сохраняется
           projectId,
-          scenarioCalculatedSchedule, // сохраняем расчёт вместе со сценарием
+          scheduleToSave, // сохраняем только актуальный расчёт
           scenarioPlanningConstraint
         );
       }
@@ -3904,7 +3931,9 @@ function ProjectApp() {
         setScenarioEpicBuilderError(null);
         setScenarioGroupEpicBuilderDrafts({});
         setScenarioCalculatedSchedule(null);
+        setScenarioDraftMetrics(createEmptyScenarioMetrics(projectStartDate));
         setScenarioPlanningConstraint(normalizeScenarioPlanningConstraint(null));
+        setScenarioScheduleDirty(false);
         setScenarioError(null);
       } else {
         setScenarioError("Не удалось сохранить сценарий");
@@ -3962,7 +3991,9 @@ function ProjectApp() {
     setScenarioEpicBuilderError(null);
     setScenarioGroupEpicBuilderDrafts({});
     setScenarioCalculatedSchedule(null);
+    setScenarioDraftMetrics(createEmptyScenarioMetrics(projectStartDate));
     setScenarioPlanningConstraint(normalizeScenarioPlanningConstraint(null));
+    setScenarioScheduleDirty(false);
     setScenarioError(null);
   };
 
@@ -4015,7 +4046,18 @@ function ProjectApp() {
             setScenarioError("Добавьте хотя бы одну строку с данными для расчёта");
             return;
           }
+          const computedMetrics = calculateScenarioMetrics(scenarioLines, {
+            projectStartDate: scenarioStartDateDraft,
+            groups: groups.map(group => ({ id: group.id })),
+            taskTypes: projectCatalog.taskTypes,
+            workNorms: projectCatalog.workNorms,
+            resources: projectCatalog.resources,
+            resourceLoads: projectCatalog.resourceLoads,
+            resourceCalendars: projectCatalog.resourceCalendars,
+          });
           setScenarioCalculatedSchedule(computed.schedule);
+          setScenarioDraftMetrics(computedMetrics);
+          setScenarioScheduleDirty(false);
           if (computed.unfixableErrors.length > 0) {
             setScenarioUnfixableErrors(computed.unfixableErrors);
           }
@@ -4029,37 +4071,19 @@ function ProjectApp() {
   }, [
     buildScenarioCatalogSnapshot,
     getScenarioPlanningPeriods,
+    groups,
     runWithBusy,
     scenarioLines,
     scenarioPlanningConstraint,
+    setScenarioCalculatedSchedule,
     scenarioStartDateDraft,
     serviceExpenses,
   ]);
 
-  // Проверяем, устарел ли расчёт (изменились входные данные)
-  const isScenarioScheduleOutdated = useMemo(() => {
-    const projectCatalog = buildScenarioCatalogSnapshot();
-    const scenarioPlanningPeriods = getScenarioPlanningPeriods(scenarioStartDateDraft);
-    return isScheduleOutdated(scenarioCalculatedSchedule, scenarioLines, scenarioStartDateDraft, {
-      taskTypes: projectCatalog.taskTypes,
-      workNorms: projectCatalog.workNorms,
-      resources: projectCatalog.resources,
-      resourceLoads: projectCatalog.resourceLoads,
-      resourceCalendars: projectCatalog.resourceCalendars,
-    }, createScenarioPlanningHashExtra({
-      planningConstraint: scenarioPlanningConstraint,
-      reportingPeriods: scenarioPlanningPeriods,
-      serviceExpenses,
-    }));
-  }, [
-    scenarioCalculatedSchedule,
-    scenarioLines,
-    scenarioStartDateDraft,
-    buildScenarioCatalogSnapshot,
-    getScenarioPlanningPeriods,
-    scenarioPlanningConstraint,
-    serviceExpenses,
-  ]);
+  // Heavy schedule calculations stay behind the explicit "Сделать расчёт" action.
+  // UI edits only mark the saved calculation as stale, avoiding large input hashing on every click.
+  const isScenarioScheduleOutdated = Boolean(scenarioCalculatedSchedule && scenarioScheduleDirty);
+  const hasCurrentScenarioCalculation = Boolean(scenarioCalculatedSchedule && !isScenarioScheduleOutdated);
 
   const scenarioCycleBudgetTotals = useMemo(() => {
     if (!scenarioCalculatedSchedule || isScenarioScheduleOutdated) return null;
@@ -4135,6 +4159,7 @@ function ProjectApp() {
         setResourceCalendars(nextResourceCalendars);
         setScenarioLines(nextScenarioLines);
         setScenarioCalculatedSchedule(null);
+        setScenarioDraftMetrics(createEmptyScenarioMetrics(scenarioStartDateDraft));
         setScenarioError(null);
 
         if (editingScenario) {
@@ -4798,51 +4823,6 @@ function ProjectApp() {
     [buildScenarioCalcContext, ensureScenarioMetricsWorker]
   );
 
-  useEffect(() => {
-    if (activeTab !== "scenarios") {
-      scenarioMetricsLatestDraftRequestRef.current = null;
-      setScenarioMetricsLoading(false);
-      return;
-    }
-
-    const requestId = `draft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    scenarioMetricsLatestDraftRequestRef.current = requestId;
-    setScenarioMetricsLoading(true);
-    const timer = setTimeout(() => {
-      // Сценарии всегда используют каталог проекта
-      const projectCatalog = buildScenarioCatalogSnapshot();
-      runScenarioMetrics([{ key: "draft", lines: scenarioLines }], scenarioStartDateDraft, requestId, projectCatalog)
-        .then(results => {
-          if (scenarioMetricsLatestDraftRequestRef.current !== requestId) return;
-          if (results.draft) {
-            setScenarioDraftMetrics(results.draft);
-          } else {
-            setScenarioDraftMetrics({
-              totalHours: 0,
-              totalCost: 0,
-              hoursByRole: {},
-              costByRole: {},
-              forecastStart: new Date(scenarioStartDateDraft),
-              forecastFinish: new Date(scenarioStartDateDraft),
-              forecastDurationDays: 1,
-              forecastCalendarDurationDays: 1,
-            });
-          }
-        })
-        .finally(() => {
-          if (scenarioMetricsLatestDraftRequestRef.current !== requestId) return;
-          setScenarioMetricsLoading(false);
-        });
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [
-    activeTab,
-    buildScenarioCatalogSnapshot,
-    runScenarioMetrics,
-    scenarioLines,
-    scenarioStartDateDraft,
-  ]);
-
   const loadScenariosForComparison = useCallback(
     async (options?: {
       selectedIdsOverride?: string[];
@@ -5220,6 +5200,7 @@ function ProjectApp() {
             setEditingScenario(updatedScenario);
             setScenarioLines(normalizeScenarioLines(updatedScenario.lines));
             setScenarioCalculatedSchedule(updatedScenario.calculatedSchedule ?? null);
+            setScenarioDraftMetrics(createEmptyScenarioMetrics(nextScenarioStartDate));
           }
 
           const refreshedCatalog = cloneScenarioCatalog(scenarioCatalogView);
@@ -5291,7 +5272,7 @@ function ProjectApp() {
     scenarioId: string,
     options?: { saveAsPlan?: boolean }
   ): Promise<boolean> => {
-    const scenario = await getScenario(scenarioId, projectId);
+    const scenario = await getScenario(scenarioId, projectId, { includeSchedule: false });
     if (!scenario) {
       setScenarioError("Не удалось загрузить сценарий для конвертации");
       return false;
@@ -5742,7 +5723,7 @@ function ProjectApp() {
     scenarioId: string,
     options?: { saveAsPlan?: boolean }
   ) => {
-    const scenario = await getScenario(scenarioId, projectId);
+    const scenario = await getScenario(scenarioId, projectId, { includeSchedule: false });
     if (!scenario) {
       setScenarioError("Не удалось загрузить сценарий");
       return;
@@ -23961,9 +23942,9 @@ function ProjectApp() {
       {/* Top Application Header */}
       <header
         key="project-header"
-        className="order-10 relative z-30 flex h-20 flex-nowrap items-center justify-between overflow-hidden border-b border-brand-gray bg-white px-6 shadow-sm"
+        className="order-10 relative z-30 flex h-20 flex-nowrap items-center justify-between gap-4 overflow-hidden border-b border-brand-gray bg-white px-6 shadow-sm"
       >
-        <div className="flex flex-1 min-w-0 items-center gap-8 overflow-hidden">
+        <div className="flex flex-1 min-w-0 items-center gap-6 overflow-hidden">
           {/* Company Logo - Larger */}
           <Image
             src={withBasePath("/logo-bb.png")}
@@ -23986,7 +23967,7 @@ function ProjectApp() {
             <Folders className="w-5 h-5" />
           </button>
           
-          <div className="flex min-w-0 flex-nowrap items-center gap-6 overflow-hidden">
+          <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-4 overflow-hidden">
             {/* Editable Project Name */}
             {editingProjectName ? (
               <input
@@ -24009,7 +23990,7 @@ function ProjectApp() {
                   }
                 }}
                 autoFocus
-                className="min-w-0 max-w-[360px] text-2xl font-semibold text-brand-black bg-transparent border-b-2 border-brand-yellow focus:outline-none px-1 truncate"
+                className="min-w-[220px] max-w-[360px] shrink-0 text-2xl font-semibold text-brand-black bg-transparent border-b-2 border-brand-yellow focus:outline-none px-1 truncate"
               />
             ) : (
               <button
@@ -24020,7 +24001,7 @@ function ProjectApp() {
                     ? "Проект в архиве (режим просмотра). Для редактирования верните в активные."
                     : projectName
                 }
-                className="min-w-0 max-w-[360px] text-2xl font-semibold text-brand-black hover:text-brand-yellow transition-colors truncate disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:text-brand-black"
+                className="min-w-[220px] max-w-[360px] shrink-0 text-left text-2xl font-semibold text-brand-black hover:text-brand-yellow transition-colors truncate disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:text-brand-black"
               >
                 {projectName}
               </button>
@@ -24034,7 +24015,7 @@ function ProjectApp() {
               </div>
             )}
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onMouseDown={stopMouseDown}
@@ -24077,7 +24058,7 @@ function ProjectApp() {
             </div>
             
             {/* Project Start Date */}
-            <div className="relative">
+            <div className="relative hidden shrink-0 xl:block">
               <button
                 ref={datePickerTriggerRef}
                 onMouseDown={stopMouseDown}
@@ -24134,7 +24115,7 @@ function ProjectApp() {
 
             {/* Project Deadline - Auto-calculated */}
             <div
-              className="flex items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md"
+              className="hidden shrink-0 items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md 2xl:flex"
             >
               <Calendar className="w-4 h-4 text-red-600" />
               <span className="text-xs font-medium text-red-600">
@@ -24145,7 +24126,7 @@ function ProjectApp() {
               </span>
             </div>
             <div
-              className={`w-[258px] shrink-0 rounded-md border px-2 py-1 text-xs ${
+              className={`hidden w-[258px] shrink-0 rounded-md border px-2 py-1 text-xs 2xl:block ${
                 projectProgressDelta.status === "unknown"
                   ? "border-brand-gray bg-white text-brand-black"
                   : projectProgressDelta.status === "behind"
@@ -24204,7 +24185,7 @@ function ProjectApp() {
               onClick={recalculateProjectNow}
               disabled={isProjectArchived || isActionBusy("project-rollup-recalculate")}
               aria-busy={isActionBusy("project-rollup-recalculate")}
-              className={`flex h-9 w-[190px] items-center justify-center whitespace-nowrap gap-2 px-3 py-2 text-xs border rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`hidden h-9 w-[190px] shrink-0 items-center justify-center whitespace-nowrap gap-2 px-3 py-2 text-xs border rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 xl:flex ${
                 projectRollup.isStale
                   ? "text-brand-black bg-brand-yellow/20 hover:bg-brand-yellow/30 border-brand-yellow/60"
                   : "text-emerald-800 bg-emerald-100 border-emerald-300 hover:bg-emerald-200"
@@ -24220,7 +24201,7 @@ function ProjectApp() {
             </button>
           </div>
         </div>
-        <div className="flex flex-shrink-0 flex-nowrap items-center justify-end gap-2">
+        <div className="hidden flex-shrink-0 flex-nowrap items-center justify-end gap-2 xl:flex">
           {mainTabs.map(tab => (
             <button
               key={tab.id}
@@ -24354,9 +24335,9 @@ function ProjectApp() {
                         <Calendar className="w-4 h-4 text-red-600" />
                         <span className="text-xs font-medium text-red-600">Дедлайн:</span>
                         <span className="text-sm font-semibold text-red-700">
-                          {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
+                          {hasCurrentScenarioCalculation && scenarioCalculatedSchedule
                             ? formatLongDate(parseDateKey(scenarioCalculatedSchedule.forecastFinish))
-                            : formatLongDate(scenarioDraftMetrics.forecastFinish)}
+                            : "—"}
                         </span>
                       </div>
 
@@ -24366,9 +24347,9 @@ function ProjectApp() {
                       >
                         <span className="text-xs font-medium text-brand-black/60">Календ. дни:</span>
                         <span className="text-sm font-semibold text-brand-black">
-                          {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
+                          {hasCurrentScenarioCalculation && scenarioCalculatedSchedule
                             ? scenarioCalculatedSchedule.totalCalendarDays
-                            : scenarioDraftMetrics.forecastCalendarDurationDays}
+                            : "—"}
                         </span>
                       </div>
 
@@ -24378,9 +24359,9 @@ function ProjectApp() {
                       >
                         <span className="text-xs font-medium text-brand-black/60">Раб. дни:</span>
                         <span className="text-sm font-semibold text-brand-black">
-                          {scenarioCalculatedSchedule && !isScenarioScheduleOutdated
+                          {hasCurrentScenarioCalculation && scenarioCalculatedSchedule
                             ? scenarioCalculatedSchedule.totalDurationDays
-                            : scenarioDraftMetrics.forecastDurationDays}
+                            : "—"}
                         </span>
                       </div>
 
@@ -24394,7 +24375,9 @@ function ProjectApp() {
                       >
                         <span className="text-xs font-medium text-brand-black/60">Бюджет:</span>
                         <span className="text-sm font-semibold text-brand-black">
-                          {formatMoney(scenarioCycleBudgetTotals?.totalCost ?? scenarioDraftMetrics.totalCost)}
+                          {hasCurrentScenarioCalculation
+                            ? formatMoney(scenarioCycleBudgetTotals?.totalCost ?? scenarioDraftMetrics.totalCost)
+                            : "—"}
                         </span>
                       </div>
                     </div>
@@ -24567,6 +24550,96 @@ function ProjectApp() {
                       </span>
                     </div>
                   )}
+
+                  <div className="mt-4 border-t border-brand-gray/60 pt-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="text-[11px] text-brand-black/70">
+                        WIP на сотрудника
+                      </label>
+                      <input
+                        type="number"
+                        min={SCENARIO_MIN_ACTIVE_BLOCK_LIMIT_PER_RESOURCE}
+                        max={SCENARIO_MAX_ACTIVE_BLOCK_LIMIT_PER_RESOURCE}
+                        step="1"
+                        value={scenarioPlanningConstraint.activeBlockLimitPerResource ?? 5}
+                        onChange={(event) => {
+                          const parsed = Number(event.target.value);
+                          setScenarioPlanningConstraint(previous => ({
+                            ...normalizeScenarioPlanningConstraint(previous),
+                            activeBlockLimitPerResource: Number.isFinite(parsed)
+                              ? Math.min(
+                                  SCENARIO_MAX_ACTIVE_BLOCK_LIMIT_PER_RESOURCE,
+                                  Math.max(SCENARIO_MIN_ACTIVE_BLOCK_LIMIT_PER_RESOURCE, Math.round(parsed))
+                                )
+                              : 5,
+                          }));
+                        }}
+                        className="w-20 px-2 py-1 border border-brand-gray rounded text-xs focus:outline-none focus:ring-1 focus:ring-accent-strong"
+                      />
+                      <span className="text-[10px] text-brand-black/55">
+                        Активных уроков/эпиков.
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[10px] leading-snug text-brand-black/55">
+                      WIP ограничивает, сколько уроков/эпиков сотрудник может вести одновременно: меньше значение — сильнее фокус на завершении,
+                      больше значение — больше параллельности. Система в первую очередь старается закрывать уже начатые эпики раньше, чем открывать новые.
+                    </div>
+
+                    {scenarioRolesView.length > 0 && (
+                      <div className="mt-3">
+                        <div className="text-[11px] font-medium text-brand-black/75">
+                          Взаимозаменяемые роли
+                        </div>
+                        <div className="mt-1 text-[10px] leading-snug text-brand-black/55">
+                          Для отмеченных ролей система может перераспределять задачи между людьми одной роли, даже между эпиками/группами.
+                          Неотмеченные роли сохраняют назначенных исполнителей.
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {scenarioRolesView
+                            .slice()
+                            .sort((left, right) => left.name.localeCompare(right.name, "ru"))
+                            .map(role => {
+                              const selectedRoleIds = new Set(scenarioPlanningConstraint.interchangeableRoleIds ?? []);
+                              const isChecked = selectedRoleIds.has(role.id);
+                              const resourceCount = scenarioRoleResourceCounts.get(role.id) ?? 0;
+                              return (
+                                <label
+                                  key={role.id}
+                                  className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-[11px] ${
+                                    isChecked
+                                      ? "border-accent-strong bg-accent-soft text-brand-black"
+                                      : "border-brand-gray bg-white text-brand-black/70"
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={(event) => {
+                                      setScenarioPlanningConstraint(previous => {
+                                        const normalized = normalizeScenarioPlanningConstraint(previous);
+                                        const nextRoleIds = new Set(normalized.interchangeableRoleIds ?? []);
+                                        if (event.target.checked) {
+                                          nextRoleIds.add(role.id);
+                                        } else {
+                                          nextRoleIds.delete(role.id);
+                                        }
+                                        return {
+                                          ...normalized,
+                                          interchangeableRoleIds: [...nextRoleIds].sort(),
+                                        };
+                                      });
+                                    }}
+                                    className="h-3.5 w-3.5 accent-brand-yellow"
+                                  />
+                                  <span>{role.name}</span>
+                                  <span className="text-brand-black/45">{resourceCount}</span>
+                                </label>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Блок расчёта расписания */}
@@ -24597,13 +24670,13 @@ function ProjectApp() {
                     )}
                     {!scenarioCalculatedSchedule && (
                       <span className="text-[11px] text-brand-black/50">
-                        Нажмите "Сделать расчёт" для распределения задач по дням с учётом загрузки сотрудников
+                        Нажмите &quot;Сделать расчёт&quot; для распределения задач по дням с учётом загрузки сотрудников
                       </span>
                     )}
                   </div>
                 </div>
 
-                {scenarioCalculatedSchedule && !isScenarioScheduleOutdated && (
+                {hasCurrentScenarioCalculation && scenarioCalculatedSchedule && (
                   <div className="rounded-md border border-brand-gray/70 bg-surface-muted p-3 space-y-3">
                     {scenarioCalculatedSchedule.planningWarnings?.length ? (
                       <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
@@ -25658,10 +25731,10 @@ function ProjectApp() {
                         <tr className="border-t-2 border-brand-black">
                           <td colSpan={8} className="py-2 px-2 text-right font-semibold text-brand-black">ИТОГО:</td>
                           <td className="py-2 px-2 text-right font-semibold text-brand-black">
-                            {scenarioDraftMetrics.totalHours.toFixed(1)} ч
+                            {hasCurrentScenarioCalculation ? `${scenarioDraftMetrics.totalHours.toFixed(1)} ч` : "—"}
                           </td>
                           <td className="py-2 px-2 text-right font-semibold text-brand-black">
-                            {formatMoney(scenarioDraftMetrics.totalCost)}
+                            {hasCurrentScenarioCalculation ? formatMoney(scenarioDraftMetrics.totalCost) : "—"}
                           </td>
                           <td className="py-2 px-2" />
                         </tr>

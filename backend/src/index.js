@@ -218,7 +218,7 @@ const createApp = () => {
       origin: resolveCorsOriginSetting(),
     })
   );
-  app.use(express.json({ limit: "10mb" }));
+  app.use(express.json({ limit: "64mb" }));
   app.use(applyMethodOverride);
   app.use(compressApiResponses);
 

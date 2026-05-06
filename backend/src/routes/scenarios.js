@@ -21,7 +21,8 @@ router.get("/", (req, res) => {
 // GET /api/scenarios/:id - get a single scenario
 router.get("/:id", (req, res) => {
   const projectId = req.query.projectId;
-  const scenario = getScenario(req.params.id, projectId);
+  const includeSchedule = req.query.includeSchedule !== "0" && req.query.includeSchedule !== "false";
+  const scenario = getScenario(req.params.id, projectId, { includeSchedule });
   if (!scenario) {
     res.status(404).json({ error: "Scenario not found." });
     return;

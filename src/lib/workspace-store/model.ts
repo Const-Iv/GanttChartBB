@@ -317,6 +317,8 @@ export const createDefaultWorkspaceScenarioState = (
     targetDeadline: null,
     cycleSource: "project_reporting_periods",
     includeServices: true,
+    activeBlockLimitPerResource: 5,
+    interchangeableRoleIds: [],
   },
 });
 

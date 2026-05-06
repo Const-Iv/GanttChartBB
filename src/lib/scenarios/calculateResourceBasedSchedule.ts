@@ -18,6 +18,13 @@ import {
   findEffectiveEntry,
   normalizeToLocalMidnight,
 } from "@/lib/dateUtils";
+import {
+  buildScenarioUnitOrderPlan,
+  getScenarioUnitKey,
+  normalizeScenarioActiveBlockLimit,
+  normalizeScenarioInterchangeableRoleIds,
+  type ScenarioSchedulingPolicy,
+} from "@/lib/scenarios/scenarioSchedulingOrder";
 
 export type ResourceBasedScheduleContext = {
   projectStartDate: Date;
@@ -26,6 +33,7 @@ export type ResourceBasedScheduleContext = {
   resources: Resource[];
   resourceLoads: ResourceLoadEntry[];
   resourceCalendars: ResourceCalendar[];
+  schedulingPolicy?: ScenarioSchedulingPolicy | null;
 };
 
 type TaskUnit = {
@@ -35,7 +43,10 @@ type TaskUnit = {
   resourceId: string | null;
   totalHours: number;
   dependencies: Array<{ predecessorLineId: string; type: DependencyType; lag: number }>;
+  blockKey: string | null;
+  blockOrder: number | null;
   lineOrder: number; // Порядок линии в сценарии
+  sequenceOrder: number | null;
 };
 
 // Состояние ресурса: когда он освобождается и сколько часов осталось в текущем дне
@@ -49,6 +60,8 @@ type ResourceState = {
 };
 
 const normalizeDate = normalizeToLocalMidnight;
+const UNORDERED_SEQUENCE_ORDER = Number.MAX_SAFE_INTEGER;
+const NO_RESOURCE_KEY = "__no_resource__";
 
 const formatDateKey = (date: Date): string => {
   const d = normalizeDate(date);
@@ -138,7 +151,7 @@ const getNextWorkingDay = (
 export const createScheduleInputHash = (
   lines: ScenarioLine[],
   startDate: Date,
-  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars">,
+  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars" | "schedulingPolicy">,
   extra?: unknown
 ): string => {
   const linesData = lines.map(line => ({
@@ -150,6 +163,11 @@ export const createScheduleInputHash = (
     assignments: line.assignments,
     dependencies: line.dependencies,
     epicId: line.epicId,
+    epicName: line.epicName,
+    epicGroupId: line.epicGroupId,
+    epicGroupName: line.epicGroupName,
+    epicGroupOrder: line.epicGroupOrder,
+    epicTypeOrder: line.epicTypeOrder,
   }));
   
   const contextData = context ? {
@@ -177,6 +195,14 @@ export const createScheduleInputHash = (
       resourceId: rc.resourceId,
       workingDays: rc.workingDays,
     })),
+    schedulingPolicy: context.schedulingPolicy ? {
+      activeBlockLimitPerResource: normalizeScenarioActiveBlockLimit(
+        context.schedulingPolicy.activeBlockLimitPerResource
+      ),
+      interchangeableRoleIds: normalizeScenarioInterchangeableRoleIds(
+        context.schedulingPolicy.interchangeableRoleIds
+      ),
+    } : undefined,
   } : undefined;
   
   const input = JSON.stringify({ 
@@ -207,15 +233,32 @@ export const calculateResourceBasedSchedule = (
   context: ResourceBasedScheduleContext
 ): ScenarioCalculatedSchedule => {
   const { taskTypes, workNorms, resources, projectStartDate } = context;
+  const activeBlockLimitPerResource = normalizeScenarioActiveBlockLimit(
+    context.schedulingPolicy?.activeBlockLimitPerResource
+  );
+  const interchangeableRoleIds = new Set(
+    normalizeScenarioInterchangeableRoleIds(context.schedulingPolicy?.interchangeableRoleIds)
+  );
   const slots: ScenarioCalculatedSlot[] = [];
 
   // 1. Создаём список всех task units из линий
   const taskUnits: TaskUnit[] = [];
   const taskUnitsByLineId = new Map<string, TaskUnit[]>();
-  
-  lines.forEach((line, lineIndex) => {
+  const unitCountByLineId = new Map<string, number>();
+
+  lines.forEach((line) => {
     const unitsRaw = getScenarioLineUnits(line);
     const unitCount = Number.isFinite(unitsRaw) ? Math.max(0, Math.round(unitsRaw)) : 0;
+    unitCountByLineId.set(line.id, unitCount);
+  });
+
+  const unitOrderPlan = buildScenarioUnitOrderPlan(
+    lines,
+    (line) => unitCountByLineId.get(line.id) ?? 0
+  );
+
+  lines.forEach((line, lineIndex) => {
+    const unitCount = unitCountByLineId.get(line.id) ?? 0;
     if (unitCount === 0) return;
     
     const taskType = taskTypes.find(tt => tt.id === line.taskTypeId) ?? null;
@@ -224,24 +267,34 @@ export const calculateResourceBasedSchedule = (
     if (hoursPerUnit <= 0 && !line.isMilestone) return;
     
     const explicitResourceId = line.assignments?.[0]?.resourceId ?? null;
-    const defaultResourceId = getDefaultResourceId(taskType, resources, line.roleId);
+    const explicitResource = explicitResourceId
+      ? resources.find(resource => resource.id === explicitResourceId && resource.isActive !== false) ?? null
+      : null;
+    const roleId = explicitResource?.roleId ?? line.roleId ?? taskType?.preferredRoleIds?.[0] ?? null;
+    const shouldUseRolePool = Boolean(roleId && interchangeableRoleIds.has(roleId));
+    const defaultResourceId = getDefaultResourceId(taskType, resources, roleId);
     const resolvedResourceId = explicitResourceId || defaultResourceId;
     
     const lineUnits: TaskUnit[] = [];
     
     for (let unitIndex = 0; unitIndex < unitCount; unitIndex++) {
+      const unitKey = getScenarioUnitKey(line.id, unitIndex);
+      const orderMetadata = unitOrderPlan.metadataByUnitKey.get(unitKey);
       const unit: TaskUnit = {
         lineId: line.id,
         unitIndex,
         taskTypeId: line.taskTypeId,
-        resourceId: resolvedResourceId,
+        resourceId: shouldUseRolePool ? defaultResourceId : resolvedResourceId,
         totalHours: hoursPerUnit,
         dependencies: (line.dependencies || []).map(dep => ({
           predecessorLineId: dep.predecessorLineId,
           type: dep.type,
           lag: dep.lag || 0,
         })),
+        blockKey: orderMetadata?.blockKey ?? null,
+        blockOrder: orderMetadata?.blockOrder ?? null,
         lineOrder: lineIndex,
+        sequenceOrder: orderMetadata?.sequenceOrder ?? null,
       };
       taskUnits.push(unit);
       lineUnits.push(unit);
@@ -262,34 +315,26 @@ export const calculateResourceBasedSchedule = (
     };
   }
   
-  // 2. Топологическая сортировка с приоритетом по порядку линий
-  const sortedUnits = topologicalSortWithPriority(taskUnits, taskUnitsByLineId);
-  
-  // 3. Состояние каждого ресурса
+  const dependencyKeysByUnitKey = buildTaskUnitDependencyKeys(taskUnits, taskUnitsByLineId);
+
+  // 2. Состояние каждого ресурса
   const resourceStates = new Map<string, ResourceState>();
-  const NO_RESOURCE_KEY = "__no_resource__";
   
   // Даты завершения каждого task unit для зависимостей
   const unitFinishDates = new Map<string, Date>();
   
   const getUnitKey = (lineId: string, unitIndex: number) => `${lineId}-${unitIndex}`;
-  
-  // 4. Распределяем задачи по дням
-  for (const unit of sortedUnits) {
-    const resourceKey = unit.resourceId || NO_RESOURCE_KEY;
-    
-    const getCalendarAt = (date: Date) => {
-      return unit.resourceId
-        ? getResourceCalendarForDate(unit.resourceId, date, context)
-        : { workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, weeklyHours: 40, exceptions: [] as Array<{ startDate: Date; endDate: Date }> };
-    };
-    
-    // Определяем earliest start date с учётом:
-    // 1. FS-зависимостей от других задач
-    // 2. Зависимости от предыдущего unit в линии
+
+  const getCalendarForUnitAt = (unit: TaskUnit, date: Date) => {
+    return unit.resourceId
+      ? getResourceCalendarForDate(unit.resourceId, date, context)
+      : { workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, weeklyHours: 40, exceptions: [] as Array<{ startDate: Date; endDate: Date }> };
+  };
+
+  const calculateEarliestStartFromDependencies = (unit: TaskUnit): Date => {
+    const getCalendarAt = (date: Date) => getCalendarForUnitAt(unit, date);
     let earliestStartFromDeps = normalizeDate(projectStartDate);
     
-    // Проверяем зависимости от других линий (FS)
     for (const dep of unit.dependencies) {
       const predUnits = taskUnitsByLineId.get(dep.predecessorLineId);
       if (!predUnits || predUnits.length === 0) continue;
@@ -299,17 +344,11 @@ export const calculateResourceBasedSchedule = (
       const predFinish = unitFinishDates.get(predKey);
       
       if (predFinish) {
-        // Для FS-зависимости с lag=0: successor может начаться в тот же день,
-        // если у ресурса есть свободное время. Логика распределения часов ниже
-        // автоматически перенесёт на следующий день, если места нет.
-        // Для lag>0: сдвигаем на lag рабочих дней после завершения
         const lagDays = dep.lag || 0;
         let constraintDate: Date;
         if (lagDays === 0) {
-          // Разрешаем тот же день - логика ниже проверит доступность ресурса
           constraintDate = predFinish;
         } else {
-          // Для lag>0 сдвигаем на lag рабочих дней после predFinish
           constraintDate = predFinish;
           const calendar = getCalendarAt(predFinish);
           for (let i = 0; i < lagDays; i++) {
@@ -322,8 +361,7 @@ export const calculateResourceBasedSchedule = (
         }
       }
     }
-    
-    // Проверяем зависимость от предыдущего unit в той же линии
+
     if (unit.unitIndex > 0) {
       const prevKey = getUnitKey(unit.lineId, unit.unitIndex - 1);
       const prevFinish = unitFinishDates.get(prevKey);
@@ -331,6 +369,113 @@ export const calculateResourceBasedSchedule = (
         earliestStartFromDeps = new Date(prevFinish);
       }
     }
+
+    return earliestStartFromDeps;
+  };
+
+  const getResourceCurrentDateForPriority = (unit: TaskUnit): Date => {
+    const resourceKey = unit.resourceId || NO_RESOURCE_KEY;
+    const state = resourceStates.get(resourceKey);
+    if (state) return normalizeDate(state.currentDate);
+    return getNextWorkingDay(projectStartDate, getCalendarForUnitAt(unit, projectStartDate));
+  };
+
+  const buildActiveBlocksByResource = (): Map<string, Set<string>> => {
+    const blockStatsByResource = new Map<string, Map<string, { scheduled: number; total: number }>>();
+    for (const unit of taskUnits) {
+      if (!unit.blockKey) continue;
+      const resourceKey = unit.resourceId || NO_RESOURCE_KEY;
+      let blockStats = blockStatsByResource.get(resourceKey);
+      if (!blockStats) {
+        blockStats = new Map();
+        blockStatsByResource.set(resourceKey, blockStats);
+      }
+      const stats = blockStats.get(unit.blockKey) ?? { scheduled: 0, total: 0 };
+      stats.total += 1;
+      if (unitFinishDates.has(getUnitKey(unit.lineId, unit.unitIndex))) {
+        stats.scheduled += 1;
+      }
+      blockStats.set(unit.blockKey, stats);
+    }
+
+    const activeBlocksByResource = new Map<string, Set<string>>();
+    blockStatsByResource.forEach((blockStats, resourceKey) => {
+      const activeBlocks = new Set<string>();
+      blockStats.forEach((stats, blockKey) => {
+        if (stats.scheduled > 0 && stats.scheduled < stats.total) {
+          activeBlocks.add(blockKey);
+        }
+      });
+      activeBlocksByResource.set(resourceKey, activeBlocks);
+    });
+    return activeBlocksByResource;
+  };
+
+  const buildReadyCandidatePriority = (readyUnits: TaskUnit[]) => {
+    const activeBlocksByResource = buildActiveBlocksByResource();
+    const activeAvailableResourceKeys = new Set<string>();
+    const earliestStartByUnitKey = new Map<string, Date>();
+
+    for (const unit of readyUnits) {
+      const unitKey = getUnitKey(unit.lineId, unit.unitIndex);
+      const earliestStart = calculateEarliestStartFromDependencies(unit);
+      earliestStartByUnitKey.set(unitKey, earliestStart);
+      if (!unit.blockKey) continue;
+      const resourceKey = unit.resourceId || NO_RESOURCE_KEY;
+      const activeBlocks = activeBlocksByResource.get(resourceKey) ?? new Set<string>();
+      if (!activeBlocks.has(unit.blockKey)) continue;
+      const resourceCurrentDate = getResourceCurrentDateForPriority(unit);
+      if (earliestStart.getTime() <= resourceCurrentDate.getTime()) {
+        activeAvailableResourceKeys.add(resourceKey);
+      }
+    }
+
+    return readyUnits.map((unit) => {
+      const unitKey = getUnitKey(unit.lineId, unit.unitIndex);
+      const earliestStart = earliestStartByUnitKey.get(unitKey) ?? calculateEarliestStartFromDependencies(unit);
+      const resourceKey = unit.resourceId || NO_RESOURCE_KEY;
+      const activeBlocks = activeBlocksByResource.get(resourceKey) ?? new Set<string>();
+      const isActiveBlock = Boolean(unit.blockKey && activeBlocks.has(unit.blockKey));
+      const resourceCurrentDate = getResourceCurrentDateForPriority(unit);
+      const availableNow = earliestStart.getTime() <= resourceCurrentDate.getTime();
+      const activeBlockCount = activeBlocks.size;
+      let priorityClass: number;
+      let blockedByWip = false;
+
+      if (!unit.blockKey) {
+        priorityClass = availableNow ? 1 : 3;
+      } else if (isActiveBlock) {
+        priorityClass = availableNow ? 0 : 2;
+      } else if (activeAvailableResourceKeys.has(resourceKey)) {
+        priorityClass = 4;
+        blockedByWip = true;
+      } else if (activeBlockCount >= activeBlockLimitPerResource) {
+        priorityClass = 4;
+        blockedByWip = true;
+      } else {
+        priorityClass = availableNow ? 1 : 3;
+      }
+
+      return {
+        unit,
+        earliestStart,
+        blockedByWip,
+        priority: [
+          priorityClass,
+          unit.blockOrder ?? UNORDERED_SEQUENCE_ORDER,
+          unit.sequenceOrder ?? UNORDERED_SEQUENCE_ORDER,
+          earliestStart.getTime(),
+          unit.lineOrder,
+          unit.unitIndex,
+        ],
+      };
+    });
+  };
+
+  const scheduleUnit = (unit: TaskUnit, earliestStartFromDeps: Date): void => {
+    const resourceKey = unit.resourceId || NO_RESOURCE_KEY;
+
+    const getCalendarAt = (date: Date) => getCalendarForUnitAt(unit, date);
     
     // Получаем текущее состояние ресурса
     let state = resourceStates.get(resourceKey);
@@ -388,7 +533,7 @@ export const calculateResourceBasedSchedule = (
     // начинаем с нового дня (чтобы не разбивать задачу)
     // ИСКЛЮЧЕНИЕ: если задача сама по себе больше дневной загрузки - её придётся разбивать
     const currentDayCapacity = Math.max(0, getCalendarAt(state.currentDate).workingHoursPerDay);
-    if (currentDayCapacity <= 0 && unit.totalHours > 0) continue;
+    if (currentDayCapacity <= 0 && unit.totalHours > 0) return;
     if (state.remainingHoursInDay > currentDayCapacity) {
       state.remainingHoursInDay = currentDayCapacity;
     }
@@ -485,9 +630,35 @@ export const calculateResourceBasedSchedule = (
     // Используем последний день работы из hoursPerDay
     const finishDateForDeps = sortedDateKeys.length > 0 ? parseDateKey(sortedDateKeys[sortedDateKeys.length - 1]) : taskEndDate;
     unitFinishDates.set(taskKey, finishDateForDeps);
+  };
+
+  // 3. Динамически выбираем готовую работу: сначала закрываем активные блоки, затем открываем новые.
+  const remainingUnits = [...taskUnits];
+  while (remainingUnits.length > 0) {
+    const readyUnits = remainingUnits.filter((unit) => {
+      const dependencyKeys = dependencyKeysByUnitKey.get(getUnitKey(unit.lineId, unit.unitIndex)) ?? new Set<string>();
+      return [...dependencyKeys].every((dependencyKey) => unitFinishDates.has(dependencyKey));
+    });
+
+    const selectableUnits = readyUnits.length > 0 ? readyUnits : [...remainingUnits].sort(compareTaskUnitsByStructuralOrder);
+    const candidates = buildReadyCandidatePriority(selectableUnits).sort((left, right) =>
+      compareNumberArrays(left.priority, right.priority)
+    );
+    const selectedCandidate = candidates.find((candidate) => !candidate.blockedByWip) ?? candidates[0];
+    if (!selectedCandidate) break;
+
+    scheduleUnit(selectedCandidate.unit, selectedCandidate.earliestStart);
+
+    const selectedKey = getUnitKey(selectedCandidate.unit.lineId, selectedCandidate.unit.unitIndex);
+    const selectedIndex = remainingUnits.findIndex((unit) => getUnitKey(unit.lineId, unit.unitIndex) === selectedKey);
+    if (selectedIndex !== -1) {
+      remainingUnits.splice(selectedIndex, 1);
+    } else {
+      break;
+    }
   }
   
-  // 5. Вычисляем итоговые метрики
+  // 4. Вычисляем итоговые метрики
   const scheduleSummary = summarizeScenarioSchedule({
     startDate: projectStartDate,
     slots,
@@ -504,27 +675,39 @@ export const calculateResourceBasedSchedule = (
   };
 };
 
-/**
- * Топологическая сортировка с приоритетом по порядку линий.
- * Задачи обрабатываются в порядке их зависимостей, но при равных
- * возможностях - по порядку в сценарии.
- */
-function topologicalSortWithPriority(
+function compareNumberArrays(left: number[], right: number[]): number {
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const delta = (left[index] ?? 0) - (right[index] ?? 0);
+    if (Math.abs(delta) > 0.001) return delta;
+  }
+  return 0;
+}
+
+function compareTaskUnitsByStructuralOrder(left: TaskUnit, right: TaskUnit): number {
+  if (left.blockOrder !== null || right.blockOrder !== null) {
+    const blockDelta = (left.blockOrder ?? UNORDERED_SEQUENCE_ORDER) - (right.blockOrder ?? UNORDERED_SEQUENCE_ORDER);
+    if (blockDelta !== 0) return blockDelta;
+  }
+  if (left.sequenceOrder !== null || right.sequenceOrder !== null) {
+    const sequenceDelta = (left.sequenceOrder ?? UNORDERED_SEQUENCE_ORDER) - (right.sequenceOrder ?? UNORDERED_SEQUENCE_ORDER);
+    if (sequenceDelta !== 0) return sequenceDelta;
+  }
+  if (left.lineOrder !== right.lineOrder) return left.lineOrder - right.lineOrder;
+  return left.unitIndex - right.unitIndex;
+}
+
+function buildTaskUnitDependencyKeys(
   units: TaskUnit[],
   unitsByLineId: Map<string, TaskUnit[]>
-): TaskUnit[] {
-  const visited = new Set<string>();
-  const result: TaskUnit[] = [];
-  
-  const getKey = (unit: TaskUnit) => `${unit.lineId}-${unit.unitIndex}`;
-  
-  // Собираем все зависимости для каждого unit
-  const dependencies = new Map<string, Set<string>>();
+): Map<string, Set<string>> {
+  const result = new Map<string, Set<string>>();
+  const getKey = (unit: TaskUnit) => getScenarioUnitKey(unit.lineId, unit.unitIndex);
+
   for (const unit of units) {
     const key = getKey(unit);
     const deps = new Set<string>();
-    
-    // Зависимости от других линий
+
     for (const dep of unit.dependencies) {
       const predUnits = unitsByLineId.get(dep.predecessorLineId);
       if (predUnits) {
@@ -532,57 +715,17 @@ function topologicalSortWithPriority(
         deps.add(getKey(predUnits[predUnitIndex]));
       }
     }
-    
-    // Зависимость от предыдущего unit в той же линии
+
     if (unit.unitIndex > 0) {
       const lineUnits = unitsByLineId.get(unit.lineId);
       if (lineUnits && lineUnits[unit.unitIndex - 1]) {
         deps.add(getKey(lineUnits[unit.unitIndex - 1]));
       }
     }
-    
-    dependencies.set(key, deps);
+
+    result.set(key, deps);
   }
-  
-  // Итеративно выбираем units, у которых все зависимости уже обработаны
-  const remaining = [...units];
-  
-  while (remaining.length > 0) {
-    // Находим все units без необработанных зависимостей
-    const ready: TaskUnit[] = [];
-    for (const unit of remaining) {
-      const key = getKey(unit);
-      const deps = dependencies.get(key) || new Set();
-      const unmetDeps = Array.from(deps).filter(dep => !visited.has(dep));
-      if (unmetDeps.length === 0) {
-        ready.push(unit);
-      }
-    }
-    
-    if (ready.length === 0) {
-      // Циклическая зависимость или ошибка - добавляем оставшиеся как есть
-      result.push(...remaining);
-      break;
-    }
-    
-    // Сортируем ready по приоритету: сначала по lineOrder, потом по unitIndex
-    ready.sort((a, b) => {
-      if (a.lineOrder !== b.lineOrder) return a.lineOrder - b.lineOrder;
-      return a.unitIndex - b.unitIndex;
-    });
-    
-    // Берём первый (самый приоритетный)
-    const next = ready[0];
-    const nextKey = getKey(next);
-    
-    visited.add(nextKey);
-    result.push(next);
-    
-    // Удаляем из remaining
-    const idx = remaining.findIndex(u => getKey(u) === nextKey);
-    if (idx !== -1) remaining.splice(idx, 1);
-  }
-  
+
   return result;
 }
 
@@ -593,7 +736,7 @@ export const isScheduleOutdated = (
   schedule: ScenarioCalculatedSchedule | null | undefined,
   lines: ScenarioLine[],
   startDate: Date,
-  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars">,
+  context?: Pick<ResourceBasedScheduleContext, "taskTypes" | "workNorms" | "resources" | "resourceLoads" | "resourceCalendars" | "schedulingPolicy">,
   extra?: unknown
 ): boolean => {
   if (!schedule) return true;

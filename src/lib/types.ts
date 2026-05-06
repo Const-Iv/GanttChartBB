@@ -511,6 +511,8 @@ export interface ScenarioPlanningConstraint {
   targetDeadline?: string | null;
   cycleSource?: "project_reporting_periods";
   includeServices?: boolean;
+  activeBlockLimitPerResource?: number | null;
+  interchangeableRoleIds?: string[];
 }
 
 export interface ScenarioCycleBudgetDiagnostic {

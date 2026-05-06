@@ -13,6 +13,12 @@ import {
   getScenarioLineUnits,
 } from "@/lib/scenarios/lineMath";
 import { summarizeScenarioSchedule } from "@/lib/scenarios/scheduleSummary";
+import {
+  buildScenarioUnitOrderPlan,
+  getScenarioUnitKey,
+  normalizeScenarioActiveBlockLimit,
+  normalizeScenarioInterchangeableRoleIds,
+} from "@/lib/scenarios/scenarioSchedulingOrder";
 import type {
   DependencyType,
   ReportingPeriod,
@@ -43,6 +49,8 @@ const SYNTHETIC_CYCLE_DAYS = 28;
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
 const DEFAULT_WEEKLY_HOURS = 40;
 const DEFAULT_ROLE_COLOR = "#8B5CF6";
+const UNORDERED_SEQUENCE_ORDER = Number.MAX_SAFE_INTEGER;
+const NO_RESOURCE_KEY = "__no_resource__";
 
 type ScheduleContext = {
   projectStartDate: Date;
@@ -73,10 +81,14 @@ type BudgetTaskUnit = {
   unitIndex: number;
   resourceId: string | null;
   explicitResourceId: string | null;
+  originalResourceId: string | null;
   roleId: string | null;
   totalHours: number;
   dependencies: Array<{ predecessorLineId: string; type: DependencyType; lag: number }>;
+  blockKey: string | null;
+  blockOrder: number | null;
   lineOrder: number;
+  sequenceOrder: number | null;
 };
 
 type ResourceState = {
@@ -84,7 +96,7 @@ type ResourceState = {
   remainingHoursInDay: number;
 };
 
-type OptimizedPlanningMode = Extract<ScenarioPlanningMode, "cycle_budget" | "deadline" | "budget_deadline">;
+type OptimizedPlanningMode = Extract<ScenarioPlanningMode, "none" | "cycle_budget" | "deadline" | "budget_deadline">;
 
 type OptimizedCandidatePlan = {
   unit: BudgetTaskUnit;
@@ -187,6 +199,8 @@ export const normalizeScenarioPlanningConstraint = (
     targetDeadline: typeof value?.targetDeadline === "string" ? value.targetDeadline : null,
     cycleSource: "project_reporting_periods",
     includeServices: value?.includeServices !== false,
+    activeBlockLimitPerResource: normalizeScenarioActiveBlockLimit(value?.activeBlockLimitPerResource),
+    interchangeableRoleIds: normalizeScenarioInterchangeableRoleIds(value?.interchangeableRoleIds),
   };
 };
 
@@ -198,6 +212,10 @@ export const createScenarioPlanningHashExtra = ({
   const constraint = normalizeScenarioPlanningConstraint(planningConstraint);
   return {
     planningConstraint: constraint,
+    schedulingPolicy: {
+      activeBlockLimitPerResource: constraint.activeBlockLimitPerResource,
+      interchangeableRoleIds: constraint.interchangeableRoleIds,
+    },
     reportingPeriods: reportingPeriods
       .filter((period) => period.kind === "cycle")
       .map((period) => ({
@@ -242,8 +260,9 @@ export const applyScenarioPlanningConstraints = ({
   const hasDeadlineConstraint =
     (constraint.mode === "deadline" || constraint.mode === "budget_deadline") &&
     Boolean(constraint.targetDeadline);
+  const hasInterchangeableRolePolicy = (constraint.interchangeableRoleIds ?? []).length > 0;
 
-  if (hasBudgetConstraint || hasDeadlineConstraint) {
+  if (hasBudgetConstraint || hasDeadlineConstraint || hasInterchangeableRolePolicy) {
     return calculateOptimizedPlanningSchedule({
       lines,
       startDate,
@@ -340,14 +359,27 @@ const getNextWorkingDay = (
 
 const buildBudgetTaskUnits = (
   lines: ScenarioLine[],
-  catalog: ScenarioCatalog
+  catalog: ScenarioCatalog,
+  constraint: ScenarioPlanningConstraint
 ): { units: BudgetTaskUnit[]; unitsByLineId: Map<string, BudgetTaskUnit[]> } => {
   const units: BudgetTaskUnit[] = [];
   const unitsByLineId = new Map<string, BudgetTaskUnit[]>();
+  const unitCountByLineId = new Map<string, number>();
+  const interchangeableRoleIds = new Set(constraint.interchangeableRoleIds ?? []);
 
-  lines.forEach((line, lineOrder) => {
+  lines.forEach((line) => {
     const unitsRaw = getScenarioLineUnits(line);
     const unitCount = Number.isFinite(unitsRaw) ? Math.max(0, Math.round(unitsRaw)) : 0;
+    unitCountByLineId.set(line.id, unitCount);
+  });
+
+  const unitOrderPlan = buildScenarioUnitOrderPlan(
+    lines,
+    (line) => unitCountByLineId.get(line.id) ?? 0
+  );
+
+  lines.forEach((line, lineOrder) => {
+    const unitCount = unitCountByLineId.get(line.id) ?? 0;
     if (unitCount === 0) return;
 
     const taskType = catalog.taskTypes.find((item) => item.id === line.taskTypeId) ?? null;
@@ -355,19 +387,23 @@ const buildBudgetTaskUnits = (
     const hoursPerUnit = getScenarioLineHoursPerUnit(line, norm, catalog.workNorms);
     if (hoursPerUnit <= 0 && !line.isMilestone) return;
 
-    const explicitResourceId = line.assignments?.[0]?.resourceId ?? null;
-    const explicitResource = explicitResourceId
-      ? catalog.resources.find((resource) => resource.id === explicitResourceId && resource.isActive !== false) ?? null
+    const originalResourceId = line.assignments?.[0]?.resourceId ?? null;
+    const explicitResource = originalResourceId
+      ? catalog.resources.find((resource) => resource.id === originalResourceId && resource.isActive !== false) ?? null
       : null;
     const roleId = explicitResource?.roleId ?? line.roleId ?? taskType?.preferredRoleIds?.[0] ?? null;
+    const explicitResourceId = roleId && interchangeableRoleIds.has(roleId) ? null : originalResourceId;
     const lineUnits: BudgetTaskUnit[] = [];
 
     for (let unitIndex = 0; unitIndex < unitCount; unitIndex += 1) {
+      const unitKey = getUnitKey({ lineId: line.id, unitIndex });
+      const orderMetadata = unitOrderPlan.metadataByUnitKey.get(unitKey);
       const unit = {
         lineId: line.id,
         unitIndex,
         resourceId: explicitResourceId,
         explicitResourceId,
+        originalResourceId,
         roleId,
         totalHours: line.isMilestone ? 0 : hoursPerUnit,
         dependencies: (line.dependencies ?? []).map((dependency) => ({
@@ -375,7 +411,10 @@ const buildBudgetTaskUnits = (
           type: dependency.type,
           lag: dependency.lag || 0,
         })),
+        blockKey: orderMetadata?.blockKey ?? null,
+        blockOrder: orderMetadata?.blockOrder ?? null,
         lineOrder,
+        sequenceOrder: orderMetadata?.sequenceOrder ?? null,
       };
       units.push(unit);
       lineUnits.push(unit);
@@ -487,7 +526,7 @@ const cloneCycles = (cycles: BudgetCycle[]): BudgetCycle[] =>
   cycles.map((cycle) => ({ ...cycle }));
 
 const getUnitKey = (unit: Pick<BudgetTaskUnit, "lineId" | "unitIndex">): string =>
-  `${unit.lineId}-${unit.unitIndex}`;
+  getScenarioUnitKey(unit.lineId, unit.unitIndex);
 
 const buildUnitDependencyKeys = (
   units: BudgetTaskUnit[],
@@ -600,7 +639,7 @@ const simulateOptimizedCandidate = ({
 }): OptimizedCandidatePlan => {
   const nextLedgers = cloneLedgers(ledgers);
   const nextCycles = cloneCycles(cycles);
-  const resourceKey = resourceId ?? "__no_resource__";
+  const resourceKey = resourceId ?? NO_RESOURCE_KEY;
   const getCalendarAt = (date: Date) => getResourceCalendarForDate(resourceId, date, context);
   const firstCalendar = getCalendarAt(earliestStart);
   const firstWorkingDay = getNextWorkingDay(earliestStart, firstCalendar);
@@ -733,12 +772,154 @@ const simulateOptimizedCandidate = ({
   };
 };
 
+const getOptimizedResourceCurrentDate = (
+  resourceId: string | null,
+  startDate: Date,
+  context: ScheduleContext,
+  resourceStates: Map<string, ResourceState>
+): Date => {
+  const resourceKey = resourceId ?? NO_RESOURCE_KEY;
+  const state = resourceStates.get(resourceKey);
+  if (state) return normalizeDate(state.currentDate);
+  return getNextWorkingDay(startDate, getResourceCalendarForDate(resourceId, startDate, context));
+};
+
+const buildOptimizedActiveBlocksByResource = (
+  units: BudgetTaskUnit[],
+  unitFinishDates: Map<string, Date>,
+  selectedResourceByUnitKey: Map<string, string | null>
+): Map<string, Set<string>> => {
+  const blockStatsByResource = new Map<string, Map<string, { scheduled: number; total: number }>>();
+
+  units.forEach((unit) => {
+    if (!unit.blockKey) return;
+    const unitKey = getUnitKey(unit);
+    const plannedResourceId = selectedResourceByUnitKey.get(unitKey) ?? unit.explicitResourceId;
+    if (!plannedResourceId) return;
+    const resourceKey = plannedResourceId ?? NO_RESOURCE_KEY;
+    let blockStats = blockStatsByResource.get(resourceKey);
+    if (!blockStats) {
+      blockStats = new Map();
+      blockStatsByResource.set(resourceKey, blockStats);
+    }
+    const stats = blockStats.get(unit.blockKey) ?? { scheduled: 0, total: 0 };
+    stats.total += 1;
+    if (unitFinishDates.has(unitKey)) {
+      stats.scheduled += 1;
+    }
+    blockStats.set(unit.blockKey, stats);
+  });
+
+  const activeBlocksByResource = new Map<string, Set<string>>();
+  blockStatsByResource.forEach((blockStats, resourceKey) => {
+    const activeBlocks = new Set<string>();
+    blockStats.forEach((stats, blockKey) => {
+      if (stats.scheduled > 0 && stats.scheduled < stats.total) {
+        activeBlocks.add(blockKey);
+      }
+    });
+    activeBlocksByResource.set(resourceKey, activeBlocks);
+  });
+  return activeBlocksByResource;
+};
+
+const buildOptimizedActiveAvailableResourceKeys = ({
+  readyUnits,
+  catalog,
+  startDate,
+  context,
+  unitsByLineId,
+  unitFinishDates,
+  resourceStates,
+  activeBlocksByResource,
+}: {
+  readyUnits: BudgetTaskUnit[];
+  catalog: ScenarioCatalog;
+  startDate: Date;
+  context: ScheduleContext;
+  unitsByLineId: Map<string, BudgetTaskUnit[]>;
+  unitFinishDates: Map<string, Date>;
+  resourceStates: Map<string, ResourceState>;
+  activeBlocksByResource: Map<string, Set<string>>;
+}): Set<string> => {
+  const activeAvailableResourceKeys = new Set<string>();
+
+  readyUnits.forEach((unit) => {
+    const blockKey = unit.blockKey;
+    if (!blockKey) return;
+    getCandidateResourceIds(unit, catalog).forEach((resourceId) => {
+      const resourceKey = resourceId ?? NO_RESOURCE_KEY;
+      const activeBlocks = activeBlocksByResource.get(resourceKey) ?? new Set<string>();
+      if (!activeBlocks.has(blockKey)) return;
+      const earliestStart = calculateEarliestStartForUnit(unit, resourceId, startDate, unitsByLineId, unitFinishDates, context);
+      const resourceCurrentDate = getOptimizedResourceCurrentDate(resourceId, startDate, context, resourceStates);
+      if (earliestStart.getTime() <= resourceCurrentDate.getTime()) {
+        activeAvailableResourceKeys.add(resourceKey);
+      }
+    });
+  });
+
+  return activeAvailableResourceKeys;
+};
+
+const getOptimizedClosurePriority = ({
+  unit,
+  resourceId,
+  earliestStart,
+  startDate,
+  context,
+  resourceStates,
+  activeBlocksByResource,
+  activeAvailableResourceKeys,
+  activeBlockLimitPerResource,
+}: {
+  unit: BudgetTaskUnit;
+  resourceId: string | null;
+  earliestStart: Date;
+  startDate: Date;
+  context: ScheduleContext;
+  resourceStates: Map<string, ResourceState>;
+  activeBlocksByResource: Map<string, Set<string>>;
+  activeAvailableResourceKeys: Set<string>;
+  activeBlockLimitPerResource: number;
+}): { blockedByWip: boolean; priority: number[] } => {
+  const resourceKey = resourceId ?? NO_RESOURCE_KEY;
+  const activeBlocks = activeBlocksByResource.get(resourceKey) ?? new Set<string>();
+  const isActiveBlock = Boolean(unit.blockKey && activeBlocks.has(unit.blockKey));
+  const resourceCurrentDate = getOptimizedResourceCurrentDate(resourceId, startDate, context, resourceStates);
+  const availableNow = earliestStart.getTime() <= resourceCurrentDate.getTime();
+  let priorityClass: number;
+  let blockedByWip = false;
+
+  if (!unit.blockKey) {
+    priorityClass = availableNow ? 1 : 3;
+  } else if (isActiveBlock) {
+    priorityClass = availableNow ? 0 : 2;
+  } else if (activeAvailableResourceKeys.has(resourceKey)) {
+    priorityClass = 4;
+    blockedByWip = true;
+  } else if (activeBlocks.size >= activeBlockLimitPerResource) {
+    priorityClass = 4;
+    blockedByWip = true;
+  } else {
+    priorityClass = availableNow ? 1 : 3;
+  }
+
+  return {
+    blockedByWip,
+    priority: [
+      priorityClass,
+    ],
+  };
+};
+
 const getCandidateScore = (
   plan: OptimizedCandidatePlan,
   mode: OptimizedPlanningMode,
   targetDate: Date | null,
   resourceHours: Map<string, number>,
-  catalog: ScenarioCatalog
+  catalog: ScenarioCatalog,
+  closurePriority: number[]
 ): number[] => {
   const resource = plan.resourceId ? catalog.resources.find((item) => item.id === plan.resourceId) ?? null : null;
   const projectedHours = (plan.resourceId ? resourceHours.get(plan.resourceId) ?? 0 : 0) + plan.unit.totalHours;
@@ -750,12 +931,35 @@ const getCandidateScore = (
     : 0;
 
   if (mode === "deadline") {
-    return [deadlineMissDays, plan.cost, finishTime, utilizationScore, plan.unit.lineOrder, plan.unit.unitIndex];
+    return [
+      deadlineMissDays,
+      ...closurePriority,
+      plan.cost,
+      finishTime,
+      utilizationScore,
+      plan.unit.lineOrder,
+      plan.unit.unitIndex,
+    ];
   }
   if (mode === "budget_deadline") {
-    return [deadlineMissDays, plan.cost, finishTime, utilizationScore, plan.unit.lineOrder, plan.unit.unitIndex];
+    return [
+      deadlineMissDays,
+      ...closurePriority,
+      plan.cost,
+      finishTime,
+      utilizationScore,
+      plan.unit.lineOrder,
+      plan.unit.unitIndex,
+    ];
   }
-  return [finishTime, utilizationScore, plan.cost, plan.unit.lineOrder, plan.unit.unitIndex];
+  return [
+    ...closurePriority,
+    finishTime,
+    utilizationScore,
+    plan.cost,
+    plan.unit.lineOrder,
+    plan.unit.unitIndex,
+  ];
 };
 
 const compareScores = (left: number[], right: number[]): number => {
@@ -919,13 +1123,15 @@ const calculateOptimizedPlanningSchedule = ({
     : null;
   const context = buildScheduleContext(startDate, catalog);
   const budgetLimit = hasBudget ? Math.max(0, constraint.cycleBudget ?? 0) : null;
+  const activeBlockLimitPerResource = normalizeScenarioActiveBlockLimit(constraint.activeBlockLimitPerResource);
   const monthlyServiceBase = constraint.includeServices === false ? 0 : calculateMonthlyServiceBase(serviceExpenses);
   let cycles = buildInitialCycles(reportingPeriods, startDate);
   let ledgers = new Map<string, CycleLedger>();
-  const { units, unitsByLineId } = buildBudgetTaskUnits(lines, catalog);
+  const { units, unitsByLineId } = buildBudgetTaskUnits(lines, catalog, constraint);
   const dependencyKeys = buildUnitDependencyKeys(units, unitsByLineId);
   const remaining = new Map(units.map((unit) => [getUnitKey(unit), unit]));
   const unitFinishDates = new Map<string, Date>();
+  const selectedResourceByUnitKey = new Map<string, string | null>();
   const resourceStates = new Map<string, ResourceState>();
   const resourceHours = new Map<string, number>();
   const slots: ScenarioCalculatedSlot[] = [];
@@ -980,41 +1186,76 @@ const calculateOptimizedPlanningSchedule = ({
 
     if (readyUnits.length === 0) {
       warnings.add("В сценарии найдена циклическая или неполная зависимость; часть задач запланирована по порядку строк.");
-      const fallback = [...remaining.values()].sort((a, b) => a.lineOrder - b.lineOrder || a.unitIndex - b.unitIndex)[0];
+      const fallback = [...remaining.values()].sort((a, b) => {
+        const aOrder = a.sequenceOrder ?? UNORDERED_SEQUENCE_ORDER;
+        const bOrder = b.sequenceOrder ?? UNORDERED_SEQUENCE_ORDER;
+        if (aOrder !== bOrder) return aOrder - bOrder;
+        return a.lineOrder - b.lineOrder || a.unitIndex - b.unitIndex;
+      })[0];
       if (!fallback) break;
       readyUnits.push(fallback);
     }
 
+    const activeBlocksByResource = buildOptimizedActiveBlocksByResource(units, unitFinishDates, selectedResourceByUnitKey);
+    const activeAvailableResourceKeys = buildOptimizedActiveAvailableResourceKeys({
+      readyUnits,
+      catalog,
+      startDate,
+      context,
+      unitsByLineId,
+      unitFinishDates,
+      resourceStates,
+      activeBlocksByResource,
+    });
+
     let selectedPlan: OptimizedCandidatePlan | null = null;
     let selectedScore: number[] | null = null;
-    for (const unit of readyUnits) {
-      for (const resourceId of getCandidateResourceIds(unit, catalog)) {
-        const earliestStart = calculateEarliestStartForUnit(unit, resourceId, startDate, unitsByLineId, unitFinishDates, context);
-        const plan = simulateOptimizedCandidate({
-          unit,
-          resourceId,
-          earliestStart,
-          context,
-          resourceStates,
-          ledgers,
-          cycles,
-          budgetLimit,
-          monthlyServiceBase,
-          catalog,
-        });
-        const score = getCandidateScore(plan, mode, targetDate, resourceHours, catalog);
-        if (!selectedScore || compareScores(score, selectedScore) < 0) {
-          selectedPlan = plan;
-          selectedScore = score;
+    for (const ignoreWip of [false, true]) {
+      for (const unit of readyUnits) {
+        for (const resourceId of getCandidateResourceIds(unit, catalog)) {
+          const earliestStart = calculateEarliestStartForUnit(unit, resourceId, startDate, unitsByLineId, unitFinishDates, context);
+          const closurePriority = getOptimizedClosurePriority({
+            unit,
+            resourceId,
+            earliestStart,
+            startDate,
+            context,
+            resourceStates,
+            activeBlocksByResource,
+            activeAvailableResourceKeys,
+            activeBlockLimitPerResource,
+          });
+          if (closurePriority.blockedByWip && !ignoreWip) {
+            continue;
+          }
+          const plan = simulateOptimizedCandidate({
+            unit,
+            resourceId,
+            earliestStart,
+            context,
+            resourceStates,
+            ledgers,
+            cycles,
+            budgetLimit,
+            monthlyServiceBase,
+            catalog,
+          });
+          const score = getCandidateScore(plan, mode, targetDate, resourceHours, catalog, closurePriority.priority);
+          if (!selectedScore || compareScores(score, selectedScore) < 0) {
+            selectedPlan = plan;
+            selectedScore = score;
+          }
         }
       }
+      if (selectedPlan) break;
     }
 
-    if (!selectedPlan) break;
-    const plan = selectedPlan;
-    const resourceKey = plan.resourceId ?? "__no_resource__";
+    const plan = selectedPlan as OptimizedCandidatePlan | null;
+    if (!plan) break;
+    const resourceKey = plan.resourceId ?? NO_RESOURCE_KEY;
     remaining.delete(getUnitKey(plan.unit));
     unitFinishDates.set(getUnitKey(plan.unit), parseDateKey(plan.endDate));
+    selectedResourceByUnitKey.set(getUnitKey(plan.unit), plan.resourceId);
     resourceStates.set(resourceKey, plan.resourceState);
     ledgers = plan.ledgers;
     cycles = plan.cycles;

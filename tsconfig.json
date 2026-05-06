@@ -52,7 +52,9 @@
     "tmp/qa-next-runs/preview-codex%2f20260424-130648-e989-progress-proekta/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f20260424-130648-e989-progress-proekta/dev/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f20260506-123717-0709-perenos-dat/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260506-123717-0709-perenos-dat/dev/types/**/*.ts"
+    "tmp/qa-next-runs/preview-codex%2f20260506-123717-0709-perenos-dat/dev/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260506-150112-b5ff-stsenarii/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260506-150112-b5ff-stsenarii/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
