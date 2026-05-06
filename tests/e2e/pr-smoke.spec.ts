@@ -534,14 +534,47 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await expect(ganttCheckboxes.getByLabel("Загрузка")).toBeVisible();
     await expect(ganttCheckboxes.getByLabel("Зависимости")).toBeVisible();
     await expect(ganttCheckboxes.getByLabel("Критический путь")).toBeVisible();
-    await expect(ganttSecondaryRow.getByRole("button", { name: "Свернуть группы" })).toBeVisible();
-    await expect(ganttSecondaryRow.getByRole("button", { name: "Развернуть группы" })).toBeVisible();
+    const collapseEpicsButton = ganttSecondaryRow.getByRole("button", { name: "Свернуть эпики" });
+    const collapseGroupsButton = ganttSecondaryRow.getByRole("button", { name: "Свернуть группы" });
+    const expandAllButton = ganttSecondaryRow.getByRole("button", { name: "Развернуть всё" });
+    await expect(collapseEpicsButton).toBeVisible();
+    await expect(collapseGroupsButton).toBeVisible();
+    await expect(expandAllButton).toBeVisible();
 
     const ganttPrimaryBox = await ganttPrimaryRow.boundingBox();
     const ganttSecondaryBox = await ganttSecondaryRow.boundingBox();
     expect(ganttPrimaryBox).not.toBeNull();
     expect(ganttSecondaryBox).not.toBeNull();
     expect(ganttSecondaryBox!.y).toBeGreaterThan(ganttPrimaryBox!.y + 4);
+
+    const ganttGroupHeader = page.locator("[data-gantt-group-header='true'][data-group-id='qa-group-1']");
+    const ganttEpicRow = page.locator("[data-task-row-id='qa-epic-1']");
+    const ganttChildRow = page.locator("[data-task-row-id='qa-task-1']");
+    await expect(ganttGroupHeader).toBeVisible();
+    await expect(ganttEpicRow).toBeVisible();
+    await expect(ganttChildRow).toBeVisible();
+    await expect(collapseEpicsButton).toBeEnabled();
+    await expect(collapseGroupsButton).toBeEnabled();
+    await expect(expandAllButton).toBeDisabled();
+
+    await collapseEpicsButton.click();
+    await expect(ganttGroupHeader).toBeVisible();
+    await expect(ganttEpicRow).toBeVisible();
+    await expect(ganttChildRow).toHaveCount(0);
+    await expect(collapseGroupsButton).toBeEnabled();
+    await expect(collapseEpicsButton).toBeDisabled();
+    await expect(expandAllButton).toBeEnabled();
+
+    await collapseGroupsButton.click();
+    await expect(ganttGroupHeader).toBeVisible();
+    await expect(ganttEpicRow).toHaveCount(0);
+    await expect(expandAllButton).toBeEnabled();
+
+    await expandAllButton.click();
+    await expect(ganttGroupHeader).toBeVisible();
+    await expect(ganttEpicRow).toBeVisible();
+    await expect(ganttChildRow).toBeVisible();
+    await expect(expandAllButton).toBeDisabled();
 
     await ganttLeftModeSwitch.getByRole("button", { name: "Плоский" }).click();
     await expect(ganttLeftModeSwitch.getByRole("button", { name: "Плоский" })).toHaveAttribute("aria-pressed", "true");
@@ -558,9 +591,10 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     const timelinePrimaryRow = timelinePanel.getByTestId("timeline-toolbar-primary-row");
     const timelineSecondaryRow = timelinePanel.getByTestId("timeline-toolbar-secondary-row");
     const collapseAllGroupsButton = timelineSecondaryRow.getByRole("button", { name: "Свернуть группы" });
-    const expandAllGroupsButton = timelineSecondaryRow.getByRole("button", { name: "Развернуть группы" });
+    const timelineExpandAllButton = timelineSecondaryRow.getByRole("button", { name: "Развернуть всё" });
     await expect(timelinePrimaryRow).toBeVisible();
     await expect(timelineSecondaryRow).toBeVisible();
+    await expect(timelineSecondaryRow.getByRole("button", { name: "Свернуть эпики" })).toBeVisible();
 
     const timelinePrimaryBox = await timelinePrimaryRow.boundingBox();
     const timelineSecondaryBox = await timelineSecondaryRow.boundingBox();
@@ -579,21 +613,21 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     expect([...new Set(helicopterTextColors)].sort()).toEqual(["rgb(0, 0, 0)"]);
 
     if (await collapseAllGroupsButton.isDisabled()) {
-      await expect(expandAllGroupsButton).toBeEnabled();
-      await expandAllGroupsButton.click();
+      await expect(timelineExpandAllButton).toBeEnabled();
+      await timelineExpandAllButton.click();
     }
     await expect(collapseAllGroupsButton).toBeEnabled();
-    await expect(expandAllGroupsButton).toBeDisabled();
+    await expect(timelineExpandAllButton).toBeDisabled();
 
     await groupRows.first().getByLabel(/Свернуть группу/).click();
     await expect(page.locator("[data-timeline-helicopter-row-kind='epic']")).toHaveCount(0);
     await expect(groupRows.first().getByLabel(/Развернуть группу/)).toBeVisible();
     await expect(collapseAllGroupsButton).toBeDisabled();
-    await expect(expandAllGroupsButton).toBeEnabled();
+    await expect(timelineExpandAllButton).toBeEnabled();
 
-    await expandAllGroupsButton.click();
+    await timelineExpandAllButton.click();
     await expect(page.locator("[data-timeline-helicopter-row-kind='epic']")).toHaveCount(1);
-    await expect(expandAllGroupsButton).toBeDisabled();
+    await expect(timelineExpandAllButton).toBeDisabled();
   });
 });
 
