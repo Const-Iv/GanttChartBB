@@ -91,6 +91,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -99,6 +100,24 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-05-06
+  - Context: При анализе `MBA RUS` closure-first сценарий дал сильное сокращение срока через what-if моделирование, но часть быстрых моделей сокращала срок только за счет недопустимого перераспределения смысловых ролей.
+  - Root cause pattern: Ролевая взаимозаменяемость в сценарном оптимизаторе не равна организационной взаимозаменяемости: дизайнеров можно свободно менять между эпиками, монтажеров можно менять при наличии пула, а методисты и эксперты несут контекст и не должны автоматически заменять друг друга.
+  - Prevention rule: Для сценарных what-if разборов сначала фиксировать матрицу взаимозаменяемости ролей, затем прогонять варианты `WIP / бюджет цикла / capacity / reassignment`; быстрые варианты, нарушающие смысловую ownership-модель, помечать как недопустимые, даже если forecast finish лучше.
+  - Verification check: В отчете сравнения явно отделены допустимые варианты (`closure-first balance`, дизайнерская гибкость, capacity того же исполнителя) от недопустимых (`unlock experts/methodists`, старый безлимитный finish-first режим).
+
+- 2026-05-06
+  - Context: `MBA RUS` workspace JSON (~29MB) failed in UI restore with generic `Не удалось восстановить workspace проекта`, while backend logged `PayloadTooLargeError`.
+  - Root cause pattern: Backend request body limit was smaller than valid exported workspace size, so parser-level `413` happened before route-level restore validation.
+  - Prevention rule: Workspace restore body limit must be aligned with realistic exported project size and covered by a backend contract test above the old limit; do not rely on frontend fallback messages for restore diagnostics.
+  - Verification check: `backend/tests/contracts/request-body-limit.test.mjs` posts a payload larger than 10MB and expects route-level JSON validation response, not parser-level `413`.
+
+- 2026-05-06
+  - Context: В проекте `MBA RUS` распределение Натальи Лаврик из scenario transfer ставило `ТЗ для методиста` для `Видео урок № 1.2` до завершения блока задач `Видео урок № 1.1`.
+  - Root cause pattern: Scenario schedulers либо открывали будущие эпики line-major, либо после первого фикса могли слишком жёстко блокировать параллельность; оба варианта смешивают structural order с dependency order.
+  - Prevention rule: Для scenario lines с `epicId` использовать shared closure-first WIP seam: structural order (`epicGroupOrder -> epicTypeOrder -> unitIndex -> line order`) остаётся приоритетом выбора, но не превращается в полную зависимость; на сотрудника максимум 5 активных блоков, новые блоки открываются только когда в активных нет доступной работы.
+  - Verification check: `src/lib/scenarios/calculateResourceBasedSchedule.test.ts` и `src/lib/scenarios/planningConstraints.test.ts` покрывают WIP limit, blocked-current parallel start, active-before-new и group/epic order; JSON-regression по Наталье Лаврик показал max active blocks = 5 и ранние задачи `Курс № 1.1 / Видео урок` без разрыва до 27 мая.
 
 - 2026-04-29
   - Context: Большой проект `MBA RUS` открывался медленно, а простое открытие могло сохранять нормализованное состояние вида и менять `updatedAt`.
@@ -1016,6 +1035,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1024,6 +1044,18 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-05-06
+  - Task: Restore large `MBA RUS` workspace JSON into the preview DB.
+  - Decision: Raised backend JSON body limit to `64mb`, added a body-limit contract test, restarted preview, and restored the file into project `project-1778073673988-vrvip`.
+  - Impact: The live backend now accepts the 29MB workspace restore request; preview DB contains `MBA RUS` with 3124 tasks, 9 resources, 1 scenario, and 5 plan baselines.
+  - Follow-up: If exports grow beyond 64MB, prefer a streaming/upload endpoint instead of repeatedly increasing global JSON body limits.
+
+- 2026-05-06
+  - Task: Исправить распределение задач по Наталье Лаврик в сценарии `MBA RUS`.
+  - Decision: Вынесен shared `scenarioSchedulingOrder` helper; base resource scheduler и optimized planning перешли на closure-first WIP: сначала готовая работа в активных блоках сотрудника, затем ограниченное открытие новых блоков в пределах default лимита 5.
+  - Impact: Наталья больше не получает разрыв `23 апреля -> 27 мая` внутри `Курс № 1.1 / Видео урок`; при блокировке текущего урока другим исполнителем она может взять соседний урок/группу, но без открытия шестого активного блока.
+  - Follow-up: Если product захочет управлять WIP-лимитом в UI/API, добавлять настройку поверх текущего internal default, не менять поведение строк без `epicId` задним числом.
 
 - 2026-04-29
   - Task: Ускорить и обезопасить открытие большого проекта `MBA RUS`.

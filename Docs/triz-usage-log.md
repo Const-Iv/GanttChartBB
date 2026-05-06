@@ -2,6 +2,78 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-06 15:08:35 — TRIZ_TRIGGER
+- Task ID: 20260506-150112-b5ff
+- Branch: codex/20260506-150112-b5ff-stsenarii
+- Title: сценарии
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["сценарии"],"matches":[{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"сценарии"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"сценарии"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"сценарии"},{"source":"plans/2026-04-03-2255-gantt-hierarchy-drawer-ui.md","token":"сценарии"},{"source":"plans/2026-04-22-1313-scenario-budget-deadline.md","token":"сценарии"}]}}
+
+## 2026-05-06 15:14:07 — TRIZ_APPLIED
+- Task ID: 20260506-150112-b5ff
+- Branch: codex/20260506-150112-b5ff-stsenarii
+- Title: сценарии
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён минимальный TRIZ-подход к конфликту приоритетов в узком хедере: имя проекта должно оставаться видимым, а вторичные элементы могут уступать место.
+- Details: {"contradiction":"нужно показать название проекта в ограниченной ширине хедера и одновременно сохранить быстрые действия, но прежний flex-контейнер отдавал ширину вторичным элементам и сжимал имя до нуля","principles":["1: сегментация (разделены обязательные элементы: логотип, переход к проектам, имя, Save/Load/New/Scenarios и вторичные метрики)","3: локальное качество (адаптивное поведение применено только к верхнему хедеру, без изменения остальной навигации)","7: вложенность (метрики и вкладки модулей остаются доступными на более широких брейкпоинтах)"],"resolved":"имя проекта получило минимальную ширину, основные действия остались видимыми на ширине 1058px, а даты/KPI/модульные вкладки больше не вытесняют имя на узком экране","fallback_debt":"на ещё более узких ширинах может понадобиться отдельное мобильное меню хедера"}
+
+## 2026-05-06 15:31:00 — TRIZ_TRIGGER
+- Task ID: 20260506-150112-b5ff
+- Branch: codex/20260506-150112-b5ff-stsenarii
+- Title: порядок эпиков в сценарном распределении
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan нашёл повторяющийся класс дефектов вокруг scenario planning/transfer: рассчитанный slot и порядок переноса должны быть единым источником истины, иначе UI показывает корректную иерархию, но даты расходятся с порядком эпиков.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["CODEX_MEMORY.md","plans/2026-04-22-1313-scenario-budget-deadline.md","Docs/qa-implementation-log.md"],"matches":["scenario slots are source of truth for transfer","scenario transfer ordinal helper","scenario planning constrained slots"]}}
+
+## 2026-05-06 15:31:01 — TRIZ_APPLIED
+- Task ID: 20260506-150112-b5ff
+- Branch: codex/20260506-150112-b5ff-stsenarii
+- Title: порядок эпиков в сценарном распределении
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Применён TRIZ-подход: структурный порядок эпиков вынесен в общий order-plan helper и подключён к обычному resource-based scheduler и optimized planning, чтобы более поздний номер эпика не обходил незавершённый ранний блок.
+- Details: {"contradiction":"нужно сохранять плотную ресурсную загрузку и бюджетную оптимизацию сценария, но пользовательский порядок групп/эпиков должен быть сильнее локальной готовности отдельной строки","principles":["1: сегментация (отделён structural order-plan от расчёта часов/стоимости)","10: предварительное действие (порядок и барьерные зависимости вычисляются до топологической сортировки и оптимизированного выбора кандидата)","24: посредник (shared scenarioSchedulingOrder helper используется двумя планировщиками вместо разных локальных сортировок)"],"resolved":"строки сценария с epic metadata получают структурные dependency keys: следующий номер эпика/группы стартует только после завершения предыдущего блока; hash расчёта учитывает epic/group order metadata","fallback_debt":"для строк без epicId сохранена прежняя оптимизационная семантика; если появятся ручные orphan-группы с отдельным порядком, понадобится явное product-правило для них"}
+
+## 2026-05-06 15:32:36 — TRIZ_TRIGGER
+- Task ID: 20260506-150112-b5ff
+- Branch: codex/20260506-150112-b5ff-stsenarii
+- Title: сценарии
+- Status: applied
+- Reasons: cross_module_conflict
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","trizusagelog","scenarios","calculateresourcebasedscheduletest","calculateresourcebasedschedule","planningconstraintstest","planningconstraints","tsconfig","scenarioschedulingorder"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-05-06 16:15:14 — TRIZ_TRIGGER
+- Task ID: 20260506-150112-b5ff
+- Branch: codex/20260506-150112-b5ff-stsenarii
+- Title: closure-first parallel scenario scheduling
+- Status: required
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: После уточнения продукта строгий serial-order fix стал противоположной крайностью: нужен порядок эпиков, но без запрета полезной параллельной работы в свободных окнах сотрудника.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["CODEX_MEMORY.md","Docs/qa-implementation-log.md","plans/2026-04-22-1313-scenario-budget-deadline.md"],"matches":["scenario slots as source of truth","budget/deadline optimized planning","strict scenario order superseded by closure-first WIP"]},"crossModuleConflict":{"zones":["core"],"files":["src/lib/scenarios/calculateResourceBasedSchedule.ts","src/lib/scenarios/planningConstraints.ts","src/lib/scenarios/scenarioSchedulingOrder.ts"]}}
+
+## 2026-05-06 16:15:15 — TRIZ_APPLIED
+- Task ID: 20260506-150112-b5ff
+- Branch: codex/20260506-150112-b5ff-stsenarii
+- Title: closure-first parallel scenario scheduling
+- Status: applied
+- Reasons: historical_recurrence, cross_module_conflict
+- Summary: Structural order отделён от hard dependency: планировщик теперь сначала закрывает активные блоки сотрудника, но может открыть другой урок при блокировке и не превышает default WIP 5 активных блоков.
+- Details: {"contradiction":"нужно соблюдать порядок групп/эпиков и одновременно использовать свободные окна сотрудников, но без размытия внимания через массовое открытие будущих уроков","principles":["1: сегментация (separate structural order metadata from dependency readiness)","3: локальное качество (WIP state считается per resource, не глобально по сценарию)","24: посредник (shared scenarioSchedulingOrder helper feeds both base scheduler and optimized planning)","16: частичное действие (разрешено ограниченное параллельное открытие до 5 активных блоков вместо полного запрета или полного снятия барьера)"],"resolved":"base и optimized schedulers используют closure-first WIP priority: active-ready before new, new only when active work unavailable and active block count < 5; budget/deadline/dependency constraints remain mandatory","fallback_debt":"лимит 5 пока внутренний default без UI/API настройки; role-only optimized assignment keeps WIP exact for selected/explicit resources and may need deeper policy if dynamic auto-assignment becomes product-critical"}
+
+## 2026-05-06 17:05:34 — TRIZ_APPLIED
+- Task ID: 20260506-150112-b5ff
+- Branch: codex/20260506-150112-b5ff-stsenarii
+- Title: what-if сценарии MBA RUS
+- Status: applied
+- Reasons: user_requested_triz, historical_recurrence
+- Summary: TRIZ/TOC анализ отделил допустимое ускорение сценария от недопустимого ускорения за счет замены смысловых владельцев задач.
+- Details: {"contradiction":"нужно сократить срок проекта и использовать параллельность, но не открывать лишнюю незавершенку и не заменять методистов/экспертов, которые несут смысловой контекст","principles":["1: сегментация (разделены взаимозаменяемые роли: дизайнеры/монтажеры при наличии пула, и невзаимозаменяемые роли: методисты/эксперты)","3: локальное качество (WIP и reassignment оцениваются по конкретной роли/исполнителю, а не по всей команде одинаково)","16: частичное действие (ускорение через closure-first priority и точечную capacity, без полного снятия WIP)","24: посредник (what-if матрица как слой принятия решения между raw forecast и продуктовым выбором)"],"toc":"Ограничение после balanced-варианта удерживают хвостовые смысловые роли и бюджет цикла; простое увеличение WIP или бюджета не является главным рычагом.","resolved":"варианты с unlock experts/methodists помечены недопустимыми несмотря на лучший forecast; допустимые варианты сведены к closure-first balance, дизайнерской гибкости и capacity того же исполнителя.","fallback_debt":"для будущей реализации role-based auto-assignment нужен явный policy seam с матрицей взаимозаменяемости ролей и WIP-учетом для auto-assigned ресурсов"}
+
 ## 2026-05-06 12:58:21 — TRIZ_TRIGGER
 - Task ID: 20260506-123717-0709
 - Branch: codex/20260506-123717-0709-perenos-dat

@@ -1,5 +1,350 @@
 # QA implementation log
 
+## 2026-05-06 — Scenarios: расчёты только по кнопке и ускорение входа в редактор
+
+### Scope
+
+- Убраны тяжёлые автоматические расчёты при входе в сценарий и при изменении WIP/взаимозаменяемых ролей.
+- Сценарный редактор теперь открывается без сохранённого payload расписания и без авторасчёта черновых метрик.
+- API списка сценариев и light-load редактора стали отдавать только нужные для интерфейса данные.
+
+### Root cause
+
+- UI каждый render проверял устаревание расчёта через тяжёлый hash input-а сценария и каталога.
+- `listScenarios` для списка сценариев выбирал и парсил `lines`/`catalog`, хотя список использует только summary-поля.
+- `getScenario` при входе в редактор тянул `calculated_schedule`; на текущем MBA RUS это около 2948 slots.
+- Редактор разворачивал все эпики сразу и рендерил сотни строк.
+- Черновые метрики сценария считались автоматически через worker при открытом табе сценариев, хотя продуктово расчёт должен запускаться кнопкой `Сделать расчёт`.
+
+### Changes
+
+- Введён лёгкий `scenarioScheduleDirty`: изменения UI только помечают расчёт устаревшим.
+- `getScenario(..., { includeSchedule: false })` используется для входа в редактор и конвертации, где расчёт всё равно выполняется явно.
+- Backend поддерживает `includeSchedule=0`; список сценариев возвращает summary без тяжёлых JSON-полей.
+- Сохранённый устаревший расчёт не сохраняется обратно в сценарий.
+- Эпики при входе в редактор открываются свёрнутыми.
+- Авторасчёт draft metrics удалён; дедлайн/дни/бюджет показывают `—` до явного расчёта и обновляются после кнопки.
+
+### QA
+
+- `node --test backend/tests/contracts/scenario-planning-constraint.test.mjs` — PASS, 2 tests.
+- `node ./node_modules/eslint/bin/eslint.js src/app/page.tsx src/lib/api.ts` — PASS, 0 errors; warnings are existing baseline debt.
+- `npm run typecheck` — PASS.
+- `npm run task:test -- --run src/lib/scenarios/planningConstraints.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts --pool=threads --poolOptions.threads.singleThread` — PASS, 27 tests.
+- `git diff --check` — PASS.
+- `npm run task:qa:agent` — PASS:
+  - lint/typecheck/unit/build — PASS;
+  - `qa:smoke:pr` — PASS, 10 passed / 5 skipped;
+  - preview prepared at `http://localhost:3433/gant`, backend health `http://localhost:4433/api/health`.
+- Live browser smoke on MBA RUS:
+  - before fix, measured scenario edit open was about 15.9s;
+  - after light-load/manual-calc changes, scenario editor opened in about 2.6s in dev/browser automation;
+  - role toggle samples after warm-up: about 1.25s including browser automation overhead;
+  - before pressing `Сделать расчёт`, deadline shows `—`;
+  - pressing `Сделать расчёт` fills deadline/days/budget and marks calculation актуален;
+  - changing an interchangeable role after calculation marks it устарел and returns calculated cards to `—`.
+
+### Cleanup / data safety
+
+- Isolated smoke used a temporary SQLite copy under `tmp/qa-db-runs/*`.
+- Рабочая `backend/data/gantt-bb.sqlite` не изменялась в QA-smoke.
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+
+## 2026-05-06 17:51 MSK — Описание WIP в UI сценария
+
+### Summary
+
+- Под настройкой `WIP на сотрудника` добавлено короткое объяснение: WIP ограничивает количество активных уроков/эпиков на сотрудника, меньшее значение усиливает фокус на завершении, большее даёт больше параллельности.
+- В описании явно указано closure-first правило: система сначала старается закрывать уже начатые эпики, а затем открывать новые.
+
+### QA
+
+- `npm run typecheck` — `PASS`.
+- `git diff --check` — `PASS`.
+- Targeted eslint for `src/app/page.tsx` — `PASS`, 0 errors, existing warning-only debt remains.
+- `npm run task:qa:agent` — `PASS`: lint/typecheck/tests/build passed; isolated `qa:smoke:pr` passed with 10 passed and 5 skipped.
+- Live browser smoke on preview — `PASS`: WIP description and closure-first sentence are visible in the scenario form.
+
+### Cleanup
+
+- Изолированный smoke использовал временную SQLite-копию и собственные порты; временные QA-проекты очищены runner'ом.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-05-06 17:45 MSK — Описание взаимозаменяемых ролей в UI сценария
+
+### Summary
+
+- Под заголовком `Взаимозаменяемые роли` добавлено короткое описание: отмеченные роли можно перераспределять внутри роли между эпиками/группами, а неотмеченные роли сохраняют назначенных исполнителей.
+
+### QA
+
+- `npm run typecheck` — `PASS`.
+- `git diff --check` — `PASS`.
+- Targeted eslint for `src/app/page.tsx` — `PASS`, 0 errors, existing warning-only debt remains.
+- `npm run task:qa:agent` — `PASS`: lint/typecheck/tests/build passed; isolated `qa:smoke:pr` passed with 10 passed and 5 skipped.
+- Live browser smoke on preview — `PASS`: scenario form shows title, description, and assignment-preservation sentence.
+
+### Cleanup
+
+- Изолированный smoke использовал временную SQLite-копию и собственные порты; временные QA-проекты очищены runner'ом.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-05-06 17:35 MSK — Настройки WIP и взаимозаменяемых ролей в сценариях
+
+### Summary
+
+- В сценарии добавлена настройка `WIP на сотрудника`: внутренний closure-first лимит активных уроков/эпиков теперь выбирается в UI и сохраняется в ограничениях сценария.
+- Добавлен выбор взаимозаменяемых ролей: оптимизатор может перераспределять задачи только внутри выбранных ролей, а методисты/эксперты остаются закреплёнными, если их роль не отмечена.
+- Сохранена цель алгоритма: сначала закрывать уже начатые блоки, а новые блоки открывать ограниченно.
+
+### Stage history
+
+1. Stage: targeted scenario checks
+- Commands:
+  - `npm run task:test -- --run src/lib/scenarios/planningConstraints.test.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts --pool=threads --poolOptions.threads.singleThread`
+  - `node --test backend/tests/contracts/scenario-planning-constraint.test.mjs`
+- Expected:
+  - WIP/closure-first logic remains deterministic; new planning fields persist through backend contract.
+- Actual:
+  - `PASS` — 27 targeted scenario tests passed; backend planning-constraint contract passed.
+
+2. Stage: typecheck and lint
+- Commands:
+  - `npm run typecheck`
+  - targeted eslint for changed source/test files
+- Expected:
+  - no type errors; no new lint errors in changed files.
+- Actual:
+  - `PASS` — typecheck passed; eslint reported 0 errors, with existing warning-only debt in `src/app/page.tsx`.
+
+3. Stage: live browser smoke
+- Commands:
+  - live preview check on `http://localhost:3433/gant/p/project-1778073673988-vrvip/`
+  - backend health check on `http://localhost:4433/api/health`
+- Expected:
+  - scenario edit screen exposes WIP input and interchangeable role checkboxes.
+- Actual:
+  - `PASS` — UI rendered `WIP на сотрудника`, default value `5`, and 5 role checkboxes; backend health returned 200.
+
+4. Stage: full task QA
+- Commands:
+  - `npm run task:qa:agent`
+- Expected:
+  - lint/typecheck/tests/build pass; UI/API smoke runs because the diff touches scenario UI/API state.
+- Actual:
+  - `PASS` — lint had warnings only; typecheck passed; tests passed; build passed; `qa:smoke:pr` passed with 10 passed and 5 skipped.
+
+### Cleanup
+
+- Temporary QA projects/fixtures were created only by the isolated smoke runner and cleaned by the runner.
+- Рабочая SQLite проекта не использовалась для прямого e2e-smoke без изоляции.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-05-06 16:18 MSK — Scenario scheduler: closure-first WIP parallelism
+
+### Intake
+
+- Source: пользовательское уточнение по распределению Натальи Лаврик в сценариях.
+- Environment: task worktree `codex/20260506-150112-b5ff-stsenarii`.
+- Severity: `P1` (user-visible scenario scheduling regression: массовое открытие будущих уроков размывало фокус и давало длинный хвост незавершённых блоков).
+
+### Product behavior
+
+- Default WIP rule: максимум 5 активных `epicId/unitIndex` блоков на сотрудника.
+- Active block: блок, где сотрудник уже получил работу и у него ещё есть незапланированные задачи в этом же блоке.
+- Priority: ready work in active blocks -> limited new block when active work is blocked -> structural group/epic order as preference -> dependency/budget/deadline constraints remain mandatory.
+- Rows without `epicId` keep the previous no-WIP-barrier semantics.
+
+### Root cause
+
+- Previous line-major order could open future lessons too early.
+- The first strict-order fix overcorrected the problem by turning structural order into hard serial dependencies.
+- Correct invariant is closure-first WIP, not strict full-block serialization and not unbounded opening.
+
+### Stage history
+
+1. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `src/lib/scenarios/scenarioSchedulingOrder.ts`: shared structural order metadata + default WIP limit.
+  - `src/lib/scenarios/calculateResourceBasedSchedule.ts`: dynamic ready-unit selection with per-resource active block tracking.
+  - `src/lib/scenarios/planningConstraints.ts`: optimized candidate scoring now applies closure-first WIP before finish/cost tie-breaks while preserving hard budget/dependency constraints.
+
+2. Stage: targeted deterministic checks
+- Commands:
+  - `./node_modules/.bin/tsc --noEmit --pretty false --project tsconfig.json`
+  - `npm run task:test -- --run src/lib/scenarios/calculateResourceBasedSchedule.test.ts src/lib/scenarios/planningConstraints.test.ts`
+  - `./node_modules/.bin/eslint src/lib/scenarios/scenarioSchedulingOrder.ts src/lib/scenarios/calculateResourceBasedSchedule.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts src/lib/scenarios/planningConstraints.ts src/lib/scenarios/planningConstraints.test.ts`
+  - `git diff --check`
+- Actual:
+  - typecheck: `PASS`
+  - targeted scenario tests: `PASS` (`25 passed`)
+  - targeted eslint: `PASS`
+  - `git diff --check`: `PASS`
+
+3. Stage: regression on user JSON
+- Input:
+  - `/Volumes/Mac Gvozdi/Yandex.Disk.localized/1. Загрузки/1_MBA_RUS_2026.05.06_150713_2026.05.06_15.07.json`
+- Actual:
+  - Наталья Лаврик first `Курс № 1.1 / Видео урок` slots now continue through `unit 1..5` from `2026-04-23` to `2026-04-29` instead of jumping from `2026-04-23` to `2026-05-27`.
+  - Max active blocks for Natalia in the recalculated optimized scenario: `5`.
+
+4. Stage: full gate
+- Command:
+  - `npm run task:qa:agent`
+- Actual:
+  - `PASS`
+  - lint/typecheck/tests/build: `PASS`
+  - unit suite: `541 passed`, `2 skipped`
+  - `qa:smoke:pr`: `10 passed`, `5 skipped`
+  - Preview prepared: frontend `http://localhost:3433/gant`, backend health `http://localhost:4433/api/health`
+
+### TRIZ usage
+
+- Trigger: `historical_recurrence`, `cross_module_conflict`.
+- Applied principles: segmentation, local quality, intermediary, partial action.
+- Result: structural order metadata is separate from hard dependencies; WIP is scoped per resource.
+
+### Rollback notes
+
+- Safe rollback: revert `src/lib/scenarios/scenarioSchedulingOrder.ts`, `src/lib/scenarios/calculateResourceBasedSchedule.ts`, `src/lib/scenarios/planningConstraints.ts`, the related scenario tests, and this log entry.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-05-06 16:31 MSK — Workspace restore: large MBA RUS JSON import
+
+### Intake
+
+- Source: пользовательский запрос `почему? исправь и залей проект в БД` после UI error `Не удалось восстановить workspace проекта`.
+- Input file: `/Volumes/Mac Gvozdi/Yandex.Disk.localized/1. Загрузки/1_MBA_RUS_2026.05.06_150713_2026.05.06_15.07.json`.
+- Environment: task preview `http://localhost:3433/gant`, backend `http://localhost:4433/api/health`.
+
+### Root cause
+
+- Backend log showed `PayloadTooLargeError: request entity too large`.
+- The workspace JSON is about `29MB`, while backend `express.json` accepted only `10mb`.
+- The frontend error was a generic restore failure because body-parser rejected the request before route-level JSON error handling.
+
+### Changes
+
+- `backend/src/index.js`: raised JSON body limit for API requests from `10mb` to `64mb`.
+- `backend/tests/contracts/request-body-limit.test.mjs`: added node contract test proving a payload larger than 10MB reaches route validation instead of failing with parser-level `413`.
+- Restored the user JSON into preview DB project `project-1778073673988-vrvip`.
+
+### Verification
+
+- `node --test backend/tests/contracts/request-body-limit.test.mjs` — `PASS`.
+- `./node_modules/.bin/eslint backend/src/index.js backend/tests/contracts/request-body-limit.test.mjs` — `PASS`.
+- `git diff --check` — `PASS`.
+- Direct DB restore result: `MBA RUS`, `3124` tasks, `9` resources, `1` scenario, `5` plan baselines.
+- Live API restore after preview restart: `PASS`, status `200`, same project counts.
+- `npm run task:qa:agent -- --preview-mode restart` — `PASS`: lint/typecheck/tests/build, `541 passed` / `2 skipped`; `qa:smoke:pr` `10 passed` / `5 skipped`; preview prepared at frontend `http://localhost:3433/gant`, backend health `http://localhost:4433/api/health`.
+
+### Cleanup
+
+- `qa:smoke:pr` used isolated DB under `tmp/qa-db-runs/*`.
+- No user DB cleanup was performed: imported `MBA RUS` is intended data in the current preview DB.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
+## 2026-05-06 15:34 MSK — Scenario scheduling: ordered epic/group allocation for transferred scenarios
+
+### Intake
+
+- Source: пользовательский JSON `1_MBA_RUS_2026.05.06_150713_2026.05.06_15.07.json` и скриншот распределения Натальи Лаврик.
+- Environment: task worktree `codex/20260506-150112-b5ff-stsenarii`.
+- Severity: `P1` (user-visible schedule regression in scenario-to-project planning).
+
+### Reproduction
+
+- Из JSON: ресурс `Наталья Лаврик` (`res-1776940619203`).
+- Actual before fix: для `Курс № 1.1 / Видео урок` первые `ТЗ для методиста` по unit `1.1`, `1.2`, `1.3...` стартовали раньше, чем завершался блок задач unit `1.1`; в проекте это выглядело как смешивание эпиков по датам.
+- Expected: сначала структурный порядок группы/эпика (`1.1`, затем `1.2`, затем следующая группа), и только внутри допустимого блока работает resource allocation.
+
+### Root cause
+
+- `calculateResourceBasedSchedule` и optimized `planningConstraints` сортировали ready-units по строкам/стоимости/раннему финишу.
+- Для строк сценария с `units > 1` это давало line-major порядок: все `ТЗ` по нескольким будущим эпикам могли быть поставлены до зависимых задач раннего эпика.
+
+### Class-level analysis
+
+- Defect class: scenario line-major scheduling bypassed user-visible structural epic order.
+- Broken invariant: для scenario lines с `epicId` порядок `epicGroupOrder -> epicTypeOrder -> unitIndex -> line order` должен быть сильнее локальной готовности отдельной строки.
+- Shared seam: resource-based scenario scheduling and constrained optimized planning.
+- Fix path: `Systemic fix`.
+
+### STAR + profile data + repo-RAG
+
+- Situation: UI показывал иерархию `Видео урок № 1.1`, но даты распределения у Натальи перескакивали к `1.2` до завершения `1.1`.
+- Task: сохранить порядок групп/эпиков без отдельного ручного patch для Натальи или одного файла JSON.
+- Action: добавлен shared `scenarioSchedulingOrder` helper; обычный и optimized scheduler получают structural dependency keys и sequence order; schedule hash теперь учитывает epic/group order metadata.
+- Result: в пересчёте этого JSON первые слоты Натальи идут по `Курс № 1.1 / Видео урок` unit `1`, затем unit `2`, без раннего выхода `1.2` до завершения блока `1.1`.
+- profile data:
+  - touched hotspot seams: `src/lib/scenarios/calculateResourceBasedSchedule.ts` (644 lines), `src/lib/scenarios/planningConstraints.ts` (1444 lines);
+  - regression guard added: 3 scenario scheduling tests across base and optimized planning;
+  - lint density in touched files: targeted eslint `PASS` with 0 errors.
+- repo-RAG:
+  - recurrence found in `CODEX_MEMORY.md` and `plans/2026-04-22-1313-scenario-budget-deadline.md`: scenario slot/order must remain a single source of truth during planning/transfer.
+
+### Stage history
+
+1. Stage: baseline targeted tests
+- Command: `npm run task:test -- --run src/lib/scenarios/calculateResourceBasedSchedule.test.ts src/lib/scenarios/planningConstraints.test.ts`
+- Actual: `PASS` before implementation, 19 tests passed.
+
+2. Stage: targeted regression tests after fix
+- Command: `npm run task:test -- --run src/lib/scenarios/calculateResourceBasedSchedule.test.ts src/lib/scenarios/planningConstraints.test.ts`
+- Actual: `PASS`, 22 tests passed.
+
+3. Stage: targeted lint
+- Command: `./node_modules/.bin/eslint src/lib/scenarios/scenarioSchedulingOrder.ts src/lib/scenarios/calculateResourceBasedSchedule.ts src/lib/scenarios/calculateResourceBasedSchedule.test.ts src/lib/scenarios/planningConstraints.ts src/lib/scenarios/planningConstraints.test.ts`
+- Actual: `PASS`.
+
+4. Stage: user JSON in-memory recalculation
+- Command: Vite-node in-memory recalculation of the provided JSON.
+- Actual: `PASS`; first Наталья Лаврик slots now stay in `Курс № 1.1 / Видео урок` unit order before later units/groups.
+
+5. Stage: full task QA
+- Command: `npm run task:qa:agent`
+- Actual: `PASS`.
+- Details: lint/typecheck/tests/build `PASS`; unit suite `538 passed / 2 skipped`; `qa:smoke:pr` `10 passed / 5 skipped`; preview prepared at `http://localhost:3433/gant`, backend health at `http://localhost:4433/api/health`.
+
+6. Stage: diff hygiene
+- Command: `git diff --check`
+- Actual: `PASS` after whitespace cleanup.
+
+### Temporary test data cleanup
+
+- `qa:smoke:pr` used isolated SQLite under `tmp/qa-db-runs/*`.
+- Cleanup result: `PASS` (QA checkpoint saved; no working DB mutation was used for smoke).
+
+### Rollback notes
+
+- Safe rollback: revert `src/lib/scenarios/scenarioSchedulingOrder.ts`, `src/lib/scenarios/calculateResourceBasedSchedule.ts`, `src/lib/scenarios/planningConstraints.ts`, their tests, and the docs log entries in this section/TRIZ log/`CODEX_MEMORY.md`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-05-06 13:07 MSK — Date move chain prompt parity
 
 ### Scope
