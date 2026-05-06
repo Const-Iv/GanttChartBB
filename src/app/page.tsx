@@ -7960,6 +7960,18 @@ function ProjectApp() {
   const hasGroups = groups.length > 0;
   const areAllGroupsCollapsed = hasGroups && groups.every((group) => group.isCollapsed);
   const areAllGroupsExpanded = hasGroups && groups.every((group) => !group.isCollapsed);
+  const topLevelEpicTasks = useMemo(
+    () => tasksData.filter((task) => task.isParent && task.level === 0),
+    [tasksData]
+  );
+  const hasTopLevelEpics = topLevelEpicTasks.length > 0;
+  const areAllTopLevelEpicsCollapsed =
+    hasTopLevelEpics && topLevelEpicTasks.every((task) => task.isCollapsed);
+  const areAllTopLevelEpicsExpanded =
+    hasTopLevelEpics && topLevelEpicTasks.every((task) => !task.isCollapsed);
+  const hasGroupsOrTopLevelEpics = hasGroups || hasTopLevelEpics;
+  const areAllGroupsAndEpicsExpanded =
+    (!hasGroups || areAllGroupsExpanded) && (!hasTopLevelEpics || areAllTopLevelEpicsExpanded);
   const heatmapSortedResources = useMemo(() => {
     return [...resources].sort(compareResourcesByLastName);
   }, [resources]);
@@ -11327,6 +11339,21 @@ function ProjectApp() {
         group.isCollapsed === isCollapsed ? group : { ...group, isCollapsed }
       )
     );
+  };
+
+  const setAllTopLevelEpicsCollapsed = (isCollapsed: boolean) => {
+    setTasksData((prevTasks) =>
+      prevTasks.map((task) =>
+        task.isParent && task.level === 0 && task.isCollapsed !== isCollapsed
+          ? { ...task, isCollapsed }
+          : task
+      )
+    );
+  };
+
+  const expandAllGroupsAndEpics = () => {
+    setAllGroupsCollapsed(false);
+    setAllTopLevelEpicsCollapsed(false);
   };
 
   // Добавление новой группы
@@ -26307,6 +26334,14 @@ function ProjectApp() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setAllTopLevelEpicsCollapsed(true)}
+                  disabled={!hasTopLevelEpics || areAllTopLevelEpicsCollapsed}
+                  className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
+                >
+                  Свернуть эпики
+                </button>
+                <button
+                  type="button"
                   onClick={() => setAllGroupsCollapsed(true)}
                   disabled={!hasGroups || areAllGroupsCollapsed}
                   className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
@@ -26315,11 +26350,11 @@ function ProjectApp() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAllGroupsCollapsed(false)}
-                  disabled={!hasGroups || areAllGroupsExpanded}
+                  onClick={expandAllGroupsAndEpics}
+                  disabled={!hasGroupsOrTopLevelEpics || areAllGroupsAndEpicsExpanded}
                   className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
                 >
-                  Развернуть группы
+                  Развернуть всё
                 </button>
               </div>
 
@@ -26477,6 +26512,14 @@ function ProjectApp() {
               </button>
               <button
                 type="button"
+                onClick={() => setAllTopLevelEpicsCollapsed(true)}
+                disabled={!hasTopLevelEpics || areAllTopLevelEpicsCollapsed}
+                className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
+              >
+                Свернуть эпики
+              </button>
+              <button
+                type="button"
                 onClick={() => setAllGroupsCollapsed(true)}
                 disabled={!hasGroups || areAllGroupsCollapsed}
                 className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
@@ -26485,11 +26528,11 @@ function ProjectApp() {
               </button>
               <button
                 type="button"
-                onClick={() => setAllGroupsCollapsed(false)}
-                disabled={!hasGroups || areAllGroupsExpanded}
+                onClick={expandAllGroupsAndEpics}
+                disabled={!hasGroupsOrTopLevelEpics || areAllGroupsAndEpicsExpanded}
                 className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
               >
-                Развернуть группы
+                Развернуть всё
               </button>
             </div>
           </div>
