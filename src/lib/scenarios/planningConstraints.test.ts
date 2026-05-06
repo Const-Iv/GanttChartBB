@@ -3,6 +3,7 @@ import { calculateResourceBasedSchedule } from "@/lib/scenarios/calculateResourc
 import {
   applyScenarioPlanningConstraints,
   getScenarioCycleBudgetTotals,
+  normalizeScenarioPlanningConstraint,
 } from "@/lib/scenarios/planningConstraints";
 import type {
   ReportingPeriod,
@@ -85,6 +86,21 @@ const cycles: ReportingPeriod[] = [
     order: 2,
   },
 ];
+
+describe("normalizeScenarioPlanningConstraint scheduling policy", () => {
+  it("keeps WIP limit and role interchangeability settings stable", () => {
+    expect(
+      normalizeScenarioPlanningConstraint({
+        mode: "none",
+        activeBlockLimitPerResource: 8.4,
+        interchangeableRoleIds: ["role-design", "role-design", "", "role-montage"],
+      })
+    ).toMatchObject({
+      activeBlockLimitPerResource: 8,
+      interchangeableRoleIds: ["role-design", "role-montage"],
+    });
+  });
+});
 
 describe("applyScenarioPlanningConstraints cycle budget", () => {
   it("moves work to the next reporting cycle when the current cycle budget is exhausted", () => {
@@ -258,6 +274,121 @@ describe("applyScenarioPlanningConstraints cycle budget", () => {
     expect(readySlot?.endDate).toBe("2026-01-05");
     expect(schedule.cycleBudgetDiagnostics?.every((cycle) => cycle.totalCost <= cycle.budgetLimit)).toBe(true);
     expect(schedule.optimizationDiagnostics?.bottlenecks.some((item) => item.kind === "budget_limit")).toBe(true);
+  });
+
+  it("allows optimized planning to start the next epic unit when the current unit waits on another resource", () => {
+    const startDate = new Date(2026, 0, 5);
+    const methodist = createResource({ id: "res-methodist", maxUnits: 40 });
+    const reviewer = createResource({ id: "res-reviewer", maxUnits: 5 });
+    const catalog = createCatalog([methodist, reviewer]);
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-brief",
+        taskTypeId: taskType.id,
+        units: 2,
+        customHoursPerUnit: 1,
+        assignments: [{ resourceId: methodist.id }],
+        dependencies: [],
+        epicId: "epic-video",
+        epicName: "Видео урок",
+        epicGroupId: "group-1",
+        epicGroupName: "Курс № 1.1",
+        epicGroupOrder: 0,
+        epicTypeOrder: 0,
+      },
+      {
+        id: "line-review",
+        taskTypeId: taskType.id,
+        units: 2,
+        customHoursPerUnit: 2,
+        assignments: [{ resourceId: reviewer.id }],
+        dependencies: [{ predecessorLineId: "line-brief", type: "FS", lag: 0 }],
+        epicId: "epic-video",
+        epicName: "Видео урок",
+        epicGroupId: "group-1",
+        epicGroupName: "Курс № 1.1",
+        epicGroupOrder: 0,
+        epicTypeOrder: 0,
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "cycle_budget",
+        cycleBudget: 10000,
+        cycleSource: "project_reporting_periods",
+        includeServices: false,
+      },
+      reportingPeriods: cycles,
+      serviceExpenses: [],
+    });
+
+    const firstReview = schedule.slots.find((slot) => slot.lineId === "line-review" && slot.unitIndex === 0);
+    const secondBrief = schedule.slots.find((slot) => slot.lineId === "line-brief" && slot.unitIndex === 1);
+
+    expect(firstReview?.endDate).toBe("2026-01-06");
+    expect(secondBrief?.startDate).toBe("2026-01-05");
+  });
+
+  it("keeps closure-first WIP priority before opening a new epic in cycle-budget mode", () => {
+    const startDate = new Date(2026, 0, 5);
+    const methodist = createResource({ id: "res-methodist", maxUnits: 5 });
+    const catalog = createCatalog(methodist);
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-active",
+        taskTypeId: taskType.id,
+        units: 2,
+        customHoursPerUnit: 1,
+        assignments: [{ resourceId: methodist.id }],
+        dependencies: [],
+        epicId: "epic-active",
+        epicName: "Видео урок № 1.1",
+        epicGroupId: "group-1",
+        epicGroupName: "Курс № 1.1",
+        epicGroupOrder: 0,
+        epicTypeOrder: 0,
+      },
+      {
+        id: "line-new",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 1,
+        assignments: [{ resourceId: methodist.id }],
+        dependencies: [],
+        epicId: "epic-new",
+        epicName: "Видео урок № 1.2",
+        epicGroupId: "group-1",
+        epicGroupName: "Курс № 1.1",
+        epicGroupOrder: 0,
+        epicTypeOrder: 1,
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "cycle_budget",
+        cycleBudget: 10000,
+        cycleSource: "project_reporting_periods",
+        includeServices: false,
+      },
+      reportingPeriods: cycles,
+      serviceExpenses: [],
+    });
+
+    const activeSecondUnit = schedule.slots.find((slot) => slot.lineId === "line-active" && slot.unitIndex === 1);
+    const newLesson = schedule.slots.find((slot) => slot.lineId === "line-new" && slot.unitIndex === 0);
+
+    expect(activeSecondUnit?.startDate).toBe("2026-01-06");
+    expect(newLesson?.startDate).toBe("2026-01-07");
   });
 
   it("aggregates actual planned budget from cycle diagnostics for summary surfaces", () => {
@@ -542,6 +673,42 @@ describe("applyScenarioPlanningConstraints deadline", () => {
     expect(
       schedule.optimizationDiagnostics?.recommendations.some((recommendation) => recommendation.type === "unlock_assignment")
     ).toBe(true);
+  });
+
+  it("can reassign explicit lines only for roles marked as interchangeable", () => {
+    const startDate = new Date(2026, 0, 5);
+    const locked = createResource({ id: "res-locked", maxUnits: 8, hourlyRate: 100 });
+    const faster = createResource({ id: "res-faster", maxUnits: 40, hourlyRate: 80 });
+    const catalog = createCatalog([locked, faster]);
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-flex",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 16,
+        assignments: [{ resourceId: locked.id }],
+        dependencies: [],
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "deadline",
+        targetDeadline: "2026-01-09",
+        cycleSource: "project_reporting_periods",
+        includeServices: true,
+        interchangeableRoleIds: [role.id],
+      },
+      reportingPeriods: [],
+      serviceExpenses: [],
+    });
+
+    expect(schedule.slots[0].resourceId).toBe("res-faster");
+    expect(schedule.optimizationDiagnostics?.lockedAssignmentBlockers).toHaveLength(0);
   });
 });
 

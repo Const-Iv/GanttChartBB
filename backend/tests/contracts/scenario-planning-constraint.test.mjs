@@ -77,6 +77,8 @@ describe("Scenario planning constraint contract", () => {
       cycleBudget: 50000,
       cycleSource: "project_reporting_periods",
       includeServices: true,
+      activeBlockLimitPerResource: 8,
+      interchangeableRoleIds: ["role-designer"],
     };
     const createResponse = await fetchJson(`/api/scenarios?projectId=${projectId}`, {
       method: "POST",
@@ -105,6 +107,8 @@ describe("Scenario planning constraint contract", () => {
       targetDeadline: "2026-04-15",
       cycleSource: "project_reporting_periods",
       includeServices: true,
+      activeBlockLimitPerResource: 3,
+      interchangeableRoleIds: ["role-designer", "role-montage"],
     };
     const updateResponse = await fetchJson(`/gant/api/scenarios/${scenarioId}?projectId=${projectId}`, {
       method: "PUT",
@@ -128,5 +132,57 @@ describe("Scenario planning constraint contract", () => {
     assert.equal(cloneResponse.status, 201);
     assert.deepEqual(cloneResponse.body.scenario.planningConstraint, updateConstraint);
     assert.equal(cloneResponse.body.scenario.lines[0].roleId, "role-producer");
+  });
+
+  it("keeps scenario list and editor fetch lightweight while preserving explicit schedule fetch", async () => {
+    const calculatedSchedule = {
+      calculatedAt: "2026-03-10T00:00:00.000Z",
+      inputHash: "hash-heavy",
+      slots: [
+        {
+          lineId: "line-heavy",
+          taskTypeId: "task-type-1",
+          resourceId: "res-1",
+          startDate: "2026-03-10",
+          endDate: "2026-03-10",
+          durationDays: 1,
+          totalHours: 8,
+          hoursPerDay: { "2026-03-10": 8 },
+        },
+      ],
+      totalDurationDays: 1,
+      totalCalendarDays: 1,
+      forecastStart: "2026-03-10",
+      forecastFinish: "2026-03-10",
+    };
+    const createResponse = await fetchJson(`/api/scenarios?projectId=${projectId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Lightweight Scenario",
+        startDate: "2026-03-10",
+        lines: [{ id: "line-heavy", taskTypeId: "task-type-1", units: 1, dependencies: [] }],
+        calculatedSchedule,
+      }),
+    });
+
+    assert.equal(createResponse.status, 201);
+    const scenarioId = createResponse.body.scenario.id;
+
+    const listResponse = await fetchJson(`/api/scenarios?projectId=${projectId}`);
+    assert.equal(listResponse.status, 200);
+    const listItem = listResponse.body.items.find((item) => item.id === scenarioId);
+    assert.ok(listItem);
+    assert.equal(Object.hasOwn(listItem, "lines"), false);
+    assert.equal(Object.hasOwn(listItem, "calculatedSchedule"), false);
+
+    const editorResponse = await fetchJson(`/api/scenarios/${scenarioId}?projectId=${projectId}&includeSchedule=0`);
+    assert.equal(editorResponse.status, 200);
+    assert.equal(editorResponse.body.scenario.calculatedSchedule, null);
+    assert.equal(editorResponse.body.scenario.lines[0].id, "line-heavy");
+
+    const fullResponse = await fetchJson(`/api/scenarios/${scenarioId}?projectId=${projectId}`);
+    assert.equal(fullResponse.status, 200);
+    assert.deepEqual(fullResponse.body.scenario.calculatedSchedule, calculatedSchedule);
   });
 });

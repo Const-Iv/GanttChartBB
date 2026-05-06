@@ -88,6 +88,7 @@ export const calculateScenarioScheduleWithValidation = (
     resources: projectCatalog.resources,
     resourceLoads: projectCatalog.resourceLoads,
     resourceCalendars: projectCatalog.resourceCalendars,
+    schedulingPolicy: planningContext?.planningConstraint ?? null,
   };
   const validationContext: ScenarioScheduleValidationContext = {
     projectStartDate: startDate,

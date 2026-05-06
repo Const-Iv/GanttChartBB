@@ -3147,34 +3147,25 @@ const listScenarios = (projectId) => {
   const resolvedProjectId = resolveProjectId(projectId);
   return db
     .prepare(
-      'SELECT id, name, start_date, catalog, lines, created_at FROM scenarios WHERE project_id = ? ORDER BY created_at DESC'
+      'SELECT id, name, created_at FROM scenarios WHERE project_id = ? ORDER BY created_at DESC'
     )
     .all(resolvedProjectId)
     .map((row) => ({
       id: row.id,
       name: row.name,
-      startDate: row.start_date ?? null,
-      catalog: parseOptionalJsonField(row.catalog, null, {
-        table: "scenarios",
-        field: "catalog",
-        projectId: resolvedProjectId,
-        rowId: row.id,
-      }),
-      lines: parseCriticalJsonField(row.lines, [], {
-        table: "scenarios",
-        field: "lines",
-        projectId: resolvedProjectId,
-        rowId: row.id,
-      }),
       createdAt: row.created_at,
     }));
 };
 
-const getScenario = (id, projectId) => {
+const getScenario = (id, projectId, options = {}) => {
   if (!id) return null;
   const resolvedProjectId = resolveProjectId(projectId);
+  const includeSchedule = options?.includeSchedule !== false;
+  const selectedFields = includeSchedule
+    ? 'id, name, start_date, catalog, lines, created_at, calculated_schedule, planning_constraint'
+    : 'id, name, start_date, catalog, lines, created_at, planning_constraint';
   const row = db
-    .prepare('SELECT id, name, start_date, catalog, lines, created_at, calculated_schedule, planning_constraint FROM scenarios WHERE project_id = ? AND id = ?')
+    .prepare(`SELECT ${selectedFields} FROM scenarios WHERE project_id = ? AND id = ?`)
     .get(resolvedProjectId, id);
   if (!row) return null;
   return {
@@ -3194,12 +3185,14 @@ const getScenario = (id, projectId) => {
       rowId: row.id,
     }),
     createdAt: row.created_at,
-    calculatedSchedule: parseOptionalJsonField(row.calculated_schedule, null, {
-      table: "scenarios",
-      field: "calculated_schedule",
-      projectId: resolvedProjectId,
-      rowId: row.id,
-    }),
+    calculatedSchedule: includeSchedule
+      ? parseOptionalJsonField(row.calculated_schedule, null, {
+          table: "scenarios",
+          field: "calculated_schedule",
+          projectId: resolvedProjectId,
+          rowId: row.id,
+        })
+      : null,
     planningConstraint: parseOptionalJsonField(row.planning_constraint, null, {
       table: "scenarios",
       field: "planning_constraint",

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Resource, ResourceCalendar, ResourceLoadEntry, TaskType, WorkNorm } from "@/lib/types";
+import type { Resource, ResourceCalendar, ResourceLoadEntry, ScenarioLine, TaskType, WorkNorm } from "@/lib/types";
 import { calculateResourceBasedSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
 
 describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
@@ -338,5 +338,262 @@ describe("calculateResourceBasedSchedule (resource-based allocation)", () => {
     expect(line2Unit1?.endDate).toBe("2026-02-02");
     expect(line2Unit2?.startDate).toBe("2026-02-03");
     expect(line2Unit2?.endDate).toBe("2026-02-03");
+  });
+
+  it("может начать следующий номер эпика, если текущий номер ждёт другого исполнителя", () => {
+    const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
+    const reviewerResource: Resource = {
+      ...baseResource,
+      id: "res-2",
+      firstName: "Reviewer",
+      maxUnits: 5, // 1h/day for Mon-Fri
+    };
+    const resourceCalendars: ResourceCalendar[] = [
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, exceptions: [] },
+      { resourceId: "res-2", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 1, exceptions: [] },
+    ];
+
+    const schedule = calculateResourceBasedSchedule(
+      [
+        {
+          id: "line-brief",
+          taskTypeId: "tt-1",
+          units: 2,
+          customHoursPerUnit: 1,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+          epicId: "epic-video",
+          epicName: "Видео урок",
+          epicGroupId: "group-1",
+          epicGroupName: "Курс № 1.1",
+          epicGroupOrder: 0,
+          epicTypeOrder: 0,
+        },
+        {
+          id: "line-review",
+          taskTypeId: "tt-1",
+          units: 2,
+          customHoursPerUnit: 2,
+          assignments: [{ resourceId: "res-2" }],
+          dependencies: [{ predecessorLineId: "line-brief", type: "FS", lag: 0 }],
+          epicId: "epic-video",
+          epicName: "Видео урок",
+          epicGroupId: "group-1",
+          epicGroupName: "Курс № 1.1",
+          epicGroupOrder: 0,
+          epicTypeOrder: 0,
+        },
+      ],
+      {
+        projectStartDate,
+        taskTypes,
+        workNorms,
+        resources: [baseResource, reviewerResource],
+        resourceLoads: [],
+        resourceCalendars,
+      }
+    );
+
+    const firstReview = schedule.slots.find(slot => slot.lineId === "line-review" && slot.unitIndex === 0);
+    const secondBrief = schedule.slots.find(slot => slot.lineId === "line-brief" && slot.unitIndex === 1);
+
+    expect(firstReview?.endDate).toBe("2026-01-06");
+    expect(secondBrief?.startDate).toBe("2026-01-05");
+  });
+
+  it("закрывает готовую работу в активном уроке перед открытием нового урока", () => {
+    const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
+    const resource: Resource = {
+      ...baseResource,
+      maxUnits: 5, // 1h/day for Mon-Fri
+    };
+    const resourceCalendars: ResourceCalendar[] = [
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 1, exceptions: [] },
+    ];
+
+    const schedule = calculateResourceBasedSchedule(
+      [
+        {
+          id: "line-active",
+          taskTypeId: "tt-1",
+          units: 2,
+          customHoursPerUnit: 1,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+          epicId: "epic-active",
+          epicName: "Видео урок № 1.1",
+          epicGroupId: "group-1",
+          epicGroupName: "Курс № 1.1",
+          epicGroupOrder: 0,
+          epicTypeOrder: 0,
+        },
+        {
+          id: "line-new",
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 1,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+          epicId: "epic-new",
+          epicName: "Видео урок № 1.2",
+          epicGroupId: "group-1",
+          epicGroupName: "Курс № 1.1",
+          epicGroupOrder: 0,
+          epicTypeOrder: 1,
+        },
+      ],
+      {
+        projectStartDate,
+        taskTypes,
+        workNorms,
+        resources: [resource],
+        resourceLoads: [],
+        resourceCalendars,
+      }
+    );
+
+    const activeSecondUnit = schedule.slots.find(slot => slot.lineId === "line-active" && slot.unitIndex === 1);
+    const newLesson = schedule.slots.find(slot => slot.lineId === "line-new" && slot.unitIndex === 0);
+
+    expect(activeSecondUnit?.startDate).toBe("2026-01-06");
+    expect(newLesson?.startDate).toBe("2026-01-07");
+  });
+
+  it("не открывает шестой активный урок для сотрудника до закрытия одного из пяти начатых", () => {
+    const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
+    const reviewerResource: Resource = {
+      ...baseResource,
+      id: "res-2",
+      firstName: "Reviewer",
+      maxUnits: 40,
+    };
+    const resourceCalendars: ResourceCalendar[] = [
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, exceptions: [] },
+      { resourceId: "res-2", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 8, exceptions: [] },
+    ];
+    const lines: ScenarioLine[] = Array.from({ length: 6 }, (_, index) => {
+      const lessonNumber = index + 1;
+      const epicId = `epic-${lessonNumber}`;
+      const groupName = `Курс № 1.${lessonNumber}`;
+      return [
+        {
+          id: `line-start-${lessonNumber}`,
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 1,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+          epicId,
+          epicName: `Видео урок № 1.${lessonNumber}`,
+          epicGroupId: `group-${lessonNumber}`,
+          epicGroupName: groupName,
+          epicGroupOrder: index,
+          epicTypeOrder: 0,
+        },
+        {
+          id: `line-review-${lessonNumber}`,
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 16,
+          assignments: [{ resourceId: "res-2" }],
+          dependencies: [{ predecessorLineId: `line-start-${lessonNumber}`, type: "FS" as const, lag: 0 }],
+          epicId,
+          epicName: `Видео урок № 1.${lessonNumber}`,
+          epicGroupId: `group-${lessonNumber}`,
+          epicGroupName: groupName,
+          epicGroupOrder: index,
+          epicTypeOrder: 0,
+        },
+        {
+          id: `line-finish-${lessonNumber}`,
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 1,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [{ predecessorLineId: `line-review-${lessonNumber}`, type: "FS" as const, lag: 0 }],
+          epicId,
+          epicName: `Видео урок № 1.${lessonNumber}`,
+          epicGroupId: `group-${lessonNumber}`,
+          epicGroupName: groupName,
+          epicGroupOrder: index,
+          epicTypeOrder: 0,
+        },
+      ];
+    }).flat();
+
+    const schedule = calculateResourceBasedSchedule(lines, {
+      projectStartDate,
+      taskTypes,
+      workNorms,
+      resources: [baseResource, reviewerResource],
+      resourceLoads: [],
+      resourceCalendars,
+    });
+
+    const firstFinishIndex = schedule.slots.findIndex((slot) => slot.lineId === "line-finish-1");
+    const sixthStartIndex = schedule.slots.findIndex((slot) => slot.lineId === "line-start-6");
+    const sixthStart = schedule.slots.find((slot) => slot.lineId === "line-start-6");
+
+    expect(firstFinishIndex).toBeGreaterThanOrEqual(0);
+    expect(sixthStartIndex).toBeGreaterThan(firstFinishIndex);
+    expect(sixthStart?.startDate).not.toBe("2026-01-05");
+  });
+
+  it("сначала планирует более раннюю группу эпиков, даже если строки пришли в обратном порядке", () => {
+    const projectStartDate = new Date(2026, 0, 5); // 2026-01-05 (Mon)
+    const resource: Resource = {
+      ...baseResource,
+      maxUnits: 5, // 1h/day for Mon-Fri
+    };
+    const resourceCalendars: ResourceCalendar[] = [
+      { resourceId: "res-1", workingDays: [1, 2, 3, 4, 5], workingHoursPerDay: 1, exceptions: [] },
+    ];
+
+    const schedule = calculateResourceBasedSchedule(
+      [
+        {
+          id: "line-group-2",
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 1,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+          epicId: "epic-group-2",
+          epicName: "Видео урок",
+          epicGroupId: "group-2",
+          epicGroupName: "Курс № 1.2",
+          epicGroupOrder: 1,
+          epicTypeOrder: 0,
+        },
+        {
+          id: "line-group-1",
+          taskTypeId: "tt-1",
+          units: 1,
+          customHoursPerUnit: 1,
+          assignments: [{ resourceId: "res-1" }],
+          dependencies: [],
+          epicId: "epic-group-1",
+          epicName: "Видео урок",
+          epicGroupId: "group-1",
+          epicGroupName: "Курс № 1.1",
+          epicGroupOrder: 0,
+          epicTypeOrder: 0,
+        },
+      ],
+      {
+        projectStartDate,
+        taskTypes,
+        workNorms,
+        resources: [resource],
+        resourceLoads: [],
+        resourceCalendars,
+      }
+    );
+
+    const firstGroupSlot = schedule.slots.find(slot => slot.lineId === "line-group-1");
+    const secondGroupSlot = schedule.slots.find(slot => slot.lineId === "line-group-2");
+
+    expect(firstGroupSlot?.startDate).toBe("2026-01-05");
+    expect(secondGroupSlot?.startDate).toBe("2026-01-06");
   });
 });

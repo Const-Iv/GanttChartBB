@@ -657,6 +657,11 @@ const buildProjectUrl = (path: string, projectId?: string) => {
 
 const buildGlobalUrl = (path: string) => `${API_URL}${path}`;
 
+const appendQueryParam = (url: string, key: string, value: string) => {
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+};
+
 const METHOD_OVERRIDE_HEADER = "X-HTTP-Method-Override";
 const METHOD_OVERRIDE_QUERY_PARAM = "_method";
 const METHOD_OVERRIDE_RETRY_STATUSES = new Set([404, 405, 501]);
@@ -1294,9 +1299,17 @@ export const listScenarios = async (projectId?: string): Promise<ScenarioSummary
   }
 };
 
-export const getScenario = async (id: string, projectId?: string): Promise<Scenario | null> => {
+export const getScenario = async (
+  id: string,
+  projectId?: string,
+  options?: { includeSchedule?: boolean }
+): Promise<Scenario | null> => {
   try {
-    const response = await fetch(buildProjectUrl(`/api/scenarios/${id}`, projectId));
+    const baseUrl = buildProjectUrl(`/api/scenarios/${id}`, projectId);
+    const url = options?.includeSchedule === false
+      ? appendQueryParam(baseUrl, "includeSchedule", "0")
+      : baseUrl;
+    const response = await fetch(url);
     if (!response.ok) {
       if (!canUseLocalScenarioStore()) return null;
       const stored = readScenarioStore(projectId).find(item => item.id === id) || null;
@@ -1308,7 +1321,7 @@ export const getScenario = async (id: string, projectId?: string): Promise<Scena
         startDate: stored.startDate ?? null,
         lines: normalizeScenarioLines(stored.lines),
         catalog: stored.catalog ?? null,
-        calculatedSchedule: stored.calculatedSchedule,
+        calculatedSchedule: options?.includeSchedule === false ? null : stored.calculatedSchedule,
         planningConstraint: stored.planningConstraint ?? null,
       } as ScenarioDto);
     }
@@ -1326,7 +1339,7 @@ export const getScenario = async (id: string, projectId?: string): Promise<Scena
         startDate: stored.startDate ?? null,
         lines: normalizeScenarioLines(stored.lines),
         catalog: stored.catalog ?? null,
-        calculatedSchedule: stored.calculatedSchedule,
+        calculatedSchedule: options?.includeSchedule === false ? null : stored.calculatedSchedule,
         planningConstraint: stored.planningConstraint ?? null,
       } as ScenarioDto);
     }
