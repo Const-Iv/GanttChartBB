@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-06 18:43:54 — TRIZ_TRIGGER
+- Task ID: 20260506-153407-20d8
+- Branch: codex/20260506-153407-20d8-optimizatsiya-zagruzki
+- Title: оптимизация загрузки
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["оптимизация","загрузки"],"matches":[{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"загрузки"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"загрузки"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"загрузки"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"загрузки"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"загрузки"}]}}
+
 ## 2026-05-06 15:08:35 — TRIZ_TRIGGER
 - Task ID: 20260506-150112-b5ff
 - Branch: codex/20260506-150112-b5ff-stsenarii
