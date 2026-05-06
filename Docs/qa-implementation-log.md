@@ -1,5 +1,43 @@
 # QA implementation log
 
+## 2026-05-06 13:07 MSK — Date move chain prompt parity
+
+### Scope
+
+- В drawer перенос даты через действие `Сегодня` у родительской задачи теперь идёт через общий `applyTaskTimingChange(..., "manual-start")`, как ручное перемещение задачи на Ганте.
+- В drawer изменение поля `Старт` внутри `Сегмент 1` теперь тоже идёт через общий chain-prompt flow; ожидаемые новые сегменты сохраняются как pending payload и применяются только после выбора пользователя.
+- Перенос старта задачи через `move` и `manual-start` теперь показывает выбор `только эта задача / вся цепочка` при любом ненулевом сдвиге с зависимыми задачами, и назад, и вперёд.
+- Popup выбора цепочки поднят поверх drawer, чтобы изменение даты из drawer не скрывало вопрос за правой панелью.
+- Выбор `Переместить только эту задачу` теперь фиксирует текущие даты successors на момент выбора, чтобы auto-scheduler не сдвигал их следом без явного согласия пользователя.
+- Добавлен regression guard, подтверждающий одинаковое решение flow для `manual-start` и `move` при переносе в обе стороны с зависимыми задачами, а также guard на удержание successors при выборе `только эта задача`.
+
+### QA
+
+- `git diff --check` — PASS.
+- `npm run task:test -- src/lib/gantt/taskTimingChangeFlow.test.ts src/lib/gantt/taskChainMove.test.ts src/lib/gantt/segments.test.ts` — PASS, 29 tests.
+- `npm run typecheck` — PASS after tightening `MSO` to a typed literal in the new helper.
+- `npm run task:qa:agent` — PASS: deterministic `qa:agent` lint/typecheck/tests/build, 535 passed / 2 skipped unit tests, conditional `qa:smoke:pr` 10 passed / 5 skipped, preview checkpoint saved.
+- Browser live smoke on `http://localhost:3273/gant/p/codex-demo-budget-playground-20260423/` — PASS:
+  - drawer top date change for `Motion storyboard` opens `Есть зависимые задачи` above drawer;
+  - choosing `Переместить только эту задачу` moves `Motion storyboard` to 14.05 while `Prototype sign-off` remains on 13.05;
+  - drawer `Старт сегмента 1` date change for `Motion storyboard` opens the same `Есть зависимые задачи` prompt;
+  - choosing `Переместить только эту задачу` from the segment-start prompt moves `Motion storyboard` to 14.05 while `Prototype sign-off` remains on 13.05;
+  - demo constraints touched during manual smoke were restored to the pre-smoke auto state and the page was reloaded back to `CP: 10 из 16 задач`.
+
+### Preview
+
+- Frontend: `http://localhost:3273/gant`
+- Backend health: `http://localhost:4273/api/health`
+
+### Cleanup
+
+- `qa:smoke:pr` выполнялся через isolated DB under `tmp/qa-db-runs/*`; временные QA-проекты управляются isolated runner.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новый baseline-исключение не добавлялся.
+
 ## 2026-05-06 13:56 MSK — Bugfix: local dev page load avoids React Compiler overhead
 
 ### Intake

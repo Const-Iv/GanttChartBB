@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-06 12:58:21 — TRIZ_TRIGGER
+- Task ID: 20260506-123717-0709
+- Branch: codex/20260506-123717-0709-perenos-dat
+- Title: перенос дат
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перенос","gantt","tasktimingchangeflowtest"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перенос"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"}]}}
+
+## 2026-05-06 12:58:21 — TRIZ_APPLIED
+- Task ID: 20260506-123717-0709
+- Branch: codex/20260506-123717-0709-perenos-dat
+- Title: перенос дат
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Drawer, drawer segment-start, and Gantt date moves use the existing task timing flow, show the chain-choice prompt above drawer, and keep successors pinned when the user chooses only the edited task.
+- Details: {"contradiction":"нужно сохранить обычное dependency auto-scheduling, но при явном выборе `только эту задачу` successors должны остаться на текущих видимых датах даже если связь временно становится нарушенной; при этом drawer, поле старта сегмента внутри drawer и Gantt должны задавать один и тот же вопрос в обе стороны переноса","principles":["24: посредник (общий applyTaskTimingChange/resolveTaskTimingChangeFlow как единая точка решения по цепочке, включая pending segment payload)","1: сегментация (UI-источник изменения даты отделён от решения переносить successors; popup-layer отделён от drawer-layer; nextSegments хранятся отдельно до выбора пользователя)","10: предварительное действие (successors pin to current schedule before applying a single-task move so scheduler cannot silently move them afterward)","3: локальное качество (regression guards cover manual-start vs move parity and successor pinning; live smoke covers drawer segment-start path)"],"resolved":"drawer top-date action no longer writes only constraint date; drawer segment-start date no longer writes segments directly before chain choice; move/manual-start with successors returns confirm-chain for forward/backward shifts; chain prompt z-index is above drawer; choosing only one task pins current successor dates instead of silently shifting the downstream chain","fallback":"successor pinning intentionally stores explicit MSO dates for the affected downstream tasks; if product later wants a softer temporary violation model, that should be designed as a separate scheduling state rather than hidden auto-rescheduling"}
+
+## 2026-05-06 14:30:07 — TRIZ_APPLIED
+- Task ID: 20260506-123717-0709
+- Branch: codex/20260506-123717-0709-perenos-dat
+- Title: перенос дат
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применен общий task timing flow для Gantt drag, top drawer date и drawer segment-start: выбор цепочки отделен от источника изменения даты, pending segments применяются только после решения пользователя, successors фиксируются при выборе только одной задачи.
+- Details: {"applied_at":"2026-05-06 14:30:07"}
+
 ## 2026-05-06 13:56:06 — TRIZ_TRIGGER
 - Task ID: 20260506-134918-4d67
 - Branch: codex/20260506-134918-4d67-lokalnaya-zagruzka

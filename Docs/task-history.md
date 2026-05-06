@@ -13339,6 +13339,31 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260506-123717-0709-perenos-dat-dev-all.log
 - prepared_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
 
+### TRIZ_APPLIED — 2026-05-06 14:30:07
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Применен общий task timing flow для Gantt drag, top drawer date и drawer segment-start: выбор цепочки отделен от источника изменения даты, pending segments применяются только после решения пользователя, successors фиксируются при выборе только одной задачи.
+
+### QA_REUSE — 2026-05-06 14:30:07
+- status: PASS
+- head_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+- qa_last_pass_at: 2026-05-06 13:57:12
+
+### COMMIT_PUSH — 2026-05-06 14:30:09
+- qa_status: PASS
+- commit_sha: a7945492950c6128beb13c0824c8f07c8174ee09
+- commit_message: Ver. 4.60 fix: align drawer chain move prompt | билд прошел
+- changed_files: src/app/page.tsx, src/lib/gantt/taskChainMove.test.ts, src/lib/gantt/taskChainMove.ts, src/lib/gantt/taskTimingChangeFlow.test.ts, src/lib/gantt/taskTimingChangeFlow.ts, tsconfig.json
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-06 14:30:12
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260506-123717-0709-perenos-dat
+- merge_commit_sha: ea3ec19fc6cbd53d84bd1e61de94bab0faf3937e
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260506-123717-0709 -->
 
 ## Task 20260506-134918-4d67 — локальная загрузка
@@ -13414,6 +13439,15 @@
 - status: SUCCESS
 - source_branch: codex/20260506-134918-4d67-lokalnaya-zagruzka
 - merge_commit_sha: 571789b3f76347d4c152e3d19c126bbfa491d662
+- reason: -
+- resume_command: -
+
+### PUSH_MAIN — 2026-05-06 14:29:12
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 522c5271e480521dfa1e19774a737a4d78a0e165
+- autocommit_applied: true
+- autocommit_sha: 522c5271e480521dfa1e19774a737a4d78a0e165
 - reason: -
 - resume_command: -
 
