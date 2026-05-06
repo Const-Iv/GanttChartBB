@@ -50,7 +50,9 @@
     "tmp/qa-next-runs/preview-codex%2f20260423-100513-3eef-sverka-vyplat/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f20260423-100513-3eef-sverka-vyplat/dev/types/**/*.ts",
     "tmp/qa-next-runs/preview-codex%2f20260424-130648-e989-progress-proekta/types/**/*.ts",
-    "tmp/qa-next-runs/preview-codex%2f20260424-130648-e989-progress-proekta/dev/types/**/*.ts"
+    "tmp/qa-next-runs/preview-codex%2f20260424-130648-e989-progress-proekta/dev/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260506-123717-0709-perenos-dat/types/**/*.ts",
+    "tmp/qa-next-runs/preview-codex%2f20260506-123717-0709-perenos-dat/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
