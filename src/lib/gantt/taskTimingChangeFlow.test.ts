@@ -92,11 +92,57 @@ describe("resolveTaskTimingChangeFlow", () => {
     });
   });
 
-  it("applies immediately for forward move", () => {
+  it("opens chain confirmation for forward move with successors", () => {
     const result = resolveTaskTimingChangeFlow({
       mode: "move",
       startDeltaDays: 2,
       successorCount: 3,
+      violations: [],
+    });
+
+    expect(result).toEqual({
+      kind: "confirm-chain",
+      deltaDays: 2,
+    });
+  });
+
+  it("keeps drawer manual start chain confirmation equal to gantt move in both directions", () => {
+    const manualStartResult = resolveTaskTimingChangeFlow({
+      mode: "manual-start",
+      startDeltaDays: -3,
+      successorCount: 1,
+      violations: [],
+    });
+    const ganttMoveResult = resolveTaskTimingChangeFlow({
+      mode: "move",
+      startDeltaDays: -3,
+      successorCount: 1,
+      violations: [],
+    });
+
+    expect(manualStartResult).toEqual(ganttMoveResult);
+
+    const forwardManualStartResult = resolveTaskTimingChangeFlow({
+      mode: "manual-start",
+      startDeltaDays: 3,
+      successorCount: 1,
+      violations: [],
+    });
+    const forwardGanttMoveResult = resolveTaskTimingChangeFlow({
+      mode: "move",
+      startDeltaDays: 3,
+      successorCount: 1,
+      violations: [],
+    });
+
+    expect(forwardManualStartResult).toEqual(forwardGanttMoveResult);
+  });
+
+  it("applies immediately for forward move without successors", () => {
+    const result = resolveTaskTimingChangeFlow({
+      mode: "move",
+      startDeltaDays: 2,
+      successorCount: 0,
       violations: [createOverloadViolation()],
     });
 

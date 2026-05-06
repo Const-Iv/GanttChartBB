@@ -334,6 +334,7 @@ import {
   type TaskTimingChangeChanges,
   type TaskTimingChangeMode,
 } from "@/lib/gantt/taskTimingChangeFlow";
+import { pinTasksToCurrentSchedule } from "@/lib/gantt/taskChainMove";
 import { buildTimelineTaskRows, type TimelineSortMode } from "@/lib/gantt/timelineView";
 import {
   MAX_HISTORY_ENTRIES_PER_SCOPE,
@@ -1606,6 +1607,7 @@ function ProjectApp() {
     proposedStart: Date;
     details: Array<{ resourceId: string; name: string; requiredHours: number; availableHours: number }>;
     pendingChanges: TaskTimingChangeChanges;
+    pendingSegments?: TaskSegment[];
     followUp:
       | { kind: "apply-now" }
       | {
@@ -1619,6 +1621,7 @@ function ProjectApp() {
   const [chainMovePrompt, setChainMovePrompt] = useState<{
     taskId: string;
     changes: TaskTimingChangeChanges;
+    segments?: TaskSegment[];
     mode: TaskTimingChangeMode;
     deltaDays: number;
   } | null>(null);
@@ -8604,7 +8607,20 @@ function ProjectApp() {
         });
         return;
       }
-      updateTaskSegments(taskId, nextSegments);
+      const schedule = buildTaskScheduleFromSegments(nextSegments, task.manualWorkingDates);
+      applyTaskTimingChange(
+        taskId,
+        {
+          startDate: schedule.startDate,
+          duration: schedule.duration,
+          breakDates: schedule.breakDates,
+          manualWorkingDates: schedule.manualWorkingDates,
+          constraintType: "MSO",
+          constraintDate: schedule.startDate,
+        },
+        "manual-start",
+        { segments: nextSegments }
+      );
       return;
     }
 
@@ -8946,6 +8962,18 @@ function ProjectApp() {
     );
   };
 
+  const applyPendingTaskTimingChange = useCallback((
+    taskId: string,
+    changes: TaskTimingChangeChanges,
+    pendingSegments?: TaskSegment[]
+  ) => {
+    if (pendingSegments) {
+      updateTaskSegments(taskId, pendingSegments);
+      return;
+    }
+    updateTaskTiming(taskId, changes);
+  }, [updateTaskSegments, updateTaskTiming]);
+
   const updateTaskSegmentsByProgress = (taskId: string, progress: number) => {
     const task = tasksData.find((item) => item.id === taskId);
     if (!task) return;
@@ -9155,10 +9183,16 @@ function ProjectApp() {
     shiftSegmentsByDays,
   ]);
 
+  const pinTasksToCurrentStartDates = useCallback((taskIds: Set<string>) => {
+    if (taskIds.size === 0) return;
+    setTasksData(prevTasks => pinTasksToCurrentSchedule(prevTasks, taskIds, tasks));
+  }, [setTasksData, tasks]);
+
   const applyTaskTimingChange = useCallback((
     taskId: string,
     changes: TaskTimingChangeChanges,
-    mode: TaskTimingChangeMode
+    mode: TaskTimingChangeMode,
+    options?: { segments?: TaskSegment[] }
   ) => {
     const task = tasks.find(item => item.id === taskId);
     if (!task) return false;
@@ -9201,6 +9235,7 @@ function ProjectApp() {
         proposedStart: nextStart,
         details: flowDecision.details,
         pendingChanges: changes,
+        pendingSegments: options?.segments,
         followUp:
           flowDecision.followUp.kind === "confirm-chain"
             ? {
@@ -9217,13 +9252,14 @@ function ProjectApp() {
       setChainMovePrompt({
         taskId,
         changes,
+        segments: options?.segments,
         mode,
         deltaDays: flowDecision.deltaDays,
       });
       return false;
     }
 
-    updateTaskTiming(taskId, changes);
+    applyPendingTaskTimingChange(taskId, changes, options?.segments);
 
     if (successors.length > 0) {
       if (mode === "move" || mode === "manual-start") {
@@ -9239,26 +9275,28 @@ function ProjectApp() {
 
     return true;
   }, [
+    applyPendingTaskTimingChange,
     getCalendarDayDiff,
     getMoveViolationsForStart,
     getSuccessorIds,
     shiftTasksByDelta,
     tasks,
-    updateTaskTiming,
   ]);
 
   const confirmChainMove = useCallback((applyChain: boolean) => {
     if (!chainMovePrompt) return;
-    const { taskId, changes, deltaDays } = chainMovePrompt;
+    const { taskId, changes, deltaDays, segments } = chainMovePrompt;
     const successors = getSuccessorIds(taskId);
-    updateTaskTiming(taskId, changes);
+    applyPendingTaskTimingChange(taskId, changes, segments);
     if (applyChain) {
       if (successors.length > 0) {
         shiftTasksByDelta(new Set(successors), deltaDays);
       }
+    } else {
+      pinTasksToCurrentStartDates(new Set(successors));
     }
     setChainMovePrompt(null);
-  }, [chainMovePrompt, getSuccessorIds, shiftTasksByDelta, updateTaskTiming]);
+  }, [applyPendingTaskTimingChange, chainMovePrompt, getSuccessorIds, pinTasksToCurrentStartDates, shiftTasksByDelta]);
 
   const updateTaskType = (taskId: string, taskTypeId: string | null) => {
     const defaultResource = getDefaultResourceForTaskType(taskTypeId);
@@ -17108,7 +17146,20 @@ function ProjectApp() {
                           label: "Сегодня",
                           onClick: () => {
                             const today = new Date();
-                            updateConstraint(task.id, "MSO", today);
+                            const manualWorkingDates = ensureManualWorkingDatesForDate(
+                              task.manualWorkingDates,
+                              today
+                            );
+                            applyTaskTimingChange(
+                              task.id,
+                              {
+                                startDate: today,
+                                constraintType: "MSO",
+                                constraintDate: today,
+                                manualWorkingDates,
+                              },
+                              "manual-start"
+                            );
                             setCalendarDate(today);
                             setTaskDatePickerOpenId(null);
                           },
@@ -18393,7 +18444,7 @@ function ProjectApp() {
 
       {/* Popup блокировки переноса */}
       {moveBlockedInfo && moveBlockedTask && (
-        <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center">
+        <div className="fixed inset-0 bg-black/40 z-[1300] flex items-center justify-center">
           <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
             <h3 className="text-lg font-semibold text-brand-black mb-2">
               Нельзя переместить задачу
@@ -18426,7 +18477,7 @@ function ProjectApp() {
         const warningTask = tasksById.get(resourceOverloadWarning.taskId) || tasksData.find(t => t.id === resourceOverloadWarning.taskId);
         if (!warningTask) return null;
         return (
-          <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center">
+          <div className="fixed inset-0 bg-black/40 z-[1300] flex items-center justify-center">
             <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
               <h3 className="text-lg font-semibold text-brand-black mb-2 flex items-center gap-2">
                 <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -18466,12 +18517,17 @@ function ProjectApp() {
                       setChainMovePrompt({
                         taskId: warning.taskId,
                         changes: warning.pendingChanges,
+                        segments: warning.pendingSegments,
                         mode: warning.followUp.mode,
                         deltaDays: warning.followUp.deltaDays,
                       });
                       return;
                     }
-                    updateTaskTiming(warning.taskId, warning.pendingChanges);
+                    applyPendingTaskTimingChange(
+                      warning.taskId,
+                      warning.pendingChanges,
+                      warning.pendingSegments
+                    );
                   }}
                   className="px-4 py-2 bg-amber-500 text-white rounded hover:bg-amber-600 transition-colors text-sm"
                 >
@@ -18586,7 +18642,7 @@ function ProjectApp() {
 
       {/* Popup выбора переноса цепочки */}
       {chainMovePrompt && chainMoveTask && (
-        <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center">
+        <div className="fixed inset-0 bg-black/40 z-[1300] flex items-center justify-center">
           <div className="bg-white rounded-lg p-6 shadow-xl max-w-md">
             <h3 className="text-lg font-semibold text-brand-black mb-2">
               Есть зависимые задачи
