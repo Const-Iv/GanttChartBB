@@ -13172,4 +13172,249 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-05 16:38:08
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+- autocommit_applied: true
+- autocommit_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-05 16:56:01
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: 20260423-105805-8dfe, 20260430-082706-5835, 20260430-111700-d7eb, 20260505-111042-f43a
+
+### FINISH — 2026-05-05 16:56:01
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 88314657c56d775b2556d977e6f8e87a9f69848b
+- cleanup_status: done
+
 <!-- /TASK:20260505-123644-0586 -->
+
+## Task 20260506-123717-0709 — перенос дат
+<!-- TASK:20260506-123717-0709 -->
+- Task ID: `20260506-123717-0709`
+- Title: перенос дат
+- Branch: `codex/20260506-123717-0709-perenos-dat`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260506-123717-0709/gantt-bb-perenos-dat`
+- Created At: 2026-05-06 12:37:17
+- Base Ref: `origin/main`
+- Start SHA: `163aeb34fbba51d06ad8b34c37816ff8ea808aeb`
+
+### START — 2026-05-06 12:37:17
+- task_id: 20260506-123717-0709
+- title: перенос дат
+- branch: codex/20260506-123717-0709-perenos-dat
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260506-123717-0709/gantt-bb-perenos-dat
+- base_ref: origin/main
+- start_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) перенос дат
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-06 12:56:32
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-06 12:58:21
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/gantt/taskTimingChangeFlow.test.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["перенос","gantt","tasktimingchangeflowtest"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"перенос"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"gantt"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"gantt"}]}}
+
+### QA_CHECKPOINT — 2026-05-06 12:58:21
+- status: PASS
+- head_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+- qa_last_pass_at: 2026-05-06 12:58:21
+
+### PREVIEW_READY — 2026-05-06 12:58:22
+- source: qa_cycle
+- status: RUNNING
+- pid: 6962
+- frontend_url: http://localhost:3273/gant
+- backend_url: http://localhost:4273/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260506-123717-0709-perenos-dat-dev-all.log
+- prepared_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+
+### QA_ATTEMPT #2 — 2026-05-06 13:05:16
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-06 13:07:01
+- status: PASS
+- head_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+- qa_last_pass_at: 2026-05-06 13:07:01
+
+### PREVIEW_READY — 2026-05-06 13:07:01
+- source: qa_cycle
+- status: RUNNING
+- pid: 6962
+- frontend_url: http://localhost:3273/gant
+- backend_url: http://localhost:4273/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260506-123717-0709-perenos-dat-dev-all.log
+- prepared_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+
+### QA_ATTEMPT #3 — 2026-05-06 13:27:36
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: typecheck
+- failed_stages: typecheck
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #4 — 2026-05-06 13:28:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-06 13:30:08
+- status: PASS
+- head_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+- qa_last_pass_at: 2026-05-06 13:30:08
+
+### PREVIEW_READY — 2026-05-06 13:30:08
+- source: qa_cycle
+- status: RUNNING
+- pid: 6962
+- frontend_url: http://localhost:3273/gant
+- backend_url: http://localhost:4273/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260506-123717-0709-perenos-dat-dev-all.log
+- prepared_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+
+### QA_ATTEMPT #5 — 2026-05-06 13:55:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-06 13:57:12
+- status: PASS
+- head_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+- qa_last_pass_at: 2026-05-06 13:57:12
+
+### PREVIEW_READY — 2026-05-06 13:57:13
+- source: qa_cycle
+- status: RUNNING
+- pid: 6962
+- frontend_url: http://localhost:3273/gant
+- backend_url: http://localhost:4273/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260506-123717-0709-perenos-dat-dev-all.log
+- prepared_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+
+<!-- /TASK:20260506-123717-0709 -->
+
+## Task 20260506-134918-4d67 — локальная загрузка
+<!-- TASK:20260506-134918-4d67 -->
+- Task ID: `20260506-134918-4d67`
+- Title: локальная загрузка
+- Branch: `codex/20260506-134918-4d67-lokalnaya-zagruzka`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260506-134918-4d67/gantt-bb-lokalnaya-zagruzka`
+- Created At: 2026-05-06 13:49:18
+- Base Ref: `origin/main`
+- Start SHA: `163aeb34fbba51d06ad8b34c37816ff8ea808aeb`
+
+### START — 2026-05-06 13:49:18
+- task_id: 20260506-134918-4d67
+- title: локальная загрузка
+- branch: codex/20260506-134918-4d67-lokalnaya-zagruzka
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260506-134918-4d67/gantt-bb-lokalnaya-zagruzka
+- base_ref: origin/main
+- start_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) локальная загрузка
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-06 13:57:41
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-05-06 13:57:41
+- status: required
+- reasons: historical_recurrence
+- changed_files: Docs/qa-implementation-log.md, Docs/triz-usage-log.md, next.config.ts
+- details: {"historicalRecurrence":{"matched":true,"tokens":["локальная","загрузка","qaimplementationlog","trizusagelog","nextconfig"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"локальная"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"локальная"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"загрузка"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"загрузка"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"локальная"}]}}
+
+### QA_CHECKPOINT — 2026-05-06 13:57:41
+- status: PASS
+- head_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+- qa_last_pass_at: 2026-05-06 13:57:41
+
+### PREVIEW_READY — 2026-05-06 13:57:42
+- source: qa_cycle
+- status: RUNNING
+- pid: 8350
+- frontend_url: http://localhost:3217/gant
+- backend_url: http://localhost:4217/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260506-134918-4d67-lokalnaya-zagruzka-dev-all.log
+- prepared_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+
+### QA_REUSE — 2026-05-06 14:28:06
+- status: PASS
+- head_sha: 163aeb34fbba51d06ad8b34c37816ff8ea808aeb
+- qa_last_pass_at: 2026-05-06 13:57:41
+
+### COMMIT_PUSH — 2026-05-06 14:28:08
+- qa_status: PASS
+- commit_sha: e84f8ba4d9b3c01b50c9869292a54c70ea1688ff
+- commit_message: Ver. 4.60 feat: implement task scope changes | билд прошел
+- changed_files: next.config.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-06 14:28:45
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260506-134918-4d67-lokalnaya-zagruzka
+- merge_commit_sha: 571789b3f76347d4c152e3d19c126bbfa491d662
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260506-134918-4d67 -->

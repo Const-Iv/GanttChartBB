@@ -2,6 +2,42 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-06 13:56:06 — TRIZ_TRIGGER
+- Task ID: 20260506-134918-4d67
+- Branch: codex/20260506-134918-4d67-lokalnaya-zagruzka
+- Title: local dev load performance
+- Status: required
+- Reasons: historical_recurrence
+- Summary: History scan found recurring oversized `src/app/page.tsx` / local preview performance notes while diagnosing slow local browser loads.
+- Details: {"historicalRecurrence":{"matched":true,"sources":["CODEX_MEMORY.md","Docs/qa-implementation-log.md"],"matches":["oversized `src/app/page.tsx` >500KB Babel deopt warning","local preview/Next runtime performance and `.next/dev/lock` history"]}}
+
+## 2026-05-06 13:56:06 — TRIZ_APPLIED
+- Task ID: 20260506-134918-4d67
+- Branch: codex/20260506-134918-4d67-lokalnaya-zagruzka
+- Title: local dev load performance
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: React Compiler execution is separated by environment: production build keeps compiler optimization, local `next dev` avoids the extra Babel pass over the 1.2MB client page.
+- Details: {"contradiction":"нужно сохранить production-оптимизации React Compiler и одновременно ускорить локальный dev-loop, где один огромный client component делает Babel/Next-компиляцию дорогой","principles":["1: сегментация (разделение production build и dev runtime по условию NODE_ENV)","2: вынесение (убран лишний React Compiler/Babel проход из локального dev)","10: предварительное действие (замер холодной загрузки до/после на чистом `.next`)"],"resolved":"Babel deopt warning исчез из `next dev`, холодная локальная загрузка `/gant/` снизилась примерно с 6.5с до 4.7с; остаточный долг — дробление `src/app/page.tsx` на модули, начиная с Time Doctor import UI и renderTask"}
+
+## 2026-05-06 13:57:41 — TRIZ_TRIGGER
+- Task ID: 20260506-134918-4d67
+- Branch: codex/20260506-134918-4d67-lokalnaya-zagruzka
+- Title: локальная загрузка
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["локальная","загрузка","qaimplementationlog","trizusagelog","nextconfig"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"локальная"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"локальная"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"загрузка"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"загрузка"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"локальная"}]}}
+
+## 2026-05-06 13:57:41 — TRIZ_APPLIED
+- Task ID: 20260506-134918-4d67
+- Branch: codex/20260506-134918-4d67-lokalnaya-zagruzka
+- Title: локальная загрузка
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Applied earlier in this task; task QA auto-trigger confirmed the same historical recurrence and the selected environment-segmentation fix.
+- Details: {"applied_at":"2026-05-06 13:56:06","see":"2026-05-06 13:56:06 TRIZ_APPLIED","qa_checkpoint":"npm run task:qa:agent PASS"}
+
 ## 2026-05-05 16:37:36 — TRIZ_TRIGGER
 - Task ID: 20260505-123644-0586
 - Branch: codex/20260505-123644-0586-proverka-koda

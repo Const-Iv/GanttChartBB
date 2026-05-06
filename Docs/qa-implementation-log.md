@@ -1,5 +1,91 @@
 # QA implementation log
 
+## 2026-05-06 13:56 MSK — Bugfix: local dev page load avoids React Compiler overhead
+
+### Intake
+
+- Source: пользователь сообщил, что локальный браузер грузит изменения заметно медленнее удаленного сервера, одинаково в Codex browser и Chrome.
+- Environment: task worktree `codex/20260506-134918-4d67-lokalnaya-zagruzka`, local `npm run dev:all`.
+- Severity: local developer productivity regression; production behavior unaffected.
+
+### Reproduction
+
+- Steps:
+  - запустить `npm run dev:all`;
+  - открыть `http://localhost:3000/gant/` на чистом `.next`;
+  - сравнить backend/API health и Next page compile timing.
+- Expected:
+  - local dev should not spend most of the wait in avoidable compiler work.
+- Actual before fix:
+  - backend health: `200` in ~0.005s;
+  - `/api/projects`: `200` in ~0.001s;
+  - first `/gant/`: `200` in ~6.5s;
+  - Next log: `src/app/page.tsx` exceeds 500KB and triggers Babel codegen deopt.
+
+### Root cause
+
+- `src/app/page.tsx` is a 1.2MB / 26,982-line client component, so local `next dev` compiles a very large module on first route load.
+- `reactCompiler: true` forced an extra React Compiler/Babel transform in local dev; this is useful for production optimization but expensive in the local edit loop.
+- Remote server is faster because it serves prebuilt/static production assets instead of compiling the route on demand.
+
+### TRIZ
+
+- Trigger: `historical_recurrence` from prior oversized `page.tsx` and local preview performance notes.
+- Contradiction: keep production React Compiler optimization while removing avoidable local dev compiler overhead.
+- Applied principles: segmentation by environment, removal of the extra dev compiler pass, measured before/after verification.
+
+### Stage history
+
+1. Stage: diagnosis
+- Result: `PASS`
+- Evidence:
+  - `src/app/page.tsx`: `1,235,283` bytes / `26,982` lines.
+  - Largest inline blocks: `renderTimeDoctorDecisionCard` ~9,190 lines, `renderTask` ~2,095 lines.
+  - Generated dev chunk: `src_app_page_tsx` ~3.6-3.7MB.
+
+2. Stage: implementation
+- Result: `PASS`
+- Changes:
+  - `next.config.ts`: `reactCompiler` now follows `process.env.NODE_ENV === "production"`.
+
+3. Stage: targeted deterministic checks
+- Commands:
+  - `npm run typecheck`
+  - `npm run build`
+- Expected:
+  - TypeScript config remains valid and production build still succeeds with React Compiler enabled.
+- Actual:
+  - `PASS`; production build compiled successfully, preserving the known export/rewrites warning.
+
+4. Stage: local timing check
+- Expected:
+  - `next dev` no longer emits the Babel deopt warning and cold `/gant/` load improves.
+- Actual:
+  - `PASS`; first `/gant/` after clean `.next`: ~4.7s, no Babel deopt warning in dev log.
+
+5. Stage: full deterministic gate
+- Commands:
+  - `npm run task:qa:agent`
+- Expected:
+  - full QA pass and task-scoped preview prepared.
+- Actual:
+  - `PASS`; `qa:agent` reported lint/typecheck/tests/build `PASS` and saved preview checkpoint.
+  - Preview: frontend `http://localhost:3217/gant`, backend health `http://localhost:4217/api/health`.
+
+### Residual Debt
+
+- The remaining ~4.5s local cold compile is still caused by the oversized `src/app/page.tsx` module.
+- Recommended follow-up: split `src/app/page.tsx` into smaller client components/modules, starting with Time Doctor import UI and `renderTask`, so future edits recompile smaller chunks.
+
+### Rollback notes
+
+- Safe rollback: revert `next.config.ts`, `Docs/qa-implementation-log.md`, and `Docs/triz-usage-log.md`.
+
+### baseline debt changes
+
+- Baseline register `Docs/qa-baseline.md` не изменялся.
+- Новое baseline-исключение не добавлялось.
+
 ## 2026-04-29 14:08 MSK — scenario optimizer review modal
 
 ### Scope
