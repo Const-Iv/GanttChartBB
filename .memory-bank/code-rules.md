@@ -91,6 +91,11 @@
 
 ## Planning and Implementation Rules
 
+- Default Goal Loop is always on for executable tasks in this repository. For implementation, bugfix, refactor, governance, QA, and deploy-support requests, infer `Definition of Done` from the user's request and iterate `goal -> change -> check -> fix -> re-check` until the result is verified or a stop condition is reached; no special user command is required.
+- Goal Loop stop conditions are limited to high-impact product ambiguity, destructive/data/prod/secret/main-worktree action, missing permission or credential, unresolved merge/conflict requiring human choice, exhausted retryable QA chunk, baseline/infra blocker outside task scope, or a product tradeoff with multiple valid outcomes.
+- For UI tasks, define a browser oracle before implementation: exact user flow, expected visible result, relevant state/data, and failure symptoms. For drawer, popup, modal, calendar, date-transfer, navigation, visibility, or interaction-layer changes, include layer visibility, clickability, focus/close behavior, absence of console/runtime errors, and actual UI/state change.
+- Any task that changes, fixes, evaluates, or claims correctness of user-visible UI behavior must open and exercise the real interface through task-scoped preview, isolated Playwright, or the in-app/manual browser. Code reading, HTTP reachability, typecheck, unit tests, and `qa:agent` alone are insufficient UI evidence.
+- If UI browser verification fails, continue the loop through browser reproduction, console/network/backend inspection, fix, targeted deterministic re-check, and browser oracle rerun. Do not ask the user to manually discover UI errors that the agent can reproduce in the browser.
 - Run anti-duplication scan before implementing.
 - For complex/repeat issues, run historical scan across `plans/*`, `Docs/qa-implementation-log.md`, and `Docs/change-ledger.md` before final fix strategy.
 - For high-priority or systemic issues, use structured triage `STAR + profile data + repo-RAG` before final fix selection:

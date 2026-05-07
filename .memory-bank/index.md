@@ -6,6 +6,8 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 
 `product-charter.md` is the canonical product mission, JTBD, scope, and success definition for GanttBB. Starter/rule-share automation may compare reusable governance rules, but must preserve this project-specific charter.
 
+`eval-specs/` stores evaluation specs for AI/agent behavior changes that need golden prompts, failure modes, comparison method, and pass thresholds.
+
 ## Retrieval Rules
 
 1. Always read this file first.
@@ -33,4 +35,5 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 - Add repeatable QA procedures to `qa-playbook.md`.
 - Add stack/env/operational context to `project-context.md`.
 - Add Project Intake and `Eval spec` requirements to task/spec docs, not to the product charter body, unless the project itself is being bootstrapped.
+- Add AI/agent behavior eval specs to `eval-specs/` and keep them linked from the relevant governance/rule change.
 - Keep entries concise, deduplicated, and enforceable.
