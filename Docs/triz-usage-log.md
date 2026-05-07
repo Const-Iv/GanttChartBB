@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-07 21:11:06 — TRIZ_TRIGGER
+- Task ID: 20260507-210014-adf7
+- Branch: codex/20260507-210014-adf7-pr
+- Title: PR
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["coderules","agents","codexmemory","evalspecs","prroutingpolicy"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
 ## 2026-05-07 20:53:08 — TRIZ_TRIGGER
 - Task ID: 20260506-185701-634a
 - Branch: codex/20260506-185701-634a-optimizatsiya-stsenariya

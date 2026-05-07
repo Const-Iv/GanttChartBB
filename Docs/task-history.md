@@ -14226,6 +14226,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-07 20:53:41
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 66bc5c6bd2b527bbf4cc9bad9fcbbbe73b510cdf
+- autocommit_applied: true
+- autocommit_sha: 66bc5c6bd2b527bbf4cc9bad9fcbbbe73b510cdf
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-07 20:59:26
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-07 20:59:26
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: d10c551f7975372e6eaff4fe5e80eb6234f62773
+- cleanup_status: done
+
 <!-- /TASK:20260506-185701-634a -->
 
 ## Task 20260507-190538-199b — loop
@@ -14394,4 +14422,103 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### QA_ATTEMPT #1 — 2026-05-07 21:02:08
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-07 21:03:55
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["шапка","проекта","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проекта"}]}}
+
+### QA_CHECKPOINT — 2026-05-07 21:03:55
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-07 21:03:55
+
+### PREVIEW_READY — 2026-05-07 21:03:56
+- source: qa_cycle
+- status: RUNNING
+- pid: 38279
+- frontend_url: http://localhost:3387/gant
+- backend_url: http://localhost:4387/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
+- prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+
+### TRIZ_APPLIED — 2026-05-07 21:06:07
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Применено разделение критичного KPI и второстепенных controls: progress summary всегда видим и переносится внутри header, deadline/recalculate отложены до очень широкого viewport, добавлен viewport smoke guard.
+
 <!-- /TASK:20260507-204433-5f28 -->
+
+## Task 20260507-210014-adf7 — PR
+<!-- TASK:20260507-210014-adf7 -->
+- Task ID: `20260507-210014-adf7`
+- Title: PR
+- Branch: `codex/20260507-210014-adf7-pr`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260507-210014-adf7/gantt-bb-pr`
+- Created At: 2026-05-07 21:00:14
+- Base Ref: `origin/main`
+- Start SHA: `66bc5c6bd2b527bbf4cc9bad9fcbbbe73b510cdf`
+
+### START — 2026-05-07 21:00:14
+- task_id: 20260507-210014-adf7
+- title: PR
+- branch: codex/20260507-210014-adf7-pr
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260507-210014-adf7/gantt-bb-pr
+- base_ref: origin/main
+- start_sha: 66bc5c6bd2b527bbf4cc9bad9fcbbbe73b510cdf
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) PR
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-07 21:11:06
+- status: required
+- reasons: historical_recurrence
+- changed_files: .memory-bank/code-rules.md, AGENTS.md, CODEX_MEMORY.md, .memory-bank/eval-specs/pr-routing-policy.md
+- details: {"historicalRecurrence":{"matched":true,"tokens":["coderules","agents","codexmemory","evalspecs","prroutingpolicy"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-07 21:11:06
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### QA_REUSE — 2026-05-07 21:12:12
+- status: PASS
+- head_sha: 66bc5c6bd2b527bbf4cc9bad9fcbbbe73b510cdf
+- qa_last_pass_at: 2026-05-07 21:11:06
+
+### COMMIT_PUSH — 2026-05-07 21:12:15
+- qa_status: PASS
+- commit_sha: 88cb7e6dc31c26dd525a38b17b6860abf678c842
+- commit_message: Ver. 4.66 docs: update task documentation and logs | билд прошел
+- changed_files: .memory-bank/code-rules.md, .memory-bank/eval-specs/pr-routing-policy.md, AGENTS.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-07 21:12:18
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260507-210014-adf7-pr
+- merge_commit_sha: 2da2416ed683530aa227899ba4fcd19508581c0d
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260507-210014-adf7 -->
