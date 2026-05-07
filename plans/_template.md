@@ -34,6 +34,12 @@ User Stories:
 Цель:
 -
 
+Definition of Done:
+- [ ] Цель пользователя достигнута в пользовательском сценарии.
+- [ ] Релевантные deterministic checks прошли.
+- [ ] Если затронут UI: browser oracle выполнен на живом интерфейсе и результат совпал с ожиданием.
+- [ ] Остаточные риски/долг явно записаны или отсутствуют.
+
 Область:
 -
 
@@ -52,6 +58,30 @@ User Stories:
 Формат исправления:
 - [ ] Systemic fix
 - [ ] Exception
+
+Default Goal Loop:
+- Цикл: цель -> минимальное полезное изменение -> проверка -> исправление следующего блокера -> повторная проверка.
+- [ ] Цикл применяется без отдельной команды пользователя.
+- [ ] После каждого логического change batch выполнена релевантная проверка.
+- [ ] Цикл остановлен только по Definition of Done или по стоп-условию.
+
+Стоп-условия / когда спрашивать пользователя:
+- [ ] Высокорисковая продуктовая неоднозначность.
+- [ ] Destructive/data/prod/secret/main-worktree действие.
+- [ ] Нет разрешения, доступа или credential.
+- [ ] Merge/conflict требует человеческого выбора.
+- [ ] QA уперся в baseline/infra blocker вне scope.
+- [ ] Есть несколько валидных продуктовых исходов.
+
+UI browser oracle (если затронут UI):
+- UI impact: yes | no
+- Пользовательский flow:
+- Ожидаемый видимый результат:
+- Данные/state для проверки:
+- Проверить слои/interaction: visibility, clickability, focus/close behavior, console/runtime errors, фактическое изменение UI/state.
+- Browser evidence source: isolated Playwright | in-app browser | manual preview browser
+- URL/base URL:
+- Итог browser oracle: PASS | FAIL | BLOCKED
 
 Exception (если применимо):
 - Причина:
@@ -76,6 +106,7 @@ Exception (если применимо):
 Ручные проверки:
 - [ ] Проверка 1:
 - [ ] Проверка 2:
+- [ ] UI browser oracle (если UI impact = yes):
 
 Смежные варианты для регрессии:
 - [ ] Вариант 1:
@@ -117,6 +148,13 @@ Exception (если применимо):
 - Проверка:
   - Ожидалось:
   - Факт:
+- UI browser oracle:
+  - Flow:
+  - URL/base URL:
+  - Ожидалось:
+  - Факт:
+  - Console/runtime errors:
+  - Cleanup QA-сущностей:
 
 Codex applicability check:
 - [ ] Новые/обновленные mandatory-правила внесены в `AGENTS.md` и/или `.memory-bank/*`.

@@ -78,6 +78,24 @@ These instructions apply only to the `gantt-bb` project directory.
   - confirm no mandatory rule remains only in `.cursorrules`,
   - record this check in the plan QA results.
 
+## Default Goal Loop (Mandatory)
+
+- For any implementation, bugfix, refactor, governance, QA, or deploy-support task in Default mode, Codex must treat iterative delivery as the default behavior. The user does not need to say "доведи до результата" or "итерируй".
+- At intake, infer and state the task goal, `Definition of Done`, impact zone (`ui` / `api` / `core` / `governance` / `ops`), relevant safety boundaries, and the checks that will prove the result.
+- Execute the loop `goal -> smallest useful change -> relevant deterministic check -> inspect result -> fix next blocker -> rerun check` until `Definition of Done` is met or a stop condition is reached.
+- Do not stop at a plan, partial patch, first QA failure, first browser error, or model-level confidence when the task is safely actionable.
+- Ask the user only when required by a stop condition: high-impact product ambiguity, destructive/data/prod/secret/main-worktree action, missing permission or credential, unresolved merge/conflict requiring human choice, exhausted retryable QA chunk, baseline/infra blocker outside task scope, or a product tradeoff with multiple valid outcomes.
+- If the loop stops before done, report the current state, first blocking reason, evidence already collected, safest next command or decision, and what remains to reach `Definition of Done`.
+
+## UI Browser Goal Loop (Mandatory)
+
+- For any task that changes, fixes, evaluates, or claims correctness of user-visible UI behavior, Codex must validate the relevant flow in a real browser after implementation. Code reading, typecheck, unit tests, HTTP reachability, and screenshot-free reasoning are insufficient.
+- Before coding a UI task, define a browser oracle: exact user flow, expected visible result, relevant state/data, and failure symptoms. For popup/drawer/modal/calendar/date-transfer flows, the oracle must include layer visibility, clickability, focus/close behavior, and absence of console/runtime errors.
+- Use task-scoped preview from `npm run task:qa:agent` when available. Browser evidence may come from isolated Playwright, the in-app browser, or an explicit manual browser smoke on the prepared preview, but it must exercise the real interface and record the exact URL/base URL.
+- If browser verification fails, keep iterating through `reproduce in browser -> inspect console/network/backend evidence -> fix -> rerun targeted deterministic check -> rerun browser oracle`. Do not ask the user to discover UI errors manually.
+- If the browser cannot be started, first attempt dependency/runtime recovery. If it still cannot run, mark the task blocked rather than done and report the concrete startup reason.
+- Temporary UI QA projects, tasks, or fixtures must be created only through the isolated QA runner or current-run QA-managed data path and must be cleaned up before the UI task is considered complete.
+
 ## BMAD Method Integration (Mandatory When BMAD Is Used)
 
 - Canonical BMAD installation for this repository lives in `_bmad/`; generated teammate skill entrypoints for Codex live in `.agents/skills/`.
@@ -201,6 +219,7 @@ For tasks with a plan file, each plan must include:
 - For implementation tasks, run deterministic gate `npm run qa:agent` before completion.
 - For any code-changing task, a full `npm run qa:agent` pass is mandatory before status `done`, commit, finish, merge, or publish.
 - Manual preview/smoke checks supplement `npm run qa:agent` and must not replace it.
+- For any user-visible UI behavior change or UI bugfix, a live browser oracle is mandatory before status `done`: open the real interface through task-scoped preview or isolated Playwright, perform the relevant user flow, check visible result plus console/runtime errors, and iterate until the browser evidence passes. This applies especially to drawer, popup, modal, calendar, date-transfer, navigation, visibility, and interaction-layer changes.
 - Inside `qa:agent`, lint recovery order is fixed: `lint` -> `lint:fix:changed` -> `lint`; if the re-check still fails, stop and fix manually instead of continuing to later stages or reporting success.
 - Lint warnings remain visible in output, but only lint errors block the deterministic gate.
 - Before/inside `qa:agent`, run dependency preflight: if required `node_modules/*` executables are missing, auto-run `npm ci` and continue QA; fail only if dependency recovery did not succeed.
@@ -215,7 +234,7 @@ For tasks with a plan file, each plan must include:
 - Продовый smoke обязан работать только внутри нового QA-managed проекта, созданного в текущем запуске через API с уникальными QA-prefixed `id`/именем; трогать существующие продовые проекты/задачи/данные запрещено.
 - Для `qa:smoke:prod` запрещены массовые pre-run/post-run cleanup sweep по продовым данным; cleanup может удалять только `projectId`, явно созданные и записанные текущим запуском smoke.
 - В `task:qa:agent` после PASS `qa:agent` обязателен условный запуск `qa:smoke:pr` по diff-зонам `ui/api/projects/state`; падение smoke блокирует `QA_CHECKPOINT` и подготовку preview.
-- Для UI-изменений в layout/visibility/navigation/collapse на project page перед финальным статусом обязателен live browser smoke: либо изолированный Playwright с релевантным сценарием, либо ручная браузерная проверка на живом preview с явно записанным результатом. HTTP reachability, code-reading и только `qa:agent` для таких задач недостаточны.
+- Для любых user-visible UI-изменений перед финальным статусом обязателен live browser smoke: либо изолированный Playwright с релевантным сценарием, либо проверка через in-app/manual browser на живом preview с явно записанным результатом. Для drawer/popup/modal/calendar/date-transfer flows нужно проверить видимость слоя, кликабельность, focus/close behavior, отсутствие console/runtime errors и фактическое изменение UI/state. HTTP reachability, code-reading и только `qa:agent` для таких задач недостаточны.
 - Вести реестр baseline-исключений в `Docs/qa-baseline.md`; любые новые исключения фиксировать отдельным diff.
 - В `Docs/qa-implementation-log.md` отдельно фиксировать изменения baseline-долга (`baseline debt changes`).
 - `qa:pr` допустим как усиленный QA-профиль по отдельному запросу, но не является обязательным этапом chat-conveyor.

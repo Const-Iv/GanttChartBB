@@ -38,6 +38,22 @@ If any stage is non-recoverable:
 - print machine-readable summary (`QA_AGENT_MACHINE_SUMMARY` and optional summary artifact file).
 - do not replace this gate with preview/manual smoke; those checks are additive only.
 
+## Default Goal Loop QA
+
+- For executable tasks, QA is iterative by default: define `Definition of Done`, run the closest relevant check after each logical change batch, inspect the result, fix the next blocker, and rerun until the done criteria pass or a stop condition is reached.
+- Stop conditions are: high-impact product ambiguity, destructive/data/prod/secret/main-worktree action, missing permission or credential, unresolved merge/conflict requiring human choice, exhausted retryable QA chunk, baseline/infra blocker outside task scope, or a product tradeoff with multiple valid outcomes.
+- For code-changing tasks, the final loop iteration must include a full `npm run qa:agent` pass before status `done`, commit, finish, merge, or publish.
+- For task worktrees, prefer `npm run task:qa:agent` as the closing loop step because it stores the QA checkpoint and prepares task-scoped preview.
+
+## UI Browser Oracle
+
+- For any user-visible UI behavior change, UI bugfix, or claim that UI behavior works, define a browser oracle before implementation: exact user flow, expected visible result, relevant state/data, and failure symptoms.
+- Browser evidence must exercise the real interface through task-scoped preview, isolated Playwright, the in-app browser, or explicit manual browser smoke on the prepared preview. Code reading, HTTP reachability, typecheck, unit tests, and `qa:agent` alone are insufficient.
+- For drawer, popup, modal, calendar, date-transfer, navigation, visibility, and interaction-layer changes, the oracle must verify layer visibility, clickability, focus/close behavior, absence of console/runtime errors, and actual UI/state change after the interaction.
+- If the browser oracle fails, continue the loop: reproduce in browser, inspect console/network/backend evidence, fix, rerun targeted deterministic checks, and rerun the browser oracle. Do not close the task or ask the user to find browser errors manually.
+- If the browser cannot start, first run dependency/runtime recovery. If the browser still cannot run, record the concrete blocker and leave the task not done.
+- If browser QA creates temporary entities, use isolated DB/current-run QA-managed data only and clean them up before marking the oracle `PASS`.
+
 ## TRIZ Trigger Integration
 
 - Conveyor must auto-check TRIZ triggers during QA/finish flow:
@@ -65,7 +81,7 @@ Run in repository root unless task states otherwise.
 If UI behavior changed:
 
 3. `npm run dev` (or `npm run dev:all` if backend is required)
-4. Verify critical user flow manually in browser.
+4. Verify the browser oracle in the real interface and record URL/base URL, expected visible result, actual visible result, and console/runtime status.
 5. Run `npm run qa:smoke:pr` for PR-level browser smoke (isolated SQLite copy in `tmp/qa-db-runs/*`).
 6. Run `npm run qa:e2e:nightly` in nightly pipeline for expanded browser coverage (isolated SQLite copy in `tmp/qa-db-runs/*`).
 7. For production browser checks use manual-only command `npm run qa:smoke:prod -- --base-url <url>` (temporary QA project + mandatory cleanup).
@@ -74,7 +90,7 @@ If UI behavior changed:
 - For isolated local Playwright QA, allocate dedicated frontend/backend ports per run and pass backend origin through `NEXT_PUBLIC_API_URL`; do not depend on shared `3000/4000`, because an existing preview session must not invalidate smoke evidence.
 - For isolated local Playwright QA, also isolate frontend build artifacts via a dedicated Next `distDir`; a shared `.next/dev/lock` is QA infrastructure failure, not acceptable smoke evidence.
 - For isolated local Playwright QA/preview that opens the app on `127.0.0.1`, keep `next.config.*` `allowedDevOrigins` aligned with that host; after Next 16.2.x a `localhost` dev server will otherwise block dev resources/HMR for the browser runner and create false-red browser QA.
-- For project-page layout/visibility/navigation/collapse changes, live browser verification is mandatory evidence: run a relevant isolated Playwright scenario or perform explicit manual browser smoke on the preview and record the exact URL + result. `qa:agent` plus HTTP reachability alone is insufficient for this UI class.
+- For any user-visible UI behavior change, live browser verification is mandatory evidence: run a relevant isolated Playwright scenario, use the in-app browser, or perform explicit manual browser smoke on the preview and record the exact URL + result. For drawer/popup/modal/calendar/date-transfer flows, also verify layer visibility, clickability, focus/close behavior, absence of console/runtime errors, and actual UI/state change. `qa:agent` plus HTTP reachability alone is insufficient for this UI class.
 
 If backend/API behavior changed:
 
@@ -132,7 +148,7 @@ If backend/API behavior changed:
 - Record manual checks performed and outcome.
 - For rule-share/rule-sync imports, record starter source HEAD, approved target/rules, changed canonical files, skipped product-specific areas, and deterministic QA result.
 - For AI/agent behavior changes, record eval evidence or an explicit gap with the closest deterministic compensation.
-- For UI layout/interaction verification, record whether evidence came from isolated Playwright or manual browser smoke, plus the exact runtime URL/base URL used.
+- For UI layout/interaction verification, record the browser oracle, whether evidence came from isolated Playwright, in-app browser, or manual browser smoke, plus the exact runtime URL/base URL used, console/runtime status, and whether the visible result matched the oracle.
 - Record residual risk when full verification is not possible.
 - For bugfix/systemic tasks, record `defect class`, `invariant`, `shared seam`, and whether the final path is `Systemic fix` or `Exception`.
 - For refactors, record the baseline command and each post-change rerun for the affected area.
