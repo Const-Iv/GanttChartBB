@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-07 20:53:08 — TRIZ_TRIGGER
+- Task ID: 20260506-185701-634a
+- Branch: codex/20260506-185701-634a-optimizatsiya-stsenariya
+- Title: оптимизация сценария
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["оптимизация","сценария"],"matches":[{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"сценария"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"сценария"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"сценария"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"сценария"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"сценария"}]}}
+
 ## 2026-05-07 19:28:36 — TRIZ_TRIGGER
 - Task ID: 20260507-190538-199b
 - Branch: codex/20260507-190538-199b-loop

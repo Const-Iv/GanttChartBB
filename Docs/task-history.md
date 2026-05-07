@@ -14195,6 +14195,37 @@
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
 
+### TRIZ_TRIGGER — 2026-05-07 20:53:08
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["оптимизация","сценария"],"matches":[{"source":"plans/2026-02-23-1601-deploy-conveyor.md","token":"сценария"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"сценария"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"сценария"},{"source":"plans/2026-03-10-1840-task-segments-shared-base.md","token":"сценария"},{"source":"plans/2026-03-11-1324-critical-path-visual-toggle.md","token":"сценария"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-07 20:53:08
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-07 20:53:11
+- qa_status: PASS
+- commit_sha: d10c551f7975372e6eaff4fe5e80eb6234f62773
+- commit_message: Ver. 4.64 docs: sync operational docs artifacts | билд прошел
+- changed_files: -
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-07 20:53:14
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260506-185701-634a-optimizatsiya-stsenariya
+- merge_commit_sha: 9d969fb20f1eb491030be463a8a83f331fc66f33
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260506-185701-634a -->
 
 ## Task 20260507-190538-199b — loop
@@ -14302,4 +14333,65 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-07 19:32:42
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- autocommit_applied: true
+- autocommit_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- reason: -
+- resume_command: -
+
+### TRIZ_APPLIED — 2026-05-07 19:36:39
+- status: applied
+- reasons: historical_recurrence
+- summary: Default Goal Loop и UI Browser Oracle разделены как process rule + QA oracle; UI-задачи теперь требуют browser evidence без ослабления safety/QA gates.
+
+### CLEANUP — 2026-05-07 19:36:42
+- decision: yes
+- worktree_removed: true
+- worktree_force: true
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-07 19:36:42
+- qa_attempts: 2
+- qa_final_status: pass
+- commit_sha: 8a679258ceec945ac370d790922074e476bd96d1
+- cleanup_status: done
+
 <!-- /TASK:20260507-190538-199b -->
+
+## Task 20260507-204433-5f28 — шапка проекта
+<!-- TASK:20260507-204433-5f28 -->
+- Task ID: `20260507-204433-5f28`
+- Title: шапка проекта
+- Branch: `codex/20260507-204433-5f28-shapka-proekta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260507-204433-5f28/gantt-bb-shapka-proekta`
+- Created At: 2026-05-07 20:44:33
+- Base Ref: `origin/main`
+- Start SHA: `08ee0243c1eb3394ff4b5fcefe3c51cecd790942`
+
+### START — 2026-05-07 20:44:33
+- task_id: 20260507-204433-5f28
+- title: шапка проекта
+- branch: codex/20260507-204433-5f28-shapka-proekta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260507-204433-5f28/gantt-bb-shapka-proekta
+- base_ref: origin/main
+- start_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) шапка проекта
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260507-204433-5f28 -->
