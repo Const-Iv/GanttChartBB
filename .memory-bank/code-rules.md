@@ -58,6 +58,7 @@
 - For Timeline task ordering, keep the default row order chronological by `effectiveStartDate -> effectiveFinishDate`; only when both dates match exactly should the shared Gantt sequence act as the tie-break, with dependency/title fallback for ambiguous same-slot cases, and alternate sorts (for example by assignee) should reuse that same chronology-first comparator as their secondary order.
 - For production CORS policy, keep `FRONTEND_ORIGIN` entries in canonical origin format (`scheme://host[:port]`, comma-separated for multiple origins) and avoid path fragments like `/gant`; backend parsing should normalize legacy values safely.
 - Do not mutate the local `main` worktree without explicit user permission for that exact change. Default implementation, bugfix, refactor, docs, and governance work belongs in a separate managed worktree on a `codex/*` branch.
+- While the owner works solo, default to the existing task conveyor for integration into `main`; keep GitHub Pull Requests as an explicit review path for risky/broad work (migrations, security, governance/agent behavior, architecture, multi-module contracts) or when the owner asks to inspect the diff before merge. If a second developer or external reviewer joins, recommend making PR review the default. Eval spec: `eval-specs/pr-routing-policy.md`.
 
 ## Assistant UX/Safety Rules
 
