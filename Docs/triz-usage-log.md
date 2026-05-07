@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-07 19:28:36 — TRIZ_TRIGGER
+- Task ID: 20260507-190538-199b
+- Branch: codex/20260507-190538-199b-loop
+- Title: loop
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["coderules","qaplaybook","agents","codexmemory","qaimplementationlog","template","evalspecs"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"agents"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"agents"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"agents"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"agents"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"agents"}]}}
+
+## 2026-05-07 19:33:00 — TRIZ_APPLIED
+- Task ID: 20260507-190538-199b
+- Branch: codex/20260507-190538-199b-loop
+- Title: loop
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Default Goal Loop и UI Browser Oracle разделены как process rule + QA oracle, чтобы ускорить автономную работу агента без потери safety/browser evidence.
+- Details: {"contradiction":"нужно, чтобы агент быстрее и автономнее доводил любые задачи до результата, но при этом не закрывал UI-фичи по коду и не обходил safety/QA gates","principles":["1: сегментация (общий Goal Loop отделен от UI Browser Oracle и stop conditions)","10: предварительное действие (Definition of Done и browser oracle фиксируются до реализации)","24: посредник (task-scoped preview / isolated Playwright / in-app browser становятся обязательным evidence layer между кодом и утверждением, что UI работает)"],"resolved":"обычные executable prompts теперь включают итерационный цикл без специальной команды; user-visible UI changes требуют реального browser evidence с console/runtime status; safety stop conditions сохраняют контроль над main/prod/data/secrets","fallback":"runtime автоматизация самого браузерного oracle пока остается процедурной нормой, а не отдельным enforcing script; качество evidence проверяется через eval spec и следующий UI-task review"}
+
 ## 2026-05-06 18:59:59 — TRIZ_TRIGGER
 - Task ID: 20260506-185110-ee63
 - Branch: codex/20260506-185110-ee63-zagruzka-medlennaya

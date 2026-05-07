@@ -92,6 +92,7 @@ Long-lived structured knowledge is stored in `.memory-bank/`.
 
 
 
+
 Template:
 - Date:
 - Context:
@@ -100,6 +101,12 @@ Template:
 - Verification check:
 
 Entries:
+
+- 2026-05-07
+  - Context: Пользователь указал, что UI-фичи не должны закрываться по коду, если агент сам не открыл браузер и не проверил реальное поведение; свежий пример — popup из drawer при переносе даты, где ошибки находил пользователь вручную.
+  - Root cause pattern: UI interaction bugs often live in browser-only layer seams: overlay stacking, focus/close behavior, runtime errors, stale state, or real click paths that code review, unit tests, typecheck, and HTTP reachability do not exercise.
+  - Prevention rule: Для любых user-visible UI changes включать browser oracle by default: открыть task preview / isolated Playwright / in-app browser, выполнить пользовательский flow, проверить visible result + console/runtime errors, затем итерировать до PASS или явного blocker.
+  - Verification check: В QA evidence для UI-задачи есть browser oracle, URL/base URL, фактический результат интерфейса, console/runtime status и cleanup временных QA-сущностей при их создании.
 
 - 2026-05-06
   - Context: При анализе `MBA RUS` closure-first сценарий дал сильное сокращение срока через what-if моделирование, но часть быстрых моделей сокращала срок только за счет недопустимого перераспределения смысловых ролей.
@@ -1036,6 +1043,7 @@ Entries:
 
 
 
+
 Template:
 - Date:
 - Task:
@@ -1044,6 +1052,12 @@ Template:
 - Follow-up:
 
 Entries:
+
+- 2026-05-07
+  - Task: Make iterative delivery and UI browser verification default governance for Codex tasks.
+  - Decision: Added Default Goal Loop + UI Browser Oracle rules to `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `plans/_template.md`, and `.memory-bank/eval-specs/default-goal-loop.md`.
+  - Impact: Ordinary executable prompts now imply iterative delivery to `Definition of Done`; UI tasks must be verified in a real browser and cannot be closed by code/tests/reachability alone.
+  - Follow-up: Watch the next UI task completion for evidence quality: browser oracle, URL/base URL, console/runtime status, and cleanup notes should be present without user prompting.
 
 - 2026-05-06
   - Task: Restore large `MBA RUS` workspace JSON into the preview DB.

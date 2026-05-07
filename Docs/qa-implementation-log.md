@@ -1,5 +1,71 @@
 # QA implementation log
 
+## 2026-05-07 19:22 MSK — Default Goal Loop + UI browser oracle governance
+
+- Source: пользователь попросил включить итерационный цикл по умолчанию для всех задач проекта и отдельно закрепить, что UI-задачи агент обязан проверять в браузере, а не перекладывать обнаружение ошибок на пользователя.
+- Scope: `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/index.md`, `.memory-bank/eval-specs/default-goal-loop.md`, `plans/_template.md`, append-only operational notes in `CODEX_MEMORY.md`.
+- Type: governance / QA rule change.
+- Product link: сохраняет charter-инвариант безопасного рабочего контура GanttBB: изменения должны доходить до проверенного состояния, а UI должен подтверждаться фактическим пользовательским flow.
+
+### Change summary
+
+- Введён `Default Goal Loop`: для исполнимых задач команда `доведи до результата` больше не нужна; агент должен сам идти по циклу `goal -> change -> check -> fix -> re-check` до `Definition of Done` или явного stop condition.
+- Введён обязательный `UI Browser Oracle`: любые user-visible UI changes/bugfixes требуют проверки реального интерфейса через task preview, isolated Playwright, in-app browser или manual preview browser.
+- Для drawer/popup/modal/calendar/date-transfer flows browser oracle обязан проверять visibility, clickability, focus/close behavior, console/runtime errors и фактическое изменение UI/state.
+- Добавлен eval spec для AI/agent behavior change с good answer, failure mode, edge cases, golden prompts, comparison method и minimum pass threshold.
+- Шаблон плана расширен `Definition of Done`, goal-loop stop conditions и UI browser oracle полями.
+- Finish preflight сначала остановился на недопустимой правке `CODEX_MEMORY.md` Hard Rules; дублирующие hard-rule строки удалены, mandatory rules оставлены в `AGENTS.md` и `.memory-bank/*`, а `CODEX_MEMORY.md` оставлен только как append-only memory.
+
+### TRIZ
+
+- Trigger: `historical_recurrence` по прошлым governance/feedback-loop планам.
+- Contradiction: агент должен автономнее доводить задачи до результата, но UI нельзя закрывать без реального browser evidence и нельзя ослаблять safety/QA gates.
+- Applied principles: `1: segmentation` (`Default Goal Loop` отдельно от `UI Browser Oracle` и stop conditions), `10: preliminary action` (`Definition of Done` и browser oracle до реализации), `24: mediator` (task preview / isolated Playwright / in-app browser как evidence layer между кодом и claim "работает").
+- Result: правило ускоряет обычные executable tasks, но для UI добавляет обязательную browser-проверку и console/runtime evidence.
+- Fallback/debt: browser oracle пока enforce'ится governance/eval rules, не отдельным скриптом.
+
+### QA matrix
+
+- `git diff --check`
+  - Ожидалось: diff без whitespace/patch formatting проблем.
+  - Факт: `PASS`.
+- Eval spec structure check
+  - Command: inline Node check for `Good answer`, `Failure mode`, `Edge cases`, `Golden prompts`, `Comparison method`, `Minimum pass threshold`.
+  - Ожидалось: все обязательные разделы присутствуют.
+  - Факт: `PASS` (`eval-spec-ok`).
+- `npm run qa:agent`
+  - Ожидалось: full deterministic gate PASS для governance-only diff.
+  - Факт: `PASS`; lint PASS with warning-only baseline (`175 warnings`, `0 errors`), typecheck PASS, tests PASS (`98 files passed`, `1 skipped`, `543 passed`, `2 skipped`), build PASS.
+- `npm run task:qa:agent`
+  - Ожидалось: QA checkpoint и task-scoped preview prepared перед finish.
+  - Факт: `PASS`; frontend `http://localhost:3180/gant`, backend health `http://localhost:4180/api/health`.
+- `npm run task:finish:core`
+  - Ожидалось: finish продолжит после QA checkpoint.
+  - Факт: первый запуск `BLOCKED` на `CODEX_MEMORY.md: секция Hard Rules изменена вне разрешенного auto-sync`; блокер исправлен удалением Hard Rules-дублирования из `CODEX_MEMORY.md`.
+- Browser QA
+  - Ожидалось: не требуется для текущей governance-only правки, потому что пользовательский UI приложения не менялся.
+  - Факт: `N/A`; новое правило требует browser oracle для будущих user-visible UI tasks.
+
+### Cleanup
+
+- QA не создавала временные проекты/задачи/fixtures.
+- Cleanup не требовался.
+
+### Codex applicability check
+
+- Новые mandatory rules внесены в `AGENTS.md` и `.memory-bank/*`: `PASS`.
+- Eval spec размещён в `.memory-bank/eval-specs/default-goal-loop.md`: `PASS`.
+- Mandatory rule не оставлен только в `.cursorrules` или `CODEX_MEMORY.md`: `PASS`; `.cursorrules` не изменялась, `CODEX_MEMORY.md` содержит только append-only memory notes.
+
+### baseline debt changes
+
+- `Docs/qa-baseline.md` не изменялся.
+- Новые baseline-исключения не добавлялись.
+
+### Rollback notes
+
+- Safe rollback: revert `AGENTS.md`, `.memory-bank/code-rules.md`, `.memory-bank/qa-playbook.md`, `.memory-bank/index.md`, `.memory-bank/eval-specs/default-goal-loop.md`, `plans/_template.md`, `CODEX_MEMORY.md`, `Docs/qa-implementation-log.md`.
+
 ## 2026-05-06 19:05 MSK — Gantt toolbar: separate epic collapse and expand all
 
 ### Scope
