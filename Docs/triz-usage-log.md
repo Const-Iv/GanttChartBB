@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-08 14:30:08 — TRIZ_TRIGGER
+- Task ID: 20260508-141039-903e
+- Branch: codex/20260508-141039-903e-dizayn-kod
+- Title: дизайн код
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["дизайн","components","crossprojectworkload","projectslist","teamplanspanel","weeklyreportpanel","globals","uidesigncode"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"дизайн"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"дизайн"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"components"},{"source":"plans/2026-03-02-1213-scenario-epic-groups-transfer.md","token":"дизайн"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"components"}]}}
+
+## 2026-05-08 14:54:53 — TRIZ_APPLIED
+- Task ID: 20260508-141039-903e
+- Branch: codex/20260508-141039-903e-dizayn-kod
+- Title: дизайн код
+- Status: applied
+- Reasons: historical_recurrence
+- Summary: Сегментация и посредник: общий BB design-scope применен к разделам, дизайн-инвариант записан в memory, legacy-кнопки заменены на compact primary/destructive controls; QA и browser smoke прошли.
+- Details: {"applied_at":"2026-05-08 14:54:53"}
+
 ## 2026-05-08 13:05:43 — TRIZ_TRIGGER
 - Task ID: 20260508-123723-820b
 - Branch: codex/20260508-123723-820b-tos-stsenarii
