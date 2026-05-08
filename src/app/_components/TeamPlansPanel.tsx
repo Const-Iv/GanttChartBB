@@ -208,7 +208,7 @@ export default function TeamPlansPanel({ projectId, reportingPeriods }: TeamPlan
   };
 
   return (
-    <div className="border border-brand-gray rounded-md overflow-hidden">
+    <div className="bb-panel">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
         <span>Планы команды</span>
         <span className="text-[10px] font-normal text-brand-black/60">

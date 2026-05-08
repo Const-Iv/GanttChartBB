@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 
@@ -456,23 +457,33 @@ export default function CrossProjectWorkload() {
   }, [data, fromDate, toDate]);
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="bb-design-scope flex min-h-screen flex-col bg-white">
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-brand-gray bg-white sticky top-0 z-30">
-        <button
-          type="button"
-          onClick={() => router.push("/")}
-          className="inline-flex items-center gap-1.5 text-xs text-brand-black/60 hover:text-brand-black"
-          title="Назад к проектам"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Проекты
-        </button>
+      <div className="bb-app-header sticky top-0 z-30 flex flex-wrap items-center gap-3 px-4 py-3 xl:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <Image
+            src={`${basePath}/logo-bb.png`}
+            alt="Business Booster Logo"
+            width={110}
+            height={50}
+            priority
+            className="bb-logo-mark"
+            style={{ width: 110, height: "auto" }}
+          />
+          <button
+            type="button"
+            onClick={() => router.push("/")}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-brand-gray/80 bg-white text-brand-black/70 hover:bg-surface-muted hover:text-brand-black"
+            title="Назад к проектам"
+            aria-label="Назад к проектам"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <h1 className="truncate text-xl font-semibold text-brand-black">Загрузка сотрудников</h1>
+        </div>
 
-        <h1 className="text-sm font-semibold text-brand-black">Загрузка сотрудников</h1>
-
-        <div className="flex items-center gap-2 ml-auto">
-          <div className="flex items-center gap-1">
+        <div className="bb-toolbar ml-auto flex flex-wrap items-center gap-1 p-1">
+          <div className="flex h-8 items-center gap-1 rounded px-2">
             <span className="text-[11px] text-brand-black/60">С:</span>
             <InlineDatePicker
               value={parseDateInput(fromDate)}
@@ -488,7 +499,7 @@ export default function CrossProjectWorkload() {
               dayKeyPrefix="cross-workload-from"
             />
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex h-8 items-center gap-1 rounded px-2">
             <span className="text-[11px] text-brand-black/60">По:</span>
             <InlineDatePicker
               value={parseDateInput(toDate)}
@@ -508,7 +519,7 @@ export default function CrossProjectWorkload() {
             type="button"
             onClick={handleRefresh}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-brand-gray bg-white text-brand-black text-xs hover:bg-brand-yellow/10 disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1.5 rounded bg-brand-yellow px-3 text-xs font-semibold text-brand-black hover:bg-brand-yellow/85 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />

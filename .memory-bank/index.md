@@ -6,6 +6,8 @@ This memory bank is the **shared knowledge layer** for all AI agents working on 
 
 `product-charter.md` is the canonical product mission, JTBD, scope, and success definition for GanttBB. Starter/rule-share automation may compare reusable governance rules, but must preserve this project-specific charter.
 
+`ui-design-code.md` is the canonical visual design-code memory for GanttBB frontend surfaces: Business Booster logo treatment, compact work-tool shell, segmented controls, KPI chips, tables, Gantt, workload heatmap, and section-level styling.
+
 `eval-specs/` stores evaluation specs for AI/agent behavior changes that need golden prompts, failure modes, comparison method, and pass thresholds.
 
 ## Retrieval Rules
