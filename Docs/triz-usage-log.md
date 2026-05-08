@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-08 11:08:21 — TRIZ_TRIGGER
+- Task ID: 20260508-104618-31f0
+- Branch: codex/20260508-104618-31f0-stsenarii-roli
+- Title: сценарии роли
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","scenarios","planningconstraintstest","planningconstraints"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-05-08 11:11:00 — TRIZ_APPLIED
+- Task ID: 20260508-104618-31f0
+- Branch: codex/20260508-104618-31f0-stsenarii-roli
+- Title: сценарии роли
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделена гибкость сотрудников внутри роли и ownership внутри эпика.
+- Details: {"contradiction":"нужно дать сценарному планировщику свободно выбирать сотрудника внутри отмеченной роли, но не дробить один эпик между несколькими сотрудниками одной роли и не создавать впечатление взаимозаменяемости разных ролей","principles":["1: сегментация (граница гибкости стала roleId+epic block, а не глобальная роль)","3: local quality (в UI уточнено, что роли не заменяют друг друга, а внутри эпика роль закрепляется за одним сотрудником)","24: intermediary (resourceIdByEpicRoleKey выступает посредником между candidate pool и WIP/score selection)"],"resolved":"оптимизированный расчёт переиспользует одного сотрудника для каждой пары эпик/роль, но может выбрать другого сотрудника той же роли в другом эпике; regression-тесты покрывают обе стороны ограничения"}
+
+## 2026-05-08 11:17:59 — TRIZ_APPLIED
+- Task ID: 20260508-104618-31f0
+- Branch: codex/20260508-104618-31f0-stsenarii-roli
+- Title: сценарии роли
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделена взаимозаменяемость сотрудников внутри одной роли и ownership роли внутри эпика: расчет фиксирует одного сотрудника на пару эпик/роль, но позволяет разным эпикам использовать разных сотрудников той же роли.
+- Details: {"applied_at":"2026-05-08 11:17:59"}
+
 ## 2026-05-07 21:11:06 — TRIZ_TRIGGER
 - Task ID: 20260507-210014-adf7
 - Branch: codex/20260507-210014-adf7-pr

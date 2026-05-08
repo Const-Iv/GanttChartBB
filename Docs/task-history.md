@@ -14457,6 +14457,78 @@
 - reasons: cross_module_conflict, historical_recurrence
 - summary: Применено разделение критичного KPI и второстепенных controls: progress summary всегда видим и переносится внутри header, deadline/recalculate отложены до очень широкого viewport, добавлен viewport smoke guard.
 
+### QA_ATTEMPT #2 — 2026-05-07 21:15:49
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-07 21:17:37
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-07 21:17:37
+
+### PREVIEW_READY — 2026-05-07 21:17:38
+- source: qa_cycle
+- status: RUNNING
+- pid: 38279
+- frontend_url: http://localhost:3387/gant
+- backend_url: http://localhost:4387/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
+- prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+
+### QA_ATTEMPT #3 — 2026-05-08 10:30:23
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 10:32:13
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-08 10:32:13
+
+### PREVIEW_READY — 2026-05-08 10:32:13
+- source: qa_cycle
+- status: RUNNING
+- pid: 38279
+- frontend_url: http://localhost:3387/gant
+- backend_url: http://localhost:4387/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
+- prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+
+### QA_ATTEMPT #4 — 2026-05-08 11:14:14
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 11:16:03
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-08 11:16:03
+
+### PREVIEW_READY — 2026-05-08 11:16:03
+- source: qa_cycle
+- status: RUNNING
+- pid: 38279
+- frontend_url: http://localhost:3387/gant
+- backend_url: http://localhost:4387/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
+- prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+
 <!-- /TASK:20260507-204433-5f28 -->
 
 ## Task 20260507-210014-adf7 — PR
@@ -14521,4 +14593,115 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-07 21:12:46
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: e8a668a34098c81583b9404099b3c4f4a9a3fe05
+- autocommit_applied: true
+- autocommit_sha: e8a668a34098c81583b9404099b3c4f4a9a3fe05
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-07 21:13:46
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-07 21:13:46
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 88cb7e6dc31c26dd525a38b17b6860abf678c842
+- cleanup_status: done
+
 <!-- /TASK:20260507-210014-adf7 -->
+
+## Task 20260508-104618-31f0 — сценарии роли
+<!-- TASK:20260508-104618-31f0 -->
+- Task ID: `20260508-104618-31f0`
+- Title: сценарии роли
+- Branch: `codex/20260508-104618-31f0-stsenarii-roli`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260508-104618-31f0/gantt-bb-stsenarii-roli`
+- Created At: 2026-05-08 10:46:18
+- Base Ref: `origin/main`
+- Start SHA: `e8a668a34098c81583b9404099b3c4f4a9a3fe05`
+
+### START — 2026-05-08 10:46:18
+- task_id: 20260508-104618-31f0
+- title: сценарии роли
+- branch: codex/20260508-104618-31f0-stsenarii-roli
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260508-104618-31f0/gantt-bb-stsenarii-roli
+- base_ref: origin/main
+- start_sha: e8a668a34098c81583b9404099b3c4f4a9a3fe05
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) сценарии роли
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-08 11:06:33
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-08 11:08:21
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/scenarios/planningConstraints.test.ts, src/lib/scenarios/planningConstraints.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","scenarios","planningconstraintstest","planningconstraints"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-05-08 11:08:21
+- status: PASS
+- head_sha: e8a668a34098c81583b9404099b3c4f4a9a3fe05
+- qa_last_pass_at: 2026-05-08 11:08:21
+
+### PREVIEW_READY — 2026-05-08 11:08:22
+- source: qa_cycle
+- status: RUNNING
+- pid: 39254
+- frontend_url: http://localhost:3281/gant
+- backend_url: http://localhost:4281/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-104618-31f0-stsenarii-roli-dev-all.log
+- prepared_sha: e8a668a34098c81583b9404099b3c4f4a9a3fe05
+
+### TRIZ_APPLIED — 2026-05-08 11:17:59
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разделена взаимозаменяемость сотрудников внутри одной роли и ownership роли внутри эпика: расчет фиксирует одного сотрудника на пару эпик/роль, но позволяет разным эпикам использовать разных сотрудников той же роли.
+
+### QA_REUSE — 2026-05-08 11:17:59
+- status: PASS
+- head_sha: e8a668a34098c81583b9404099b3c4f4a9a3fe05
+- qa_last_pass_at: 2026-05-08 11:08:21
+
+### COMMIT_PUSH — 2026-05-08 11:18:01
+- qa_status: PASS
+- commit_sha: d5990bab75d82e98c07e5d94c066d5a8729e9cc1
+- commit_message: Ver. 4.68 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/scenarios/planningConstraints.test.ts, src/lib/scenarios/planningConstraints.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-08 11:18:04
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260508-104618-31f0-stsenarii-roli
+- merge_commit_sha: 1827935656d0bf93f103b6b3a4e6bc39f141382c
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260508-104618-31f0 -->
