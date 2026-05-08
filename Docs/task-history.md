@@ -14529,6 +14529,174 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
 - prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
 
+### QA_ATTEMPT #5 — 2026-05-08 11:16:48
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 11:18:38
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-08 11:18:38
+
+### PREVIEW_READY — 2026-05-08 11:18:38
+- source: qa_cycle
+- status: RUNNING
+- pid: 38279
+- frontend_url: http://localhost:3387/gant
+- backend_url: http://localhost:4387/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
+- prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+
+### QA_ATTEMPT #6 — 2026-05-08 11:21:37
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 11:23:26
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-08 11:23:26
+
+### PREVIEW_READY — 2026-05-08 11:23:26
+- source: qa_cycle
+- status: RUNNING
+- pid: 38279
+- frontend_url: http://localhost:3387/gant
+- backend_url: http://localhost:4387/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
+- prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+
+### QA_ATTEMPT #7 — 2026-05-08 11:32:27
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 11:34:16
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-08 11:34:16
+
+### PREVIEW_READY — 2026-05-08 11:34:16
+- source: qa_cycle
+- status: RUNNING
+- pid: 38279
+- frontend_url: http://localhost:3387/gant
+- backend_url: http://localhost:4387/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
+- prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+
+### QA_ATTEMPT #8 — 2026-05-08 11:39:05
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 11:40:54
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-08 11:40:54
+
+### PREVIEW_READY — 2026-05-08 11:40:54
+- source: qa_cycle
+- status: RUNNING
+- pid: 38279
+- frontend_url: http://localhost:3387/gant
+- backend_url: http://localhost:4387/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
+- prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+
+### QA_ATTEMPT #9 — 2026-05-08 11:45:57
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 11:47:45
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-08 11:47:45
+
+### PREVIEW_READY — 2026-05-08 11:47:45
+- source: qa_cycle
+- status: RUNNING
+- pid: 38279
+- frontend_url: http://localhost:3387/gant
+- backend_url: http://localhost:4387/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
+- prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+
+### QA_ATTEMPT #10 — 2026-05-08 11:52:48
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 11:54:37
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-08 11:54:37
+
+### PREVIEW_READY — 2026-05-08 11:54:37
+- source: qa_cycle
+- status: RUNNING
+- pid: 38279
+- frontend_url: http://localhost:3387/gant
+- backend_url: http://localhost:4387/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
+- prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+
+### QA_ATTEMPT #11 — 2026-05-08 12:05:32
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 12:07:21
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-08 12:07:21
+
+### PREVIEW_READY — 2026-05-08 12:07:21
+- source: qa_cycle
+- status: RUNNING
+- pid: 38279
+- frontend_url: http://localhost:3387/gant
+- backend_url: http://localhost:4387/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
+- prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+
 <!-- /TASK:20260507-204433-5f28 -->
 
 ## Task 20260507-210014-adf7 — PR
@@ -14704,4 +14872,91 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-08 11:18:36
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b7227297fabd015521cdfe9f0637bf1961875605
+- autocommit_applied: true
+- autocommit_sha: b7227297fabd015521cdfe9f0637bf1961875605
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-08 11:28:43
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-08 11:28:43
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: d5990bab75d82e98c07e5d94c066d5a8729e9cc1
+- cleanup_status: done
+
 <!-- /TASK:20260508-104618-31f0 -->
+
+## Task 20260508-121333-0d97 — ТОС оптимизация
+<!-- TASK:20260508-121333-0d97 -->
+- Task ID: `20260508-121333-0d97`
+- Title: ТОС оптимизация
+- Branch: `codex/20260508-121333-0d97-tos-optimizatsiya`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260508-121333-0d97/gantt-bb-tos-optimizatsiya`
+- Created At: 2026-05-08 12:13:34
+- Base Ref: `origin/main`
+- Start SHA: `b7227297fabd015521cdfe9f0637bf1961875605`
+
+### START — 2026-05-08 12:13:34
+- task_id: 20260508-121333-0d97
+- title: ТОС оптимизация
+- branch: codex/20260508-121333-0d97-tos-optimizatsiya
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260508-121333-0d97/gantt-bb-tos-optimizatsiya
+- base_ref: origin/main
+- start_sha: b7227297fabd015521cdfe9f0637bf1961875605
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) ТОС оптимизация
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### TRIZ_TRIGGER — 2026-05-08 12:19:21
+- status: required
+- reasons: historical_recurrence
+- changed_files: -
+- details: {"historicalRecurrence":{"matched":true,"tokens":["оптимизация"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"оптимизация"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"оптимизация"},{"source":"Docs/qa-implementation-log.md","token":"оптимизация"}]}}
+
+### QA_ATTEMPT #1 — 2026-05-08 12:19:21
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-05-08 12:19:24
+- qa_status: PASS
+- commit_sha: 8856743394c6b87a25444b91ad1275f1331a984e
+- commit_message: Ver. 4.70 docs: sync operational docs artifacts | билд прошел
+- changed_files: -
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-08 12:19:27
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260508-121333-0d97-tos-optimizatsiya
+- merge_commit_sha: d483b4a03a7bf5288830c116b67731c79128896b
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260508-121333-0d97 -->

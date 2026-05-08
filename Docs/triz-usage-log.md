@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-08 12:19:21 — TRIZ_TRIGGER
+- Task ID: 20260508-121333-0d97
+- Branch: codex/20260508-121333-0d97-tos-optimizatsiya
+- Title: ТОС оптимизация
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["оптимизация"],"matches":[{"source":"plans/2026-03-12-1436-plan-fact-periods.md","token":"оптимизация"},{"source":"plans/2026-04-29-1159-scenario-budget-deadline-optimization.md","token":"оптимизация"},{"source":"Docs/qa-implementation-log.md","token":"оптимизация"}]}}
+
 ## 2026-05-08 11:08:21 — TRIZ_TRIGGER
 - Task ID: 20260508-104618-31f0
 - Branch: codex/20260508-104618-31f0-stsenarii-roli
