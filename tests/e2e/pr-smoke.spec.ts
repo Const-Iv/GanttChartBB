@@ -531,9 +531,24 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await expect(ganttLeftModeSwitch.getByRole("button", { name: "Плоский" })).toBeVisible();
     await expect(ganttPrimaryRow.getByTestId("gantt-add-group")).toBeVisible();
     await expect(ganttPrimaryRow.getByRole("button", { name: "Фильтр" })).toBeVisible();
-    await expect(ganttCheckboxes.getByLabel("Загрузка")).toBeVisible();
+    await expect(ganttCheckboxes.getByLabel("Загрузка")).toHaveCount(0);
     await expect(ganttCheckboxes.getByLabel("Зависимости")).toBeVisible();
-    await expect(ganttCheckboxes.getByLabel("Критический путь")).toBeVisible();
+    await expect(ganttCheckboxes.getByText("Критический путь")).toHaveCount(0);
+    await expect(ganttPanel.getByTestId("critical-path-summary").getByLabel("Критический путь")).toBeVisible();
+    const resourceLoadMap = page.getByTestId("resource-load-map-section");
+    const resourceLoadToggle = resourceLoadMap.getByTestId("resource-load-map-toggle");
+    await expect(resourceLoadMap.getByText("Карта загрузки сотрудников")).toBeVisible();
+    await expect(resourceLoadToggle).toBeVisible();
+    await expect(resourceLoadMap.getByTestId("resource-load-map-status")).toBeVisible();
+    if (await resourceLoadToggle.isChecked()) {
+      await resourceLoadToggle.uncheck();
+    }
+    const resourceLoadContent = resourceLoadMap.getByText(/Активные сотрудники|Добавьте сотрудников|Карта загрузки пересчитывается/);
+    await expect(resourceLoadMap.getByText("Карта загрузки сотрудников")).toBeVisible();
+    await expect(resourceLoadMap.getByTestId("resource-load-map-status")).toBeVisible();
+    await expect(resourceLoadContent).toHaveCount(0);
+    await resourceLoadToggle.check();
+    await expect(resourceLoadContent).toBeVisible();
     const collapseEpicsButton = ganttSecondaryRow.getByRole("button", { name: "Свернуть эпики" });
     const collapseGroupsButton = ganttSecondaryRow.getByRole("button", { name: "Свернуть группы" });
     const expandAllButton = ganttSecondaryRow.getByRole("button", { name: "Развернуть всё" });
@@ -628,6 +643,137 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await timelineExpandAllButton.click();
     await expect(page.locator("[data-timeline-helicopter-row-kind='epic']")).toHaveCount(1);
     await expect(timelineExpandAllButton).toBeDisabled();
+  });
+});
+
+test("PR smoke: project header keeps controls visible and ordered while resizing", async ({ page, request }) => {
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    await page.setViewportSize({ width: 1807, height: 900 });
+    await openQaWorkspaceRoute(page, workspace, "gantt");
+
+    for (const width of [1807, 1728, 1536, 1366, 1280, 1100, 1065]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(250);
+
+      const header = page.locator("header").first();
+      const progressSummary = page.getByTestId("project-header-progress-summary");
+      const maxExpectedHeaderHeight = width >= 1360 ? 128 : 176;
+      await expect(progressSummary).toBeVisible();
+      await expect(progressSummary.getByText("Прогресс")).toBeVisible();
+      await expect(progressSummary.getByText("Время")).toBeVisible();
+      await expect(progressSummary.getByText("Дельта")).toBeVisible();
+      await expect(header.getByRole("button", { name: "Save" })).toBeVisible();
+      await expect(header.getByRole("button", { name: "Load" })).toBeVisible();
+      await expect(header.getByRole("button", { name: "New" })).toHaveCount(0);
+      await expect(header.getByRole("button", { name: "Scenarios" })).toBeVisible();
+      await expect(header.getByText("Старт:", { exact: true })).toBeVisible();
+      await expect(header.getByText("Дедлайн:", { exact: true })).toBeVisible();
+      const recalculateButton = page.getByTestId("project-header-recalculate");
+      await expect(recalculateButton).toBeVisible();
+      if (((await recalculateButton.textContent()) || "").replace(/\s+/g, " ").trim() === "Upd") {
+        await recalculateButton.click();
+        await expect(recalculateButton).toHaveAttribute("aria-label", "Расчет актуален");
+      }
+      await expect(recalculateButton).not.toContainText("Act");
+      await expect(page.getByTestId("project-header-recalculate-ok-icon")).toBeVisible();
+      await expect(page.getByTestId("project-tab-gantt")).toBeVisible();
+      await expect(page.getByTestId("project-tab-timeline")).toBeVisible();
+      await expect(page.getByTestId("project-tab-dict")).toBeVisible();
+      await expect(page.getByTestId("project-tab-budget")).toBeVisible();
+      await expect(page.getByTestId("project-tab-analytics")).toBeVisible();
+      const criticalPathSummary = page.getByTestId("critical-path-summary");
+      await expect(criticalPathSummary).toBeVisible();
+      await expect(criticalPathSummary.getByLabel("Критический путь")).toBeVisible();
+      await expect(page.getByTestId("critical-path-task-count")).toContainText(/из \d+ задач \(\d+%\)/);
+      await expect(criticalPathSummary).not.toContainText("критичных");
+      await expect(page.getByTestId("gantt-toolbar-checkboxes").getByText("Критический путь")).toHaveCount(0);
+      await expect(page.getByTestId("gantt-toolbar-checkboxes").getByLabel("Загрузка")).toHaveCount(0);
+      await expect(page.getByTestId("resource-load-map-section").getByLabel("Загрузка")).toBeVisible();
+      await expect(page.getByTestId("resource-load-map-status")).toBeVisible();
+      await expect(page.getByText(/CPM Auto-Scheduling|Плоский leaf view/)).toHaveCount(0);
+
+      const layout = await header.evaluate((headerElement) => {
+        const rectFor = (element: Element) => {
+          const box = element.getBoundingClientRect();
+          return {
+            x: box.x,
+            y: box.y,
+            width: box.width,
+            height: box.height,
+            right: box.right,
+            bottom: box.bottom,
+            label: element.textContent?.replace(/\s+/g, " ").trim() || element.getAttribute("aria-label") || element.tagName,
+          };
+        };
+        const headerBox = rectFor(headerElement);
+        const heightFor = (element: Element | null | undefined) =>
+          element ? Math.round(element.getBoundingClientRect().height) : -1;
+        const startButton = [...headerElement.querySelectorAll("button")]
+          .find((element) => element.textContent?.replace(/\s+/g, " ").includes("Старт:"));
+        const recalculateButton = headerElement.querySelector("[data-testid='project-header-recalculate']");
+        const deadlineBlock = headerElement.querySelector("[data-testid='project-header-deadline']");
+        const progressBlock = headerElement.querySelector("[data-testid='project-header-progress-summary']");
+        const candidates = [
+          ...headerElement.querySelectorAll("button"),
+          ...headerElement.querySelectorAll("[data-testid='project-header-progress-summary'], [data-testid='project-header-deadline']"),
+        ].filter((element) => {
+          const style = window.getComputedStyle(element);
+          const box = element.getBoundingClientRect();
+          return style.display !== "none" && style.visibility !== "hidden" && box.width > 0 && box.height > 0;
+        });
+        const boxes = candidates.map(rectFor);
+        const overflowing = boxes
+          .filter((box) =>
+            box.x < headerBox.x - 1 ||
+            box.y < headerBox.y - 1 ||
+            box.right > headerBox.right + 1 ||
+            box.bottom > headerBox.bottom + 1
+          )
+          .map((box) => box.label);
+        const overlaps: string[] = [];
+        for (let index = 0; index < boxes.length; index += 1) {
+          for (let nextIndex = index + 1; nextIndex < boxes.length; nextIndex += 1) {
+            const first = boxes[index];
+            const second = boxes[nextIndex];
+            const overlapX = Math.min(first.right, second.right) - Math.max(first.x, second.x);
+            const overlapY = Math.min(first.bottom, second.bottom) - Math.max(first.y, second.y);
+            if (overlapX > 1 && overlapY > 1) {
+              overlaps.push(`${first.label} / ${second.label}`);
+            }
+          }
+        }
+        return {
+          header: headerBox,
+          overflowing,
+          overlaps,
+          rowHeights: {
+            recalculate: heightFor(recalculateButton),
+            start: heightFor(startButton),
+            deadline: heightFor(deadlineBlock),
+            progress: heightFor(progressBlock),
+          },
+          recalculateText: recalculateButton?.textContent?.replace(/\s+/g, " ").trim() || "",
+          topRowOrder: {
+            recalculateBeforeStart:
+              recalculateButton && startButton
+                ? rectFor(recalculateButton).right <= rectFor(startButton).x + 1 &&
+                  Math.abs(rectFor(recalculateButton).y - rectFor(startButton).y) <= 1
+                : false,
+          },
+        };
+      });
+      expect(layout.header.height).toBeLessThanOrEqual(maxExpectedHeaderHeight);
+      expect(layout.rowHeights.recalculate).toBeGreaterThan(0);
+      expect(layout.rowHeights.start).toBeGreaterThan(0);
+      expect(layout.rowHeights.deadline).toBeGreaterThan(0);
+      expect(layout.rowHeights.recalculate).toBe(layout.rowHeights.start);
+      expect(layout.rowHeights.progress).toBe(layout.rowHeights.start);
+      expect(layout.rowHeights.progress).toBe(layout.rowHeights.deadline);
+      expect(layout.recalculateText).not.toBe("Act");
+      expect(layout.topRowOrder.recalculateBeforeStart).toBe(true);
+      expect(layout.overflowing).toEqual([]);
+      expect(layout.overlaps).toEqual([]);
+    }
   });
 });
 
