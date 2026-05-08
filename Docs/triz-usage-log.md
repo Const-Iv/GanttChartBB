@@ -2,6 +2,25 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-08 14:59:35 — TRIZ_TRIGGER
+- Task ID: 20260508-144811-c0ed
+- Branch: codex/20260508-144811-c0ed-share-starter-rules-with-gantt-bb
+- Title: Share starter rules with gantt-bb
+- Status: required
+- Reasons: historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","productcharter","projectcontext","qaplaybook","agents","claude","codexmemory","qaimplementationlog","readme","starterruleregistry"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+## 2026-05-08T12:00:39.969Z 20260508-144811-c0ed — TRIZ_APPLIED
+
+- Branch: `codex/20260508-144811-c0ed-share-starter-rules-with-gantt-bb`
+- Reasons: historical_recurrence
+- Противоречие: нужно быстро разнести reusable starter governance в несколько downstream-проектов, но нельзя превращать это в bulk-copy, затирать product charter wording или импортировать manual-review rules.
+- ИКР: каждый проект получает только утверждённые missing rules в своём managed task worktree; product-specific документы и runtime state сохраняются, а manual-review/blocked rules остаются вне автоматического импорта.
+- Подходы: segmentation / separation by project and rule status; preliminary action через owner-approved target list и dry-run task seed; standard interface через downstream `task:start`, registry dedupe и deterministic QA.
+- Что устранено: риск повторить ошибку слепого выбора проектов и риск governance drift, где правило появляется только в одном mirror-файле или дублируется вместо registry-aware импорта.
+- Guard: `npm run lint`, targeted rule import guard и `npm run task:qa:agent` прошли; excluded/dirty projects не изменялись.
+
 ## 2026-05-08 14:30:08 — TRIZ_TRIGGER
 - Task ID: 20260508-141039-903e
 - Branch: codex/20260508-141039-903e-dizayn-kod

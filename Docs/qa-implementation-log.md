@@ -1,5 +1,17 @@
 # QA implementation log
 
+## 2026-05-08T11:57:00.106Z - Rule-share baseline import
+
+- Starter source: /Users/constantine.ivshin/!AI/new-project-starter
+- Starter HEAD: 44421e069af01ccd9be5db07816ffb0a7b44d54c
+- Approved project: gantt-bb
+- Imported reusable rules: starter.project-intake.mission-vision-project-level, starter.project-intake.hypothesis-decisions-not-approved, starter.project-bootstrap.conversational-command, starter.reports.multi-source-labels, starter.project-intake.post-publish-local-actions, starter.rule-sync.owner-report-decision-format, starter.rule-share.blocked-rules-codex-self-check, starter.rule-sync.import-logs-as-evidence, starter.governance.owner-facing-plain-language, starter.qa.deterministic-evidence-required, starter.project-intake.capability-decisions-portable, starter.project-intake.unknown-root-technology-echo-test, starter.agent.contract-challenge, starter.conveyor.dirty-source-blocker-report, starter.qa.ui-browser-oracle, starter.conveyor.task-slug-readable, starter.project-intake.full-gate-before-feature-work, starter.project-intake.integration-review-path, starter.skills.generated-trees-not-core
+- Registered already-present rules: none
+- Skipped product-specific areas: product charter wording, adapters, profiles, local rules, credentials, runtime state and private notes.
+- Changed canonical files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/index.md, .memory-bank/product-charter.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, README.md
+- Deterministic QA result: PASS `npm run lint`; PASS targeted rule import guard (registry id and exact rule text found for every imported rule); PASS `npm run task:qa:agent`.
+- TRIZ decision: TRIZ_APPLIED recorded in Docs/triz-usage-log.md for historical_recurrence.
+
 ## 2026-05-07 19:22 MSK — Default Goal Loop + UI browser oracle governance
 
 - Source: пользователь попросил включить итерационный цикл по умолчанию для всех задач проекта и отдельно закрепить, что UI-задачи агент обязан проверять в браузере, а не перекладывать обнаружение ошибок на пользователя.

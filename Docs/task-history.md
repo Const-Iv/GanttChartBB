@@ -15324,6 +15324,78 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-132539-0d10-optimizatsiya-stsenariev-dev-all.log
 - prepared_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
 
+### QA_ATTEMPT #2 — 2026-05-08 14:54:57
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 14:56:51
+- status: PASS
+- head_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- qa_last_pass_at: 2026-05-08 14:56:51
+
+### PREVIEW_READY — 2026-05-08 14:56:51
+- source: qa_cycle
+- status: RUNNING
+- pid: 97773
+- frontend_url: http://localhost:3456/gant
+- backend_url: http://localhost:4456/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-132539-0d10-optimizatsiya-stsenariev-dev-all.log
+- prepared_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+
+### QA_ATTEMPT #3 — 2026-05-08 14:59:59
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 15:01:52
+- status: PASS
+- head_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- qa_last_pass_at: 2026-05-08 15:01:52
+
+### PREVIEW_READY — 2026-05-08 15:01:52
+- source: qa_cycle
+- status: RUNNING
+- pid: 97773
+- frontend_url: http://localhost:3456/gant
+- backend_url: http://localhost:4456/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-132539-0d10-optimizatsiya-stsenariev-dev-all.log
+- prepared_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+
+### QA_ATTEMPT #4 — 2026-05-08 15:05:42
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 15:07:35
+- status: PASS
+- head_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- qa_last_pass_at: 2026-05-08 15:07:35
+
+### PREVIEW_READY — 2026-05-08 15:07:35
+- source: qa_cycle
+- status: RUNNING
+- pid: 97773
+- frontend_url: http://localhost:3456/gant
+- backend_url: http://localhost:4456/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-132539-0d10-optimizatsiya-stsenariev-dev-all.log
+- prepared_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+
 <!-- /TASK:20260508-132539-0d10 -->
 
 ## Task 20260508-141039-903e — дизайн код
@@ -15455,6 +15527,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-08 14:55:30
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 84efe48c843a10fef2028ed8d0fb6e5ccd1f5d6d
+- autocommit_applied: true
+- autocommit_sha: 84efe48c843a10fef2028ed8d0fb6e5ccd1f5d6d
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-08 14:56:26
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-08 14:56:26
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: f196994ce066a07ee6e1fa7e249849c831d1e7a0
+- cleanup_status: done
+
 <!-- /TASK:20260508-141039-903e -->
 
 ## Task 20260508-144811-c0ed — Share starter rules with gantt-bb
@@ -15482,5 +15582,108 @@
 - dependency_bootstrap_root_status: installed
 - dependency_bootstrap_backend_status: ready
 - dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-08 14:59:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### TRIZ_TRIGGER — 2026-05-08 14:59:35
+- status: required
+- reasons: historical_recurrence
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/index.md, .memory-bank/product-charter.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, AGENTS.md, CLAUDE.md, CODEX_MEMORY.md, Docs/qa-implementation-log.md, README.md, .memory-bank/starter-rule-registry.json
+- details: {"historicalRecurrence":{"matched":true,"tokens":["share","starter","rules","gantt","coderules","productcharter","projectcontext","qaplaybook","agents","claude","codexmemory","qaimplementationlog","readme","starterruleregistry"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"rules"},{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"rules"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"rules"},{"source":"plans/2026-02-19-1300-minimize-cursorrules.md","token":"rules"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"rules"}]}}
+
+### QA_CHECKPOINT — 2026-05-08 14:59:35
+- status: PASS
+- head_sha: f698e823435f84c28ed688afb7e33a5617b09902
+- qa_last_pass_at: 2026-05-08 14:59:35
+
+### PREVIEW_READY — 2026-05-08 14:59:36
+- source: qa_cycle
+- status: RUNNING
+- pid: 73403
+- frontend_url: http://localhost:3221/gant
+- backend_url: http://localhost:4221/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-144811-c0ed-share-starter-rules-with-gantt-bb-dev-all.log
+- prepared_sha: f698e823435f84c28ed688afb7e33a5617b09902
+
+### QA_ATTEMPT #2 — 2026-05-08 15:16:32
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 15:16:32
+- status: PASS
+- head_sha: f698e823435f84c28ed688afb7e33a5617b09902
+- qa_last_pass_at: 2026-05-08 15:16:32
+
+### PREVIEW_READY — 2026-05-08 15:16:32
+- source: qa_cycle
+- status: RUNNING
+- pid: 73403
+- frontend_url: http://localhost:3221/gant
+- backend_url: http://localhost:4221/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-144811-c0ed-share-starter-rules-with-gantt-bb-dev-all.log
+- prepared_sha: f698e823435f84c28ed688afb7e33a5617b09902
+
+### QA_REUSE — 2026-05-08 15:16:41
+- status: PASS
+- head_sha: f698e823435f84c28ed688afb7e33a5617b09902
+- qa_last_pass_at: 2026-05-08 15:16:32
+
+### QA_ATTEMPT #3 — 2026-05-08 15:18:32
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: irrelevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 15:18:32
+- status: PASS
+- head_sha: f698e823435f84c28ed688afb7e33a5617b09902
+- qa_last_pass_at: 2026-05-08 15:18:32
+
+### PREVIEW_READY — 2026-05-08 15:18:32
+- source: qa_cycle
+- status: RUNNING
+- pid: 73403
+- frontend_url: http://localhost:3221/gant
+- backend_url: http://localhost:4221/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-144811-c0ed-share-starter-rules-with-gantt-bb-dev-all.log
+- prepared_sha: f698e823435f84c28ed688afb7e33a5617b09902
+
+### QA_REUSE — 2026-05-08 15:18:38
+- status: PASS
+- head_sha: f698e823435f84c28ed688afb7e33a5617b09902
+- qa_last_pass_at: 2026-05-08 15:18:32
+
+### COMMIT_PUSH — 2026-05-08 15:18:41
+- qa_status: PASS
+- commit_sha: 456093d07bf1b89f8768c52a17be31e23704deba
+- commit_message: Ver. 4.73 feat: share starter rules with gantt-bb | билд прошел
+- changed_files: .cursorrules, .memory-bank/code-rules.md, .memory-bank/index.md, .memory-bank/product-charter.md, .memory-bank/project-context.md, .memory-bank/qa-playbook.md, .memory-bank/starter-rule-registry.json, AGENTS.md, CLAUDE.md, README.md
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-08 15:18:44
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260508-144811-c0ed-share-starter-rules-with-gantt-bb
+- merge_commit_sha: cc0da65d34231c3fc810475164cd05b597f45b3f
+- reason: -
+- resume_command: -
 
 <!-- /TASK:20260508-144811-c0ed -->
