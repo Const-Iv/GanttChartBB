@@ -3396,7 +3396,7 @@ function ProjectApp() {
   };
 
   const renderPeriodAutoReportPanel = () => (
-    <div className="border border-brand-gray rounded-md overflow-hidden">
+    <div className="bb-panel">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
         <span>Автоотчет периода</span>
         <span className="text-[10px] font-normal text-brand-black/60">
@@ -3528,7 +3528,7 @@ function ProjectApp() {
               </div>
             </div>
 
-            <div className="border border-brand-gray rounded-md overflow-hidden">
+            <div className="bb-panel">
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 План по группам
               </div>
@@ -3594,7 +3594,7 @@ function ProjectApp() {
               )
                 .sort((left, right) => left[1].resourceLabel.localeCompare(right[1].resourceLabel, "ru"))
                 .map(([resourceId, resource]) => (
-                  <div key={resourceId} className="border border-brand-gray rounded-md overflow-hidden">
+                  <div key={resourceId} className="bb-panel">
                     <div className="px-4 py-2 bg-surface-muted">
                       <div className="text-xs font-semibold text-brand-black">{resource.resourceLabel}</div>
                       <div className="text-[10px] text-brand-black/60">
@@ -3668,7 +3668,7 @@ function ProjectApp() {
               </div>
             </div>
 
-            <div className="border border-brand-gray rounded-md overflow-hidden">
+            <div className="bb-panel">
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 План-факт по группам
               </div>
@@ -17742,7 +17742,7 @@ function ProjectApp() {
     if (relevantResolutions.length === 0) return null;
 
     return (
-      <div className="border border-brand-gray rounded-md overflow-hidden">
+      <div className="bb-panel">
         <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">{title}</div>
         <div className="px-3 py-3 space-y-3 text-[11px]">
           {preview.columnIssues.length > 0 && (
@@ -19588,7 +19588,7 @@ function ProjectApp() {
                   </div>
                 )}
                 {timeDoctorPreview.newResources.length > 0 && (
-                  <div className="border border-brand-gray rounded-md overflow-hidden">
+                  <div className="bb-panel">
                     <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                       Новые сотрудники ({timeDoctorPreview.newResources.length})
                     </div>
@@ -19753,7 +19753,7 @@ function ProjectApp() {
 
             {timeDoctorImportStep === "staff" && (
               <div className="space-y-3 text-[11px]">
-                <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="bb-panel">
                   <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                     Сверка сотрудников ({timeDoctorPreview.newResources.length})
                   </div>
@@ -19881,7 +19881,7 @@ function ProjectApp() {
 
             {timeDoctorImportStep === "resolve" && (
               <div className="space-y-3 text-[11px]">
-                <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="bb-panel">
                   <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                     Завершённые задачи ({timeDoctorCompletedConflicts.length})
                   </div>
@@ -20285,7 +20285,7 @@ function ProjectApp() {
                   </div>
                 </div>
 
-                <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="bb-panel">
                   <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                     Проекты в файле ({paymentImportPreview.projectOptions.length})
                   </div>
@@ -20345,7 +20345,7 @@ function ProjectApp() {
                     Есть несопоставленные сотрудники. Пока это не исправлено, импорт применить нельзя.
                   </div>
                 )}
-                <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="bb-panel">
                   <div className="px-3 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                     Сотрудники ({paymentImportPreview.people.length})
                   </div>
@@ -20617,12 +20617,12 @@ function ProjectApp() {
 
       {activeTab === "dict" && (
         <div className="order-30 flex-1 overflow-auto bg-white">
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-4">
+          <div className="space-y-4 p-4 xl:p-6">
+            <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-brand-black">Каталог</h3>
             </div>
 
-            <div className="flex items-center gap-2 mb-4">
+            <div className={segmentedShellClassName}>
               {[
                 { id: "roles", label: "Роли" },
                 { id: "team", label: "Команда" },
@@ -20645,10 +20645,10 @@ function ProjectApp() {
                     }
                     setActiveTab("dict");
                   }}
-                  className={`px-2 py-1 text-xs rounded-md border transition-colors ${
+                  className={`${segmentedButtonBaseClassName} ${
                     dictTab === tab.id
-                      ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
-                      : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                      ? segmentedButtonActiveClassName
+                      : segmentedButtonIdleClassName
                   }`}
                 >
                   {tab.label}
@@ -20980,12 +20980,12 @@ function ProjectApp() {
 
       {activeTab === "team" && (
         <div className="order-30 flex-1 overflow-auto bg-white">
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-4">
+          <div className="space-y-4 p-4 xl:p-6">
+            <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-brand-black">Каталог</h3>
             </div>
 
-            <div className="flex items-center gap-2 mb-6">
+            <div className={segmentedShellClassName}>
               {[
                 { id: "roles", label: "Роли" },
                 { id: "team", label: "Команда" },
@@ -21009,10 +21009,10 @@ function ProjectApp() {
                     }
                     setActiveTab("dict");
                   }}
-                  className={`px-2 py-1 text-xs rounded-md border transition-colors ${
+                  className={`${segmentedButtonBaseClassName} ${
                     dictTab === tab.id
-                      ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
-                      : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                      ? segmentedButtonActiveClassName
+                      : segmentedButtonIdleClassName
                   }`}
                 >
                   {tab.label}
@@ -21031,27 +21031,27 @@ function ProjectApp() {
             </div>
 
             <div className="grid grid-cols-4 gap-3 mb-4">
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">Активных сотрудников</div>
-                <div className="text-lg font-semibold text-brand-black">
+                <div className="bb-kpi-value">
                   {resourceOverview.totalResources}
                 </div>
               </div>
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">Сотрудников всего</div>
-                <div className="text-lg font-semibold text-brand-black">
+                <div className="bb-kpi-value">
                   {resources.length}
                 </div>
               </div>
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">Перегружены</div>
-                <div className="text-lg font-semibold text-brand-black">
+                <div className="bb-kpi-value">
                   {resourceOverview.overloadedResources}
                 </div>
               </div>
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">Средняя загрузка</div>
-                <div className="text-lg font-semibold text-brand-black">
+                <div className="bb-kpi-value">
                   {Math.round(resourceOverview.averageLoadPercent)}%
                 </div>
               </div>
@@ -21885,12 +21885,12 @@ function ProjectApp() {
 
       {activeTab === "services" && (
         <div className="order-30 flex-1 overflow-auto bg-white">
-          <div className="p-6 space-y-6">
+          <div className="space-y-4 p-4 xl:p-6">
             <div className="flex items-center justify-between gap-4">
               <h3 className="text-sm font-semibold text-brand-black">Каталог</h3>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className={segmentedShellClassName}>
               {[
                 { id: "roles", label: "Роли" },
                 { id: "team", label: "Команда" },
@@ -21914,10 +21914,10 @@ function ProjectApp() {
                     }
                     setActiveTab("dict");
                   }}
-                  className={`px-2 py-1 text-xs rounded-md border transition-colors ${
+                  className={`${segmentedButtonBaseClassName} ${
                     dictTab === tab.id
-                      ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
-                      : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                      ? segmentedButtonActiveClassName
+                      : segmentedButtonIdleClassName
                   }`}
                 >
                   {tab.label}
@@ -21946,19 +21946,19 @@ function ProjectApp() {
             </div>
 
             <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">План, $</div>
-                <div className="text-lg font-semibold text-brand-black">
+                <div className="bb-kpi-value">
                   {formatMoney(serviceTotals.plan)}
                 </div>
               </div>
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">Факт, $</div>
-                <div className="text-lg font-semibold text-brand-black">
+                <div className="bb-kpi-value">
                   {formatMoney(serviceTotals.actual)}
                 </div>
               </div>
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">Отклонение</div>
                 <div
                   className={`text-lg font-semibold ${
@@ -21975,7 +21975,7 @@ function ProjectApp() {
             </div>
 
             <div className="space-y-4">
-              <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="bb-panel">
                 <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">План</div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
@@ -22056,7 +22056,7 @@ function ProjectApp() {
                 </div>
               </div>
 
-              <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="bb-panel">
                 <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">Факт</div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
@@ -22190,7 +22190,7 @@ function ProjectApp() {
           data-testid="project-panel-budget"
           data-project-panel="budget"
         >
-          <div className="p-6 space-y-6">
+          <div className="space-y-4 p-4 xl:p-6">
             <div className="flex items-center justify-between gap-4">
               <h3 className="text-sm font-semibold text-brand-black">Budget</h3>
               <div className="flex items-center gap-3">
@@ -22232,43 +22232,43 @@ function ProjectApp() {
             </div>
 
             <div className="grid grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7 gap-3">
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">План, ч</div>
-                <div className="text-lg font-semibold text-brand-black">
+                <div className="bb-kpi-value">
                   {formatHoursValue(budgetSummary.totalPlanHours)}
                 </div>
                 <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
                   Что было запланировано
                 </div>
               </div>
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">Факт, ч</div>
-                <div className="text-lg font-semibold text-brand-black">
+                <div className="bb-kpi-value">
                   {formatHoursValue(budgetSummary.totalActualHours)}
                 </div>
                 <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
                   Что реально отработано
                 </div>
               </div>
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">План, $</div>
-                <div className="text-lg font-semibold text-brand-black">
+                <div className="bb-kpi-value">
                   {formatMoney(budgetSummary.totalPlan)}
                 </div>
                 <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
                   Бюджет по плану
                 </div>
               </div>
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">Начислено, $</div>
-                <div className="text-lg font-semibold text-brand-black">
+                <div className="bb-kpi-value">
                   {formatMoney(budgetSummary.totalActual)}
                 </div>
                 <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
                   По факту часов и ставок
                 </div>
               </div>
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">Отклонение плана</div>
                 <div
                   className={`text-lg font-semibold ${
@@ -22285,16 +22285,16 @@ function ProjectApp() {
                   + выше плана, - ниже плана
                 </div>
               </div>
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">Выплачено, $</div>
-                <div className="text-lg font-semibold text-brand-black">
+                <div className="bb-kpi-value">
                   {formatMoney(paymentReconciliation.totalPaidAmount)}
                 </div>
                 <div className="mt-1 min-h-[24px] text-[10px] leading-tight text-brand-black/50">
                   Что реально выплатили
                 </div>
               </div>
-              <div className="rounded-md border border-brand-gray bg-white px-3 py-2">
+              <div className="bb-kpi-card px-3 py-2">
                 <div className="text-[10px] text-brand-black/60">Сальдо выплат</div>
                 <div
                   className={`text-lg font-semibold ${
@@ -22314,7 +22314,7 @@ function ProjectApp() {
             </div>
 
             {budgetSummary.groupRows.length > 0 && (
-              <div className="border border-brand-gray rounded-md overflow-hidden">
+              <div className="bb-panel">
                 <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                   Свод по группам (план / начислено)
                 </div>
@@ -22346,7 +22346,7 @@ function ProjectApp() {
               </div>
             )}
 
-            <div className="border border-brand-gray rounded-md overflow-hidden">
+            <div className="bb-panel">
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 Сверка выплат по сотрудникам
               </div>
@@ -22410,7 +22410,7 @@ function ProjectApp() {
               reportingPeriods={canonicalReportingPeriods}
             />
 
-            <div className="border border-brand-gray rounded-md overflow-hidden">
+            <div className="bb-panel">
               <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 Детализация начисления по назначениям
               </div>
@@ -22470,7 +22470,7 @@ function ProjectApp() {
 
       {activeTab === "analytics" && (
         <div className="order-40 flex-1 overflow-auto bg-white">
-          <div className="p-6 space-y-6">
+          <div className="space-y-4 p-4 xl:p-6">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-brand-black">Analytics</h3>
               <span className="text-[10px] text-brand-black/60">
@@ -22480,7 +22480,7 @@ function ProjectApp() {
 
             {renderPeriodAutoReportPanel()}
 
-            <div className="border border-brand-gray rounded-md overflow-hidden">
+            <div className="bb-panel">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Bottleneck-анализ</span>
                 {renderAnalyticsIntervalControls()}
@@ -22548,7 +22548,7 @@ function ProjectApp() {
                   )}
                 </div>
 
-                <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="bb-panel">
                   <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
                     % загрузки критического пути по ресурсам
                   </div>
@@ -22585,7 +22585,7 @@ function ProjectApp() {
 
                 {bottleneckMode === "hybrid_forecast" && (
                   <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                    <div className="border border-brand-gray rounded-md overflow-hidden">
+                    <div className="bb-panel">
                       <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
                         Очередь задач по исполнителям (backlog, дней)
                       </div>
@@ -22622,7 +22622,7 @@ function ProjectApp() {
                       </div>
                     </div>
 
-                    <div className="border border-brand-gray rounded-md overflow-hidden">
+                    <div className="bb-panel">
                       <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
                         Топ-3 задачи, сдвигающие дедлайн
                       </div>
@@ -22657,7 +22657,7 @@ function ProjectApp() {
                   </div>
                 )}
 
-                <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="bb-panel">
                   <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
                     Weekly heatmap загрузки ресурсов
                   </div>
@@ -22733,7 +22733,7 @@ function ProjectApp() {
               onWeeklyReportLineConfigChange={setWeeklyReportLineConfig}
             />
 
-            <div className="border border-brand-gray rounded-md overflow-hidden">
+            <div className="bb-panel">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Сверка план/факт</span>
                 {renderAnalyticsIntervalControls()}
@@ -22816,7 +22816,7 @@ function ProjectApp() {
                       </div>
                     </div>
 
-                    <div className="border border-brand-gray rounded-md overflow-hidden">
+                    <div className="bb-panel">
                       <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                         Сверка по сотрудникам
                       </div>
@@ -22869,7 +22869,7 @@ function ProjectApp() {
                       </div>
                     </div>
 
-                    <div className="border border-brand-gray rounded-md overflow-hidden">
+                    <div className="bb-panel">
                       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                         <span>План/факт по периодам</span>
                         <div className="flex flex-wrap items-center gap-2 text-[10px] font-normal">
@@ -23175,7 +23175,7 @@ function ProjectApp() {
                           </div>
                         )}
 
-                        <div className="border border-brand-gray rounded-md overflow-hidden">
+                        <div className="bb-panel">
                           <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                             Сервисы по периодам
                           </div>
@@ -23218,7 +23218,7 @@ function ProjectApp() {
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="border border-brand-gray rounded-md overflow-hidden">
+                      <div className="bb-panel">
                         <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                           Сроки (топ отклонений)
                         </div>
@@ -23259,7 +23259,7 @@ function ProjectApp() {
                         </div>
                       </div>
 
-                      <div className="border border-brand-gray rounded-md overflow-hidden">
+                      <div className="bb-panel">
                         <div className="px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                           Прогресс (топ отклонений)
                         </div>
@@ -23472,7 +23472,7 @@ function ProjectApp() {
               </div>
             )}
 
-            <div className="border border-brand-gray rounded-md overflow-hidden">
+            <div className="bb-panel">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Свод по отчетным циклам</span>
                 {renderAnalyticsIntervalControls()}
@@ -23508,7 +23508,7 @@ function ProjectApp() {
               </div>
             </div>
 
-            <div className="border border-brand-gray rounded-md overflow-hidden">
+            <div className="bb-panel">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Свод по отчетным неделям</span>
                 {renderAnalyticsIntervalControls()}
@@ -23544,7 +23544,7 @@ function ProjectApp() {
               </div>
             </div>
 
-            <div className="border border-brand-gray rounded-md overflow-hidden">
+            <div className="bb-panel">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Разрез по ролям</span>
                 {renderAnalyticsIntervalControls()}
@@ -23560,7 +23560,7 @@ function ProjectApp() {
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-4 p-4">
-                <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="bb-panel">
                   <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
                     Циклы
                   </div>
@@ -23592,7 +23592,7 @@ function ProjectApp() {
                     </tbody>
                   </table>
                 </div>
-                <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="bb-panel">
                   <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
                     Недели
                   </div>
@@ -23627,7 +23627,7 @@ function ProjectApp() {
               </div>
             </div>
 
-            <div className="border border-brand-gray rounded-md overflow-hidden">
+            <div className="bb-panel">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-brand-black bg-surface-muted">
                 <span>Разрез по сотрудникам</span>
                 {renderAnalyticsIntervalControls()}
@@ -23643,7 +23643,7 @@ function ProjectApp() {
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-4 p-4">
-                <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="bb-panel">
                   <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
                     Циклы
                   </div>
@@ -23675,7 +23675,7 @@ function ProjectApp() {
                     </tbody>
                   </table>
                 </div>
-                <div className="border border-brand-gray rounded-md overflow-hidden">
+                <div className="bb-panel">
                   <div className="px-3 py-2 text-[10px] font-semibold text-brand-black bg-white">
                     Недели
                   </div>
@@ -23999,11 +23999,11 @@ function ProjectApp() {
         </div>
       )}
 
-      <div className="contents" data-testid="project-app-shell">
+      <div className="contents bb-design-scope" data-testid="project-app-shell">
       {/* Top Application Header */}
       <header
         key="project-header"
-        className="order-10 relative z-30 flex shrink-0 flex-col gap-2 overflow-visible border-b border-brand-gray bg-white px-4 py-2 shadow-sm xl:px-6"
+        className="bb-app-header order-10 relative z-30 flex shrink-0 flex-col gap-2 overflow-visible px-4 py-2 xl:px-6"
       >
         <div className="grid w-full min-w-0 gap-3 min-[1024px]:grid-cols-[minmax(0,1fr)_auto_300px] min-[1024px]:items-center">
           <div className="flex min-w-0 items-center gap-3" data-testid="project-header-brand-group">
@@ -24013,6 +24013,7 @@ function ProjectApp() {
               alt="Business Booster Logo"
               width={110}
               height={50}
+              priority
               className="flex-shrink-0 object-contain"
               style={{ width: 110, height: "auto" }}
             />
@@ -24293,7 +24294,7 @@ function ProjectApp() {
       >
       {activeTab === "scenarios" && (
         <div className="order-40 flex-1 overflow-auto bg-white">
-          <div className="p-6 space-y-6">
+          <div className="space-y-4 p-4 xl:p-6">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-brand-black">Сценарии оценки</h3>
               <button

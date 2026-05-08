@@ -65,3 +65,85 @@ body {
   color: var(--brand-black);
   font-family: Inter, system-ui, -apple-system, sans-serif;
 }
+
+.bb-design-scope {
+  background: var(--surface);
+  color: var(--brand-black);
+}
+
+.bb-app-header {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.bb-toolbar {
+  border: 1px solid rgb(229 231 235 / 0.9);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.bb-panel {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.bb-panel-header {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--brand-black);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bb-kpi-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.bb-kpi-label {
+  color: rgb(0 0 0 / 0.48);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.bb-kpi-value {
+  color: var(--brand-black);
+  font-size: 22px;
+  font-weight: 750;
+  line-height: 1.1;
+}
+
+.bb-logo-mark {
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.bb-design-scope :where(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), select, textarea) {
+  border-color: var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.bb-design-scope :where(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), select, textarea):focus {
+  outline: none;
+  border-color: var(--brand-yellow);
+  box-shadow: 0 0 0 1px rgb(255 210 0 / 0.42);
+}
+
+.bb-design-scope :where(table) {
+  border-color: var(--border);
+}
+
+.bb-design-scope :where(th) {
+  color: rgb(0 0 0 / 0.62);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.bb-design-scope :where(thead tr:first-child) {
+  background: var(--surface-muted);
+}

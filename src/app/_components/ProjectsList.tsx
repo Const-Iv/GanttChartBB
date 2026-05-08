@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { FolderOpen, Loader2, Plus, RefreshCw, Trash2, Users } from "lucide-react";
 
@@ -27,6 +28,7 @@ const formatStartDate = (value: string | null) => {
 
 export default function ProjectsList() {
   const router = useRouter();
+  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -232,21 +234,32 @@ export default function ProjectsList() {
   }, [loading, projects.length]);
 
   return (
-    <div className="min-h-screen bg-white">
-      <div className="mx-auto max-w-5xl p-6 space-y-6">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-lg font-semibold text-brand-black">Проекты</h1>
-            <div className="text-[11px] text-brand-black/60">
-              Всего: {projects.length} · После фильтра: {filteredProjects.length}
+    <div className="bb-design-scope min-h-screen bg-white">
+      <div className="bb-app-header sticky top-0 z-30 px-4 py-3 xl:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <Image
+              src={`${basePath}/logo-bb.png`}
+              alt="Business Booster Logo"
+              width={110}
+              height={50}
+              priority
+              className="bb-logo-mark"
+              style={{ width: 110, height: "auto" }}
+            />
+            <div className="min-w-0">
+              <h1 className="truncate text-xl font-semibold text-brand-black">Проекты</h1>
+              <div className="text-[11px] font-medium text-brand-black/60">
+                Всего: {projects.length} · После фильтра: {filteredProjects.length}
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="bb-toolbar flex flex-wrap items-center gap-1 p-1">
             <button
               type="button"
               onClick={() => router.push("/workload/")}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-brand-gray bg-white text-brand-black text-xs hover:bg-brand-yellow/10"
+              className="inline-flex h-8 items-center gap-2 rounded px-3 text-xs font-medium text-brand-black/70 hover:bg-surface-muted hover:text-brand-black"
               title="Загрузка сотрудников по всем проектам"
             >
               <Users className="w-4 h-4" />
@@ -255,7 +268,7 @@ export default function ProjectsList() {
             <button
               type="button"
               onClick={openNewDialog}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-brand-yellow/70 bg-brand-yellow/10 text-brand-black text-xs hover:bg-brand-yellow/20"
+              className="inline-flex h-8 items-center gap-2 rounded bg-brand-yellow px-3 text-xs font-semibold text-brand-black hover:bg-brand-yellow/85"
               title="Новый проект"
             >
               <Plus className="w-4 h-4" />
@@ -266,7 +279,7 @@ export default function ProjectsList() {
               onClick={refresh}
               disabled={loading}
               aria-busy={loading}
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-brand-gray bg-white text-brand-black text-xs hover:bg-brand-yellow/10 disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(loading)}`}
+              className={`inline-flex h-8 items-center gap-2 rounded px-3 text-xs font-medium text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50${busyButtonClassName(loading)}`}
               title="Обновить список"
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="w-4 h-4" />}
@@ -274,6 +287,9 @@ export default function ProjectsList() {
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="mx-auto max-w-6xl space-y-4 p-4 xl:p-6">
 
         {error && (
           <div className="p-3 bg-red-50 border border-red-200 rounded text-xs text-red-600">
@@ -281,7 +297,7 @@ export default function ProjectsList() {
           </div>
         )}
 
-        <div className="border border-brand-gray rounded-lg overflow-hidden">
+        <div className="bb-panel">
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
@@ -356,10 +372,10 @@ export default function ProjectsList() {
                           <button
                             type="button"
                             onClick={() => openProject(project.id)}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-brand-gray bg-white text-brand-black hover:bg-accent-soft"
+                            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded bg-brand-yellow px-2.5 text-[11px] font-semibold text-brand-black transition-colors hover:bg-brand-yellow/85"
                             title="Открыть проект"
                           >
-                            <FolderOpen className="w-4 h-4" />
+                            <FolderOpen className="h-3.5 w-3.5" />
                             Открыть
                           </button>
                         </div>
@@ -385,10 +401,11 @@ export default function ProjectsList() {
                         <button
                           type="button"
                           onClick={() => requestDeleteProject(project)}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-red-300 bg-white text-red-600 hover:bg-red-50"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded border border-red-200 bg-red-50 text-red-600 transition-colors hover:bg-red-100"
                           title="Удалить проект"
+                          aria-label={`Удалить проект ${project.name}`}
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </td>
                     </tr>
