@@ -14697,6 +14697,50 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
 - prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
 
+### QA_ATTEMPT #12 — 2026-05-08 12:19:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 12:21:12
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-08 12:21:12
+
+### PREVIEW_READY — 2026-05-08 12:21:12
+- source: qa_cycle
+- status: RUNNING
+- pid: 38279
+- frontend_url: http://localhost:3387/gant
+- backend_url: http://localhost:4387/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260507-204433-5f28-shapka-proekta-dev-all.log
+- prepared_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+
+### QA_REUSE — 2026-05-08 12:29:13
+- status: PASS
+- head_sha: 08ee0243c1eb3394ff4b5fcefe3c51cecd790942
+- qa_last_pass_at: 2026-05-08 12:21:12
+
+### COMMIT_PUSH — 2026-05-08 12:29:15
+- qa_status: PASS
+- commit_sha: 3b4f1f75f4d81da13c718eee2de0d3a5e923bd85
+- commit_message: Ver. 4.69 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-08 12:30:04
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260507-204433-5f28-shapka-proekta
+- merge_commit_sha: 840112ce0aa3cd57ccb601b7ce3a09fad4fc4ee0
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260507-204433-5f28 -->
 
 ## Task 20260507-210014-adf7 — PR
@@ -14958,5 +15002,33 @@
 - merge_commit_sha: d483b4a03a7bf5288830c116b67731c79128896b
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-05-08 12:19:54
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 4587c1c16be9f5ec844b7609dc90496b9bebcc73
+- autocommit_applied: true
+- autocommit_sha: 4587c1c16be9f5ec844b7609dc90496b9bebcc73
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-08 12:19:56
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-08 12:19:56
+- qa_attempts: 1
+- qa_final_status: pass
+- commit_sha: 8856743394c6b87a25444b91ad1275f1331a984e
+- cleanup_status: done
 
 <!-- /TASK:20260508-121333-0d97 -->

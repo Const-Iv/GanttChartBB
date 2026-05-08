@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-07 21:03:55 — TRIZ_TRIGGER
+- Task ID: 20260507-204433-5f28
+- Branch: codex/20260507-204433-5f28-shapka-proekta
+- Title: шапка проекта
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["шапка","проекта","prsmokespec"],"matches":[{"source":"plans/2026-02-19-1237-deterministic-feedback-loop.md","token":"проекта"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проекта"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проекта"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проекта"},{"source":"plans/2026-02-20-1554-default-gantt-load-checkbox.md","token":"проекта"}]}}
+
+## 2026-05-07 21:06:07 — TRIZ_APPLIED
+- Task ID: 20260507-204433-5f28
+- Branch: codex/20260507-204433-5f28-shapka-proekta
+- Title: шапка проекта
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Применено разделение критичного KPI и второстепенных controls: progress summary всегда видим и переносится внутри header, deadline/recalculate отложены до очень широкого viewport, добавлен viewport smoke guard.
+- Details: {"applied_at":"2026-05-07 21:06:07","principles":["1: segmentation","3: local quality","35: parameter change"],"resolved":"Project header KPI remains visible across resized desktop widths without overlapping sibling blocks."}
+
 ## 2026-05-08 12:19:21 — TRIZ_TRIGGER
 - Task ID: 20260508-121333-0d97
 - Branch: codex/20260508-121333-0d97-tos-optimizatsiya
