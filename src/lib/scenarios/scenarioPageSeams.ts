@@ -3,6 +3,10 @@ import {
   applyScenarioPlanningConstraints,
   type ScenarioPlanningContext,
 } from "@/lib/scenarios/planningConstraints";
+import {
+  getScheduleEstimatedCost,
+  optimizeScenarioScheduleWithinFixedConstraints,
+} from "@/lib/scenarios/scenarioIterationOptimizer";
 import { summarizeScenarioSchedule } from "@/lib/scenarios/scheduleSummary";
 import { autoFixScheduleErrors, validateSchedule } from "@/lib/scenarios/validateSchedule";
 import type {
@@ -189,5 +193,75 @@ export const calculateScenarioScheduleWithValidation = (
         })
       : schedule,
     unfixableErrors,
+  };
+};
+
+export const calculateScenarioScheduleIteratively = (
+  lines: ScenarioLine[],
+  startDate: Date,
+  projectCatalog: ScenarioCatalog,
+  projectDeadline: Date | null = null,
+  planningContext?: ScenarioPlanningContext,
+): { schedule: ScenarioCalculatedSchedule; unfixableErrors: ScheduleValidationError[] } | null => {
+  const singlePass = calculateScenarioScheduleWithValidation(
+    lines,
+    startDate,
+    projectCatalog,
+    projectDeadline,
+    planningContext
+  );
+  if (!singlePass) return null;
+
+  if (!planningContext) {
+    return {
+      ...singlePass,
+      schedule: {
+        ...singlePass.schedule,
+        iterationDiagnostics: {
+          iterations: [
+            {
+              iteration: 1,
+              activeBlockLimitPerResource: null,
+              forecastFinish: singlePass.schedule.forecastFinish,
+              totalDurationDays: singlePass.schedule.totalDurationDays,
+              totalCalendarDays: singlePass.schedule.totalCalendarDays,
+              estimatedCost: getScheduleEstimatedCost(singlePass.schedule, projectCatalog),
+              feasible: singlePass.schedule.optimizationDiagnostics?.feasible ?? true,
+              budgetFeasible: singlePass.schedule.optimizationDiagnostics?.budgetFeasible ?? true,
+              deadlineFeasible: singlePass.schedule.optimizationDiagnostics?.deadlineFeasible ?? true,
+              unfixableErrorCount: singlePass.unfixableErrors.length,
+              movedSlotCount: 0,
+              iterationReductionDays: 0,
+              totalReductionDays: 0,
+              changes: [],
+            },
+          ],
+          selectedIteration: 1,
+          stopReason: "single_pass",
+        },
+      },
+    };
+  }
+
+  const optimized = optimizeScenarioScheduleWithinFixedConstraints({
+    schedule: singlePass.schedule,
+    lines,
+    startDate,
+    catalog: projectCatalog,
+    planningContext,
+    unfixableErrorCount: singlePass.unfixableErrors.length,
+  });
+  const selectedIteration = optimized.iterations[optimized.iterations.length - 1]?.iteration ?? 1;
+
+  return {
+    schedule: {
+      ...optimized.schedule,
+      iterationDiagnostics: {
+        iterations: optimized.iterations,
+        selectedIteration,
+        stopReason: "fixed_constraints_optimized",
+      },
+    },
+    unfixableErrors: singlePass.unfixableErrors,
   };
 };
