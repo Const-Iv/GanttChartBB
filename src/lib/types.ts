@@ -607,6 +607,44 @@ export interface ScenarioOptimizationDiagnostics {
   recommendations: ScenarioOptimizationRecommendation[];
 }
 
+export interface ScenarioCalculationIteration {
+  iteration: number;
+  activeBlockLimitPerResource: number | null;
+  forecastFinish: string;
+  totalDurationDays: number;
+  totalCalendarDays: number;
+  estimatedCost: number;
+  feasible: boolean;
+  budgetFeasible: boolean;
+  deadlineFeasible: boolean;
+  unfixableErrorCount: number;
+  movedSlotCount: number;
+  iterationReductionDays: number;
+  totalReductionDays: number;
+  changes: ScenarioCalculationIterationChange[];
+}
+
+export interface ScenarioCalculationIterationChange {
+  lineId: string;
+  unitIndex: number;
+  taskTitle: string;
+  previousStartDate: string;
+  previousEndDate: string;
+  nextStartDate: string;
+  nextEndDate: string;
+  previousResourceId: string | null;
+  nextResourceId: string | null;
+  previousResourceName: string;
+  nextResourceName: string;
+  resourceChanged: boolean;
+}
+
+export interface ScenarioCalculationIterationDiagnostics {
+  iterations: ScenarioCalculationIteration[];
+  selectedIteration: number;
+  stopReason: "fixed_constraints_optimized" | "single_pass";
+}
+
 // Результат расчёта распределения задач по дням с учётом загрузки сотрудников
 export interface ScenarioCalculatedSlot {
   lineId: string;
@@ -668,4 +706,5 @@ export interface ScenarioCalculatedSchedule {
   planningWarnings?: string[];
   deadlineDiagnostics?: ScenarioDeadlineDiagnostics | null;
   optimizationDiagnostics?: ScenarioOptimizationDiagnostics | null;
+  iterationDiagnostics?: ScenarioCalculationIterationDiagnostics;
 }

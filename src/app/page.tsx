@@ -169,6 +169,7 @@ import {
 } from "@/lib/progress/projectProgress";
 import taskLoadModel from "@/lib/schedule/taskLoadModel";
 import {
+  calculateScenarioScheduleIteratively,
   calculateScenarioScheduleWithValidation,
   migrateLegacyScenarioLines,
   normalizeScenarioLines,
@@ -1313,6 +1314,7 @@ function ProjectApp() {
   } | null>(null);
   const [scenarioOptimizerDialog, setScenarioOptimizerDialog] = useState<ScenarioOptimizerDialogState | null>(null);
   const [scenarioOptimizerLoading, setScenarioOptimizerLoading] = useState(false);
+  const [scenarioIterationReportOpen, setScenarioIterationReportOpen] = useState(false);
   const busyLocksRef = useRef(new Set<string>());
   const isActionBusy = useCallback((actionKey: string) => Boolean(busyActions[actionKey]), [busyActions]);
   const runWithBusy = useCallback(
@@ -4046,7 +4048,7 @@ function ProjectApp() {
           }
           const projectCatalog = buildScenarioCatalogSnapshot();
           const scenarioPlanningPeriods = getScenarioPlanningPeriods(scenarioStartDateDraft);
-          const computed = calculateScenarioScheduleWithValidation(
+          const computed = calculateScenarioScheduleIteratively(
             scenarioLines,
             scenarioStartDateDraft,
             projectCatalog,
@@ -6822,6 +6824,8 @@ function ProjectApp() {
       .slice(0, 64) || "Project";
 
   const formatDateKeyForDisplay = (value: string) => formatShortDateWithYear(parseDateKey(value));
+  const formatScenarioReductionDays = (days: number) =>
+    days > 0 ? `-${days} дн.` : "0 дн.";
 
   const formatTimeDoctorGroupLabel = (date: Date) => {
     const hours = String(date.getHours()).padStart(2, "0");
@@ -24315,7 +24319,7 @@ function ProjectApp() {
             {(editingScenario !== null || scenarioNameDraft.trim().length > 0) && (
               <div className="border border-brand-gray rounded-lg p-4 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="flex items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-3">
                     <label className="text-xs text-brand-black/60">Название:</label>
                     <input
                       type="text"
@@ -24695,7 +24699,7 @@ function ProjectApp() {
 
                 {/* Блок расчёта расписания */}
                 <div className="flex items-center justify-between gap-4 rounded-md border border-brand-gray/70 bg-white p-3">
-                  <div className="flex items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
                       onClick={handleCalculateScenarioSchedule}
@@ -24704,10 +24708,10 @@ function ProjectApp() {
                       className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded border border-accent bg-accent text-brand-black hover:bg-accent-strong disabled:opacity-50 disabled:cursor-not-allowed${busyButtonClassName(isActionBusy("scenarios-calculate-schedule"))}`}
                     >
                       {renderBusySpinner(isActionBusy("scenarios-calculate-schedule"))}
-                      <span>Сделать расчёт</span>
+                      <span>Сделать расчёт по сценарию</span>
                     </button>
                     {scenarioCalculatedSchedule && (
-                      <div className="flex items-center gap-3 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
                         {isScenarioScheduleOutdated ? (
                           <span className="px-2 py-1 bg-amber-100 text-amber-700 rounded border border-amber-200 font-medium">
                             Расчёт устарел
@@ -24717,15 +24721,126 @@ function ProjectApp() {
                             Расчёт актуален
                           </span>
                         )}
+                        {scenarioCalculatedSchedule.iterationDiagnostics && (
+                          <button
+                            type="button"
+                            onClick={() => setScenarioIterationReportOpen(true)}
+                            aria-haspopup="dialog"
+                            className="px-2 py-1 bg-sky-50 text-sky-700 rounded border border-sky-200 font-medium hover:bg-sky-100"
+                          >
+                            {(() => {
+                              const selectedIteration = scenarioCalculatedSchedule.iterationDiagnostics
+                                .iterations.find(
+                                  iteration =>
+                                    iteration.iteration ===
+                                    scenarioCalculatedSchedule.iterationDiagnostics?.selectedIteration,
+                              );
+                              const totalReductionDays = selectedIteration?.totalReductionDays ?? 0;
+                              return `Итераций: ${scenarioCalculatedSchedule.iterationDiagnostics.iterations.length}, срок ${formatScenarioReductionDays(totalReductionDays)}`;
+                            })()}
+                          </button>
+                        )}
                       </div>
                     )}
                     {!scenarioCalculatedSchedule && (
                       <span className="text-[11px] text-brand-black/50">
-                        Нажмите &quot;Сделать расчёт&quot; для распределения задач по дням с учётом загрузки сотрудников
+                        Нажмите &quot;Сделать расчёт по сценарию&quot; для распределения задач по дням с учётом загрузки сотрудников
                       </span>
                     )}
                   </div>
                 </div>
+
+                {scenarioIterationReportOpen &&
+                  scenarioCalculatedSchedule?.iterationDiagnostics && (
+                    <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40 p-4">
+                      <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="scenario-iteration-report-title"
+                        className="max-h-[82vh] w-full max-w-3xl overflow-hidden rounded-lg bg-white shadow-xl"
+                      >
+                        <div className="flex items-start justify-between gap-4 border-b border-brand-gray px-5 py-4">
+                          <div>
+                            <h3 id="scenario-iteration-report-title" className="text-sm font-semibold text-brand-black">
+                              Отчёт по итерациям расчёта
+                            </h3>
+                            <div className="mt-1 text-xs text-brand-black/60">
+                              {(() => {
+                                const selectedIteration = scenarioCalculatedSchedule.iterationDiagnostics
+                                  ?.iterations.find(
+                                    iteration =>
+                                      iteration.iteration ===
+                                      scenarioCalculatedSchedule.iterationDiagnostics?.selectedIteration,
+                                  );
+                                return `Итераций: ${scenarioCalculatedSchedule.iterationDiagnostics.iterations.length}, сокращение срока: ${formatScenarioReductionDays(selectedIteration?.totalReductionDays ?? 0)}`;
+                              })()}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setScenarioIterationReportOpen(false)}
+                            className="rounded border border-brand-gray px-3 py-1 text-xs text-brand-black hover:bg-surface-muted"
+                          >
+                            Закрыть
+                          </button>
+                        </div>
+                        <div className="max-h-[68vh] space-y-3 overflow-y-auto px-5 py-4 text-xs">
+                          {scenarioCalculatedSchedule.iterationDiagnostics.iterations.map(iteration => (
+                            <div key={`scenario-iteration-${iteration.iteration}`} className="rounded-md border border-brand-gray/70 bg-white p-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="font-semibold text-brand-black">
+                                  Итерация {iteration.iteration}
+                                </div>
+                                <div className="text-brand-black/60">
+                                  За проход: {formatScenarioReductionDays(iteration.iterationReductionDays)} · всего: {formatScenarioReductionDays(iteration.totalReductionDays)} · сдвинуто: {iteration.movedSlotCount}
+                                </div>
+                              </div>
+                              {iteration.changes.length > 0 ? (
+                                <div className="mt-3 overflow-x-auto">
+                                  <table className="min-w-full text-[11px]">
+                                    <thead className="text-brand-black/55">
+                                      <tr>
+                                        <th className="px-2 py-1 text-left font-medium">Задача</th>
+                                        <th className="px-2 py-1 text-left font-medium">Было</th>
+                                        <th className="px-2 py-1 text-left font-medium">Стало</th>
+                                        <th className="px-2 py-1 text-left font-medium">Исполнитель</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {iteration.changes.map((change, index) => (
+                                        <tr key={`scenario-iteration-change-${iteration.iteration}-${change.lineId}-${change.unitIndex}-${index}`} className="border-t border-brand-gray/60">
+                                          <td className="px-2 py-1 text-brand-black">
+                                            {change.taskTitle} #{change.unitIndex + 1}
+                                          </td>
+                                          <td className="px-2 py-1 text-brand-black/70">
+                                            {formatDateKeyForDisplay(change.previousStartDate)} - {formatDateKeyForDisplay(change.previousEndDate)}
+                                          </td>
+                                          <td className="px-2 py-1 text-brand-black/70">
+                                            {formatDateKeyForDisplay(change.nextStartDate)} - {formatDateKeyForDisplay(change.nextEndDate)}
+                                          </td>
+                                          <td className="px-2 py-1 text-brand-black/70">
+                                            {change.resourceChanged
+                                              ? `${change.previousResourceName} -> ${change.nextResourceName}`
+                                              : `Не менялся: ${change.nextResourceName}`}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              ) : (
+                                <div className="mt-2 text-brand-black/55">
+                                  {iteration.iteration === 1
+                                    ? "Стартовый расчёт до дополнительных проходов."
+                                    : "Новых безопасных сдвигов не найдено."}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                 {hasCurrentScenarioCalculation && scenarioCalculatedSchedule && (
                   <div className="rounded-md border border-brand-gray/70 bg-surface-muted p-3 space-y-3">
