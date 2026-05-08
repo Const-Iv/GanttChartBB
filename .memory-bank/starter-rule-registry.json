@@ -1,0 +1,501 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-05-08T11:57:31.246Z",
+  "rules": [
+    {
+      "id": "starter.project-intake.mission-vision-project-level",
+      "title": "Mission and vision are project-level only",
+      "text": "В Project Intake миссия должна отвечать: кому проект помогает, какой результат даёт и через что; видение должно описывать желаемое будущее и роль проекта в нём. Миссия и видение пишутся только на уровне проекта, а не для отдельных задач.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "миссия должна отвечать: кому проект помогает, какой результат даёт и через что",
+        "видение должно описывать желаемое будущее и роль проекта в нём",
+        "Миссия и видение пишутся только на уровне проекта"
+      ],
+      "source": {
+        "type": "starter-rule-import",
+        "candidateIds": [
+          "rs-862a92a15e",
+          "rs-c19f2d3b9a"
+        ],
+        "importedAt": "2026-05-05T15:50:31.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.project-intake.hypothesis-decisions-not-approved",
+      "title": "Hypothesis-stage decisions are not approved defaults",
+      "text": "Пока проект находится на этапе проверки гипотезы, нельзя считать утверждёнными архитектуру, технологии, способ запуска, коммерческую модель, зоны ответственности и важные продуктовые возможности. Эти решения становятся правилами проекта только после явного согласования в Project Intake, product charter или roadmap.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/index.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "Пока проект находится на этапе проверки гипотезы",
+        "нельзя считать утверждёнными архитектуру, технологии, способ запуска",
+        "после явного согласования в Project Intake, product charter или roadmap"
+      ],
+      "source": {
+        "type": "starter-rule-import",
+        "candidateIds": [
+          "rs-73043040ab",
+          "rs-a6dec2cab6"
+        ],
+        "importedAt": "2026-05-05T15:50:31.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.project-bootstrap.conversational-command",
+      "title": "Conversational new-project command starts Project Intake",
+      "text": "Если пользователь пишет `стартуем новый проект`, `запусти новый проект`, `проведи bootstrap нового проекта` или сообщает, что скопировал starter в новый репозиторий, ассистент запускает `starter-project-bootstrap`: создаёт отдельную рабочую папку из чистого `main`, подключает skills из starter, проводит Project Intake и не начинает разработку функций до согласования intake. Если для `skills:link` нужно заменить конфликтующие локальные skills, ассистент отдельно запрашивает явное согласие владельца.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md",
+        "skills/starter-project-bootstrap/SKILL.md"
+      ],
+      "requiredFragments": [
+        "Если пользователь пишет `стартуем новый проект`",
+        "ассистент запускает `starter-project-bootstrap`",
+        "не начинает разработку функций до согласования intake",
+        "отдельно запрашивает явное согласие владельца"
+      ],
+      "source": {
+        "type": "starter-rule-import",
+        "candidateIds": [
+          "rs-192616fb8a",
+          "rs-4ca0b4c0ba",
+          "rs-77b6309f35",
+          "rs-f87c8b814a"
+        ],
+        "importedAt": "2026-05-05T15:50:31.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.reports.multi-source-labels",
+      "title": "Reports with several sources label each item source",
+      "text": "Если отчёт или дайджест собирает данные из разных источников, каждая запись должна явно показывать свой источник. Конкретные каналы проекта, например Telegram или Gmail, остаются в проекте-источнике.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "Если отчёт или дайджест собирает данные из разных источников",
+        "каждая запись должна явно показывать свой источник",
+        "конкретные каналы проекта"
+      ],
+      "source": {
+        "type": "starter-rule-import",
+        "candidateIds": [
+          "rs-613bbef5f5"
+        ],
+        "importedAt": "2026-05-05T15:50:31.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.project-intake.post-publish-local-actions",
+      "title": "Post-publish local actions stay downstream-specific",
+      "text": "Если конкретному проекту нужны действия после публикации, например перезапуск локальных агентов или сервисов, способ выполнения нужно согласовать в Project Intake этого проекта. Starter не зашивает продуктовые агенты, локальные команды и настройки конкретной среды в общую основу.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md",
+        "skills/starter-project-bootstrap/SKILL.md"
+      ],
+      "requiredFragments": [
+        "Если конкретному проекту нужны действия после публикации",
+        "способ выполнения нужно согласовать в Project Intake этого проекта",
+        "Starter не зашивает продуктовые агенты"
+      ],
+      "source": {
+        "type": "starter-rule-import",
+        "candidateIds": [
+          "rs-f366f80944"
+        ],
+        "importedAt": "2026-05-05T15:50:31.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.rule-sync.owner-report-decision-format",
+      "title": "Rule-sync owner report is decision-first and self-checked",
+      "text": "Rule-sync report должен сохранять человекочитаемый Markdown в ignored `runtime/rule-sync/reports/` и группировать разбор по проектам: похожие находки внутри проекта объединяются в одно предложение; для каждой группы простыми словами показывать, что нашли, есть ли дубли, почему это полезно starter, точный текст правила для starter, как убрать лишние детали, куда может лечь правило и по каким ids проверить источник. Нижние decision-блоки `Кандидаты на импорт` и `Требует ручной проверки` должны быть самодостаточными: их можно читать без верхнего разбора, а пункты должны содержать `**Точный текст для starter:**`, `**Что Codex проверяет сам:**`, `**Моё предложение:**` и `**Что ожидается от владельца:**`. Если Codex может read-only проверить источник, он делает self-check сам и пишет конкретную рекомендацию, а не просит владельца искать фрагменты вручную.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "scripts/README.md",
+        "skills/starter-rule-report/SKILL.md"
+      ],
+      "requiredFragments": [
+        "Rule-sync report должен сохранять человекочитаемый Markdown",
+        "похожие находки внутри проекта объединяются в одно предложение",
+        "`**Точный текст для starter:**`",
+        "`**Что Codex проверяет сам:**`",
+        "`**Что ожидается от владельца:**`"
+      ],
+      "source": {
+        "type": "existing-governance",
+        "note": "Owner-approved readable rule-sync report format."
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.rule-share.blocked-rules-codex-self-check",
+      "title": "Rule-share partial matches require Codex self-check before owner decision",
+      "text": "Rule-share report не должен перекладывать read-only проверку partial/blocked rules на владельца. Для `blockedRules` в ready-проекте Codex сначала проверяет target files сам и пишет конкретную рекомендацию: уже покрыто, добавить как написано, добавить с адаптацией или не добавлять; владелец только согласует рекомендацию или снимает настоящий blocker.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "scripts/README.md",
+        "skills/starter-rule-share/SKILL.md"
+      ],
+      "requiredFragments": [
+        "Rule-share report не должен перекладывать read-only проверку",
+        "Для `blockedRules` в ready-проекте Codex сначала проверяет target files сам",
+        "уже покрыто, добавить как написано, добавить с адаптацией или не добавлять"
+      ],
+      "source": {
+        "type": "existing-governance",
+        "note": "Owner-approved rule-share self-check format for partial matches."
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.rule-sync.import-logs-as-evidence",
+      "title": "QA/TRIZ logs are evidence, not ready rule text",
+      "text": "Rule-sync import использует QA/TRIZ logs только как evidence: перед импортом candidate нужно переписать в portable starter invariant, сохранить source traceability и убрать source-project symptoms, branch names, task ids and domain details from rule text.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "skills/starter-rule-import/SKILL.md"
+      ],
+      "requiredFragments": [
+        "Rule-sync import использует QA/TRIZ logs только как evidence",
+        "переписать в portable starter invariant",
+        "убрать source-project symptoms"
+      ],
+      "source": {
+        "type": "existing-governance",
+        "note": "Prevents noisy raw log imports."
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.governance.owner-facing-plain-language",
+      "title": "Owner-facing governance starts with meaning and next step",
+      "text": "Owner-facing reports должны сначала объяснять смысл, решение и следующий шаг понятным языком; raw ids, commits, task ids, snippets and file lists допустимы только как traceability.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "skills/starter-rule-report/SKILL.md"
+      ],
+      "requiredFragments": [
+        "сначала объяснять смысл, решение и следующий шаг понятным языком",
+        "raw ids, commits, task ids",
+        "допустимы только как traceability"
+      ],
+      "source": {
+        "type": "existing-governance",
+        "note": "Owner-facing readability invariant from rule-sync report lessons."
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.qa.deterministic-evidence-required",
+      "title": "Code-changing work requires deterministic QA evidence",
+      "text": "Для любого code-changing task доказательством корректности считаются только детерминированные проверки. После каждого логического change batch нужно прогонять хотя бы одну релевантную deterministic check.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "доказательством корректности считаются только детерминированные проверки",
+        "После каждого логического change batch",
+        "релевантную deterministic check"
+      ],
+      "source": {
+        "type": "existing-governance",
+        "note": "QA proof invariant."
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.project-intake.capability-decisions-portable",
+      "title": "Capability decisions are only-if-applicable downstream choices",
+      "text": "Capability decisions в Project Intake заполняются only-if-applicable и не должны превращать starter core в provider-specific или stack-specific baseline. Auth, payments, credits, analytics/consent, i18n, async jobs, API documentation, service layout и runtime-specific rules выбираются downstream owner'ом через adapters/profiles.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "Capability decisions в Project Intake заполняются only-if-applicable",
+        "не должны превращать starter core в provider-specific или stack-specific baseline",
+        "выбираются downstream owner'ом через adapters/profiles"
+      ],
+      "source": {
+        "type": "existing-governance",
+        "note": "Portable capability boundary."
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.project-intake.unknown-root-technology-echo-test",
+      "title": "Unknown root technology requires isolated echo-test",
+      "text": "Если новый downstream-продукт, product spec или capability зависит от неизвестной корневой технологии, интеграции, provider, runtime, agent surface, bot/channel, worker или внешнего API, feature/refactor/behavior-change реализация в этой зоне начинается только после изолированного echo-test evidence или зафиксированного blocker.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/index.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        "scripts/README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "зависит от неизвестной корневой технологии",
+        "feature/refactor/behavior-change реализация",
+        "только после изолированного echo-test evidence"
+      ],
+      "source": {
+        "type": "existing-governance",
+        "note": "Echo-testing gate for unknown root technology."
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.agent.contract-challenge",
+      "title": "Literal requests cannot weaken project contracts",
+      "text": "Если буквальная инструкция пользователя ослабляет product charter, safety, privacy, governance, QA или уже принятый рабочий контракт проекта, согласие пользователя не является достаточным основанием для выполнения. Ассистент должен назвать конкретный конфликт, предложить ближайший вариант, который сохраняет цель пользователя и контракт проекта, и продолжать только по согласованному безопасному варианту.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "Если буквальная инструкция пользователя ослабляет product charter",
+        "согласие пользователя не является достаточным основанием",
+        "предложить ближайший вариант, который сохраняет цель пользователя"
+      ],
+      "source": {
+        "type": "starter-rule-import",
+        "candidateIds": [
+          "rs-b7ee5b15af"
+        ],
+        "importedAt": "2026-05-08T07:00:00.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.conveyor.dirty-source-blocker-report",
+      "title": "Dirty source tree blockers require owner-facing report",
+      "text": "Если `task:start`, `task:finish:core`, `task:merge:main` или `release:local` блокируются dirty `main`/source tree, ассистент сначала сам собирает read-only blocker report: конкретные файлы, тип изменения, tracked/untracked статус, вероятное происхождение по history/diff/name-status, связь с текущей task branch, риск для текущей работы и recommended safe path. Нельзя перекладывать первичный разбор dirty tree на владельца.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "блокируются dirty `main`/source tree",
+        "read-only blocker report",
+        "Нельзя перекладывать первичный разбор dirty tree на владельца"
+      ],
+      "source": {
+        "type": "starter-rule-import",
+        "candidateIds": [
+          "rs-6172d63f20"
+        ],
+        "relatedEvidenceIds": [
+          "rs-06cc37b65f",
+          "rs-ed99d6f567",
+          "rs-fde14dbc76"
+        ],
+        "importedAt": "2026-05-08T07:00:00.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.qa.ui-browser-oracle",
+      "title": "UI behavior changes require browser oracle evidence",
+      "text": "Для user-visible UI behavior change или UI bugfix ассистент должен до реализации определить browser oracle: точный пользовательский сценарий, ожидаемый видимый результат, релевантные данные/состояния, признаки сбоя и console/runtime status. Перед завершением нужно проверить реальный интерфейс доступным browser-инструментом. Если browser verification падает и агент может это воспроизвести, он диагностирует, исправляет, повторяет deterministic checks и снова прогоняет browser oracle, а не просит владельца искать UI-ошибки вручную.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        ".memory-bank/qa-playbook.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "Для user-visible UI behavior change или UI bugfix",
+        "определить browser oracle",
+        "не просит владельца искать UI-ошибки вручную"
+      ],
+      "source": {
+        "type": "starter-rule-import",
+        "candidateIds": [
+          "rs-b7bb8fb7c9"
+        ],
+        "importedAt": "2026-05-08T07:00:00.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.conveyor.task-slug-readable",
+      "title": "Task worktree slugs preserve the request meaning",
+      "text": "`task:start` branch/worktree slug должен строиться из фактического title; non-ASCII title получает readable ASCII slug (например, `ЭХО` -> `echo`), а fallback `task` допустим только если title не содержит осмысленных букв или цифр.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "`task:start` branch/worktree slug должен строиться из фактического title",
+        "non-ASCII title получает readable ASCII slug",
+        "fallback `task` допустим только"
+      ],
+      "source": {
+        "type": "starter-rule-import",
+        "candidateIds": [
+          "rs-b470681e42",
+          "rs-dab8087b12",
+          "rs-5a80293168",
+          "rs-75ec80f2cc"
+        ],
+        "importedAt": "2026-05-08T10:58:56.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.project-intake.full-gate-before-feature-work",
+      "title": "Full Project Intake Gate is required before feature work",
+      "text": "Новый downstream-проект сначала проходит Project Intake Gate: миссия, видение, цель, целевая аудитория, `JTBD`, продуктовые ограничения, сценарии использования, метрики успеха, границы core/adapters/profiles, stack/runtime choices, echo-testing для unknown root technology, integration/review path, QA/release choices, agent/eval ownership, source-of-truth files, rules/memory ownership и applicable capability decisions должны быть заполнены и явно согласованы owner'ом до первой feature/refactor/behavior-change реализации в соответствующей зоне.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/product-charter.md",
+        ".memory-bank/code-rules.md",
+        ".memory-bank/project-context.md",
+        ".memory-bank/index.md",
+        "plans/_project_intake_template.md",
+        "skills/starter-project-bootstrap/SKILL.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "Новый downstream-проект сначала проходит Project Intake Gate",
+        "integration/review path",
+        "до первой feature/refactor/behavior-change реализации"
+      ],
+      "source": {
+        "type": "starter-rule-import",
+        "candidateIds": [
+          "rs-02c9c3c074"
+        ],
+        "importedAt": "2026-05-08T10:58:56.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.project-intake.integration-review-path",
+      "title": "Project Intake chooses the integration and review path",
+      "text": "Integration / review path в Project Intake фиксирует, как изменения попадают в основной проект: managed task conveyor, Pull Request review или hybrid. Pull Request review является явным owner/team choice для risky, broad, external-review или team-review работы и не должен обходить deterministic QA, source-of-truth governance, task finish и merge gates.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/product-charter.md",
+        ".memory-bank/code-rules.md",
+        ".memory-bank/project-context.md",
+        ".memory-bank/index.md",
+        "plans/_project_intake_template.md",
+        "skills/starter-project-bootstrap/SKILL.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "Integration / review path в Project Intake",
+        "managed task conveyor, Pull Request review или hybrid",
+        "не должен обходить deterministic QA"
+      ],
+      "source": {
+        "type": "starter-rule-import",
+        "candidateIds": [
+          "rs-bcb8dbbb28"
+        ],
+        "importedAt": "2026-05-08T10:58:56.000Z"
+      },
+      "sharePolicy": "required"
+    },
+    {
+      "id": "starter.skills.generated-trees-not-core",
+      "title": "Generated skill trees are not starter core",
+      "text": "Generated skill trees (`.agents/skills`, `.claude/skills`, `.cursor/skills`) считаются profile/tool output; starter импортирует только reusable source policy или repo-owned skills under `skills/`, а не bulk generated trees.",
+      "targetFiles": [
+        "AGENTS.md",
+        ".memory-bank/code-rules.md",
+        "CODEX_MEMORY.md",
+        "README.md",
+        ".cursorrules",
+        "CLAUDE.md"
+      ],
+      "requiredFragments": [
+        "Generated skill trees",
+        "starter импортирует только reusable source policy",
+        "а не bulk generated trees"
+      ],
+      "source": {
+        "type": "existing-governance",
+        "note": "Protects starter core from tool-generated skill output."
+      },
+      "sharePolicy": "required"
+    }
+  ]
+}
