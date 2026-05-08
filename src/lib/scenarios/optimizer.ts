@@ -3,113 +3,94 @@ import type { ScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import { calculateScenarioMetrics } from "@/lib/scenarios/calculateScenarioMetrics";
 import { calculateResourceBasedSchedule } from "@/lib/scenarios/calculateResourceBasedSchedule";
 import {
+  applyScenarioPlanningConstraints,
+  normalizeScenarioPlanningConstraint,
+} from "@/lib/scenarios/planningConstraints";
+import {
   buildScenarioComparisonRow,
   calculateMonthlyServiceBase,
-  type ScenarioBottleneckInsight,
   type ScenarioComparisonRow,
-  type ScenarioRoleBreakdown,
 } from "@/lib/scenarios/comparisonAnalysis";
-import {
-  getEffectiveLoadForDate,
-  getEffectiveRateForDate,
-} from "@/lib/scenarios/catalogSync";
+import { getEffectiveRateForDate } from "@/lib/scenarios/catalogSync";
 import { getScenarioLineTotalHours } from "@/lib/scenarios/lineMath";
 import type {
   Resource,
-  ResourceCalendar,
-  ResourceLoadEntry,
-  ResourceRateEntry,
+  ReportingPeriod,
   Scenario,
   ScenarioAssignment,
+  ScenarioCalculatedSchedule,
   ScenarioCatalog,
   ScenarioLine,
+  ScenarioPlanningConstraint,
   ServiceExpense,
   TaskType,
-  WorkNorm,
 } from "@/lib/types";
 
 export type ScenarioOptimizationMode = "duration" | "budget" | "balance";
 
-export type OptimizationAction =
-  | {
-      type: "load_change";
-      resourceId: string;
-      resourceName: string;
-      from: number;
-      to: number;
-    }
-  | {
-      type: "add_hire";
-      roleId: string;
-      roleName: string;
-      resourceId: string;
-      resourceName: string;
-      hourlyRate: number;
-      loadHoursPerWeek: number;
-    }
-  | {
-      type: "reassign_line";
-      lineId: string;
-      lineTitle: string;
-      fromResourceId: string | null;
-      fromResourceName: string;
-      toResourceId: string | null;
-      toResourceName: string;
-      roleName: string;
-    };
+export type ScenarioWhatIfChangeType =
+  | "budget"
+  | "deadline"
+  | "wip"
+  | "start"
+  | "assignment"
+  | "schedule_policy";
 
-export type OptimizationApplyPatch = {
-  resourcesUpsert: Resource[];
-  resourceRatesUpsert: ResourceRateEntry[];
-  resourceLoadsUpsert: ResourceLoadEntry[];
-  resourceCalendarsUpsert: ResourceCalendar[];
-  lineAssignments: Array<{ lineId: string; resourceId: string | null }>;
+export type ScenarioWhatIfChange = {
+  type: ScenarioWhatIfChangeType;
+  label: string;
+  before: string;
+  after: string;
+  lineId?: string;
+  roleId?: string | null;
+  resourceId?: string | null;
 };
 
-export type RoleOptimizationRecommendation = {
-  roleId: string;
-  roleName: string;
-  roleColor: string;
-  currentHeadcount: number;
-  targetHeadcount: number;
-  currentWeeklyCapacityHours: number;
-  targetWeeklyCapacityHours: number;
-  requiredWeeklyCapacityHours: number;
-  currentUtilizationRate: number;
-  targetUtilizationRate: number;
-  weeklyCapacityDeltaHours: number;
-  weeklyCostDelta: number;
+export type ScenarioWhatIfLineMove = {
+  lineId: string;
+  title: string;
+  beforeStart: string | null;
+  beforeFinish: string | null;
+  afterStart: string | null;
+  afterFinish: string | null;
+  startDeltaDays: number | null;
+  finishDeltaDays: number | null;
+  beforeResource: string;
+  afterResource: string;
 };
 
-export type BottleneckInsight = {
-  roleId: string;
-  roleName: string;
-  roleColor: string;
-  message: string;
-  currentWeeklyCapacityHours: number;
-  targetWeeklyCapacityHours: number;
-  requiredWeeklyCapacityHours: number;
-  estimatedDurationDeltaDays: number;
-  estimatedBudgetDelta: number;
+export type ScenarioWhatIfIteration = {
+  index: number;
+  title: string;
+  summary: string;
+  changes: ScenarioWhatIfChange[];
+  lineMoves: ScenarioWhatIfLineMove[];
 };
 
-export type ScenarioOptimizationCandidate = {
+export type ScenarioWhatIfAlternative = {
   id: string;
   label: string;
   summary: string;
+  mode: ScenarioOptimizationMode;
+  lines: ScenarioLine[];
+  planningConstraint: ScenarioPlanningConstraint;
+  startDate: Date;
+  calculatedSchedule: ScenarioCalculatedSchedule;
   row: ScenarioComparisonRow;
-  actions: OptimizationAction[];
-  recommendations: RoleOptimizationRecommendation[];
-  bottleneckInsights: BottleneckInsight[];
-  applyPatch: OptimizationApplyPatch;
+  changes: ScenarioWhatIfChange[];
+  iterationCount: number;
+  iterations: ScenarioWhatIfIteration[];
+  tocNotes: string[];
+  trizNotes: string[];
   isParetoOptimal: boolean;
 };
 
 export type ScenarioOptimizationFrontier = {
-  candidates: ScenarioOptimizationCandidate[];
-  cheapest: ScenarioOptimizationCandidate | null;
-  fastest: ScenarioOptimizationCandidate | null;
-  balanced: ScenarioOptimizationCandidate | null;
+  candidates: ScenarioWhatIfAlternative[];
+  alternatives: ScenarioWhatIfAlternative[];
+  cheapest: ScenarioWhatIfAlternative | null;
+  fastest: ScenarioWhatIfAlternative | null;
+  balanced: ScenarioWhatIfAlternative | null;
 };
 
 export type OptimizerLimits = {
@@ -126,6 +107,7 @@ export type OptimizeScenarioParams = {
   projectStartDate: Date;
   catalog: ScenarioCatalog;
   serviceExpenses: ServiceExpense[];
+  reportingPeriods?: ReportingPeriod[];
   mode: ScenarioOptimizationMode;
   baselineForBalance?: ScenarioComparisonRow | null;
   limits?: Partial<OptimizerLimits>;
@@ -136,42 +118,10 @@ export type ScenarioOptimizationResult = {
   improved: boolean;
   before: ScenarioComparisonRow;
   frontier: ScenarioOptimizationFrontier;
-  selectedCandidate: ScenarioOptimizationCandidate | null;
+  selectedCandidate: ScenarioWhatIfAlternative | null;
+  selectedAlternative: ScenarioWhatIfAlternative | null;
+  fallbackMessage: string | null;
   v1LimitNote: string;
-};
-
-type CandidateState = {
-  lines: ScenarioLine[];
-  resources: Resource[];
-  resourceRates: ResourceRateEntry[];
-  resourceLoads: ResourceLoadEntry[];
-  resourceCalendars: ResourceCalendar[];
-};
-
-type RoleTarget = {
-  roleId: string;
-  targetWeeklyCapacityHours: number;
-  targetHeadcount: number;
-};
-
-type CandidateBlueprint = {
-  id: string;
-  label: string;
-  summary: string;
-  targets: Map<string, RoleTarget>;
-};
-
-type RoleLineDescriptor = {
-  line: ScenarioLine;
-  hours: number;
-  resource: Resource | null;
-  roleId: string;
-  roleName: string;
-};
-
-type CandidateRolePool = {
-  resources: Resource[];
-  loads: Record<string, number>;
 };
 
 const DEFAULT_LIMITS: OptimizerLimits = {
@@ -183,9 +133,9 @@ const DEFAULT_LIMITS: OptimizerLimits = {
   accelerationFactors: [1.15, 1.35, 1.6],
 };
 
-const normalizeDate = normalizeToLocalMidnight;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const normalizeDate = normalizeToLocalMidnight;
 
 const parseDateKey = (dateKey: string): Date => {
   const [year, month, day] = dateKey.split("-").map(Number);
@@ -206,18 +156,6 @@ const cloneLines = (lines: ScenarioLine[]): ScenarioLine[] =>
     assignments: cloneAssignments(line.assignments),
     dependencies: (line.dependencies || []).map(dependency => ({ ...dependency })),
   }));
-
-const cloneState = (state: CandidateState): CandidateState => ({
-  lines: cloneLines(state.lines),
-  resources: state.resources.map(resource => ({ ...resource })),
-  resourceRates: state.resourceRates.map(rate => ({ ...rate })),
-  resourceLoads: state.resourceLoads.map(load => ({ ...load })),
-  resourceCalendars: state.resourceCalendars.map(calendar => ({
-    ...calendar,
-    workingDays: [...calendar.workingDays],
-    exceptions: calendar.exceptions.map(exception => ({ ...exception })),
-  })),
-});
 
 const parseScenarioStartDate = (scenario: Scenario, fallback: Date): Date => {
   if (scenario.startDate instanceof Date && !Number.isNaN(scenario.startDate.getTime())) {
@@ -267,88 +205,6 @@ const resolveLineResource = (
   return resolveDefaultResourceByRole(roleId, resources);
 };
 
-const resolveLineRoleId = (
-  line: ScenarioLine,
-  taskTypesById: Map<string, TaskType>,
-  resource: Resource | null
-): string => resource?.roleId ?? line.roleId ?? taskTypesById.get(line.taskTypeId)?.preferredRoleIds?.[0] ?? "unassigned";
-
-const upsertLoadAtDate = (
-  entries: ResourceLoadEntry[],
-  resourceId: string,
-  date: Date,
-  maxUnits: number
-): ResourceLoadEntry[] => {
-  const normalized = normalizeDate(date);
-  const index = entries.findIndex(
-    entry =>
-      entry.resourceId === resourceId &&
-      normalizeDate(new Date(entry.effectiveDate)).getTime() === normalized.getTime()
-  );
-  if (index >= 0) {
-    return entries.map((entry, idx) => (idx === index ? { ...entry, maxUnits } : entry));
-  }
-  return [
-    ...entries,
-    {
-      id: `opt-load-${resourceId}-${normalized.getTime()}`,
-      resourceId,
-      effectiveDate: normalized,
-      maxUnits,
-    },
-  ];
-};
-
-const upsertRateAtDate = (
-  entries: ResourceRateEntry[],
-  resourceId: string,
-  date: Date,
-  hourlyRate: number
-): ResourceRateEntry[] => {
-  const normalized = normalizeDate(date);
-  const index = entries.findIndex(
-    entry =>
-      entry.resourceId === resourceId &&
-      normalizeDate(new Date(entry.effectiveDate)).getTime() === normalized.getTime()
-  );
-  if (index >= 0) {
-    return entries.map((entry, idx) => (idx === index ? { ...entry, hourlyRate } : entry));
-  }
-  return [
-    ...entries,
-    {
-      id: `opt-rate-${resourceId}-${normalized.getTime()}`,
-      resourceId,
-      effectiveDate: normalized,
-      hourlyRate,
-    },
-  ];
-};
-
-const upsertCalendar = (
-  calendars: ResourceCalendar[],
-  resourceId: string,
-  workingHoursPerDay = 8
-): ResourceCalendar[] => {
-  const existing = calendars.find(calendar => calendar.resourceId === resourceId) ?? null;
-  if (existing) {
-    return calendars.map(calendar =>
-      calendar.resourceId === resourceId
-        ? { ...calendar, workingDays: [...calendar.workingDays], exceptions: [...calendar.exceptions] }
-        : calendar
-    );
-  }
-  return [
-    ...calendars,
-    {
-      resourceId,
-      workingDays: [1, 2, 3, 4, 5],
-      workingHoursPerDay,
-      exceptions: [],
-    },
-  ];
-};
-
 const setLineAssignment = (lines: ScenarioLine[], lineId: string, resourceId: string | null): ScenarioLine[] =>
   lines.map(line =>
     line.id === lineId
@@ -359,798 +215,990 @@ const setLineAssignment = (lines: ScenarioLine[], lineId: string, resourceId: st
       : line
   );
 
-const buildCandidateCatalog = (baseCatalog: ScenarioCatalog, state: CandidateState): ScenarioCatalog => ({
-  roles: baseCatalog.roles.map(role => ({ ...role })),
-  taskTypes: baseCatalog.taskTypes.map(taskType => ({
-    ...taskType,
-    preferredRoleIds: [...taskType.preferredRoleIds],
-  })),
-  workNorms: baseCatalog.workNorms.map(norm => ({ ...norm })),
-  resources: state.resources.map(resource => ({ ...resource })),
-  resourceRates: state.resourceRates.map(rate => ({ ...rate })),
-  resourceLoads: state.resourceLoads.map(load => ({ ...load })),
-  resourcePayments: baseCatalog.resourcePayments.map(payment => ({ ...payment })),
-  resourceCalendars: state.resourceCalendars.map(calendar => ({
-    ...calendar,
-    workingDays: [...calendar.workingDays],
-    exceptions: calendar.exceptions.map(exception => ({ ...exception })),
-  })),
+type ScenarioWhatIfBlueprint = {
+  id: string;
+  label: string;
+  summary: string;
+  lines: ScenarioLine[];
+  startDate: Date;
+  planningConstraint: ScenarioPlanningConstraint;
+  changes: ScenarioWhatIfChange[];
+};
+
+const clonePlanningConstraint = (
+  constraint?: ScenarioPlanningConstraint | null
+): ScenarioPlanningConstraint => {
+  const normalized = normalizeScenarioPlanningConstraint(constraint);
+  return {
+    ...normalized,
+    interchangeableRoleIds: [...(normalized.interchangeableRoleIds ?? [])],
+  };
+};
+
+const formatDateKey = (date: Date): string => {
+  const normalized = normalizeDate(date);
+  return `${normalized.getFullYear()}-${String(normalized.getMonth() + 1).padStart(2, "0")}-${String(normalized.getDate()).padStart(2, "0")}`;
+};
+
+const formatScenarioValue = (value: number | string | null | undefined): string => {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "number") return Number.isFinite(value) ? String(Math.round(value * 100) / 100) : "—";
+  return value;
+};
+
+const getScenarioLineRole = (
+  line: ScenarioLine,
+  taskTypesById: Map<string, TaskType>,
+  resourcesById: Map<string, Resource>
+): string | null => {
+  const explicitResourceId = line.assignments?.[0]?.resourceId ?? null;
+  const explicitRoleId = explicitResourceId ? resourcesById.get(explicitResourceId)?.roleId ?? null : null;
+  return explicitRoleId ?? line.roleId ?? taskTypesById.get(line.taskTypeId)?.preferredRoleIds?.[0] ?? null;
+};
+
+const getLineWorkHours = (
+  line: ScenarioLine,
+  catalog: ScenarioCatalog,
+  taskTypesById: Map<string, TaskType>
+): number => {
+  const taskType = taskTypesById.get(line.taskTypeId) ?? null;
+  const norm =
+    (line.workNormId ? catalog.workNorms.find(item => item.id === line.workNormId) : null) ??
+    (taskType ? catalog.workNorms.find(item => item.taskTypeId === taskType.id) ?? null : null);
+  return Math.max(0, getScenarioLineTotalHours(line, norm, catalog.workNorms));
+};
+
+const getActiveRoleResources = (
+  roleId: string | null,
+  catalog: ScenarioCatalog,
+  startDate: Date
+): Resource[] => {
+  if (!roleId) return [];
+  return catalog.resources
+    .filter(resource => resource.roleId === roleId && resource.isActive !== false)
+    .sort((left, right) => {
+      const rateLeft = getEffectiveRateForDate(left.id, startDate, catalog.resourceRates, catalog.resources);
+      const rateRight = getEffectiveRateForDate(right.id, startDate, catalog.resourceRates, catalog.resources);
+      return rateLeft - rateRight || left.id.localeCompare(right.id);
+    });
+};
+
+const createAssignmentChange = ({
+  line,
+  roleId,
+  before,
+  after,
+  taskTypesById,
+}: {
+  line: ScenarioLine;
+  roleId: string | null;
+  before: Resource | null;
+  after: Resource;
+  taskTypesById: Map<string, TaskType>;
+}): ScenarioWhatIfChange => ({
+  type: "assignment",
+  label: getLineTitle(line, taskTypesById),
+  before: getResourceDisplayName(before),
+  after: getResourceDisplayName(after),
+  lineId: line.id,
+  roleId,
+  resourceId: after.id,
 });
 
-const evaluateCandidate = (
-  params: {
-    scenarioId: string;
-    scenarioName: string;
-    startDate: Date;
-    baseCatalog: ScenarioCatalog;
-    monthlyServiceBase: number;
-  },
-  state: CandidateState
-): ScenarioComparisonRow => {
-  const scenarioCatalog = buildCandidateCatalog(params.baseCatalog, state);
-  const context = {
-    projectStartDate: params.startDate,
-    groups: [{ id: "group-scenario-optimizer" }],
-    taskTypes: scenarioCatalog.taskTypes,
-    workNorms: scenarioCatalog.workNorms,
-    resources: scenarioCatalog.resources,
-    resourceLoads: scenarioCatalog.resourceLoads,
-    resourceCalendars: scenarioCatalog.resourceCalendars,
+const buildCheaperAssignmentsBlueprint = ({
+  scenario,
+  catalog,
+  startDate,
+  planningConstraint,
+}: {
+  scenario: Scenario;
+  catalog: ScenarioCatalog;
+  startDate: Date;
+  planningConstraint: ScenarioPlanningConstraint;
+}): ScenarioWhatIfBlueprint | null => {
+  const taskTypesById = new Map(catalog.taskTypes.map(taskType => [taskType.id, taskType]));
+  const resourcesById = new Map(catalog.resources.map(resource => [resource.id, resource]));
+  let lines = cloneLines(scenario.lines);
+  const changes: ScenarioWhatIfChange[] = [];
+
+  scenario.lines.forEach(line => {
+    const roleId = getScenarioLineRole(line, taskTypesById, resourcesById);
+    const pool = getActiveRoleResources(roleId, catalog, startDate);
+    const cheapest = pool[0] ?? null;
+    if (!cheapest) return;
+    const current = resolveLineResource(line, taskTypesById, resourcesById, catalog.resources);
+    if (current?.id === cheapest.id) return;
+    lines = setLineAssignment(lines, line.id, cheapest.id);
+    changes.push(createAssignmentChange({ line, roleId, before: current, after: cheapest, taskTypesById }));
+  });
+
+  if (changes.length === 0) return null;
+  return {
+    id: "cheaper-existing-team",
+    label: "Дешевле: существующая команда",
+    summary: "Проверяет более дешевых сотрудников той же роли без изменения ставок и доступности.",
+    lines,
+    startDate,
+    planningConstraint,
+    changes,
   };
-  const previewMetrics = calculateScenarioMetrics(state.lines, context);
-  const resourceSchedule = calculateResourceBasedSchedule(state.lines, {
-    projectStartDate: params.startDate,
-    taskTypes: scenarioCatalog.taskTypes,
-    workNorms: scenarioCatalog.workNorms,
-    resources: scenarioCatalog.resources,
-    resourceLoads: scenarioCatalog.resourceLoads,
-    resourceCalendars: scenarioCatalog.resourceCalendars,
+};
+
+const buildSpreadAssignmentsBlueprint = ({
+  scenario,
+  catalog,
+  startDate,
+  planningConstraint,
+}: {
+  scenario: Scenario;
+  catalog: ScenarioCatalog;
+  startDate: Date;
+  planningConstraint: ScenarioPlanningConstraint;
+}): ScenarioWhatIfBlueprint | null => {
+  const taskTypesById = new Map(catalog.taskTypes.map(taskType => [taskType.id, taskType]));
+  const resourcesById = new Map(catalog.resources.map(resource => [resource.id, resource]));
+  const projectedHoursByResourceId = new Map<string, number>();
+  let lines = cloneLines(scenario.lines);
+  const changes: ScenarioWhatIfChange[] = [];
+
+  [...scenario.lines]
+    .map(line => ({
+      line,
+      roleId: getScenarioLineRole(line, taskTypesById, resourcesById),
+      hours: getLineWorkHours(line, catalog, taskTypesById),
+    }))
+    .sort((left, right) => right.hours - left.hours)
+    .forEach(({ line, roleId, hours }) => {
+      const pool = getActiveRoleResources(roleId, catalog, startDate);
+      if (pool.length < 2) return;
+      const target = [...pool].sort((left, right) => {
+        const loadLeft = projectedHoursByResourceId.get(left.id) ?? 0;
+        const loadRight = projectedHoursByResourceId.get(right.id) ?? 0;
+        if (Math.abs(loadLeft - loadRight) > 0.001) return loadLeft - loadRight;
+        const rateLeft = getEffectiveRateForDate(left.id, startDate, catalog.resourceRates, catalog.resources);
+        const rateRight = getEffectiveRateForDate(right.id, startDate, catalog.resourceRates, catalog.resources);
+        return rateLeft - rateRight || left.id.localeCompare(right.id);
+      })[0];
+      if (!target) return;
+      projectedHoursByResourceId.set(target.id, (projectedHoursByResourceId.get(target.id) ?? 0) + hours);
+      const current = resolveLineResource(line, taskTypesById, resourcesById, catalog.resources);
+      if (current?.id === target.id) return;
+      lines = setLineAssignment(lines, line.id, target.id);
+      changes.push(createAssignmentChange({ line, roleId, before: current, after: target, taskTypesById }));
+    });
+
+  if (changes.length === 0) return null;
+  return {
+    id: "faster-spread-existing-team",
+    label: "Быстрее: распределить роль",
+    summary: "Распределяет строки между существующими сотрудниками той же роли, чтобы снизить очередь на одном исполнителе.",
+    lines,
+    startDate,
+    planningConstraint,
+    changes,
+  };
+};
+
+const buildWipBlueprint = ({
+  scenario,
+  startDate,
+  planningConstraint,
+  nextWip,
+  id,
+  label,
+  summary,
+}: {
+  scenario: Scenario;
+  startDate: Date;
+  planningConstraint: ScenarioPlanningConstraint;
+  nextWip: number;
+  id: string;
+  label: string;
+  summary: string;
+}): ScenarioWhatIfBlueprint | null => {
+  const currentWip = planningConstraint.activeBlockLimitPerResource ?? 5;
+  if (nextWip === currentWip) return null;
+  return {
+    id,
+    label,
+    summary,
+    lines: cloneLines(scenario.lines),
+    startDate,
+    planningConstraint: {
+      ...planningConstraint,
+      activeBlockLimitPerResource: nextWip,
+      interchangeableRoleIds: [...(planningConstraint.interchangeableRoleIds ?? [])],
+    },
+    changes: [{
+      type: "wip",
+      label: "WIP на сотрудника",
+      before: formatScenarioValue(currentWip),
+      after: formatScenarioValue(nextWip),
+    }],
+  };
+};
+
+const buildStartBlueprint = ({
+  scenario,
+  startDate,
+  projectStartDate,
+  planningConstraint,
+}: {
+  scenario: Scenario;
+  startDate: Date;
+  projectStartDate: Date;
+  planningConstraint: ScenarioPlanningConstraint;
+}): ScenarioWhatIfBlueprint | null => {
+  const normalizedProjectStart = normalizeDate(projectStartDate);
+  if (startDate.getTime() <= normalizedProjectStart.getTime()) return null;
+  return {
+    id: "earlier-project-start",
+    label: "Быстрее: старт проекта",
+    summary: "Проверяет более ранний старт сценария без изменения работ и каталога.",
+    lines: cloneLines(scenario.lines),
+    startDate: normalizedProjectStart,
+    planningConstraint,
+    changes: [{
+      type: "start",
+      label: "Старт сценария",
+      before: formatDateKey(startDate),
+      after: formatDateKey(normalizedProjectStart),
+    }],
+  };
+};
+
+const buildBudgetRelaxBlueprint = ({
+  scenario,
+  startDate,
+  planningConstraint,
+  factor,
+}: {
+  scenario: Scenario;
+  startDate: Date;
+  planningConstraint: ScenarioPlanningConstraint;
+  factor: number;
+}): ScenarioWhatIfBlueprint | null => {
+  const currentBudget = planningConstraint.cycleBudget;
+  if (!currentBudget || currentBudget <= 0) return null;
+  const nextBudget = Math.ceil((currentBudget * factor) / 1000) * 1000;
+  if (nextBudget <= currentBudget) return null;
+  return {
+    id: `budget-relax-${Math.round((factor - 1) * 100)}`,
+    label: `Быстрее: бюджет +${Math.round((factor - 1) * 100)}%`,
+    summary: "Проверяет, снимает ли бюджет цикла ограничение потока.",
+    lines: cloneLines(scenario.lines),
+    startDate,
+    planningConstraint: {
+      ...planningConstraint,
+      cycleBudget: nextBudget,
+      interchangeableRoleIds: [...(planningConstraint.interchangeableRoleIds ?? [])],
+    },
+    changes: [{
+      type: "budget",
+      label: "Бюджет цикла",
+      before: formatScenarioValue(currentBudget),
+      after: formatScenarioValue(nextBudget),
+    }],
+  };
+};
+
+const buildDeadlineRelaxBlueprint = ({
+  scenario,
+  startDate,
+  planningConstraint,
+  days,
+}: {
+  scenario: Scenario;
+  startDate: Date;
+  planningConstraint: ScenarioPlanningConstraint;
+  days: number;
+}): ScenarioWhatIfBlueprint | null => {
+  if (!planningConstraint.targetDeadline) return null;
+  const currentDate = parseDateKey(planningConstraint.targetDeadline);
+  const nextDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate() + days);
+  return {
+    id: `deadline-relax-${days}`,
+    label: `Дешевле: дедлайн +${days} дн.`,
+    summary: "Проверяет, позволяет ли более свободный дедлайн выбрать дешевле без изменения каталога.",
+    lines: cloneLines(scenario.lines),
+    startDate,
+    planningConstraint: {
+      ...planningConstraint,
+      targetDeadline: formatDateKey(nextDate),
+      interchangeableRoleIds: [...(planningConstraint.interchangeableRoleIds ?? [])],
+    },
+    changes: [{
+      type: "deadline",
+      label: "Дедлайн сценария",
+      before: planningConstraint.targetDeadline,
+      after: formatDateKey(nextDate),
+    }],
+  };
+};
+
+const combineBlueprints = (
+  first: ScenarioWhatIfBlueprint | null,
+  second: ScenarioWhatIfBlueprint | null,
+  id: string,
+  label: string,
+  summary: string
+): ScenarioWhatIfBlueprint | null => {
+  if (!first || !second) return null;
+  const secondLineById = new Map(second.lines.map(line => [line.id, line]));
+  const lines = first.lines.map(line => secondLineById.get(line.id) ?? line);
+  return {
+    id,
+    label,
+    summary,
+    lines,
+    startDate: first.startDate.getTime() <= second.startDate.getTime() ? first.startDate : second.startDate,
+    planningConstraint: {
+      ...first.planningConstraint,
+      ...second.planningConstraint,
+      interchangeableRoleIds: [...(first.planningConstraint.interchangeableRoleIds ?? [])],
+    },
+    changes: [...first.changes, ...second.changes],
+  };
+};
+
+const buildWhatIfSchedule = ({
+  lines,
+  startDate,
+  catalog,
+  planningConstraint,
+  reportingPeriods,
+  serviceExpenses,
+}: {
+  lines: ScenarioLine[];
+  startDate: Date;
+  catalog: ScenarioCatalog;
+  planningConstraint: ScenarioPlanningConstraint;
+  reportingPeriods: ReportingPeriod[];
+  serviceExpenses: ServiceExpense[];
+}): ScenarioCalculatedSchedule => {
+  const scheduleContext = {
+    projectStartDate: startDate,
+    taskTypes: catalog.taskTypes,
+    workNorms: catalog.workNorms,
+    resources: catalog.resources,
+    resourceLoads: catalog.resourceLoads,
+    resourceCalendars: catalog.resourceCalendars,
+    schedulingPolicy: planningConstraint,
+  };
+  const baseSchedule = calculateResourceBasedSchedule(lines, scheduleContext);
+  return applyScenarioPlanningConstraints({
+    lines,
+    startDate,
+    catalog,
+    baseSchedule,
+    planningConstraint,
+    reportingPeriods,
+    serviceExpenses,
+  });
+};
+
+const buildWhatIfRow = ({
+  scenarioId,
+  scenarioName,
+  lines,
+  startDate,
+  catalog,
+  serviceExpenses,
+  schedule,
+}: {
+  scenarioId: string;
+  scenarioName: string;
+  lines: ScenarioLine[];
+  startDate: Date;
+  catalog: ScenarioCatalog;
+  serviceExpenses: ServiceExpense[];
+  schedule: ScenarioCalculatedSchedule;
+}): ScenarioComparisonRow => {
+  const previewMetrics = calculateScenarioMetrics(lines, {
+    projectStartDate: startDate,
+    groups: [{ id: "group-scenario-what-if" }],
+    taskTypes: catalog.taskTypes,
+    workNorms: catalog.workNorms,
+    resources: catalog.resources,
+    resourceLoads: catalog.resourceLoads,
+    resourceCalendars: catalog.resourceCalendars,
   });
   const metrics: ScenarioMetrics = {
     ...previewMetrics,
-    forecastStart: parseDateKey(resourceSchedule.forecastStart),
-    forecastFinish: parseDateKey(resourceSchedule.forecastFinish),
-    forecastDurationDays: Math.max(1, resourceSchedule.totalDurationDays),
-    forecastCalendarDurationDays: Math.max(1, resourceSchedule.totalCalendarDays),
+    forecastStart: parseDateKey(schedule.forecastStart),
+    forecastFinish: parseDateKey(schedule.forecastFinish),
+    forecastDurationDays: Math.max(1, schedule.totalDurationDays),
+    forecastCalendarDurationDays: Math.max(1, schedule.totalCalendarDays),
   };
   return buildScenarioComparisonRow({
-    scenarioId: params.scenarioId,
-    scenarioName: params.scenarioName,
-    lines: state.lines,
+    scenarioId,
+    scenarioName,
+    lines,
     metrics,
-    startDate: params.startDate,
-    catalog: scenarioCatalog,
-    monthlyServiceBase: params.monthlyServiceBase,
-    calculatedSchedule: resourceSchedule,
+    startDate,
+    catalog,
+    monthlyServiceBase: calculateMonthlyServiceBase(serviceExpenses),
+    calculatedSchedule: schedule,
   });
 };
 
-const resolveDefaultHireRate = (
-  roleId: string,
-  state: CandidateState,
-  startDate: Date
-): number => {
-  const roleRates = state.resources
-    .filter(resource => resource.roleId === roleId && resource.isActive !== false)
-    .map(resource => getEffectiveRateForDate(resource.id, startDate, state.resourceRates, state.resources))
-    .filter(value => Number.isFinite(value) && value > 0);
-  if (roleRates.length > 0) {
-    return roleRates.sort((a, b) => a - b)[Math.floor((roleRates.length - 1) / 2)];
-  }
-  const globalRates = state.resources
-    .filter(resource => resource.isActive !== false)
-    .map(resource => getEffectiveRateForDate(resource.id, startDate, state.resourceRates, state.resources))
-    .filter(value => Number.isFinite(value) && value > 0);
-  if (globalRates.length > 0) {
-    return globalRates.sort((a, b) => a - b)[Math.floor((globalRates.length - 1) / 2)];
-  }
-  return 100;
+type ScenarioWhatIfLineWindow = {
+  start: Date;
+  finish: Date;
+  resourceIds: Set<string>;
 };
 
-const buildBaseTargets = (
-  before: ScenarioComparisonRow,
-  limits: OptimizerLimits
-): Map<string, RoleTarget> =>
-  new Map(
-    before.roleBreakdown.map(role => [
-      role.roleId,
-      {
-        roleId: role.roleId,
-        targetWeeklyCapacityHours: clamp(
-          role.currentWeeklyCapacityHours || role.requiredWeeklyCapacityHours,
-          role.workHours > 0 ? limits.minLoadHoursPerWeek : 0,
-          Math.max(limits.maxLoadHoursPerWeek * Math.max(1, role.headcount), role.requiredWeeklyCapacityHours)
-        ),
-        targetHeadcount: Math.max(role.workHours > 0 ? 1 : 0, role.headcount),
-      },
-    ])
-  );
+const parseScheduleDate = (value: string): Date => parseDateKey(value.slice(0, 10));
 
-const cloneTargets = (targets: Map<string, RoleTarget>): Map<string, RoleTarget> =>
-  new Map([...targets.entries()].map(([key, value]) => [key, { ...value }]));
-
-const roundToStep = (value: number, step: number) => Math.ceil(value / step) * step;
-
-const buildBlueprints = (
-  before: ScenarioComparisonRow,
-  limits: OptimizerLimits
-): CandidateBlueprint[] => {
-  const base = buildBaseTargets(before, limits);
-  const blueprints: CandidateBlueprint[] = [];
-
-  const constrainedRoles = before.roleBreakdown
-    .filter(
-      role =>
-        role.workHours > 0 &&
-        (role.weeklyShortageHours > 0.01 || role.currentWeeklyCapacityHours <= 0 || role.utilizationRate >= 0.75)
-    )
-    .sort((a, b) => {
-      if (Math.abs(b.schedulePressure - a.schedulePressure) > 1e-9) {
-        return b.schedulePressure - a.schedulePressure;
-      }
-      return b.demandHours - a.demandHours;
-    })
-    .slice(0, limits.maxRolesToOptimize);
-  const surplusRoles = before.roleBreakdown
-    .filter(role => role.weeklySurplusHours > limits.loadStepHoursPerWeek)
-    .sort((a, b) => b.weeklySurplusHours - a.weeklySurplusHours);
-
-  const cheaperTargets = cloneTargets(base);
-  surplusRoles.forEach(role => {
-    const target = cheaperTargets.get(role.roleId);
-    if (!target) return;
-    const desired = Math.max(
-      role.requiredWeeklyCapacityHours,
-      role.currentWeeklyCapacityHours - role.weeklySurplusHours
-    );
-    target.targetWeeklyCapacityHours = roundToStep(
-      clamp(desired, role.workHours > 0 ? limits.minLoadHoursPerWeek : 0, role.currentWeeklyCapacityHours),
-      limits.loadStepHoursPerWeek
-    );
-    target.targetHeadcount = Math.max(
-      role.workHours > 0 ? 1 : 0,
-      Math.ceil(target.targetWeeklyCapacityHours / limits.maxLoadHoursPerWeek)
-    );
-  });
-  blueprints.push({
-    id: "cheaper",
-    label: "Дешевле",
-    summary:
-      surplusRoles.length > 0
-        ? "Срезает резервные часы и выбирает более дешевых исполнителей."
-        : "Проверяет более дешевых исполнителей без изменения целевой мощности.",
-    targets: cheaperTargets,
-  });
-
-  constrainedRoles.forEach((role, index) => {
-    limits.accelerationFactors.forEach((factor, factorIndex) => {
-      const targets = cloneTargets(base);
-      const target = targets.get(role.roleId);
-      if (!target) return;
-      const acceleratedWeekly = roundToStep(
-        Math.max(
-          role.currentWeeklyCapacityHours + limits.loadStepHoursPerWeek,
-          role.requiredWeeklyCapacityHours * factor
-        ),
-        limits.loadStepHoursPerWeek
-      );
-      target.targetWeeklyCapacityHours = clamp(
-        acceleratedWeekly,
-        limits.minLoadHoursPerWeek,
-        limits.maxLoadHoursPerWeek * (role.headcount + limits.maxAddedResourcesPerRole)
-      );
-      target.targetHeadcount = Math.max(
-        1,
-        Math.ceil(target.targetWeeklyCapacityHours / limits.maxLoadHoursPerWeek)
-      );
-      blueprints.push({
-        id: `faster-${index}-${factorIndex}`,
-        label: `Быстрее: ${role.roleName}`,
-        summary: `Усиливает роль ${role.roleName} до ${target.targetWeeklyCapacityHours} ч/нед.`,
-        targets,
+const getScheduleLineWindows = (schedule: ScenarioCalculatedSchedule): Map<string, ScenarioWhatIfLineWindow> => {
+  const windows = new Map<string, ScenarioWhatIfLineWindow>();
+  schedule.slots.forEach(slot => {
+    const start = parseScheduleDate(slot.startDate);
+    const finish = parseScheduleDate(slot.endDate);
+    const existing = windows.get(slot.lineId);
+    if (!existing) {
+      windows.set(slot.lineId, {
+        start,
+        finish,
+        resourceIds: new Set(slot.resourceId ? [slot.resourceId] : []),
       });
-    });
-  });
-
-  if (constrainedRoles.length > 0) {
-    const targets = cloneTargets(base);
-    constrainedRoles.slice(0, 2).forEach(role => {
-      const target = targets.get(role.roleId);
-      if (!target) return;
-      const desired = roundToStep(
-        Math.max(
-          role.currentWeeklyCapacityHours + limits.loadStepHoursPerWeek,
-          role.requiredWeeklyCapacityHours * 1.2
-        ),
-        limits.loadStepHoursPerWeek
-      );
-      target.targetWeeklyCapacityHours = clamp(
-        desired,
-        limits.minLoadHoursPerWeek,
-        limits.maxLoadHoursPerWeek * (role.headcount + limits.maxAddedResourcesPerRole)
-      );
-      target.targetHeadcount = Math.max(
-        1,
-        Math.ceil(target.targetWeeklyCapacityHours / limits.maxLoadHoursPerWeek)
-      );
-    });
-    blueprints.push({
-      id: "balanced",
-      label: "Баланс",
-      summary: "Поджимает дефицит узких ролей без экстремального роста бюджета.",
-      targets,
-    });
-  }
-
-  return blueprints;
-};
-
-const buildRoleLineDescriptors = (
-  state: CandidateState,
-  baseCatalog: ScenarioCatalog
-): Map<string, RoleLineDescriptor[]> => {
-  const taskTypesById = new Map(baseCatalog.taskTypes.map(taskType => [taskType.id, taskType]));
-  const resourcesById = new Map(state.resources.map(resource => [resource.id, resource]));
-  const roleNamesById = new Map(baseCatalog.roles.map(role => [role.id, role.name]));
-  const result = new Map<string, RoleLineDescriptor[]>();
-
-  state.lines.forEach(line => {
-    const taskType = taskTypesById.get(line.taskTypeId) ?? null;
-    const norm =
-      (line.workNormId ? baseCatalog.workNorms.find(item => item.id === line.workNormId) : null) ??
-      (taskType ? baseCatalog.workNorms.find(item => item.taskTypeId === taskType.id) ?? null : null);
-    const hours = getScenarioLineTotalHours(line, norm as WorkNorm | null, baseCatalog.workNorms);
-    if (hours <= 0) return;
-    const resource = resolveLineResource(line, taskTypesById, resourcesById, state.resources);
-    const roleId = resolveLineRoleId(line, taskTypesById, resource);
-    const list = result.get(roleId) ?? [];
-    list.push({
-      line,
-      hours,
-      resource,
-      roleId,
-      roleName: roleNamesById.get(roleId) ?? "Без роли",
-    });
-    result.set(roleId, list);
-  });
-
-  result.forEach(list => list.sort((a, b) => b.hours - a.hours));
-  return result;
-};
-
-const getOrCreateRolePool = (
-  next: CandidateState,
-  baseState: CandidateState,
-  roleId: string,
-  roleName: string,
-  startDate: Date,
-  limits: OptimizerLimits,
-  targetHeadcount: number
-): CandidateRolePool => {
-  const existingResources = next.resources
-    .filter(resource => resource.roleId === roleId && resource.isActive !== false)
-    .sort((a, b) => {
-      const rateA = getEffectiveRateForDate(a.id, startDate, next.resourceRates, next.resources);
-      const rateB = getEffectiveRateForDate(b.id, startDate, next.resourceRates, next.resources);
-      return rateA - rateB;
-    });
-
-  const selected = existingResources.slice(0, Math.max(0, targetHeadcount));
-
-  while (selected.length < targetHeadcount) {
-    const hireIndex = selected.length + 1;
-    const newResourceId = `opt-hire-${roleId}-${hireIndex}`;
-    if (next.resources.some(resource => resource.id === newResourceId)) {
-      break;
+      return;
     }
-    const hourlyRate = resolveDefaultHireRate(roleId, baseState, startDate);
-    const newResource: Resource = {
-      id: newResourceId,
-      firstName: "Новый",
-      lastName: roleName,
-      nickname: "",
-      roleId: roleId === "unassigned" ? null : roleId,
-      color: selected[0]?.color ?? "#E5E7EB",
-      maxUnits: limits.maxLoadHoursPerWeek,
-      hourlyRate,
-      isActive: true,
-    };
-    next.resources.push(newResource);
-    next.resourceRates = upsertRateAtDate(next.resourceRates, newResourceId, startDate, hourlyRate);
-    next.resourceCalendars = upsertCalendar(next.resourceCalendars, newResourceId, 8);
-    selected.push(newResource);
-  }
-
-  return { resources: selected, loads: {} };
+    if (start.getTime() < existing.start.getTime()) existing.start = start;
+    if (finish.getTime() > existing.finish.getTime()) existing.finish = finish;
+    if (slot.resourceId) existing.resourceIds.add(slot.resourceId);
+  });
+  return windows;
 };
 
-const distributeLoads = (
-  pool: CandidateRolePool,
-  targetWeeklyCapacityHours: number,
-  limits: OptimizerLimits
-): CandidateRolePool => {
-  if (pool.resources.length === 0) return pool;
-  const perResourceBase = targetWeeklyCapacityHours / pool.resources.length;
-  let remaining = targetWeeklyCapacityHours;
-
-  pool.resources.forEach((resource, index) => {
-    const resourcesLeft = pool.resources.length - index;
-    const targetForResource =
-      resourcesLeft === 1
-        ? remaining
-        : Math.min(
-            limits.maxLoadHoursPerWeek,
-            Math.max(
-              pool.resources.length === 1 ? 0 : limits.minLoadHoursPerWeek,
-              roundToStep(perResourceBase, limits.loadStepHoursPerWeek)
-            )
-          );
-    const normalized = clamp(targetForResource, 0, limits.maxLoadHoursPerWeek);
-    pool.loads[resource.id] = normalized;
-    remaining -= normalized;
-  });
-
-  if (remaining > 0) {
-    for (const resource of pool.resources) {
-      const current = pool.loads[resource.id] ?? 0;
-      const spare = limits.maxLoadHoursPerWeek - current;
-      if (spare <= 0) continue;
-      const delta = Math.min(spare, remaining);
-      pool.loads[resource.id] = current + delta;
-      remaining -= delta;
-      if (remaining <= 0) break;
-    }
-  }
-
-  return pool;
+const getDateDeltaDays = (after: Date | null, before: Date | null): number | null => {
+  if (!after || !before) return null;
+  return Math.round((normalizeDate(after).getTime() - normalizeDate(before).getTime()) / DAY_MS);
 };
 
-const rebalanceRoleAssignments = (
-  next: CandidateState,
-  roleLines: RoleLineDescriptor[],
-  pool: CandidateRolePool
-): ScenarioLine[] => {
-  if (pool.resources.length === 0) return next.lines;
-  const loadByResourceId = new Map(pool.resources.map(resource => [resource.id, 0]));
-  let lines = next.lines;
-
-  roleLines.forEach(descriptor => {
-    const targetResource = [...loadByResourceId.entries()]
-      .sort((a, b) => a[1] - b[1])[0]?.[0] ?? pool.resources[0]?.id ?? null;
-    if (!targetResource) return;
-    loadByResourceId.set(targetResource, (loadByResourceId.get(targetResource) ?? 0) + descriptor.hours);
-    lines = setLineAssignment(lines, descriptor.line.id, targetResource);
-  });
-
-  return lines;
+const formatResourceIds = (
+  resourceIds: Set<string>,
+  resourcesById: Map<string, Resource>
+): string => {
+  const names = [...resourceIds]
+    .map(resourceId => getResourceDisplayName(resourcesById.get(resourceId) ?? null))
+    .filter(name => name !== "—");
+  return names.length > 0 ? names.join(", ") : "—";
 };
 
-const materializeState = (
-  baseState: CandidateState,
-  baseCatalog: ScenarioCatalog,
-  startDate: Date,
-  limits: OptimizerLimits,
-  targets: Map<string, RoleTarget>
-): CandidateState => {
-  const next = cloneState(baseState);
-  const roleNamesById = new Map(baseCatalog.roles.map(role => [role.id, role.name]));
-  const roleLines = buildRoleLineDescriptors(baseState, baseCatalog);
-
-  targets.forEach(target => {
-    const roleName = roleNamesById.get(target.roleId) ?? "Без роли";
-    const descriptors = roleLines.get(target.roleId) ?? [];
-    if (descriptors.length === 0) return;
-
-    const boundedHeadcount = Math.min(
-      Math.max(1, target.targetHeadcount),
-      Math.max(1, descriptors.length, next.resources.filter(resource => resource.roleId === target.roleId).length + limits.maxAddedResourcesPerRole)
-    );
-    const boundedCapacity = clamp(
-      target.targetWeeklyCapacityHours,
-      limits.minLoadHoursPerWeek,
-      boundedHeadcount * limits.maxLoadHoursPerWeek
-    );
-    const pool = distributeLoads(
-      getOrCreateRolePool(next, baseState, target.roleId, roleName, startDate, limits, boundedHeadcount),
-      boundedCapacity,
-      limits
-    );
-
-    pool.resources.forEach(resource => {
-      const maxUnits = pool.loads[resource.id] ?? limits.minLoadHoursPerWeek;
-      next.resourceLoads = upsertLoadAtDate(next.resourceLoads, resource.id, startDate, maxUnits);
-    });
-
-    next.lines = rebalanceRoleAssignments(next, descriptors, pool);
-  });
-
-  return next;
+const getLineResourceReportName = ({
+  line,
+  window,
+  taskTypesById,
+  resourcesById,
+  catalog,
+}: {
+  line: ScenarioLine;
+  window: ScenarioWhatIfLineWindow | null;
+  taskTypesById: Map<string, TaskType>;
+  resourcesById: Map<string, Resource>;
+  catalog: ScenarioCatalog;
+}): string => {
+  const resolved = resolveLineResource(line, taskTypesById, resourcesById, catalog.resources);
+  if (resolved) return getResourceDisplayName(resolved);
+  return window ? formatResourceIds(window.resourceIds, resourcesById) : "—";
 };
 
-const buildApplyPatch = (
-  startDate: Date,
-  beforeState: CandidateState,
-  afterState: CandidateState,
-  baseCatalog: ScenarioCatalog
-): OptimizationApplyPatch => {
-  const taskTypesById = new Map(baseCatalog.taskTypes.map(taskType => [taskType.id, taskType]));
-  const beforeResourcesById = new Map(beforeState.resources.map(resource => [resource.id, resource]));
-  const afterResourcesById = new Map(afterState.resources.map(resource => [resource.id, resource]));
+const buildWhatIfLineMoves = ({
+  beforeLines,
+  afterLines,
+  beforeSchedule,
+  afterSchedule,
+  catalog,
+}: {
+  beforeLines: ScenarioLine[];
+  afterLines: ScenarioLine[];
+  beforeSchedule: ScenarioCalculatedSchedule;
+  afterSchedule: ScenarioCalculatedSchedule;
+  catalog: ScenarioCatalog;
+}): ScenarioWhatIfLineMove[] => {
+  const taskTypesById = new Map(catalog.taskTypes.map(taskType => [taskType.id, taskType]));
+  const resourcesById = new Map(catalog.resources.map(resource => [resource.id, resource]));
+  const beforeLineById = new Map(beforeLines.map(line => [line.id, line]));
+  const beforeWindows = getScheduleLineWindows(beforeSchedule);
+  const afterWindows = getScheduleLineWindows(afterSchedule);
 
-  const resourcesUpsert = afterState.resources.filter(resource => !beforeResourcesById.has(resource.id));
-  const resourceRatesUpsert = afterState.resourceRates.filter(rate =>
-    resourcesUpsert.some(resource => resource.id === rate.resourceId)
-  );
-  const resourceCalendarsUpsert = afterState.resourceCalendars.filter(calendar =>
-    resourcesUpsert.some(resource => resource.id === calendar.resourceId)
-  );
-
-  const changedLoadResources = afterState.resources
-    .map(resource => resource.id)
-    .filter(resourceId => {
-      const beforeLoad = getEffectiveLoadForDate(
-        resourceId,
-        startDate,
-        beforeState.resourceLoads,
-        beforeState.resources
-      );
-      const afterLoad = getEffectiveLoadForDate(
-        resourceId,
-        startDate,
-        afterState.resourceLoads,
-        afterState.resources
-      );
-      return Math.abs(beforeLoad - afterLoad) > 1e-9;
-    });
-
-  const resourceLoadsUpsert = changedLoadResources.map(resourceId => {
-    const effectiveLoad = getEffectiveLoadForDate(
-      resourceId,
-      startDate,
-      afterState.resourceLoads,
-      afterState.resources
-    );
-    const existing = afterState.resourceLoads.find(
-      entry =>
-        entry.resourceId === resourceId &&
-        normalizeDate(new Date(entry.effectiveDate)).getTime() === normalizeDate(startDate).getTime()
-    );
-    return (
-      existing ?? {
-        id: `opt-apply-load-${resourceId}-${normalizeDate(startDate).getTime()}`,
-        resourceId,
-        effectiveDate: normalizeDate(startDate),
-        maxUnits: effectiveLoad,
-      }
-    );
-  });
-
-  const lineAssignments = afterState.lines
+  return afterLines
     .map(line => {
-      const beforeLine = beforeState.lines.find(item => item.id === line.id) ?? null;
-      if (!beforeLine) return null;
-      const beforeResolved = resolveLineResource(beforeLine, taskTypesById, beforeResourcesById, beforeState.resources);
-      const afterResolved = resolveLineResource(line, taskTypesById, afterResourcesById, afterState.resources);
-      const beforeId = beforeResolved?.id ?? null;
-      const afterId = afterResolved?.id ?? null;
-      if (beforeId === afterId) return null;
-      return { lineId: line.id, resourceId: afterId };
-    })
-    .filter(Boolean) as Array<{ lineId: string; resourceId: string | null }>;
-
-  return {
-    resourcesUpsert,
-    resourceRatesUpsert,
-    resourceLoadsUpsert,
-    resourceCalendarsUpsert,
-    lineAssignments,
-  };
-};
-
-const buildActions = (
-  beforeState: CandidateState,
-  afterState: CandidateState,
-  baseCatalog: ScenarioCatalog,
-  startDate: Date
-): OptimizationAction[] => {
-  const actions: OptimizationAction[] = [];
-  const taskTypesById = new Map(baseCatalog.taskTypes.map(taskType => [taskType.id, taskType]));
-  const roleNameById = new Map(baseCatalog.roles.map(role => [role.id, role.name]));
-  const beforeResourcesById = new Map(beforeState.resources.map(resource => [resource.id, resource]));
-  const afterResourcesById = new Map(afterState.resources.map(resource => [resource.id, resource]));
-
-  afterState.resources
-    .filter(resource => !beforeResourcesById.has(resource.id))
-    .forEach(resource => {
-      actions.push({
-        type: "add_hire",
-        roleId: resource.roleId ?? "unassigned",
-        roleName: roleNameById.get(resource.roleId ?? "unassigned") ?? "Без роли",
-        resourceId: resource.id,
-        resourceName: getResourceDisplayName(resource),
-        hourlyRate: getEffectiveRateForDate(resource.id, startDate, afterState.resourceRates, afterState.resources),
-        loadHoursPerWeek: getEffectiveLoadForDate(resource.id, startDate, afterState.resourceLoads, afterState.resources),
+      const beforeLine = beforeLineById.get(line.id) ?? line;
+      const beforeWindow = beforeWindows.get(line.id) ?? null;
+      const afterWindow = afterWindows.get(line.id) ?? null;
+      const beforeResource = getLineResourceReportName({
+        line: beforeLine,
+        window: beforeWindow,
+        taskTypesById,
+        resourcesById,
+        catalog,
       });
-    });
+      const afterResource = getLineResourceReportName({
+        line,
+        window: afterWindow,
+        taskTypesById,
+        resourcesById,
+        catalog,
+      });
+      const startDeltaDays = getDateDeltaDays(afterWindow?.start ?? null, beforeWindow?.start ?? null);
+      const finishDeltaDays = getDateDeltaDays(afterWindow?.finish ?? null, beforeWindow?.finish ?? null);
+      const changed =
+        beforeResource !== afterResource ||
+        (startDeltaDays !== null && startDeltaDays !== 0) ||
+        (finishDeltaDays !== null && finishDeltaDays !== 0);
 
-  afterState.resources.forEach(resource => {
-    const beforeLoad = getEffectiveLoadForDate(resource.id, startDate, beforeState.resourceLoads, beforeState.resources);
-    const afterLoad = getEffectiveLoadForDate(resource.id, startDate, afterState.resourceLoads, afterState.resources);
-    if (Math.abs(beforeLoad - afterLoad) <= 1e-9) return;
-    actions.push({
-      type: "load_change",
-      resourceId: resource.id,
-      resourceName: getResourceDisplayName(resource),
-      from: beforeLoad,
-      to: afterLoad,
-    });
-  });
-
-  afterState.lines.forEach(line => {
-    const beforeLine = beforeState.lines.find(item => item.id === line.id) ?? null;
-    if (!beforeLine) return;
-    const beforeResolved = resolveLineResource(beforeLine, taskTypesById, beforeResourcesById, beforeState.resources);
-    const afterResolved = resolveLineResource(line, taskTypesById, afterResourcesById, afterState.resources);
-    const beforeId = beforeResolved?.id ?? null;
-    const afterId = afterResolved?.id ?? null;
-    if (beforeId === afterId) return;
-    const roleId = afterResolved?.roleId ?? beforeResolved?.roleId ?? "unassigned";
-    actions.push({
-      type: "reassign_line",
-      lineId: line.id,
-      lineTitle: getLineTitle(line, taskTypesById),
-      fromResourceId: beforeId,
-      fromResourceName: getResourceDisplayName(beforeResolved),
-      toResourceId: afterId,
-      toResourceName: getResourceDisplayName(afterResolved),
-      roleName: roleNameById.get(roleId) ?? "Без роли",
-    });
-  });
-
-  return actions;
-};
-
-const byRoleId = <T extends { roleId: string }>(items: T[]) => new Map(items.map(item => [item.roleId, item]));
-
-const buildRecommendations = (
-  before: ScenarioComparisonRow,
-  after: ScenarioComparisonRow
-): RoleOptimizationRecommendation[] => {
-  const beforeByRole = byRoleId(before.roleBreakdown);
-  const afterByRole = byRoleId(after.roleBreakdown);
-  const roleIds = new Set<string>([...beforeByRole.keys(), ...afterByRole.keys()]);
-
-  return [...roleIds]
-    .map(roleId => {
-      const beforeRole = beforeByRole.get(roleId);
-      const afterRole = afterByRole.get(roleId);
-      if (!beforeRole || !afterRole) return null;
+      if (!changed) return null;
       return {
-        roleId,
-        roleName: afterRole.roleName,
-        roleColor: afterRole.roleColor,
-        currentHeadcount: beforeRole.headcount,
-        targetHeadcount: afterRole.headcount,
-        currentWeeklyCapacityHours: beforeRole.currentWeeklyCapacityHours,
-        targetWeeklyCapacityHours: afterRole.currentWeeklyCapacityHours,
-        requiredWeeklyCapacityHours: afterRole.requiredWeeklyCapacityHours,
-        currentUtilizationRate: beforeRole.utilizationRate,
-        targetUtilizationRate: afterRole.utilizationRate,
-        weeklyCapacityDeltaHours: afterRole.currentWeeklyCapacityHours - beforeRole.currentWeeklyCapacityHours,
-        weeklyCostDelta: afterRole.weeklyCapacityCost - beforeRole.weeklyCapacityCost,
+        lineId: line.id,
+        title: getLineTitle(line, taskTypesById),
+        beforeStart: beforeWindow ? formatDateKey(beforeWindow.start) : null,
+        beforeFinish: beforeWindow ? formatDateKey(beforeWindow.finish) : null,
+        afterStart: afterWindow ? formatDateKey(afterWindow.start) : null,
+        afterFinish: afterWindow ? formatDateKey(afterWindow.finish) : null,
+        startDeltaDays,
+        finishDeltaDays,
+        beforeResource,
+        afterResource,
       };
     })
-    .filter((item): item is RoleOptimizationRecommendation => Boolean(item))
-    .filter(item => Math.abs(item.weeklyCapacityDeltaHours) > 0.01 || item.currentHeadcount !== item.targetHeadcount)
-    .sort((a, b) => Math.abs(b.weeklyCapacityDeltaHours) - Math.abs(a.weeklyCapacityDeltaHours));
+    .filter((move): move is ScenarioWhatIfLineMove => Boolean(move))
+    .sort((left, right) => {
+      const leftDelta = Math.max(Math.abs(left.startDeltaDays ?? 0), Math.abs(left.finishDeltaDays ?? 0));
+      const rightDelta = Math.max(Math.abs(right.startDeltaDays ?? 0), Math.abs(right.finishDeltaDays ?? 0));
+      return rightDelta - leftDelta || left.title.localeCompare(right.title);
+    });
 };
 
-const buildInsightMessage = (
-  beforeInsight: ScenarioBottleneckInsight,
-  beforeRole: ScenarioRoleBreakdown | null,
-  afterRole: ScenarioRoleBreakdown | null,
-  candidate: ScenarioComparisonRow,
-  before: ScenarioComparisonRow
-): BottleneckInsight => {
-  const currentWeeklyCapacityHours = beforeRole?.currentWeeklyCapacityHours ?? beforeInsight.currentWeeklyCapacityHours;
-  const targetWeeklyCapacityHours = afterRole?.currentWeeklyCapacityHours ?? currentWeeklyCapacityHours;
-  const requiredWeeklyCapacityHours = afterRole?.requiredWeeklyCapacityHours ?? beforeInsight.requiredWeeklyCapacityHours;
-  const durationDelta = candidate.durationDays - before.durationDays;
-  const budgetDelta = candidate.totalBudget - before.totalBudget;
-  const message =
-    targetWeeklyCapacityHours > currentWeeklyCapacityHours
-      ? `${beforeInsight.roleName}: усиление роли снимает bottleneck и меняет срок на ${durationDelta} дн.`
-      : `${beforeInsight.roleName}: роль остаётся ограничением, выгода ограничена.`;
+const calculateWhatIfBalanceScore = (row: ScenarioComparisonRow, before: ScenarioComparisonRow): number =>
+  row.totalBudget / Math.max(1, before.totalBudget) +
+  row.durationDays / Math.max(1, before.durationDays);
 
+const buildTocNotes = (
+  row: ScenarioComparisonRow,
+  changes: ScenarioWhatIfChange[]
+): string[] => {
+  const notes = [
+    "TOC: найденное изменение проверяет constraint сценария, а не локальную занятость всех сотрудников.",
+  ];
+  const bottleneck = row.bottleneckInsights[0];
+  if (bottleneck) {
+    notes.push(`Узкое место: ${bottleneck.roleName} (${bottleneck.message}).`);
+  }
+  if (changes.some(change => change.type === "wip")) {
+    notes.push("Drum-Buffer-Rope: WIP используется как rope, чтобы управлять запуском новых блоков.");
+  }
+  if (changes.some(change => change.type === "budget" || change.type === "deadline")) {
+    notes.push("Policy constraint: бюджет/дедлайн проверены как управленческие правила, которые можно осознанно пересмотреть.");
+  }
+  return notes;
+};
+
+const buildTrizNotes = (changes: ScenarioWhatIfChange[]): string[] => {
+  const notes = [
+    "TRIZ: противоречие `улучшить результат` vs `не менять каталог` решено переносом изменения в копируемый сценарий.",
+  ];
+  if (changes.some(change => change.type === "assignment")) {
+    notes.push("Принцип 24, посредник: назначение меняется в сценарии, а каталог остается read-only источником правды.");
+  }
+  if (changes.some(change => change.type === "wip")) {
+    notes.push("Принцип 15, динамичность: WIP варьируется как режим расчета, не как постоянное правило проекта.");
+  }
+  return notes;
+};
+
+const CHANGE_TYPE_ORDER: ScenarioWhatIfChangeType[] = [
+  "assignment",
+  "wip",
+  "budget",
+  "deadline",
+  "start",
+  "schedule_policy",
+];
+
+const getIterationTitle = (type: ScenarioWhatIfChangeType): string => {
+  if (type === "assignment") return "Переназначение строк";
+  if (type === "wip") return "Пересмотр WIP";
+  if (type === "budget") return "Пересмотр бюджета цикла";
+  if (type === "deadline") return "Пересмотр дедлайна";
+  if (type === "start") return "Пересмотр старта";
+  return "Пересчет порядка запуска";
+};
+
+const formatWhatIfCount = (count: number, one: string, few: string, many: string): string => {
+  const absolute = Math.abs(count);
+  const mod100 = absolute % 100;
+  if (mod100 >= 11 && mod100 <= 14) return `${count} ${many}`;
+  const mod10 = absolute % 10;
+  if (mod10 === 1) return `${count} ${one}`;
+  if (mod10 >= 2 && mod10 <= 4) return `${count} ${few}`;
+  return `${count} ${many}`;
+};
+
+const getIterationSummary = (type: ScenarioWhatIfChangeType, changes: ScenarioWhatIfChange[]): string => {
+  if (type === "assignment") {
+    return `Проверены назначения на существующих сотрудников той же роли: ${formatWhatIfCount(
+      changes.length,
+      "строка",
+      "строки",
+      "строк"
+    )}.`;
+  }
+  if (type === "wip") return "Проверено, как ограничение WIP меняет поток запуска работ.";
+  if (type === "budget") return "Проверено, является ли бюджет цикла управленческим ограничением.";
+  if (type === "deadline") return "Проверено, дает ли более свободный дедлайн лучший бюджет или баланс.";
+  if (type === "start") return "Проверено, дает ли более ранний старт лучший срок без изменения состава работ.";
+  return "Проверен рассчитанный порядок запуска строк внутри сценария.";
+};
+
+const pickIterationLineMoves = (
+  changes: ScenarioWhatIfChange[],
+  lineMoves: ScenarioWhatIfLineMove[]
+): ScenarioWhatIfLineMove[] => {
+  const lineIds = new Set(changes.map(change => change.lineId).filter((lineId): lineId is string => Boolean(lineId)));
+  if (lineIds.size === 0) return lineMoves.slice(0, 12);
+  const directMoves = lineMoves.filter(move => lineIds.has(move.lineId));
+  return directMoves.length > 0 ? directMoves : lineMoves.slice(0, 12);
+};
+
+const buildWhatIfIterations = (
+  changes: ScenarioWhatIfChange[],
+  lineMoves: ScenarioWhatIfLineMove[]
+): ScenarioWhatIfIteration[] => {
+  const grouped = new Map<ScenarioWhatIfChangeType, ScenarioWhatIfChange[]>();
+  changes.forEach(change => {
+    const existing = grouped.get(change.type) ?? [];
+    existing.push(change);
+    grouped.set(change.type, existing);
+  });
+
+  return CHANGE_TYPE_ORDER
+    .flatMap(type => {
+      const group = grouped.get(type);
+      return group && group.length > 0 ? [{ type, changes: group }] : [];
+    })
+    .map((iteration, index) => ({
+      index: index + 1,
+      title: getIterationTitle(iteration.type),
+      summary: getIterationSummary(iteration.type, iteration.changes),
+      changes: iteration.changes,
+      lineMoves: pickIterationLineMoves(iteration.changes, lineMoves),
+    }));
+};
+
+const createWhatIfAlternative = ({
+  blueprint,
+  mode,
+  before,
+  beforeSchedule,
+  beforeLines,
+  catalog,
+  serviceExpenses,
+  reportingPeriods,
+  scenarioId,
+  scenarioName,
+}: {
+  blueprint: ScenarioWhatIfBlueprint;
+  mode: ScenarioOptimizationMode;
+  before: ScenarioComparisonRow;
+  beforeSchedule: ScenarioCalculatedSchedule;
+  beforeLines: ScenarioLine[];
+  catalog: ScenarioCatalog;
+  serviceExpenses: ServiceExpense[];
+  reportingPeriods: ReportingPeriod[];
+  scenarioId: string;
+  scenarioName: string;
+}): ScenarioWhatIfAlternative => {
+  const calculatedSchedule = buildWhatIfSchedule({
+    lines: blueprint.lines,
+    startDate: blueprint.startDate,
+    catalog,
+    planningConstraint: blueprint.planningConstraint,
+    reportingPeriods,
+    serviceExpenses,
+  });
+  const rowBase = buildWhatIfRow({
+    scenarioId,
+    scenarioName,
+    lines: blueprint.lines,
+    startDate: blueprint.startDate,
+    catalog,
+    serviceExpenses,
+    schedule: calculatedSchedule,
+  });
+  const row: ScenarioComparisonRow = {
+    ...rowBase,
+    balanceScore: calculateWhatIfBalanceScore(rowBase, before),
+  };
+  const lineMoves = buildWhatIfLineMoves({
+    beforeLines,
+    afterLines: blueprint.lines,
+    beforeSchedule,
+    afterSchedule: calculatedSchedule,
+    catalog,
+  });
+  const iterations = buildWhatIfIterations(blueprint.changes, lineMoves);
   return {
-    roleId: beforeInsight.roleId,
-    roleName: beforeInsight.roleName,
-    roleColor: beforeInsight.roleColor,
-    message,
-    currentWeeklyCapacityHours,
-    targetWeeklyCapacityHours,
-    requiredWeeklyCapacityHours,
-    estimatedDurationDeltaDays: durationDelta,
-    estimatedBudgetDelta: budgetDelta,
+    id: blueprint.id,
+    label: blueprint.label,
+    summary: blueprint.summary,
+    mode,
+    lines: blueprint.lines,
+    planningConstraint: blueprint.planningConstraint,
+    startDate: blueprint.startDate,
+    calculatedSchedule,
+    row,
+    changes: blueprint.changes,
+    iterationCount: iterations.length,
+    iterations,
+    tocNotes: buildTocNotes(row, blueprint.changes),
+    trizNotes: buildTrizNotes(blueprint.changes),
+    isParetoOptimal: false,
   };
 };
 
-const buildBottleneckDetails = (
-  before: ScenarioComparisonRow,
-  candidate: ScenarioComparisonRow
-): BottleneckInsight[] => {
-  const beforeByRole = byRoleId(before.roleBreakdown);
-  const afterByRole = byRoleId(candidate.roleBreakdown);
-  return before.bottleneckInsights.map(insight =>
-    buildInsightMessage(
-      insight,
-      beforeByRole.get(insight.roleId) ?? null,
-      afterByRole.get(insight.roleId) ?? null,
-      candidate,
-      before
-    )
-  );
-};
-
-const dominates = (left: ScenarioComparisonCandidateComparable, right: ScenarioComparisonCandidateComparable) =>
-  left.durationDays <= right.durationDays &&
-  left.totalBudget <= right.totalBudget &&
-  (left.durationDays < right.durationDays || left.totalBudget < right.totalBudget);
-
-type ScenarioComparisonCandidateComparable = Pick<ScenarioComparisonRow, "durationDays" | "totalBudget">;
-
-const markPareto = (candidates: ScenarioOptimizationCandidate[]): ScenarioOptimizationCandidate[] =>
-  candidates.map(candidate => {
-    const isParetoOptimal = !candidates.some(other => other.id !== candidate.id && dominates(other.row, candidate.row));
-    return { ...candidate, isParetoOptimal };
-  });
-
-const selectBalancedCandidate = (
-  candidates: ScenarioOptimizationCandidate[],
-  before: ScenarioComparisonRow,
-  anchor?: ScenarioComparisonRow | null
-): ScenarioOptimizationCandidate | null => {
-  if (candidates.length === 0) return null;
-  const budgetBase = anchor?.totalBudget ?? before.totalBudget ?? 1;
-  const durationBase = anchor?.durationDays ?? before.durationDays ?? 1;
-  const score = (row: ScenarioComparisonRow) =>
-    row.totalBudget / Math.max(1, budgetBase) + row.durationDays / Math.max(1, durationBase);
-  const beforeScore = score(before);
-  const selected = [...candidates].sort((a, b) => {
-    const scoreA = score(a.row);
-    const scoreB = score(b.row);
-    return scoreA - scoreB;
-  })[0] ?? null;
-  if (!selected || score(selected.row) >= beforeScore - 0.001) return null;
-  return selected;
-};
-
-const hasBudgetImprovement = (candidate: ScenarioOptimizationCandidate, before: ScenarioComparisonRow) =>
-  candidate.row.totalBudget < before.totalBudget - 0.01;
-
-const hasDurationImprovement = (candidate: ScenarioOptimizationCandidate, before: ScenarioComparisonRow) =>
-  candidate.row.durationDays < before.durationDays;
-
-const hasAnyImprovement = (candidate: ScenarioOptimizationCandidate, before: ScenarioComparisonRow) =>
-  hasBudgetImprovement(candidate, before) || hasDurationImprovement(candidate, before);
-
-const serializeApplyPatch = (candidate: ScenarioOptimizationCandidate): string =>
+const serializeWhatIfAlternative = (alternative: ScenarioWhatIfAlternative): string =>
   JSON.stringify({
-    durationDays: candidate.row.durationDays,
-    totalBudget: Math.round(candidate.row.totalBudget * 100) / 100,
-    resources: candidate.applyPatch.resourcesUpsert.map(resource => resource.id).sort(),
-    loads: candidate.applyPatch.resourceLoadsUpsert
-      .map(load => [
-        load.resourceId,
-        normalizeDate(new Date(load.effectiveDate)).getTime(),
-        Math.round(load.maxUnits * 100) / 100,
-      ])
-      .sort(),
-    assignments: candidate.applyPatch.lineAssignments
-      .map(assignment => [assignment.lineId, assignment.resourceId])
+    startDate: formatDateKey(alternative.startDate),
+    planningConstraint: alternative.planningConstraint,
+    assignments: alternative.lines
+      .map(line => [line.id, line.roleId ?? null, line.assignments?.[0]?.resourceId ?? null])
       .sort(),
   });
 
-const dedupeCandidates = (candidates: ScenarioOptimizationCandidate[]): ScenarioOptimizationCandidate[] => {
+const dedupeWhatIfAlternatives = (alternatives: ScenarioWhatIfAlternative[]): ScenarioWhatIfAlternative[] => {
   const seen = new Set<string>();
-  return candidates.filter(candidate => {
-    const key = serializeApplyPatch(candidate);
+  return alternatives.filter(alternative => {
+    const key = serializeWhatIfAlternative(alternative);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
 };
 
+const hasWhatIfBudgetImprovement = (alternative: ScenarioWhatIfAlternative, before: ScenarioComparisonRow): boolean =>
+  alternative.row.totalBudget < before.totalBudget - 0.01;
+
+const hasWhatIfDurationImprovement = (alternative: ScenarioWhatIfAlternative, before: ScenarioComparisonRow): boolean =>
+  alternative.row.durationDays < before.durationDays ||
+  alternative.row.finishDate.getTime() < before.finishDate.getTime();
+
+const hasWhatIfBalanceImprovement = (alternative: ScenarioWhatIfAlternative, before: ScenarioComparisonRow): boolean =>
+  alternative.row.balanceScore < calculateWhatIfBalanceScore(before, before) - 0.001 &&
+  (hasWhatIfBudgetImprovement(alternative, before) || hasWhatIfDurationImprovement(alternative, before));
+
+const filterWhatIfAlternativesByMode = (
+  alternatives: ScenarioWhatIfAlternative[],
+  before: ScenarioComparisonRow,
+  mode: ScenarioOptimizationMode
+): ScenarioWhatIfAlternative[] => {
+  if (mode === "budget") {
+    return alternatives.filter(alternative => hasWhatIfBudgetImprovement(alternative, before));
+  }
+  if (mode === "duration") {
+    return alternatives.filter(alternative => hasWhatIfDurationImprovement(alternative, before));
+  }
+  return alternatives.filter(alternative => hasWhatIfBalanceImprovement(alternative, before));
+};
+
+const sortWhatIfAlternatives = (
+  alternatives: ScenarioWhatIfAlternative[],
+  mode: ScenarioOptimizationMode
+): ScenarioWhatIfAlternative[] => {
+  const byFinish = (left: ScenarioWhatIfAlternative, right: ScenarioWhatIfAlternative) =>
+    left.row.finishDate.getTime() - right.row.finishDate.getTime() ||
+    left.row.durationDays - right.row.durationDays ||
+    left.row.totalBudget - right.row.totalBudget;
+  const byBudget = (left: ScenarioWhatIfAlternative, right: ScenarioWhatIfAlternative) =>
+    left.row.totalBudget - right.row.totalBudget ||
+    left.row.finishDate.getTime() - right.row.finishDate.getTime();
+  const byBalance = (left: ScenarioWhatIfAlternative, right: ScenarioWhatIfAlternative) =>
+    left.row.balanceScore - right.row.balanceScore ||
+    left.row.totalBudget - right.row.totalBudget ||
+    left.row.finishDate.getTime() - right.row.finishDate.getTime();
+
+  return [...alternatives].sort(mode === "duration" ? byFinish : mode === "budget" ? byBudget : byBalance);
+};
+
+const markWhatIfPareto = (alternatives: ScenarioWhatIfAlternative[]): ScenarioWhatIfAlternative[] =>
+  alternatives.map(alternative => {
+    const isParetoOptimal = !alternatives.some(other =>
+      other.id !== alternative.id &&
+      other.row.durationDays <= alternative.row.durationDays &&
+      other.row.totalBudget <= alternative.row.totalBudget &&
+      (other.row.durationDays < alternative.row.durationDays || other.row.totalBudget < alternative.row.totalBudget)
+    );
+    return { ...alternative, isParetoOptimal };
+  });
+
+const buildFallbackMessage = (
+  mode: ScenarioOptimizationMode,
+  before: ScenarioComparisonRow
+): string => {
+  const target =
+    mode === "duration"
+      ? "срок"
+      : mode === "budget"
+      ? "бюджет"
+      : "баланс срока и бюджета";
+  const bottleneck = before.bottleneckInsights[0]?.roleName;
+  return bottleneck
+    ? `Альтернативы, улучшающие ${target}, не найдены. Главный ограничитель: ${bottleneck}; доступные без изменения каталога рычаги уже проверены. Каталог, ставки, доступность и объем работ не изменялись.`
+    : `Альтернативы, улучшающие ${target}, не найдены в рамках scenario-only рычагов. Каталог, ставки, доступность и объем работ не изменялись.`;
+};
+
 export const optimizeScenarioTeam = (params: OptimizeScenarioParams): ScenarioOptimizationResult => {
   const limits = mergeLimits(params.limits);
   const startDate = parseScenarioStartDate(params.scenario, params.projectStartDate);
-  const monthlyServiceBase = calculateMonthlyServiceBase(params.serviceExpenses);
-
-  const baseState: CandidateState = {
-    lines: cloneLines(params.scenario.lines),
-    resources: params.catalog.resources.map(resource => ({ ...resource })),
-    resourceRates: params.catalog.resourceRates.map(rate => ({ ...rate })),
-    resourceLoads: params.catalog.resourceLoads.map(load => ({ ...load })),
-    resourceCalendars: params.catalog.resourceCalendars.map(calendar => ({
-      ...calendar,
-      workingDays: [...calendar.workingDays],
-      exceptions: calendar.exceptions.map(exception => ({ ...exception })),
-    })),
-  };
-
-  const evaluatorParams = {
+  const planningConstraint = clonePlanningConstraint(params.scenario.planningConstraint);
+  const reportingPeriods = params.reportingPeriods ?? [];
+  const baseSchedule = buildWhatIfSchedule({
+    lines: params.scenario.lines,
+    startDate,
+    catalog: params.catalog,
+    planningConstraint,
+    reportingPeriods,
+    serviceExpenses: params.serviceExpenses,
+  });
+  const beforeBase = buildWhatIfRow({
     scenarioId: params.scenario.id,
     scenarioName: params.scenario.name,
+    lines: params.scenario.lines,
     startDate,
-    baseCatalog: params.catalog,
-    monthlyServiceBase,
+    catalog: params.catalog,
+    serviceExpenses: params.serviceExpenses,
+    schedule: baseSchedule,
+  });
+  const before: ScenarioComparisonRow = {
+    ...beforeBase,
+    balanceScore: calculateWhatIfBalanceScore(beforeBase, beforeBase),
   };
 
-  const before = evaluateCandidate(evaluatorParams, baseState);
-  const blueprints = buildBlueprints(before, limits);
+  const cheaper = buildCheaperAssignmentsBlueprint({
+    scenario: params.scenario,
+    catalog: params.catalog,
+    startDate,
+    planningConstraint,
+  });
+  const spread = buildSpreadAssignmentsBlueprint({
+    scenario: params.scenario,
+    catalog: params.catalog,
+    startDate,
+    planningConstraint,
+  });
+  const wipFocus = buildWipBlueprint({
+    scenario: params.scenario,
+    startDate,
+    planningConstraint,
+    nextWip: Math.max(1, (planningConstraint.activeBlockLimitPerResource ?? 5) - 1),
+    id: "wip-focus",
+    label: "Фокус: меньше WIP",
+    summary: "Проверяет, улучшает ли завершение активных блоков срок или бюджет.",
+  });
+  const wipParallel = buildWipBlueprint({
+    scenario: params.scenario,
+    startDate,
+    planningConstraint,
+    nextWip: Math.min(limits.maxLoadHoursPerWeek, (planningConstraint.activeBlockLimitPerResource ?? 5) + 2),
+    id: "wip-parallel",
+    label: "Параллельность: больше WIP",
+    summary: "Проверяет, ускоряет ли сценарий более свободное открытие новых блоков.",
+  });
+  const earlierStart = buildStartBlueprint({
+    scenario: params.scenario,
+    startDate,
+    projectStartDate: params.projectStartDate,
+    planningConstraint,
+  });
+  const budgetPlus15 = buildBudgetRelaxBlueprint({
+    scenario: params.scenario,
+    startDate,
+    planningConstraint,
+    factor: 1.15,
+  });
+  const budgetPlus30 = buildBudgetRelaxBlueprint({
+    scenario: params.scenario,
+    startDate,
+    planningConstraint,
+    factor: 1.3,
+  });
+  const deadlinePlus7 = buildDeadlineRelaxBlueprint({
+    scenario: params.scenario,
+    startDate,
+    planningConstraint,
+    days: 7,
+  });
+  const deadlinePlus14 = buildDeadlineRelaxBlueprint({
+    scenario: params.scenario,
+    startDate,
+    planningConstraint,
+    days: 14,
+  });
 
-  const evaluatedCandidates = dedupeCandidates(
-    blueprints
-      .map(blueprint => {
-        const nextState = materializeState(baseState, params.catalog, startDate, limits, blueprint.targets);
-        const row = evaluateCandidate(evaluatorParams, nextState);
-        const applyPatch = buildApplyPatch(startDate, baseState, nextState, params.catalog);
-        const actions = buildActions(baseState, nextState, params.catalog, startDate);
-        return {
-          id: blueprint.id,
-          label: blueprint.label,
-          summary: blueprint.summary,
-          row,
-          actions,
-          recommendations: buildRecommendations(before, row),
-          bottleneckInsights: buildBottleneckDetails(before, row),
-          applyPatch,
-          isParetoOptimal: false,
-        } satisfies ScenarioOptimizationCandidate;
+  const blueprints = [
+    cheaper,
+    spread,
+    wipFocus,
+    wipParallel,
+    earlierStart,
+    budgetPlus15,
+    budgetPlus30,
+    deadlinePlus7,
+    deadlinePlus14,
+    combineBlueprints(spread, wipParallel, "spread-wip-parallel", "Быстрее: распределение + WIP", "Совмещает распределение роли и более свободный WIP."),
+    combineBlueprints(cheaper, deadlinePlus7, "cheaper-deadline-relax", "Дешевле: команда + дедлайн", "Совмещает более дешевые назначения и проверку мягкого дедлайна."),
+    combineBlueprints(spread, budgetPlus15, "spread-budget-relax", "Быстрее: команда + бюджет", "Совмещает распределение роли и проверку бюджетного ограничения."),
+  ].filter((item): item is ScenarioWhatIfBlueprint => Boolean(item));
+
+  const allAlternatives = dedupeWhatIfAlternatives(
+    blueprints.map(blueprint =>
+      createWhatIfAlternative({
+        blueprint,
+        mode: params.mode,
+        before,
+        beforeSchedule: baseSchedule,
+        beforeLines: params.scenario.lines,
+        catalog: params.catalog,
+        serviceExpenses: params.serviceExpenses,
+        reportingPeriods,
+        scenarioId: params.scenario.id,
+        scenarioName: params.scenario.name,
       })
-      .filter(candidate => candidate.actions.length > 0 && hasAnyImprovement(candidate, before))
+    )
   );
+  const filteredAlternatives = sortWhatIfAlternatives(
+    markWhatIfPareto(filterWhatIfAlternativesByMode(allAlternatives, before, params.mode)),
+    params.mode
+  ).slice(0, 8);
 
-  const paretoCandidates = markPareto(evaluatedCandidates).filter(candidate => candidate.isParetoOptimal);
-  const frontierCandidates = paretoCandidates.length > 0 ? paretoCandidates : markPareto(evaluatedCandidates);
-
-  const cheapest =
-    [...frontierCandidates].sort((a, b) => a.row.totalBudget - b.row.totalBudget || a.row.durationDays - b.row.durationDays)[0] ??
-    null;
-  const fastest =
-    [...frontierCandidates].sort((a, b) => a.row.durationDays - b.row.durationDays || a.row.totalBudget - b.row.totalBudget)[0] ??
-    null;
-  const balanced = selectBalancedCandidate(frontierCandidates, before, params.baselineForBalance);
-
+  const cheapest = [...filteredAlternatives].sort((a, b) => a.row.totalBudget - b.row.totalBudget || a.row.durationDays - b.row.durationDays)[0] ?? null;
+  const fastest = [...filteredAlternatives].sort((a, b) => a.row.finishDate.getTime() - b.row.finishDate.getTime() || a.row.totalBudget - b.row.totalBudget)[0] ?? null;
+  const balanced = [...filteredAlternatives].sort((a, b) => a.row.balanceScore - b.row.balanceScore || a.row.totalBudget - b.row.totalBudget)[0] ?? null;
   const selectedCandidate =
     params.mode === "budget"
-      ? cheapest && hasBudgetImprovement(cheapest, before)
-        ? cheapest
-        : null
+      ? cheapest
       : params.mode === "duration"
-      ? fastest && hasDurationImprovement(fastest, before)
-        ? fastest
-        : null
-      : balanced && hasAnyImprovement(balanced, before)
-      ? balanced
-      : null;
+      ? fastest
+      : balanced;
 
-  const improved = selectedCandidate
-    ? selectedCandidate.row.durationDays < before.durationDays || selectedCandidate.row.totalBudget < before.totalBudget
-    : false;
+  const improved = Boolean(selectedCandidate);
 
   return {
     mode: params.mode,
     improved,
     before,
     frontier: {
-      candidates: frontierCandidates,
+      candidates: filteredAlternatives,
+      alternatives: allAlternatives,
       cheapest,
       fastest,
       balanced,
     },
     selectedCandidate: selectedCandidate ?? null,
+    selectedAlternative: selectedCandidate ?? null,
+    fallbackMessage: selectedCandidate ? null : buildFallbackMessage(params.mode, before),
     v1LimitNote:
-      "v1 ограничение: оптимизация остаётся в модели `1 строка сценария = 1 исполнитель`; multi-assignee параллелизация и персональные графики вынесены в v2.",
+      "v1 ограничение: оптимизация создает только scenario-only альтернативы; каталог, ставки, доступность, нормы и объем работ не меняются.",
   };
 };
