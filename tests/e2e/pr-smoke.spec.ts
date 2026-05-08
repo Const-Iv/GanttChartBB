@@ -15,6 +15,7 @@ import {
   seedDrawerActionsQaState,
   seedDrawerMoveQaState,
   seedDrawerRegressionQaState,
+  seedScenarioOptimizerQaState,
   seedTaskBulkDuplicateQaState,
   seedTimelineHelicopterQaState,
   selectInlineCalendarDate,
@@ -267,6 +268,107 @@ test("PR smoke: shared segment date picker moves seeded task to selected day", a
       targetStartDate
     );
   });
+});
+
+test("PR smoke: scenario optimizer copies a what-if alternative for manual comparison", async ({ page, request }) => {
+  const consoleErrors: string[] = [];
+  page.on("console", message => {
+    if (message.type() === "error") {
+      const text = message.text();
+      if (!/favicon|Failed to load resource.*404/i.test(text)) {
+        consoleErrors.push(text);
+      }
+    }
+  });
+  page.on("pageerror", error => {
+    consoleErrors.push(error.message);
+  });
+
+  await withQaWorkspaceViaApi(page, request, async (workspace) => {
+    const seed = await seedScenarioOptimizerQaState(request, workspace);
+    await page.goto(`/gant/p/${encodeURIComponent(workspace.projectId!)}/?tab=scenarios`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(page.getByTestId("project-app-ready")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Сценарии оценки" })).toBeVisible({ timeout: 30_000 });
+
+    const sourceName = "QA Optimizer Source";
+    const sourceCard = page
+      .getByText(sourceName, { exact: true })
+      .locator("xpath=ancestor::div[contains(@class, 'border')][1]");
+    await expect(sourceCard).toBeVisible();
+    await sourceCard.locator("input[type='checkbox']").check();
+    await expect(page.getByText("Выбрано: 1")).toBeVisible({ timeout: 30_000 });
+
+    const optimizeSelected = page.getByRole("button", { name: "Оптимизировать выбранный" });
+    await expect(optimizeSelected).toBeEnabled();
+    await optimizeSelected.click();
+
+    const dialog = page.getByTestId("scenario-optimizer-dialog");
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.getByText("Результаты появятся после запуска оптимизации.")).toBeVisible();
+    await dialog.getByRole("button", { name: "По бюджету" }).click();
+    await expect(dialog.getByText("Результаты появятся после запуска оптимизации.")).toBeVisible();
+    await expect(dialog.getByTestId("scenario-optimizer-actions")).toHaveCount(0);
+    await dialog.getByTestId("scenario-optimizer-run").click();
+    await expect(dialog.getByText(/Дешевле/).first()).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.getByTestId("scenario-optimizer-actions")).toContainText("Cheap Designer");
+    await expect(dialog.getByTestId("scenario-optimizer-impact")).toContainText(/Итерации расчета:\s*\d+/);
+    await expect(dialog.getByTestId("scenario-optimizer-impact")).toContainText(/Шаги варианта:\s*1/);
+    await expect(dialog.getByTestId("scenario-optimizer-impact")).toContainText(/Бюджет:\s*снижен/);
+    await expect(dialog.getByTestId("scenario-optimizer-impact")).not.toContainText(/финиш раньше/i);
+    await expect(dialog).not.toContainText(/v1/i);
+
+    await dialog.getByTestId("scenario-optimizer-report-trigger").click();
+    const report = page.getByTestId("scenario-optimizer-report-dialog");
+    await expect(report).toBeVisible({ timeout: 30_000 });
+    await expect(report).toContainText("Итерации расчета");
+    await expect(report).toContainText("Шаг 1");
+    await expect(report).toContainText("QA дорогая строка 1");
+    await expect(report).toContainText("Exp Designer -> Cheap Designer");
+    await expect(report).not.toContainText(/Финиш раньше/i);
+    await report.getByRole("button", { name: "Закрыть отчет" }).click();
+    await expect(report).toBeHidden();
+
+    await dialog.getByRole("button", { name: "Скопировать вариант в сценарии" }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+
+    const copiedName = /QA Optimizer Source \/ Дешевле/;
+    await expect(page.getByText(copiedName).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Выбрано: 2")).toBeVisible({ timeout: 30_000 });
+
+    const backendOrigin = (process.env.QA_BACKEND_ORIGIN ?? "http://127.0.0.1:4000").replace(/\/+$/g, "");
+    const scenariosResponse = await request.get(
+      `${backendOrigin}/api/scenarios?projectId=${encodeURIComponent(workspace.projectId!)}`
+    );
+    expect(scenariosResponse.ok()).toBe(true);
+    const scenariosPayload = (await scenariosResponse.json()) as { items?: Array<{ id: string; name: string }> };
+    const copiedScenario = (scenariosPayload.items ?? []).find(item =>
+      item.name.startsWith("QA Optimizer Source / Дешевле")
+    );
+    expect(copiedScenario).toBeTruthy();
+    const copiedScenarioResponse = await request.get(
+      `${backendOrigin}/api/scenarios/${encodeURIComponent(copiedScenario!.id)}?projectId=${encodeURIComponent(workspace.projectId!)}`
+    );
+    expect(copiedScenarioResponse.ok()).toBe(true);
+    const copiedPayload = (await copiedScenarioResponse.json()) as {
+      scenario?: { lines?: Array<{ assignments?: Array<{ resourceId: string }> }> };
+    };
+    expect(copiedPayload.scenario?.lines?.some(line => line.assignments?.[0]?.resourceId === seed.cheapResourceId)).toBe(
+      true
+    );
+
+    const stateResponse = await request.get(
+      `${backendOrigin}/api/state?projectId=${encodeURIComponent(workspace.projectId!)}`
+    );
+    expect(stateResponse.ok()).toBe(true);
+    const statePayload = (await stateResponse.json()) as { state?: { resources?: Array<{ id: string; hourlyRate: number }> } };
+    const resources = statePayload.state?.resources ?? [];
+    expect(resources.find(resource => resource.id === seed.expensiveResourceId)?.hourlyRate).toBe(120);
+    expect(resources.find(resource => resource.id === seed.cheapResourceId)?.hourlyRate).toBe(40);
+  });
+
+  expect(consoleErrors).toEqual([]);
 });
 
 test("PR smoke: grouped header is standardized and task actions live in drawer", async ({ page, request }) => {

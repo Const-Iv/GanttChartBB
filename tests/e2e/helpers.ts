@@ -988,6 +988,196 @@ export const seedTaskBulkDuplicateQaState = async (
   expect(saveResponse.ok()).toBe(true);
 };
 
+export const seedScenarioOptimizerQaState = async (
+  apiContext: APIRequestContext,
+  workspace: QaWorkspaceHandle,
+) => {
+  if (!workspace.projectId) {
+    throw new Error("Невозможно подготовить QA state без projectId.");
+  }
+
+  const stateUrl = buildQaStateUrl(workspace.projectId);
+  const loadResponse = await apiContext.get(stateUrl);
+  expect(loadResponse.ok()).toBe(true);
+  const payload = (await loadResponse.json()) as {
+    state?: Record<string, unknown>;
+    viewState?: Record<string, unknown> | null;
+  };
+
+  if (!payload.state || typeof payload.state !== "object") {
+    throw new Error("Не удалось загрузить state QA-проекта для scenario optimizer seed.");
+  }
+
+  const state = payload.state as Record<string, unknown>;
+  const projectStartDate =
+    typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
+      ? state.projectStartDate
+      : "2026-04-01";
+  const roleId = "qa-role-design";
+  const taskTypeId = "qa-task-type-design";
+  const workNormId = "qa-work-norm-design";
+  const expensiveResourceId = "qa-resource-expensive";
+  const cheapResourceId = "qa-resource-cheap";
+
+  const seededState = {
+    ...state,
+    projectStartDate,
+    roles: [
+      {
+        id: roleId,
+        name: "QA Дизайн",
+        color: "#F59E0B",
+      },
+    ],
+    taskTypes: [
+      {
+        id: taskTypeId,
+        name: "QA дизайн-задача",
+        preferredRoleIds: [roleId],
+        defaultUnits: 1,
+      },
+    ],
+    workNorms: [
+      {
+        id: workNormId,
+        taskTypeId,
+        unitCount: 1,
+        minutesPerUnit: 60,
+      },
+    ],
+    resources: [
+      {
+        id: expensiveResourceId,
+        firstName: "Exp",
+        lastName: "Designer",
+        nickname: "",
+        telegramTag: "",
+        roleId,
+        color: "#EF4444",
+        maxUnits: 40,
+        hourlyRate: 120,
+        isActive: true,
+      },
+      {
+        id: cheapResourceId,
+        firstName: "Cheap",
+        lastName: "Designer",
+        nickname: "",
+        telegramTag: "",
+        roleId,
+        color: "#10B981",
+        maxUnits: 40,
+        hourlyRate: 40,
+        isActive: true,
+      },
+    ],
+    resourceRates: [
+      {
+        id: "qa-rate-expensive",
+        resourceId: expensiveResourceId,
+        effectiveDate: projectStartDate,
+        hourlyRate: 120,
+      },
+      {
+        id: "qa-rate-cheap",
+        resourceId: cheapResourceId,
+        effectiveDate: projectStartDate,
+        hourlyRate: 40,
+      },
+    ],
+    resourceLoads: [
+      {
+        id: "qa-load-expensive",
+        resourceId: expensiveResourceId,
+        effectiveDate: projectStartDate,
+        maxUnits: 40,
+      },
+      {
+        id: "qa-load-cheap",
+        resourceId: cheapResourceId,
+        effectiveDate: projectStartDate,
+        maxUnits: 40,
+      },
+    ],
+    resourceCalendars: [
+      {
+        resourceId: expensiveResourceId,
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      },
+      {
+        resourceId: cheapResourceId,
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      },
+    ],
+    serviceExpenses: [],
+  };
+
+  const saveResponse = await apiContext.put(stateUrl, {
+    data: {
+      state: seededState,
+      viewState: {
+        ...(payload.viewState ?? {}),
+        activeTab: "scenarios",
+      },
+    },
+  });
+  expect(saveResponse.ok()).toBe(true);
+
+  const scenarioResponse = await apiContext.post(
+    `${resolveQaBackendOrigin()}/api/scenarios?projectId=${encodeURIComponent(workspace.projectId)}`,
+    {
+      data: {
+        name: "QA Optimizer Source",
+        startDate: projectStartDate,
+        catalog: null,
+        calculatedSchedule: null,
+        planningConstraint: {
+          mode: "none",
+          cycleBudget: null,
+          targetDeadline: null,
+          cycleSource: "project_reporting_periods",
+          includeServices: true,
+          activeBlockLimitPerResource: 2,
+          interchangeableRoleIds: [],
+        },
+        lines: [
+          {
+            id: "qa-scenario-line-1",
+            taskTypeId,
+            units: 80,
+            assignments: [{ resourceId: expensiveResourceId }],
+            dependencies: [],
+            title: "QA дорогая строка 1",
+          },
+          {
+            id: "qa-scenario-line-2",
+            taskTypeId,
+            units: 80,
+            assignments: [{ resourceId: expensiveResourceId }],
+            dependencies: [],
+            title: "QA дорогая строка 2",
+          },
+        ],
+      },
+    }
+  );
+  expect(scenarioResponse.ok()).toBe(true);
+  const scenarioPayload = (await scenarioResponse.json()) as { scenario?: { id?: string } };
+  const scenarioId = scenarioPayload.scenario?.id;
+  if (!scenarioId) {
+    throw new Error("Scenario optimizer seed не вернул scenario id.");
+  }
+  return {
+    scenarioId,
+    expensiveResourceId,
+    cheapResourceId,
+  };
+};
+
 export const seedDrawerMoveQaState = async (
   apiContext: APIRequestContext,
   workspace: QaWorkspaceHandle,

@@ -41,28 +41,30 @@ describe("optimizer", () => {
     resourceCalendars: params.resourceCalendars || [],
   });
 
-  it("строит frontier и ускоряет сценарий за счет усиления bottleneck-роли", () => {
+  it("строит frontier и ускоряет сценарий за счет распределения по существующим сотрудникам той же роли", () => {
     const resources: Resource[] = [
       {
         id: "res-d-1",
         firstName: "Designer",
-        lastName: "LowLoad",
+        lastName: "One",
         roleId: "role-design",
         color: "#FBBF24",
-        maxUnits: 10,
+        maxUnits: 40,
+        hourlyRate: 50,
+        isActive: true,
+      },
+      {
+        id: "res-d-2",
+        firstName: "Designer",
+        lastName: "Two",
+        roleId: "role-design",
+        color: "#FBBF24",
+        maxUnits: 40,
         hourlyRate: 50,
         isActive: true,
       },
     ];
-    const resourceLoads: ResourceLoadEntry[] = [
-      {
-        id: "load-res-d-1",
-        resourceId: "res-d-1",
-        effectiveDate: new Date(2026, 0, 1),
-        maxUnits: 10,
-      },
-    ];
-    const catalog = buildCatalog({ resources, resourceLoads });
+    const catalog = buildCatalog({ resources });
 
     const scenario: Scenario = {
       id: "sc-duration",
@@ -73,7 +75,14 @@ describe("optimizer", () => {
         {
           id: "line-1",
           taskTypeId: "tt-design",
-          units: 160,
+          units: 80,
+          assignments: [{ resourceId: "res-d-1" }],
+          dependencies: [],
+        },
+        {
+          id: "line-2",
+          taskTypeId: "tt-design",
+          units: 80,
           assignments: [{ resourceId: "res-d-1" }],
           dependencies: [],
         },
@@ -92,43 +101,46 @@ describe("optimizer", () => {
     expect(result.frontier.candidates.length).toBeGreaterThan(0);
     expect(result.frontier.fastest).toBeTruthy();
     expect(result.selectedCandidate).toBeTruthy();
-    expect(result.selectedCandidate?.row.durationDays).toBeLessThanOrEqual(result.before.durationDays);
-    expect(result.selectedCandidate?.bottleneckInsights.some(insight => insight.roleId === "role-design")).toBe(true);
+    expect(result.selectedCandidate?.row.durationDays).toBeLessThan(result.before.durationDays);
+    expect(result.selectedCandidate?.changes.some(change => change.type === "assignment")).toBe(true);
   });
 
-  it("бюджетный режим выбирает только кандидата с экономией", () => {
+  it("бюджетный режим выбирает существующего более дешевого сотрудника и не мутирует каталог", () => {
     const resources: Resource[] = [
       {
-        id: "res-d-1",
-        firstName: "Designer",
-        lastName: "LowLoad",
+        id: "res-expensive",
+        firstName: "Exp",
+        lastName: "Designer",
         roleId: "role-design",
         color: "#FBBF24",
-        maxUnits: 10,
-        hourlyRate: 50,
+        maxUnits: 40,
+        hourlyRate: 120,
+        isActive: true,
+      },
+      {
+        id: "res-cheap",
+        firstName: "Cheap",
+        lastName: "Designer",
+        roleId: "role-design",
+        color: "#FBBF24",
+        maxUnits: 40,
+        hourlyRate: 40,
         isActive: true,
       },
     ];
-    const resourceLoads: ResourceLoadEntry[] = [
-      {
-        id: "load-res-d-1",
-        resourceId: "res-d-1",
-        effectiveDate: new Date(2026, 0, 1),
-        maxUnits: 10,
-      },
-    ];
-    const catalog = buildCatalog({ resources, resourceLoads });
+    const catalog = buildCatalog({ resources });
+    const catalogBefore = JSON.stringify(catalog);
     const scenario: Scenario = {
-      id: "sc-budget-no-saving",
-      name: "Budget no saving scenario",
+      id: "sc-budget",
+      name: "Budget scenario",
       createdAt: new Date(2026, 0, 1),
       startDate: new Date(projectStartDate),
       lines: [
         {
           id: "line-1",
           taskTypeId: "tt-design",
-          units: 160,
-          assignments: [{ resourceId: "res-d-1" }],
+          units: 80,
+          assignments: [{ resourceId: "res-expensive" }],
           dependencies: [],
         },
       ],
@@ -143,13 +155,22 @@ describe("optimizer", () => {
       mode: "budget",
     });
 
-    expect(result.frontier.candidates.length).toBeGreaterThan(0);
-    if (result.selectedCandidate) {
-      expect(result.selectedCandidate.row.totalBudget).toBeLessThan(result.before.totalBudget);
-    }
+    expect(result.selectedCandidate).toBeTruthy();
+    expect(result.selectedCandidate?.row.totalBudget).toBeLessThan(result.before.totalBudget);
+    expect(result.selectedCandidate?.lines[0]?.assignments?.[0]?.resourceId).toBe("res-cheap");
+    expect(result.selectedCandidate?.iterationCount).toBe(1);
+    expect(result.frontier.alternatives.length).toBeGreaterThanOrEqual(result.frontier.candidates.length);
+    expect(result.selectedCandidate?.iterations[0]?.title).toBe("Переназначение строк");
+    expect(result.selectedCandidate?.iterations[0]?.lineMoves[0]).toMatchObject({
+      title: "Design",
+      beforeResource: "Exp Designer",
+      afterResource: "Cheap Designer",
+    });
+    expect(JSON.stringify(catalog)).toBe(catalogBefore);
+    expect(result.selectedCandidate && "applyPatch" in result.selectedCandidate).toBe(false);
   });
 
-  it("скрывает варианты без улучшения и не показывает фиктивный нулевой эффект", () => {
+  it("возвращает понятный fallback без фиктивного улучшения", () => {
     const resources: Resource[] = [
       {
         id: "res-d-1",
@@ -200,6 +221,8 @@ describe("optimizer", () => {
     expect(result.frontier.candidates).toHaveLength(0);
     expect(result.selectedCandidate).toBeNull();
     expect(result.improved).toBe(false);
+    expect(result.fallbackMessage).toContain("не найдены");
+    expect(result.fallbackMessage).toContain("Каталог");
   });
 
   it("схлопывает одинаковые кандидаты после одинаковых acceleration factors", () => {
@@ -254,7 +277,8 @@ describe("optimizer", () => {
       JSON.stringify({
         durationDays: candidate.row.durationDays,
         totalBudget: candidate.row.totalBudget,
-        actions: candidate.actions,
+        changes: candidate.changes,
+        planningConstraint: candidate.planningConstraint,
       })
     );
     expect(new Set(signatures).size).toBe(signatures.length);
@@ -313,53 +337,86 @@ describe("optimizer", () => {
     expect(result.frontier.cheapest?.row.totalBudget).toBeLessThanOrEqual(result.before.totalBudget);
   });
 
-  it("applyPatch выбранного кандидата маппит role-level решение в ресурсы и назначения", () => {
+  it("сохраняет объем работ, зависимости, эпики и interchangeableRoleIds в альтернативе", () => {
     const resources: Resource[] = [
       {
-        id: "res-d-1",
-        firstName: "Designer",
-        lastName: "One",
+        id: "res-expensive",
+        firstName: "Exp",
+        lastName: "Designer",
         roleId: "role-design",
         color: "#FBBF24",
-        maxUnits: 10,
-        hourlyRate: 80,
+        maxUnits: 40,
+        hourlyRate: 120,
+        isActive: true,
+      },
+      {
+        id: "res-cheap",
+        firstName: "Cheap",
+        lastName: "Designer",
+        roleId: "role-design",
+        color: "#FBBF24",
+        maxUnits: 40,
+        hourlyRate: 40,
         isActive: true,
       },
     ];
     const catalog = buildCatalog({ resources });
+    const originalLine = {
+      id: "line-1",
+      taskTypeId: "tt-design",
+      units: 7,
+      customHoursPerUnit: 3.5,
+      assignments: [{ resourceId: "res-expensive" }],
+      dependencies: [{ predecessorLineId: "line-0", type: "FS" as const, lag: 0 }],
+      epicId: "epic-1",
+      epicName: "Checkout",
+      epicGroupId: "group-1",
+      epicGroupName: "Product",
+      epicGroupOrder: 2,
+      epicTypeOrder: 3,
+    };
     const scenario: Scenario = {
-      id: "sc-limit",
-      name: "Limit scenario",
+      id: "sc-preserve",
+      name: "Preserve scenario",
       createdAt: new Date(2026, 0, 1),
       startDate: new Date(projectStartDate),
-      lines: [
-        {
-          id: "line-1",
-          taskTypeId: "tt-design",
-          units: 120,
-          assignments: [{ resourceId: "res-d-1" }],
-          dependencies: [],
-        },
-      ],
+      lines: [originalLine],
       calculatedSchedule: null,
+      planningConstraint: {
+        mode: "cycle_budget",
+        cycleBudget: 10000,
+        cycleSource: "project_reporting_periods",
+        includeServices: true,
+        activeBlockLimitPerResource: 2,
+        interchangeableRoleIds: ["role-other"],
+      },
     };
+    const scenarioBefore = JSON.stringify(scenario);
 
     const result = optimizeScenarioTeam({
       scenario,
       projectStartDate,
       catalog,
       serviceExpenses: emptyServices,
-      mode: "balance",
+      mode: "budget",
     });
 
     const selected = result.selectedCandidate;
     expect(selected).toBeTruthy();
     if (!selected) return;
-    expect(selected.recommendations.length).toBeGreaterThan(0);
-    expect(
-      selected.applyPatch.resourcesUpsert.length +
-        selected.applyPatch.resourceLoadsUpsert.length +
-        selected.applyPatch.lineAssignments.length
-    ).toBeGreaterThan(0);
+    expect(selected.lines[0]).toMatchObject({
+      units: originalLine.units,
+      customHoursPerUnit: originalLine.customHoursPerUnit,
+      dependencies: originalLine.dependencies,
+      epicId: originalLine.epicId,
+      epicName: originalLine.epicName,
+      epicGroupId: originalLine.epicGroupId,
+      epicGroupName: originalLine.epicGroupName,
+      epicGroupOrder: originalLine.epicGroupOrder,
+      epicTypeOrder: originalLine.epicTypeOrder,
+    });
+    expect(selected.planningConstraint.interchangeableRoleIds).toEqual(["role-other"]);
+    expect(selected.lines[0]?.assignments?.[0]?.resourceId).toBe("res-cheap");
+    expect(JSON.stringify(scenario)).toBe(scenarioBefore);
   });
 });
