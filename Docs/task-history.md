@@ -15396,6 +15396,55 @@
 - log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-132539-0d10-optimizatsiya-stsenariev-dev-all.log
 - prepared_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
 
+### QA_ATTEMPT #5 — 2026-05-08 15:17:54
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 15:19:49
+- status: PASS
+- head_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- qa_last_pass_at: 2026-05-08 15:19:49
+
+### PREVIEW_READY — 2026-05-08 15:19:49
+- source: qa_cycle
+- status: RUNNING
+- pid: 97773
+- frontend_url: http://localhost:3456/gant
+- backend_url: http://localhost:4456/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-132539-0d10-optimizatsiya-stsenariev-dev-all.log
+- prepared_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+
+### TRIZ_APPLIED — 2026-05-08 15:29:36
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Scenario what-if optimizer now keeps catalog data immutable, produces copyable scenario-only alternatives, separates calculation iterations from selected variant steps, and reports schedule savings consistently in working days.
+
+### QA_REUSE — 2026-05-08 15:29:36
+- status: PASS
+- head_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- qa_last_pass_at: 2026-05-08 15:19:49
+
+### COMMIT_PUSH — 2026-05-08 15:29:39
+- qa_status: PASS
+- commit_sha: d0c8ae5adcead5a43bfade639ae4bd6fc6efbf4c
+- commit_message: Ver. 4.71 feat: implement task scope changes | билд прошел
+- changed_files: plans/2026-05-08-1325-scenario-what-if-optimizer.md, src/app/page.tsx, src/lib/scenarios/optimizer.test.ts, src/lib/scenarios/optimizer.ts, tests/e2e/helpers.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-08 15:29:42
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260508-132539-0d10-optimizatsiya-stsenariev
+- merge_commit_sha: e3b45f31eaf1eeffc60aaed559526b509257a71d
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20260508-132539-0d10 -->
 
 ## Task 20260508-141039-903e — дизайн код
@@ -15685,5 +15734,43 @@
 - merge_commit_sha: cc0da65d34231c3fc810475164cd05b597f45b3f
 - reason: -
 - resume_command: -
+
+### PUSH_MAIN — 2026-05-08 15:19:11
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 303d72c1b7ef24d84bebf4202b8675dc6a248028
+- autocommit_applied: true
+- autocommit_sha: 303d72c1b7ef24d84bebf4202b8675dc6a248028
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-08 15:20:10
+- decision: no
+- cleanup_status: skipped
+
+### FINISH — 2026-05-08 15:20:10
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 456093d07bf1b89f8768c52a17be31e23704deba
+- cleanup_status: skipped
+
+### CLEANUP — 2026-05-08 15:20:45
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-08 15:20:45
+- qa_attempts: 3
+- qa_final_status: pass
+- commit_sha: 456093d07bf1b89f8768c52a17be31e23704deba
+- cleanup_status: done
 
 <!-- /TASK:20260508-144811-c0ed -->

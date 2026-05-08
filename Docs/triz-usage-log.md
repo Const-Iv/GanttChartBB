@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-08 14:18:35 — TRIZ_TRIGGER
+- Task ID: 20260508-132539-0d10
+- Branch: codex/20260508-132539-0d10-optimizatsiya-stsenariev
+- Title: оптимизация сценариев
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["оптимизация","сценариев","scenarios","optimizertest","optimizer","helpers","prsmokespec","202605081325scenariowhatifoptimizer"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-05-08 15:29:36 — TRIZ_APPLIED
+- Task ID: 20260508-132539-0d10
+- Branch: codex/20260508-132539-0d10-optimizatsiya-stsenariev
+- Title: оптимизация сценариев
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Scenario what-if optimizer now keeps catalog data immutable, produces copyable scenario-only alternatives, separates calculation iterations from selected variant steps, and reports schedule savings consistently in working days.
+- Details: {"applied_at":"2026-05-08 15:29:36"}
+
 ## 2026-05-08 14:59:35 — TRIZ_TRIGGER
 - Task ID: 20260508-144811-c0ed
 - Branch: codex/20260508-144811-c0ed-share-starter-rules-with-gantt-bb
