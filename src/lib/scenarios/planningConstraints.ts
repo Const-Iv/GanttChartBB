@@ -553,8 +553,19 @@ const getResourceName = (resource: Resource | null | undefined): string => {
   return fullName || resource.nickname || resource.id;
 };
 
-const getCandidateResourceIds = (unit: BudgetTaskUnit, catalog: ScenarioCatalog): Array<string | null> => {
+const getEpicRoleResourceKey = (unit: BudgetTaskUnit): string | null =>
+  unit.blockKey && unit.roleId ? `${unit.blockKey}::${unit.roleId}` : null;
+
+const getCandidateResourceIds = (
+  unit: BudgetTaskUnit,
+  catalog: ScenarioCatalog,
+  resourceIdByEpicRoleKey: Map<string, string | null>
+): Array<string | null> => {
   if (unit.explicitResourceId) return [unit.explicitResourceId];
+  const epicRoleResourceKey = getEpicRoleResourceKey(unit);
+  if (epicRoleResourceKey && resourceIdByEpicRoleKey.has(epicRoleResourceKey)) {
+    return [resourceIdByEpicRoleKey.get(epicRoleResourceKey) ?? null];
+  }
   if (!unit.roleId) return [null];
   const pool = catalog.resources
     .filter((resource) => resource.roleId === unit.roleId && resource.isActive !== false)
@@ -787,14 +798,19 @@ const getOptimizedResourceCurrentDate = (
 const buildOptimizedActiveBlocksByResource = (
   units: BudgetTaskUnit[],
   unitFinishDates: Map<string, Date>,
-  selectedResourceByUnitKey: Map<string, string | null>
+  selectedResourceByUnitKey: Map<string, string | null>,
+  resourceIdByEpicRoleKey: Map<string, string | null>
 ): Map<string, Set<string>> => {
   const blockStatsByResource = new Map<string, Map<string, { scheduled: number; total: number }>>();
 
   units.forEach((unit) => {
     if (!unit.blockKey) return;
     const unitKey = getUnitKey(unit);
-    const plannedResourceId = selectedResourceByUnitKey.get(unitKey) ?? unit.explicitResourceId;
+    const epicRoleResourceKey = getEpicRoleResourceKey(unit);
+    const plannedResourceId =
+      selectedResourceByUnitKey.get(unitKey) ??
+      unit.explicitResourceId ??
+      (epicRoleResourceKey ? resourceIdByEpicRoleKey.get(epicRoleResourceKey) : undefined);
     if (!plannedResourceId) return;
     const resourceKey = plannedResourceId ?? NO_RESOURCE_KEY;
     let blockStats = blockStatsByResource.get(resourceKey);
@@ -832,6 +848,7 @@ const buildOptimizedActiveAvailableResourceKeys = ({
   unitFinishDates,
   resourceStates,
   activeBlocksByResource,
+  resourceIdByEpicRoleKey,
 }: {
   readyUnits: BudgetTaskUnit[];
   catalog: ScenarioCatalog;
@@ -841,13 +858,14 @@ const buildOptimizedActiveAvailableResourceKeys = ({
   unitFinishDates: Map<string, Date>;
   resourceStates: Map<string, ResourceState>;
   activeBlocksByResource: Map<string, Set<string>>;
+  resourceIdByEpicRoleKey: Map<string, string | null>;
 }): Set<string> => {
   const activeAvailableResourceKeys = new Set<string>();
 
   readyUnits.forEach((unit) => {
     const blockKey = unit.blockKey;
     if (!blockKey) return;
-    getCandidateResourceIds(unit, catalog).forEach((resourceId) => {
+    getCandidateResourceIds(unit, catalog, resourceIdByEpicRoleKey).forEach((resourceId) => {
       const resourceKey = resourceId ?? NO_RESOURCE_KEY;
       const activeBlocks = activeBlocksByResource.get(resourceKey) ?? new Set<string>();
       if (!activeBlocks.has(blockKey)) return;
@@ -1132,6 +1150,7 @@ const calculateOptimizedPlanningSchedule = ({
   const remaining = new Map(units.map((unit) => [getUnitKey(unit), unit]));
   const unitFinishDates = new Map<string, Date>();
   const selectedResourceByUnitKey = new Map<string, string | null>();
+  const resourceIdByEpicRoleKey = new Map<string, string | null>();
   const resourceStates = new Map<string, ResourceState>();
   const resourceHours = new Map<string, number>();
   const slots: ScenarioCalculatedSlot[] = [];
@@ -1196,7 +1215,12 @@ const calculateOptimizedPlanningSchedule = ({
       readyUnits.push(fallback);
     }
 
-    const activeBlocksByResource = buildOptimizedActiveBlocksByResource(units, unitFinishDates, selectedResourceByUnitKey);
+    const activeBlocksByResource = buildOptimizedActiveBlocksByResource(
+      units,
+      unitFinishDates,
+      selectedResourceByUnitKey,
+      resourceIdByEpicRoleKey
+    );
     const activeAvailableResourceKeys = buildOptimizedActiveAvailableResourceKeys({
       readyUnits,
       catalog,
@@ -1206,13 +1230,14 @@ const calculateOptimizedPlanningSchedule = ({
       unitFinishDates,
       resourceStates,
       activeBlocksByResource,
+      resourceIdByEpicRoleKey,
     });
 
     let selectedPlan: OptimizedCandidatePlan | null = null;
     let selectedScore: number[] | null = null;
     for (const ignoreWip of [false, true]) {
       for (const unit of readyUnits) {
-        for (const resourceId of getCandidateResourceIds(unit, catalog)) {
+        for (const resourceId of getCandidateResourceIds(unit, catalog, resourceIdByEpicRoleKey)) {
           const earliestStart = calculateEarliestStartForUnit(unit, resourceId, startDate, unitsByLineId, unitFinishDates, context);
           const closurePriority = getOptimizedClosurePriority({
             unit,
@@ -1256,6 +1281,10 @@ const calculateOptimizedPlanningSchedule = ({
     remaining.delete(getUnitKey(plan.unit));
     unitFinishDates.set(getUnitKey(plan.unit), parseDateKey(plan.endDate));
     selectedResourceByUnitKey.set(getUnitKey(plan.unit), plan.resourceId);
+    const epicRoleResourceKey = getEpicRoleResourceKey(plan.unit);
+    if (epicRoleResourceKey && !resourceIdByEpicRoleKey.has(epicRoleResourceKey)) {
+      resourceIdByEpicRoleKey.set(epicRoleResourceKey, plan.resourceId);
+    }
     resourceStates.set(resourceKey, plan.resourceState);
     ledgers = plan.ledgers;
     cycles = plan.cycles;

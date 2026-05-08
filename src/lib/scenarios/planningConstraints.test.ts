@@ -710,6 +710,143 @@ describe("applyScenarioPlanningConstraints deadline", () => {
     expect(schedule.slots[0].resourceId).toBe("res-faster");
     expect(schedule.optimizationDiagnostics?.lockedAssignmentBlockers).toHaveLength(0);
   });
+
+  it("keeps one interchangeable employee per role inside an epic while allowing different epics to use different employees", () => {
+    const startDate = new Date(2026, 0, 5);
+    const designerA = createResource({ id: "res-designer-a", firstName: "Design", lastName: "A" });
+    const designerB = createResource({ id: "res-designer-b", firstName: "Design", lastName: "B" });
+    const catalog = createCatalog([designerA, designerB]);
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-epic-a-brief",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 8,
+        assignments: [{ resourceId: designerA.id }],
+        dependencies: [],
+        epicId: "epic-a",
+        epicName: "Урок A",
+        epicGroupId: "group-a",
+        epicGroupName: "Курс A",
+        epicGroupOrder: 0,
+        epicTypeOrder: 0,
+      },
+      {
+        id: "line-epic-a-layout",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 8,
+        assignments: [{ resourceId: designerB.id }],
+        dependencies: [],
+        epicId: "epic-a",
+        epicName: "Урок A",
+        epicGroupId: "group-a",
+        epicGroupName: "Курс A",
+        epicGroupOrder: 0,
+        epicTypeOrder: 0,
+      },
+      {
+        id: "line-epic-b-layout",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 8,
+        assignments: [{ resourceId: designerA.id }],
+        dependencies: [],
+        epicId: "epic-b",
+        epicName: "Урок B",
+        epicGroupId: "group-b",
+        epicGroupName: "Курс B",
+        epicGroupOrder: 1,
+        epicTypeOrder: 0,
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "none",
+        cycleSource: "project_reporting_periods",
+        includeServices: true,
+        interchangeableRoleIds: [role.id],
+      },
+      reportingPeriods: [],
+      serviceExpenses: [],
+    });
+
+    const resourceByLineId = new Map(schedule.slots.map((slot) => [slot.lineId, slot.resourceId]));
+    const firstEpicResource = resourceByLineId.get("line-epic-a-brief");
+
+    expect(firstEpicResource).toBeTruthy();
+    expect(resourceByLineId.get("line-epic-a-layout")).toBe(firstEpicResource);
+    expect(resourceByLineId.get("line-epic-b-layout")).not.toBe(firstEpicResource);
+  });
+
+  it("does not substitute employees across selected roles", () => {
+    const startDate = new Date(2026, 0, 5);
+    const montageRole: Role = { id: "role-montage", name: "Монтажер", color: "#AA5533" };
+    const montageTaskType: TaskType = {
+      id: "task-montage",
+      name: "Монтаж",
+      preferredRoleIds: [montageRole.id],
+      defaultUnits: 1,
+    };
+    const designer = createResource({ id: "res-designer" });
+    const montage = createResource({
+      id: "res-montage",
+      roleId: montageRole.id,
+      firstName: "Montage",
+      lastName: "One",
+      color: montageRole.color,
+    });
+    const catalog: ScenarioCatalog = {
+      ...createCatalog([designer, montage]),
+      roles: [role, montageRole],
+      taskTypes: [taskType, montageTaskType],
+    };
+    const lines: ScenarioLine[] = [
+      {
+        id: "line-design",
+        taskTypeId: taskType.id,
+        units: 1,
+        customHoursPerUnit: 8,
+        assignments: [{ resourceId: designer.id }],
+        dependencies: [],
+        epicId: "epic-a",
+      },
+      {
+        id: "line-montage",
+        taskTypeId: montageTaskType.id,
+        units: 1,
+        customHoursPerUnit: 8,
+        assignments: [{ resourceId: montage.id }],
+        dependencies: [],
+        epicId: "epic-a",
+      },
+    ];
+
+    const schedule = applyScenarioPlanningConstraints({
+      lines,
+      startDate,
+      catalog,
+      baseSchedule: createBaseSchedule(lines, startDate, catalog),
+      planningConstraint: {
+        mode: "none",
+        cycleSource: "project_reporting_periods",
+        includeServices: true,
+        interchangeableRoleIds: [role.id, montageRole.id],
+      },
+      reportingPeriods: [],
+      serviceExpenses: [],
+    });
+
+    const resourceByLineId = new Map(schedule.slots.map((slot) => [slot.lineId, slot.resourceId]));
+
+    expect(resourceByLineId.get("line-design")).toBe(designer.id);
+    expect(resourceByLineId.get("line-montage")).toBe(montage.id);
+  });
 });
 
 describe("applyScenarioPlanningConstraints budget_deadline", () => {
