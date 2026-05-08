@@ -14741,6 +14741,34 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-05-08 12:30:33
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- autocommit_applied: true
+- autocommit_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- reason: -
+- resume_command: -
+
+### CLEANUP — 2026-05-08 12:32:20
+- decision: yes
+- worktree_removed: true
+- worktree_force: false
+- worktree_pruned_missing_path: false
+- worktree_direct_path_removal: false
+- worktree_registration_missing: false
+- branch_removed: true
+- branch_force: false
+- task_dir_removed: true
+- task_dir_cleanup_reason: -
+- pruned_empty_task_dirs: -
+
+### FINISH — 2026-05-08 12:32:20
+- qa_attempts: 12
+- qa_final_status: pass
+- commit_sha: 3b4f1f75f4d81da13c718eee2de0d3a5e923bd85
+- cleanup_status: done
+
 <!-- /TASK:20260507-204433-5f28 -->
 
 ## Task 20260507-210014-adf7 — PR
@@ -15032,3 +15060,210 @@
 - cleanup_status: done
 
 <!-- /TASK:20260508-121333-0d97 -->
+
+## Task 20260508-123723-820b — ТОС сценарии
+<!-- TASK:20260508-123723-820b -->
+- Task ID: `20260508-123723-820b`
+- Title: ТОС сценарии
+- Branch: `codex/20260508-123723-820b-tos-stsenarii`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260508-123723-820b/gantt-bb-tos-stsenarii`
+- Created At: 2026-05-08 12:37:23
+- Base Ref: `origin/main`
+- Start SHA: `bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff`
+
+### START — 2026-05-08 12:37:23
+- task_id: 20260508-123723-820b
+- title: ТОС сценарии
+- branch: codex/20260508-123723-820b-tos-stsenarii
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260508-123723-820b/gantt-bb-tos-stsenarii
+- base_ref: origin/main
+- start_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) ТОС сценарии
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+### QA_ATTEMPT #1 — 2026-05-08 13:03:53
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-05-08 13:05:43
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/app/page.tsx, src/lib/scenarios/scenarioPageSeams.test.ts, src/lib/scenarios/scenarioPageSeams.ts, src/lib/types.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","scenarios","scenariopageseamstest","scenariopageseams","types"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+### QA_CHECKPOINT — 2026-05-08 13:05:43
+- status: PASS
+- head_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- qa_last_pass_at: 2026-05-08 13:05:43
+
+### PREVIEW_READY — 2026-05-08 13:05:44
+- source: qa_cycle
+- status: RUNNING
+- pid: 38900
+- frontend_url: http://localhost:3327/gant
+- backend_url: http://localhost:4327/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-123723-820b-tos-stsenarii-dev-all.log
+- prepared_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+
+### QA_ATTEMPT #2 — 2026-05-08 13:08:35
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 13:10:23
+- status: PASS
+- head_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- qa_last_pass_at: 2026-05-08 13:10:23
+
+### PREVIEW_READY — 2026-05-08 13:10:24
+- source: qa_cycle
+- status: RUNNING
+- pid: 38900
+- frontend_url: http://localhost:3327/gant
+- backend_url: http://localhost:4327/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-123723-820b-tos-stsenarii-dev-all.log
+- prepared_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+
+### QA_ATTEMPT #3 — 2026-05-08 13:32:51
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 13:34:41
+- status: PASS
+- head_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- qa_last_pass_at: 2026-05-08 13:34:41
+
+### PREVIEW_READY — 2026-05-08 13:34:41
+- source: qa_cycle
+- status: RUNNING
+- pid: 38900
+- frontend_url: http://localhost:3327/gant
+- backend_url: http://localhost:4327/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-123723-820b-tos-stsenarii-dev-all.log
+- prepared_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+
+### QA_ATTEMPT #4 — 2026-05-08 13:53:29
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 13:55:18
+- status: PASS
+- head_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- qa_last_pass_at: 2026-05-08 13:55:18
+
+### PREVIEW_READY — 2026-05-08 13:55:18
+- source: qa_cycle
+- status: RUNNING
+- pid: 38900
+- frontend_url: http://localhost:3327/gant
+- backend_url: http://localhost:4327/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-123723-820b-tos-stsenarii-dev-all.log
+- prepared_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+
+### QA_ATTEMPT #5 — 2026-05-08 13:57:07
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-05-08 13:58:56
+- status: PASS
+- head_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- qa_last_pass_at: 2026-05-08 13:58:56
+
+### PREVIEW_READY — 2026-05-08 13:58:56
+- source: qa_cycle
+- status: RUNNING
+- pid: 38900
+- frontend_url: http://localhost:3327/gant
+- backend_url: http://localhost:4327/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20260508-123723-820b-tos-stsenarii-dev-all.log
+- prepared_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+
+### TRIZ_APPLIED — 2026-05-08 14:06:06
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: TRIZ applied: fixed user constraints stay immutable; iterative scenario optimization moves only schedule slots when dependencies, resource capacity, cycle budget and WIP remain valid.
+
+### QA_REUSE — 2026-05-08 14:06:06
+- status: PASS
+- head_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- qa_last_pass_at: 2026-05-08 13:58:56
+
+### COMMIT_PUSH — 2026-05-08 14:06:08
+- qa_status: PASS
+- commit_sha: 86a3efcf79c7dfe38907c3a4de8928f3a14c080b
+- commit_message: Ver. 4.71 feat: implement task scope changes | билд прошел
+- changed_files: src/app/page.tsx, src/lib/scenarios/scenarioIterationOptimizer.ts, src/lib/scenarios/scenarioPageSeams.test.ts, src/lib/scenarios/scenarioPageSeams.ts, src/lib/types.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-05-08 14:06:48
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20260508-123723-820b-tos-stsenarii
+- merge_commit_sha: 52ffdb88018313e548b62f92de3571a842caa667
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20260508-123723-820b -->
+
+## Task 20260508-132539-0d10 — оптимизация сценариев
+<!-- TASK:20260508-132539-0d10 -->
+- Task ID: `20260508-132539-0d10`
+- Title: оптимизация сценариев
+- Branch: `codex/20260508-132539-0d10-optimizatsiya-stsenariev`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20260508-132539-0d10/gantt-bb-optimizatsiya-stsenariev`
+- Created At: 2026-05-08 13:25:39
+- Base Ref: `origin/main`
+- Start SHA: `bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff`
+
+### START — 2026-05-08 13:25:39
+- task_id: 20260508-132539-0d10
+- title: оптимизация сценариев
+- branch: codex/20260508-132539-0d10-optimizatsiya-stsenariev
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20260508-132539-0d10/gantt-bb-optimizatsiya-stsenariev
+- base_ref: origin/main
+- start_sha: bfda2d6ea163d2b15af4a9ddc0ba028a2318e4ff
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/.codex/skills/worktree-create/SKILL.md) оптимизация сценариев
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: ready
+- dependency_bootstrap_failure: -
+
+<!-- /TASK:20260508-132539-0d10 -->

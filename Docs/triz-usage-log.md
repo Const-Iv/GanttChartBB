@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-08 13:05:43 — TRIZ_TRIGGER
+- Task ID: 20260508-123723-820b
+- Branch: codex/20260508-123723-820b-tos-stsenarii
+- Title: ТОС сценарии
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["сценарии","scenarios","scenariopageseamstest","scenariopageseams","types"],"matches":[{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"scenarios"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"scenarios"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"scenarios"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"scenarios"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"scenarios"}]}}
+
+## 2026-05-08 13:13:00 — TRIZ_APPLIED
+- Task ID: 20260508-123723-820b
+- Branch: codex/20260508-123723-820b-tos-stsenarii
+- Title: ТОС сценарии
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Итерационный расчёт сценария отделён от базового валидатора: кнопка запускает bounded-подтягивание слотов раньше внутри уже заданных пользователем ограничений.
+- Details: {"contradiction":"нужно дать пользователю несколько проходов оптимизации по сроку и бюджету, но нельзя менять вручную заданные бюджет цикла, WIP и взаимозаменяемые роли","principles":["1: сегментация (новый fixed-constraint optimizer поверх существующего валидатора вместо переписывания schedule engine)","10: предварительное действие (проверка обязательных budget/deadline inputs до запуска итераций)","15: динамичность (меняется только положение слотов расписания, а не параметры ограничений)","23: обратная связь (результат хранит iterationDiagnostics и UI показывает число проходов и тот же WIP)","24: посредник (страница сценариев вызывает отдельный helper, а старый calculateScenarioScheduleWithValidation остаётся доступным для конвертации и тестов)"],"resolved":"расчёт по кнопке стал многопроходным: после первичного расчёта он пробует двигать задачи раньше и принимает только те варианты, где зависимости, дневная ёмкость, бюджет циклов и WIP остаются соблюдены"}
+
+## 2026-05-08 14:06:06 — TRIZ_APPLIED
+- Task ID: 20260508-123723-820b
+- Branch: codex/20260508-123723-820b-tos-stsenarii
+- Title: ТОС сценарии
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: TRIZ applied: fixed user constraints stay immutable; iterative scenario optimization moves only schedule slots when dependencies, resource capacity, cycle budget and WIP remain valid.
+- Details: {"applied_at":"2026-05-08 14:06:06"}
+
 ## 2026-05-07 21:03:55 — TRIZ_TRIGGER
 - Task ID: 20260507-204433-5f28
 - Branch: codex/20260507-204433-5f28-shapka-proekta
