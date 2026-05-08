@@ -4,6 +4,7 @@ import {
   Plus,
   Minus,
   Calendar,
+  Check,
   ChevronRight,
   Trash2,
   ChevronDown,
@@ -382,6 +383,12 @@ import { buildPaymentReconciliation } from "@/lib/budget/paymentReconciliation";
 
 const GANTT_EMPTY_GROUP_FILTER_ID = "__gantt_empty_group_filter__";
 const GANTT_EMPTY_RESOURCE_FILTER_ID = "__gantt_empty_resource_filter__";
+const segmentedShellClassName = "inline-flex items-center rounded-md border border-brand-gray/80 bg-white p-1";
+const segmentedButtonBaseClassName = "inline-flex h-7 items-center justify-center gap-1.5 rounded px-2.5 text-xs font-medium transition-colors";
+const segmentedButtonIdleClassName = "text-brand-black/60 hover:bg-surface-muted hover:text-brand-black";
+const segmentedButtonActiveClassName = "bg-brand-yellow text-brand-black";
+const segmentedButtonDisabledClassName = "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent";
+const segmentedCheckboxClassName = "h-3 w-3 shrink-0 cursor-pointer rounded border-brand-gray/80 accent-brand-yellow";
 
 const hashStringFNV1a32 = (input: string): string => {
   // Deterministic, fast, good enough for cache invalidation.
@@ -5778,11 +5785,6 @@ function ProjectApp() {
       setPendingLoadError(null);
       setLoadDialogOpen(true);
     });
-  };
-
-  const openNewDialog = () => {
-    setNewProjectNameDraft("");
-    setNewDialogOpen(true);
   };
 
   useEffect(() => {
@@ -18104,7 +18106,7 @@ function ProjectApp() {
             src={withBasePath("/logo-bb.png")}
             alt="Business Booster Logo"
             width={180}
-            height={180}
+            height={82}
             className="object-contain"
             priority
           />
@@ -18129,7 +18131,7 @@ function ProjectApp() {
           src={withBasePath("/logo-bb.png")}
           alt="Business Booster Logo"
           width={300}
-          height={300}
+          height={136}
           className="object-contain"
           priority
         />
@@ -23997,32 +23999,33 @@ function ProjectApp() {
       {/* Top Application Header */}
       <header
         key="project-header"
-        className="order-10 relative z-30 flex h-20 flex-nowrap items-center justify-between gap-4 overflow-hidden border-b border-brand-gray bg-white px-6 shadow-sm"
+        className="order-10 relative z-30 flex shrink-0 flex-col gap-2 overflow-visible border-b border-brand-gray bg-white px-4 py-2 shadow-sm xl:px-6"
       >
-        <div className="flex flex-1 min-w-0 items-center gap-6 overflow-hidden">
-          {/* Company Logo - Larger */}
-          <Image
-            src={withBasePath("/logo-bb.png")}
-            alt="Business Booster Logo"
-            width={100}
-            height={100}
-            className="object-contain"
-          />
+        <div className="grid w-full min-w-0 gap-3 min-[1024px]:grid-cols-[minmax(0,1fr)_auto_300px] min-[1024px]:items-center">
+          <div className="flex min-w-0 items-center gap-3" data-testid="project-header-brand-group">
+            {/* Company Logo - Larger */}
+            <Image
+              src={withBasePath("/logo-bb.png")}
+              alt="Business Booster Logo"
+              width={110}
+              height={50}
+              className="flex-shrink-0 object-contain"
+              style={{ width: 110, height: "auto" }}
+            />
 
-          <button
-            type="button"
-            onMouseDown={stopMouseDown}
-            onClick={() => {
-              window.location.href = withBasePath("/");
-            }}
-            className="flex-shrink-0 p-2 rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
-            title="Все проекты"
-            aria-label="Все проекты"
-          >
-            <Folders className="w-5 h-5" />
-          </button>
-          
-          <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-4 overflow-hidden">
+            <button
+              type="button"
+              onMouseDown={stopMouseDown}
+              onClick={() => {
+                window.location.href = withBasePath("/");
+              }}
+              className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-brand-gray/80 bg-white text-brand-black/70 transition-colors hover:bg-surface-muted hover:text-brand-black"
+              title="Все проекты"
+              aria-label="Все проекты"
+            >
+              <Folders className="w-4 h-4" />
+            </button>
+
             {/* Editable Project Name */}
             {editingProjectName ? (
               <input
@@ -24045,7 +24048,7 @@ function ProjectApp() {
                   }
                 }}
                 autoFocus
-                className="min-w-[220px] max-w-[360px] shrink-0 text-2xl font-semibold text-brand-black bg-transparent border-b-2 border-brand-yellow focus:outline-none px-1 truncate"
+                className="min-w-0 flex-1 truncate border-b-2 border-brand-yellow bg-transparent px-1 text-xl font-semibold text-brand-black focus:outline-none sm:max-w-[360px] xl:text-2xl"
               />
             ) : (
               <button
@@ -24056,64 +24059,48 @@ function ProjectApp() {
                     ? "Проект в архиве (режим просмотра). Для редактирования верните в активные."
                     : projectName
                 }
-                className="min-w-[220px] max-w-[360px] shrink-0 text-left text-2xl font-semibold text-brand-black hover:text-brand-yellow transition-colors truncate disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:text-brand-black"
+                className="min-w-0 flex-1 truncate text-left text-xl font-semibold text-brand-black transition-colors hover:text-brand-yellow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:text-brand-black sm:max-w-[360px] xl:text-2xl"
               >
                 {projectName}
               </button>
             )}
 
             {isProjectArchived && (
-              <div className="flex items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md">
+              <div className="flex shrink-0 items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md">
                 <span className="text-[11px] font-semibold text-red-700">
                   Проект в архиве (только просмотр)
                 </span>
               </div>
             )}
-
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onMouseDown={stopMouseDown}
-                onClick={openSaveDialog}
-                disabled={isProjectArchived || isActionBusy("header-open-save-dialog")}
-                aria-busy={isActionBusy("header-open-save-dialog")}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white${busyButtonClassName(isActionBusy("header-open-save-dialog"))}`}
-              >
-                {renderBusySpinner(isActionBusy("header-open-save-dialog"))}
-                <span>Save</span>
-              </button>
-              <button
-                type="button"
-                onMouseDown={stopMouseDown}
-                onClick={openLoadDialog}
-                disabled={isProjectArchived || isActionBusy("header-open-load-dialog")}
-                aria-busy={isActionBusy("header-open-load-dialog")}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white${busyButtonClassName(isActionBusy("header-open-load-dialog"))}`}
-              >
-                {renderBusySpinner(isActionBusy("header-open-load-dialog"))}
-                <span>Load</span>
-              </button>
-              <button
-                type="button"
-                onMouseDown={stopMouseDown}
-                onClick={openNewDialog}
-                disabled={isProjectArchived}
-                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
-              >
-                New
-              </button>
-              <button
-                type="button"
-                onMouseDown={stopMouseDown}
-                onClick={() => setActiveTab("scenarios")}
-                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-yellow/10 transition-colors"
-              >
-                Scenarios
-              </button>
-            </div>
-            
-            {/* Project Start Date */}
-            <div className="relative hidden shrink-0 xl:block">
+          </div>
+          <div
+            className="flex min-w-0 flex-wrap items-center gap-1 rounded-md border border-brand-gray/80 bg-white p-1 min-[1024px]:justify-end"
+            data-testid="project-header-date-group"
+          >
+            <button
+              onClick={recalculateProjectNow}
+              disabled={isProjectArchived || isActionBusy("project-rollup-recalculate")}
+              aria-busy={isActionBusy("project-rollup-recalculate")}
+              aria-label={projectRollup.isStale ? "Пересчитать расчет проекта" : "Расчет актуален"}
+              data-testid="project-header-recalculate"
+              className={`flex h-7 w-10 shrink-0 items-center justify-center rounded px-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                projectRollup.isStale
+                  ? "bg-brand-yellow text-brand-black hover:bg-brand-yellow/80"
+                  : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+              }${busyButtonClassName(isActionBusy("project-rollup-recalculate"))}`}
+              title={
+                projectRollup.isStale
+                  ? "Пересчитать проектные даты, KPI и карту загрузки"
+                  : "Расчет проекта актуален. Нажмите, чтобы принудительно обновить KPI и карту загрузки"
+              }
+            >
+              {isActionBusy("project-rollup-recalculate")
+                ? renderBusySpinner(true)
+                : projectRollup.isStale
+                ? <span>Upd</span>
+                : <Check aria-hidden="true" className="h-4 w-4" data-testid="project-header-recalculate-ok-icon" />}
+            </button>
+            <div className="relative shrink-0">
               <button
                 ref={datePickerTriggerRef}
                 onMouseDown={stopMouseDown}
@@ -24127,18 +24114,17 @@ function ProjectApp() {
                     ? "Проект в архиве (режим просмотра). Для редактирования верните в активные."
                     : "Изменить старт проекта"
                 }
-                className="flex items-center gap-2 px-3 py-1.5 bg-brand-yellow/10 border border-brand-yellow/40 rounded-md transition-colors hover:bg-brand-yellow/20 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-brand-yellow/10"
+                className="flex h-7 items-center gap-1.5 rounded px-2.5 transition-colors hover:bg-brand-yellow/15 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
               >
-                <Calendar className="w-4 h-4 text-brand-black/60" />
+                <Calendar className="w-3.5 h-3.5 text-brand-black/55" />
                 <span className="text-xs font-medium text-brand-black/60">
                   Старт:
                 </span>
-                <span className="text-sm font-semibold text-brand-black">
+                <span className="text-xs font-semibold text-brand-black">
                   {projectStartDate ? formatLongDate(projectStartDate) : "—"}
                 </span>
               </button>
 
-              {/* Custom Calendar Dropdown */}
               {showDatePicker && projectDateMenuPosition && createPortal(
                 <CalendarPopover
                   ref={datePickerRef}
@@ -24167,96 +24153,105 @@ function ProjectApp() {
                 document.body
               )}
             </div>
-
-            {/* Project Deadline - Auto-calculated */}
             <div
-              className="hidden shrink-0 items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-md 2xl:flex"
+              className="flex h-7 shrink-0 items-center gap-1.5 rounded bg-red-50 px-2.5"
+              data-testid="project-header-deadline"
             >
-              <Calendar className="w-4 h-4 text-red-600" />
+              <Calendar className="w-3.5 h-3.5 text-red-600" />
               <span className="text-xs font-medium text-red-600">
                 Дедлайн:
               </span>
-              <span className="text-sm font-semibold text-red-700">
+              <span className="text-xs font-semibold text-red-700">
                 {projectRollup.deadlineDate ? formatLongDate(projectRollup.deadlineDate) : "—"}
               </span>
             </div>
-            <div
-              className={`hidden w-[258px] shrink-0 rounded-md border px-2 py-1 text-xs 2xl:block ${
-                projectProgressDelta.status === "unknown"
-                  ? "border-brand-gray bg-white text-brand-black"
-                  : projectProgressDelta.status === "behind"
-                  ? "border-red-200 bg-red-50 text-red-700"
-                  : "border-emerald-200 bg-emerald-50 text-emerald-800"
-              }`}
-              title={
-                projectProgressDelta.elapsedPercent === null
-                  ? "Календарный прогресс недоступен без дедлайна проекта"
-                  : "Рабочий прогресс считается по плановым часам, время — по календарным дням от старта до дедлайна"
-              }
-            >
-              <div className="grid grid-cols-3 gap-1.5">
-                <div className="min-w-[74px] rounded border border-brand-gray/50 bg-white/85 px-2 py-1">
-                  <div className="text-[9px] leading-none text-brand-black/55">Прогресс</div>
-                  <div className="mt-0.5 text-xs font-semibold leading-tight text-brand-black">
-                    {formatProgressPercent(projectProgressDelta.workProgressPercent)}
-                  </div>
-                  <div className="text-[9px] leading-none text-brand-black/40">работа</div>
-                </div>
-                <div className="min-w-[74px] rounded border border-brand-gray/50 bg-white/85 px-2 py-1">
-                  <div className="text-[9px] leading-none text-brand-black/55">Время</div>
-                  <div className="mt-0.5 text-xs font-semibold leading-tight text-brand-black">
-                    {projectProgressDelta.elapsedPercent === null ? "—" : formatProgressPercent(projectProgressDelta.elapsedPercent)}
-                  </div>
-                  <div className="text-[9px] leading-none text-brand-black/40">календарь</div>
-                </div>
-                <div className="min-w-[78px] rounded border border-brand-gray/50 bg-white/85 px-2 py-1">
-                  <div className="text-[9px] leading-none text-brand-black/55">Дельта</div>
-                  <div
-                    className={`mt-0.5 text-xs font-semibold leading-tight ${
-                      projectProgressDelta.status === "behind"
-                        ? "text-red-700"
-                        : projectProgressDelta.status === "ahead"
-                        ? "text-emerald-700"
-                        : "text-brand-black"
-                    }`}
-                  >
-                    {projectProgressDelta.deltaPercent === null ? "—" : formatProgressDelta(projectProgressDelta.deltaPercent)}
-                  </div>
-                  <div
-                    className={`text-[9px] font-semibold leading-none ${
-                      projectProgressDelta.status === "behind"
-                        ? "text-red-700"
-                        : projectProgressDelta.status === "ahead"
-                        ? "text-emerald-700"
-                        : "text-brand-black/40"
-                    }`}
-                  >
-                    {projectProgressDelta.status === "behind" ? "отставание" : projectProgressDelta.status === "ahead" ? "в графике" : "—"}
-                  </div>
-                </div>
+          </div>
+          <div
+            data-testid="project-header-progress-summary"
+            className={`grid h-7 w-full max-w-[300px] shrink-0 grid-cols-3 items-center divide-x rounded-md border border-brand-gray/80 px-1 text-xs min-[1024px]:justify-self-end ${
+              projectProgressDelta.status === "unknown"
+                ? "bg-white text-brand-black"
+                : projectProgressDelta.status === "behind"
+                ? "bg-red-50 text-red-700"
+                : "border-emerald-200 bg-emerald-50 text-emerald-800"
+            }`}
+            title={
+              projectProgressDelta.elapsedPercent === null
+                ? "Календарный прогресс недоступен без дедлайна проекта"
+                : "Рабочий прогресс считается по плановым часам, время — по календарным дням от старта до дедлайна"
+            }
+          >
+            <div className="min-w-0 px-2 leading-none">
+              <div className="truncate text-[8px] leading-none text-brand-black/55">Прогресс</div>
+              <div className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black">
+                {formatProgressPercent(projectProgressDelta.workProgressPercent)}
               </div>
             </div>
-            <button
-              onClick={recalculateProjectNow}
-              disabled={isProjectArchived || isActionBusy("project-rollup-recalculate")}
-              aria-busy={isActionBusy("project-rollup-recalculate")}
-              className={`hidden h-9 w-[190px] shrink-0 items-center justify-center whitespace-nowrap gap-2 px-3 py-2 text-xs border rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 xl:flex ${
-                projectRollup.isStale
-                  ? "text-brand-black bg-brand-yellow/20 hover:bg-brand-yellow/30 border-brand-yellow/60"
-                  : "text-emerald-800 bg-emerald-100 border-emerald-300 hover:bg-emerald-200"
-              }${busyButtonClassName(isActionBusy("project-rollup-recalculate"))}`}
-              title={
-                projectRollup.isStale
-                  ? "Пересчитать проектные даты, KPI и карту загрузки"
-                  : "Расчет проекта актуален. Нажмите, чтобы принудительно обновить KPI и карту загрузки"
-              }
-            >
-              {renderBusySpinner(isActionBusy("project-rollup-recalculate"))}
-              <span>{projectRollup.isStale ? "Пересчитать" : "Расчет актуален"}</span>
-            </button>
+            <div className="min-w-0 px-2 leading-none">
+              <div className="truncate text-[8px] leading-none text-brand-black/55">Время</div>
+              <div className="mt-0.5 truncate text-xs font-semibold leading-none text-brand-black">
+                {projectProgressDelta.elapsedPercent === null ? "—" : formatProgressPercent(projectProgressDelta.elapsedPercent)}
+              </div>
+            </div>
+            <div className="min-w-0 px-2 leading-none">
+              <div className="truncate text-[8px] leading-none text-brand-black/55">Дельта</div>
+              <div
+                className={`mt-0.5 flex min-w-0 items-baseline gap-1 text-xs font-semibold leading-none ${
+                  projectProgressDelta.status === "behind"
+                    ? "text-red-700"
+                    : projectProgressDelta.status === "ahead"
+                    ? "text-emerald-700"
+                    : "text-brand-black"
+                }`}
+              >
+                <span className="min-w-0 truncate">
+                  {projectProgressDelta.deltaPercent === null ? "—" : formatProgressDelta(projectProgressDelta.deltaPercent)}
+                </span>
+                {projectProgressDelta.status !== "unknown" && (
+                  <span className="shrink-0 text-[8px] leading-none">
+                    {projectProgressDelta.status === "behind" ? "отст." : "ок"}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
         </div>
-        <div className="hidden flex-shrink-0 flex-nowrap items-center justify-end gap-2 xl:flex">
+        <div className="grid w-full min-w-0 gap-2 min-[1360px]:grid-cols-[minmax(0,1fr)_auto] min-[1360px]:items-center">
+          <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="project-header-control-group">
+            <div className={segmentedShellClassName}>
+              <button
+                type="button"
+                onMouseDown={stopMouseDown}
+                onClick={openSaveDialog}
+                disabled={isProjectArchived || isActionBusy("header-open-save-dialog")}
+                aria-busy={isActionBusy("header-open-save-dialog")}
+                className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}${busyButtonClassName(isActionBusy("header-open-save-dialog"))}`}
+              >
+                {renderBusySpinner(isActionBusy("header-open-save-dialog"))}
+                <span>Save</span>
+              </button>
+              <button
+                type="button"
+                onMouseDown={stopMouseDown}
+                onClick={openLoadDialog}
+                disabled={isProjectArchived || isActionBusy("header-open-load-dialog")}
+                aria-busy={isActionBusy("header-open-load-dialog")}
+                className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}${busyButtonClassName(isActionBusy("header-open-load-dialog"))}`}
+              >
+                {renderBusySpinner(isActionBusy("header-open-load-dialog"))}
+                <span>Load</span>
+              </button>
+              <button
+                type="button"
+                onMouseDown={stopMouseDown}
+                onClick={() => setActiveTab("scenarios")}
+                className={`${segmentedButtonBaseClassName} ${activeTab === "scenarios" ? segmentedButtonActiveClassName : segmentedButtonIdleClassName}`}
+              >
+                Scenarios
+              </button>
+            </div>
+          </div>
+          <div className={`${segmentedShellClassName} flex-shrink-0 flex-wrap min-[1360px]:justify-end`} data-testid="project-header-tabs">
           {mainTabs.map(tab => (
             <button
               key={tab.id}
@@ -24268,17 +24263,18 @@ function ProjectApp() {
                   ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
                   : activeTab === tab.id
               }
-              className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
+              className={`${segmentedButtonBaseClassName} ${
                 (tab.id === "dict"
                   ? activeTab === "dict" || activeTab === "team" || activeTab === "services"
                   : activeTab === tab.id)
-                  ? "bg-accent-soft border-brand-yellow/70 text-brand-black"
-                  : "border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
+                  ? segmentedButtonActiveClassName
+                  : segmentedButtonIdleClassName
               }`}
             >
               {tab.label}
             </button>
           ))}
+          </div>
         </div>
       </header>
       <div
@@ -26207,55 +26203,57 @@ function ProjectApp() {
               data-testid="gantt-toolbar-primary-row"
             >
               <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  onClick={() => scrollToDayIndex(0)}
-                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-                  title="Перейти к старту проекта"
-                >
-                  <span>Старт</span>
-                </button>
-                <button
-                  onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))}
-                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-                  title="Перейти к сегодняшнему дню"
-                >
-                  <span>Сегодня</span>
-                </button>
-                <button
-                  onClick={() => scrollToDayIndex(deadlineDayIndex)}
-                  disabled={!projectRollup.deadlineDate}
-                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
-                  title="Перейти к дедлайну проекта"
-                >
-                  <span>Дедлайн</span>
-                </button>
+                <div className={segmentedShellClassName}>
+                  <button
+                    onClick={() => scrollToDayIndex(0)}
+                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName}`}
+                    title="Перейти к старту проекта"
+                  >
+                    <span>Старт</span>
+                  </button>
+                  <button
+                    onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))}
+                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName}`}
+                    title="Перейти к сегодняшнему дню"
+                  >
+                    <span>Сегодня</span>
+                  </button>
+                  <button
+                    onClick={() => scrollToDayIndex(deadlineDayIndex)}
+                    disabled={!projectRollup.deadlineDate}
+                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                    title="Перейти к дедлайну проекта"
+                  >
+                    <span>Дедлайн</span>
+                  </button>
+                </div>
                 {ganttPresentationMode === "grouped" ? (
-                  <>
+                  <div className={segmentedShellClassName}>
                     <button
                       type="button"
                       onClick={addGroup}
                       data-testid="gantt-add-group"
-                      className="flex h-10 items-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                      className={`${segmentedButtonBaseClassName} whitespace-nowrap ${segmentedButtonIdleClassName}`}
                     >
-                      <Plus className="w-4 h-4" />
+                      <Plus className="w-3.5 h-3.5" />
                       <span>Добавить группу</span>
                     </button>
                     <button
                       onClick={openTaskViewFilter}
-                      className="flex h-10 items-center justify-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
+                      className={`${segmentedButtonBaseClassName} whitespace-nowrap ${segmentedButtonIdleClassName}`}
                     >
-                      <Filter className="w-4 h-4" />
+                      <Filter className="w-3.5 h-3.5" />
                       <span>Фильтр</span>
                     </button>
-                  </>
+                  </div>
                 ) : (
                   <>
-                    <label className="flex h-10 items-center gap-2 rounded-md border border-brand-gray/80 bg-white px-3 text-xs text-brand-black/70">
+                    <label className={`${segmentedShellClassName} gap-2 pl-3 text-xs font-medium text-brand-black/70`}>
                       <span>Сортировка</span>
                       <select
                         value={timelineSortMode}
                         onChange={(event) => setTimelineSortMode(event.target.value as TimelineSortMode)}
-                        className="h-6 rounded border border-brand-gray px-1 text-xs text-brand-black"
+                        className="h-7 rounded border border-brand-gray/70 bg-white px-1 text-xs text-brand-black"
                       >
                         {timelineSortOptions.map(option => (
                           <option key={option.value} value={option.value}>
@@ -26264,34 +26262,49 @@ function ProjectApp() {
                         ))}
                       </select>
                     </label>
-                    <button
-                      onClick={openTaskViewFilter}
-                      className="flex h-10 items-center justify-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-                    >
-                      <Filter className="w-4 h-4" />
-                      <span>Фильтр</span>
-                    </button>
-                    <button
-                      onClick={openTimelineCreateTaskModal}
-                      disabled={groups.length === 0}
-                      className="flex h-10 items-center gap-2 whitespace-nowrap px-3 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Задача</span>
-                    </button>
+                    <div className={segmentedShellClassName}>
+                      <button
+                        onClick={openTaskViewFilter}
+                        className={`${segmentedButtonBaseClassName} whitespace-nowrap ${segmentedButtonIdleClassName}`}
+                      >
+                        <Filter className="w-3.5 h-3.5" />
+                        <span>Фильтр</span>
+                      </button>
+                      <button
+                        onClick={openTimelineCreateTaskModal}
+                        disabled={groups.length === 0}
+                        className={`${segmentedButtonBaseClassName} whitespace-nowrap ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Задача</span>
+                      </button>
+                    </div>
                   </>
                 )}
               </div>
 
               <div className="flex items-center gap-3 flex-wrap justify-end">
-                <div className="flex items-center gap-3 px-4 py-2 bg-brand-yellow/10 border border-brand-yellow/30 rounded-md">
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 bg-brand-black rounded-sm"></div>
-                    <span className="text-xs font-medium text-brand-black">CP:</span>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs">
-                    <span className="font-semibold text-brand-black">
-                      {criticalPathStats.criticalCount} из {criticalPathStats.totalTasks} задач
+                <div
+                  className={`${segmentedShellClassName} gap-1`}
+                  data-testid="critical-path-summary"
+                >
+                  <label
+                    className={`${segmentedButtonBaseClassName} cursor-pointer ${
+                      showCriticalPathVisuals ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label="Критический путь"
+                      checked={showCriticalPathVisuals}
+                      onChange={(e) => setShowCriticalPathVisuals(e.target.checked)}
+                      className={segmentedCheckboxClassName}
+                    />
+                    <span>CP:</span>
+                  </label>
+                  <div className="flex h-7 items-center gap-2 rounded bg-brand-yellow/10 px-2.5 text-xs">
+                    <span className="font-semibold text-brand-black" data-testid="critical-path-task-count">
+                      {criticalPathStats.criticalCount} из {criticalPathStats.totalTasks} задач ({criticalPathStats.criticalPercentage}%)
                     </span>
                     <span className="text-brand-black/60">•</span>
                     <span className="font-semibold text-brand-black">
@@ -26299,14 +26312,7 @@ function ProjectApp() {
                         ? "—"
                         : `${criticalPathStats.projectLengthDays} дней`}
                     </span>
-                    <span className="text-brand-black/60">•</span>
-                    <span className="font-semibold text-brand-black">
-                      {criticalPathStats.criticalPercentage}% критичных
-                    </span>
                   </div>
-                </div>
-                <div className="text-xs text-brand-black/60">
-                  {ganttPresentationMode === "flat" ? "Плоский leaf view" : "CPM Auto-Scheduling"} • {projectRollup.taskCountLeaf} задач
                 </div>
               </div>
             </div>
@@ -26336,103 +26342,70 @@ function ProjectApp() {
                     </button>
                   ))}
                 </div>
-                <button
-                  onClick={() => setCollapseLastWeek(prev => !prev)}
-                  aria-pressed={collapseLastWeek}
-                  disabled={!canEditTimelineDates}
-                  className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
-                    collapseLastWeek
-                      ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
-                      : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
-                  } disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white`}
-                >
-                  Свернуть последнюю неделю (7 дн.)
-                </button>
-                <button
-                  onClick={() => setCollapseOlderPeriod(prev => !prev)}
-                  aria-pressed={collapseOlderPeriod}
-                  disabled={!canEditTimelineDates}
-                  className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
-                    collapseOlderPeriod
-                      ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
-                      : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
-                  } disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white`}
-                >
-                  Свернуть более раннее
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAllTopLevelEpicsCollapsed(true)}
-                  disabled={!hasTopLevelEpics || areAllTopLevelEpicsCollapsed}
-                  className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
-                >
-                  Свернуть эпики
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAllGroupsCollapsed(true)}
-                  disabled={!hasGroups || areAllGroupsCollapsed}
-                  className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
-                >
-                  Свернуть группы
-                </button>
-                <button
-                  type="button"
-                  onClick={expandAllGroupsAndEpics}
-                  disabled={!hasGroupsOrTopLevelEpics || areAllGroupsAndEpicsExpanded}
-                  className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
-                >
-                  Развернуть всё
-                </button>
+                <div className={segmentedShellClassName}>
+                  <button
+                    onClick={() => setCollapseLastWeek(prev => !prev)}
+                    aria-pressed={collapseLastWeek}
+                    disabled={!canEditTimelineDates}
+                    className={`${segmentedButtonBaseClassName} ${
+                      collapseLastWeek ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
+                    } ${segmentedButtonDisabledClassName}`}
+                  >
+                    Свернуть последнюю неделю (7 дн.)
+                  </button>
+                  <button
+                    onClick={() => setCollapseOlderPeriod(prev => !prev)}
+                    aria-pressed={collapseOlderPeriod}
+                    disabled={!canEditTimelineDates}
+                    className={`${segmentedButtonBaseClassName} ${
+                      collapseOlderPeriod ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
+                    } ${segmentedButtonDisabledClassName}`}
+                  >
+                    Свернуть более раннее
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAllTopLevelEpicsCollapsed(true)}
+                    disabled={!hasTopLevelEpics || areAllTopLevelEpicsCollapsed}
+                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                  >
+                    Свернуть эпики
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAllGroupsCollapsed(true)}
+                    disabled={!hasGroups || areAllGroupsCollapsed}
+                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                  >
+                    Свернуть группы
+                  </button>
+                  <button
+                    type="button"
+                    onClick={expandAllGroupsAndEpics}
+                    disabled={!hasGroupsOrTopLevelEpics || areAllGroupsAndEpicsExpanded}
+                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                  >
+                    Развернуть всё
+                  </button>
+                </div>
               </div>
 
               <div
-                className="flex items-center gap-4 flex-wrap rounded-md border border-brand-gray/80 bg-surface-muted/40 px-4 py-2"
+                className={segmentedShellClassName}
                 data-testid="gantt-toolbar-checkboxes"
               >
-                <label className="flex items-center gap-2 text-xs text-brand-black/70">
-                  <input
-                    type="checkbox"
-                    checked={showHeatmap}
-                    onChange={(e) => {
-                      const nextValue = e.target.checked;
-                      setShowHeatmap(nextValue);
-                      if (nextValue) {
-                        setInactiveHeatmapExpanded(false);
-                      }
-                    }}
-                    className="w-3 h-3 cursor-pointer"
-                  />
-                  Загрузка
-                  <span
-                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${plannedResourceLoadBadge.className}`}
-                    title={
-                      plannedResourceLoadState.error ??
-                      (plannedResourceLoadState.computeMs !== null
-                        ? `Последний пересчёт: ${plannedResourceLoadState.computeMs} мс`
-                        : undefined)
-                    }
-                  >
-                    {plannedResourceLoadBadge.label}
-                  </span>
-                </label>
-                <label className="flex items-center gap-2 text-xs text-brand-black/70">
+                <label
+                  className={`${segmentedButtonBaseClassName} cursor-pointer ${
+                    showDependencyArrows ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
+                  }`}
+                >
                   <input
                     type="checkbox"
                     checked={showDependencyArrows}
                     onChange={(e) => setShowDependencyArrows(e.target.checked)}
-                    className="w-3 h-3 cursor-pointer"
+                    className={segmentedCheckboxClassName}
                   />
                   Зависимости
-                </label>
-                <label className="flex items-center gap-2 text-xs text-brand-black/70">
-                  <input
-                    type="checkbox"
-                    checked={showCriticalPathVisuals}
-                    onChange={(e) => setShowCriticalPathVisuals(e.target.checked)}
-                    className="w-3 h-3 cursor-pointer"
-                  />
-                  Критический путь
                 </label>
               </div>
             </div>
@@ -26452,39 +26425,43 @@ function ProjectApp() {
               data-testid="timeline-toolbar-primary-row"
             >
               <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  onClick={() => scrollToDayIndex(0)}
-                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-                  title="Перейти к старту проекта"
-                >
-                  <span>Старт</span>
-                </button>
-                <button
-                  onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))}
-                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-                  title="Перейти к сегодняшнему дню"
-                >
-                  <span>Сегодня</span>
-                </button>
-                <button
-                  onClick={() => scrollToDayIndex(deadlineDayIndex)}
-                  disabled={!projectRollup.deadlineDate}
-                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
-                  title="Перейти к дедлайну проекта"
-                >
-                  <span>Дедлайн</span>
-                </button>
-                <button
-                  onClick={openTaskViewFilter}
-                  className="flex items-center gap-2 px-3 py-2 text-xs text-brand-black bg-white hover:bg-surface-muted border border-brand-gray/80 rounded-md transition-colors"
-                >
-                  <Filter className="w-4 h-4" />
-                  <span>Фильтр</span>
-                </button>
+                <div className={segmentedShellClassName}>
+                  <button
+                    onClick={() => scrollToDayIndex(0)}
+                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName}`}
+                    title="Перейти к старту проекта"
+                  >
+                    <span>Старт</span>
+                  </button>
+                  <button
+                    onClick={() => scrollToDayIndex(getDayIndexFromDate(new Date()))}
+                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName}`}
+                    title="Перейти к сегодняшнему дню"
+                  >
+                    <span>Сегодня</span>
+                  </button>
+                  <button
+                    onClick={() => scrollToDayIndex(deadlineDayIndex)}
+                    disabled={!projectRollup.deadlineDate}
+                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                    title="Перейти к дедлайну проекта"
+                  >
+                    <span>Дедлайн</span>
+                  </button>
+                </div>
+                <div className={segmentedShellClassName}>
+                  <button
+                    onClick={openTaskViewFilter}
+                    className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName}`}
+                  >
+                    <Filter className="w-3.5 h-3.5" />
+                    <span>Фильтр</span>
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center gap-3 flex-wrap justify-end">
-                <div className="rounded-md border border-brand-gray/80 bg-surface-muted/40 px-4 py-2 text-xs text-brand-black/65">
+                <div className="inline-flex h-9 items-center rounded-md border border-brand-gray/80 bg-white px-3 text-xs font-medium text-brand-black/65">
                   Обзор групп и эпиков • {timelineHelicopterStats.groupCount} групп • {timelineHelicopterStats.epicCount} эпиков
                 </div>
               </div>
@@ -26514,54 +26491,52 @@ function ProjectApp() {
                   </button>
                 ))}
               </div>
-              <button
-                onClick={() => setCollapseLastWeek(prev => !prev)}
-                aria-pressed={collapseLastWeek}
-                disabled={!canEditTimelineDates}
-                className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
-                  collapseLastWeek
-                    ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
-                    : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
-                } disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white`}
-              >
-                Свернуть последнюю неделю (7 дн.)
-              </button>
-              <button
-                onClick={() => setCollapseOlderPeriod(prev => !prev)}
-                aria-pressed={collapseOlderPeriod}
-                disabled={!canEditTimelineDates}
-                className={`flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors ${
-                  collapseOlderPeriod
-                    ? "bg-brand-yellow/20 border-brand-yellow/60 text-brand-black"
-                    : "bg-white border-brand-gray/80 text-brand-black/60 hover:bg-surface-muted hover:text-brand-black"
-                } disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white`}
-              >
-                Свернуть более раннее
-              </button>
-              <button
-                type="button"
-                onClick={() => setAllTopLevelEpicsCollapsed(true)}
-                disabled={!hasTopLevelEpics || areAllTopLevelEpicsCollapsed}
-                className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
-              >
-                Свернуть эпики
-              </button>
-              <button
-                type="button"
-                onClick={() => setAllGroupsCollapsed(true)}
-                disabled={!hasGroups || areAllGroupsCollapsed}
-                className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
-              >
-                Свернуть группы
-              </button>
-              <button
-                type="button"
-                onClick={expandAllGroupsAndEpics}
-                disabled={!hasGroupsOrTopLevelEpics || areAllGroupsAndEpicsExpanded}
-                className="flex items-center gap-2 px-3 py-2 text-xs border rounded-md transition-colors bg-white border-brand-gray/80 text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
-              >
-                Развернуть всё
-              </button>
+              <div className={segmentedShellClassName}>
+                <button
+                  onClick={() => setCollapseLastWeek(prev => !prev)}
+                  aria-pressed={collapseLastWeek}
+                  disabled={!canEditTimelineDates}
+                  className={`${segmentedButtonBaseClassName} ${
+                    collapseLastWeek ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
+                  } ${segmentedButtonDisabledClassName}`}
+                >
+                  Свернуть последнюю неделю (7 дн.)
+                </button>
+                <button
+                  onClick={() => setCollapseOlderPeriod(prev => !prev)}
+                  aria-pressed={collapseOlderPeriod}
+                  disabled={!canEditTimelineDates}
+                  className={`${segmentedButtonBaseClassName} ${
+                    collapseOlderPeriod ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
+                  } ${segmentedButtonDisabledClassName}`}
+                >
+                  Свернуть более раннее
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllTopLevelEpicsCollapsed(true)}
+                  disabled={!hasTopLevelEpics || areAllTopLevelEpicsCollapsed}
+                  className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                >
+                  Свернуть эпики
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllGroupsCollapsed(true)}
+                  disabled={!hasGroups || areAllGroupsCollapsed}
+                  className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                >
+                  Свернуть группы
+                </button>
+                <button
+                  type="button"
+                  onClick={expandAllGroupsAndEpics}
+                  disabled={!hasGroupsOrTopLevelEpics || areAllGroupsAndEpicsExpanded}
+                  className={`${segmentedButtonBaseClassName} ${segmentedButtonIdleClassName} ${segmentedButtonDisabledClassName}`}
+                >
+                  Развернуть всё
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -27032,18 +27007,49 @@ function ProjectApp() {
                 );
               })}
 
-                {showHeatmap && (
-                  <div className="border-t-2 border-brand-gray bg-white">
-                    <div className="flex items-center justify-between border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1.5">
-                      <span className="text-[10px] font-semibold text-brand-black">
+                <div className="border-t-2 border-brand-gray bg-white" data-testid="resource-load-map-section">
+                  <div
+                    className="flex items-center justify-between gap-3 border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1.5"
+                    data-testid="resource-load-map-header"
+                  >
+                    <label
+                      className={`${segmentedButtonBaseClassName} min-w-0 cursor-pointer ${
+                        showHeatmap ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label="Загрузка"
+                        checked={showHeatmap}
+                        onChange={(e) => {
+                          const nextValue = e.target.checked;
+                          setShowHeatmap(nextValue);
+                          if (nextValue) {
+                            setInactiveHeatmapExpanded(false);
+                          }
+                        }}
+                        className={segmentedCheckboxClassName}
+                        data-testid="resource-load-map-toggle"
+                      />
+                      <span className="truncate">
                         Карта загрузки сотрудников
                       </span>
-                      <span
-                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${plannedResourceLoadBadge.className}`}
-                      >
-                        {plannedResourceLoadBadge.label}
-                      </span>
-                    </div>
+                    </label>
+                    <span
+                      className={`inline-flex h-7 shrink-0 items-center rounded border px-2.5 text-xs font-medium ${plannedResourceLoadBadge.className}`}
+                      data-testid="resource-load-map-status"
+                      title={
+                        plannedResourceLoadState.error ??
+                        (plannedResourceLoadState.computeMs !== null
+                          ? `Последний пересчёт: ${plannedResourceLoadState.computeMs} мс`
+                          : undefined)
+                      }
+                    >
+                      {plannedResourceLoadBadge.label}
+                    </span>
+                  </div>
+                  {showHeatmap && (
+                    <>
                     {plannedResourceLoadState.error && (
                       <div className="border-b border-red-200 bg-red-50 px-4 py-2 text-[10px] text-red-600">
                         {plannedResourceLoadState.error}
@@ -27097,8 +27103,9 @@ function ProjectApp() {
                         )}
                       </>
                     )}
-                  </div>
-                )}
+                    </>
+                  )}
+                </div>
               </>
             )}
 
