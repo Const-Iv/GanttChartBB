@@ -299,3 +299,7 @@ Mandatory order for nightly pipeline:
   1. `npm run db:prod:status`
   2. `npm run db:prod:migrate -- --label <release-tag>` (includes backup/verify/rollback)
   3. `npm run deploy:agent`
+
+## Shared Starter Baseline Rules
+
+- `starter.qa.ui-browser-oracle`: Для user-visible UI behavior change или UI bugfix ассистент должен до реализации определить browser oracle: точный пользовательский сценарий, ожидаемый видимый результат, релевантные данные/состояния, признаки сбоя и console/runtime status. Перед завершением нужно проверить реальный интерфейс доступным browser-инструментом. Если browser verification падает и агент может это воспроизвести, он диагностирует, исправляет, повторяет deterministic checks и снова прогоняет browser oracle, а не просит владельца искать UI-ошибки вручную.

@@ -71,3 +71,8 @@ GanttBB помогает командам Business Booster планироват�
 - Правила кода и governance: `.memory-bank/code-rules.md`.
 - QA-процедуры: `.memory-bank/qa-playbook.md`.
 - Актуальное описание архитектуры: `ARCHITECTURE.md`.
+
+## Shared Starter Baseline Rules
+
+- `starter.project-intake.full-gate-before-feature-work`: Новый downstream-проект сначала проходит Project Intake Gate: миссия, видение, цель, целевая аудитория, `JTBD`, продуктовые ограничения, сценарии использования, метрики успеха, границы core/adapters/profiles, stack/runtime choices, echo-testing для unknown root technology, integration/review path, QA/release choices, agent/eval ownership, source-of-truth files, rules/memory ownership и applicable capability decisions должны быть заполнены и явно согласованы owner'ом до первой feature/refactor/behavior-change реализации в соответствующей зоне.
+- `starter.project-intake.integration-review-path`: Integration / review path в Project Intake фиксирует, как изменения попадают в основной проект: managed task conveyor, Pull Request review или hybrid. Pull Request review является явным owner/team choice для risky, broad, external-review или team-review работы и не должен обходить deterministic QA, source-of-truth governance, task finish и merge gates.
