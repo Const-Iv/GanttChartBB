@@ -41,7 +41,20 @@ describe("timeDoctorTitleRules", () => {
     expect(ruleMatch?.taskFamily).toBe("generic");
     expect(ruleMatch?.canonicalTaskName).toBe("Курс 17.6 Проверка ТЗ");
     expect(ruleMatch?.canonicalGroupName).toBe("Курс 17");
+    expect(ruleMatch?.taskTailKey).toBe("проверка тз");
     expect(ruleMatch?.matchConfidence).toBe("medium");
+  });
+
+  it("распознает трехчастный курс-урок-задача как локальный task prefix", () => {
+    const ruleMatch = matchTimeDoctorTitleRule("2.1.1 Актуализация скрипт");
+
+    expect(ruleMatch).not.toBeNull();
+    expect(ruleMatch?.taskFamily).toBe("generic");
+    expect(ruleMatch?.courseNumber).toBe("2");
+    expect(ruleMatch?.lessonNumber).toBe("1");
+    expect(ruleMatch?.localTaskNumber).toBe("1");
+    expect(ruleMatch?.canonicalGroupName).toBe("Курс 2.1");
+    expect(ruleMatch?.taskTailKey).toBe("1 1 актуализация скрипт");
   });
 
   it("добавляет generic canonical и alias keys в match keys", () => {

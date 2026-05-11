@@ -253,11 +253,13 @@ const matchTimeDoctorTaskNames = ({
   effectiveTaskName,
   sourceResourceName,
   targetTaskName,
+  targetGroupName,
 }: {
   sourceTaskName: string;
   effectiveTaskName: string;
   sourceResourceName?: string;
   targetTaskName: string;
+  targetGroupName?: string;
 }) => {
   const sourceKeys = buildSourceTaskMatchKeys({
     sourceTaskName,
@@ -265,6 +267,18 @@ const matchTimeDoctorTaskNames = ({
     sourceResourceName,
   });
   const targetKeys = buildTaskMatchKeys(targetTaskName);
+  const sourceRuleMatch = matchTimeDoctorTitleRule(sourceTaskName) || matchTimeDoctorTitleRule(effectiveTaskName);
+  if (
+    sourceRuleMatch &&
+    targetGroupName &&
+    isTimeDoctorCourseGroupMatch(sourceRuleMatch, targetGroupName) &&
+    hasCompatibleTimeDoctorTailKey(targetKeys, sourceRuleMatch.taskTailKey)
+  ) {
+    return {
+      score: 1,
+      isExact: true,
+    };
+  }
   const hasExactKeyMatch = sourceKeys.some(sourceKey => targetKeys.includes(sourceKey));
   if (hasExactKeyMatch) {
     return {
@@ -274,6 +288,40 @@ const matchTimeDoctorTaskNames = ({
   }
 
   return matchPersonNames(effectiveTaskName, targetTaskName);
+};
+
+const getTimeDoctorCourseLessonKey = (value: string) => {
+  const normalized = normalizeTaskMatchKey(value);
+  const match = normalized.match(/(?:курс|к)\s*№?\s*(\d+)\s+(\d+)/u) || normalized.match(/\b(\d+)\s+(\d+)\b/u);
+  if (!match) return null;
+  const [, courseNumber, lessonNumber] = match;
+  return courseNumber && lessonNumber ? `${courseNumber}.${lessonNumber}` : null;
+};
+
+const isTimeDoctorCourseGroupMatch = (ruleMatch: TimeDoctorTitleRuleMatch, groupName: string) =>
+  getTimeDoctorCourseLessonKey(groupName) === `${ruleMatch.courseNumber}.${ruleMatch.lessonNumber}`;
+
+const hasCompatibleTimeDoctorTailKey = (targetKeys: string[], sourceTailKey: string) => {
+  if (!sourceTailKey || sourceTailKey.length < 4) return false;
+  return targetKeys.some(
+    targetKey =>
+      targetKey === sourceTailKey ||
+      targetKey.includes(sourceTailKey) ||
+      sourceTailKey.includes(targetKey)
+  );
+};
+
+const isRecurringTimeDoctorTaskName = (value: string) => {
+  const key = normalizeTaskMatchKey(value);
+  return key === "daily" || key === "дейли" || key === "дэйли";
+};
+
+const getRecurringTimeDoctorGroupName = (value: string) =>
+  isRecurringTimeDoctorTaskName(value) ? "Админка" : null;
+
+const hasOverlappingActualDates = (assignment: TaskAssignment | undefined, dateKeys: string[]) => {
+  const actualDaily = assignment?.actualDaily || {};
+  return dateKeys.some(dateKey => Object.prototype.hasOwnProperty.call(actualDaily, dateKey));
 };
 
 const buildTimeDoctorSearchKeys = ({
@@ -385,7 +433,19 @@ const buildTaskCandidate = ({
     effectiveTaskName,
     sourceResourceName,
     targetTaskName: task.name,
+    targetGroupName: groupName,
   });
+  if (match.isExact) {
+    return {
+      id: task.id,
+      taskName: task.name,
+      groupName,
+      label: `${task.name} • ${groupName}`,
+      kind: "exact",
+      score: 1,
+      scope,
+    };
+  }
   if (match.score >= SIMILAR_MATCH_SCORE) {
     return {
       id: task.id,
@@ -792,12 +852,58 @@ export const searchTimeDoctorTargetCandidates = ({
   ]);
 };
 
-const pickAutoTargetTaskId = (candidates: TimeDoctorTaskMatchCandidate[]): string | null => {
+const parseDateKeyTime = (dateKey: string) => {
+  const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/u);
+  if (!match) return null;
+  const [, year, month, day] = match;
+  return Date.UTC(Number(year), Number(month) - 1, Number(day));
+};
+
+const getTaskStartTime = (task: Task | undefined) => {
+  if (!task?.startDate) return null;
+  const value = task.startDate instanceof Date ? task.startDate : new Date(task.startDate);
+  if (Number.isNaN(value.getTime())) return null;
+  return Date.UTC(value.getFullYear(), value.getMonth(), value.getDate());
+};
+
+const pickNearestExactTargetTaskId = (
+  candidates: TimeDoctorTaskMatchCandidate[],
+  options?: { tasksById?: Map<string, Task>; dateKeys?: string[] }
+) => {
+  if (!options?.tasksById || !options.dateKeys || options.dateKeys.length === 0) return null;
+  const importTimes = options.dateKeys
+    .map(parseDateKeyTime)
+    .filter((value): value is number => value !== null);
+  if (importTimes.length === 0) return null;
+
+  const ranked = candidates
+    .map(candidate => {
+      const taskTime = getTaskStartTime(options.tasksById?.get(candidate.id));
+      if (taskTime === null) return null;
+      const distance = Math.min(...importTimes.map(importTime => Math.abs(taskTime - importTime)));
+      return { candidate, distance };
+    })
+    .filter((item): item is { candidate: TimeDoctorTaskMatchCandidate; distance: number } => Boolean(item))
+    .sort((left, right) => left.distance - right.distance || left.candidate.taskName.localeCompare(right.candidate.taskName, "ru"));
+
+  if (ranked.length === 0) return null;
+  if (ranked.length > 1 && ranked[0].distance === ranked[1].distance) return null;
+  return ranked[0].candidate.id;
+};
+
+const pickAutoTargetTaskId = (
+  candidates: TimeDoctorTaskMatchCandidate[],
+  options?: { tasksById?: Map<string, Task>; dateKeys?: string[] }
+): string | null => {
   const exactCandidates = candidates.filter(candidate => candidate.kind === "exact");
   const highConfidenceSimilar = candidates.filter(
     candidate => candidate.kind === "similar" && candidate.score >= HIGH_CONFIDENCE_MATCH_SCORE
   );
   if (exactCandidates.length === 1) return exactCandidates[0].id;
+  if (exactCandidates.length > 1) {
+    const nearestExactTargetTaskId = pickNearestExactTargetTaskId(exactCandidates, options);
+    if (nearestExactTargetTaskId) return nearestExactTargetTaskId;
+  }
   if (exactCandidates.length === 0 && highConfidenceSimilar.length === 1) return highConfidenceSimilar[0].id;
   return null;
 };
@@ -943,11 +1049,13 @@ export const recomputeTimeDoctorDecisionForResource = ({
   });
   const selectedTargetExists =
     decision.selectedTargetTaskId && preview.tasksSnapshot.some(task => task.id === decision.selectedTargetTaskId);
+  const tasksById = new Map(preview.tasksSnapshot.map(task => [task.id, task]));
+  const autoTargetOptions = { tasksById, dateKeys: decision.dateKeys };
   const nextSelectedTargetTaskId = selectedTargetExists
     ? decision.selectedTargetTaskId
-    : pickAutoTargetTaskId(targetCandidates) ?? pickAutoTargetTaskId(projectWideCandidates);
+    : pickAutoTargetTaskId(targetCandidates, autoTargetOptions) ??
+      pickAutoTargetTaskId(projectWideCandidates, autoTargetOptions);
 
-  const tasksById = new Map(preview.tasksSnapshot.map(task => [task.id, task]));
   const groupsById = new Map(preview.groupsSnapshot.map(group => [group.id, group]));
   const nextGroupNameHint = nextSelectedTargetTaskId
     ? groupsById.get(tasksById.get(nextSelectedTargetTaskId)?.groupId || "")?.name || decision.groupNameHint
@@ -1420,22 +1528,35 @@ export const buildTimeDoctorImportPreview = ({
       groups: groupsSnapshot,
       excludeTaskIds: new Set(candidates.map(candidate => candidate.id)),
     });
-    const selectedTargetTaskId = pickAutoTargetTaskId(candidates) ?? pickAutoTargetTaskId(projectWideCandidates);
-
     const dateKeys = Array.from(grouped.daily.keys()).sort();
     const incomingDaily: Record<string, number> = {};
     dateKeys.forEach(dateKey => {
       incomingDaily[dateKey] = grouped.daily.get(dateKey) || 0;
     });
 
+    const autoTargetOptions = { tasksById, dateKeys };
+    const rawSelectedTargetTaskId =
+      pickAutoTargetTaskId(candidates, autoTargetOptions) ??
+      pickAutoTargetTaskId(projectWideCandidates, autoTargetOptions);
+    const selectedTargetTask = rawSelectedTargetTaskId ? tasksById.get(rawSelectedTargetTaskId) || null : null;
+    const selectedTargetAssignment =
+      selectedTargetTask ? assignmentByKey.get(`${selectedTargetTask.id}|${grouped.resourceId}`) : undefined;
+    const shouldCreateRecurringInstance =
+      Boolean(selectedTargetTask) &&
+      isRecurringTimeDoctorTaskName(grouped.taskName) &&
+      !hasOverlappingActualDates(selectedTargetAssignment, dateKeys);
+    const selectedTargetTaskId = shouldCreateRecurringInstance ? null : rawSelectedTargetTaskId;
+
     decisionIndex += 1;
     const mappedGroupName = getMappedGroupName(grouped.taskName);
+    const recurringGroupName = getRecurringTimeDoctorGroupName(grouped.taskName);
     const initialGroupName = selectedTargetTaskId
       ? groupsById.get((tasksById.get(selectedTargetTaskId)?.groupId || ""))?.name ||
         taskRuleMatch?.canonicalGroupName ||
         mappedGroupName ||
+        recurringGroupName ||
         importGroupLabel
-      : taskRuleMatch?.canonicalGroupName || mappedGroupName || importGroupLabel;
+      : taskRuleMatch?.canonicalGroupName || mappedGroupName || recurringGroupName || importGroupLabel;
 
     const decisionBase: TimeDoctorImportDecisionItem = {
       id: `td-decision-${decisionIndex}`,

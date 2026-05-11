@@ -15,10 +15,12 @@ export type TimeDoctorTaskFamily =
 export type TimeDoctorTitleRuleMatch = {
   courseNumber: string;
   lessonNumber: string;
+  localTaskNumber: string | null;
   taskFamily: TimeDoctorTaskFamily;
   canonicalTaskName: string;
   canonicalGroupName: string;
   canonicalTaskKey: string;
+  taskTailKey: string;
   legacyAliasKeys: string[];
   matchConfidence: "high" | "medium";
 };
@@ -152,14 +154,35 @@ const extractTimeDoctorTitleParts = (value: string) => {
   const normalized = normalizeTimeDoctorTitleMatchKey(value);
   if (!normalized) return null;
 
-  const patterns = [
+  const triplePatterns = [
+    /^ст\s+\d+\s+к\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/iu,
+    /^к\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/iu,
+    /^курс\s+(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/iu,
+    /^(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/iu,
+  ];
+
+  for (const pattern of triplePatterns) {
+    const match = normalized.match(pattern);
+    if (!match) continue;
+    const [, courseNumber, lessonNumber, localTaskNumber, taskTail] = match;
+    if (!courseNumber || !lessonNumber || !localTaskNumber || !taskTail) continue;
+    return {
+      courseNumber,
+      lessonNumber,
+      localTaskNumber,
+      taskTail: taskTail.trim(),
+      normalized,
+    };
+  }
+
+  const pairPatterns = [
     /^ст\s+\d+\s+к\s*(\d+)\s+(\d+)\s+(.+)$/iu,
     /^к\s*(\d+)\s+(\d+)\s+(.+)$/iu,
     /^курс\s+(\d+)\s+(\d+)\s+(.+)$/iu,
     /^(\d+)\s+(\d+)\s+(.+)$/iu,
   ];
 
-  for (const pattern of patterns) {
+  for (const pattern of pairPatterns) {
     const match = normalized.match(pattern);
     if (!match) continue;
     const [, courseNumber, lessonNumber, taskTail] = match;
@@ -167,6 +190,7 @@ const extractTimeDoctorTitleParts = (value: string) => {
     return {
       courseNumber,
       lessonNumber,
+      localTaskNumber: null,
       taskTail: taskTail.trim(),
       normalized,
     };
@@ -178,6 +202,19 @@ const extractTimeDoctorTitleParts = (value: string) => {
 const extractDisplayTaskTail = (value: string) => {
   const normalized = value.replace(/ё/g, "е").replace(/\s+/g, " ").trim();
   if (!normalized) return null;
+
+  const triplePatterns = [
+    /^(?:ст\.?\s*\d+\s+)?(?:к(?:урс)?\.?\s*)?(\d+)\s*\.\s*(\d+)\s*\.\s*(\d+)\s+(.+)$/iu,
+    /^(?:ст\.?\s*\d+\s+)?(?:к(?:урс)?\.?\s*)?(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/iu,
+  ];
+
+  for (const pattern of triplePatterns) {
+    const match = normalized.match(pattern);
+    if (!match) continue;
+    const [, , lessonNumber, localTaskNumber, taskTail] = match;
+    if (!lessonNumber || !localTaskNumber || !taskTail) continue;
+    return normalizeDisplayTaskTail(`${lessonNumber}.${localTaskNumber} ${taskTail}`);
+  }
 
   const patterns = [
     /^(?:ст\.?\s*\d+\s+)?(?:к(?:урс)?\.?\s*)?(\d+)\s*\.\s*(\d+)\s+(.+)$/iu,
@@ -203,6 +240,9 @@ export const matchTimeDoctorTitleRule = (value: string): TimeDoctorTitleRuleMatc
   const definition = RULE_DEFINITIONS.find((rule) => rule.matchers.includes(extracted.taskTail));
   if (!definition) {
     const canonicalTaskName = `Курс ${buildLessonKey(extracted.courseNumber, extracted.lessonNumber)} ${displayTaskTail}`;
+    const canonicalGroupName = extracted.localTaskNumber
+      ? `Курс ${buildLessonKey(extracted.courseNumber, extracted.lessonNumber)}`
+      : `Курс ${extracted.courseNumber}`;
     const legacyAliasKeys = [
       `${buildLegacyTaskPrefix(extracted.courseNumber, extracted.lessonNumber)} ${displayTaskTail}`,
       `К${buildLessonKey(extracted.courseNumber, extracted.lessonNumber)} ${displayTaskTail}`,
@@ -212,10 +252,12 @@ export const matchTimeDoctorTitleRule = (value: string): TimeDoctorTitleRuleMatc
     return {
       courseNumber: extracted.courseNumber,
       lessonNumber: extracted.lessonNumber,
+      localTaskNumber: extracted.localTaskNumber,
       taskFamily: "generic",
       canonicalTaskName,
-      canonicalGroupName: `Курс ${extracted.courseNumber}`,
+      canonicalGroupName,
       canonicalTaskKey: normalizeTimeDoctorTitleMatchKey(canonicalTaskName),
+      taskTailKey: normalizeTimeDoctorTitleMatchKey(displayTaskTail),
       legacyAliasKeys: Array.from(new Set(legacyAliasKeys)),
       matchConfidence: "medium",
     };
@@ -229,10 +271,12 @@ export const matchTimeDoctorTitleRule = (value: string): TimeDoctorTitleRuleMatc
   return {
     courseNumber: extracted.courseNumber,
     lessonNumber: extracted.lessonNumber,
+    localTaskNumber: extracted.localTaskNumber,
     taskFamily: definition.taskFamily,
     canonicalTaskName,
     canonicalGroupName: `Курс ${extracted.courseNumber}`,
     canonicalTaskKey: normalizeTimeDoctorTitleMatchKey(canonicalTaskName),
+    taskTailKey: normalizeTimeDoctorTitleMatchKey(displayTaskTail),
     legacyAliasKeys: Array.from(new Set(legacyAliasKeys)),
     matchConfidence: "high",
   };

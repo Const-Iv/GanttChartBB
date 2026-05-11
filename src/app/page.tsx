@@ -104,6 +104,11 @@ import {
   type PlanFactPeriodRow,
 } from "@/lib/reconciliation";
 import {
+  getAssignmentActualCost as getAssignmentActualCostModel,
+  getAssignmentActualHours as getAssignmentActualHoursModel,
+} from "@/lib/budget/actualHours";
+import { roundMoneyForDisplay } from "@/lib/budget/money";
+import {
   getOrderedReportingPeriodsByKind,
   isActualServiceExpense,
   parsePlanFactMetric,
@@ -7053,11 +7058,11 @@ function ProjectApp() {
         assignments,
         groups,
         resources,
-        timeDoctorProjectName: TIME_DOCTOR_PROJECT_NAME,
+        timeDoctorProjectName: projectName || TIME_DOCTOR_PROJECT_NAME,
         importGroupLabel: formatTimeDoctorGroupLabel(new Date()),
         getMappedGroupName,
       }),
-    [assignments, groups, resources, tasksData]
+    [assignments, groups, projectName, resources, tasksData]
   );
 
   const buildPaymentImportPreviewModel = useCallback(
@@ -7512,12 +7517,7 @@ function ProjectApp() {
     [assignmentsByTaskIdMap]
   );
 
-  const getAssignmentActualHours = (assignment: TaskAssignment) => {
-    if (assignment.actualDaily && Object.keys(assignment.actualDaily).length > 0) {
-      return Object.values(assignment.actualDaily).reduce((sum, value) => sum + value, 0);
-    }
-    return assignment.actualHours || 0;
-  };
+  const getAssignmentActualHours = (assignment: TaskAssignment) => getAssignmentActualHoursModel(assignment);
 
   const getTaskActualHours = (taskId: string, list: TaskAssignment[] = assignments) => {
     const total = list
@@ -13763,7 +13763,7 @@ function ProjectApp() {
   const roundScenarioNumber = (value: number) => roundHoursValue(value, 1);
 
   const formatMoney = (value: number) => {
-    const rounded = Math.round((value || 0) * 10) / 10;
+    const rounded = roundMoneyForDisplay(value || 0, 1);
     // Всегда показываем десятые (1 знак после запятой)
     return new Intl.NumberFormat("en-US", {
       style: "currency",
@@ -15325,9 +15325,17 @@ function ProjectApp() {
         const taskStartDate = task.earlyStart ?? task.startDate;
         const plannedHours = totalUnits > 0 ? (taskWorkHours * assignment.units) / totalUnits : 0;
         const hourlyRate = resource.hourlyRate || 0;
-        const actualHours = assignment.actualHours || 0;
+        const rateEntries = resourceRatesByResource.get(resource.id) || [];
+        const getRowHourlyRateForDate = (date: Date) => {
+          const matched = findEffectiveEntry(rateEntries, date, entry => entry.effectiveDate);
+          return typeof matched?.hourlyRate === "number" ? matched.hourlyRate : hourlyRate;
+        };
+        const actualHours = getAssignmentActualHoursModel(assignment);
         const plannedCost = plannedHours * hourlyRate;
-        const actualCost = actualHours * hourlyRate;
+        const actualCost = getAssignmentActualCostModel(assignment, {
+          fallbackDate: new Date(taskStartDate),
+          getHourlyRateForDate: getRowHourlyRateForDate,
+        });
         return {
           assignment,
           task,
@@ -15348,7 +15356,7 @@ function ProjectApp() {
       if (a.task.order !== b.task.order) return a.task.order - b.task.order;
       return a.resource.firstName.localeCompare(b.resource.firstName, "ru");
     });
-  }, [assignments, resources, tasksById, groups, taskTypes, workNorms]);
+  }, [assignments, resources, tasksById, groups, taskTypes, workNorms, resourceRatesByResource]);
 
   const budgetSummary = useMemo(() => {
     const totalsByGroup = new Map<string, { plan: number; actual: number; planHours: number; actualHours: number }>();
