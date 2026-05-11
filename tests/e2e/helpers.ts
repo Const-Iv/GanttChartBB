@@ -560,6 +560,36 @@ export const seedTimelineHelicopterQaState = async (
         order: 0,
       },
     ],
+    resources: [
+      {
+        id: "qa-resource-1",
+        firstName: "QA",
+        lastName: "Resource",
+        nickname: "",
+        telegramTag: "",
+        roleId: null,
+        color: "#FFD200",
+        maxUnits: 40,
+        hourlyRate: 1000,
+        isActive: true,
+      },
+    ],
+    resourceLoads: [
+      {
+        id: "qa-load-1",
+        resourceId: "qa-resource-1",
+        effectiveDate: projectStartDate,
+        maxUnits: 40,
+      },
+    ],
+    resourceCalendars: [
+      {
+        resourceId: "qa-resource-1",
+        workingDays: [1, 2, 3, 4, 5],
+        workingHoursPerDay: 8,
+        exceptions: [],
+      },
+    ],
     tasksData: [
       {
         id: "qa-epic-1",
@@ -591,7 +621,16 @@ export const seedTimelineHelicopterQaState = async (
         isCollapsed: false,
         level: 1,
         order: 1,
+        work: 8,
         progress: 25,
+      },
+    ],
+    assignments: [
+      {
+        taskId: "qa-task-1",
+        resourceId: "qa-resource-1",
+        units: 100,
+        actualHours: 0,
       },
     ],
   };

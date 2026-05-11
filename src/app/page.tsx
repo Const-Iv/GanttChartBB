@@ -8155,34 +8155,6 @@ function ProjectApp() {
     () => heatmapSortedResources.filter(resource => resource.isActive === false),
     [heatmapSortedResources]
   );
-  const plannedResourceLoadBadge = useMemo(() => {
-    if (plannedResourceLoadState.status === "error") {
-      return {
-        label: "Ошибка",
-        className: "border-red-200 bg-red-50 text-red-600",
-      };
-    }
-
-    if (plannedResourceLoadState.status === "fresh") {
-      return {
-        label: "Актуально",
-        className: "border-emerald-200 bg-emerald-50 text-emerald-700",
-      };
-    }
-
-    if (plannedResourceLoadState.allocation) {
-      return {
-        label: "Пересчитывается…",
-        className: "border-brand-yellow/50 bg-brand-yellow/10 text-brand-black",
-      };
-    }
-
-    return {
-      label: "Загрузка…",
-      className: "border-brand-gray/70 bg-surface-muted text-brand-black/60",
-    };
-  }, [plannedResourceLoadState]);
-
   const renderHeatmapResourceRow = (resource: Resource) => {
     return (
       <div key={resource.id} className="flex border-b border-brand-gray">
@@ -15845,7 +15817,7 @@ function ProjectApp() {
             }}
           >
             {/* Top Row: Task Name with Status and Toggle */}
-            <div className="flex items-center gap-1 min-w-0 w-full h-6 overflow-hidden">
+            <div className="flex items-center gap-1 min-w-0 w-full h-5 overflow-hidden">
               {/* Drag Handle */}
               {allowVerticalReorder && (
                 <div
@@ -15991,7 +15963,7 @@ function ProjectApp() {
                 <button
                   data-gantt-task-name-trigger="true"
                   onClick={() => setEditingNameId(task.id)}
-                  className={`flex-1 min-w-0 truncate text-left hover:text-brand-yellow transition-colors ${
+                  className={`flex-1 min-w-0 truncate text-left leading-tight hover:text-brand-yellow transition-colors ${
                     isEpic ? 'text-base font-bold text-brand-black' : 'text-sm font-medium text-brand-black'
                   } ${isDone ? 'line-through text-brand-black/40' : ''}`}
                 >
@@ -27094,7 +27066,7 @@ function ProjectApp() {
                       }}
                     >
                       <div 
-                        className="group flex items-center gap-3 px-4 border-r border-brand-gray sticky left-0"
+                        className="group flex min-w-0 items-center gap-3 overflow-hidden px-4 border-r border-brand-gray sticky left-0"
                         style={{ 
                           width: `${TASK_NAME_WIDTH}px`, 
                           minWidth: `${TASK_NAME_WIDTH}px`,
@@ -27159,18 +27131,18 @@ function ProjectApp() {
                               }
                             }}
                             autoFocus
-                            className="font-bold text-brand-black bg-transparent border-b-2 border-brand-yellow focus:outline-none px-1"
+                            className="min-w-0 flex-1 font-bold text-brand-black bg-transparent border-b-2 border-brand-yellow focus:outline-none px-1"
                           />
                         ) : (
                           <button
                             onClick={() => setEditingGroupId(group.id)}
-                            className="font-bold text-brand-black hover:text-brand-yellow transition-colors"
+                            className="min-w-0 flex-1 truncate text-left font-bold text-brand-black hover:text-brand-yellow transition-colors"
                           >
                             {group.name}
                           </button>
                         )}
                         <span
-                          className="inline-flex items-center rounded-full border border-brand-black/15 bg-white/70 px-1.5 py-0.5 text-[9px] font-semibold text-brand-black"
+                          className="inline-flex flex-shrink-0 items-center rounded-full border border-brand-black/15 bg-white/70 px-1.5 py-0.5 text-[9px] font-semibold text-brand-black"
                           title={groupProgressTitle}
                         >
                           {formatProgressPercent(groupProgressPercent)}
@@ -27299,44 +27271,42 @@ function ProjectApp() {
 
                 <div className="border-t-2 border-brand-gray bg-white" data-testid="resource-load-map-section">
                   <div
-                    className="flex items-center justify-between gap-3 border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1.5"
+                    className="flex border-b border-brand-gray/70 bg-surface-muted/70"
                     data-testid="resource-load-map-header"
                   >
-                    <label
-                      className={`${segmentedButtonBaseClassName} min-w-0 cursor-pointer ${
-                        showHeatmap ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
-                      }`}
+                    <div
+                      className="sticky left-0 flex items-center border-r border-brand-gray/70 bg-surface-muted px-3 py-1.5"
+                      data-testid="resource-load-map-header-left"
+                      style={{
+                        width: `${TASK_NAME_WIDTH}px`,
+                        minWidth: `${TASK_NAME_WIDTH}px`,
+                        zIndex: GANTT_LAYER_LEFT_STICKY,
+                      }}
                     >
-                      <input
-                        type="checkbox"
-                        aria-label="Загрузка"
-                        checked={showHeatmap}
-                        onChange={(e) => {
-                          const nextValue = e.target.checked;
-                          setShowHeatmap(nextValue);
-                          if (nextValue) {
-                            setInactiveHeatmapExpanded(false);
-                          }
-                        }}
-                        className={segmentedCheckboxClassName}
-                        data-testid="resource-load-map-toggle"
-                      />
-                      <span className="truncate">
-                        Карта загрузки сотрудников
-                      </span>
-                    </label>
-                    <span
-                      className={`inline-flex h-7 shrink-0 items-center rounded border px-2.5 text-xs font-medium ${plannedResourceLoadBadge.className}`}
-                      data-testid="resource-load-map-status"
-                      title={
-                        plannedResourceLoadState.error ??
-                        (plannedResourceLoadState.computeMs !== null
-                          ? `Последний пересчёт: ${plannedResourceLoadState.computeMs} мс`
-                          : undefined)
-                      }
-                    >
-                      {plannedResourceLoadBadge.label}
-                    </span>
+                      <label
+                        className={`${segmentedButtonBaseClassName} min-w-0 cursor-pointer ${
+                          showHeatmap ? segmentedButtonActiveClassName : segmentedButtonIdleClassName
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label="Загрузка"
+                          checked={showHeatmap}
+                          onChange={(e) => {
+                            const nextValue = e.target.checked;
+                            setShowHeatmap(nextValue);
+                            if (nextValue) {
+                              setInactiveHeatmapExpanded(false);
+                            }
+                          }}
+                          className={segmentedCheckboxClassName}
+                          data-testid="resource-load-map-toggle"
+                        />
+                        <span className="truncate">
+                          Карта загрузки сотрудников
+                        </span>
+                      </label>
+                    </div>
                   </div>
                   {showHeatmap && (
                     <>
@@ -27357,8 +27327,18 @@ function ProjectApp() {
                     )}
                     {resources.length > 0 && plannedResourceLoadState.allocation && (
                       <>
-                        <div className="border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1 text-[10px] font-semibold text-brand-black">
-                          Активные сотрудники ({activeHeatmapResources.length})
+                        <div className="flex border-b border-brand-gray/70 bg-surface-muted/70 text-[10px] font-semibold text-brand-black">
+                          <div
+                            className="sticky left-0 border-r border-brand-gray/70 bg-surface-muted px-3 py-1"
+                            data-testid="resource-load-active-header"
+                            style={{
+                              width: `${TASK_NAME_WIDTH}px`,
+                              minWidth: `${TASK_NAME_WIDTH}px`,
+                              zIndex: GANTT_LAYER_LEFT_STICKY,
+                            }}
+                          >
+                            Активные сотрудники ({activeHeatmapResources.length})
+                          </div>
                         </div>
                         {activeHeatmapResources.length > 0 ? (
                           activeHeatmapResources.map(resource => renderHeatmapResourceRow(resource))
@@ -27371,14 +27351,23 @@ function ProjectApp() {
                           type="button"
                           aria-expanded={inactiveHeatmapExpanded}
                           onClick={() => setInactiveHeatmapExpanded(prev => !prev)}
-                          className="flex w-full items-center justify-between border-b border-brand-gray/70 bg-surface-muted/70 px-3 py-1 text-left text-[10px] font-semibold text-brand-black hover:bg-surface-muted"
+                          className="flex w-full border-b border-brand-gray/70 bg-surface-muted/70 text-left text-[10px] font-semibold text-brand-black hover:bg-surface-muted"
                         >
-                          <span>Неактивные сотрудники ({inactiveHeatmapResources.length})</span>
-                          {inactiveHeatmapExpanded ? (
-                            <ChevronUp className="h-3 w-3 text-brand-black/70" />
-                          ) : (
-                            <ChevronDown className="h-3 w-3 text-brand-black/70" />
-                          )}
+                          <span
+                            className="sticky left-0 flex items-center justify-between border-r border-brand-gray/70 bg-surface-muted px-3 py-1"
+                            style={{
+                              width: `${TASK_NAME_WIDTH}px`,
+                              minWidth: `${TASK_NAME_WIDTH}px`,
+                              zIndex: GANTT_LAYER_LEFT_STICKY,
+                            }}
+                          >
+                            <span className="truncate">Неактивные сотрудники ({inactiveHeatmapResources.length})</span>
+                            {inactiveHeatmapExpanded ? (
+                              <ChevronUp className="h-3 w-3 flex-shrink-0 text-brand-black/70" />
+                            ) : (
+                              <ChevronDown className="h-3 w-3 flex-shrink-0 text-brand-black/70" />
+                            )}
+                          </span>
                         </button>
                         {inactiveHeatmapExpanded && (
                           <>

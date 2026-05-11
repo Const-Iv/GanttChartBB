@@ -449,6 +449,9 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date): Task[]
   });
 
   // === CRITICAL PATH ===
+  // Float-based CPM: tasks with no total float are critical. This includes hard
+  // constraints that create a zero-float branch even when it is not the final
+  // dependency chain. A finish-driving path is a separate, narrower metric.
   result.forEach(task => {
     if (task.earlyStart && task.lateStart) {
       const breakSet = getTaskBreakDateSet(task);
