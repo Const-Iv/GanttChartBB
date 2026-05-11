@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-05-11 18:42:16 — TRIZ_APPLIED
+- Task ID: 20260511-173020-9680
+- Branch: codex/20260511-173020-9680-vizual-bagi
+- Title: визуал баги
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Визуальные баги и проверка CP закрыты через разделение UI-фиксов и строгой CPM-модели total float; driving path оставлен как отдельная потенциальная метрика.
+- Details: {"applied_at":"2026-05-11 18:42:16"}
+
 ## 2026-05-08 14:18:35 — TRIZ_TRIGGER
 - Task ID: 20260508-132539-0d10
 - Branch: codex/20260508-132539-0d10-optimizatsiya-stsenariev
